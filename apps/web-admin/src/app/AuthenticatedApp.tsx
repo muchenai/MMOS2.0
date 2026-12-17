@@ -2,7 +2,7 @@ import { canViewSettlements } from '../features/part-time-settlements/access';
 import { projectPaymentPath } from '../features/part-time-settlements/paths';
 import { PilotNavigationProvider } from "../shared/navigation/PilotNavigationProvider";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Badge, Button, Space } from "antd";
+import { Alert, Badge, Button } from "antd";
 import { SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { AppShell, PageState } from "@mmos/ui";
 import { PRODUCT_NAME } from "../shared/brand";
@@ -160,7 +160,14 @@ export function AuthenticatedApp({
       logoSrc="/brand/mmos-2.0-icon.svg"
       wordmarkSrc="/brand/mmos-2.0-logo.svg"
       breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items, window.location.search)}
-      headerActions={<Space size={16}><Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge><ReminderCenter key={user.id} navigate={navigateWithSearch} locationSearch={locationSearch} /></Space>}
+      headerActions={(
+        <>
+          <Badge count={todos.data?.count ?? 0} offset={[-2, 2]}>
+            <Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button>
+          </Badge>
+          <ReminderCenter key={user.id} navigate={navigateWithSearch} locationSearch={locationSearch} />
+        </>
+      )}
       displayName={user.display_name}
       avatarUrl={user.avatar_url}
       userMenuItems={[

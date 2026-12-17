@@ -39,10 +39,16 @@ body {
   min-width: 0;
 }
 .erp-user-menu-trigger.ant-btn {
-  height: 44px;
-  padding-inline: 8px;
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding-inline: 10px;
   border-radius: var(--mmos-radius);
   gap: 8px;
+  line-height: 1.4;
+}
+.erp-user-name {
+  line-height: 1.4;
 }
 .erp-sidebar {
   position: sticky !important;
@@ -99,7 +105,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
+  height: var(--mmos-header-height, 64px);
+  line-height: normal;
   padding: 0 24px;
   background: var(--mmos-surface);
   border-bottom: 1px solid var(--mmos-divider);
@@ -130,9 +138,40 @@ body {
 /* Keep centering stronger than Ant Design's dynamically injected link display. */
 .erp-breadcrumbs.ant-breadcrumb a { display: inline-flex; align-items: center; min-height: 28px; }
 .erp-breadcrumbs strong { color: var(--mmos-text); font-weight: 600; }
-.erp-topbar > .ant-space:first-of-type { flex: 1 1 auto; min-width: 0; overflow: hidden; }
-.erp-topbar > .ant-space:first-of-type > .ant-space-item:last-child { min-width: 0; overflow: hidden; }
-.erp-topbar > .ant-space:last-child { flex: 0 0 auto; }
+.erp-topbar-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.erp-topbar-start > .erp-breadcrumbs {
+  flex: 1 1 auto;
+}
+.erp-topbar-end {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 14px;
+}
+.erp-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding-inline-end: 10px;
+}
+.erp-topbar-actions .ant-badge {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+.erp-topbar-divider {
+  width: 1px;
+  height: 20px;
+  flex: 0 0 auto;
+  background: var(--mmos-divider);
+}
 .erp-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -480,19 +519,20 @@ body {
   }
   .erp-topbar {
     padding: 0 12px;
+    gap: 8px;
   }
-  .erp-topbar > .ant-space:first-of-type {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
+  .erp-topbar-end {
+    gap: 8px;
   }
-  .erp-topbar > .ant-space:first-of-type > .ant-space-item:last-child {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
+  .erp-topbar-actions {
+    gap: 14px;
+    padding-inline-end: 6px;
   }
-  .erp-topbar > .ant-space:last-child {
-    flex: 0 0 auto;
+  .erp-topbar-divider {
+    height: 16px;
+  }
+  .erp-user-menu-trigger.ant-btn {
+    padding-inline: 4px;
   }
   .erp-breadcrumbs {
     max-width: 100%;

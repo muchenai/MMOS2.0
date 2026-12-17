@@ -1,0 +1,455 @@
+.cal-workspace {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.cal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--mmos-divider);
+}
+
+.cal-toolbar__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cal-company-select.ant-select {
+  min-width: 200px;
+  max-width: 100%;
+}
+
+.cal-month-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cal-month-picker.ant-picker {
+  width: 132px;
+}
+
+.cal-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.cal-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--mmos-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cal-stat strong {
+  color: var(--mmos-text);
+  font-weight: 600;
+}
+
+.cal-stat--missing strong {
+  color: var(--status-orange-text);
+}
+
+.cal-stat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.cal-stat-dot--working {
+  background: var(--mmos-brand);
+}
+
+.cal-stat-dot--rest {
+  background: #94a3b8;
+}
+
+.cal-stat-dot--missing {
+  background: var(--status-orange-text);
+}
+
+.cal-batch-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cal-selection-count {
+  font-size: 13px;
+  color: var(--mmos-action);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-grid-wrap {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cal-weekdays,
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cal-weekday {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mmos-muted);
+  padding: 4px 0;
+}
+
+.cal-weekday--weekend {
+  color: #8295b0;
+}
+
+.cal-cell-filler {
+  border-radius: 10px;
+  background: rgba(241, 246, 253, 0.55);
+  border: 1px dashed rgba(217, 232, 250, 0.7);
+  min-height: 88px;
+}
+
+.cal-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  min-height: 88px;
+  padding: 10px 10px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--mmos-border);
+  background: var(--mmos-surface);
+  color: var(--mmos-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.cal-cell:hover:not(:disabled) {
+  border-color: var(--mmos-brand);
+  box-shadow: 0 2px 10px rgba(34, 104, 232, 0.08);
+}
+
+.cal-cell:focus-visible {
+  outline: none;
+  border-color: var(--mmos-brand);
+  box-shadow: var(--mmos-shadow-focus);
+}
+
+.cal-cell:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.cal-cell--rest {
+  background: #f7faff;
+  border-color: #e4edf8;
+}
+
+.cal-cell--holiday {
+  background: #f3fcf7;
+  border-color: #c8edd8;
+}
+
+.cal-cell--makeup {
+  background: #f1f7ff;
+  border-color: #c4dcfe;
+}
+
+.cal-cell--missing {
+  background: #fffaf3;
+  border: 1px dashed #f3c492;
+}
+
+.cal-cell--selected {
+  border-style: solid;
+  border-color: var(--mmos-action);
+  box-shadow: inset 0 0 0 1px var(--mmos-action), 0 4px 12px rgba(34, 104, 232, 0.12);
+}
+
+.cal-cell--selected:hover:not(:disabled) {
+  border-color: var(--mmos-action-hover);
+  box-shadow: inset 0 0 0 1px var(--mmos-action-hover), 0 4px 12px rgba(34, 104, 232, 0.16);
+}
+
+.cal-cell__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cal-cell__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--mmos-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-cell--today .cal-cell__num {
+  background: var(--mmos-action);
+  color: #ffffff;
+}
+
+.cal-cell__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid #c5d4e8;
+  background: rgba(255, 255, 255, 0.85);
+  color: transparent;
+  font-size: 10px;
+  flex: none;
+  opacity: 0;
+  transition: opacity 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.cal-cell:hover:not(:disabled) .cal-cell__check,
+.cal-cell:focus-visible .cal-cell__check,
+.cal-cell--selected .cal-cell__check {
+  opacity: 1;
+}
+
+.cal-cell--selected .cal-cell__check {
+  border-color: var(--mmos-action);
+  background: var(--mmos-action);
+  color: #ffffff;
+}
+
+.cal-cell__body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cal-cell__status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.cal-cell__status--working {
+  background: var(--status-blue-bg);
+  color: var(--status-blue-text);
+}
+
+.cal-cell__status--rest {
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-text);
+}
+
+.cal-cell__status--holiday {
+  background: var(--status-green-bg);
+  color: var(--status-green-text);
+}
+
+.cal-cell__status--missing {
+  background: var(--status-orange-bg);
+  color: var(--status-orange-text);
+}
+
+.cal-cell__meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 18px;
+}
+
+.cal-cell__holiday {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--status-green-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.cal-cell--makeup .cal-cell__holiday {
+  color: var(--status-blue-text);
+}
+
+.cal-cell__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.cal-cell__chip--manual {
+  background: var(--status-purple-bg);
+  color: var(--status-purple-text);
+}
+
+.cal-cell__chip--makeup {
+  background: var(--status-amber-bg);
+  color: var(--status-amber-text);
+}
+
+.cal-modal-body {
+  display: grid;
+  gap: 14px;
+}
+
+.cal-modal-loading {
+  display: grid;
+  place-items: center;
+  min-height: 140px;
+}
+
+.cal-modal-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--mmos-subtle);
+  border: 1px solid var(--mmos-border);
+  font-size: 13px;
+  color: var(--mmos-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-modal-summary strong {
+  color: var(--mmos-heading);
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .cal-weekdays,
+  .cal-grid {
+    gap: 6px;
+  }
+
+  .cal-cell,
+  .cal-cell-filler {
+    min-height: 76px;
+  }
+
+  .cal-cell {
+    padding: 8px 6px;
+  }
+}
+
+@media (max-width: 540px) {
+  .cal-toolbar__controls {
+    width: 100%;
+  }
+
+  .cal-company-select.ant-select {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .cal-weekdays,
+  .cal-grid {
+    gap: 4px;
+  }
+
+  .cal-cell,
+  .cal-cell-filler {
+    min-height: 66px;
+    border-radius: 8px;
+  }
+
+  .cal-cell {
+    padding: 6px 2px;
+    gap: 4px;
+  }
+
+  .cal-cell__head {
+    justify-content: center;
+  }
+
+  .cal-cell__check {
+    display: none;
+  }
+
+  .cal-cell__num {
+    min-width: 22px;
+    height: 22px;
+    font-size: 13px;
+  }
+
+  .cal-cell__body {
+    justify-content: center;
+  }
+
+  .cal-cell__status {
+    padding: 1px 4px;
+    font-size: 10px;
+  }
+
+  .cal-cell__meta {
+    justify-content: center;
+    min-height: 15px;
+  }
+
+  .cal-cell__holiday,
+  .cal-cell__chip {
+    font-size: 10px;
+    line-height: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-cell,
+  .cal-cell__check {
+    transition: none;
+  }
+}
