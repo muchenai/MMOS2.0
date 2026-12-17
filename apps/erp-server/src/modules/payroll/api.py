@@ -701,3 +701,172 @@ def payroll_subsidies_training_export(request, payload: SubsidyCsvExportIn):
     return services.export_training_subsidies_csv(
         request.auth, **payload.model_dump(exclude_unset=True)
     )
+
+
+# ===========================================================================
+# 闭环五：财务提成导入、PM 历史亏损台账与 Offer 保底就高核算
+# ===========================================================================
+
+from .schemas_commissions import (  # noqa: E402
+    CommissionBatchesListOut,
+    CommissionCalculateIn,
+    CommissionCalculateOut,
+    CommissionCsvExportOut,
+    CommissionExportIn,
+    CommissionImportConfirmOut,
+    CommissionImportPreviewOut,
+    CommissionImportRowOut,
+    CommissionImportRowRemarksIn,
+    CommissionLossAlertAckIn,
+    CommissionMonthQuery,
+    CommissionOverviewOut,
+    CommissionResultsListOut,
+    CommissionResultsQuery,
+    PmLossEntryOut,
+    PmLossEntrySaveIn,
+    PmLossListOut,
+    PmLossListQuery,
+    PmLossOpeningImportOut,
+    PmLossPersonOptionsOut,
+    PmLossPersonOptionsQuery,
+    PositiveManagerPoolOut,
+)
+
+_MAX_COMMISSION_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+@router.get("commissions/overview", response={200: CommissionOverviewOut, **ERRORS})
+def payroll_commissions_overview(request, query: Query[CommissionMonthQuery]):
+    return services.commissions_overview(request.auth, **query.model_dump())
+
+
+@router.get("commissions/batches", response={200: CommissionBatchesListOut, **ERRORS})
+def payroll_commissions_batches(request, query: Query[CommissionMonthQuery]):
+    return services.list_commission_batches(request.auth, **query.model_dump())
+
+
+@router.get("commissions/results", response={200: CommissionResultsListOut, **ERRORS})
+def payroll_commissions_results(request, query: Query[CommissionResultsQuery]):
+    return services.list_commission_results(request.auth, **query.model_dump())
+
+
+@router.post(
+    "commissions/import/preview",
+    response={200: CommissionImportPreviewOut, **ERRORS},
+)
+def payroll_commissions_import_preview(request, month: str, file: File[UploadedFile]):
+    raw_bytes = file.read(_MAX_COMMISSION_UPLOAD_BYTES + 1)
+    if len(raw_bytes) > _MAX_COMMISSION_UPLOAD_BYTES:
+        raise HttpError(422, "上传文件大小不能超过 10MB")
+    return services.preview_commission_import(
+        request.auth,
+        month=month,
+        filename=file.name or "commission-summary.xlsx",
+        raw_bytes=raw_bytes,
+    )
+
+
+@router.post(
+    "commissions/import/confirm",
+    response={200: CommissionImportConfirmOut, **ERRORS},
+)
+def payroll_commissions_import_confirm(
+    request, month: str, file: File[UploadedFile], note: str = ""
+):
+    raw_bytes = file.read(_MAX_COMMISSION_UPLOAD_BYTES + 1)
+    if len(raw_bytes) > _MAX_COMMISSION_UPLOAD_BYTES:
+        raise HttpError(422, "上传文件大小不能超过 10MB")
+    return services.confirm_commission_import(
+        request.auth,
+        month=month,
+        filename=file.name or "commission-summary.xlsx",
+        raw_bytes=raw_bytes,
+        note=note,
+    )
+
+
+@router.post(
+    "commissions/import-rows/{row_id}/remarks",
+    response={200: CommissionImportRowOut, **ERRORS},
+)
+def payroll_commissions_row_remarks(
+    request, row_id: PositiveId, payload: CommissionImportRowRemarksIn
+):
+    return services.update_commission_row_remarks(
+        request.auth, row_id=row_id, **payload.model_dump()
+    )
+
+
+@router.post(
+    "commissions/import-rows/{row_id}/acknowledge-loss",
+    response={200: CommissionImportRowOut, **ERRORS},
+)
+def payroll_commissions_acknowledge_loss(
+    request, row_id: PositiveId, payload: CommissionLossAlertAckIn
+):
+    return services.acknowledge_commission_loss_alert(
+        request.auth, row_id=row_id, **payload.model_dump()
+    )
+
+
+@router.get("commissions/pm-losses", response={200: PmLossListOut, **ERRORS})
+def payroll_commissions_pm_losses(request, query: Query[PmLossListQuery]):
+    return services.list_pm_loss_entries(request.auth, **query.model_dump())
+
+
+@router.get(
+    "commissions/pm-losses/person-options",
+    response={200: PmLossPersonOptionsOut, **ERRORS},
+)
+def payroll_commissions_pm_loss_person_options(request, query: Query[PmLossPersonOptionsQuery]):
+    return services.list_pm_loss_person_options(request.auth, **query.model_dump())
+
+
+@router.post(
+    "commissions/pm-losses/opening-import",
+    response={200: PmLossOpeningImportOut, **ERRORS},
+)
+def payroll_commissions_pm_loss_opening_import(
+    request, month: str, file: File[UploadedFile], note: str = ""
+):
+    raw_bytes = file.read(_MAX_COMMISSION_UPLOAD_BYTES + 1)
+    if len(raw_bytes) > _MAX_COMMISSION_UPLOAD_BYTES:
+        raise HttpError(422, "上传文件大小不能超过 10MB")
+    return services.import_pm_loss_opening(
+        request.auth,
+        month=month,
+        filename=file.name or "pm-loss-opening.xlsx",
+        raw_bytes=raw_bytes,
+        note=note,
+    )
+
+
+@router.post("commissions/pm-losses/save", response={200: PmLossEntryOut, **ERRORS})
+def payroll_commissions_pm_loss_save(request, payload: PmLossEntrySaveIn):
+    return services.save_pm_loss_entry(request.auth, **payload.model_dump())
+
+
+@router.post("commissions/calculate", response={200: CommissionCalculateOut, **ERRORS})
+def payroll_commissions_calculate(request, payload: CommissionCalculateIn):
+    return services.calculate_commissions_for_month(request.auth, **payload.model_dump())
+
+
+@router.get(
+    "commissions/positive-manager-pool",
+    response={200: PositiveManagerPoolOut, **ERRORS},
+)
+def payroll_commissions_positive_manager_pool(request, query: Query[CommissionMonthQuery]):
+    return services.list_positive_manager_pool(request.auth, **query.model_dump())
+
+
+@router.post("commissions/export/final", response={200: CommissionCsvExportOut, **ERRORS})
+def payroll_commissions_export_final(request, payload: CommissionExportIn):
+    return services.export_final_commissions_csv(request.auth, **payload.model_dump())
+
+
+@router.post(
+    "commissions/export/positive-manager-pool",
+    response={200: CommissionCsvExportOut, **ERRORS},
+)
+def payroll_commissions_export_positive_manager_pool(request, payload: CommissionExportIn):
+    return services.export_positive_manager_pool_csv(request.auth, **payload.model_dump())

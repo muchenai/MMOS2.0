@@ -502,6 +502,101 @@ __all__ += [
     "get_subsidy_export_audit_replay",
 ]
 
+# ---------------------------------------------------------------------------
+# 闭环五：财务提成导入、PM 历史亏损台账与 Offer 保底就高核算
+# ---------------------------------------------------------------------------
+from .use_cases.commissions import (  # noqa: E402
+    acknowledge_commission_loss_alert as acknowledge_commission_loss_alert,
+)
+from .use_cases.commissions import (  # noqa: E402
+    calculate_commissions_for_month as calculate_commissions_for_month,
+)
+from .use_cases.commissions import (  # noqa: E402
+    commissions_overview as commissions_overview,
+)
+from .use_cases.commissions import (  # noqa: E402
+    confirm_commission_import as confirm_commission_import,
+)
+from .use_cases.commissions import (  # noqa: E402
+    export_final_commissions_csv as export_final_commissions_csv,
+)
+from .use_cases.commissions import (  # noqa: E402
+    export_positive_manager_pool_csv as export_positive_manager_pool_csv,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_commission_calculate_replay as get_commission_calculate_replay,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_commission_confirm_replay as get_commission_confirm_replay,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_commission_export_replay as get_commission_export_replay,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_commission_import_row as get_commission_import_row,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_pm_loss_entry as get_pm_loss_entry,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_pm_loss_opening_replay as get_pm_loss_opening_replay,
+)
+from .use_cases.commissions import (  # noqa: E402
+    import_pm_loss_opening as import_pm_loss_opening,
+)
+from .use_cases.commissions import (  # noqa: E402
+    list_commission_batches as list_commission_batches,
+)
+from .use_cases.commissions import (  # noqa: E402
+    list_commission_results as list_commission_results,
+)
+from .use_cases.commissions import (  # noqa: E402
+    list_pm_loss_entries as list_pm_loss_entries,
+)
+from .use_cases.commissions import (  # noqa: E402
+    list_pm_loss_person_options as list_pm_loss_person_options,
+)
+from .use_cases.commissions import (  # noqa: E402
+    list_positive_manager_pool as list_positive_manager_pool,
+)
+from .use_cases.commissions import (  # noqa: E402
+    preview_commission_import as preview_commission_import,
+)
+from .use_cases.commissions import (  # noqa: E402
+    read_positive_manager_commission_pool as read_positive_manager_commission_pool,
+)
+from .use_cases.commissions import (  # noqa: E402
+    save_pm_loss_entry as save_pm_loss_entry,
+)
+from .use_cases.commissions import (  # noqa: E402
+    update_commission_row_remarks as update_commission_row_remarks,
+)
+
+__all__ += [
+    "commissions_overview",
+    "list_commission_batches",
+    "list_commission_results",
+    "preview_commission_import",
+    "confirm_commission_import",
+    "update_commission_row_remarks",
+    "acknowledge_commission_loss_alert",
+    "import_pm_loss_opening",
+    "save_pm_loss_entry",
+    "list_pm_loss_entries",
+    "list_pm_loss_person_options",
+    "calculate_commissions_for_month",
+    "read_positive_manager_commission_pool",
+    "list_positive_manager_pool",
+    "export_final_commissions_csv",
+    "export_positive_manager_pool_csv",
+    "get_commission_import_row",
+    "get_commission_confirm_replay",
+    "get_pm_loss_entry",
+    "get_pm_loss_opening_replay",
+    "get_commission_calculate_replay",
+    "get_commission_export_replay",
+]
+
 from .cli import (  # noqa: E402
     cli_operations as cli_operations,
 )

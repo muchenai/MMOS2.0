@@ -11229,6 +11229,261 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/commissions/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Batches */
+        get: operations["modules_payroll_api_payroll_commissions_batches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/calculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Calculate */
+        post: operations["modules_payroll_api_payroll_commissions_calculate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/export/final": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Export Final */
+        post: operations["modules_payroll_api_payroll_commissions_export_final"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/export/positive-manager-pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Export Positive Manager Pool */
+        post: operations["modules_payroll_api_payroll_commissions_export_positive_manager_pool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/import-rows/{row_id}/acknowledge-loss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Acknowledge Loss */
+        post: operations["modules_payroll_api_payroll_commissions_acknowledge_loss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/import-rows/{row_id}/remarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Row Remarks */
+        post: operations["modules_payroll_api_payroll_commissions_row_remarks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/import/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Import Confirm */
+        post: operations["modules_payroll_api_payroll_commissions_import_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Import Preview */
+        post: operations["modules_payroll_api_payroll_commissions_import_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Overview */
+        get: operations["modules_payroll_api_payroll_commissions_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/pm-losses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Pm Losses */
+        get: operations["modules_payroll_api_payroll_commissions_pm_losses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/pm-losses/opening-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Pm Loss Opening Import */
+        post: operations["modules_payroll_api_payroll_commissions_pm_loss_opening_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/pm-losses/person-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Pm Loss Person Options */
+        get: operations["modules_payroll_api_payroll_commissions_pm_loss_person_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/pm-losses/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Pm Loss Save */
+        post: operations["modules_payroll_api_payroll_commissions_pm_loss_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/positive-manager-pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Positive Manager Pool */
+        get: operations["modules_payroll_api_payroll_commissions_positive_manager_pool"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Results */
+        get: operations["modules_payroll_api_payroll_commissions_results"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/cost-grade-catalog": {
         parameters: {
             query?: never;
@@ -19086,6 +19341,348 @@ export interface components {
             grant: components["schemas"]["GrantInfo"];
             /** Instance Id */
             instance_id: string;
+        };
+        /** CommissionBatchSummaryOut */
+        CommissionBatchSummaryOut: {
+            /** Batch Version */
+            batch_version: number;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Imported By Name */
+            imported_by_name: string;
+            /** Loss Alert Count */
+            loss_alert_count: number;
+            /** Month */
+            month: string;
+            /** Note */
+            note: string;
+            /** Row Count */
+            row_count: number;
+            /** Source Filename */
+            source_filename: string;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Status */
+            status: string;
+            /** Total Commission */
+            total_commission: string;
+        };
+        /** CommissionBatchesListOut */
+        CommissionBatchesListOut: {
+            /** Items */
+            items: components["schemas"]["CommissionBatchSummaryOut"][];
+            /** Month */
+            month: string;
+            /** Total */
+            total: number;
+        };
+        /** CommissionCalculateIn */
+        CommissionCalculateIn: {
+            /** Month */
+            month: string;
+        };
+        /** CommissionCalculateOut */
+        CommissionCalculateOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Guarantee Hit Count */
+            guarantee_hit_count: number;
+            /** Guarantee No Project Count */
+            guarantee_no_project_count: number;
+            /** Month */
+            month: string;
+            /** Month Working Days */
+            month_working_days: number;
+            /** Positive Manager Pool Count */
+            positive_manager_pool_count: number;
+            /** Result Count */
+            result_count: number;
+            /** Total Final Commission */
+            total_final_commission: string;
+            /** Total Finance Commission */
+            total_finance_commission: string;
+        };
+        /** CommissionCapabilitiesOut */
+        CommissionCapabilitiesOut: {
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can View */
+            can_view: boolean;
+        };
+        /** CommissionCsvExportOut */
+        CommissionCsvExportOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** Content Csv */
+            content_csv: string;
+            /** Export Sha256 */
+            export_sha256: string;
+            /** Filename */
+            filename: string;
+            /** Row Count */
+            row_count: number;
+        };
+        /** CommissionExportIn */
+        CommissionExportIn: {
+            /** Month */
+            month: string;
+        };
+        /** CommissionFinalResultOut */
+        CommissionFinalResultOut: {
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Calculated At */
+            calculated_at: string;
+            /** Employee No */
+            employee_no: string;
+            /** Final Commission */
+            final_commission: string;
+            /** Finance Commission */
+            finance_commission: string;
+            /** Guarantee Working Days */
+            guarantee_working_days?: number | null;
+            /** Has Unsettled Loss Alert */
+            has_unsettled_loss_alert: boolean;
+            /** Hit Source */
+            hit_source: string;
+            /** Hit Source Label */
+            hit_source_label: string;
+            /** Id */
+            id: number;
+            /** Import Row Id */
+            import_row_id?: number | null;
+            /** Loss Alert Ack Note */
+            loss_alert_ack_note: string;
+            /** Loss Alert Acknowledged */
+            loss_alert_acknowledged: boolean;
+            /** Month */
+            month: string;
+            /** Month Working Days */
+            month_working_days?: number | null;
+            /** Offer Guarantee Until */
+            offer_guarantee_until?: string | null;
+            /** Offer Monthly Guarantee */
+            offer_monthly_guarantee?: string | null;
+            /** Person Category */
+            person_category: string;
+            /** Person Category Label */
+            person_category_label: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Prorated Guarantee */
+            prorated_guarantee: string;
+            /** Remarks */
+            remarks: string;
+            /** Unsettled Loss Balance */
+            unsettled_loss_balance: string;
+        };
+        /** CommissionImportConfirmOut */
+        CommissionImportConfirmOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            batch: components["schemas"]["CommissionBatchSummaryOut"];
+            /** Month */
+            month: string;
+            /** Superseded Batch Id */
+            superseded_batch_id?: number | null;
+        };
+        /** CommissionImportPreviewOut */
+        CommissionImportPreviewOut: {
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Error Count */
+            error_count: number;
+            /** Errors */
+            errors: components["schemas"]["CommissionPreviewErrorOut"][];
+            /** Loss Alert Count */
+            loss_alert_count: number;
+            /** Month */
+            month: string;
+            /** Preview Rows */
+            preview_rows: components["schemas"]["CommissionPreviewRowOut"][];
+            /** Sheet Name */
+            sheet_name: string;
+            /** Source Filename */
+            source_filename: string;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Total Commission */
+            total_commission: string;
+            /** Total Rows */
+            total_rows: number;
+            /** Valid Rows */
+            valid_rows: number;
+        };
+        /** CommissionImportRowOut */
+        CommissionImportRowOut: {
+            /** Batch Id */
+            batch_id: number;
+            /** Employee No */
+            employee_no: string;
+            /** Finance Commission */
+            finance_commission: string;
+            /** Has Unsettled Loss Alert */
+            has_unsettled_loss_alert: boolean;
+            /** Id */
+            id: number;
+            /** Loss Alert Ack At */
+            loss_alert_ack_at?: string | null;
+            /** Loss Alert Ack By Name */
+            loss_alert_ack_by_name: string;
+            /** Loss Alert Ack Note */
+            loss_alert_ack_note: string;
+            /** Loss Alert Acknowledged */
+            loss_alert_acknowledged: boolean;
+            /** Month */
+            month: string;
+            /** Person Category */
+            person_category: string;
+            /** Person Category Label */
+            person_category_label: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Remarks */
+            remarks: string;
+            /** Source Row No */
+            source_row_no: number;
+            /** Unsettled Loss Snapshot */
+            unsettled_loss_snapshot: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** CommissionImportRowRemarksIn */
+        CommissionImportRowRemarksIn: {
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+        };
+        /** CommissionLossAlertAckIn */
+        CommissionLossAlertAckIn: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** CommissionMonthQuery */
+        CommissionMonthQuery: {
+            /** Month */
+            month?: string | null;
+        };
+        /** CommissionOverviewOut */
+        CommissionOverviewOut: {
+            active_batch?: components["schemas"]["CommissionBatchSummaryOut"] | null;
+            /** Batches */
+            batches: components["schemas"]["CommissionBatchSummaryOut"][];
+            capabilities: components["schemas"]["CommissionCapabilitiesOut"];
+            /** Guarantee Hit Count */
+            guarantee_hit_count: number;
+            /** Guarantee No Project Count */
+            guarantee_no_project_count: number;
+            /** Has Final Results */
+            has_final_results: boolean;
+            /** Last Calculated At */
+            last_calculated_at?: string | null;
+            /** Month */
+            month: string;
+            /** Positive Manager Pool Count */
+            positive_manager_pool_count: number;
+            /** Total Final Commission */
+            total_final_commission: string;
+            /** Total Finance Commission */
+            total_finance_commission: string;
+            /** Unacknowledged Loss Alert Count */
+            unacknowledged_loss_alert_count: number;
+            /** Unsettled Loss Alert Count */
+            unsettled_loss_alert_count: number;
+        };
+        /** CommissionPreviewErrorOut */
+        CommissionPreviewErrorOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Field */
+            field: string;
+            /** Message */
+            message: string;
+            /** Person Name */
+            person_name: string;
+            /** Row No */
+            row_no: number;
+        };
+        /** CommissionPreviewRowOut */
+        CommissionPreviewRowOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Finance Commission */
+            finance_commission: string;
+            /** Has Unsettled Loss Alert */
+            has_unsettled_loss_alert: boolean;
+            /** Person Category */
+            person_category: string;
+            /** Person Category Label */
+            person_category_label: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Remarks */
+            remarks: string;
+            /** Row No */
+            row_no: number;
+            /** Unsettled Loss Snapshot */
+            unsettled_loss_snapshot: string;
+        };
+        /** CommissionResultsListOut */
+        CommissionResultsListOut: {
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Has Final Results */
+            has_final_results: boolean;
+            /** Import Rows */
+            import_rows: components["schemas"]["CommissionImportRowOut"][];
+            /** Items */
+            items: components["schemas"]["CommissionFinalResultOut"][];
+            /** Month */
+            month: string;
+            /** Total */
+            total: number;
+        };
+        /** CommissionResultsQuery */
+        CommissionResultsQuery: {
+            /** Batch Id */
+            batch_id?: number | null;
+            /**
+             * Hit Source
+             * @default
+             */
+            hit_source: string;
+            /** Month */
+            month?: string | null;
+            /**
+             * Only Loss Alerts
+             * @default false
+             */
+            only_loss_alerts: boolean;
+            /**
+             * Person Category
+             * @default
+             */
+            person_category: string;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
         };
         /** CompanyAccountRequestOut */
         CompanyAccountRequestOut: {
@@ -30883,6 +31480,170 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** PmLossEntryOut */
+        PmLossEntryOut: {
+            /** Basis Note */
+            basis_note: string;
+            /** Employee No */
+            employee_no: string;
+            /** Ending Balance */
+            ending_balance: string;
+            /** Id */
+            id: number;
+            /** Month */
+            month: string;
+            /** New Loss Amount */
+            new_loss_amount: string;
+            /** Offset Amount */
+            offset_amount: string;
+            /** Opening Balance */
+            opening_balance: string;
+            /** Opening Batch Id */
+            opening_batch_id?: number | null;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Source Type */
+            source_type: string;
+            /** Source Type Label */
+            source_type_label: string;
+            /** Updated At */
+            updated_at: string;
+            /** Updated By Name */
+            updated_by_name: string;
+            /** Version */
+            version: number;
+        };
+        /** PmLossEntrySaveIn */
+        PmLossEntrySaveIn: {
+            /** Basis Note */
+            basis_note: string;
+            /** Month */
+            month: string;
+            /**
+             * New Loss Amount
+             * @default 0.00
+             */
+            new_loss_amount: number | string;
+            /**
+             * Offset Amount
+             * @default 0.00
+             */
+            offset_amount: number | string;
+            /** Opening Balance */
+            opening_balance?: number | string | null;
+            /** Person Id */
+            person_id: number;
+            /** Version */
+            version?: number | null;
+        };
+        /** PmLossListOut */
+        PmLossListOut: {
+            /** Items */
+            items: components["schemas"]["PmLossEntryOut"][];
+            /** Month */
+            month: string;
+            /** Opening Batches */
+            opening_batches: components["schemas"]["PmLossOpeningBatchOut"][];
+            /** Total */
+            total: number;
+            /** Total Ending Balance */
+            total_ending_balance: string;
+            /** Unsettled Count */
+            unsettled_count: number;
+        };
+        /** PmLossListQuery */
+        PmLossListQuery: {
+            /** Month */
+            month?: string | null;
+            /**
+             * Only Unsettled
+             * @default false
+             */
+            only_unsettled: boolean;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
+        };
+        /** PmLossOpeningBatchOut */
+        PmLossOpeningBatchOut: {
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Imported By Name */
+            imported_by_name: string;
+            /** Month */
+            month: string;
+            /** Note */
+            note: string;
+            /** Row Count */
+            row_count: number;
+            /** Source Filename */
+            source_filename: string;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Total Opening Balance */
+            total_opening_balance: string;
+        };
+        /** PmLossOpeningImportOut */
+        PmLossOpeningImportOut: {
+            /** Audit Log Id */
+            audit_log_id?: number | null;
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Error Count */
+            error_count: number;
+            /** Errors */
+            errors: components["schemas"]["CommissionPreviewErrorOut"][];
+            /** Imported Count */
+            imported_count: number;
+            /** Month */
+            month: string;
+            /** Source Filename */
+            source_filename: string;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Total Opening Balance */
+            total_opening_balance: string;
+            /** Total Rows */
+            total_rows: number;
+        };
+        /** PmLossPersonOptionOut */
+        PmLossPersonOptionOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Previous Ending Balance */
+            previous_ending_balance: string;
+            /** Previous Month */
+            previous_month?: string | null;
+        };
+        /** PmLossPersonOptionsOut */
+        PmLossPersonOptionsOut: {
+            /** Items */
+            items: components["schemas"]["PmLossPersonOptionOut"][];
+            /** Month */
+            month: string;
+        };
+        /** PmLossPersonOptionsQuery */
+        PmLossPersonOptionsQuery: {
+            /** Month */
+            month?: string | null;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
+        };
         /** PmoApplicationCreate */
         PmoApplicationCreate: {
             /** Idempotency Key */
@@ -31600,6 +32361,44 @@ export interface components {
              * @enum {string}
              */
             status?: "ACTIVE" | "INACTIVE";
+        };
+        /** PositiveManagerPoolOut */
+        PositiveManagerPoolOut: {
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Items */
+            items: components["schemas"]["PositiveManagerPoolRowOut"][];
+            /** Month */
+            month: string;
+            /** Total */
+            total: number;
+            /** Total Finance Commission */
+            total_finance_commission: string;
+        };
+        /** PositiveManagerPoolRowOut */
+        PositiveManagerPoolRowOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Final Commission */
+            final_commission: string;
+            /** Finance Commission */
+            finance_commission: string;
+            /** Has Unsettled Loss Alert */
+            has_unsettled_loss_alert: boolean;
+            /** Hit Source */
+            hit_source: string;
+            /** Hit Source Label */
+            hit_source_label: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Rank */
+            rank: number;
+            /** Remarks */
+            remarks: string;
+            /** Unsettled Loss Balance */
+            unsettled_loss_balance: string;
         };
         /** PreviousAssignmentCoordinates */
         PreviousAssignmentCoordinates: {
@@ -91685,6 +92484,1067 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_batches: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionBatchesListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_calculate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionCalculateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionCalculateOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_export_final: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_export_positive_manager_pool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_acknowledge_loss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionLossAlertAckIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionImportRowOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_row_remarks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionImportRowRemarksIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionImportRowOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_import_confirm: {
+        parameters: {
+            query: {
+                month: string;
+                note?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionImportConfirmOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_import_preview: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionImportPreviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_overview: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionOverviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_pm_losses: {
+        parameters: {
+            query?: {
+                month?: string | null;
+                search?: string;
+                only_unsettled?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PmLossListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_pm_loss_opening_import: {
+        parameters: {
+            query: {
+                month: string;
+                note?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PmLossOpeningImportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_pm_loss_person_options: {
+        parameters: {
+            query?: {
+                month?: string | null;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PmLossPersonOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_pm_loss_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PmLossEntrySaveIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PmLossEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_positive_manager_pool: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositiveManagerPoolOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_results: {
+        parameters: {
+            query?: {
+                month?: string | null;
+                batch_id?: number | null;
+                person_category?: string;
+                hit_source?: string;
+                search?: string;
+                only_loss_alerts?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionResultsListOut"];
                 };
             };
             /** @description Unauthorized */

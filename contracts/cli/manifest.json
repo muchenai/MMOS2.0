@@ -208204,6 +208204,2696 @@
       "audit_action": "cli_command",
       "availability": "available",
       "cli_path": [
+        "payroll",
+        "commissions",
+        "overview"
+      ],
+      "command_id": "payroll.commissions.overview",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/commissions/overview",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          }
+        },
+        "title": "CommissionMonthQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CommissionBatchSummaryOut": {
+            "additionalProperties": false,
+            "properties": {
+              "batch_version": {
+                "title": "Batch Version",
+                "type": "integer"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "imported_by_name": {
+                "title": "Imported By Name",
+                "type": "string"
+              },
+              "loss_alert_count": {
+                "title": "Loss Alert Count",
+                "type": "integer"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "row_count": {
+                "title": "Row Count",
+                "type": "integer"
+              },
+              "source_filename": {
+                "title": "Source Filename",
+                "type": "string"
+              },
+              "source_sha256": {
+                "title": "Source Sha256",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "total_commission": {
+                "title": "Total Commission",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "batch_version",
+              "status",
+              "source_filename",
+              "source_sha256",
+              "row_count",
+              "total_commission",
+              "loss_alert_count",
+              "note",
+              "imported_by_name",
+              "created_at"
+            ],
+            "title": "CommissionBatchSummaryOut",
+            "type": "object"
+          },
+          "CommissionCapabilitiesOut": {
+            "additionalProperties": false,
+            "properties": {
+              "can_manage": {
+                "title": "Can Manage",
+                "type": "boolean"
+              },
+              "can_view": {
+                "title": "Can View",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "can_view",
+              "can_manage"
+            ],
+            "title": "CommissionCapabilitiesOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "active_batch": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CommissionBatchSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "batches": {
+            "items": {
+              "$ref": "#/$defs/CommissionBatchSummaryOut"
+            },
+            "title": "Batches",
+            "type": "array"
+          },
+          "capabilities": {
+            "$ref": "#/$defs/CommissionCapabilitiesOut"
+          },
+          "guarantee_hit_count": {
+            "title": "Guarantee Hit Count",
+            "type": "integer"
+          },
+          "guarantee_no_project_count": {
+            "title": "Guarantee No Project Count",
+            "type": "integer"
+          },
+          "has_final_results": {
+            "title": "Has Final Results",
+            "type": "boolean"
+          },
+          "last_calculated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Calculated At"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "positive_manager_pool_count": {
+            "title": "Positive Manager Pool Count",
+            "type": "integer"
+          },
+          "total_final_commission": {
+            "title": "Total Final Commission",
+            "type": "string"
+          },
+          "total_finance_commission": {
+            "title": "Total Finance Commission",
+            "type": "string"
+          },
+          "unacknowledged_loss_alert_count": {
+            "title": "Unacknowledged Loss Alert Count",
+            "type": "integer"
+          },
+          "unsettled_loss_alert_count": {
+            "title": "Unsettled Loss Alert Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "capabilities",
+          "batches",
+          "has_final_results",
+          "total_finance_commission",
+          "total_final_commission",
+          "guarantee_hit_count",
+          "guarantee_no_project_count",
+          "unsettled_loss_alert_count",
+          "unacknowledged_loss_alert_count",
+          "positive_manager_pool_count"
+        ],
+        "title": "CommissionOverviewOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:commissions:read",
+      "title_zh": "财务提成与PM保底台账月度总览"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "batches",
+        "list"
+      ],
+      "command_id": "payroll.commissions.batches.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/commissions/batches",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          }
+        },
+        "title": "CommissionMonthQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CommissionBatchSummaryOut": {
+            "additionalProperties": false,
+            "properties": {
+              "batch_version": {
+                "title": "Batch Version",
+                "type": "integer"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "imported_by_name": {
+                "title": "Imported By Name",
+                "type": "string"
+              },
+              "loss_alert_count": {
+                "title": "Loss Alert Count",
+                "type": "integer"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "row_count": {
+                "title": "Row Count",
+                "type": "integer"
+              },
+              "source_filename": {
+                "title": "Source Filename",
+                "type": "string"
+              },
+              "source_sha256": {
+                "title": "Source Sha256",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "total_commission": {
+                "title": "Total Commission",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "batch_version",
+              "status",
+              "source_filename",
+              "source_sha256",
+              "row_count",
+              "total_commission",
+              "loss_alert_count",
+              "note",
+              "imported_by_name",
+              "created_at"
+            ],
+            "title": "CommissionBatchSummaryOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CommissionBatchSummaryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "items"
+        ],
+        "title": "CommissionBatchesListOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:commissions:read",
+      "title_zh": "财务提成导入批次历史查询"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "results",
+        "list"
+      ],
+      "command_id": "payroll.commissions.results.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/commissions/results",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Batch Id"
+          },
+          "hit_source": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Hit Source",
+            "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "only_loss_alerts": {
+            "default": false,
+            "title": "Only Loss Alerts",
+            "type": "boolean"
+          },
+          "person_category": {
+            "default": "",
+            "maxLength": 24,
+            "title": "Person Category",
+            "type": "string"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "CommissionResultsQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CommissionFinalResultOut": {
+            "additionalProperties": false,
+            "properties": {
+              "batch_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Batch Id"
+              },
+              "calculated_at": {
+                "title": "Calculated At",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "final_commission": {
+                "title": "Final Commission",
+                "type": "string"
+              },
+              "finance_commission": {
+                "title": "Finance Commission",
+                "type": "string"
+              },
+              "guarantee_working_days": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Guarantee Working Days"
+              },
+              "has_unsettled_loss_alert": {
+                "title": "Has Unsettled Loss Alert",
+                "type": "boolean"
+              },
+              "hit_source": {
+                "title": "Hit Source",
+                "type": "string"
+              },
+              "hit_source_label": {
+                "title": "Hit Source Label",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "import_row_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Import Row Id"
+              },
+              "loss_alert_ack_note": {
+                "title": "Loss Alert Ack Note",
+                "type": "string"
+              },
+              "loss_alert_acknowledged": {
+                "title": "Loss Alert Acknowledged",
+                "type": "boolean"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "month_working_days": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Month Working Days"
+              },
+              "offer_guarantee_until": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Offer Guarantee Until"
+              },
+              "offer_monthly_guarantee": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Offer Monthly Guarantee"
+              },
+              "person_category": {
+                "title": "Person Category",
+                "type": "string"
+              },
+              "person_category_label": {
+                "title": "Person Category Label",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "prorated_guarantee": {
+                "title": "Prorated Guarantee",
+                "type": "string"
+              },
+              "remarks": {
+                "title": "Remarks",
+                "type": "string"
+              },
+              "unsettled_loss_balance": {
+                "title": "Unsettled Loss Balance",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "person_category",
+              "person_category_label",
+              "finance_commission",
+              "prorated_guarantee",
+              "hit_source",
+              "hit_source_label",
+              "final_commission",
+              "has_unsettled_loss_alert",
+              "unsettled_loss_balance",
+              "loss_alert_acknowledged",
+              "loss_alert_ack_note",
+              "remarks",
+              "calculated_at"
+            ],
+            "title": "CommissionFinalResultOut",
+            "type": "object"
+          },
+          "CommissionImportRowOut": {
+            "additionalProperties": false,
+            "properties": {
+              "batch_id": {
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "finance_commission": {
+                "title": "Finance Commission",
+                "type": "string"
+              },
+              "has_unsettled_loss_alert": {
+                "title": "Has Unsettled Loss Alert",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "loss_alert_ack_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Loss Alert Ack At"
+              },
+              "loss_alert_ack_by_name": {
+                "title": "Loss Alert Ack By Name",
+                "type": "string"
+              },
+              "loss_alert_ack_note": {
+                "title": "Loss Alert Ack Note",
+                "type": "string"
+              },
+              "loss_alert_acknowledged": {
+                "title": "Loss Alert Acknowledged",
+                "type": "boolean"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "person_category": {
+                "title": "Person Category",
+                "type": "string"
+              },
+              "person_category_label": {
+                "title": "Person Category Label",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "remarks": {
+                "title": "Remarks",
+                "type": "string"
+              },
+              "source_row_no": {
+                "title": "Source Row No",
+                "type": "integer"
+              },
+              "unsettled_loss_snapshot": {
+                "title": "Unsettled Loss Snapshot",
+                "type": "string"
+              },
+              "updated_at": {
+                "title": "Updated At",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "batch_id",
+              "month",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "person_category",
+              "person_category_label",
+              "finance_commission",
+              "has_unsettled_loss_alert",
+              "unsettled_loss_snapshot",
+              "loss_alert_acknowledged",
+              "loss_alert_ack_note",
+              "loss_alert_ack_by_name",
+              "remarks",
+              "source_row_no",
+              "updated_at"
+            ],
+            "title": "CommissionImportRowOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Batch Id"
+          },
+          "has_final_results": {
+            "title": "Has Final Results",
+            "type": "boolean"
+          },
+          "import_rows": {
+            "items": {
+              "$ref": "#/$defs/CommissionImportRowOut"
+            },
+            "title": "Import Rows",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CommissionFinalResultOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "has_final_results",
+          "total",
+          "items",
+          "import_rows"
+        ],
+        "title": "CommissionResultsListOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:commissions:read",
+      "title_zh": "财务提成明细与PM保底就高结果查询"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "pm-losses",
+        "list"
+      ],
+      "command_id": "payroll.commissions.pm-losses.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/commissions/pm-losses",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "only_unsettled": {
+            "default": false,
+            "title": "Only Unsettled",
+            "type": "boolean"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "PmLossListQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "PmLossEntryOut": {
+            "additionalProperties": false,
+            "properties": {
+              "basis_note": {
+                "title": "Basis Note",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "ending_balance": {
+                "title": "Ending Balance",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "new_loss_amount": {
+                "title": "New Loss Amount",
+                "type": "string"
+              },
+              "offset_amount": {
+                "title": "Offset Amount",
+                "type": "string"
+              },
+              "opening_balance": {
+                "title": "Opening Balance",
+                "type": "string"
+              },
+              "opening_batch_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Opening Batch Id"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "source_type": {
+                "title": "Source Type",
+                "type": "string"
+              },
+              "source_type_label": {
+                "title": "Source Type Label",
+                "type": "string"
+              },
+              "updated_at": {
+                "title": "Updated At",
+                "type": "string"
+              },
+              "updated_by_name": {
+                "title": "Updated By Name",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "month",
+              "opening_balance",
+              "new_loss_amount",
+              "offset_amount",
+              "ending_balance",
+              "basis_note",
+              "source_type",
+              "source_type_label",
+              "version",
+              "updated_by_name",
+              "updated_at"
+            ],
+            "title": "PmLossEntryOut",
+            "type": "object"
+          },
+          "PmLossOpeningBatchOut": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "imported_by_name": {
+                "title": "Imported By Name",
+                "type": "string"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "row_count": {
+                "title": "Row Count",
+                "type": "integer"
+              },
+              "source_filename": {
+                "title": "Source Filename",
+                "type": "string"
+              },
+              "source_sha256": {
+                "title": "Source Sha256",
+                "type": "string"
+              },
+              "total_opening_balance": {
+                "title": "Total Opening Balance",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "source_filename",
+              "source_sha256",
+              "row_count",
+              "total_opening_balance",
+              "note",
+              "imported_by_name",
+              "created_at"
+            ],
+            "title": "PmLossOpeningBatchOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/PmLossEntryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "opening_batches": {
+            "items": {
+              "$ref": "#/$defs/PmLossOpeningBatchOut"
+            },
+            "title": "Opening Batches",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_ending_balance": {
+            "title": "Total Ending Balance",
+            "type": "string"
+          },
+          "unsettled_count": {
+            "title": "Unsettled Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "unsettled_count",
+          "total_ending_balance",
+          "opening_batches",
+          "items"
+        ],
+        "title": "PmLossListOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:commissions:read",
+      "title_zh": "PM历史亏损月度结转与抵扣台账查询"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "pm-losses",
+        "person-options"
+      ],
+      "command_id": "payroll.commissions.pm-losses.person-options",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/commissions/pm-losses/person-options",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "PmLossPersonOptionsQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "PmLossPersonOptionOut": {
+            "additionalProperties": false,
+            "properties": {
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "employment_status": {
+                "title": "Employment Status",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "previous_ending_balance": {
+                "title": "Previous Ending Balance",
+                "type": "string"
+              },
+              "previous_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Previous Month"
+              }
+            },
+            "required": [
+              "person_id",
+              "employee_no",
+              "person_name",
+              "employment_status",
+              "previous_ending_balance"
+            ],
+            "title": "PmLossPersonOptionOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/PmLossPersonOptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "items"
+        ],
+        "title": "PmLossPersonOptionsOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:commissions:read",
+      "title_zh": "PM历史亏损台账可选人员与上期余额查询"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "positive-manager-pool",
+        "list"
+      ],
+      "command_id": "payroll.commissions.positive-manager-pool.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/commissions/positive-manager-pool",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          }
+        },
+        "title": "CommissionMonthQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "PositiveManagerPoolRowOut": {
+            "additionalProperties": false,
+            "properties": {
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "final_commission": {
+                "title": "Final Commission",
+                "type": "string"
+              },
+              "finance_commission": {
+                "title": "Finance Commission",
+                "type": "string"
+              },
+              "has_unsettled_loss_alert": {
+                "title": "Has Unsettled Loss Alert",
+                "type": "boolean"
+              },
+              "hit_source": {
+                "title": "Hit Source",
+                "type": "string"
+              },
+              "hit_source_label": {
+                "title": "Hit Source Label",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "rank": {
+                "title": "Rank",
+                "type": "integer"
+              },
+              "remarks": {
+                "title": "Remarks",
+                "type": "string"
+              },
+              "unsettled_loss_balance": {
+                "title": "Unsettled Loss Balance",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rank",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "finance_commission",
+              "final_commission",
+              "hit_source",
+              "hit_source_label",
+              "has_unsettled_loss_alert",
+              "unsettled_loss_balance",
+              "remarks"
+            ],
+            "title": "PositiveManagerPoolRowOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Batch Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/PositiveManagerPoolRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_finance_commission": {
+            "title": "Total Finance Commission",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "total_finance_commission",
+          "items"
+        ],
+        "title": "PositiveManagerPoolOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:commissions:read",
+      "title_zh": "有正提成经理合计样本池查询"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "import-rows",
+        "remarks"
+      ],
+      "command_id": "payroll.commissions.import-rows.remarks",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/commissions/import-rows/{row_id}/remarks",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "remarks": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Remarks",
+            "type": "string"
+          },
+          "row_id": {
+            "exclusiveMinimum": 0,
+            "title": "Row Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_id"
+        ],
+        "title": "CommissionRowRemarksCommandInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "finance_commission": {
+            "title": "Finance Commission",
+            "type": "string"
+          },
+          "has_unsettled_loss_alert": {
+            "title": "Has Unsettled Loss Alert",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "loss_alert_ack_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Loss Alert Ack At"
+          },
+          "loss_alert_ack_by_name": {
+            "title": "Loss Alert Ack By Name",
+            "type": "string"
+          },
+          "loss_alert_ack_note": {
+            "title": "Loss Alert Ack Note",
+            "type": "string"
+          },
+          "loss_alert_acknowledged": {
+            "title": "Loss Alert Acknowledged",
+            "type": "boolean"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "person_category": {
+            "title": "Person Category",
+            "type": "string"
+          },
+          "person_category_label": {
+            "title": "Person Category Label",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "remarks": {
+            "title": "Remarks",
+            "type": "string"
+          },
+          "source_row_no": {
+            "title": "Source Row No",
+            "type": "integer"
+          },
+          "unsettled_loss_snapshot": {
+            "title": "Unsettled Loss Snapshot",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "batch_id",
+          "month",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "person_category",
+          "person_category_label",
+          "finance_commission",
+          "has_unsettled_loss_alert",
+          "unsettled_loss_snapshot",
+          "loss_alert_acknowledged",
+          "loss_alert_ack_note",
+          "loss_alert_ack_by_name",
+          "remarks",
+          "source_row_no",
+          "updated_at"
+        ],
+        "title": "CommissionImportRowOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:commissions:write",
+      "title_zh": "更新财务提成导入明细备注"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "import-rows",
+        "acknowledge-loss"
+      ],
+      "command_id": "payroll.commissions.import-rows.acknowledge-loss",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/commissions/import-rows/{row_id}/acknowledge-loss",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "row_id": {
+            "exclusiveMinimum": 0,
+            "title": "Row Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_id"
+        ],
+        "title": "CommissionLossAckCommandInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "finance_commission": {
+            "title": "Finance Commission",
+            "type": "string"
+          },
+          "has_unsettled_loss_alert": {
+            "title": "Has Unsettled Loss Alert",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "loss_alert_ack_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Loss Alert Ack At"
+          },
+          "loss_alert_ack_by_name": {
+            "title": "Loss Alert Ack By Name",
+            "type": "string"
+          },
+          "loss_alert_ack_note": {
+            "title": "Loss Alert Ack Note",
+            "type": "string"
+          },
+          "loss_alert_acknowledged": {
+            "title": "Loss Alert Acknowledged",
+            "type": "boolean"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "person_category": {
+            "title": "Person Category",
+            "type": "string"
+          },
+          "person_category_label": {
+            "title": "Person Category Label",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "remarks": {
+            "title": "Remarks",
+            "type": "string"
+          },
+          "source_row_no": {
+            "title": "Source Row No",
+            "type": "integer"
+          },
+          "unsettled_loss_snapshot": {
+            "title": "Unsettled Loss Snapshot",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "batch_id",
+          "month",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "person_category",
+          "person_category_label",
+          "finance_commission",
+          "has_unsettled_loss_alert",
+          "unsettled_loss_snapshot",
+          "loss_alert_acknowledged",
+          "loss_alert_ack_note",
+          "loss_alert_ack_by_name",
+          "remarks",
+          "source_row_no",
+          "updated_at"
+        ],
+        "title": "CommissionImportRowOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:commissions:write",
+      "title_zh": "确认PM历史亏损核对提醒已复核"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "pm-losses",
+        "save"
+      ],
+      "command_id": "payroll.commissions.pm-losses.save",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/commissions/pm-losses/save",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "basis_note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Basis Note",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "new_loss_amount": {
+            "anyOf": [
+              {
+                "maximum": 9999999999.99,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "New Loss Amount"
+          },
+          "offset_amount": {
+            "anyOf": [
+              {
+                "maximum": 9999999999.99,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "Offset Amount"
+          },
+          "opening_balance": {
+            "anyOf": [
+              {
+                "maximum": 9999999999.99,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Opening Balance"
+          },
+          "person_id": {
+            "minimum": 1,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Version"
+          }
+        },
+        "required": [
+          "person_id",
+          "month",
+          "basis_note"
+        ],
+        "title": "PmLossEntrySaveIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "basis_note": {
+            "title": "Basis Note",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "ending_balance": {
+            "title": "Ending Balance",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "new_loss_amount": {
+            "title": "New Loss Amount",
+            "type": "string"
+          },
+          "offset_amount": {
+            "title": "Offset Amount",
+            "type": "string"
+          },
+          "opening_balance": {
+            "title": "Opening Balance",
+            "type": "string"
+          },
+          "opening_batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Opening Batch Id"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_type_label": {
+            "title": "Source Type Label",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_name": {
+            "title": "Updated By Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "month",
+          "opening_balance",
+          "new_loss_amount",
+          "offset_amount",
+          "ending_balance",
+          "basis_note",
+          "source_type",
+          "source_type_label",
+          "version",
+          "updated_by_name",
+          "updated_at"
+        ],
+        "title": "PmLossEntryOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:commissions:write",
+      "title_zh": "登记或编辑PM月度亏损与盈利抵扣台账"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "calculate"
+      ],
+      "command_id": "payroll.commissions.calculate",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/commissions/calculate",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CommissionCalculateIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Batch Id"
+          },
+          "guarantee_hit_count": {
+            "title": "Guarantee Hit Count",
+            "type": "integer"
+          },
+          "guarantee_no_project_count": {
+            "title": "Guarantee No Project Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "month_working_days": {
+            "title": "Month Working Days",
+            "type": "integer"
+          },
+          "positive_manager_pool_count": {
+            "title": "Positive Manager Pool Count",
+            "type": "integer"
+          },
+          "result_count": {
+            "title": "Result Count",
+            "type": "integer"
+          },
+          "total_final_commission": {
+            "title": "Total Final Commission",
+            "type": "string"
+          },
+          "total_finance_commission": {
+            "title": "Total Finance Commission",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "month_working_days",
+          "result_count",
+          "guarantee_hit_count",
+          "guarantee_no_project_count",
+          "total_finance_commission",
+          "total_final_commission",
+          "positive_manager_pool_count",
+          "audit_log_id"
+        ],
+        "title": "CommissionCalculateOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:commissions:write",
+      "title_zh": "执行当月PM Offer保底按工作日历折算与就高核算"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "export",
+        "final"
+      ],
+      "command_id": "payroll.commissions.export.final",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/commissions/export/final",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CommissionExportIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "CommissionCsvExportOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:commissions:export",
+      "title_zh": "受控导出PM保底就高后最终项目提成表CSV"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "export",
+        "positive-manager-pool"
+      ],
+      "command_id": "payroll.commissions.export.positive-manager-pool",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/commissions/export/positive-manager-pool",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CommissionExportIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "CommissionCsvExportOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:commissions:export",
+      "title_zh": "受控导出有正提成经理合计样本池CSV"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "file_field": "file",
+        "max_bytes": 10485760
+      },
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "import",
+        "preview"
+      ],
+      "command_id": "payroll.commissions.import.preview",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/commissions/import/preview",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "file"
+        ],
+        "title": "CommissionPreviewUploadInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CommissionPreviewErrorOut": {
+            "additionalProperties": false,
+            "properties": {
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "field": {
+                "title": "Field",
+                "type": "string"
+              },
+              "message": {
+                "title": "Message",
+                "type": "string"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "row_no": {
+                "title": "Row No",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "row_no",
+              "employee_no",
+              "person_name",
+              "field",
+              "message"
+            ],
+            "title": "CommissionPreviewErrorOut",
+            "type": "object"
+          },
+          "CommissionPreviewRowOut": {
+            "additionalProperties": false,
+            "properties": {
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "finance_commission": {
+                "title": "Finance Commission",
+                "type": "string"
+              },
+              "has_unsettled_loss_alert": {
+                "title": "Has Unsettled Loss Alert",
+                "type": "boolean"
+              },
+              "person_category": {
+                "title": "Person Category",
+                "type": "string"
+              },
+              "person_category_label": {
+                "title": "Person Category Label",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "remarks": {
+                "title": "Remarks",
+                "type": "string"
+              },
+              "row_no": {
+                "title": "Row No",
+                "type": "integer"
+              },
+              "unsettled_loss_snapshot": {
+                "title": "Unsettled Loss Snapshot",
+                "type": "string"
+              }
+            },
+            "required": [
+              "row_no",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "person_category",
+              "person_category_label",
+              "finance_commission",
+              "has_unsettled_loss_alert",
+              "unsettled_loss_snapshot",
+              "remarks"
+            ],
+            "title": "CommissionPreviewRowOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "can_confirm": {
+            "title": "Can Confirm",
+            "type": "boolean"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/$defs/CommissionPreviewErrorOut"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "loss_alert_count": {
+            "title": "Loss Alert Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "preview_rows": {
+            "items": {
+              "$ref": "#/$defs/CommissionPreviewRowOut"
+            },
+            "title": "Preview Rows",
+            "type": "array"
+          },
+          "sheet_name": {
+            "title": "Sheet Name",
+            "type": "string"
+          },
+          "source_filename": {
+            "title": "Source Filename",
+            "type": "string"
+          },
+          "source_sha256": {
+            "title": "Source Sha256",
+            "type": "string"
+          },
+          "total_commission": {
+            "title": "Total Commission",
+            "type": "string"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          },
+          "valid_rows": {
+            "title": "Valid Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "sheet_name",
+          "source_filename",
+          "source_sha256",
+          "total_rows",
+          "valid_rows",
+          "error_count",
+          "total_commission",
+          "loss_alert_count",
+          "can_confirm",
+          "errors",
+          "preview_rows"
+        ],
+        "title": "CommissionImportPreviewOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:commissions:write",
+      "title_zh": "上传并校验预览财务提成汇总表",
+      "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "file_field": "file",
+        "max_bytes": 10485760
+      },
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "import",
+        "confirm"
+      ],
+      "command_id": "payroll.commissions.import.confirm",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/commissions/import/confirm",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "file"
+        ],
+        "title": "CommissionConfirmUploadInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CommissionBatchSummaryOut": {
+            "additionalProperties": false,
+            "properties": {
+              "batch_version": {
+                "title": "Batch Version",
+                "type": "integer"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "imported_by_name": {
+                "title": "Imported By Name",
+                "type": "string"
+              },
+              "loss_alert_count": {
+                "title": "Loss Alert Count",
+                "type": "integer"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "row_count": {
+                "title": "Row Count",
+                "type": "integer"
+              },
+              "source_filename": {
+                "title": "Source Filename",
+                "type": "string"
+              },
+              "source_sha256": {
+                "title": "Source Sha256",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "total_commission": {
+                "title": "Total Commission",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "batch_version",
+              "status",
+              "source_filename",
+              "source_sha256",
+              "row_count",
+              "total_commission",
+              "loss_alert_count",
+              "note",
+              "imported_by_name",
+              "created_at"
+            ],
+            "title": "CommissionBatchSummaryOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "batch": {
+            "$ref": "#/$defs/CommissionBatchSummaryOut"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "superseded_batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Superseded Batch Id"
+          }
+        },
+        "required": [
+          "month",
+          "batch",
+          "audit_log_id"
+        ],
+        "title": "CommissionImportConfirmOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:commissions:write",
+      "title_zh": "确认导入财务提成汇总表入库",
+      "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "file_field": "file",
+        "max_bytes": 10485760
+      },
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "pm-losses",
+        "opening-import"
+      ],
+      "command_id": "payroll.commissions.pm-losses.opening-import",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/commissions/pm-losses/opening-import",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "file"
+        ],
+        "title": "PmLossOpeningUploadInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CommissionPreviewErrorOut": {
+            "additionalProperties": false,
+            "properties": {
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "field": {
+                "title": "Field",
+                "type": "string"
+              },
+              "message": {
+                "title": "Message",
+                "type": "string"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "row_no": {
+                "title": "Row No",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "row_no",
+              "employee_no",
+              "person_name",
+              "field",
+              "message"
+            ],
+            "title": "CommissionPreviewErrorOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "audit_log_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Audit Log Id"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Batch Id"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/$defs/CommissionPreviewErrorOut"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "imported_count": {
+            "title": "Imported Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "source_filename": {
+            "title": "Source Filename",
+            "type": "string"
+          },
+          "source_sha256": {
+            "title": "Source Sha256",
+            "type": "string"
+          },
+          "total_opening_balance": {
+            "title": "Total Opening Balance",
+            "type": "string"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "source_filename",
+          "source_sha256",
+          "total_rows",
+          "imported_count",
+          "error_count",
+          "total_opening_balance",
+          "errors"
+        ],
+        "title": "PmLossOpeningImportOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:commissions:write",
+      "title_zh": "批量导入PM历史未抵扣亏损期初余额",
+      "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
         "hr",
         "recruitment-request",
         "options"
@@ -273374,8 +276064,8 @@
       "order": 30
     },
     {
-      "available_count": 78,
-      "command_count": 78,
+      "available_count": 93,
+      "command_count": 93,
       "domain": "payroll",
       "label": "职位成本与薪资",
       "not_enabled_count": 0,
@@ -276123,6 +278813,25 @@
     {
       "availability": "available",
       "commands": [
+        "payroll.commissions.batches.list",
+        "payroll.commissions.overview",
+        "payroll.commissions.pm-losses.list",
+        "payroll.commissions.pm-losses.person-options",
+        "payroll.commissions.positive-manager-pool.list",
+        "payroll.commissions.results.list"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "读取财务提成导入明细、PM历史亏损台账、Offer保底就高结果及有正提成经理样本池（受限）",
+      "risk": "read",
+      "scope": "payroll:commissions:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
         "payroll.cost-grade-rates.list"
       ],
       "confirmation_mode": "none",
@@ -276258,6 +278967,41 @@
       "label": "原子切换员工唯一当前发薪卡",
       "risk": "write",
       "scope": "payroll:bank-card:write"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.commissions.export.final",
+        "payroll.commissions.export.positive-manager-pool"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "受控导出PM保底就高最终提成表或有正提成经理样本池CSV并写入审计日志",
+      "risk": "write",
+      "scope": "payroll:commissions:export"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.commissions.calculate",
+        "payroll.commissions.import-rows.acknowledge-loss",
+        "payroll.commissions.import-rows.remarks",
+        "payroll.commissions.import.confirm",
+        "payroll.commissions.import.preview",
+        "payroll.commissions.pm-losses.opening-import",
+        "payroll.commissions.pm-losses.save"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "导入财务提成汇总表、维护PM历史亏损台账并执行Offer保底就高核算",
+      "risk": "write",
+      "scope": "payroll:commissions:write"
     },
     {
       "availability": "available",

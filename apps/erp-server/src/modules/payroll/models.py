@@ -1824,3 +1824,316 @@ class PayrollRetentionMonthlyLog(models.Model):
 
     def __str__(self):
         return f"PayrollRetentionMonthlyLog:{self.tenure_id}:{self.month:%Y-%m}"
+
+
+# ===========================================================================
+# 闭环五：财务提成导入、PM 历史亏损台账与 Offer 保底就高核算
+# ===========================================================================
+
+
+class PayrollCommissionBatch(models.Model):
+    """财务《开票_含利润》汇总表月度导入批次（同月仅允许至多 1 条 ACTIVE 批次）。"""
+
+    class Status(models.TextChoices):
+        ACTIVE = "ACTIVE", "当前生效"
+        SUPERSEDED = "SUPERSEDED", "已归档替代"
+
+    id = models.BigAutoField(primary_key=True)
+    month = models.DateField()
+    batch_version = models.PositiveIntegerField(default=1)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.ACTIVE)
+    source_filename = models.CharField(max_length=255, blank=True, default="")
+    source_sha256 = models.CharField(max_length=64, blank=True, default="")
+    row_count = models.PositiveIntegerField(default=0)
+    total_commission = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
+    loss_alert_count = models.PositiveIntegerField(default=0)
+    note = models.CharField(max_length=500, blank=True, default="")
+    imported_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_commission_batch"
+        default_permissions = ()
+        permissions = [
+            ("view_commission_ledgers", "查看提成与PM保底台账"),
+            ("manage_commission_ledgers", "维护提成导入与PM亏损台账"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["month"],
+                condition=models.Q(status="ACTIVE"),
+                name="payroll_comm_batch_active_m_uq",
+            ),
+            models.UniqueConstraint(
+                fields=["month", "batch_version"],
+                name="payroll_comm_batch_m_ver_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(month__day=1),
+                name="payroll_comm_batch_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(total_commission__gte=0),
+                name="payroll_comm_batch_tot_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["month", "-batch_version"], name="payroll_comm_batch_m_v_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollCommissionBatch:{self.month:%Y-%m}:v{self.batch_version}:{self.status}"
+
+
+class PayrollCommissionImportRow(models.Model):
+    """财务提成导入明细行；严格与 hr.Person 绑定并保留亏损核对提醒标记（绝不做二次扣减）。"""
+
+    class PersonCategory(models.TextChoices):
+        MANAGER = "MANAGER", "经理"
+        ASSISTANT = "ASSISTANT", "助理"
+        QA = "QA", "质检"
+
+    id = models.BigAutoField(primary_key=True)
+    batch = models.ForeignKey(PayrollCommissionBatch, on_delete=models.CASCADE, related_name="rows")
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="payroll_commission_rows"
+    )
+    employee_no_snapshot = models.CharField(max_length=64, blank=True, default="")
+    person_name_snapshot = models.CharField(max_length=128, blank=True, default="")
+    person_category = models.CharField(max_length=24, choices=PersonCategory.choices)
+    finance_commission = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    has_unsettled_loss_alert = models.BooleanField(default=False)
+    unsettled_loss_snapshot = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    loss_alert_acknowledged = models.BooleanField(default=False)
+    loss_alert_ack_note = models.CharField(max_length=500, blank=True, default="")
+    loss_alert_ack_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    loss_alert_ack_at = models.DateTimeField(null=True, blank=True)
+    remarks = models.CharField(max_length=500, blank=True, default="")
+    source_row_no = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_commission_import_row"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["batch", "person", "person_category"],
+                name="payroll_comm_row_b_p_cat_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(finance_commission__gte=0),
+                name="payroll_comm_row_amt_nonneg",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(unsettled_loss_snapshot__gte=0),
+                name="payroll_comm_row_loss_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["batch", "person_category"], name="payroll_comm_row_b_cat_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollCommissionImportRow:{self.batch_id}:{self.person_id}:{self.person_category}"
+
+
+class PayrollPmLossOpeningBatch(models.Model):
+    """PM 历史未抵扣亏损期初余额导入批次追溯表。"""
+
+    id = models.BigAutoField(primary_key=True)
+    month = models.DateField()
+    source_filename = models.CharField(max_length=255, blank=True, default="")
+    source_sha256 = models.CharField(max_length=64, blank=True, default="")
+    row_count = models.PositiveIntegerField(default=0)
+    total_opening_balance = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal("0.00")
+    )
+    note = models.CharField(max_length=500, blank=True, default="")
+    imported_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_pm_loss_opening_batch"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(month__day=1),
+                name="payroll_pm_loss_ob_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(total_opening_balance__gte=0),
+                name="payroll_pm_loss_ob_tot_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["month", "-created_at"], name="payroll_pm_loss_ob_m_ct_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollPmLossOpeningBatch:{self.month:%Y-%m}:{self.pk}"
+
+
+class PayrollPmLossMonthlyEntry(models.Model):
+    """PM 历史亏损月度结转与抵扣留痕台账（仅作留痕与对账提醒，绝不对财务导入净提成二次扣减）。"""
+
+    class SourceType(models.TextChoices):
+        OPENING_IMPORT = "OPENING_IMPORT", "期初批量导入"
+        MANUAL = "MANUAL", "月度手工登记"
+
+    id = models.BigAutoField(primary_key=True)
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="payroll_pm_loss_entries"
+    )
+    month = models.DateField()
+    opening_balance = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    new_loss_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    offset_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    ending_balance = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    basis_note = models.CharField(max_length=500, blank=True, default="")
+    source_type = models.CharField(
+        max_length=24, choices=SourceType.choices, default=SourceType.MANUAL
+    )
+    opening_batch = models.ForeignKey(
+        PayrollPmLossOpeningBatch,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="entries",
+    )
+    version = models.PositiveIntegerField(default=1)
+    updated_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_pm_loss_monthly_entry"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "month"],
+                name="payroll_pm_loss_p_m_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(month__day=1),
+                name="payroll_pm_loss_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    opening_balance__gte=0,
+                    new_loss_amount__gte=0,
+                    offset_amount__gte=0,
+                    ending_balance__gte=0,
+                ),
+                name="payroll_pm_loss_amts_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["month", "ending_balance"], name="payroll_pm_loss_m_end_idx"),
+            models.Index(fields=["person", "-month"], name="payroll_pm_loss_p_m_desc_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollPmLossMonthlyEntry:{self.person_id}:{self.month:%Y-%m}"
+
+
+class PayrollCommissionFinalResult(models.Model):
+    """月度 PM Offer 保底折算与就高比对最终提成结果（单向供二期算薪与职能经理样本池读取）。"""
+
+    class HitSource(models.TextChoices):
+        FINANCE_COMMISSION = "FINANCE_COMMISSION", "取财务提成"
+        OFFER_GUARANTEE = "OFFER_GUARANTEE", "取Offer保底"
+        GUARANTEE_NO_PROJECT = "GUARANTEE_NO_PROJECT", "未带项目直发保底"
+
+    id = models.BigAutoField(primary_key=True)
+    month = models.DateField()
+    batch = models.ForeignKey(
+        PayrollCommissionBatch,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="final_results",
+    )
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="payroll_commission_final_results"
+    )
+    employee_no_snapshot = models.CharField(max_length=64, blank=True, default="")
+    person_name_snapshot = models.CharField(max_length=128, blank=True, default="")
+    person_category = models.CharField(
+        max_length=24, choices=PayrollCommissionImportRow.PersonCategory.choices
+    )
+    finance_commission = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    offer_monthly_guarantee = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    offer_guarantee_until = models.DateField(null=True, blank=True)
+    month_working_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    guarantee_working_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    prorated_guarantee = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    hit_source = models.CharField(
+        max_length=32, choices=HitSource.choices, default=HitSource.FINANCE_COMMISSION
+    )
+    final_commission = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    has_unsettled_loss_alert = models.BooleanField(default=False)
+    unsettled_loss_balance = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    remarks = models.CharField(max_length=500, blank=True, default="")
+    calculated_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    calculated_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_commission_final_result"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["month", "person", "person_category"],
+                name="payroll_comm_fin_m_p_cat_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(month__day=1),
+                name="payroll_comm_fin_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    finance_commission__gte=0,
+                    prorated_guarantee__gte=0,
+                    final_commission__gte=0,
+                    unsettled_loss_balance__gte=0,
+                ),
+                name="payroll_comm_fin_amts_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["month", "person_category", "-finance_commission"],
+                name="payroll_comm_fin_m_cat_amt_idx",
+            ),
+            models.Index(fields=["month", "hit_source"], name="payroll_comm_fin_m_hit_idx"),
+        ]
+
+    def __str__(self):
+        return (
+            f"PayrollCommissionFinalResult:{self.month:%Y-%m}:{self.person_id}:"
+            f"{self.person_category}"
+        )

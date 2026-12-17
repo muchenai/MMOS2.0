@@ -236,6 +236,8 @@ MANUAL_ONLY_OPERATIONS = (
             "payroll.manage_attendance_fusion",
             "payroll.view_subsidy_ledgers",
             "payroll.manage_subsidy_ledgers",
+            "payroll.view_commission_ledgers",
+            "payroll.manage_commission_ledgers",
             # These newer bank, personnel scheduling, recruitment, candidate sync,
             # and outing operations have no legacy permission source.
             "annotation.cancel_bank_imports",

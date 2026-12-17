@@ -29,6 +29,8 @@ PERM_VIEW_ATTENDANCE_FUSION = "payroll.view_attendance_fusion"
 PERM_MANAGE_ATTENDANCE_FUSION = "payroll.manage_attendance_fusion"
 PERM_VIEW_SUBSIDY_LEDGERS = "payroll.view_subsidy_ledgers"
 PERM_MANAGE_SUBSIDY_LEDGERS = "payroll.manage_subsidy_ledgers"
+PERM_VIEW_COMMISSION_LEDGERS = "payroll.view_commission_ledgers"
+PERM_MANAGE_COMMISSION_LEDGERS = "payroll.manage_commission_ledgers"
 
 ALL_PAYROLL_FOUNDATION_PERMS = (
     PERM_VIEW_ENTITIES,
@@ -42,6 +44,8 @@ ALL_PAYROLL_FOUNDATION_PERMS = (
     PERM_MANAGE_ATTENDANCE_FUSION,
     PERM_VIEW_SUBSIDY_LEDGERS,
     PERM_MANAGE_SUBSIDY_LEDGERS,
+    PERM_VIEW_COMMISSION_LEDGERS,
+    PERM_MANAGE_COMMISSION_LEDGERS,
 )
 
 
@@ -95,3 +99,7 @@ def can_manage_attendance_fusion(actor) -> bool:
 
 def can_manage_subsidy_ledgers(actor) -> bool:
     return has_payroll_permission(actor, PERM_MANAGE_SUBSIDY_LEDGERS)
+
+
+def can_manage_commission_ledgers(actor) -> bool:
+    return has_payroll_permission(actor, PERM_MANAGE_COMMISSION_LEDGERS)
