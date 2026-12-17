@@ -403,14 +403,39 @@ def test_final_reverted_read_during_file_validation_disables_existing_plan(
     assert not ProjectIncentiveAttachment.objects.filter(current=True).exists()
 
 
-def test_incentive_sources_and_jobs_expose_company_display_fields(ctx, source, job):
+def test_incentive_sources_and_jobs_expose_company_display_fields(ctx, source, job, monkeypatch):
+    from modules.integration.models import FeishuTenant
+
+    FeishuTenant.objects.update_or_create(
+        tenant_key=source.tenant_key, defaults={"name": "测试飞书企业", "status": "ACTIVE"}
+    )
+    fake_reader(monkeypatch)
+    runtime.process_job(job.pk)
+
     grant_operation(ctx.person, "integration.manage_project_incentive_sync")
+    options = services.project_incentive_source_options(ctx.actor)
+    assert options["tenants"] == [{"tenant_key": source.tenant_key, "name": "测试飞书企业"}]
+
     source_rows = services.project_incentive_sources(ctx.actor)
     assert len(source_rows) == 1
     assert source_rows[0]["company_name"] == source.company.organization_name
     assert source_rows[0]["tenant_key"] == source.tenant_key
+    assert source_rows[0]["tenant_name"] == "测试飞书企业"
 
+    # Without domain view permission, job rows must not leak confidential project names.
     job_page = services.project_incentive_jobs(ctx.actor)
     assert job_page["total"] == 1
     assert job_page["items"][0]["source_company_name"] == source.company.organization_name
-    assert job_page["items"][0]["source_tenant_key"] == source.tenant_key
+    assert job_page["items"][0]["source_tenant_name"] == "测试飞书企业"
+    assert job_page["items"][0]["source_project_name"] == ""
+    assert job_page["items"][0]["serial_number"] == ""
+
+    # Succeeded job is excluded when filtering only_incomplete=True.
+    assert services.project_incentive_jobs(ctx.actor, only_incomplete=True)["total"] == 0
+
+    # Once authorized to view the project's incentive plans, readable labels are populated.
+    grant_operation(ctx.person, "annotation.view_project", "all")
+    grant_operation(ctx.person, "annotation.view_project_incentive_plans", "all")
+    authorized_jobs = services.project_incentive_jobs(ctx.actor)
+    assert authorized_jobs["items"][0]["serial_number"] == "SN-1"
+    assert authorized_jobs["items"][0]["source_project_name"] == "项目"

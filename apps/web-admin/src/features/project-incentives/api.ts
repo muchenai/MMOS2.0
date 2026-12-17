@@ -13,7 +13,7 @@ export const incentiveApi = {
   sourceOptions: (signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/project-incentives/options', { signal }), false),
   createSource: (body: Schema['ProjectIncentiveSourceInput']) => result(erpApi.POST('/api/v1/integrations/project-incentives/sources', { body }), false),
   updateSource: (source_id: number, body: Schema['ProjectIncentiveSourceUpdate']) => result(erpApi.PATCH('/api/v1/integrations/project-incentives/sources/{source_id}', { params: { path: { source_id } }, body }), false),
-  jobs: (offset: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/project-incentives/jobs', { params: { query: { offset, limit: 20 } }, signal }), false),
+  jobs: (offset: number, signal: AbortSignal, only_incomplete = false) => result(erpApi.GET('/api/v1/integrations/project-incentives/jobs', { params: { query: { offset, limit: 20, ...(only_incomplete ? { only_incomplete: true } : {}) } }, signal }), false),
   retry: (job_id: number, request_id: string) => result(erpApi.POST('/api/v1/integrations/project-incentives/jobs/{job_id}/retry', { params: { path: { job_id } }, body: { request_id } }), false),
   previewBackfill: (source_id: number, body: Schema['ProjectIncentiveBackfillInput']) => result(erpApi.POST('/api/v1/integrations/project-incentives/sources/{source_id}/backfills/preview', { params: { path: { source_id } }, body }), false),
   backfill: (preview_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/project-incentives/backfills/{preview_id}', { params: { path: { preview_id } }, signal }), false),

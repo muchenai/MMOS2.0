@@ -1,11 +1,11 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Descriptions, Drawer, Pagination, Space, Spin, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Collapse, Descriptions, Drawer, Pagination, Space, Spin, Table, Tag, Typography } from 'antd';
 import { ApiError } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useResource } from '../projects/useResource';
 import { incentiveApi, type IncentivePlan } from './api';
-import { incentiveTime, officialIncentiveEntry } from './presentation';
+import { formatAttachmentSize, incentiveTime, officialIncentiveEntry } from './presentation';
 import './project-incentives.css';
 
 export function IncentiveReadState({ error, reload }: { error?: Error; reload: () => void }) {
@@ -14,10 +14,10 @@ export function IncentiveReadState({ error, reload }: { error?: Error; reload: (
   return <Alert showIcon type={denied ? 'info' : 'error'} title={denied ? '暂无激励方案查看权限' : error.message} action={<Button onClick={reload}>重新加载</Button>} />;
 }
 
-const statuses: Record<string, string> = { APPROVED: '已通过', REJECTED: '已拒绝', CANCELED: '已撤销', DELETED: '已删除', PENDING: '审批中', UNKNOWN: '来源状态未知' };
+const statuses: Record<string, string> = { APPROVED: '已通过', REJECTED: '已拒绝', CANCELED: '已撤销', DELETED: '已删除', PENDING: '审批中', UNKNOWN: '状态待确认' };
 export function IncentiveStatus({ plan }: { plan: IncentivePlan }) {
-  const syncLabels: Record<string, string> = { PENDING: '等待同步', FAILED: '同步失败', PARTIAL: '部分附件未归档', PROCESSING: '正在同步' };
-  return <Space wrap><Tag color={plan.is_current && plan.source_status === 'APPROVED' ? 'green' : 'default'}>{statuses[plan.source_status] ?? '来源状态待核实'}</Tag>{!plan.is_current && <Tag>当前不可用</Tag>}{plan.sync_status && !['SUCCEEDED', 'COMPLETE'].includes(plan.sync_status) && <Tag color="warning">{syncLabels[plan.sync_status] ?? '同步状态待核实'}</Tag>}</Space>;
+  const syncLabels: Record<string, string> = { PENDING: '等待同步', FAILED: '同步失败', PARTIAL: '部分附件未同步', PROCESSING: '正在同步' };
+  return <Space wrap><Tag color={plan.is_current && plan.source_status === 'APPROVED' ? 'green' : 'default'}>{statuses[plan.source_status] ?? '状态待确认'}</Tag>{!plan.is_current && <Tag>已失效</Tag>}{plan.sync_status && !['SUCCEEDED', 'COMPLETE'].includes(plan.sync_status) && <Tag color="warning">{syncLabels[plan.sync_status] ?? '同步状态待确认'}</Tag>}</Space>;
 }
 
 export function ProjectIncentivePlans({ projectId, onDenied }: { projectId: number; onDenied: (error: Error) => void }) {
@@ -73,7 +73,7 @@ function PlanDetail({ planId, onDenied }: { planId: number; onDenied?: (error: E
     {plan.sync_reason && <Alert showIcon type="warning" title="同步尚未完成" description={plan.sync_reason} />}
     <Descriptions column={1} items={[
       { key: 'number', label: '审批编号', children: plan.serial_number || '—' },
-      { key: 'project', label: '来源项目名称', children: plan.source_project_name },
+      { key: 'project', label: '审批单项目名', children: plan.source_project_name },
       { key: 'date', label: '执行开始日期', children: plan.execution_date || '—' },
       { key: 'applicant', label: '申请人', children: plan.applicant_name || '—' },
       { key: 'approved', label: '审批通过时间', children: incentiveTime(plan.approved_at) },
@@ -83,12 +83,35 @@ function PlanDetail({ planId, onDenied }: { planId: number; onDenied?: (error: E
       <ul className="incentive-attachment-list">{plan.attachments.filter(file => file.group === group.key).map(file => {
         const expected = `/api/v1/integrations/project-incentives/plans/${plan.id}/attachments/${file.id}`;
         const downloadable = plan.is_current && plan.source_status === 'APPROVED' && file.status === 'READY' && file.download_url === expected;
-        return <li key={file.id}>{downloadable ? <FilePreviewLink planId={plan.id} attachmentId={file.id} label={file.name} /> : <span>{file.name}（暂不可下载）</span>} <Typography.Text type="secondary">{file.size == null ? '' : `${file.size} 字节`}</Typography.Text></li>;
+        const sizeText = formatAttachmentSize(file.size);
+        return <li key={file.id}>{downloadable ? <FilePreviewLink planId={plan.id} attachmentId={file.id} label={file.name} /> : <span>{file.name}（暂不可下载）</span>}{sizeText ? <> <Typography.Text type="secondary">{sizeText}</Typography.Text></> : null}</li>;
       })}</ul>
-      {!plan.attachments.some(file => file.group === group.key) && <Typography.Text type="secondary">{group.key === 'rules' ? '暂无可用附件' : '暂无可查看附件；此组需敏感附件权限'}</Typography.Text>}
+      {!plan.attachments.some(file => file.group === group.key) && <Typography.Text type="secondary">{group.key === 'rules' ? '暂无可用附件' : '暂无可查看附件（需敏感附件权限）'}</Typography.Text>}
     </section>)}
-    <section aria-label="方案历史"><Typography.Title level={5}>方案历史</Typography.Title><Table rowKey="version" size="small" pagination={false} dataSource={plan.history} scroll={{ x: 480 }} columns={[
-      { title: '版本', dataIndex: 'version', width: 70 }, { title: '来源状态', dataIndex: 'source_status', render: (value: string) => statuses[value] ?? '来源状态待核实' }, { title: '来源项目名称', dataIndex: 'source_project_name' }, { title: '记录时间', dataIndex: 'recorded_at', render: incentiveTime },
-    ]} /></section>
+    {plan.history.length > 0 && (
+      <Collapse
+        size="small"
+        items={[
+          {
+            key: 'history',
+            label: `变更记录（${plan.history.length}）`,
+            children: (
+              <Table
+                rowKey="version"
+                size="small"
+                pagination={false}
+                dataSource={plan.history}
+                scroll={{ x: 420 }}
+                columns={[
+                  { title: '审批状态', dataIndex: 'source_status', width: 110, render: (value: string) => statuses[value] ?? '状态待确认' },
+                  { title: '项目名称', dataIndex: 'source_project_name' },
+                  { title: '记录时间', dataIndex: 'recorded_at', width: 150, render: incentiveTime },
+                ]}
+              />
+            ),
+          },
+        ]}
+      />
+    )}
   </div>;
 }

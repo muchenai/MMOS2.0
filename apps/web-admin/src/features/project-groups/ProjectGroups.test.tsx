@@ -14,7 +14,7 @@ const automaticMembers = [
   { code: 'deputy_pm', label: '代理 PM', description: '立项申请填写的代理 PM，未填时不拉入', group_role: 'MEMBER', required: false },
   { code: 'mentor_pm', label: '带教 PM', description: '立项申请填写的带教 PM，未填时不拉入', group_role: 'MEMBER', required: false },
   { code: 'initiator', label: '立项发起人', description: '提交该次立项申请的操作人，与项目角色重复时自动去重', group_role: 'MEMBER', required: true },
-  { code: 'bot', label: '项目应用机器人', description: '负责创建并核验项目群的应用机器人，自动入群', group_role: 'BOT', required: true },
+  { code: 'bot', label: '系统建群助手', description: '自动入群并完成项目群创建', group_role: 'BOT', required: true },
 ];
 const config = { sync_config_id: 8, company_id: 2, company_name: '合成公司', tenant_name: '合成租户', app_id: 'synthetic', version: 3, enabled: true, person_ids: [7], people: [{ id: 7, label: '合成CEO' }], department_ids: [9], departments: [{ id: 9, label: '合成PMO部门' }], automatic_members: automaticMembers, execution_enabled: false };
 const caps = { ...legacyCapabilities, operations: { 'integration.configure_project_groups': true } };
@@ -32,7 +32,7 @@ it('loads minimal contexts, keeps current labels and submits versioned choices o
   render(<App><ProjectGroupSettings capabilities={caps} /></App>);
   await screen.findByText('合成CEO');
   expect(screen.getByText('合成PMO部门')).toBeVisible();
-  expect(screen.getByText(/当前暂不执行自动建群/)).toBeVisible();
+  expect(screen.getByText(/自动建群服务暂未开通/)).toBeVisible();
   const save = screen.getByRole('button', { name: '保存配置' });
   fireEvent.click(save); fireEvent.click(save);
   await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
@@ -179,7 +179,7 @@ it('displays all automatic group member roles and PM ownership notice', async ()
   render(<App><ProjectGroupSettings capabilities={caps} /></App>);
   const region = await screen.findByRole('region', { name: '默认自动拉入人员' });
   expect(region).toBeVisible();
-  for (const text of ['责任 PM', '自动设为群主', 'PA', 'QA 负责人', '代理 PM', '带教 PM', '立项发起人', '项目应用机器人']) {
+  for (const text of ['责任 PM', '自动设为群主', 'PA', 'QA 负责人', '代理 PM', '带教 PM', '立项发起人', '系统建群助手']) {
     expect(region).toHaveTextContent(text);
   }
   expect(region).toHaveTextContent('手填的“客户经理”不自动入群');

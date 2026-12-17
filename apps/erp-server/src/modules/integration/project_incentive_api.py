@@ -19,6 +19,7 @@ class ProjectIncentiveSourceOut(Schema):
     company_name: str = ""
     app_id: str
     tenant_key: str
+    tenant_name: str = ""
     approval_code: str
     generation: int
     enabled: bool
@@ -46,9 +47,15 @@ class ProjectIncentiveCompanyOption(Schema):
     name: str
 
 
+class ProjectIncentiveTenantOption(Schema):
+    tenant_key: str
+    name: str = ""
+
+
 class ProjectIncentiveSourceOptions(Schema):
     companies: list[ProjectIncentiveCompanyOption]
     tenant_keys: list[str]
+    tenants: list[ProjectIncentiveTenantOption] = Field(default_factory=list)
 
 
 @router.get("/options", response={200: ProjectIncentiveSourceOptions, **ERRORS})
@@ -61,7 +68,10 @@ class ProjectIncentiveJobOut(Schema):
     source_id: int
     source_company_name: str = ""
     source_tenant_key: str = ""
+    source_tenant_name: str = ""
     instance_code: str
+    serial_number: str = ""
+    source_project_name: str = ""
     state: str
     source_status: str
     attempt_count: int
@@ -76,6 +86,7 @@ class ProjectIncentiveJobPage(Schema):
 
 class ProjectIncentiveJobQuery(StrictSchema):
     source_id: int | None = Field(default=None, gt=0)
+    only_incomplete: bool = False
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=20, ge=1, le=100)
 

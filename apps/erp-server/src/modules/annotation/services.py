@@ -1770,6 +1770,12 @@ def authorize_project_incentive_attachment(actor, plan_id, sensitive=False):
     return execute(actor, plan_id, sensitive=sensitive)
 
 
+def project_incentive_visible_plan_labels(actor, pairs):
+    from .use_cases.project_incentives import project_incentive_visible_plan_labels as execute
+
+    return execute(actor, pairs)
+
+
 __all__ += [
     "apply_project_incentive_source",
     "project_incentive_plans",
@@ -1778,6 +1784,7 @@ __all__ += [
     "project_incentive_association_options",
     "associate_project_incentive_plan",
     "authorize_project_incentive_attachment",
+    "project_incentive_visible_plan_labels",
 ]
 
 

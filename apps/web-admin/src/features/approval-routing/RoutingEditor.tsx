@@ -166,8 +166,8 @@ export function RoutingEditor<T extends Draft>({
   const settingsLayout = layout === "settings";
   const modeSetting = !reassignment && "mode" in draft && (
         <Form.Item label="审批模式">
-          <Radio.Group aria-label="审批模式" value={draft.mode} onChange={event => update({ mode: event.target.value } as Partial<Draft>)} options={[{ value: "REQUIRED", label: "必须审批" }, { value: "AUTHORIZED_BYPASS", label: "按免审权限处理" }]} />
-          <p className="group-note">必须审批：需他人审核。按免审权限处理：具备写入及免审权限可直接生效。</p>
+          <Radio.Group aria-label="审批模式" value={draft.mode} onChange={event => update({ mode: event.target.value } as Partial<Draft>)} options={[{ value: "REQUIRED", label: "必须审批" }, { value: "AUTHORIZED_BYPASS", label: "有免审权限可直通" }]} />
+          <p className="group-note">必须审批：提交后需由下方审批人审核。有免审权限可直通：具备免审权限的人员提交后直接生效。</p>
         </Form.Item>
       );
   const enabledControl = !reassignment && "enabled" in draft && <Switch
@@ -257,25 +257,25 @@ export function RoutingEditor<T extends Draft>({
         />
       )}
       {preview && (
-        <section className="routing-preview" aria-label="候选预览">
-          <h3>候选预览</h3>
+        <section className="routing-preview" aria-label="审批人核对">
+          <h3>审批人核对</h3>
           <CandidateTable candidates={preview.candidates} />
           {!hasApprover && (
-            <Alert type="warning" title="没有可通过审批的有效候选，请调整来源或联系权限管理员。" />
+            <Alert type="warning" title="没有可通过审批的有效人员，请调整所选人员/部门或联系权限管理员。" />
           )}
         </section>
       )}
       <footer className={`routing-actions${settingsLayout ? " routing-settings-actions" : ""}`}>
         <Space wrap>
-        <Button aria-label="预览候选" loading={mutation.pending} onClick={doPreview}>预览候选</Button>
+        <Button aria-label="核对审批人" loading={mutation.pending} onClick={doPreview}>核对审批人</Button>
         <Button
-          aria-label={reassignment ? "确认改派" : "发布配置"}
+          aria-label={reassignment ? "确认改派" : "保存并生效"}
           type="primary"
           loading={mutation.pending}
           disabled={!preview || mutation.pending || ((reassignment || ("mode" in draft ? draft.mode === "REQUIRED" : draft.enabled)) && !hasApprover)}
           onClick={save}
         >
-          {reassignment ? "确认改派" : "发布配置"}
+          {reassignment ? "确认改派" : "保存并生效"}
         </Button>
       </Space></footer>
     </Form>

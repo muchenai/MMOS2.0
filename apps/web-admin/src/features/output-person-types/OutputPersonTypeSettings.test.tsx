@@ -20,17 +20,19 @@ beforeEach(() => {
 function mount(allowManage = true) { return render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><OutputPersonTypeSettings allowManage={allowManage} /></ConfigProvider></AppProviders>); }
 async function edit() { fireEvent.click(await screen.findByRole('button', { name: '编辑新方案名称' })); return within(screen.getByRole('dialog')); }
 async function selectProject() {
-  fireEvent.click(await screen.findByRole('button', { name: '重新识别历史产出' }));
+  fireEvent.click(await screen.findByRole('button', { name: '更新历史产出分类' }));
   fireEvent.mouseDown(await screen.findByLabelText('选择项目'));
   fireEvent.click(await screen.findByText('SYNTH-3 · 合成项目', { selector: '.ant-select-item-option-content' }));
 }
 async function fetchPreview() { await selectProject(); fireEvent.click(screen.getByRole('button', { name: '生成预览' })); await screen.findByText('合成待核对'); }
 
-it('shows immutable identity without internal revisions or mutation controls to readers', async () => {
+it('hides internal system codes and mutation controls from readers', async () => {
   mount(false); await screen.findByText('新方案名称');
-  expect(screen.getByText('EXTERNAL_1')).toBeVisible(); expect(screen.queryByText('字典版本 8')).not.toBeInTheDocument();
+  expect(screen.queryByText('EXTERNAL_1')).not.toBeInTheDocument();
+  expect(screen.queryByText('系统编码')).not.toBeInTheDocument();
+  expect(screen.queryByText('字典版本 8')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '新增类型' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '重新识别历史产出' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '更新历史产出分类' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '编辑新方案名称' })).not.toBeInTheDocument();
 });
 it('requires backend management eligibility even when explicit capability is present', async () => {
@@ -55,7 +57,7 @@ it('creates with the captured registry version and never triggers a reclassifica
   post.mockResolvedValue(ok(row)); mount(); fireEvent.click(await screen.findByRole('button', { name: '新增类型' }));
   fireEvent.change(screen.getByLabelText('类型名称'), { target: { value: '新增类型甲' } }); fireEvent.click(screen.getByRole('button', { name: '保存类型' }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1)); expect(post.mock.calls[0][1].body).toMatchObject({ name: '新增类型甲', registry_version: 8 });
-  await screen.findByText(/历史记录不自动更新/); expect(post.mock.calls[0][0]).toMatch(/output-person-types$/);
+  await screen.findByText(/历史记录不会自动变更/); expect(post.mock.calls[0][0]).toMatch(/output-person-types$/);
 });
 it('uses server search/status and pagination and keeps load failure empty', async () => {
   mount(false); await screen.findByText('新方案名称');
@@ -82,27 +84,27 @@ it('uses one authorized project and dates, shows exact impact and requires expli
     expect(screen.getByText('类型未识别')).toBeVisible();
   });
   expect(screen.getByText('确认后将重新计算 6 份受影响周报，原计算结果会保留供追溯。不会修改飞书源表、人员主库或人工关联的外部人员。')).toBeInTheDocument();
-  const confirm = screen.getByRole('button', { name: '确认应用重新识别' }); expect(confirm).toBeDisabled(); expect(post).toHaveBeenCalledTimes(1);
+  const confirm = screen.getByRole('button', { name: '确认更新' }); expect(confirm).toBeDisabled(); expect(post).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('checkbox')); post.mockResolvedValue(ok({ id: preview.id, status: 'APPLIED', updated_count: 2, conflict_count: 1, affected_report_count: 6 }));
   fireEvent.click(confirm); fireEvent.click(confirm); await screen.findByText(/已更新 2 条/);
   expect(post).toHaveBeenCalledTimes(2); expect(post.mock.calls[1][1]).toMatchObject({ params: { path: { preview_id: preview.id } }, body: { idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/) } });
 });
 it('reuses confirmation key on network retry and invalidates a stale preview on 409', async () => {
   mount(); await fetchPreview(); fireEvent.click(screen.getByRole('checkbox'));
-  post.mockResolvedValue(fail(500, '确认网络失败')); fireEvent.click(screen.getByRole('button', { name: '确认应用重新识别' })); await screen.findByText('确认网络失败');
-  const first = post.mock.calls[1][1].body; fireEvent.click(screen.getByRole('button', { name: '确认应用重新识别' })); await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
-  expect(post.mock.calls[2][1].body).toEqual(first); await waitFor(() => expect(screen.getByRole('button', { name: '确认应用重新识别' })).not.toHaveClass('ant-btn-loading'));
-  post.mockResolvedValue(fail(409, '来源已变更')); fireEvent.click(screen.getByRole('button', { name: '确认应用重新识别' })); await screen.findByText(/来源已变更/);
-  expect(screen.queryByText('合成待核对')).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: '确认应用重新识别' })).not.toBeInTheDocument();
+  post.mockResolvedValue(fail(500, '确认网络失败')); fireEvent.click(screen.getByRole('button', { name: '确认更新' })); await screen.findByText('确认网络失败');
+  const first = post.mock.calls[1][1].body; fireEvent.click(screen.getByRole('button', { name: '确认更新' })); await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+  expect(post.mock.calls[2][1].body).toEqual(first); await waitFor(() => expect(screen.getByRole('button', { name: '确认更新' })).not.toHaveClass('ant-btn-loading'));
+  post.mockResolvedValue(fail(409, '来源已变更')); fireEvent.click(screen.getByRole('button', { name: '确认更新' })); await screen.findByText(/来源已变更/);
+  expect(screen.queryByText('合成待核对')).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: '确认更新' })).not.toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: '选择项目' }).closest('.ant-select')).toHaveTextContent('SYNTH-3 · 合成项目');
 });
 it('does not confirm expired previews', async () => {
   post.mockResolvedValue(ok({ ...preview, expires_at: '2020-01-01T00:00:00Z' })); mount(); await fetchPreview(); fireEvent.click(screen.getByRole('checkbox'));
-  expect(screen.getByRole('button', { name: '确认应用重新识别' })).toBeDisabled(); await waitFor(() => expect(screen.getByText(/预览已过期/)).toBeVisible());
+  expect(screen.getByRole('button', { name: '确认更新' })).toBeDisabled(); await waitFor(() => expect(screen.getByText(/预览已过期/)).toBeVisible());
 });
 it('clears preview details on 403 without exposing them after permission events', async () => {
   mount(); await fetchPreview(); fireEvent.click(screen.getByRole('checkbox')); post.mockResolvedValue(fail(403, '权限已收回')); get.mockResolvedValue(fail(403, '权限已收回'));
-  fireEvent.click(screen.getByRole('button', { name: '确认应用重新识别' })); await screen.findByText('当前无权访问或记录不存在，已清除页面资料。');
+  fireEvent.click(screen.getByRole('button', { name: '确认更新' })); await screen.findByText('当前无权访问或记录不存在，已清除页面资料。');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); expect(screen.queryByText('合成待核对')).not.toBeInTheDocument();
 });
 it('requests status and the next server page explicitly', async () => {

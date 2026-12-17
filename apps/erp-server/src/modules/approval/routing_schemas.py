@@ -59,6 +59,7 @@ class RoutingHistory(Schema):
     enabled: bool
     reason: str
     actor_id: int
+    actor_name: str = ""
     created_at: datetime
 
 

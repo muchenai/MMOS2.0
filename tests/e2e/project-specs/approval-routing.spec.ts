@@ -41,8 +41,8 @@ test("published routing freezes ordinary and child tasks, isolates assigned revi
   for (const [label, kind] of [["普通项目", "ORDINARY"], ["子项目", "SUBPROJECT"]]) {
    await page.getByRole("region", { name: "审批配置", exact: true }).getByText(label, { exact: true }).click(); await page.getByRole("switch", { name: "启用审批配置" }).check();
    await selectPerson(page, "合成任务审核甲"); await selectPerson(page, "合成PMO"); await page.getByLabel("变更原因", { exact: true }).fill(`配置${label}候选`);
-   await clickWrite(page, "预览候选", `/project-routing/${kind}/preview`); await expect(page.getByRole("region", { name: "候选预览" })).toContainText("合成任务审核甲");
-   const published = await clickWrite(page, "发布配置", `/project-routing/${kind}`, "PUT"); expect(published.version).toBe(1); await expect(page.getByText("已发布 · 已启用", { exact: true })).toBeVisible();
+   await clickWrite(page, "核对审批人", `/project-routing/${kind}/preview`); await expect(page.getByRole("region", { name: "审批人核对" })).toContainText("合成任务审核甲");
+   const published = await clickWrite(page, "保存并生效", `/project-routing/${kind}`, "PUT"); expect(published.version).toBe(1); await expect(page.getByText("已发布 · 已启用", { exact: true })).toBeVisible();
   }
   expect(configRequests.some(path => path.includes("/integrations/"))).toBe(false);
   await page.screenshot({ path: info.outputPath("approval-routing-settings.png"), fullPage: true });
@@ -82,7 +82,7 @@ test("published routing freezes ordinary and child tasks, isolates assigned revi
     const dialog = managerPage.getByRole("dialog", { name: "改派审批任务" });
     // Remove all original sources through the real multi-select controls.
     await dialog.locator(".ant-select-selection-item-remove").first().click(); await dialog.locator(".ant-select-selection-item-remove").first().click();
-    await selectPerson(managerPage, "合成任务审核乙"); await dialog.getByLabel("变更原因", { exact: true }).fill("审核人轮换"); await clickWrite(managerPage, "预览候选", `/todos/${pending.todo_id}/reassignment/preview`); const reassigned = await clickWrite(managerPage, "确认改派", `/todos/${pending.todo_id}/reassignment`); expect(reassigned.assignment_version).toBe(2);
+    await selectPerson(managerPage, "合成任务审核乙"); await dialog.getByLabel("变更原因", { exact: true }).fill("审核人轮换"); await clickWrite(managerPage, "核对审批人", `/todos/${pending.todo_id}/reassignment/preview`); const reassigned = await clickWrite(managerPage, "确认改派", `/todos/${pending.todo_id}/reassignment`); expect(reassigned.assignment_version).toBe(2);
     await managerPage.close();
   } finally {
     const revoke = { ...reassignGrant, id: reassignSaved.id, is_active: false, reason: "结束审批路由改派验证，撤回临时例外" };

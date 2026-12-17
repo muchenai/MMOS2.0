@@ -25,7 +25,14 @@ from ..models import (
 )
 from ..storage import OwnedUploadConflict, save_owned_upload
 from .file_locations import capture_file_storage, get_file_storage
-from .project_incentive_configuration import MANAGE, RETRY, require_actor, source_rows, valid_source
+from .project_incentive_configuration import (
+    MANAGE,
+    RETRY,
+    require_actor,
+    source_rows,
+    tenant_names,
+    valid_source,
+)
 
 logger = logging.getLogger(__name__)
 LEASE = timedelta(minutes=5)
@@ -103,8 +110,21 @@ def observe_event(body):
     return receipt
 
 
-def job_out(job):
+def job_out(job, *, actor=None, tenants=None, plan_labels=None):
+    from modules.annotation.services import project_incentive_visible_plan_labels
+
     source = job.source
+    resolved_tenants = tenants if tenants is not None else tenant_names([source.tenant_key])
+    resolved_labels = (
+        plan_labels
+        if plan_labels is not None
+        else (
+            project_incentive_visible_plan_labels(actor, [(job.source_id, job.instance_code)])
+            if actor is not None
+            else {}
+        )
+    )
+    label = resolved_labels.get((job.source_id, job.instance_code), {})
     return {
         key: getattr(job, key)
         for key in (
@@ -120,10 +140,15 @@ def job_out(job):
     } | {
         "source_company_name": source.company.organization_name if source.company_id else "",
         "source_tenant_key": source.tenant_key,
+        "source_tenant_name": resolved_tenants.get(source.tenant_key, ""),
+        "serial_number": label.get("serial_number", ""),
+        "source_project_name": label.get("source_project_name", ""),
     }
 
 
-def jobs(actor, source_id=None, offset=0, limit=20):
+def jobs(actor, source_id=None, only_incomplete=False, offset=0, limit=20):
+    from modules.annotation.services import project_incentive_visible_plan_labels
+
     actor = require_actor(actor, (MANAGE, RETRY))
     rows = (
         ProjectIncentiveJob.objects.select_related("source__company")
@@ -132,7 +157,19 @@ def jobs(actor, source_id=None, offset=0, limit=20):
     )
     if source_id is not None:
         rows = rows.filter(source_id=source_id)
-    return {"items": [job_out(row) for row in rows[offset : offset + limit]], "total": rows.count()}
+    if only_incomplete:
+        rows = rows.filter(state__in=("PENDING", "PROCESSING", "FAILED"))
+    page_rows = list(rows[offset : offset + limit])
+    tenants = tenant_names(row.source.tenant_key for row in page_rows)
+    plan_labels = project_incentive_visible_plan_labels(
+        actor, [(row.source_id, row.instance_code) for row in page_rows]
+    )
+    return {
+        "items": [
+            job_out(row, actor=actor, tenants=tenants, plan_labels=plan_labels) for row in page_rows
+        ],
+        "total": rows.count(),
+    }
 
 
 def retry_job(actor, job_id, request_id):
@@ -160,7 +197,7 @@ def retry_job(actor, job_id, request_id):
         if receipt.instance_code != job.instance_code:
             raise HttpError(409, "project_incentive_retry_conflict")
         if not created:
-            return job_out(job)
+            return job_out(job, actor=actor)
         if job.state != "FAILED":
             raise HttpError(409, "project_incentive_retry_not_available")
         job.state, job.attempt_count, job.error_code = "PENDING", 0, ""
@@ -174,7 +211,7 @@ def retry_job(actor, job_id, request_id):
             after={"source_id": source.pk, "job_id": job.pk, "generation": job.generation},
         )
         transaction.on_commit(lambda: _enqueue(job.pk))
-    return job_out(job)
+    return job_out(job, actor=actor)
 
 
 def _claim(job_id):

@@ -30,10 +30,10 @@ export function QuotationPolicySettings() {
     <header className="settings-panel-header routing-settings-heading">
       <div>
         <h2>报价审批策略</h2>
-        <p className="group-note">这三项策略仅适用于修订 7 以前的项目流程。发布后仅影响这些流程的新提交，已生成的待办、已生效报价及历史票款不变。</p>
+        <p className="group-note">仅适用于沿用旧版报价流程的历史项目；保存后仅对新提交的报价生效，审批中、已生效报价及历史票款不受影响。</p>
       </div>
     </header>
-    {published && <Alert className="routing-published-alert" type="success" showIcon title="报价审批策略已发布" />}
+    {published && <Alert className="routing-published-alert" type="success" showIcon title="报价审批设置已保存生效" />}
     <div className="settings-panel-toolbar routing-settings-toolbar">
       <div className="routing-toolbar-selector">
         <span className="routing-toolbar-label">报价业务类型</span>
@@ -46,7 +46,7 @@ export function QuotationPolicySettings() {
         />
       </div>
       {policy && <div className="routing-policy-status" aria-label="已发布配置状态">
-        <Tag color={policy.configured ? "success" : "default"}>{policy.configured ? `已发布 · ${quotationPolicyModes[policy.mode]}` : "系统默认规则 · 按免审权限处理"}</Tag>
+        <Tag color={policy.configured ? "success" : "default"}>{policy.configured ? `已发布 · ${quotationPolicyModes[policy.mode]}` : `系统默认规则 · ${quotationPolicyModes.AUTHORIZED_BYPASS}`}</Tag>
       </div>}
     </div>
     {policy && <div className="routing-settings-workspace">
@@ -65,24 +65,24 @@ export function QuotationPolicySettings() {
           onDenied={state.deny}
         />
       </div>
-      <aside className="routing-settings-aside" aria-label="已发布策略参考">
+      <aside className="routing-settings-aside" aria-label="已生效名单参考">
         <div className="routing-aside-header">
-          <h3>当前生效参考</h3>
-          <p className="group-note">点击下方条目按需展开查看当前冻结候选人及历史策略记录。</p>
+          <h3>当前生效名单</h3>
+          <p className="group-note">点击下方条目按需展开查看当前可审批人员与历史修改记录。</p>
         </div>
         <div className="routing-aside-metrics">
           <div className="routing-aside-metric">
-            <span>冻结候选</span>
+            <span>当前审批人</span>
             <strong>{policy.candidates.length}</strong>
           </div>
           <div className="routing-aside-metric">
-            <span>调整记录</span>
+            <span>修改记录</span>
             <strong>{policy.history.length}</strong>
           </div>
         </div>
         <Collapse className="routing-reference" key={selected} items={[
-          { key: "candidates", label: `已发布冻结候选（${policy.candidates.length}）`, children: <CandidateTable candidates={policy.candidates} /> },
-          { key: "history", label: `配置历史（${policy.history.length}）`, children: <Table size="small" rowKey="version" dataSource={policy.history} pagination={false} scroll={{ x: 480 }} columns={[{ title: "时间", dataIndex: "created_at", render: formatDateTime }, { title: "操作人 ID", dataIndex: "actor_id" }, { title: "审批模式", dataIndex: "mode", render: (mode: Schema["QuotationPolicyOut"]["mode"]) => quotationPolicyModes[mode] }, { title: "原因", dataIndex: "reason" }]} /> },
+          { key: "candidates", label: `当前可审批人员（${policy.candidates.length}）`, children: <CandidateTable candidates={policy.candidates} /> },
+          { key: "history", label: `修改记录（${policy.history.length}）`, children: <Table size="small" rowKey="version" dataSource={policy.history} pagination={false} scroll={{ x: 480 }} columns={[{ title: "时间", dataIndex: "created_at", render: formatDateTime }, { title: "修改人", key: "actor", render: (_, row) => row.actor_name?.trim() || "系统记录" }, { title: "审批模式", dataIndex: "mode", render: (mode: Schema["QuotationPolicyOut"]["mode"]) => quotationPolicyModes[mode] }, { title: "原因", dataIndex: "reason" }]} /> },
         ]} />
       </aside>
     </div>}

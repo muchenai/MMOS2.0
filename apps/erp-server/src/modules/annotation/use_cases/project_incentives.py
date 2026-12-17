@@ -9,6 +9,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models, transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date, parse_datetime
 from ninja.errors import HttpError
@@ -405,3 +406,25 @@ def associate_project_incentive_plan(actor, plan_id, values):
         result=result,
     )
     return result
+
+
+def project_incentive_visible_plan_labels(actor, pairs):
+    """Return authorized (serial_number, source_project_name) by (source_id, instance_code)."""
+    clean = [(int(sid), str(code)) for sid, code in pairs if sid and code]
+    if not clean:
+        return {}
+    source_ids = {sid for sid, _ in clean}
+    instance_codes = {code for _, code in clean}
+    labels = {}
+    for plan in _rows().filter(source_id__in=source_ids, instance_code__in=instance_codes):
+        if (plan.source_id, plan.instance_code) not in clean or not _source_current(plan):
+            continue
+        try:
+            _require_view(actor, plan)
+        except (PermissionDenied, Http404):
+            continue
+        labels[(plan.source_id, plan.instance_code)] = {
+            "serial_number": plan.serial_number,
+            "source_project_name": plan.source_project_name,
+        }
+    return labels

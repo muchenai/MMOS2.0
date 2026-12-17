@@ -49,9 +49,9 @@ test('explicit incentive configuration permission opens its settings without unr
   await page.route('**/api/v1/integrations/project-incentives/jobs?*', route => route.fulfill({ json: { items: [], total: 0 } }));
   await page.route('**/api/v1/integrations/project-incentives/options', route => route.fulfill({ json: { companies: [{ id: 1, name: '合成公司' }], tenant_keys: ['synthetic-tenant'] } }));
   await page.goto('/project-group-settings');
-  await expect(page.getByRole('tab', { name: '激励审批同步' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '激励方案同步' })).toBeVisible();
   await expect(page.getByRole('tab', { name: '自动建群' })).toHaveCount(0);
-  await page.getByRole('button', { name: '新增来源' }).click();
+  await page.getByRole('button', { name: '添加公司' }).click();
   await expect(page.getByText('合成公司', { exact: true })).toBeVisible();
   await expect(page.getByLabel('公司', { exact: true })).toHaveRole('combobox');
   await expect(page.getByLabel('公司 ID', { exact: true })).toHaveCount(0);
