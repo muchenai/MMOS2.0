@@ -191,3 +191,69 @@ it('persists fulltime pool tab and search across returning from person detail', 
     expect.any(AbortSignal),
   );
 });
+
+it.each(['intern', 'fulltime'] as const)(
+  '可用人员 %s 默认展开全部筛选并支持能力标签、学历、专业筛选与列表展示',
+  async (view) => {
+    vi.mocked(schedulingApi.rows).mockResolvedValue({
+      total: 1,
+      education_options: ['大专', '成人本科', '本科', '硕士研究生', '博士研究生'],
+      ability_tag_options: ['双语评测', '代码质检'],
+      items: [
+        {
+          ...releaseRow,
+          education: '本科',
+          major: '软件工程',
+          ability_tags: ['双语评测', '代码质检'],
+        },
+      ],
+    });
+    window.history.replaceState(null, '', `/project-intern-pool?view=${view}`);
+    render(<PersonnelPoolPage navigate={vi.fn()} />);
+
+    // 可用人员默认展开高级筛选行，且不再显示“来源待接入”
+    expect(await screen.findByRole('button', { name: '收起筛选' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.queryByText(/来源待接入/)).toBeNull();
+    expect(screen.getByRole('combobox', { name: '能力标签筛选' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: '学历筛选' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: '专业筛选' })).toBeVisible();
+
+    expect(screen.getByRole('columnheader', { name: '学历 / 专业' })).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: '能力标签' })).toBeVisible();
+    expect(await screen.findByText('本科')).toBeVisible();
+    expect(screen.getByText('软件工程')).toBeVisible();
+    expect(screen.getByText('双语评测')).toBeVisible();
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '能力标签筛选' }));
+    fireEvent.click(
+      await screen.findByText('代码质检', { selector: '.ant-select-item-option-content' }),
+    );
+    expect(schedulingApi.rows).toHaveBeenLastCalledWith(
+      expect.objectContaining({ view, ability_tags: ['代码质检'] }),
+      expect.any(AbortSignal),
+    );
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '学历筛选' }));
+    fireEvent.click(
+      await screen.findByText('本科', { selector: '.ant-select-item-option-content' }),
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: '专业筛选' }), {
+      target: { value: '软件' },
+    });
+    expect(schedulingApi.rows).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        view,
+        ability_tags: ['代码质检'],
+        educations: ['本科'],
+        major: '软件',
+      }),
+      expect.any(AbortSignal),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '重置筛选' }));
+    expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toEqual({ view, offset: 0, limit: 10 });
+  },
+);

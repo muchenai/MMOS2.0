@@ -117,6 +117,14 @@ from .use_cases.monthly_cost_labels import (
     save_person_monthly_cost_label,
 )
 from .use_cases.operating_positions import operating_position_projection
+from .use_cases.payroll_closing import (
+    payroll_closing_people as payroll_closing_people,
+)
+from .use_cases.payroll_closing import payroll_confirmed_exits as payroll_confirmed_exits
+from .use_cases.payroll_closing import payroll_period_assignments as payroll_period_assignments
+from .use_cases.payroll_closing import (
+    verified_training_payroll_owners as verified_training_payroll_owners,
+)
 from .use_cases.people import import_directory_people, require_people_admin, save_person
 from .use_cases.people_dashboard import people_dashboard, people_dashboard_details
 from .use_cases.people_queries import (
@@ -144,6 +152,7 @@ from .use_cases.personnel_queries import (
 from .use_cases.personnel_source_sync import sync_person_fields_from_verified_facts
 from .use_cases.project_staffing_profile import (
     download_project_person_education_attachment,
+    project_people_staffing_backgrounds,
     project_person_staffing_profile,
 )
 from .use_cases.project_training_periods import (
@@ -574,6 +583,7 @@ __all__ = [
     "person_monthly_cost_label",
     "save_person_monthly_cost_label",
     "person_detail",
+    "project_people_staffing_backgrounds",
     "project_person_staffing_profile",
     "download_project_person_education_attachment",
     "can_access_person_sensitive_field",
@@ -1242,6 +1252,12 @@ def visible_project_onboarding_case_ids(actor, case_ids):
     from .use_cases.local_onboarding_account import visible_project_onboarding_case_ids as execute
 
     return execute(actor, case_ids)
+
+
+def effective_signed_main_contract_types(person_ids, *, as_of, lock=False):
+    from .use_cases.historical_contracts import effective_signed_main_contract_types as execute
+
+    return execute(person_ids, as_of=as_of, lock=lock)
 
 
 def historical_contract_people(actor, *, search):

@@ -1,5 +1,5 @@
 import { Component, useCallback, useState, type ReactNode } from 'react';
-import { ClampedCellText, DetailPageHeader, PersonAvatar } from '@mmos/ui';
+import { ClampedCellText, DetailPageHeader } from '@mmos/ui';
 import { Alert, Table, Tabs, Typography } from 'antd';
 import { api, type Capabilities, type Schema } from '../projects/api';
 import { hasBusinessAccess } from '../projects/permissions';
@@ -22,8 +22,9 @@ import { PersonIdentityPanel } from '../person-links/PersonIdentityPanel';
 import { PersonContractsPanel } from './PersonContractsPanel';
 import { PersonDossierPanel } from './PersonDossierPanel';
 import { PersonBankPanel, PersonBenefitsPanel } from './PersonBenefitsPanel';
+import { CoveragePersonPanel } from '../payroll/coverage/CoveragePersonPanel';
 import { canChangePayrollBankCard, canViewSalaryProfiles, canViewSocialSecurity } from '../payroll/access';
-import { PersonProjectsPanel } from './PersonProjectsPanel';
+import { PersonManagerHistory, PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonFeishuSourcePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
 import { HistoricalAssignments } from './HistoricalAssignments';
 import type { PersonAttendanceViewState } from './PersonAttendanceRecords';
@@ -124,6 +125,9 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     { key: 'dossier', label: '人员档案', children: row && <PersonDossierPanel dossier={dossier} source={source}
       canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} navigate={navigate} /> },
     ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),
+    ...(row?.project_manager_history != null && hasBusinessAccess(capabilities, 'annotation.read_personnel_schedule') ? [{
+      key: 'manager-history', label: '项目经理履历', children: <PersonManagerHistory entries={row.project_manager_history} />,
+    }] : []),
     ...(row && (row.benefits?.bank_accounts != null || canChangePayrollCard) ? [{
       key: 'bank',
       label: '银行资料',
@@ -135,17 +139,17 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         onCardSwitched={state.reload}
       />,
     }] : []),
-    ...(row && (row.benefits?.benefits != null || canViewPayrollProfile || canViewSocial) ? [{
+    ...(row && (row.benefits?.benefits != null || canViewPayrollProfile || canViewSocial || capabilities.operations?.['payroll.view_housing_fund']) ? [{
       key: 'benefits',
       label: '薪资与保障',
-      children: <PersonBenefitsPanel
+      children: <><PersonBenefitsPanel
         data={row.benefits}
         source={source}
         personId={id}
         canViewPayrollProfile={canViewPayrollProfile}
         canViewSocialSecurity={canViewSocial}
         navigate={navigate}
-      />,
+      />{capabilities.operations?.['payroll.view_housing_fund'] === true && <CoveragePersonPanel key={id} personId={id} />}</>,
     }] : []),
     ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} navigate={navigate} /> }] : []),
     ...(history ? [{ key: 'assignments', label: '任职记录', children: <>
@@ -175,7 +179,6 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     <DetailPageHeader
       className="person-detail__header"
       title={row?.name ?? '人员详情'}
-      avatar={row && <PersonAvatar name={row.name} src={row.avatar_url} size={48} />}
       back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
       status={row && <EnumTag domain="employment" value={row.employment_status} />}
       description={row && <div className="person-detail__number"><span>工号</span> <Typography.Text copyable={row.employee_no ? { text: row.employee_no } : false}>{row.employee_no ?? '未匹配'}</Typography.Text></div>}

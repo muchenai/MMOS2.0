@@ -1,13 +1,23 @@
 from datetime import date
 from uuid import UUID
 
+from django.http import HttpResponse
 from ninja import File, Form, Query, Router
 from ninja.errors import HttpError
 from ninja.files import UploadedFile
 
 from erp_server.business import ERRORS, Error, PositiveId
 
-from . import services
+from . import (
+    arrears_api,
+    closing_api,
+    commissions_api,
+    coverage_api,
+    funding_api,
+    payslips_api,
+    services,
+)
+from .draft_api import router as draft_router
 from .schemas import (
     CostGradeRates,
     CostGradeRateUpdate,
@@ -70,8 +80,15 @@ from .schemas_foundation import (
     PayrollSpecialCostPlanListOut,
     PayrollSpecialCostPlanRow,
 )
+from .schemas_monthly_trial import MonthlySalaryTrialOut, MonthlySalaryTrialQuery
 
 router = Router(tags=["payroll"])
+
+
+@router.get("monthly-trial", response={200: MonthlySalaryTrialOut, **ERRORS})
+def monthly_salary_trial(request, response: HttpResponse, query: Query[MonthlySalaryTrialQuery]):
+    response["Cache-Control"] = "private, no-store"
+    return services.monthly_salary_trial(request.auth, **query.model_dump())
 
 
 @router.get("cost-grade-rates", response={200: CostGradeRates, **ERRORS})
@@ -707,7 +724,7 @@ def payroll_subsidies_training_export(request, payload: SubsidyCsvExportIn):
 # 闭环五：财务提成导入、PM 历史亏损台账与 Offer 保底就高核算
 # ===========================================================================
 
-from .schemas_commissions import (  # noqa: E402
+from .schemas_commission_ledgers import (  # noqa: E402
     CommissionBatchesListOut,
     CommissionCalculateIn,
     CommissionCalculateOut,
@@ -1132,3 +1149,12 @@ def payroll_social_security_ledger_export(request, payload: SocialLedgerExportIn
 )
 def payroll_social_security_overdue_export(request, payload: SocialLedgerExportIn):
     return services.export_social_overdue_expenses_csv(request.auth, **payload.model_dump())
+
+
+router.add_router("", draft_router)
+router.add_router("arrears", arrears_api.router)
+router.add_router("closing", closing_api.router)
+router.add_router("commissions", commissions_api.router)
+router.add_router("coverage", coverage_api.router)
+router.add_router("funding", funding_api.router)
+router.add_router("payslips", payslips_api.router)

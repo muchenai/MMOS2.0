@@ -1,0 +1,156 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Button, DatePicker, Descriptions, Drawer, Input, InputNumber, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
+import { PageState, ScrollableListPage } from '@mmos/ui';
+import dayjs from 'dayjs';
+import { AUTH_EXPIRED_EVENT } from '../../../shared/api/client';
+import { createUuid } from '../../../shared/api/idempotencyKey';
+import { ApiError, type Capabilities } from '../../projects/api';
+import { canOperate, PERMISSIONS_CHANGED_EVENT } from '../../projects/permissions';
+import { ResourceState } from '../../projects/ResourceState';
+import { useMutation } from '../../projects/useResource';
+import { type OnPayrollDenied, usePayrollRead } from '../monthlyTrialRequests';
+import { payslipsApi as api, type Employee, type Entry, type Internal, type Job } from './api';
+
+type Scope = { view: boolean; manage: boolean; summary: boolean; export: boolean; settle: boolean };
+type Props = { month: string; scope: Scope; onDenied: OnPayrollDenied };
+const stateLabel: Record<string, string> = { PENDING: '待生成', GENERATED: '待导出', EXPORTED: '已导出', DELIVERED: '已送达', DISPUTED: '存在线下异议', QUEUED: '排队中', RUNNING: '生成中', READY: '可下载', FAILED: '生成失败', OPEN: '登记异议', RESOLVE: '处理异议' };
+const employment: Record<string, string> = { EMPLOYED: '在职', LEAVING: '离职中', LEFT: '已离职', PENDING_ONBOARDING: '待入职' };
+const kindLabel: Record<string, string> = { BANK: '分主体发薪底表', TAX: '分主体及税类报税底表', SINGLE: '单人工资条', ZIP: '工资条压缩包', EXCEL: '工资条汇总明细' };
+function useWrite(onDenied: OnPayrollDenied) {
+  const mutation = useMutation(onDenied);
+  const last = useRef<{ signature: string; key: string } | undefined>(undefined);
+  const send = <T,>(signature: string, fn: (key: string) => Promise<T>, success: (out: T) => void) => {
+    if (last.current?.signature !== signature) last.current = { signature, key: createUuid() };
+    const key = last.current.key;
+    return mutation.run(() => fn(key), data => { last.current = undefined; success(data); });
+  };
+  return { ...mutation, send };
+}
+function Failure({ error }: { error?: Error }) {
+  return error ? <Alert type="error" showIcon title={error.message} /> : null;
+}
+
+function Detail({ entry, internal, current, onClose, reload, onDenied }: { entry: Entry; internal: boolean; current: boolean; onClose: () => void; reload: () => void; onDenied: OnPayrollDenied }) {
+  const detail = usePayrollRead<Employee | Internal>(useCallback((signal: AbortSignal) => internal ? api.reconcile(entry.id, signal) : api.preview(entry.id, signal), [entry.id, internal]), onDenied);
+  const [note, setNote] = useState('');
+  const write = useWrite(onDenied);
+  const audit = detail.data && 'events' in detail.data ? detail.data : undefined;
+  const event = audit?.state === 'EXPORTED' ? 'DELIVERED' : audit?.state === 'DELIVERED' ? 'OPEN' : audit?.state === 'DISPUTED' ? 'RESOLVE' : undefined;
+  return <Drawer open title={`${internal ? '内部核对' : '员工版预览'} · ${entry.employee_no}`} onClose={onClose} size="large">
+    {!detail.data ? <ResourceState error={detail.error} reload={detail.reload} /> : <Space orientation="vertical" style={{ width: '100%' }}>
+      <Typography.Title level={4}>{detail.data.month} 工资条 · V{detail.data.version}{detail.data.version > 1 ? ' 更正版' : ''}</Typography.Title>
+      {detail.data.reason && <Typography.Text>{detail.data.reason}</Typography.Text>}
+      {detail.data.groups.map(g => <Descriptions key={g.title} bordered size="small" title={g.title} items={g.items.map(i => ({ key: i.key, label: i.label, children: i.value }))} />)}
+      {audit && <><Alert showIcon type="info" title={`仅供内部核对：AS 补发应报税 ${audit.as_difference}`} description={audit.internal_reason || '员工文件不显示此差额。'} />
+        <Typography.Title level={5}>导出、送达与异议记录</Typography.Title>
+        {audit.events.map((e, i) => <div key={`${e.at}/${i}`}>{e.at} · {stateLabel[e.action] ?? e.action} · 操作人 #{e.actor_id} {e.note}</div>)}
+        {!audit.events.length && <Typography.Text type="secondary">暂无办理记录</Typography.Text>}
+        {current && event && entry.slip_id && <><Input.TextArea maxLength={500} aria-label="线下办理备注" placeholder={event === 'DELIVERED' ? '送达说明（选填）' : '请填写员工异议或处理结果'} value={note} onChange={e => setNote(e.target.value)} />
+          <Button disabled={event !== 'DELIVERED' && !note.trim()} loading={write.pending} onClick={() => {
+            const id = entry.slip_id;
+            if (id) void write.send(`${id}:${event}:${note}`, key => api.register(entry.id, { expected_slip_id: id, action: event, note: note.trim(), idempotency_key: key }), () => { setNote(''); detail.reload(); reload(); });
+          }}>{event === 'DELIVERED' ? '登记已送达' : event === 'OPEN' ? '登记线下异议' : '确认异议已处理'}</Button></>}
+      </>}
+      <Failure error={write.error} />
+    </Space>}
+  </Drawer>;
+}
+
+function Entries({ month, scope, closeId, onDenied, openJobs }: Props & { closeId: number | null; openJobs: () => void }) {
+  const [search, setSearch] = useState(''); const [department, setDepartment] = useState('');
+  const [employmentStatus, setEmploymentStatus] = useState<string>(); const [version, setVersion] = useState<number | null>(null);
+  const [page, setPage] = useState(1); const [selected, setSelected] = useState<{ entry: Entry; internal: boolean }>();
+  const [format, setFormat] = useState<'PDF' | 'PNG'>('PDF'); const [notice, setNotice] = useState('');
+  const ledger = usePayrollRead(useCallback((signal: AbortSignal) => api.entries({ month, search, department, employment_status: employmentStatus, version: version ?? undefined, offset: (page - 1) * 30, limit: 30 }, signal), [month, search, department, employmentStatus, version, page]), onDenied);
+  const write = useWrite(onDenied);
+  const gen = (all: boolean) => closeId && write.send(`gen:${closeId}:${all}`, key => api.generate({ close_id: closeId, all_staff: all, idempotency_key: key }), out => { setNotice(`本次出具 ${out.count} 份工资条。`); ledger.reload(); });
+  const filtered = () => { setPage(1); setSelected(undefined); };
+  return <Space orientation="vertical" style={{ width: '100%' }}>
+    <Space wrap>
+      <Input.Search aria-label="姓名或员工编号" placeholder="姓名或员工编号" allowClear onSearch={v => { setSearch(v.trim()); filtered(); }} />
+      <Input.Search aria-label="部门" placeholder="部门全称" allowClear onSearch={v => { setDepartment(v.trim()); filtered(); }} />
+      <Select aria-label="在职状态" placeholder="在职状态" style={{ width: 120 }} allowClear value={employmentStatus} onChange={v => { setEmploymentStatus(v); filtered(); }} options={Object.entries(employment).map(([value, label]) => ({ value, label }))} />
+      {scope.manage && <InputNumber aria-label="历史锁账版本" placeholder="历史版本号" min={1} precision={0} value={version} onChange={v => { setVersion(v); filtered(); }} />}
+      {scope.manage && closeId && version == null && <><Button type="primary" disabled={write.pending} onClick={() => void gen(false)}>生成待出具工资条</Button><Popconfirm title="为本次重新锁账的全员出具版本？" onConfirm={() => void gen(true)}><Button disabled={write.pending}>按全员出具</Button></Popconfirm></>}
+      {scope.export && <Select aria-label="工资条个人文件格式" value={format} onChange={setFormat} options={[{ value: 'PDF' }, { value: 'PNG' }]} />}
+    </Space>
+    {version != null && <Alert type="info" title={`只读查看锁账版本 V${version}，不能导出或办理。`} />}
+    {notice && <Alert type="success" title={notice} />}<Failure error={write.error} />
+    {!ledger.data ? <ResourceState error={ledger.error} reload={ledger.reload} /> : <Table<Entry> size="small" rowKey="id" dataSource={ledger.data.items} scroll={{ x: 950 }} pagination={{ current: page, pageSize: 30, total: ledger.data.count, showSizeChanger: false, onChange: p => { setPage(p); setSelected(undefined); } }} columns={[
+      { title: '员工编号', dataIndex: 'employee_no' }, { title: '姓名', dataIndex: 'name' }, { title: '部门', dataIndex: 'department' }, { title: '在职状态', render: (_, r) => employment[r.employment_status] ?? r.employment_status },
+      { title: '工资条版本', render: (_, r) => r.version ? `V${r.version}` : '—' }, { title: '办理状态', render: (_, r) => stateLabel[r.state] ?? r.state },
+      { title: '操作', render: (_, r) => r.slip_id && <Space wrap>{version == null && closeId && <Button size="small" onClick={() => setSelected({ entry: r, internal: false })}>员工版预览</Button>}
+        {scope.manage && <Button size="small" onClick={() => setSelected({ entry: r, internal: true })}>内部核对与登记</Button>}
+        {scope.export && closeId && version == null && <Button size="small" disabled={write.pending} onClick={() => void write.send(`single:${closeId}:${r.slip_id}:${format}`, key => api.export({ close_id: closeId, person_id: r.person_id, department: '', kind: 'SINGLE', file_format: format, idempotency_key: key }), openJobs)}>导出单人 {format}</Button>}</Space> },
+    ]} />}
+    {selected && <Detail key={`${selected.entry.id}:${selected.internal}`} {...selected} current={version == null && !!closeId} onClose={() => setSelected(undefined)} onDenied={onDenied} reload={ledger.reload} />}
+  </Space>;
+}
+
+function Summary({ month, onDenied }: Pick<Props, 'month' | 'onDenied'>) {
+  const data = usePayrollRead(useCallback((signal: AbortSignal) => api.summary(month, signal), [month]), onDenied);
+  if (!data.data) return <ResourceState error={data.error} reload={data.reload} />;
+  const s = data.data;
+  return <Descriptions title={`${s.month} 全月锁账汇总 · V${s.version}`} bordered items={[
+    { key: 'people', label: '人数', children: s.people }, { key: 'taxable', label: '报税工资合计', children: s.AU },
+    { key: 'deductions', label: '代缴小计合计', children: s.BA }, { key: 'net', label: '实发工资合计', children: s.BB },
+    ...Object.entries(s.states).map(([k, v]) => ({ key: k, label: stateLabel[k] ?? k, children: `${v} 人` })),
+  ]} />;
+}
+
+function Jobs({ month, formal, closeId, onDenied }: { month: string; formal: boolean; closeId: number | null; onDenied: OnPayrollDenied }) {
+  const jobs = usePayrollRead(useCallback((signal: AbortSignal) => api.jobs(month, formal, signal), [month, formal]), onDenied);
+  const [department, setDepartment] = useState(''); const [format, setFormat] = useState<'PDF' | 'PNG'>('PDF');
+  const write = useWrite(onDenied);
+  function submit(kind: 'BANK' | 'TAX' | 'EXCEL' | 'ZIP') {
+    if (!closeId) return;
+    return write.send(`${closeId}/${kind}/${format}/${department}`, key => kind === 'BANK' || kind === 'TAX'
+      ? api.settle({ close_id: closeId, kind, idempotency_key: key })
+      : api.export({ close_id: closeId, kind, file_format: kind === 'EXCEL' ? 'XLSX' : format, department: department.trim(), idempotency_key: key }), jobs.reload);
+  }
+  return <Space orientation="vertical" style={{ width: '100%' }}>
+    <Typography.Paragraph>{formal ? '仅使用锁账时冻结的身份、分摊与核准模板；不调用银行或税务系统。' : '部门留空表示整月。ZIP 内含每人独立文件和汇总明细 Excel；单人文件可在个人台账申请。'}</Typography.Paragraph>
+    <Space wrap>{!formal && <><Input aria-label="批量导出部门" placeholder="部门全称（留空为全月）" maxLength={300} value={department} onChange={e => setDepartment(e.target.value)} /><Select aria-label="批量文件格式" value={format} onChange={setFormat} options={[{ value: 'PDF' }, { value: 'PNG' }]} /></>}
+      {(formal ? ['BANK', 'TAX'] as const : ['ZIP', 'EXCEL'] as const).map(k => <Button key={k} disabled={!closeId || write.pending} onClick={() => void submit(k)}>{kindLabel[k]}</Button>)}
+      <Button onClick={jobs.reload}>刷新文件状态</Button></Space>
+    <Failure error={write.error} />
+    {!jobs.data ? <ResourceState error={jobs.error} reload={jobs.reload} /> : <Table<Job> rowKey="id" size="small" pagination={false} dataSource={jobs.data.items} scroll={{ x: 650 }} columns={[
+      { title: '任务', dataIndex: 'id' }, { title: '类型', render: (_, r) => kindLabel[r.kind] }, { title: '范围', render: (_, r) => `${r.people} 人` },
+      { title: '状态', render: (_, r) => r.close_id !== closeId ? '旧版（不可下载）' : stateLabel[r.state] }, { title: '故障码', dataIndex: 'error_code' },
+      { title: '操作', render: (_, r) => r.close_id === closeId && (r.state === 'READY' ? <Button disabled={write.pending} onClick={() => void write.run(() => api.download(r.id, formal), blob => {
+        const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = r.filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      })}>受控下载</Button> : <Button disabled={write.pending || r.attempts >= 3} onClick={() => void write.send(`retry:${r.id}`, key => api.retry(r.id, formal, key), jobs.reload)}>重试</Button>) },
+    ]} />}
+  </Space>;
+}
+
+function Workspace({ month, scope, onMonth, onDenied }: Props & { onMonth: (v: string) => void }) {
+  const period = usePayrollRead(useCallback((signal: AbortSignal) => api.period(month, signal), [month]), onDenied);
+  const tabs = [...(scope.view || scope.manage ? [{ key: 'entries', label: '个人台账' }] : []), ...(scope.summary ? [{ key: 'summary', label: '全月汇总' }] : []), ...(scope.export ? [{ key: 'jobs', label: '工资条导出' }] : []), ...(scope.settle ? [{ key: 'settlements', label: '正式底表' }] : [])];
+  const [tab, setTab] = useState(tabs[0].key);
+  const closeId = period.data?.close_id ?? null;
+  return <ScrollableListPage title="每月工资条" tabs={tabs} activeKey={tab} onTabChange={setTab} filters={<Space wrap><DatePicker picker="month" aria-label="工资归属月" value={dayjs(`${month}-01`)} allowClear={false} onChange={d => d && onMonth(d.format('YYYY-MM'))} /><Button onClick={period.reload}>核对锁账状态</Button>
+    {period.data && <Tag>{closeId ? `已锁账 V${period.data.version}` : '未锁账'}</Tag>}</Space>}>
+    {!period.data ? <ResourceState error={period.error} reload={period.reload} /> : <>
+      {!closeId && <Alert type="info" showIcon title="该月没有当前锁账版本，不能生成、预览员工版或下载。" />}
+      {tab === 'entries' && <Entries key={String(closeId)} month={month} scope={scope} closeId={closeId} onDenied={onDenied} openJobs={() => setTab('jobs')} />}
+      {tab === 'summary' && closeId && <Summary month={month} onDenied={onDenied} />}
+      {(tab === 'jobs' || tab === 'settlements') && <Jobs key={tab} month={month} formal={tab === 'settlements'} closeId={closeId} onDenied={onDenied} />}
+    </>}
+  </ScrollableListPage>;
+}
+
+export default function PayslipsPage({ capabilities }: { capabilities: Capabilities }) {
+  const [month, setMonth] = useState(() => dayjs().subtract(1, 'month').format('YYYY-MM'));
+  const [denied, setDenied] = useState<Error>(); const [rev, setRev] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRev(n => n + 1); const expire = () => setDenied(new ApiError(401, undefined));
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, refresh); window.addEventListener(AUTH_EXPIRED_EVENT, expire);
+    return () => { window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refresh); window.removeEventListener(AUTH_EXPIRED_EVENT, expire); };
+  }, []);
+  const has = (p: string) => canOperate(capabilities, `payroll.${p}`);
+  const scope = { view: has('view_payslips'), manage: has('manage_payslips'), summary: has('view_payslip_summary'), export: has('export_payslips'), settle: has('export_salary_settlement') };
+  if (!Object.values(scope).some(Boolean)) return <PageState state="forbidden" />;
+  if (denied) return <ResourceState error={denied} reload={() => setDenied(undefined)} />;
+  return <Workspace key={`${month}:${Object.values(scope).join(':')}:${rev}`} month={month} onMonth={setMonth} scope={scope} onDenied={setDenied} />;
+}

@@ -104,6 +104,9 @@ class ScheduleRow(Schema):
     actions: list[str]
     classification: str = ""
     classification_reason: str = ""
+    education: str | None = None
+    major: str | None = None
+    ability_tags: list[str] = Field(default_factory=list)
     workExperienceMatch: str | None = None
     relation: str = ""
     starts_on: date | None = None
@@ -157,6 +160,8 @@ class ScheduleRows(Schema):
     scope_total: int | None = None
     items: list[ScheduleRow]
     managers: list[ScheduleOption] = Field(default_factory=list)
+    education_options: list[str] = Field(default_factory=list)
+    ability_tag_options: list[str] = Field(default_factory=list)
     source_sync: ScheduleSourceSyncStatus | None = None
 
 

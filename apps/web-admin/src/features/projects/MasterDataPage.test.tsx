@@ -409,16 +409,21 @@ it("restores customer list filters and carries them through row navigation", asy
 });
 
 
-it("shows the work avatar alongside the personnel name", async () => {
+it("keeps personnel names clickable without an avatar or initial", async () => {
   const src = "/api/v1/iam/avatar/" + "b".repeat(64) + "?person_id=8";
   get.mockResolvedValue({ data: { count: 1, items: [
     { person_id: 8, employee_no: "E008", name: "头像员工", avatar_url: src, employment_status: "EMPLOYED" },
     { person_id: 9, employee_no: "E009", name: "未绑定员工", employment_status: "EMPLOYED" },
   ] }, response: new Response() });
-  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
-  const row = (await screen.findByText("头像员工")).closest("tr")!;
-  expect(row.querySelector("img")).toHaveAttribute("src", src);
-  expect(within(screen.getByText("未绑定员工").closest("tr")!).getByText("未")).toBeVisible();
+  const navigate = vi.fn();
+  const caps = { ...legacyCapabilities, permissions_mode: "GRANULAR" as const, operations: { "hr.view_people": true } };
+  render(<AppProviders><MasterDataPage kind="people" capabilities={caps} navigate={navigate} /></AppProviders>);
+  const name = await screen.findByRole("link", { name: "头像员工" });
+  expect(name).toHaveAttribute("href", "/people/8");
+  expect(screen.getByRole("link", { name: "未绑定员工" })).toBeVisible();
+  expect(document.querySelector(".erp-person-avatar")).toBeNull();
+  fireEvent.click(name);
+  expect(navigate).toHaveBeenCalledWith("/people/8");
 });
 
 it("shows the standard personnel columns and switches the employment status tab", async () => {

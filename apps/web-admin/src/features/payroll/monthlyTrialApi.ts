@@ -1,0 +1,51 @@
+import type { paths } from '@mmos/api-client';
+import { erpApi } from '../../shared/api/client';
+import { result } from '../projects/api';
+
+type TrialRead = paths['/api/v1/payroll/monthly-trial']['get'];
+type AdjustmentWrite = paths['/api/v1/payroll/monthly-trial/adjustments/{person_id}']['post'];
+type BatchStage = paths['/api/v1/payroll/statutory-batches/stage']['post'];
+type BatchReview = paths['/api/v1/payroll/statutory-batches/{batch_id}/review']['post'];
+type BatchConfirm = paths['/api/v1/payroll/statutory-batches/{batch_id}/confirm']['post'];
+export type TrialRow = TrialRead['responses'][200]['content']['application/json']['items'][number];
+export type AdjustmentInput = AdjustmentWrite['requestBody']['content']['application/json'];
+export type Batch = paths['/api/v1/payroll/statutory-batches/{batch_id}']['get']['responses'][200]['content']['application/json'];
+export type BatchRow = Batch['rows'][number];
+export type ReviewInput = BatchReview['requestBody']['content']['application/json'];
+
+export const monthlyTrialApi = {
+  trial: (query: NonNullable<TrialRead['parameters']['query']>, signal: AbortSignal) =>
+    result(erpApi.GET('/api/v1/payroll/monthly-trial', { params: { query }, signal, cache: 'no-store' })),
+
+  reconciliation: (month: string, signal: AbortSignal) =>
+    result(erpApi.GET('/api/v1/payroll/monthly-trial/reconciliation', { params: { query: { month } }, signal, cache: 'no-store' })),
+
+  saveAdjustment: (personId: number, body: AdjustmentInput) =>
+    result(erpApi.POST('/api/v1/payroll/monthly-trial/adjustments/{person_id}', { params: { path: { person_id: personId } }, body })),
+
+  batches: (month: string, offset: number, limit: number, signal: AbortSignal) =>
+    result(erpApi.GET('/api/v1/payroll/statutory-batches', { params: { query: { salary_month: month, offset, limit } }, signal, cache: 'no-store' })),
+
+  batch: (batchId: number, signal: AbortSignal) =>
+    result(erpApi.GET('/api/v1/payroll/statutory-batches/{batch_id}', { params: { path: { batch_id: batchId } }, signal, cache: 'no-store' })),
+
+  entities: (signal: AbortSignal) =>
+    result(erpApi.GET('/api/v1/payroll/statutory-batches/entities', { signal, cache: 'no-store' })),
+
+  stage: (query: NonNullable<BatchStage['parameters']['query']>, files: File[]) =>
+    result(erpApi.POST('/api/v1/payroll/statutory-batches/stage', {
+      params: { query },
+      body: { files: files.map(file => file.name) },
+      bodySerializer: () => {
+        const form = new FormData();
+        for (const file of files) form.append('files', file);
+        return form;
+      },
+    })),
+
+  review: (batchId: number, body: ReviewInput) =>
+    result(erpApi.POST('/api/v1/payroll/statutory-batches/{batch_id}/review', { params: { path: { batch_id: batchId } }, body })),
+
+  confirm: (batchId: number, body: BatchConfirm['requestBody']['content']['application/json']) =>
+    result(erpApi.POST('/api/v1/payroll/statutory-batches/{batch_id}/confirm', { params: { path: { batch_id: batchId } }, body })),
+};

@@ -933,27 +933,14 @@ def _readable_project_source_value(value) -> str | None:
     return None
 
 
-@sensitive_variables()
-def personnel_project_profile_fields(person_id: int) -> dict[str, str | bool | None]:
-    """仅按白名单从已核实飞书人员主库快照提取项目侧用人展示字段，严禁透出隐私与附件。"""
+def _empty_project_profile_fields() -> dict[str, str | bool | None]:
     empty: dict[str, str | bool | None] = {key: None for key, _ in _PROJECT_PROFILE_SOURCE_FIELDS}
     empty["company_feishu_account"] = None
     empty["company_feishu_account_conflict"] = False
+    return empty
 
-    row = (
-        FeishuPersonnelSourceSnapshot.objects.select_related("person")
-        .filter(person_id=person_id, source=SOURCE, last_success_at__isnull=False)
-        .first()
-    )
-    if (
-        row is None
-        or row.employee_no_snapshot != row.person.employee_no
-        or not isinstance(row.snapshot, dict)
-        or not row.snapshot
-    ):
-        return empty
 
-    snapshot = row.snapshot
+def _extract_project_profile_fields(snapshot: dict) -> dict[str, str | bool | None]:
     result: dict[str, str | bool | None] = {
         key: _readable_project_source_value(_snapshot_value(snapshot, (source_name,)))
         for key, source_name in _PROJECT_PROFILE_SOURCE_FIELDS
@@ -968,6 +955,39 @@ def personnel_project_profile_fields(person_id: int) -> dict[str, str | bool | N
     result["company_feishu_account"] = " / ".join(account_values) if account_values else None
     result["company_feishu_account_conflict"] = len(account_values) > 1
     return result
+
+
+@sensitive_variables()
+def personnel_project_profile_fields_by_person(
+    person_ids,
+) -> dict[int, dict[str, str | bool | None]]:
+    """按白名单批量从已核实飞书人员主库快照提取项目侧用人展示字段，严禁透出隐私与附件。"""
+    ids = {pid for pid in person_ids if type(pid) is int and pid > 0}
+    if not ids:
+        return {}
+    matched: dict[int, dict[str, str | bool | None]] = {}
+    rows = (
+        FeishuPersonnelSourceSnapshot.objects.select_related("person")
+        .filter(person_id__in=ids, source=SOURCE, last_success_at__isnull=False)
+        .only("person_id", "employee_no_snapshot", "snapshot", "person__employee_no")
+    )
+    for row in rows:
+        if (
+            row.employee_no_snapshot != row.person.employee_no
+            or not isinstance(row.snapshot, dict)
+            or not row.snapshot
+        ):
+            continue
+        matched[row.person_id] = _extract_project_profile_fields(row.snapshot)
+    return {pid: matched.get(pid) or _empty_project_profile_fields() for pid in ids}
+
+
+@sensitive_variables()
+def personnel_project_profile_fields(person_id: int) -> dict[str, str | bool | None]:
+    """仅按白名单从已核实飞书人员主库快照提取项目侧用人展示字段，严禁透出隐私与附件。"""
+    if type(person_id) is not int or person_id <= 0:
+        return _empty_project_profile_fields()
+    return personnel_project_profile_fields_by_person([person_id])[person_id]
 
 
 def _is_education_archive_field(field_name: str) -> bool:

@@ -77,8 +77,8 @@ AUTOMATIC_GROUP_MEMBER_RULES: tuple[dict[str, object], ...] = (
     },
     {
         "code": "bot",
-        "label": "项目应用机器人",
-        "description": "负责创建并核验项目群的应用机器人，自动入群",
+        "label": "系统建群助手",
+        "description": "自动入群并完成项目群创建",
         "group_role": "BOT",
         "required": True,
     },

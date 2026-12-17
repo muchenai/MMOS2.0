@@ -31,9 +31,9 @@ export function OutputPersonTypeReclassification({ onClose, onDenied }: { onClos
   const invalidDates = Boolean(filters.date_from && filters.date_to && filters.date_from > filters.date_to);
   const expired = Boolean(preview && new Date(preview.data.expires_at).getTime() <= now);
   const data = preview?.data;
-  return <Modal open title="重新识别历史产出" width={980} onCancel={mutation.pending ? undefined : onClose} footer={<Button disabled={mutation.pending} onClick={onClose}>关闭</Button>}>
+  return <Modal open title="更新历史产出分类" width={980} onCancel={mutation.pending ? undefined : onClose} footer={<Button disabled={mutation.pending} onClick={onClose}>关闭</Button>}>
     <div className="output-type-reclassification">
-      <Typography.Paragraph>仅处理所选项目当前产出来源中已入库的明细，可按工作日期限定。每次最多10000条，超过时请缩小日期范围；未入库的同步错误需重新同步源表处理。</Typography.Paragraph>
+      <Typography.Paragraph>按最新的类型名称与别名，重新匹配所选项目已同步的产出记录（单次最多 10,000 条，超出时请缩小日期范围）。</Typography.Paragraph>
       <Form layout="vertical" disabled={mutation.pending}>
         <Form.Item label="选择项目" required><Select id="output-type-project" aria-label="选择项目" placeholder="搜索并选择一个有权查看产出的项目" value={filters.project_id} loading={options.loading} allowClear
           showSearch={{ filterOption: false, onSearch: search => setQuery({ ...query, search, offset: 0 }) }}
@@ -54,26 +54,26 @@ export function OutputPersonTypeReclassification({ onClose, onDenied }: { onClos
           setNow(Date.now()); setPreview({ data: next, key: createIdempotencyKey() });
         });
       }}>{data ? '重新生成预览' : '生成预览'}</Button>
-      {data && <section aria-label="重新识别预览" className="output-type-preview">
+      {data && <section aria-label="历史分类预览" className="output-type-preview">
         <h3>{data.project_name} · 预览结果</h3>
         <Space wrap>{[`已检查 ${data.total_count}`, `变更 ${data.changed_count}`, `冲突 ${data.conflict_count}`, `未变 ${data.unchanged_count}`, `受影响周报 ${data.affected_report_count}`].map(label => <Tag key={label}>{label}</Tag>)}</Space>
-        <Typography.Paragraph type="secondary">预览有效期30分钟，有效至 {new Date(data.expires_at).toLocaleString('zh-CN')}。{data.items_truncated ? '仅展示前100条明细，以上数量包含全部已检查记录。' : ''}</Typography.Paragraph>
+        {data.items_truncated && <Typography.Paragraph type="secondary">仅展示前 100 条明细，以上统计包含全部已检查记录。</Typography.Paragraph>}
         {expired && <Alert type="warning" showIcon title="预览已过期，请重新生成预览" />}
         <Table<Schema['OutputPersonTypePreviewItemOut']> size="small" rowKey="fact_id" scroll={{ x: 1000 }} dataSource={data.items} pagination={{ pageSize: 10, showSizeChanger: false }} columns={[
           { title: '日期', dataIndex: 'work_date', width: 105 }, { title: '姓名', dataIndex: 'person_name', width: 120 },
-          { title: '来源人员类型', dataIndex: 'source_type', width: 130 }, { title: '来源外部类型', dataIndex: 'source_external_type', width: 130 },
+          { title: '原表人员类型', dataIndex: 'source_type', width: 130 }, { title: '原表外部类型', dataIndex: 'source_external_type', width: 130 },
           { title: '原分类', dataIndex: 'before_kind', width: 100, render: (kind: string) => kindLabels[kind] ?? kind },
           { title: '新分类 / 类型', width: 160, render: (_, row) => <>{kindLabels[row.after_kind] ?? row.after_kind}{row.type_name && ` / ${row.type_name}`}</> },
-          { title: '处理说明', width: 210, render: (_, row) => row.reason ? reasonLabels[row.reason] ?? row.reason : row.can_apply ? '可应用；未变记录保留' : '冲突保留原记录' },
+          { title: '处理说明', width: 210, render: (_, row) => row.reason ? reasonLabels[row.reason] ?? row.reason : row.can_apply ? '可更新；未变记录保留' : '冲突保留原记录' },
         ]} />
-        <Alert type="info" showIcon title="冲突记录保留原记录，仅应用合法变更" description={`确认后将重新计算 ${data.affected_report_count} 份受影响周报，原计算结果会保留供追溯。不会修改飞书源表、人员主库或人工关联的外部人员。`} />
-        <Checkbox checked={acknowledged} disabled={mutation.pending || expired} onChange={event => setAcknowledged(event.target.checked)}>确认应用变更并重算受影响周报</Checkbox>
+        <Alert type="info" showIcon title="冲突记录保留原记录，仅更新可匹配的变更" description={`确认后将重新计算 ${data.affected_report_count} 份受影响周报，原计算结果会保留供追溯。不会修改飞书源表、人员主库或人工关联的外部人员。`} />
+        <Checkbox checked={acknowledged} disabled={mutation.pending || expired} onChange={event => setAcknowledged(event.target.checked)}>我已知晓将重新计算相关周报</Checkbox>
         <Button type="primary" disabled={!acknowledged || data.changed_count === 0 || expired || mutation.pending} loading={mutation.pending} onClick={() => {
           if (!preview || !acknowledged || data.changed_count === 0 || new Date(data.expires_at).getTime() <= Date.now()) return;
           void mutation.run(() => outputPersonTypeApi.confirm(data.id, preview.key), result => {
             clearPreview(); setNotice(`已更新 ${result.updated_count} 条，保留 ${result.conflict_count} 条冲突，${result.affected_report_count} 份受影响周报将重新计算，原计算结果会保留供追溯。`);
           });
-        }}>确认应用重新识别</Button>
+        }}>确认更新</Button>
       </section>}
     </div>
   </Modal>;

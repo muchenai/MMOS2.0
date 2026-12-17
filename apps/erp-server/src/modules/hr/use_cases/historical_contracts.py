@@ -2,6 +2,7 @@
 
 import re
 from contextlib import suppress
+from datetime import datetime
 from hashlib import sha256
 from json import dumps
 from tempfile import SpooledTemporaryFile
@@ -26,6 +27,7 @@ from modules.integration.services import validate_direct_contract_pdf
 
 from ..contract_execution_policy import contract_execution
 from ..models import EmploymentContract, PendingOnboarding, RenewalSigningAttempt
+from .contract_exit import is_main_contract
 from .local_onboarding_account import _archived_contract_path, _visible_onboarding_people
 from .onboarding_access import permits_contract_action, permits_historical_contract_read
 
@@ -108,6 +110,50 @@ def _ledger_facts(contract):
             },
         }
     return {**facts, **fields, "terms": terms}
+
+
+def _effective_signed_main_type(facts, as_of):
+    kind = facts.get("contract_type")
+    if not isinstance(kind, str) or not kind.strip() or is_main_contract(facts) is not True:
+        return None
+    try:
+        signed = datetime.fromisoformat(facts.get("signed_at"))
+    except (TypeError, ValueError):
+        return None
+    signed_day = (
+        signed.astimezone(ZoneInfo("Asia/Shanghai")).date() if signed.tzinfo else signed.date()
+    )
+    if (
+        signed_day > as_of
+        or contract_execution("signed", facts.get("terms"), today=as_of)["state"] != "in_effect"
+    ):
+        return None
+    return kind.strip()
+
+
+def effective_signed_main_contract_types(person_ids, *, as_of, lock=False):
+    """按业务日期向受权业务模块提供主合同类型，只投影台账可见且已生效的签署事实。"""
+    result = {pid: set() for pid in person_ids}
+    if not result:
+        return result
+    if lock:
+        # 经办事务已锁定人员，同时锁住可恢复的记录，避免办理期间删除、恢复或更正主合同。
+        records = (
+            _ledger_contracts()
+            .filter(status__in=("ACTIVE", "DELETED"))
+            .select_for_update(of=("self",))
+        )
+    else:
+        records = _visible_ledger_contracts()
+    records = records.annotate(person_ref=KeyTextTransform("person_id", "details")).filter(
+        person_ref__in=[str(pid) for pid in result]
+    )
+    for contract in records.only("details", "status").order_by("pk"):
+        if not _ledger_deleted(contract) and (
+            kind := _effective_signed_main_type(_ledger_facts(contract), as_of)
+        ):
+            result[int(contract.person_ref)].add(kind)
+    return result
 
 
 def _ledger_deleted(contract):

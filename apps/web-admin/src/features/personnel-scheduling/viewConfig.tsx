@@ -1,9 +1,12 @@
+import { Tag, Tooltip } from 'antd';
 import type { TableColumnsType } from 'antd';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import type { Row, View } from './api';
 import { label } from './labels';
 import { personnelColumn, periodColumn, requestColumns, reviewColumns, statusColumn } from './SchedulingRequests';
 import { restColumns } from './InternRestRecords';
+
+export const standardEducations = ['大专', '成人本科', '本科', '硕士研究生', '博士研究生'] as const;
 
 /** 每个视图的标题、列、筛选与可办理动作集中在这里，页面组件只按 view 取用。 */
 export const titles: Record<View, string> = {
@@ -16,11 +19,65 @@ export const titles: Record<View, string> = {
   history: '通知与日志',
 };
 
+export function renderAbilityTagsCell(tags: string[] | undefined, activeTags?: string[] | null) {
+  if (!tags?.length) return '—';
+  const activeSet = new Set((activeTags ?? []).map((t) => t.toLowerCase()));
+  const ordered = activeSet.size
+    ? [
+        ...tags.filter((t) => activeSet.has(t.toLowerCase())),
+        ...tags.filter((t) => !activeSet.has(t.toLowerCase())),
+      ]
+    : tags;
+  const visible = ordered.slice(0, 2);
+  const extraCount = ordered.length - visible.length;
+  return (
+    <div className="ps-ability-tags">
+      {visible.map((tag) => (
+        <Tag key={tag} color={activeSet.has(tag.toLowerCase()) ? 'blue' : undefined}>
+          {tag}
+        </Tag>
+      ))}
+      {extraCount > 0 && (
+        <Tooltip title={ordered.join('、')}>
+          <Tag>+{extraCount}</Tag>
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
+const educationMajorColumn: TableColumnsType<Row>[number] = {
+  title: '学历 / 专业',
+  width: 155,
+  render: (_, r) => {
+    if (!r.education && !r.major) return '—';
+    return (
+      <>
+        {r.education || '—'}
+        {r.major && (
+          <Tooltip title={r.major}>
+            <small className="ps-major-text">{r.major}</small>
+          </Tooltip>
+        )}
+      </>
+    );
+  },
+};
+
+export const abilityTagsColumnKey = 'ability_tags';
+
+const abilityTagsColumn: TableColumnsType<Row>[number] = {
+  key: abilityTagsColumnKey,
+  title: '能力标签',
+  width: 185,
+  render: (_, r) => renderAbilityTagsCell(r.ability_tags),
+};
+
 const listColumns: TableColumnsType<Row> = [
   personnelColumn,
   {
     title: '人员类型',
-    width: 130,
+    width: 125,
     render: (_, r) => (
       <>
         {label(r.classification)}
@@ -29,8 +86,10 @@ const listColumns: TableColumnsType<Row> = [
       </>
     ),
   },
+  educationMajorColumn,
+  abilityTagsColumn,
   periodColumn,
-  { title: '所属 / 前任 PM', width: 130, render: (_, r) => r.manager_name || '未记录' },
+  { title: '所属 / 前任 PM', width: 125, render: (_, r) => r.manager_name || '未记录' },
   statusColumn,
 ];
 // 在项人员的状态列是全职人员的预计释放安排，和筛选标题一致。

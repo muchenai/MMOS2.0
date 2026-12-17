@@ -71,7 +71,21 @@ def valid_source(source):
     )
 
 
-def source_out(source):
+def tenant_names(keys):
+    from ..models import FeishuTenant
+
+    clean = [key for key in keys if key]
+    if not clean:
+        return {}
+    return {
+        row.tenant_key: row.name
+        for row in FeishuTenant.objects.filter(tenant_key__in=clean)
+        if row.tenant_key and row.name
+    }
+
+
+def source_out(source, names=None):
+    resolved = names if names is not None else tenant_names([source.tenant_key])
     return {
         key: getattr(source, key)
         for key in (
@@ -89,12 +103,15 @@ def source_out(source):
         )
     } | {
         "company_name": source.company.organization_name if source.company_id else "",
+        "tenant_name": resolved.get(source.tenant_key, ""),
         "live_verified": bool(settings.PROJECT_INCENTIVE_LIVE_VERIFIED),
     }
 
 
 def sources(actor):
-    return [source_out(row) for row in source_rows(require_actor(actor)).order_by("pk")]
+    rows = list(source_rows(require_actor(actor)).order_by("pk"))
+    names = tenant_names(row.tenant_key for row in rows)
+    return [source_out(row, names) for row in rows]
 
 
 def source_options(actor):
@@ -116,11 +133,14 @@ def source_options(actor):
             .first()
         )
         companies = companies.filter(pk=company_id)
+    allowed_keys = list(settings.FEISHU_ALLOWED_TENANT_KEYS)
+    names = tenant_names(allowed_keys)
     return {
         "companies": [
             {"id": row.pk, "name": row.organization_name} for row in companies.order_by("pk")
         ],
-        "tenant_keys": list(settings.FEISHU_ALLOWED_TENANT_KEYS),
+        "tenant_keys": allowed_keys,
+        "tenants": [{"tenant_key": key, "name": names.get(key, "")} for key in allowed_keys],
     }
 
 

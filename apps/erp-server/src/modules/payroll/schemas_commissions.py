@@ -1,317 +1,212 @@
-"""薪资体系一期闭环五（财务提成导入、PM 历史亏损台账与 Offer 保底就高核算）API/CLI 契约。"""
+"""项目提成确认台契约；金额/比例用十进制文本，禁止传入伪造利润或税后产值。"""
 
-from __future__ import annotations
+from datetime import date
+from typing import Annotated, Literal
+from uuid import UUID
 
-from decimal import Decimal
-
+from ninja import Schema
 from pydantic import Field
 
-from erp_server.business import NonEmpty, StrictSchema
+from erp_server.business import NonEmpty, PositiveId, StrictSchema
+
+from .schemas_monthly_trial import MonthText
+
+Number = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,13})(\.[0-9]{1,8})?$", max_length=24)]
+SignedNumber = Annotated[
+    str, Field(pattern=r"^-?(0|[1-9][0-9]{0,13})(\.[0-9]{1,8})?$", max_length=25)
+]
+Basis = Annotated[NonEmpty, Field(max_length=240)]
+Sha = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+Role = Literal["PM", "PA", "QA", "QC"]
+CommissionPurpose = Literal["PROJECT", "PERFORMANCE_COMPLETION"]
 
 
-class CommissionCapabilitiesOut(StrictSchema):
-    can_view: bool
-    can_manage: bool
+class CommissionCostUpload(StrictSchema):
+    idempotency_key: UUID
+    sha256: Sha
+    content_base64: Annotated[str, Field(min_length=4, max_length=1_400_000)]
 
 
-class CommissionBatchSummaryOut(StrictSchema):
-    id: int
-    month: str
-    batch_version: int
-    status: str
-    source_filename: str
-    source_sha256: str
+class CommissionCostReceipt(Schema):
+    audit_id: int
+    month: MonthText
+    sha256: str
     row_count: int
-    total_commission: str
-    loss_alert_count: int
-    note: str
-    imported_by_name: str
-    created_at: str
 
 
-class CommissionPreviewErrorOut(StrictSchema):
-    row_no: int
-    employee_no: str
-    person_name: str
-    field: str
-    message: str
+class CommissionOpening(StrictSchema):
+    person_id: PositiveId
+    balance: Number
+    basis: Basis
 
 
-class CommissionPreviewRowOut(StrictSchema):
-    row_no: int
+class CommissionShare(StrictSchema):
+    person_id: PositiveId
+    percent: Number
+
+
+class CommissionSplit(StrictSchema):
+    project_id: PositiveId
+    role: Role
+    shares: list[CommissionShare] = Field(min_length=1, max_length=100)
+    basis: Basis
+
+
+class CommissionTeaching(StrictSchema):
+    manager_id: PositiveId
+    learner_income: Number
+    learner_profit: SignedNumber
+    # 财务核定金额：以独立带教档复核，与本人亏损绝不合并。
+    amount: Number
+    basis: Basis
+
+
+class CommissionAward(StrictSchema):
+    manager_id: PositiveId
+    learner_id: PositiveId
+    review_date: date
+    passed_and_employed: Literal[True]
+    basis: Basis
+
+
+class CommissionQualityException(StrictSchema):
+    project_id: PositiveId
+    person_id: PositiveId
+    approval_ref: Basis
+
+
+class CommissionAssessment(StrictSchema):
+    person_id: PositiveId | None = None
+    employee_no: Annotated[str, Field(max_length=64)] | None = None
+    no_project_commission: bool = False
+    kind: Literal["MANAGER", "STAFF", "NOT_APPLICABLE", "PROJECT_ONLY"]
+    leverage: Number | None = None
+    base_score: Number | None = None
+    evidence_score: Number | None = None
+    # 专员/主管模板：绩效基数 × 考核系数必须与导入金额一致。
+    base_amount: Number | None = None
+    factor: Number | None = None
+    amount: Number | None = None
+    basis: Basis
+
+
+class CommissionInputs(StrictSchema):
+    cost_evidence_sha256: Sha | None = None
+    openings: list[CommissionOpening] = Field(default_factory=list, max_length=2000)
+    splits: list[CommissionSplit] = Field(default_factory=list, max_length=2000)
+    teaching: list[CommissionTeaching] = Field(default_factory=list, max_length=2000)
+    awards: list[CommissionAward] = Field(default_factory=list, max_length=2000)
+    quality_exceptions: list[CommissionQualityException] = Field(
+        default_factory=list, max_length=2000
+    )
+    assessments: list[CommissionAssessment] = Field(default_factory=list, max_length=10000)
+
+
+class CommissionTrialIn(StrictSchema):
+    purpose: CommissionPurpose = "PROJECT"
+    expected_version: int = Field(ge=0)
+    idempotency_key: UUID
+    inputs: CommissionInputs = Field(default_factory=CommissionInputs)
+
+
+class CommissionConfirmIn(StrictSchema):
+    purpose: CommissionPurpose = "PROJECT"
+    expected_version: int = Field(gt=0)
+    idempotency_key: UUID
+
+
+class CommissionLineOut(Schema):
+    line: str
+    source: str
+    subject: str
+    project_id: int
+    project_name: str
+    parent_id: int
+    parent_name: str
+    day: str
+    period_start: str | None
+    period_end: str | None
+    tax_basis: str
+    face: str
+    income: str | None
+    costs: dict[str, str | None]
+    profit: str | None
+    margin: str | None
+    sources: list[str]
+    issues: list[str]
+
+
+class CommissionProjectOut(Schema):
+    project_id: int
+    name: str
+    parent_id: int
+    parent_name: str
+    income: str | None
+    profit: str | None
+    margin: str | None
+
+
+class CommissionTotalOut(Schema):
+    parent_id: int
+    name: str
+    income: str | None
+    profit: str | None
+
+
+class CommissionLossOut(Schema):
+    person_id: int
+    opening: str | None
+    profit: str
+    offset: str | None
+    closing: str | None
+    rate: str
+    mpr: str | None
+    commission: str | None
+    basis: str
+
+
+class CommissionResultOut(Schema):
     person_id: int
     employee_no: str
-    person_name: str
-    person_category: str
-    person_category_label: str
-    finance_commission: str
-    has_unsettled_loss_alert: bool
-    unsettled_loss_snapshot: str
-    remarks: str
+    name: str
+    components: dict[str, str]
+    salary_columns: dict[str, str]
+    manager_sample: str | None
+    guarantee: str | None
+    basis: list[str]
 
 
-class CommissionImportPreviewOut(StrictSchema):
-    month: str
-    sheet_name: str
-    source_filename: str
-    source_sha256: str
-    total_rows: int
-    valid_rows: int
-    error_count: int
-    total_commission: str
-    loss_alert_count: int
-    can_confirm: bool
-    errors: list[CommissionPreviewErrorOut]
-    preview_rows: list[CommissionPreviewRowOut]
-
-
-class CommissionImportConfirmOut(StrictSchema):
-    month: str
-    batch: CommissionBatchSummaryOut
-    superseded_batch_id: int | None = None
-    audit_log_id: int
-
-
-class CommissionImportRowOut(StrictSchema):
-    id: int
-    batch_id: int
-    month: str
+class CommissionAllocationOut(Schema):
+    source: str
+    line: str
+    role: str
+    project_id: int | None
     person_id: int
-    employee_no: str
-    person_name: str
-    person_category: str
-    person_category_label: str
-    finance_commission: str
-    has_unsettled_loss_alert: bool
-    unsettled_loss_snapshot: str
-    loss_alert_acknowledged: bool
-    loss_alert_ack_note: str
-    loss_alert_ack_by_name: str
-    loss_alert_ack_at: str | None = None
-    remarks: str
-    source_row_no: int
-    updated_at: str
+    amount: str
+    basis: str
 
 
-class CommissionImportRowRemarksIn(StrictSchema):
-    remarks: str = Field(default="", max_length=500)
-
-
-class CommissionLossAlertAckIn(StrictSchema):
-    note: str = Field(default="", max_length=500)
-
-
-class CommissionFinalResultOut(StrictSchema):
-    id: int
-    month: str
-    batch_id: int | None = None
-    person_id: int
-    employee_no: str
-    person_name: str
-    person_category: str
-    person_category_label: str
-    finance_commission: str
-    offer_monthly_guarantee: str | None = None
-    offer_guarantee_until: str | None = None
-    month_working_days: int | None = None
-    guarantee_working_days: int | None = None
-    prorated_guarantee: str
-    hit_source: str
-    hit_source_label: str
-    final_commission: str
-    has_unsettled_loss_alert: bool
-    unsettled_loss_balance: str
-    loss_alert_acknowledged: bool
-    loss_alert_ack_note: str
-    import_row_id: int | None = None
-    remarks: str
-    calculated_at: str
-
-
-class CommissionOverviewOut(StrictSchema):
-    month: str
-    capabilities: CommissionCapabilitiesOut
-    active_batch: CommissionBatchSummaryOut | None = None
-    batches: list[CommissionBatchSummaryOut]
-    has_final_results: bool
-    last_calculated_at: str | None = None
-    total_finance_commission: str
-    total_final_commission: str
-    guarantee_hit_count: int
-    guarantee_no_project_count: int
-    unsettled_loss_alert_count: int
-    unacknowledged_loss_alert_count: int
-    positive_manager_pool_count: int
-
-
-class CommissionBatchesListOut(StrictSchema):
-    month: str
-    total: int
-    items: list[CommissionBatchSummaryOut]
-
-
-class CommissionResultsListOut(StrictSchema):
-    month: str
-    batch_id: int | None = None
-    has_final_results: bool
-    total: int
-    items: list[CommissionFinalResultOut]
-    import_rows: list[CommissionImportRowOut]
-
-
-class CommissionCalculateIn(StrictSchema):
-    month: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}$")
-
-
-class CommissionCalculateOut(StrictSchema):
-    month: str
-    batch_id: int | None = None
-    month_working_days: int
-    result_count: int
-    guarantee_hit_count: int
-    guarantee_no_project_count: int
-    total_finance_commission: str
-    total_final_commission: str
-    positive_manager_pool_count: int
-    audit_log_id: int
-
-
-class PmLossOpeningBatchOut(StrictSchema):
-    id: int
-    month: str
-    source_filename: str
-    source_sha256: str
-    row_count: int
-    total_opening_balance: str
-    note: str
-    imported_by_name: str
-    created_at: str
-
-
-class PmLossOpeningImportOut(StrictSchema):
-    month: str
-    batch_id: int | None = None
-    source_filename: str
-    source_sha256: str
-    total_rows: int
-    imported_count: int
-    error_count: int
-    total_opening_balance: str
-    errors: list[CommissionPreviewErrorOut]
-    audit_log_id: int | None = None
-
-
-class PmLossEntryOut(StrictSchema):
-    id: int
-    person_id: int
-    employee_no: str
-    person_name: str
-    month: str
-    opening_balance: str
-    new_loss_amount: str
-    offset_amount: str
-    ending_balance: str
-    basis_note: str
-    source_type: str
-    source_type_label: str
-    opening_batch_id: int | None = None
+class CommissionBatchOut(Schema):
+    month: MonthText
+    status: Literal["PENDING", "REVIEW", "CONFIRMED"]
     version: int
-    updated_by_name: str
-    updated_at: str
+    revision_id: int | None
+    project_version: int | None = None  # 冻结的项目过账版。之后的 V 号只用于绩效补充。
+    period_start: str
+    period_end_exclusive: str
+    fingerprint: str
+    inputs: CommissionInputs
+    lines: list[CommissionLineOut]
+    projects: list[CommissionProjectOut]
+    parents: list[CommissionTotalOut]
+    losses: list[CommissionLossOut]
+    allocations: list[CommissionAllocationOut]
+    results: list[CommissionResultOut]
+    issues: list[str]
+    can_confirm: bool
 
 
-class PmLossListOut(StrictSchema):
-    month: str
-    total: int
-    unsettled_count: int
-    total_ending_balance: str
-    opening_batches: list[PmLossOpeningBatchOut]
-    items: list[PmLossEntryOut]
-
-
-class PmLossPersonOptionOut(StrictSchema):
-    person_id: int
-    employee_no: str
-    person_name: str
-    employment_status: str
-    previous_ending_balance: str
-    previous_month: str | None = None
-
-
-class PmLossPersonOptionsOut(StrictSchema):
-    month: str
-    items: list[PmLossPersonOptionOut]
-
-
-class PmLossEntrySaveIn(StrictSchema):
-    person_id: int = Field(ge=1)
-    month: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}$")
-    opening_balance: Decimal | None = Field(
-        default=None, ge=Decimal("0"), le=Decimal("9999999999.99")
-    )
-    new_loss_amount: Decimal = Field(
-        default=Decimal("0.00"), ge=Decimal("0"), le=Decimal("9999999999.99")
-    )
-    offset_amount: Decimal = Field(
-        default=Decimal("0.00"), ge=Decimal("0"), le=Decimal("9999999999.99")
-    )
-    basis_note: NonEmpty = Field(max_length=500)
-    version: int | None = Field(default=None, ge=1)
-
-
-class PositiveManagerPoolRowOut(StrictSchema):
-    rank: int
-    person_id: int
-    employee_no: str
-    person_name: str
-    finance_commission: str
-    final_commission: str
-    hit_source: str
-    hit_source_label: str
-    has_unsettled_loss_alert: bool
-    unsettled_loss_balance: str
-    remarks: str
-
-
-class PositiveManagerPoolOut(StrictSchema):
-    month: str
-    batch_id: int | None = None
-    total: int
-    total_finance_commission: str
-    items: list[PositiveManagerPoolRowOut]
-
-
-class CommissionCsvExportOut(StrictSchema):
+class CommissionExportOut(Schema):
     filename: str
-    content_csv: str
-    row_count: int
-    export_sha256: str
-    audit_log_id: int
-
-
-class CommissionMonthQuery(StrictSchema):
-    month: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}$")
-
-
-class CommissionResultsQuery(StrictSchema):
-    month: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}$")
-    batch_id: int | None = Field(default=None, ge=1)
-    person_category: str = Field(default="", max_length=24)
-    hit_source: str = Field(default="", max_length=32)
-    search: str = Field(default="", max_length=120)
-    only_loss_alerts: bool = False
-
-
-class PmLossListQuery(StrictSchema):
-    month: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}$")
-    search: str = Field(default="", max_length=120)
-    only_unsettled: bool = False
-
-
-class PmLossPersonOptionsQuery(StrictSchema):
-    month: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}$")
-    search: str = Field(default="", max_length=120)
-
-
-class CommissionExportIn(StrictSchema):
-    month: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}$")
+    csv_content: str
+    sha256: str

@@ -5,6 +5,8 @@ export const SALARY_LINE_LABELS: Record<string, string> = {
 
 export const TAX_TYPE_LABELS: Record<string, string> = {
   WAGES_SALARIES: '工资薪金',
+  CONTINUOUS_LABOR: '连续劳务',
+  NON_CONTINUOUS_LABOR: '非连续劳务',
   LABOR_REMUNERATION: '劳务报酬',
   INTERN_STIPEND: '实习劳务',
 };

@@ -33,6 +33,7 @@ class QuotationPolicyHistory(Schema):
     mode: QuotationPolicyMode
     reason: str
     actor_id: int
+    actor_name: str = ""
     created_at: datetime
 
 

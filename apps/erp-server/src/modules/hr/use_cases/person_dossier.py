@@ -3,12 +3,19 @@
 from typing import NamedTuple
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import F
 from django.views.decorators.debug import sensitive_variables
 
 from modules.iam import services as iam
 
 from ..material_intake_form import CONTACT_FIELDS, EDUCATION_FIELDS, effective_material_fields
-from ..models import OnboardingMaterialIntake, OnboardingMaterialReceipt, PendingOnboarding, Person
+from ..models import (
+    CandidateNumberReservation,
+    OnboardingMaterialIntake,
+    OnboardingMaterialReceipt,
+    PendingOnboarding,
+    Person,
+)
 from .onboarding_access import (
     can_view_person_bank_attachment,
     can_view_person_material_attachments,
@@ -82,6 +89,107 @@ def _verified_intake(person_id):
     ):
         return DossierResult("NEEDS_REVIEW")
     return DossierResult("AVAILABLE", intake)
+
+
+def _verified_intakes(person_ids) -> dict[int, OnboardingMaterialIntake]:
+    """批量核验员工唯一有效的入职资料采集单，口径与 _verified_intake 完全一致。"""
+    ids = {pid for pid in person_ids if type(pid) is int and pid > 0}
+    if not ids:
+        return {}
+    cases_by_person: dict[int, list[PendingOnboarding]] = {}
+    for case in (
+        PendingOnboarding.objects.filter(person_id__in=ids, details__has_key=RECEIPT)
+        .only("id", "person_id", "details")
+        .order_by("pk")
+    ):
+        bucket = cases_by_person.setdefault(case.person_id, [])
+        if len(bucket) < 2:
+            bucket.append(case)
+    candidate_cases: dict[int, tuple[PendingOnboarding, int]] = {}
+    for pid, bucket in cases_by_person.items():
+        if len(bucket) != 1:
+            continue
+        case = bucket[0]
+        registration = case.details.get(RECEIPT)
+        if (
+            not isinstance(registration, dict)
+            or registration.get("state") != "registered"
+            or type(registration.get("receipt_id")) is not int
+            or registration.get("person_id") != pid
+            or not case.details.get("recruitment_number")
+            or not case.details.get("formal_candidate_source")
+        ):
+            continue
+        candidate_cases[pid] = (case, registration["receipt_id"])
+    if not candidate_cases:
+        return {}
+    valid_reservations = set(
+        CandidateNumberReservation.objects.filter(
+            person_id__in=candidate_cases.keys(),
+            employee_no=F("person__employee_no"),
+            ownership_review={},
+        ).values_list("person_id", "employee_no", "source_key")
+    )
+    verified_cases: dict[int, tuple[PendingOnboarding, int]] = {}
+    receipt_ids: set[int] = set()
+    for pid, (case, receipt_id) in candidate_cases.items():
+        key = (
+            pid,
+            case.details.get("employee_no"),
+            case.details.get("formal_candidate_source"),
+        )
+        if key in valid_reservations:
+            verified_cases[pid] = (case, receipt_id)
+            receipt_ids.add(receipt_id)
+    if not verified_cases:
+        return {}
+    intakes_by_receipt: dict[int, OnboardingMaterialIntake] = {}
+    for intake in (
+        OnboardingMaterialIntake.objects.filter(
+            receipt_id__in=receipt_ids,
+            receipt__match_status=OnboardingMaterialReceipt.MatchStatus.MATCHED,
+            receipt__match_issue="",
+            submitted_at__isnull=False,
+        )
+        .select_related("receipt", "receipt__candidate")
+        .only(
+            "id",
+            "receipt_id",
+            "candidate_id",
+            "recruitment_number",
+            "submitted_at",
+            "materials",
+            "contact_overrides",
+            "education_overrides",
+            "personal_overrides",
+            "bank_overrides",
+            "attachment_paths",
+            "receipt__onboarding_id",
+            "receipt__bound_person_id",
+            "receipt__candidate_id",
+            "receipt__recruitment_number",
+            "receipt__source_submission_key",
+            "receipt__candidate__source_key",
+        )
+    ):
+        if intake.receipt.source_submission_key == f"public-form:{intake.pk}":
+            intakes_by_receipt[intake.receipt_id] = intake
+    result: dict[int, OnboardingMaterialIntake] = {}
+    for pid, (case, receipt_id) in verified_cases.items():
+        intake = intakes_by_receipt.get(receipt_id)
+        if (
+            intake is None
+            or intake.receipt.onboarding_id != case.pk
+            or intake.receipt.bound_person_id != pid
+            or intake.receipt.candidate.source_key != case.details["formal_candidate_source"]
+            or intake.receipt.recruitment_number != case.details["recruitment_number"]
+            or intake.recruitment_number != case.details["recruitment_number"]
+            or intake.candidate_id not in (None, intake.receipt.candidate_id)
+            or not isinstance(intake.materials, dict)
+        ):
+            continue
+        result[pid] = intake
+    return result
 
 
 @sensitive_variables()

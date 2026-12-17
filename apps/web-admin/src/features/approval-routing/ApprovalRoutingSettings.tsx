@@ -23,7 +23,7 @@ export function ApprovalRoutingSettings() {
       <header className="settings-panel-header routing-settings-heading">
         <div>
           <h2>审批配置</h2>
-          <p className="group-note">设置立项申请的审批人员，预览确认后发布。PM 发起、需要审批的子项目使用“子项目”配置。</p>
+          <p className="group-note">设置立项申请的审批人员，核对名单后保存生效。需审批的子项目使用“子项目”配置。</p>
         </div>
       </header>
       <div className="settings-panel-toolbar routing-settings-toolbar">
@@ -34,7 +34,7 @@ export function ApprovalRoutingSettings() {
           options={[{ value: "ORDINARY", label: "普通项目" }, { value: "SUBPROJECT", label: "子项目" }]}
         />
         {policy && <div className="routing-policy-status" aria-label="已发布配置状态">
-          <Tag color={policy.configured && policy.enabled ? "success" : "default"}>{policy.configured ? policy.enabled ? "已发布 · 已启用" : "已发布 · 已停用" : "未配置 · 沿用旧规则"}</Tag>
+          <Tag color={policy.configured && policy.enabled ? "success" : "default"}>{policy.configured ? policy.enabled ? "已发布 · 已启用" : "已发布 · 已停用" : "未配置 · 沿用默认规则"}</Tag>
         </div>}
       </div>
 
@@ -59,24 +59,24 @@ export function ApprovalRoutingSettings() {
               onDenied={state.deny}
             />
           </div>
-          <aside className="routing-settings-aside" aria-label="已发布配置参考">
+          <aside className="routing-settings-aside" aria-label="已生效名单参考">
             <div className="routing-aside-header">
-              <h3>当前生效参考</h3>
-              <p className="group-note">点击下方条目按需展开查看当前冻结候选人及历史调整记录。</p>
+              <h3>当前生效名单</h3>
+              <p className="group-note">点击下方条目按需展开查看当前可审批人员与历史修改记录。</p>
             </div>
             <div className="routing-aside-metrics">
               <div className="routing-aside-metric">
-                <span>冻结候选</span>
+                <span>当前审批人</span>
                 <strong>{policy.candidates.length}</strong>
               </div>
               <div className="routing-aside-metric">
-                <span>调整记录</span>
+                <span>修改记录</span>
                 <strong>{policy.history.length}</strong>
               </div>
             </div>
             <Collapse key={selected} className="routing-reference" items={[
-              { key: "candidates", label: `已发布冻结候选（${policy.candidates.length}）`, children: <CandidateTable candidates={policy.candidates} /> },
-              { key: "history", label: `配置历史（${policy.history.length}）`, children: <Table
+              { key: "candidates", label: `当前可审批人员（${policy.candidates.length}）`, children: <CandidateTable candidates={policy.candidates} /> },
+              { key: "history", label: `修改记录（${policy.history.length}）`, children: <Table
                 rowKey="version"
                 size="small"
                 dataSource={policy.history}
@@ -84,7 +84,7 @@ export function ApprovalRoutingSettings() {
                 scroll={{ x: 460 }}
                 columns={[
                   { title: "时间", dataIndex: "created_at", render: formatDateTime },
-                  { title: "操作人 ID", dataIndex: "actor_id" },
+                  { title: "修改人", key: "actor", render: (_, row) => row.actor_name?.trim() || "系统记录" },
                   { title: "状态", render: (_, row) => row.enabled ? "启用" : "停用" },
                   { title: "原因", dataIndex: "reason" },
                 ]}

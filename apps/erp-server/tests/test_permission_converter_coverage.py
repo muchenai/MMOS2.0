@@ -24,7 +24,9 @@ pytestmark = pytest.mark.django_db
 
 
 def test_company_operations_require_manual_grants_not_legacy_expansion():
-    company_codes = {
+    from erp_server.payroll_permissions import COMPLETION_CODES
+
+    company_codes = set(COMPLETION_CODES) | {
         "organization.view_companies",
         "organization.create_company",
         "organization.edit_company",
@@ -158,6 +160,10 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "payroll.view_position_costs",
         "payroll.view_current_position_costs",
         "payroll.create_position_costs",
+        "payroll.view_monthly_salary_trial",
+        "payroll.manage_monthly_salary_adjustments",
+        "payroll.manage_statutory_imports",
+        "payroll.confirm_statutory_imports",
         "payroll.view_payroll_entities",
         "payroll.manage_payroll_entities",
         "payroll.view_salary_profiles",
@@ -389,6 +395,10 @@ def test_actual_project_conversion_never_grants_independent_manual_operations(se
         "payroll.view_position_costs",
         "payroll.view_current_position_costs",
         "payroll.create_position_costs",
+        "payroll.view_monthly_salary_trial",
+        "payroll.manage_monthly_salary_adjustments",
+        "payroll.manage_statutory_imports",
+        "payroll.confirm_statutory_imports",
         "payroll.view_payroll_entities",
         "payroll.manage_payroll_entities",
         "payroll.view_salary_profiles",

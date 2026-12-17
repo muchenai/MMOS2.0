@@ -1,0 +1,142 @@
+import { Suspense, type ReactElement } from 'react';
+import { ConfigProvider } from 'antd';
+import { act, fireEvent, render as renderUi, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from '../../app/AppRoutes';
+import { buildNavigation } from '../../app/navigation';
+import { EMPTY_CAPABILITIES } from '../projects/permissions';
+import MonthlySalaryTrialPage from './MonthlySalaryTrialPage';
+
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock('../../shared/api/client', () => ({ AUTH_EXPIRED_EVENT: 'erp:auth-expired', csrfCookie: () => '', erpApi: { GET: get, POST: post } }));
+const render = (ui: ReactElement) => renderUi(ui, { wrapper: ({ children }) => <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider> });
+const reply = (data: unknown) => ({ data, response: new Response() });
+const fail = (status: number, detail: string) => ({ error: { detail }, response: new Response(null, { status }) });
+const caps = (enabled = true, extra: Record<string, boolean> = {}) => ({ ...EMPTY_CAPABILITIES,
+  operations: { 'payroll.view_salary_profiles': true, 'payroll.view_monthly_salary_trial': enabled, ...extra },
+});
+const adjustments = { 'payroll.manage_monthly_salary_adjustments': true };
+const row = { person_id: 1, employee_no: 'MCE_TEST_1', name: '试算测试人员', salary_line: 'PROJECT', profile_versions: [1],
+  adjustment_version: 0, adjustment: null, missing_columns: ['BB'], issues: ['缺少年假来源'], columns: { M: '0.0000', AF: '102.35', BB: null } };
+const trial = { month: '2026-12', state: 'PREVIEW', cycle_version: 4, sealed_at: '2027-01-08T10:00:00+08:00', total: 1,
+  items: [row], missing_sources: ['尚无五险实缴'], can_lock: false };
+const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
+
+beforeEach(() => { get.mockReset(); post.mockReset(); vi.setSystemTime(new Date(2027, 0, 15)); });
+afterEach(() => vi.useRealTimers());
+
+describe('月薪试算', () => {
+  it('独立授权控制菜单和直接路由，只有档案查看或调整权限时不读取试算', () => {
+    const menu = (enabled: boolean) => buildNavigation({ capabilities: caps(enabled), canReadAudit: false }).find(x => x.key === 'payroll-management')?.children?.map(x => x.key);
+    expect(menu(true)).toContain('/payroll/monthly-trial');
+    expect(menu(false)).not.toContain('/payroll/monthly-trial');
+    render(<AppRoutes path="/payroll/monthly-trial" user={{ id: 1, display_name: '测试用户', employee_no: 'E1', permissions: [] }}
+      capabilities={caps(false, adjustments)} capabilitiesFailed={false} canReadAudit={false} navigate={vi.fn()} />);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('未封口不显示工资或正式动作', async () => {
+    get.mockResolvedValue(reply({ ...trial, state: 'NOT_SEALED', total: 0, items: [] }));
+    render(<MonthlySalaryTrialPage capabilities={caps()} />);
+    expect(await screen.findByText('2026-12 的双线考勤尚未封口')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /锁账|发薪|导出|调整薪资/ })).not.toBeInTheDocument();
+  });
+
+  it('显示服务端金额、零出勤与待补列，对只读人员隐藏财务页签和写操作，展开不泄露证件、卡号', async () => {
+    get.mockResolvedValue(reply({ ...trial, items: [{ ...row, columns: { ...row.columns, BC: '卡号测试标记', BE: '证件测试标记' } }] }));
+    render(<MonthlySalaryTrialPage capabilities={caps()} />);
+    await screen.findByText('MCE_TEST_1');
+    expect(screen.getByText('102.35')).toBeVisible();
+    expect(screen.getByText('0.0000')).toBeVisible();
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+    expect(screen.getByText('尚无五险实缴')).toBeVisible();
+    expect(screen.queryByRole('tab', { name: '财务导入' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '调整薪资' })).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByText('MCE_TEST_1').closest('tr')!).getByRole('button'));
+    expect(await screen.findByText('待补列：BB 实发工资')).toBeVisible();
+    expect(screen.queryByText(/卡号测试标记|证件测试标记/)).not.toBeInTheDocument();
+    expect(get.mock.calls.every(([path]) => path === '/api/v1/payroll/monthly-trial')).toBe(true);
+  });
+
+  it('整月对账按需请求，显示待补人数、可用小计和服务端分主体差额', async () => {
+    get.mockResolvedValueOnce(reply(trial)).mockResolvedValueOnce(reply({ month: '2026-12', state: 'INCOMPLETE', can_lock: false,
+      company: { name: '公司整体', entity_id: null, people: 8, ready_people: 3, totals: null, difference: null },
+      entities: [{ name: '测试主体', entity_id: 9, people: 2, ready_people: 2, totals: { AU: '172.00', AS: '11.00', BA: '36.00', BB: '124.11' }, difference: '0.89' }] }));
+    render(<MonthlySalaryTrialPage capabilities={caps()} />);
+    await screen.findByText('MCE_TEST_1');
+    expect(get).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '整月对账' }));
+    const modal = within(await screen.findByRole('dialog'));
+    const company = (await modal.findByText('公司整体')).closest('tr')!;
+    await waitFor(() => expect(within(company).getByText('5')).toBeVisible());
+    expect(within(modal.getByText('公司整体').closest('tr')!).getAllByText('—')).toHaveLength(5);
+    expect(within(modal.getByText('测试主体').closest('tr')!).getByText('0.89')).toBeVisible();
+    expect(modal.queryByRole('button', { name: /锁账|发薪/ })).not.toBeInTheDocument();
+    expect(get).toHaveBeenLastCalledWith('/api/v1/payroll/monthly-trial/reconciliation', expect.objectContaining({ params: { query: { month: '2026-12' } } }));
+  });
+
+  it('路由传递操作权限，校验扣款和补发依据，原样重试复用 UUID，成功后读取最新服务端试算', async () => {
+    const adjusted = { ...row, adjustment_version: 3, adjustment: { amounts: { AM: null, AQ: '0.00', AR: '0.00', AS: '0.00', AT: '0.00' },
+      reason: '上次核对', approval_ref: '', arrears_formula: '', taxable_arrears_formula: '' } };
+    get.mockResolvedValueOnce(reply({ ...trial, items: [adjusted] })).mockResolvedValue(reply({ ...trial, items: [{ ...row, columns: { BB: '246.80' } }] }));
+    post.mockResolvedValueOnce(fail(503, '暂时无法确认保存结果')).mockResolvedValue(reply({ person_id: 1, version: 4 }));
+    render(<Suspense><AppRoutes path="/payroll/monthly-trial" user={{ id: 1, display_name: '测试用户', employee_no: 'E1', permissions: [] }}
+      capabilities={caps(true, adjustments)} capabilitiesFailed={false} canReadAudit={false} navigate={vi.fn()} /></Suspense>);
+    fireEvent.click(await screen.findByRole('button', { name: '调整薪资' }));
+    const form = within(await screen.findByRole('dialog'));
+    expect(form.getByLabelText('调整原因')).toHaveValue('上次核对');
+    fireEvent.change(form.getByLabelText('AR 补发'), { target: { value: '20.50' } });
+    fireEvent.change(form.getByLabelText('AT 扣款'), { target: { value: '3.25' } });
+    fireEvent.click(form.getByRole('button', { name: '保存并刷新试算' }));
+    await waitFor(() => {
+      expect(form.getByText('扣款请填写负数或 0，最多两位小数')).toBeVisible();
+      expect(form.getByText('非零补发须填写计算式')).toBeVisible();
+    });
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.change(form.getByLabelText('补发计算式'), { target: { value: '10+10.50' } });
+    fireEvent.change(form.getByLabelText('AT 扣款'), { target: { value: '-3.25' } });
+    fireEvent.click(form.getByRole('button', { name: '保存并刷新试算' }));
+    await form.findByText('暂时无法确认保存结果');
+    const body = { month: '2026-12', expected_version: 3, idempotency_key: expect.stringMatching(uuid),
+      amounts: { AM: null, AQ: '0.00', AR: '20.50', AS: '0.00', AT: '-3.25' }, reason: '上次核对', approval_ref: '', arrears_formula: '10+10.50', taxable_arrears_formula: '' };
+    expect(post).toHaveBeenCalledWith('/api/v1/payroll/monthly-trial/adjustments/{person_id}', { params: { path: { person_id: 1 } }, body });
+    fireEvent.click(form.getByRole('button', { name: '保存并刷新试算' }));
+    await screen.findByText('246.80');
+    expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([401, 403])('保存返回 %i 时清除工资、编辑表单和已输入的筛选条件', async status => {
+    get.mockResolvedValue(reply({ ...trial, items: [{ ...row, adjustment_version: 2, adjustment: { amounts: { AM: null, AQ: '0', AR: '0', AS: '0', AT: '0' }, reason: '私有原因' } }] }));
+    post.mockResolvedValue(fail(status, '拒绝操作'));
+    render(<MonthlySalaryTrialPage capabilities={caps(true, adjustments)} />);
+    await screen.findByText('MCE_TEST_1');
+    fireEvent.change(screen.getByLabelText('员工编号'), { target: { value: '待查员工' } });
+    fireEvent.click(screen.getByRole('button', { name: '调整薪资' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '保存并刷新试算' }));
+    await screen.findByText(/已清除页面资料/);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('MCE_TEST_1')).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue(/私有原因|待查员工/)).not.toBeInTheDocument();
+  });
+
+  it('换月立即清理筛选和已加载金额，旧月份的延迟响应不能覆盖当前月份', async () => {
+    let finish!: (response: ReturnType<typeof reply>) => void;
+    get.mockResolvedValueOnce(reply(trial)).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValue(reply({ ...trial, month: '2026-11', items: [{ ...row, employee_no: 'MCE_NEW_MONTH' }] }));
+    render(<MonthlySalaryTrialPage capabilities={caps()} />);
+    await screen.findByText('MCE_TEST_1');
+    fireEvent.change(screen.getByLabelText('员工编号'), { target: { value: '旧月筛选' } });
+    fireEvent.click(screen.getByRole('button', { name: '刷新试算' }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    fireEvent.mouseDown(screen.getByLabelText('工资归属月'));
+    fireEvent.click(screen.getByLabelText('工资归属月'));
+    fireEvent.click(await screen.findByTitle('2026-11'));
+    await screen.findByText('MCE_NEW_MONTH');
+    expect(screen.getByLabelText('员工编号')).toHaveValue('');
+    await act(async () => finish(reply(trial)));
+    expect(screen.queryByText('MCE_TEST_1')).not.toBeInTheDocument();
+    expect(get.mock.calls[1][1].signal.aborted).toBe(true);
+  });
+});

@@ -67,6 +67,28 @@ HR_BANK_ACCOUNT_LOOKUP_KEY = os.getenv("HR_BANK_ACCOUNT_LOOKUP_KEY", "")
 PAYROLL_IDENTITY_ENCRYPTION_KEYS = env_object("PAYROLL_IDENTITY_ENCRYPTION_KEYS")
 PAYROLL_IDENTITY_ACTIVE_KEY = os.getenv("PAYROLL_IDENTITY_ACTIVE_KEY", "")
 PAYROLL_IDENTITY_LOOKUP_KEY = os.getenv("PAYROLL_IDENTITY_LOOKUP_KEY", "")
+# 运营核准后配置；空配置只允许预检，不借客户端入参推断扣款所属月、主体或在缴状态。
+PAYROLL_STATUTORY_IMPORT_CONFIG = env_object("PAYROLL_STATUTORY_IMPORT_CONFIG")
+# 以归属月、官方日历摘要和核准文号绑定法定计薪日清单，不将整段连休当成计薪日。
+PAYROLL_STATUTORY_PAID_CALENDAR = env_object("PAYROLL_STATUTORY_PAID_CALENDAR")
+PAYROLL_MONTHLY_SOURCE_RELEASES = env_object("PAYROLL_MONTHLY_SOURCE_RELEASES")
+PAYROLL_CLOSE_CONFIG = env_object("PAYROLL_CLOSE_CONFIG")
+PAYROLL_CLOSE_ENCRYPTION_KEYS = env_object("PAYROLL_CLOSE_ENCRYPTION_KEYS")
+PAYROLL_CLOSE_ACTIVE_KEY = os.getenv("PAYROLL_CLOSE_ACTIVE_KEY", "")
+PAYROLL_FINAL_EXPORT_CONFIG = env_object("PAYROLL_FINAL_EXPORT_CONFIG")
+PAYROLL_PAYSLIP_FONT_PATH = os.getenv("PAYROLL_PAYSLIP_FONT_PATH", "")
+PAYROLL_BENEFIT_COVERAGE_CONFIG = env_object("PAYROLL_BENEFIT_COVERAGE_CONFIG")
+# 可选单位费用只供备资汇总，默认不展示；缺少已确认来源时保持空值。
+PAYROLL_FORECAST_CONFIG = env_object("PAYROLL_FORECAST_CONFIG")
+PAYROLL_FUNDING_NOTICE_ATTEMPTS = max(
+    1, min(8, int(os.getenv("PAYROLL_FUNDING_NOTICE_ATTEMPTS", "3")))
+)
+PAYROLL_FUNDING_RETRY_SECONDS = max(
+    1, min(3600, int(os.getenv("PAYROLL_FUNDING_RETRY_SECONDS", "60")))
+)
+PAYROLL_FUNDING_RECOVERY_SECONDS = max(
+    60, min(86400, int(os.getenv("PAYROLL_FUNDING_RECOVERY_SECONDS", "900")))
+)
 DEBUG = env_bool("DJANGO_DEBUG")
 HR_ONBOARDING_ENABLED = env_bool("HR_ONBOARDING_ENABLED", True)
 HR_ONBOARDING_BUSINESS_OWNER_USER_ID = env_optional_positive_int(
@@ -287,6 +309,26 @@ TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_DISPATCH_SCAN
 TRIAL_RESOURCE_INBOX_STALE_SECONDS = int(os.getenv("TRIAL_RESOURCE_INBOX_STALE_SECONDS", "300"))
 TRIAL_RESOURCE_INBOX_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_INBOX_SCAN_LIMIT", "100"))
 CELERY_BEAT_SCHEDULE = {
+    "payroll-coverage-daily": {
+        "task": "payroll.coverage.daily",
+        "schedule": crontab(hour=9, minute=10),
+    },
+    "payroll-close-preflight": {
+        "task": "modules.payroll.tasks.scan_close_preflight",
+        "schedule": crontab(minute=20),
+    },
+    "payroll-close-notices-recovery": {
+        "task": "modules.payroll.tasks.recover_close_notices",
+        "schedule": 900.0,
+    },
+    "payroll-funding-eighth": {
+        "task": "modules.payroll.tasks.schedule_funding_notices",
+        "schedule": crontab(day_of_month=8, hour=9, minute=0),
+    },
+    "payroll-funding-notice-recovery": {
+        "task": "modules.payroll.tasks.recover_funding_notices",
+        "schedule": float(PAYROLL_FUNDING_RECOVERY_SECONDS),
+    },
     "cleanup-unpublished-files": {
         "task": "modules.integration.tasks.cleanup_unpublished_files_task",
         "schedule": 60.0,

@@ -105,6 +105,25 @@ it('lets the current PM submit a renewal decision from the detail drawer', async
   }));
 });
 
+it('shows renewal confirmers by name and employee number without an avatar', async () => {
+  const pending = { ...row, stage: '待PM确认', missing_items: [], history: [] };
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith('/people')) return ok({ count: 1, items: [
+      { person_id: 8, name: '张经理', employee_no: 'E008', avatar_url: '/avatar.png' },
+    ] });
+    return path.endsWith('/{renewal_id}') ? ok(pending) : ok({ items: [pending], count: 1, source_state: 'AVAILABLE' });
+  });
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  fireEvent.click(await screen.findByRole('button', { name: '指定确认人' }));
+  fireEvent.mouseDown(await screen.findByRole('combobox', { name: '续签确认人' }));
+  const option = await screen.findByText('张经理（E008）');
+  expect(document.querySelector('.erp-person-avatar')).toBeNull();
+  fireEvent.click(option);
+  fireEvent.change(screen.getByLabelText('续签办理依据'), { target: { value: '确认接手' } });
+  expect(screen.getByRole('button', { name: '确认办理' })).toBeEnabled();
+});
+
 it('keeps the opened confirmation bound to its original round after a refresh', async () => {
   let current = { ...row, employee_decision: null, can_record_employee_decision: true, salary_basis: 'first-round-basis', missing_items: [], history: [] };
   get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')

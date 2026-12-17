@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Form, Input, Space } from 'antd';
+import { Alert, Button, Form, Input, Space } from 'antd';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
@@ -14,7 +14,7 @@ export function IncentiveBackfill({ source, onDenied, open: controlledOpen }: { 
     return open ? <BackfillForm source={source} onDenied={onDenied} /> : null;
   }
   return <div className="incentive-backfill-trigger">
-    <Button onClick={() => setUncontrolledOpen(value => !value)}>{open ? '收起历史补采' : '历史补采'}</Button>
+    <Button onClick={() => setUncontrolledOpen(value => !value)}>{open ? '收起历史同步' : '补同步历史审批'}</Button>
     {open && <BackfillForm source={source} onDenied={onDenied} />}
   </div>;
 }
@@ -23,11 +23,11 @@ function BackfillForm({ source, onDenied }: { source: IncentiveSource; onDenied:
   const [previewId, setPreviewId] = useState<number>();
   const mutation = useMutation(onDenied);
   const rangeRevision = useRef(0);
-  return <section className="incentive-subpanel incentive-backfill" aria-label="历史补采范围">
+  return <section className="incentive-subpanel incentive-backfill" aria-label="补同步历史审批">
     <div className="incentive-subpanel-header">
-      <h3>历史补采</h3>
+      <h3>补同步历史审批</h3>
+      <span className="group-note">选择时间段（单次最多 31 天），先查询可同步数量，确认后再开始同步。</span>
     </div>
-    <Alert type="info" showIcon title="先预览，再确认补采" description="选择明确时间范围，预览只统计实例。确认后才创建同步任务；目前每次最多 31 天、1000 条实例。" />
     <Form<{ start_at: string; end_at: string }>
       className="incentive-backfill-form"
       layout="vertical"
@@ -40,10 +40,10 @@ function BackfillForm({ source, onDenied }: { source: IncentiveSource; onDenied:
       }}
     >
       <div className="incentive-backfill-row">
-        <Form.Item name="start_at" label="开始时间（本地时区）" rules={[{ required: true, message: '请选择开始时间' }]} className="incentive-backfill-field">
+        <Form.Item name="start_at" label="开始时间" rules={[{ required: true, message: '请选择开始时间' }]} className="incentive-backfill-field">
           <Input type="datetime-local" />
         </Form.Item>
-        <Form.Item name="end_at" label="结束时间（本地时区）" dependencies={['start_at']} rules={[{ required: true, message: '请选择结束时间' }, ({ getFieldValue }) => ({ validator(_, value: string) {
+        <Form.Item name="end_at" label="结束时间" dependencies={['start_at']} rules={[{ required: true, message: '请选择结束时间' }, ({ getFieldValue }) => ({ validator(_, value: string) {
           const start = new Date(String(getFieldValue('start_at'))).getTime();
           const end = new Date(value).getTime();
           if (!value || !Number.isFinite(start) || !Number.isFinite(end)) return Promise.resolve();
@@ -52,7 +52,7 @@ function BackfillForm({ source, onDenied }: { source: IncentiveSource; onDenied:
           <Input type="datetime-local" />
         </Form.Item>
         <div className="incentive-backfill-submit">
-          <Button htmlType="submit" loading={mutation.pending}>预览范围</Button>
+          <Button htmlType="submit" loading={mutation.pending}>查询数量</Button>
         </div>
       </div>
     </Form>
@@ -80,34 +80,30 @@ function BackfillPreview({ previewId, source, onDenied }: { previewId: number; s
   }, [state.data, state.reload]);
   if (!state.data) return <div className="incentive-backfill-preview"><ResourceState error={state.error} reload={state.reload} /></div>;
   const preview = state.data;
-  const labels: Record<string, string> = { PENDING: '正在生成补采预览', PROCESSING: '正在生成补采预览', READY: '补采预览已就绪', FAILED: '补采预览失败', CONFIRMED: '已确认补采，请在同步任务中查看结果' };
+  const readyTitle = preview.instance_count > 0 ? `共找到 ${preview.instance_count} 条审批记录` : '该时间段内没有可同步的审批记录';
+  const labels: Record<string, string> = {
+    PENDING: '正在查询可同步的审批数量…',
+    PROCESSING: '正在查询可同步的审批数量…',
+    READY: readyTitle,
+    FAILED: '查询失败',
+    CONFIRMED: '已开始同步，请在下方「同步记录」中查看结果',
+  };
   const expired = Date.parse(preview.expires_at) <= now;
   const canConfirm = preview.state === 'READY' && !expired && preview.generation === source.generation && source.enabled && source.live_verified && preview.instance_count > 0;
   return <div className="incentive-backfill-preview">
-    <Alert type={preview.state === 'FAILED' ? 'error' : preview.state === 'CONFIRMED' ? 'success' : 'info'} showIcon title={labels[preview.state] ?? '预览状态待核实'} description={preview.warning} />
-    <Descriptions
-      bordered
-      size="small"
-      column={{ xs: 1, sm: 2, lg: 4 }}
-      items={[
-        { key: 'start', label: '预览开始时间', children: incentiveTime(preview.start_at) },
-        { key: 'end', label: '预览结束时间', children: incentiveTime(preview.end_at) },
-        { key: 'count', label: '范围内实例数量', children: preview.instance_count },
-        { key: 'expiry', label: '预览有效期至', children: incentiveTime(preview.expires_at) },
-      ]}
-    />
+    <Alert type={preview.state === 'FAILED' ? 'error' : preview.state === 'CONFIRMED' ? 'success' : 'info'} showIcon title={labels[preview.state] ?? '状态待确认'} description={preview.warning || `${incentiveTime(preview.start_at)} 至 ${incentiveTime(preview.end_at)}`} />
     {preview.error_code && <Alert type="error" showIcon title={incentiveFailure(preview.error_code)} />}
-    {expired && preview.state !== 'CONFIRMED' && <Alert type="warning" showIcon title="预览已过期，请重新预览范围" />}
-    {(!source.enabled || !source.live_verified) && <Alert type="warning" showIcon title="来源须完成真实验证并启用后才可确认补采" />}
+    {expired && preview.state !== 'CONFIRMED' && <Alert type="warning" showIcon title="查询结果已超时，请重新点击「查询数量」" />}
+    {(!source.enabled || !source.live_verified) && <Alert type="warning" showIcon title="请先开启当前公司的「自动同步」，再执行历史审批同步" />}
     {mutation.error && <Alert type="error" showIcon title={incentiveFailure(mutation.error.message)} />}
     <Space wrap>
-      <Button onClick={state.reload} disabled={mutation.pending}>刷新预览</Button>
+      <Button onClick={state.reload} disabled={mutation.pending}>刷新状态</Button>
       {preview.state === 'READY' && <Button type="primary" disabled={!canConfirm} loading={mutation.pending} onClick={() => {
         if (!canConfirm || Date.parse(preview.expires_at) <= Date.now()) return;
         const key = command.current ?? createIdempotencyKey();
         command.current = key;
         void mutation.run(() => incentiveApi.confirmBackfill(preview.id, key), state.reload);
-      }}>确认补采 {preview.instance_count} 条实例</Button>}
+      }}>{`开始同步（${preview.instance_count} 条）`}</Button>}
     </Space>
   </div>;
 }

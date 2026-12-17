@@ -186,6 +186,9 @@ class SchedulingRowsInput(SearchPageInput):
     classification: Annotated[str, Field(max_length=64)] = ""
     relation: Annotated[str, Field(max_length=64)] = ""
     status: Annotated[str, Field(max_length=64)] = ""
+    ability_tags: list[Annotated[str, Field(max_length=120)]] | None = None
+    educations: list[Annotated[str, Field(max_length=64)]] | None = None
+    major: Annotated[str, Field(max_length=200)] = ""
     starts_from: date | None = None
     starts_to: date | None = None
     availability: Annotated[str, Field(max_length=64)] = ""

@@ -472,7 +472,9 @@ export function PayrollProfilesPage() {
                 <Select
                   options={[
                     { value: 'WAGES_SALARIES', label: '工资薪金' },
-                    { value: 'LABOR_REMUNERATION', label: '劳务报酬' },
+                    { value: 'CONTINUOUS_LABOR', label: '连续劳务' },
+                    { value: 'NON_CONTINUOUS_LABOR', label: '非连续劳务' },
+                    { value: 'LABOR_REMUNERATION', label: '劳务报酬（未细分）' },
                     { value: 'INTERN_STIPEND', label: '实习劳务' },
                   ]}
                 />

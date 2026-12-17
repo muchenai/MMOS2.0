@@ -19,6 +19,7 @@ import { canViewFinanceHome } from "../features/finance-home/access";
 import {
   canViewAttendanceFusion,
   canViewCommissionLedgers,
+  canViewMonthlyTrial,
   canViewPayrollEntities,
   canViewSalaryProfiles,
   canViewSocialSecurity,
@@ -51,6 +52,12 @@ const ContractsPage = lazy(() => import('../features/contracts/ContractsPage'));
 const OnboardingContracts = lazy(() => import('../features/contracts/ContractsPage').then(module => ({ default: module.OnboardingContracts })));
 const HistoricalContractsDrawer = lazy(() => import('../features/contracts/HistoricalContractsDrawer').then(module => ({ default: module.HistoricalContractsDrawer })));
 const ContractRenewalsPage = lazy(() => import('../features/hr/ContractRenewalsPage'));
+const ClosingPage = lazy(() => import('../features/payroll/closing/ClosingPage'));
+const FundingPage = lazy(() => import('../features/payroll/funding/FundingPage'));
+const ProfitCommissionsPage = lazy(() => import('../features/payroll/commissions/ProfitCommissionsPage'));
+const PayrollCoveragePage = lazy(() => import('../features/payroll/coverage/PayrollCoveragePage'));
+const PayslipsPage = lazy(() => import('../features/payroll/payslips/PayslipsPage'));
+const MonthlySalaryTrialPage = lazy(() => import('../features/payroll/MonthlySalaryTrialPage'));
 const PayrollEntitiesPage = lazy(() => import('../features/payroll/PayrollEntitiesPage'));
 const PayrollProfilesPage = lazy(() => import('../features/payroll/PayrollProfilesPage'));
 const SubsidiesWorkbenchPage = lazy(() => import('../features/payroll/SubsidiesWorkbenchPage'));
@@ -198,6 +205,22 @@ export function AppRoutes({
   if (path === '/payroll/profiles') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return canViewSalaryProfiles(capabilities) ? <PayrollProfilesPage key={`payroll-profiles:${user.id}`} /> : <PageState state="forbidden" />;
+  }
+  if (['/payroll/closing', '/payroll/funding', '/payroll/profit-commissions', '/payroll/coverage', '/payroll/payslips'].includes(path)) {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    const op = (s: string) => capabilities.operations?.[s] === true;
+    const pages: Record<string, ReactNode> = {
+      '/payroll/closing': canViewMonthlyTrial(capabilities) && <ClosingPage key={user.id} capabilities={capabilities} />,
+      '/payroll/funding': (op('payroll.view_funding_estimates') || op('payroll.export_salary_approval_attachment')) && <FundingPage key={user.id} capabilities={capabilities} />,
+      '/payroll/profit-commissions': op('payroll.view_profit_commissions') && <ProfitCommissionsPage key={user.id} capabilities={capabilities} />,
+      '/payroll/coverage': (op('payroll.view_housing_fund') || op('payroll.view_intern_liability')) && <PayrollCoveragePage key={user.id} capabilities={capabilities} />,
+      '/payroll/payslips': (op('payroll.view_payslips') || op('payroll.view_payslip_summary') || op('payroll.export_salary_settlement')) && <PayslipsPage key={user.id} capabilities={capabilities} />,
+    };
+    return pages[path] || <PageState state="forbidden" />;
+  }
+  if (path === '/payroll/monthly-trial') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canViewMonthlyTrial(capabilities) ? <MonthlySalaryTrialPage key={user.id} capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
   if (path === '/payroll/subsidies') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

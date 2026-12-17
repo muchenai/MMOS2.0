@@ -36,6 +36,7 @@ def _feishu_source(actor, person_id):
 
 @sensitive_variables()
 def person_detail(actor, person_id):
+    from modules.annotation import services as annotation_services
     from modules.iam.services import business_read_scope
 
     scope = business_read_scope(actor, "hr.view_people")
@@ -56,6 +57,7 @@ def person_detail(actor, person_id):
         dossier=person_dossier(actor, person.pk),
         benefits=person_benefits(actor, person.pk),
         projects=_person_projects(actor, person.pk),
+        project_manager_history=annotation_services.person_project_manager_history(actor, person),
         feishu_source=_feishu_source(actor, person.pk),
     )
 

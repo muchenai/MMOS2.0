@@ -97,6 +97,8 @@ export function PersonnelLists(props: Props) {
   );
   const { projectId, filters, todo, page, pageSize } = viewState;
   const [managers, setManagers] = useState<{ id: number; name: string }[]>([]);
+  const [educationOptions, setEducationOptions] = useState<string[]>([]);
+  const [abilityTagOptions, setAbilityTagOptions] = useState<string[]>([]);
   // 单条记录深链只查这一条，不叠加待办筛选。
   const todoFilter = view === 'requests' && !props.arrangementId;
   const setPage = useCallback(
@@ -108,11 +110,19 @@ export function PersonnelLists(props: Props) {
     [setViewState],
   );
   const update = (patch: Partial<Query>) => {
-    setViewState((current) => ({
-      ...current,
-      filters: { ...current.filters, ...patch },
-      page: 1,
-    }));
+    setViewState((current) => {
+      const nextFilters: Record<string, unknown> = { ...current.filters, ...patch };
+      for (const [key, value] of Object.entries(nextFilters)) {
+        if (value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) {
+          delete nextFilters[key];
+        }
+      }
+      return {
+        ...current,
+        filters: nextFilters as Partial<Query>,
+        page: 1,
+      };
+    });
   };
   const selectProject = (next?: number) => {
     setViewState((current) => ({ ...current, projectId: next, page: 1 }));
@@ -170,6 +180,8 @@ export function PersonnelLists(props: Props) {
             }));
           }}
           managers={managers}
+          educationOptions={educationOptions}
+          abilityTagOptions={abilityTagOptions}
           projects={projects}
           project={projectId}
           selectProject={selectProject}
@@ -190,6 +202,8 @@ export function PersonnelLists(props: Props) {
             canReadPerson={props.canReadPerson}
             onDenied={props.onDenied}
             setManagers={setManagers}
+            setEducationOptions={setEducationOptions}
+            setAbilityTagOptions={setAbilityTagOptions}
           />
         </div>
       </Card>

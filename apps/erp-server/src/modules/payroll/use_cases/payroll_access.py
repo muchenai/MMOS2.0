@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from django.core.exceptions import PermissionDenied
 
+from erp_server.payroll_permissions import COMPLETION_CODES
 from modules.iam.services import (
     authorization_read_scope,
     business_permission_dependencies,
@@ -18,6 +19,10 @@ from modules.iam.services import (
     interactive_user,
 )
 
+PERM_MONTHLY_SALARY_TRIAL = "payroll.view_monthly_salary_trial"
+PERM_MANAGE_ADJUSTMENTS = "payroll.manage_monthly_salary_adjustments"
+PERM_MANAGE_STATUTORY = "payroll.manage_statutory_imports"
+PERM_CONFIRM_STATUTORY = "payroll.confirm_statutory_imports"
 PERM_VIEW_ENTITIES = "payroll.view_payroll_entities"
 PERM_MANAGE_ENTITIES = "payroll.manage_payroll_entities"
 PERM_VIEW_PROFILES = "payroll.view_salary_profiles"
@@ -35,6 +40,11 @@ PERM_VIEW_SOCIAL_SECURITY = "payroll.view_social_security"
 PERM_MANAGE_SOCIAL_SECURITY = "payroll.manage_social_security"
 
 ALL_PAYROLL_FOUNDATION_PERMS = (
+    *sorted(COMPLETION_CODES),
+    PERM_MONTHLY_SALARY_TRIAL,
+    PERM_MANAGE_ADJUSTMENTS,
+    PERM_MANAGE_STATUTORY,
+    PERM_CONFIRM_STATUTORY,
     PERM_VIEW_ENTITIES,
     PERM_MANAGE_ENTITIES,
     PERM_VIEW_PROFILES,

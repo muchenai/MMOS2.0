@@ -19,6 +19,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from erp_server.payroll_permissions import COMPLETION_CODES
 from erp_server.person_sensitive_permissions import PERSON_SENSITIVE_CODES
 from erp_server.project_member_catalog import DELEGATION_PERMISSIONS
 from modules.audit.services import record_business_operation
@@ -205,7 +206,8 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 CONVERTER_COVERAGE_VERSION = "hr-person-sensitive-explicit-grants.v31"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
-    frozenset(code for code, *_ in REFINED_DEFINITIONS)
+    COMPLETION_CODES
+    | frozenset(code for code, *_ in REFINED_DEFINITIONS)
     | frozenset("annotation." + code for code, _ in DELEGATION_PERMISSIONS)
     | FINANCE_PERMISSION_CODES
     | PERSON_SENSITIVE_CODES
@@ -232,6 +234,10 @@ MANUAL_ONLY_OPERATIONS = (
             "payroll.change_payroll_bank_card",
             "payroll.manage_special_cost_plans",
             "payroll.export_sensitive_payroll",
+            "payroll.view_monthly_salary_trial",
+            "payroll.manage_monthly_salary_adjustments",
+            "payroll.manage_statutory_imports",
+            "payroll.confirm_statutory_imports",
             "payroll.view_attendance_fusion",
             "payroll.manage_attendance_fusion",
             "payroll.view_subsidy_ledgers",

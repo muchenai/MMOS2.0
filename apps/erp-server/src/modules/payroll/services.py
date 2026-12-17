@@ -1,6 +1,18 @@
 """薪资计算、复核和结果的用例、事务与跨模块公开服务。"""
 
+from . import commissions_services as commissions
+from . import coverage_services as coverage
+from . import funding_services as funding
+from . import payslips_services as payslips
+from .use_cases.close_costs import approved_pay_facts, approved_project_costs
+from .use_cases.close_notices import (
+    deliver_close_notice,
+    recover_close_notices,
+    retry_close_notice,
+    scan_close_preflight,
+)
 from .use_cases.cost_grade_rates import cost_grade_rates, monthly_cost_rates, set_cost_grade_rate
+from .use_cases.native_salary_inputs import collect_native_inputs
 from .use_cases.position_cost_commands import (
     apply_position_cost_batch,
     fail_position_cost_finalization,
@@ -45,6 +57,17 @@ from .use_cases.position_costs import (
     resolve_position_cost,
     resolve_position_costs,
 )
+from .use_cases.salary_closing import (
+    calculated_salary_snapshot,
+    close_dashboard,
+    close_receipt,
+    close_salary_month,
+    locked_export_identities,
+    locked_salary_snapshot,
+    prepare_salary,
+    reopen_salary_month,
+    set_tax_waiver,
+)
 
 __all__ = [
     "cost_grade_rates",
@@ -87,12 +110,7 @@ __all__ = [
 ]
 
 
-def approved_pay_facts(person_ids, months):
-    """项目分摊使用的核定工资端口。岗位成本不是应发工资，不以零替代缺数。"""
-    return {"status": "NOT_AVAILABLE", "monthly": {}, "daily": {}}
-
-
-__all__ += ["approved_pay_facts"]
+__all__ += ["approved_pay_facts", "approved_project_costs"]
 
 
 def position_cost_reminder_company_scope(actor):
@@ -244,6 +262,140 @@ __all__ += [
     "probation_due_profiles_internal",
     "pm_guaranteed_performance_internal",
     "version_as_of_date",
+]
+
+__all__ += [
+    "deliver_close_notice",
+    "recover_close_notices",
+    "retry_close_notice",
+    "scan_close_preflight",
+    "collect_native_inputs",
+    "commissions",
+    "coverage",
+    "funding",
+    "payslips",
+    "calculated_salary_snapshot",
+    "locked_salary_snapshot",
+    "locked_export_identities",
+    "close_dashboard",
+    "prepare_salary",
+    "close_salary_month",
+    "reopen_salary_month",
+    "set_tax_waiver",
+    "close_receipt",
+]
+from .use_cases import arrears_import as arrears  # noqa: E402
+
+__all__ += ["arrears"]
+from .use_cases.monthly_adjustments import adjustment_receipt, save_monthly_adjustment  # noqa: E402
+from .use_cases.monthly_reconciliation import monthly_salary_reconciliation  # noqa: E402
+from .use_cases.monthly_salary_trial import monthly_salary_trial  # noqa: E402
+
+
+def confirmed_benefits_for_monthly_salary(*, month, person_ids):
+    from .use_cases.monthly_source_releases import read_publication
+
+    return read_publication("benefits", month=month, person_ids=person_ids)
+
+
+def confirmed_performance_for_monthly_salary(*, month, person_ids):
+    from .use_cases.monthly_source_releases import read_publication
+
+    return read_publication("performance", month=month, person_ids=person_ids)
+
+
+def confirmed_training_for_monthly_salary(*, month, person_ids):
+    from .use_cases.monthly_source_releases import read_publication
+
+    return read_publication("training", month=month, person_ids=person_ids)
+
+
+def confirmed_social_for_monthly_salary(*, month, person_ids):
+    from .use_cases.monthly_source_releases import read_publication
+
+    return read_publication("insurance", month=month, person_ids=person_ids)
+
+
+__all__ += [
+    "confirmed_benefits_for_monthly_salary",
+    "confirmed_performance_for_monthly_salary",
+    "confirmed_training_for_monthly_salary",
+    "confirmed_social_for_monthly_salary",
+]
+
+
+def statutory_entity_options(actor):
+    from .use_cases.payroll_access import (
+        PERM_CONFIRM_STATUTORY,
+        PERM_MANAGE_STATUTORY,
+        require_any_payroll_permission,
+    )
+
+    require_any_payroll_permission(actor, PERM_MANAGE_STATUTORY, PERM_CONFIRM_STATUTORY)
+    return {
+        "items": [
+            {"id": row.pk, "name": row.name} for row in list_enabled_payroll_entities_internal()
+        ]
+    }
+
+
+def stage_statutory_batch(actor, **kwargs):
+    from .use_cases.statutory_batches import stage_statutory_batch as stage
+
+    return stage(actor, **kwargs)
+
+
+def list_statutory_batches(actor, **query):
+    from .use_cases.statutory_batches import list_statutory_batches as read
+
+    return read(actor, **query)
+
+
+def get_statutory_batch(actor, batch_id):
+    from .use_cases.statutory_batches import get_statutory_batch as read
+
+    return read(actor, batch_id)
+
+
+def review_statutory_row(actor, batch_id, **values):
+    from .use_cases.statutory_batches import review_statutory_row as review
+
+    return review(actor, batch_id, **values)
+
+
+def confirm_statutory_batch(actor, batch_id, **values):
+    from .use_cases.statutory_batches import confirm_statutory_batch as confirm
+
+    return confirm(actor, batch_id, **values)
+
+
+__all__ += [
+    "monthly_salary_reconciliation",
+    "statutory_entity_options",
+    "stage_statutory_batch",
+    "list_statutory_batches",
+    "get_statutory_batch",
+    "review_statutory_row",
+    "confirm_statutory_batch",
+]
+
+from .use_cases.statutory_import import (  # noqa: E402
+    MAX_BATCH_BYTES as STATUTORY_MAX_BATCH_BYTES,
+)
+from .use_cases.statutory_import import MAX_FILE_BYTES as STATUTORY_MAX_FILE_BYTES  # noqa: E402
+from .use_cases.statutory_import import MAX_FILES as STATUTORY_MAX_FILES  # noqa: E402
+from .use_cases.statutory_import import ImportProblem as StatutoryTemplateError  # noqa: E402
+from .use_cases.statutory_import import inspect_statutory_template  # noqa: E402
+
+__all__ += [
+    "monthly_salary_trial",
+    "save_monthly_adjustment",
+    "adjustment_receipt",
+    "inspect_statutory_template",
+    "StatutoryTemplateError",
+    "STATUTORY_MAX_FILES",
+    "STATUTORY_MAX_FILE_BYTES",
+    "STATUTORY_MAX_BATCH_BYTES",
 ]
 
 # ---------------------------------------------------------------------------
@@ -729,43 +881,44 @@ __all__ += [
     "record_payroll_overdue_social_expense",
 ]
 
-from .cli import (  # noqa: E402
+from .cli_delivery import cli_download_command as cli_download_command  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_operations as cli_operations,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_read as cli_read,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_sensitive_authorize_plan as cli_sensitive_authorize_plan,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_sensitive_execute as cli_sensitive_execute,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_sensitive_prepare as cli_sensitive_prepare,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_sensitive_preview as cli_sensitive_preview,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_sensitive_result as cli_sensitive_result,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_upload_command as cli_upload_command,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_upload_command_result as cli_upload_command_result,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_upload_command_with_reference as cli_upload_command_with_reference,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_upload_result_from_reference as cli_upload_result_from_reference,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_write as cli_write,
 )
-from .cli import (  # noqa: E402
+from .cli_delivery import (  # noqa: E402
     cli_write_result as cli_write_result,
 )
 

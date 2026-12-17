@@ -137,6 +137,7 @@ it('HXFP-012/220: 起止日期单边缺失或倒挂时给出错误提示且不�
   await screen.findByText('甲');
   const callsBefore = vi.mocked(schedulingApi.rows).mock.calls.length;
 
+  fireEvent.click(screen.getByRole('button', { name: '更多筛选' }));
   const startInput = screen.getByLabelText('预计可用日期起始日期');
   const endInput = screen.getByLabelText('预计可用日期结束日期');
 

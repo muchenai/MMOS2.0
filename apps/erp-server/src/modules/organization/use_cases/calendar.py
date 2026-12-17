@@ -1,7 +1,8 @@
 """Explicit company calendar. No weekends/holiday inference or implicit defaults."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -74,6 +75,61 @@ def company_calendar_projection(company_id, date_from, date_to):
         "missing_days": [day for day in days if day not in calendar],
         "versions": [(row.pk, row.version) for row in rows],
     }
+
+
+def payroll_calendar_dates(date_from, date_to):
+    """二期试算的日历依据。连休安排不能推导出其中国家法定计薪日的个数。"""
+    company_id = sole_calendar_company_id()
+    if company_id is None:
+        return None, None
+    rows = list(
+        CompanyCalendarDay.objects.filter(
+            company_id=company_id, day__range=(date_from, date_to)
+        ).values_list("day", "is_working_day", "source", "category", "dataset__digest")
+    )
+    if len(rows) != (date_to - date_from).days + 1:
+        return None, None
+    working = {day for day, is_work, *_ in rows if is_work}
+    digests = {digest for *_, digest in rows}
+    if len(digests) != 1 or not all(
+        source == "HOLIDAY_CN"
+        and digest
+        and category in {"WEEKDAY", "WEEKEND", "MAKEUP", "HOLIDAY"}
+        for _, _, source, category, digest in rows
+    ):
+        return working, None
+    closures = {day for day, _, _, category, _ in rows if category == "HOLIDAY"}
+    if not closures:
+        return working, set()
+    # 法定日和调休日不能按名称猜。只消费与本月已应用的官方快照摘要一致的核准清单。
+    authority = settings.PAYROLL_STATUTORY_PAID_CALENDAR.get(date_from.strftime("%Y-%m"))
+    if (
+        not isinstance(authority, dict)
+        or not isinstance(authority.get("calendar_digest"), str)
+        or authority["calendar_digest"] != next(iter(digests))
+        or not isinstance(authority.get("source_ref"), str)
+        or not authority["source_ref"].strip()
+    ):
+        return working, None
+    raw = authority.get("paid_dates")
+    if (
+        not isinstance(raw, list)
+        or len(raw) > 31
+        or not all(isinstance(value, str) for value in raw)
+    ):
+        return working, None
+    try:
+        paid = {date.fromisoformat(value) for value in raw}
+    except ValueError:
+        return working, None
+    if len(paid) != len(raw) or not paid.issubset(closures) or paid & working:
+        return working, None
+    return working, paid
+
+
+def payroll_calendar_evidence(date_from, date_to):
+    working, paid = payroll_calendar_dates(date_from, date_to)
+    return working, len(paid) if paid is not None else None
 
 
 def list_calendar_days(actor, *, company_id, date_from, date_to):

@@ -678,6 +678,21 @@ export function filterPage(data: unknown, url: URL, parameters: Route['parameter
         )
       )
         return false;
+      const abilityTags = q.getAll('ability_tags').map(v => v.trim().toLowerCase()).filter(Boolean);
+      if (abilityTags.length) {
+        const rowTags = Array.isArray(row.ability_tags)
+          ? row.ability_tags.map(v => String(v).toLowerCase())
+          : [];
+        if (!rowTags.some(tag => abilityTags.includes(tag))) return false;
+      }
+      const educations = q.getAll('educations').map(v => v.trim().toLowerCase()).filter(Boolean);
+      if (
+        educations.length &&
+        !educations.includes(String(row.education ?? '').trim().toLowerCase())
+      )
+        return false;
+      const major = (q.get('major') ?? '').trim().toLowerCase();
+      if (major && !String(row.major ?? '').toLowerCase().includes(major)) return false;
     }
     for (const { name } of parameters) {
       const v = q.get(name);

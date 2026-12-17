@@ -150,6 +150,7 @@ from .use_cases.operations.work_items import (
 )
 from .use_cases.operations.work_items import supervision_managers as operating_supervision_managers
 from .use_cases.overview import project_overview, project_overview_summary
+from .use_cases.payroll_allocation import payroll_cost_weights as payroll_cost_weights
 from .use_cases.pmo_initiation import pmo_pm_options, pmo_requirement_options
 from .use_cases.preflight import permission_conversion_blockers, project_v1_preflight
 from .use_cases.project_finance_reads import (
@@ -276,7 +277,15 @@ def comment_operating_report(actor, report_id, data):
     )
 
 
+def profit_commission_sources(*, start, end_exclusive):
+    """内部薪资投影；不得直接作为项目经理或普通经营查询接口公开。"""
+    from .use_cases.commission_sources import profit_commission_sources as read
+
+    return read(start=start, end_exclusive=end_exclusive)
+
+
 __all__ = [
+    "profit_commission_sources",
     "external_people",
     "external_people_reconcile_capabilities",
     "external_person_detail",
@@ -592,6 +601,12 @@ def person_project_associations(actor, person_id):
     from .use_cases.person_projects import person_project_associations as execute
 
     return execute(actor, person_id)
+
+
+def person_project_manager_history(actor, person):
+    from .use_cases.person_manager_history import person_project_manager_history as execute
+
+    return execute(actor, person)
 
 
 def project_member_permissions(actor, project_id):
@@ -1770,6 +1785,12 @@ def authorize_project_incentive_attachment(actor, plan_id, sensitive=False):
     return execute(actor, plan_id, sensitive=sensitive)
 
 
+def project_incentive_visible_plan_labels(actor, pairs):
+    from .use_cases.project_incentives import project_incentive_visible_plan_labels as execute
+
+    return execute(actor, pairs)
+
+
 __all__ += [
     "apply_project_incentive_source",
     "project_incentive_plans",
@@ -1778,6 +1799,7 @@ __all__ += [
     "project_incentive_association_options",
     "associate_project_incentive_plan",
     "authorize_project_incentive_attachment",
+    "project_incentive_visible_plan_labels",
 ]
 
 
