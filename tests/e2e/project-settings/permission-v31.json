@@ -657,6 +657,7 @@
     "payroll.manage_commission_ledgers",
     "payroll.manage_payroll_entities",
     "payroll.manage_salary_profiles",
+    "payroll.manage_social_security",
     "payroll.manage_special_cost_plans",
     "payroll.manage_subsidy_ledgers",
     "payroll.retry_position_cost_recalculation",
@@ -666,6 +667,7 @@
     "payroll.view_payroll_entities",
     "payroll.view_position_costs",
     "payroll.view_salary_profiles",
+    "payroll.view_social_security",
     "payroll.view_subsidy_ledgers"
   ]
 }

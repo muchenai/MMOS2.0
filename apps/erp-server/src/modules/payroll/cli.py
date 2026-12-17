@@ -57,6 +57,19 @@ from .cli_foundation import (
     foundation_cli_write,
     foundation_cli_write_result,
 )
+from .cli_social_security import (
+    SOCIAL_SECURITY_READ_IDS,
+    SOCIAL_SECURITY_READ_SPECS,
+    SOCIAL_SECURITY_UPLOAD_IDS,
+    SOCIAL_SECURITY_UPLOAD_SPECS,
+    SOCIAL_SECURITY_WRITE_IDS,
+    SOCIAL_SECURITY_WRITE_SPECS,
+    social_security_cli_read,
+    social_security_cli_upload,
+    social_security_cli_upload_result,
+    social_security_cli_write,
+    social_security_cli_write_result,
+)
 from .cli_subsidies import (
     SUBSIDY_READ_IDS,
     SUBSIDY_READ_SPECS,
@@ -301,6 +314,9 @@ ALL_SPECS: tuple[OperationSpec, ...] = (
     + COMMISSIONS_READ_SPECS
     + COMMISSIONS_WRITE_SPECS
     + COMMISSIONS_UPLOAD_SPECS
+    + SOCIAL_SECURITY_READ_SPECS
+    + SOCIAL_SECURITY_WRITE_SPECS
+    + SOCIAL_SECURITY_UPLOAD_SPECS
 )
 SPECS_BY_ID = {spec.command_id: spec for spec in ALL_SPECS}
 
@@ -325,6 +341,8 @@ def cli_read(actor, command_id: str, params: dict):
         return subsidies_cli_read(actor, command_id, params)
     if command_id in COMMISSIONS_READ_IDS:
         return commissions_cli_read(actor, command_id, params)
+    if command_id in SOCIAL_SECURITY_READ_IDS:
+        return social_security_cli_read(actor, command_id, params)
     if command_id == "payroll.cost-grade-rates.list":
         return services.cost_grade_rates(actor, params.get("month"))
     if command_id == "payroll.position-cost.list":
@@ -366,6 +384,8 @@ def cli_upload_command_with_reference(
         return subsidies_cli_upload(actor, command_id, params, upload=upload)
     if command_id in COMMISSIONS_UPLOAD_IDS:
         return commissions_cli_upload(actor, command_id, params, upload=upload)
+    if command_id in SOCIAL_SECURITY_UPLOAD_IDS:
+        return social_security_cli_upload(actor, command_id, params, upload=upload)
     raise ValueError(f"Unknown payroll upload command: {command_id}")
 
 
@@ -381,6 +401,8 @@ def cli_upload_result_from_reference(actor, command_id: str, reference: dict):
         return subsidies_cli_upload_result(actor, command_id, reference)
     if command_id in COMMISSIONS_UPLOAD_IDS:
         return commissions_cli_upload_result(actor, command_id, reference)
+    if command_id in SOCIAL_SECURITY_UPLOAD_IDS:
+        return social_security_cli_upload_result(actor, command_id, reference)
     raise ValueError(f"Unknown payroll upload lookup: {command_id}")
 
 
@@ -440,6 +462,14 @@ def cli_upload_command_result(actor, command_id: str, idempotency_key: str):
 
         require_payroll_permission(actor, PERM_MANAGE_COMMISSION_LEDGERS)
         return {"status": "NOT_OBSERVED"}
+    if command_id in SOCIAL_SECURITY_UPLOAD_IDS:
+        from .use_cases.payroll_access import (
+            PERM_MANAGE_SOCIAL_SECURITY,
+            require_payroll_permission,
+        )
+
+        require_payroll_permission(actor, PERM_MANAGE_SOCIAL_SECURITY)
+        return {"status": "NOT_OBSERVED"}
     raise ValueError(f"Unknown payroll upload lookup: {command_id}")
 
 
@@ -454,6 +484,8 @@ def cli_write(actor, command_id: str, params: dict):
         return subsidies_cli_write(actor, command_id, params)
     if command_id in COMMISSIONS_WRITE_IDS:
         return commissions_cli_write(actor, command_id, params)
+    if command_id in SOCIAL_SECURITY_WRITE_IDS:
+        return social_security_cli_write(actor, command_id, params)
     if command_id == "payroll.position-cost.changes.retry":
         out = services.retry_position_cost_change_recalculation(actor, params["change_id"])
         return {"change_id": str(params["change_id"]), "snapshot": out}, out
@@ -471,6 +503,8 @@ def cli_write_result(actor, command_id: str, reference: dict):
         return subsidies_cli_write_result(actor, command_id, reference)
     if command_id in COMMISSIONS_WRITE_IDS:
         return commissions_cli_write_result(actor, command_id, reference)
+    if command_id in SOCIAL_SECURITY_WRITE_IDS:
+        return social_security_cli_write_result(actor, command_id, reference)
     if command_id == "payroll.position-cost.changes.retry":
         services.list_position_cost_changes(actor, offset=0, limit=1)
         return reference["snapshot"]

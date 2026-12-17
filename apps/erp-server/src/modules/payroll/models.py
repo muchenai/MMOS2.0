@@ -2137,3 +2137,607 @@ class PayrollCommissionFinalResult(models.Model):
             f"PayrollCommissionFinalResult:{self.month:%Y-%m}:{self.person_id}:"
             f"{self.person_category}"
         )
+
+
+# ---------------------------------------------------------------------------
+# 薪资体系一期 · 闭环四：社保（五险）独立台账、两轮增减员与双模板对账
+# 严格纯化为五险（养老、基本医疗、大额医疗互助、失业、工伤），严禁混入公积金。
+# ---------------------------------------------------------------------------
+
+
+class PayrollSocialSecurityProfile(models.Model):
+    """员工五险参保档案（一人一主档，严格独立权限管控）。"""
+
+    class Status(models.TextChoices):
+        UNINSURED = "UNINSURED", "未参保"
+        PENDING_ADD = "PENDING_ADD", "待增员"
+        INSURED = "INSURED", "在保"
+        DEFERRED = "DEFERRED", "暂缓参保（待补缴）"
+        PENDING_REMOVE = "PENDING_REMOVE", "待减员"
+        STOPPED = "STOPPED", "已停保"
+        EXCEPTION = "EXCEPTION", "异常"
+
+    person = models.OneToOneField(
+        "hr.Person", on_delete=models.PROTECT, related_name="social_security_profile"
+    )
+    payroll_entity = models.ForeignKey(
+        PayrollEntity, on_delete=models.PROTECT, related_name="social_security_profiles"
+    )
+    city = models.CharField(max_length=64, default="重庆")
+    agency = models.CharField(max_length=128, blank=True, default="")
+    start_month = models.DateField(null=True, blank=True)
+    stop_month = models.DateField(null=True, blank=True)
+    contribution_base = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.UNINSURED)
+    manual_enrolled = models.BooleanField(default=False)
+    defer_or_proxy_note = models.CharField(max_length=500, blank=True, default="")
+    version = models.PositiveIntegerField(default=1)
+    updated_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_social_security_profile"
+        default_permissions = ()
+        permissions = [
+            ("view_social_security", "查看五险参保档案、两轮增减员与实缴对账台账"),
+            ("manage_social_security", "维护五险档案、回执办理、导入实缴明细与对账处理"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(contribution_base__gte=0),
+                name="payroll_ss_prof_base_nonneg",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(start_month__isnull=True) | models.Q(start_month__day=1),
+                name="payroll_ss_prof_start_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(stop_month__isnull=True) | models.Q(stop_month__day=1),
+                name="payroll_ss_prof_stop_day1",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["payroll_entity", "status"], name="payroll_ss_prof_ent_st_idx"),
+            models.Index(fields=["city", "status"], name="payroll_ss_prof_city_st_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollSocialSecurityProfile:{self.person_id}:{self.status}"
+
+
+class PayrollSocialBaseHistory(models.Model):
+    """员工五险缴费基数调基历史记录。"""
+
+    profile = models.ForeignKey(
+        PayrollSocialSecurityProfile,
+        on_delete=models.CASCADE,
+        related_name="base_histories",
+    )
+    effective_month = models.DateField()
+    previous_base = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    new_base = models.DecimalField(max_digits=12, decimal_places=2)
+    reason = models.CharField(max_length=500, blank=True, default="")
+    changed_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_social_base_history"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(effective_month__day=1),
+                name="payroll_ss_base_hist_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(new_base__gte=0),
+                name="payroll_ss_base_hist_new_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["profile", "-effective_month", "-id"],
+                name="payroll_ss_base_hist_p_m_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollSocialBaseHistory:{self.profile_id}:{self.effective_month:%Y-%m}"
+
+
+class PayrollSocialChangeTask(models.Model):
+    """每月两轮五险增减员与转主体待办（回执驱动真实参保状态变更）。"""
+
+    class TaskType(models.TextChoices):
+        ADD = "ADD", "增员"
+        REMOVE = "REMOVE", "减员"
+        ENTITY_TRANSFER = "ENTITY_TRANSFER", "转主体变动"
+
+    class BatchRound(models.TextChoices):
+        FIRST_HALF = "FIRST_HALF", "上半月批次（当月15~20日）"
+        SECOND_HALF_NEXT_MONTH = "SECOND_HALF_NEXT_MONTH", "下半月批次（次月月初）"
+        MERGED_NEXT_FIRST_HALF = "MERGED_NEXT_FIRST_HALF", "已合并至次月上半月"
+        MONTHLY_REMOVE = "MONTHLY_REMOVE", "当月减员批次"
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "待办理"
+        SUBMITTED = "SUBMITTED", "已提交"
+        SUCCEEDED = "SUCCEEDED", "办理成功"
+        FAILED = "FAILED", "办理失败"
+
+    class TriggerSource(models.TextChoices):
+        ONBOARDING = "ONBOARDING", "入职触发"
+        CONVERSION = "CONVERSION", "转正/实习转全职触发"
+        RESIGNATION = "RESIGNATION", "离职触发"
+        ENTITY_CHANGE = "ENTITY_CHANGE", "主体变动触发"
+        MANUAL = "MANUAL", "手工登记"
+
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="social_change_tasks"
+    )
+    profile = models.ForeignKey(
+        PayrollSocialSecurityProfile,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="change_tasks",
+    )
+    payroll_entity = models.ForeignKey(
+        PayrollEntity, on_delete=models.PROTECT, related_name="social_change_tasks"
+    )
+    month = models.DateField()
+    task_type = models.CharField(max_length=24, choices=TaskType.choices)
+    batch_round = models.CharField(max_length=32, choices=BatchRound.choices)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    trigger_source = models.CharField(
+        max_length=24, choices=TriggerSource.choices, default=TriggerSource.MANUAL
+    )
+    trigger_date = models.DateField(null=True, blank=True)
+    effective_month = models.DateField(null=True, blank=True)
+    merged_into_month = models.DateField(null=True, blank=True)
+    receipt_file = models.ForeignKey(
+        "integration.FileObject",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="social_security_receipt_tasks",
+    )
+    receipt_uploaded_at = models.DateTimeField(null=True, blank=True)
+    failure_reason = models.CharField(max_length=500, blank=True, default="")
+    note = models.CharField(max_length=500, blank=True, default="")
+    version = models.PositiveIntegerField(default=1)
+    handled_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    handled_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_social_change_task"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "month", "task_type"],
+                name="payroll_ss_task_p_m_t_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(month__day=1),
+                name="payroll_ss_task_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(effective_month__isnull=True) | models.Q(effective_month__day=1),
+                name="payroll_ss_task_eff_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(merged_into_month__isnull=True)
+                | models.Q(merged_into_month__day=1),
+                name="payroll_ss_task_merge_day1",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["month", "batch_round", "status"],
+                name="payroll_ss_task_m_r_st_idx",
+            ),
+            models.Index(fields=["payroll_entity", "month"], name="payroll_ss_task_ent_m_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollSocialChangeTask:{self.month:%Y-%m}:{self.person_id}:{self.task_type}"
+
+
+class PayrollSocialImportBatch(models.Model):
+    """五险实缴双模板（重庆16+10列 .xls / 成都7列 .xlsx）批量导入批次。"""
+
+    payroll_entity = models.ForeignKey(
+        PayrollEntity, on_delete=models.PROTECT, related_name="social_import_batches"
+    )
+    default_month = models.DateField()
+    file_count = models.PositiveIntegerField(default=0)
+    total_detail_rows = models.PositiveIntegerField(default=0)
+    imported_detail_rows = models.PositiveIntegerField(default=0)
+    skipped_duplicate_rows = models.PositiveIntegerField(default=0)
+    backpay_row_count = models.PositiveIntegerField(default=0)
+    tax_receipt_count = models.PositiveIntegerField(default=0)
+    personal_total = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
+    company_total = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
+    note = models.CharField(max_length=500, blank=True, default="")
+    files_summary_json = models.JSONField(default=list, blank=True)
+    imported_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_social_import_batch"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(default_month__day=1),
+                name="payroll_ss_imp_batch_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(personal_total__gte=0, company_total__gte=0),
+                name="payroll_ss_imp_batch_amts_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["payroll_entity", "default_month", "-created_at"],
+                name="payroll_ss_imp_batch_em_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollSocialImportBatch:{self.pk}:{self.default_month:%Y-%m}"
+
+
+class PayrollSocialPaymentDetail(models.Model):
+    """五险实缴明细行（支持重庆16列与成都7列，全文本身份证仅存脱敏与摘要）。"""
+
+    class TemplateType(models.TextChoices):
+        CQ_16 = "CQ_16", "重庆16列申报明细"
+        CD_7 = "CD_7", "成都7列单险种明细"
+
+    class InsuranceType(models.TextChoices):
+        PENSION = "PENSION", "养老保险"
+        MEDICAL = "MEDICAL", "基本医疗保险"
+        LARGE_MEDICAL = "LARGE_MEDICAL", "大额医疗互助"
+        UNEMPLOYMENT = "UNEMPLOYMENT", "失业保险"
+        INJURY = "INJURY", "工伤保险"
+
+    class PayerSide(models.TextChoices):
+        PERSONAL = "PERSONAL", "个人缴纳"
+        COMPANY = "COMPANY", "单位缴纳"
+
+    batch = models.ForeignKey(
+        PayrollSocialImportBatch, on_delete=models.PROTECT, related_name="details"
+    )
+    payroll_entity = models.ForeignKey(
+        PayrollEntity, on_delete=models.PROTECT, related_name="social_payment_details"
+    )
+    person = models.ForeignKey(
+        "hr.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="social_payment_details",
+    )
+    fee_month = models.DateField()
+    import_month = models.DateField()
+    is_backpay = models.BooleanField(default=False)
+    template_type = models.CharField(max_length=16, choices=TemplateType.choices)
+    source_filename = models.CharField(max_length=255)
+    source_row_no = models.PositiveIntegerField(default=1)
+    person_name_raw = models.CharField(max_length=128)
+    id_type = models.CharField(max_length=64, blank=True, default="")
+    id_number_masked = models.CharField(max_length=64, blank=True, default="")
+    id_number_digest = models.CharField(max_length=64, db_index=True)
+    id_number_valid = models.BooleanField(default=True)
+    agency = models.CharField(max_length=128, blank=True, default="")
+    insurance_type = models.CharField(max_length=24, choices=InsuranceType.choices)
+    payer_side = models.CharField(max_length=16, choices=PayerSide.choices)
+    levy_item_raw = models.CharField(max_length=128, blank=True, default="")
+    period_start = models.DateField()
+    period_end = models.DateField()
+    wage_base = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    contribution_base = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    rate = models.DecimalField(max_digits=8, decimal_places=6, default=Decimal("0.000000"))
+    payable_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    dedup_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_social_payment_detail"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(fee_month__day=1, import_month__day=1),
+                name="payroll_ss_pay_dtl_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(payable_amount__gte=0),
+                name="payroll_ss_pay_dtl_amt_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["payroll_entity", "fee_month"], name="payroll_ss_pay_dtl_em_idx"),
+            models.Index(fields=["person", "fee_month"], name="payroll_ss_pay_dtl_pm_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollSocialPaymentDetail:{self.fee_month:%Y-%m}:{self.insurance_type}"
+
+
+class PayrollSocialTaxReceipt(models.Model):
+    """重庆 10 列已缴费税票汇总表（仅核验主体总额，绝不重复计入按人扣款）。"""
+
+    batch = models.ForeignKey(
+        PayrollSocialImportBatch, on_delete=models.PROTECT, related_name="tax_receipts"
+    )
+    payroll_entity = models.ForeignKey(
+        PayrollEntity, on_delete=models.PROTECT, related_name="social_tax_receipts"
+    )
+    fee_month = models.DateField()
+    tax_receipt_no = models.CharField(max_length=128)
+    levy_project = models.CharField(max_length=128, blank=True, default="")
+    levy_item = models.CharField(max_length=128)
+    paid_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    period_start = models.DateField()
+    period_end = models.DateField()
+    entry_date = models.DateField(null=True, blank=True)
+    payment_date = models.DateField(null=True, blank=True)
+    invoice_date = models.DateField(null=True, blank=True)
+    agency = models.CharField(max_length=128, blank=True, default="")
+    source_filename = models.CharField(max_length=255)
+    dedup_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_social_tax_receipt"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(fee_month__day=1),
+                name="payroll_ss_tax_rcpt_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(paid_amount__gte=0),
+                name="payroll_ss_tax_rcpt_amt_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["payroll_entity", "fee_month"], name="payroll_ss_tax_rcpt_em_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollSocialTaxReceipt:{self.tax_receipt_no}:{self.paid_amount}"
+
+
+class PayrollSocialMonthlySummary(models.Model):
+    """按费款所属月沉淀的权威按人五险月度台账。"""
+
+    class ReconciliationStatus(models.TextChoices):
+        MATCHED = "MATCHED", "核对正常"
+        ALERT = "ALERT", "存在预警"
+        RESOLVED = "RESOLVED", "已核验处理"
+
+    payroll_entity = models.ForeignKey(
+        PayrollEntity, on_delete=models.PROTECT, related_name="social_monthly_summaries"
+    )
+    fee_month = models.DateField()
+    person = models.ForeignKey(
+        "hr.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="social_monthly_summaries",
+    )
+    id_number_digest = models.CharField(max_length=64)
+    id_number_masked = models.CharField(max_length=64, blank=True, default="")
+    employee_no_snapshot = models.CharField(max_length=64, blank=True, default="")
+    person_name_snapshot = models.CharField(max_length=128)
+    personal_pension = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    personal_medical = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    personal_unemployment = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    personal_total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    company_total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    has_backpay = models.BooleanField(default=False)
+    is_company_borne_overdue = models.BooleanField(default=False)
+    reconciliation_status = models.CharField(
+        max_length=16,
+        choices=ReconciliationStatus.choices,
+        default=ReconciliationStatus.MATCHED,
+    )
+    detail_row_count = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_social_monthly_summary"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["payroll_entity", "fee_month", "id_number_digest"],
+                name="payroll_ss_sum_e_m_id_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(fee_month__day=1),
+                name="payroll_ss_sum_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    personal_pension__gte=0,
+                    personal_medical__gte=0,
+                    personal_unemployment__gte=0,
+                    personal_total__gte=0,
+                    company_total__gte=0,
+                ),
+                name="payroll_ss_sum_amts_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["payroll_entity", "fee_month"], name="payroll_ss_sum_em_idx"),
+            models.Index(fields=["person", "fee_month"], name="payroll_ss_sum_pm_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollSocialMonthlySummary:{self.fee_month:%Y-%m}:{self.person_name_snapshot}"
+
+
+class PayrollSocialReconciliationAlert(models.Model):
+    """五险 5 类智能对账预警记录。"""
+
+    class AlertKind(models.TextChoices):
+        INSURED_MISSING_PAYMENT = "INSURED_MISSING_PAYMENT", "在保漏缴"
+        STOPPED_OR_UNENROLLED_OVERPAID = "STOPPED_OR_UNENROLLED_OVERPAID", "停保/不在册多缴"
+        NAME_MISMATCH = "NAME_MISMATCH", "姓名与主库不符"
+        IDENTITY_OR_DUPLICATE = "IDENTITY_OR_DUPLICATE", "身份证异常或重复明细"
+        AMOUNT_FLUCTUATION = "AMOUNT_FLUCTUATION", "金额较上月异常波动"
+
+    payroll_entity = models.ForeignKey(
+        PayrollEntity, on_delete=models.PROTECT, related_name="social_reconciliation_alerts"
+    )
+    fee_month = models.DateField()
+    alert_kind = models.CharField(max_length=40, choices=AlertKind.choices)
+    person = models.ForeignKey(
+        "hr.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="social_reconciliation_alerts",
+    )
+    employee_no_snapshot = models.CharField(max_length=64, blank=True, default="")
+    person_name_snapshot = models.CharField(max_length=128, blank=True, default="")
+    id_number_masked = models.CharField(max_length=64, blank=True, default="")
+    alert_key = models.CharField(max_length=128)
+    summary = models.CharField(max_length=500)
+    detail_json = models.JSONField(default=dict, blank=True)
+    is_resolved = models.BooleanField(default=False)
+    resolve_note = models.CharField(max_length=500, blank=True, default="")
+    resolved_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_social_reconciliation_alert"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["payroll_entity", "fee_month", "alert_kind", "alert_key"],
+                name="payroll_ss_alert_unique",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(fee_month__day=1),
+                name="payroll_ss_alert_m_day1",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["payroll_entity", "fee_month", "is_resolved"],
+                name="payroll_ss_alert_emr_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollSocialReconciliationAlert:{self.fee_month:%Y-%m}:{self.alert_kind}"
+
+
+class PayrollSocialOverdueCompanyExpense(models.Model):
+    """公司承担离职逾期社保费用台账（绝不向离职员工追缴、绝不流向负实发算薪）。"""
+
+    class SourceType(models.TextChoices):
+        RECONCILIATION = "RECONCILIATION", "实缴对账自动识别"
+        PAYROLL_NEGATIVE_GUARD = "PAYROLL_NEGATIVE_GUARD", "月度算薪负实发保护转入"
+
+    payroll_entity = models.ForeignKey(
+        PayrollEntity, on_delete=models.PROTECT, related_name="social_overdue_expenses"
+    )
+    fee_month = models.DateField()
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="social_overdue_expenses"
+    )
+    source_type = models.CharField(
+        max_length=32, choices=SourceType.choices, default=SourceType.RECONCILIATION
+    )
+    employee_no_snapshot = models.CharField(max_length=64, blank=True, default="")
+    person_name_snapshot = models.CharField(max_length=128)
+    resignation_last_working_date = models.DateField(null=True, blank=True)
+    personal_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    company_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    source_detail_ids = models.JSONField(default=list, blank=True)
+    reason_note = models.CharField(max_length=500, blank=True, default="")
+    updated_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_social_overdue_company_expense"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["payroll_entity", "fee_month", "person"],
+                name="payroll_ss_overdue_emp_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(fee_month__day=1),
+                name="payroll_ss_overdue_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    personal_amount__gte=0, company_amount__gte=0, total_amount__gte=0
+                ),
+                name="payroll_ss_overdue_amts_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["payroll_entity", "fee_month"], name="payroll_ss_overdue_em_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollSocialOverdueCompanyExpense:{self.fee_month:%Y-%m}:{self.person_id}"
+
+
+class PayrollSocialSecurityNotice(models.Model):
+    """五险停保强预警与对账异常站内通知（接入统一通知中心 payroll_social_security）。"""
+
+    recipient = models.ForeignKey(
+        "iam.User", on_delete=models.PROTECT, related_name="payroll_social_notices"
+    )
+    month = models.DateField()
+    notice_kind = models.CharField(max_length=40, default="STOP_REMINDER")
+    title = models.CharField(max_length=200)
+    reason = models.CharField(max_length=500)
+    severity = models.CharField(max_length=16, default="warning")
+    target_url = models.CharField(max_length=255, default="/payroll/social-security")
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_social_security_notice"
+        default_permissions = ()
+        indexes = [
+            models.Index(
+                fields=["recipient", "read_at", "-created_at"],
+                name="payroll_ss_notice_rcp_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollSocialSecurityNotice:{self.pk}:{self.recipient_id}"

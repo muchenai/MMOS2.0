@@ -197,7 +197,10 @@ def execute_upload(request, spec, arguments, canonical_params, key, upload):
     check_domain_idempotency_match(spec, arguments, key)
     adapter = domain_adapter_for_spec(spec, required_method="cli_upload_command_with_reference")
     digest = _digest(spec, canonical_params, upload=_upload_fingerprint(upload))
-    staged = spec.command_id == "payroll.position-cost.import.upload"
+    staged = spec.command_id in {
+        "payroll.position-cost.import.upload",
+        "payroll.social-security.tasks.complete",
+    }
     with command_receipt(request, spec, key, digest, staged=staged) as row:
         if row.result_reference is not None:
             return current_result(request.auth.actor, spec, row)

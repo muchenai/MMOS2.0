@@ -19,6 +19,7 @@ import {
   canViewCommissionLedgers,
   canViewPayrollEntities,
   canViewSalaryProfiles,
+  canViewSocialSecurity,
   canViewSubsidyLedgers,
 } from '../features/payroll/access';
 
@@ -114,6 +115,7 @@ export function buildNavigation({
   if (canViewSalaryProfiles(capabilities)) payrollItems.push({ key: '/payroll/profiles', label: '个人薪资档案' });
   if (canViewSubsidyLedgers(capabilities)) payrollItems.push({ key: '/payroll/subsidies', label: '补贴与稳岗台账' });
   if (canViewAttendanceFusion(capabilities)) payrollItems.push({ key: '/payroll/attendance-fusion', label: '双线考勤预检与融合' });
+  if (canViewSocialSecurity(capabilities)) payrollItems.push({ key: '/payroll/social-security', label: '社保（五险）台账' });
   if (canViewCommissionLedgers(capabilities)) payrollItems.push({ key: '/payroll/commissions', label: '提成与PM保底台账' });
   if (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can("organization.manage_operating_calendar")) organizationItems.push({ key: "/company-calendar", label: "公司工作日历" });
@@ -165,6 +167,7 @@ const navigationIcons = {
   "/payroll/profiles": WalletOutlined,
   "/payroll/subsidies": GiftOutlined,
   "/payroll/attendance-fusion": CalendarOutlined,
+  "/payroll/social-security": SafetyOutlined,
   "/payroll/commissions": DollarOutlined,
   "/projects": FolderOpenOutlined,
   "/applications": FileDoneOutlined,

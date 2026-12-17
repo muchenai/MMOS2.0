@@ -42,7 +42,8 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
       currentPath === '/payroll/profiles' ||
       currentPath === '/payroll/subsidies' ||
       currentPath === '/payroll/attendance-fusion' ||
-      currentPath === '/payroll/commissions') &&
+      currentPath === '/payroll/commissions' ||
+      currentPath === '/payroll/social-security') &&
     currentLabel
   ) {
     return [root, { label: '薪资管理' }, { label: currentLabel }];

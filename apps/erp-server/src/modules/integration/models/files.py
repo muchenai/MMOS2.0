@@ -27,7 +27,11 @@ class FileObject(models.Model):
     storage_location = models.JSONField(default=dict, blank=True)
     owner_kind = models.CharField(
         max_length=32,
-        choices=[("PROJECT", "PROJECT"), ("POSITION_COST_IMPORT", "POSITION_COST_IMPORT")],
+        choices=[
+            ("PROJECT", "PROJECT"),
+            ("POSITION_COST_IMPORT", "POSITION_COST_IMPORT"),
+            ("PAYROLL_SOCIAL_RECEIPT", "PAYROLL_SOCIAL_RECEIPT"),
+        ],
         default="PROJECT",
     )
     owner_reference = models.CharField(max_length=64, blank=True)
@@ -58,6 +62,14 @@ class FileObject(models.Model):
                                     "POSITION_COST_IMPORT_SOURCE",
                                     "POSITION_COST_IMPORT_CONTENT",
                                 ],
+                            )
+                            & ~models.Q(owner_reference="")
+                        )
+                        | (
+                            models.Q(
+                                owner_kind="PAYROLL_SOCIAL_RECEIPT",
+                                project__isnull=True,
+                                purpose="SOCIAL_SECURITY_RECEIPT",
                             )
                             & ~models.Q(owner_reference="")
                         )

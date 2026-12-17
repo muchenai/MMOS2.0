@@ -52,6 +52,7 @@ RESTRICTED_READ_SCOPES = frozenset(
         "payroll:attendance-fusion:read",
         "payroll:subsidies:read",
         "payroll:commissions:read",
+        "payroll:social-security:read",
     }
 )
 

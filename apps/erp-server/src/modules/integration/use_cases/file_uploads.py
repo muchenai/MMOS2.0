@@ -38,7 +38,9 @@ def _fresh_actor(actor, *, lock):
 def _authorize(actor, owner_kind, owner_reference, purpose):
     from .controlled_files import _owner
 
-    actor = _fresh_actor(actor, lock=owner_kind == "POSITION_COST_IMPORT")
+    actor = _fresh_actor(
+        actor, lock=owner_kind in {"POSITION_COST_IMPORT", "PAYROLL_SOCIAL_RECEIPT"}
+    )
     _owner(
         actor,
         owner_kind=owner_kind,

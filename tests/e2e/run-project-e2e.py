@@ -731,11 +731,11 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 665
+        assert len(BUSINESS_CATALOG) == 667
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 95
-        assert len(coverage["manual_only_operations"]) == 570
+        assert len(coverage["manual_only_operations"]) == 572
         assert coverage["version"] == "hr-person-sensitive-explicit-grants.v31"
         assert {
             "annotation.request_quotation_amendment",
