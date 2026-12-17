@@ -3,13 +3,10 @@
 import calendar
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import timedelta
 
 from django.db.models import Exists, OuterRef, Q
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
-
-from modules.hr.models import Person
 
 from ..models import (
     PayrollEntity,
@@ -17,15 +14,14 @@ from ..models import (
     PayrollPersonProfile,
     PayrollProfileVersion,
 )
+from .close_entity_weights import approved_payday, configured_close_period, configured_tax_split
 from .payroll_identity import decrypt_id_number, id_number_digest_for_lookup
+from .rate_evidence import approved_exception_people, rate_entries, trial_people
+from .split_tax_basis import TaxBasis, build_plans, owner_set, part_set
+from .split_tax_sources import batch_class
 from .statutory_batches_config import ImportConfig, current_config, digest
 from .statutory_import import MAX_CANDIDATES, StatutoryCandidate
-
-TAX_LABELS = {
-    "WAGES_SALARIES": "工资薪金",
-    "NON_CONTINUOUS_LABOR": "非连续劳务",
-    "CONTINUOUS_LABOR": "连续劳务",
-}
+from .whole_tax_basis import WholeTaxBasis, freeze_basis, whole_tax_scope
 
 
 @dataclass(frozen=True, repr=False)
@@ -34,56 +30,59 @@ class Evidence:
     roster: tuple[StatutoryCandidate, ...]
     fingerprint: str
     issues: tuple[str, ...]
-
-
-def _stable_tax_type(versions, payroll_entities, start, end):
-    # 不沿用「当前」主档覆盖历史月，不用末段冒充整月。新进员工从实际入职日开始。
-    if not versions or start > end:
-        return None
-    covered = None
-    entity, tax_type = versions[0].payroll_entity_id, versions[0].tax_type
-    for v in versions:
-        left, right = max(start, v.effective_from), min(end, v.effective_to or end)
-        if (
-            v.status != PayrollProfileVersion.Status.EFFECTIVE
-            or v.payroll_entity_id not in payroll_entities
-            or v.payroll_entity_id != entity
-            or v.tax_type != tax_type
-            or left > right
-            or covered == end
-            or left != (start if covered is None else covered + timedelta(days=1))
-        ):
-            return None
-        covered = right
-    return TAX_LABELS.get(tax_type) if covered == end else None
+    tax_plans: dict[int, TaxBasis]
+    whole_bases: dict[int, WholeTaxBasis]
 
 
 @sensitive_variables()
-def collect_evidence(cycle, entity_id, fee_month, *, lock):
+def collect_evidence(
+    cycle, entity_id, fee_month, *, lock, tax_sources=(), whole_people=None, wage_people=None
+):
     # 新的有效版本/身份也要受约束：先锁其 FK 父记录，再锁已有生效版本和证件。
     def records(qs):
         return qs.select_for_update(of=("self",)) if lock else qs
 
     month = cycle.month
     cfg = current_config(entity_id, month, fee_month)
+    from .coverage_history import receipt_scope
+
+    receipt_people, sealed_only, receipt_refs, receipt_issues = {}, set(), [], []
+    if whole_people is None:
+        cfg, receipt_people, sealed_only, receipt_refs, receipt_issues = receipt_scope(
+            cfg, entity_id, fee_month, lock=lock
+        )
     tax_period, fund_period = cfg.periods.get("TAX"), cfg.periods.get("FUND")
     pay_entities = tax_period.members if tax_period else frozenset()
     fund_people = fund_period.members if fund_period else frozenset()
     entity_ids = pay_entities | {entity_id}
+    split_policy = configured_tax_split(month.strftime("%Y-%m")) if tax_period else None
+    locked_entities = set(entity_ids)
+    if split_policy:
+        for owner, period in cfg.tax_periods.items():
+            locked_entities.add(owner)
+            locked_entities.update(period.members)
     entities = list(
-        records(PayrollEntity.objects.filter(pk__in=entity_ids))
+        records(PayrollEntity.objects.filter(pk__in=locked_entities))
         .order_by("pk")
         .values_list("pk", "is_enabled", "version")
     )
     enabled = {pk for pk, active, _ in entities if active}
     if entity_id not in {pk for pk, _, _ in entities}:
         raise HttpError(404, "薪税主体不存在")
-    issues = list(cfg.issues)
-    if enabled != entity_ids:
+    issues = [*cfg.issues, *receipt_issues]
+    if not entity_ids <= enabled:
         issues.append("entity_disabled_or_missing")
     end = month.replace(day=calendar.monthrange(month.year, month.month)[1])
+    close_period = configured_close_period(month.strftime("%Y-%m"))
+    policy = close_period.get("tax") if isinstance(close_period, dict) else None
+    anchor = end
+    if tax_period and isinstance(policy, dict) and policy.get("switch") == "PAY_DATE":
+        try:
+            anchor = approved_payday(close_period, end)
+        except HttpError:
+            issues.append("tax_pay_date_unconfirmed")
     active = PayrollProfileVersion.objects.filter(
-        status__in=("EFFECTIVE", "CONFLICT_PENDING"), effective_from__lte=end
+        status__in=("EFFECTIVE", "CONFLICT_PENDING"), effective_from__lte=anchor
     ).filter(Q(effective_to__gte=month) | Q(effective_to__isnull=True))
     mapped_ids = active.filter(payroll_entity_id__in=pay_entities).values("profile__person_id")
     # 当前主档没有任何当月版本时只能否决同名自动绑定，绝不能据此证明历史税类。
@@ -95,6 +94,8 @@ def collect_evidence(cycle, entity_id, fee_month, *, lock):
     scope = cycle.fusion_rows.filter(
         Q(person_id__in=mapped_ids) | Q(person_id__in=fund_people) | Q(person_id__in=unversioned)
     )
+    if whole_people is not None:
+        scope = scope.filter(person_id__in=whole_people)
     sealed = {
         p: (n, name)
         for p, n, name in records(scope)
@@ -103,13 +104,23 @@ def collect_evidence(cycle, entity_id, fee_month, *, lock):
     }
     if len(sealed) > MAX_CANDIDATES:
         raise HttpError(422, "核定主体范围超过批次名单限额")
-    people = list(
-        records(Person.objects.filter(pk__in=sealed))
-        .only("person_id", "employee_no", "name", "hire_date")
-        .order_by("pk")
-    )
+    # 核准服务已核实真实离职或有效兼职协议及已核补扣事实；另约束本月、本主体的档案。
+    exceptions = approved_exception_people(cycle) - sealed.keys() if tax_period else set()
+    if whole_people is not None:
+        exceptions &= whole_people
+    if exceptions:
+        exceptions = set(
+            active.filter(
+                profile__person_id__in=exceptions, payroll_entity_id__in=pay_entities
+            ).values_list("profile__person_id", flat=True)
+        )
+    tax_roster = set(sealed) | exceptions
+    participants = tax_roster | set(receipt_people)
+    if len(participants) > MAX_CANDIDATES:
+        raise HttpError(422, "核定主体范围超过批次名单限额")
+    people = list(records(trial_people().filter(pk__in=participants)).order_by("pk"))
     profiles = list(
-        records(PayrollPersonProfile.objects.filter(person_id__in=sealed))
+        records(PayrollPersonProfile.objects.filter(person_id__in=tax_roster))
         .order_by("pk")
         .values_list("pk", "person_id", "payroll_entity_id")
     )
@@ -133,23 +144,73 @@ def collect_evidence(cycle, entity_id, fee_month, *, lock):
         by_person[profile_owner[v.profile_id]].append(v)
     identities = {
         i.person_id: i
-        for i in records(PayrollPersonIdentity.objects.filter(person_id__in=sealed)).order_by("pk")
+        for i in records(PayrollPersonIdentity.objects.filter(person_id__in=participants)).order_by(
+            "pk"
+        )
     }
     # AU 只读取试算的扣款前小计；此入口不可读取 AV/AZ，避免递归。
     from .monthly_salary_trial import taxable_wages_for_people
 
-    wages = taxable_wages_for_people(month, list(sealed)) if sealed else {}
+    owners = (
+        {pid: owner_set(split_policy, vs) for pid, vs in by_person.items()} if split_policy else {}
+    )
+    split_ids = {
+        pid for pid, vs in by_person.items() if split_policy and len(part_set(split_policy, vs)) > 1
+    }
+    plans = build_plans(
+        cycle,
+        fee_month,
+        cfg,
+        [p for p in people if p.pk in split_ids] if whole_people is None else [],
+        by_person=by_person,
+        enabled=enabled,
+        identity_keys={pid: i.id_number_digest for pid, i in identities.items()},
+    )
+    batch_type = (
+        batch_class(tax_sources, tax_period)
+        if any(len(plan.types_for(entity_id)) > 1 for plan in plans.values())
+        else None
+    )
+    whole_ids = tax_roster - split_ids
+    if wage_people is not None:
+        whole_ids &= wage_people
+    wages = taxable_wages_for_people(month, list(whole_ids)) if whole_ids else {}
+    whole_bases = {}
     roster, fingerprints = [], []
     for p in people:
         versions = by_person[p.pk]
         is_tax = any(v.payroll_entity_id in pay_entities for v in versions) or (
             not versions and p.pk in current_pay_scope
         )
-        tax_type = (
-            _stable_tax_type(versions, pay_entities, max(month, p.hire_date or month), end)
-            if is_tax
+        scope = (
+            whole_tax_scope(
+                close_period, versions, p, month, anchor, entity_id, pay_entities, enabled
+            )
+            if is_tax and p.pk not in split_ids
             else None
         )
+        tax_type = basis_input = None
+        if scope:
+            resolved_owner, tax_type, basis_input = scope
+            is_tax = resolved_owner == entity_id
+        if split_policy and is_tax:
+            keys = owners.get(p.pk, set())
+            if not keys:
+                tax_type = None
+            elif entity_id not in keys:
+                is_tax, tax_type = False, None
+            elif p.pk in split_ids:
+                plan = plans.get(p.pk)
+                types = plan.types_for(entity_id) if plan else set()
+                tax_type = (
+                    next(iter(types))
+                    if len(types) == 1
+                    else batch_type
+                    if batch_type in types
+                    else None
+                )
+                if tax_type:
+                    wages[p.pk] = plan.amounts[entity_id, tax_type]
         identity = identities.get(p.pk)
         doc = None
         if identity:
@@ -160,8 +221,12 @@ def collect_evidence(cycle, entity_id, fee_month, *, lock):
             except HttpError:
                 # 提示缺少权威证件，不把原始解密异常或号码写进批次。
                 pass
-        stable_person = sealed[p.pk] == (p.employee_no, p.name)
-        if not stable_person and "sealed_identity_mismatch" not in issues:
+        stable_person = (
+            sealed.get(p.pk) == (p.employee_no, p.name)
+            if p.pk in sealed
+            else p.pk in receipt_people or p.pk in exceptions
+        )
+        if whole_people is None and not stable_person and "sealed_identity_mismatch" not in issues:
             issues.append("sealed_identity_mismatch")
         c = StatutoryCandidate(
             person_id=p.pk,
@@ -173,16 +238,27 @@ def collect_evidence(cycle, entity_id, fee_month, *, lock):
             tax_entity_id=entity_id if is_tax else None,
             tax_type=tax_type,
             taxable_wage=wages.get(p.pk),
-            fund_entity_id=entity_id if p.pk in fund_people else None,
+            fund_entity_id=entity_id
+            if p.pk in fund_people and (p.pk in sealed or p.pk in receipt_people)
+            else None,
+            fund_sealed_only=p.pk in sealed_only,
+            fund_normal_receipt=receipt_people.get(p.pk, {}).get("normal_receipt"),
+            fund_backpay_receipt=receipt_people.get(p.pk, {}).get("backpay_receipt"),
             tax_scope_verified=tax_type is not None and stable_person,
         )
         roster.append(c)
+        if basis_input and tax_type and c.document_number and stable_person:
+            whole_bases[p.pk] = freeze_basis(
+                basis_input, cycle, c, identity.id_number_digest, fee_month, tax_period
+            )
+        if whole_people is not None:
+            continue  # 已确认整月原件只比较本人依据，无需重建整批预检指纹。
         fingerprints.append(
             (
                 p.pk,
                 p.employee_no,
                 p.name,
-                sealed[p.pk],
+                sealed.get(p.pk),
                 identity.id_number_digest if identity else None,
                 bool(doc),
                 str(c.taxable_wage) if c.taxable_wage is not None else None,
@@ -202,6 +278,9 @@ def collect_evidence(cycle, entity_id, fee_month, *, lock):
                 ],
             )
         )
+    if whole_people is not None:
+        return Evidence(cfg, tuple(roster), "", tuple(issues), {}, whole_bases)
+
     from django.conf import settings
 
     from ..models import MonthlySalaryAdjustment
@@ -229,4 +308,18 @@ def collect_evidence(cycle, entity_id, fee_month, *, lock):
         fingerprints,
         tax_inputs,
     ]
-    return Evidence(cfg, tuple(roster), digest("roster", evidence), tuple(issues))
+    if receipt_refs:
+        evidence.append(receipt_refs)
+    approvals = rate_entries(cycle) if tax_period else {}
+    used_approvals = [
+        (pid, approvals[str(pid)]) for pid in sorted(tax_roster) if str(pid) in approvals
+    ]
+    if used_approvals:
+        evidence.append(used_approvals)
+    if plans:
+        evidence.append(sorted((pid, plan.fingerprint) for pid, plan in plans.items()))
+    if whole_bases:
+        evidence.append(sorted((pid, basis.fingerprint) for pid, basis in whole_bases.items()))
+    return Evidence(
+        cfg, tuple(roster), digest("roster", evidence), tuple(issues), plans, whole_bases
+    )

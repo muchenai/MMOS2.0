@@ -61,6 +61,38 @@ def writable_draft(month):
     return draft
 
 
+def adjustment_members(draft, person_ids):
+    """同一份月度写入范围：封口名单、当月有效薪档，或有准确工号的已发布名单。"""
+    requested = set(person_ids)
+    found = set(
+        draft.cycle.fusion_rows.filter(person_id__in=requested).values_list("person_id", flat=True)
+    )
+    month = draft.cycle.month
+    if pending := requested - found:
+        end = month.replace(day=calendar.monthrange(month.year, month.month)[1])
+        found.update(
+            PayrollProfileVersion.objects.filter(
+                profile__person_id__in=pending, effective_from__lte=end, status="EFFECTIVE"
+            )
+            .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=month))
+            .values_list("profile__person_id", flat=True)
+        )
+    if pending := requested - found:
+        from modules.hr.models import Person
+
+        from .monthly_source_releases import published_people
+
+        released_ids, _ = published_people(month)
+        found.update(
+            Person.objects.filter(
+                pk__in=pending.intersection(released_ids), employee_no__isnull=False
+            )
+            .exclude(employee_no="")
+            .values_list("pk", flat=True)
+        )
+    return found
+
+
 def touch_draft(draft):
     """仅由同一事务内已取得工资月行锁且真正写入新事实的调用方触发。"""
     draft.revision += 1
@@ -199,6 +231,12 @@ def adjustment_receipt(actor, revision_id):
 @transaction.atomic
 def save_monthly_adjustment(actor, person_id, **values):
     user = require_payroll_permission(actor, PERM_MANAGE_ADJUSTMENTS)
+    return _save_adjustment(user, person_id, values)
+
+
+@sensitive_variables()
+def _save_adjustment(user, person_id, values, *, locked_draft=None):
+    """仅供已授权、事务内的手录与标准补发表共用。导入调用方只合并 AR、AS。"""
     data, amounts = validated_adjustment(values)
     month = draft_month(data.month)
     canonical = {
@@ -223,30 +261,13 @@ def save_monthly_adjustment(actor, person_id, **values):
 
     if previous := replay():
         return previous
-    draft = writable_draft(month)
+    draft = locked_draft if locked_draft is not None else writable_draft(month)
+    if draft.cycle.month != month:
+        raise HttpError(409, "调整与已锁定的工资月不一致")
     if previous := replay():
         return previous
-    if not draft.cycle.fusion_rows.filter(person_id=person_id).exists():
-        end = month.replace(day=calendar.monthrange(month.year, month.month)[1])
-        if (
-            not PayrollProfileVersion.objects.filter(
-                profile__person_id=person_id, effective_from__lte=end, status="EFFECTIVE"
-            )
-            .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=month))
-            .exists()
-        ):
-            from modules.hr.models import Person
-
-            from .monthly_source_releases import published_people
-
-            released_ids, _ = published_people(month)
-            if (
-                person_id not in released_ids
-                or not Person.objects.filter(pk=person_id, employee_no__isnull=False)
-                .exclude(employee_no="")
-                .exists()
-            ):
-                raise HttpError(404, "员工不在本月已核名单内")
+    if person_id not in adjustment_members(draft, (person_id,)):
+        raise HttpError(404, "员工不在本月已核名单内")
     history = MonthlySalaryAdjustment.objects.filter(draft=draft, person_id=person_id)
     current = history.order_by("-version").values_list("version", flat=True).first() or 0
     if current != data.expected_version:

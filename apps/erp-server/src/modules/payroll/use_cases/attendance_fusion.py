@@ -20,6 +20,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 from calendar import monthrange
 from collections import defaultdict
 from datetime import date, datetime
@@ -27,6 +28,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from zipfile import BadZipFile
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -71,6 +73,7 @@ from .attendance_precheck import (
     _dept_pos_from_assignment,
     parse_month_start,
 )
+from .close_crypto import fingerprint
 from .payroll_access import (
     PERM_MANAGE_ATTENDANCE_FUSION,
     PERM_VIEW_ATTENDANCE_FUSION,
@@ -428,14 +431,231 @@ def _cross_month_annual_evidence(first, last, days, unit, calendars):
     return {"paid_workdates": work, "work_calendar_digest": digest}
 
 
+def leave_coverage_digest(month, approval_code, person_id, leaves):
+    """经办从完整对账清单独立计算同一摘要。仅绑定计薪所需的审批事实。"""
+    fields = ("instance_code", "category", "start_date", "end_date", "days")
+    facts = sorted(tuple(item[k] for k in fields) for item in leaves)
+    return fingerprint(
+        ["feishu-leave-v1", month.strftime("%Y-%m"), approval_code, person_id, facts]
+    )
+
+
+def _leave_coverage(month, approval_code):
+    period = month.strftime("%Y-%m")
+    config = getattr(settings, "PAYROLL_CLOSE_CONFIG", {})
+    periods = config.get("periods") if isinstance(config, dict) else None
+    policy = periods.get(period) if isinstance(periods, dict) else None
+    proof = policy.get("feishu_leave_coverage") if isinstance(policy, dict) else None
+    if (
+        approval_code
+        and isinstance(proof, dict)
+        and proof.get("state") == "CONFIRMED"
+        and proof.get("salary_month") == period
+        and proof.get("approval_code") == approval_code
+        and type(proof.get("version")) is int
+        and 0 < proof["version"] < 2**31
+        and isinstance(proof.get("source_ref"), str)
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", proof["source_ref"])
+        and isinstance(proof.get("people"), dict)
+    ):
+        return proof
+    return {}
+
+
+def leave_coverage_for_month(month):
+    code = hr_approval_codes_snapshot().get("LEAVE", "")
+    return _leave_coverage(month, code)
+
+
+def verified_leave_coverage(month, proof, pid, leaves):
+    expected = proof.get("people", {}).get(str(pid))
+    if not expected or not isinstance(leaves, list):
+        return None
+    try:
+        digest = leave_coverage_digest(month, proof["approval_code"], pid, leaves)
+    except (KeyError, TypeError, ValueError):
+        return None
+    if digest != expected:
+        return None
+    return {k: proof[k] for k in ("salary_month", "approval_code", "source_ref", "version")} | {
+        "digest": digest
+    }
+
+
+def _valid_supplemented_leaves(month, raw_records, prior_records):
+    if not isinstance(raw_records, list) or len(raw_records) > 256:
+        return None
+    prior_facts = {}
+    for item in prior_records or ():
+        if not isinstance(item, dict) or not item.get("instance_code"):
+            return None
+        prior_facts[item["instance_code"]] = tuple(
+            item.get(k) for k in ("instance_code", "category", "start_date", "end_date", "days")
+        )
+    calendars = {}
+    seen = set()
+    normalized = []
+    annual_total = ZERO
+    for item in raw_records:
+        if not isinstance(item, dict):
+            return None
+        code = item.get("instance_code")
+        cat = item.get("category")
+        if (
+            not isinstance(code, str)
+            or not code.strip()
+            or code in seen
+            or cat not in {"annual", "comp_off", "sick", "personal", "statutory", "other"}
+        ):
+            return None
+        try:
+            first = date.fromisoformat(item["start_date"])
+            last = date.fromisoformat(item["end_date"])
+            if isinstance(item.get("days"), bool) or not isinstance(
+                item.get("days"), (str, int, Decimal)
+            ):
+                return None
+            days = Decimal(str(item["days"]))
+        except (KeyError, TypeError, ValueError, ArithmeticError):
+            return None
+        if not days.is_finite() or days <= 0 or first > last or days > (last - first).days + 1:
+            return None
+        m_end = _month_bounds(month)[1]
+        if last < month or first > m_end:
+            return None
+        entry = {
+            "instance_code": code,
+            "category": cat,
+            "start_date": first.isoformat(),
+            "end_date": last.isoformat(),
+            "days": format(_q3(days), "f"),
+        }
+        if cat == "annual":
+            annual_total += _q3(days)
+            if first < month or last > m_end:
+                cross = _cross_month_annual_evidence(first, last, _q3(days), "DAY", calendars)
+                if not cross:
+                    return None
+                if "paid_workdates" in item and (
+                    item.get("paid_workdates") != cross["paid_workdates"]
+                    or item.get("work_calendar_digest") != cross["work_calendar_digest"]
+                ):
+                    return None
+                entry.update(cross)
+        seen.add(code)
+        normalized.append(entry)
+    fact_keys = ("instance_code", "category", "start_date", "end_date", "days")
+    present_facts = {x["instance_code"]: tuple(x[k] for k in fact_keys) for x in normalized}
+    for code, fact in prior_facts.items():
+        if present_facts.get(code) != fact:
+            return None
+    return normalized, annual_total
+
+
+def sealed_leave_coverage(row, month, supplement, *, cycle_version=None):
+    details = row.feishu_details_json
+    if row.functional_source == "RESIGNED_EXCEL_IMPORT" or not isinstance(details, dict):
+        return None
+    records = details.get("leaves")
+    saved = details.get("leave_coverage")
+    if (
+        details.get("annual_leave_observed") is True
+        and isinstance(saved, dict)
+        and saved.get("salary_month") == month.strftime("%Y-%m")
+        and isinstance(saved.get("approval_code"), str)
+        and saved["approval_code"]
+        and isinstance(saved.get("source_ref"), str)
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", saved["source_ref"])
+        and type(saved.get("version")) is int
+        and 0 < saved["version"] < 2**31
+    ):
+        result = verified_leave_coverage(
+            month,
+            {**saved, "people": {str(row.person_id): saved.get("digest")}},
+            row.person_id,
+            records,
+        )
+        if result:
+            return result
+    direct = verified_leave_coverage(month, supplement, row.person_id, records)
+    if direct:
+        return direct
+    if (
+        details.get("annual_leave_observed") is True
+        or not isinstance(supplement, dict)
+        or str(row.person_id) not in (supplement.get("people") or {})
+    ):
+        return None
+    c_ver = cycle_version
+    if c_ver is None:
+        if "cycle" in row._state.fields_cache:
+            c_ver = row.cycle.version
+        elif row.cycle_id:
+            c_ver = (
+                PayrollAttendanceCycle.objects.filter(pk=row.cycle_id)
+                .values_list("version", flat=True)
+                .first()
+            )
+    if (
+        type(supplement.get("cycle_id")) is not int
+        or supplement.get("cycle_id") != row.cycle_id
+        or type(supplement.get("cycle_version")) is not int
+        or supplement.get("cycle_version") != c_ver
+    ):
+        return None
+    raw_map = supplement.get("records")
+    if isinstance(raw_map, dict) and str(row.person_id) in raw_map:
+        candidate_records = raw_map[str(row.person_id)]
+    else:
+        _, by_pid = _collect_approved_overtime_and_leaves(
+            month, [row.person_id], codes={"LEAVE": supplement.get("approval_code", "")}
+        )
+        candidate_records = by_pid.get(row.person_id, [])
+    checked = _valid_supplemented_leaves(month, candidate_records, records)
+    if not checked:
+        return None
+    supp_leaves, annual_total = checked
+    verified = verified_leave_coverage(month, supplement, row.person_id, supp_leaves)
+    if not verified:
+        return None
+    return {**verified, "leaves": supp_leaves, "annual_total": annual_total}
+
+
+def verified_leaves_before_seal(month, pids):
+    codes = hr_approval_codes_snapshot()
+    proof = _leave_coverage(month, codes.get("LEAVE", ""))
+    selected = [pid for pid in pids if str(pid) in proof.get("people", {})]
+    _, leaves = _collect_approved_overtime_and_leaves(month, selected, codes=codes)
+    result = {}
+    for pid in selected:
+        records = leaves.get(pid, [])
+        coverage = verified_leave_coverage(month, proof, pid, records)
+        if coverage:
+            result[pid] = records, coverage
+    return result
+
+
+def observed_import_annual(days, raw_snapshot):
+    """早期补导把缺列落为零，只有正数或明确核过的零才可供薪资使用。"""
+    value = _dec(days, None)
+    if value is not None and (
+        value > 0
+        or value == 0
+        and isinstance(raw_snapshot, dict)
+        and raw_snapshot.get("annual_leave_observed") is True
+    ):
+        return value
+    return None
+
+
 def _collect_approved_overtime_and_leaves(
-    month_start: date, person_ids: list[int]
+    month_start: date, person_ids: list[int], *, codes=None
 ) -> tuple[dict[int, list[dict]], dict[int, list[dict]]]:
     """按月汇总飞书已审批通过的加班审批（小时）与请假审批（原始天数分类）。"""
     if not person_ids:
         return {}, {}
     m_start, m_end = _month_bounds(month_start)
-    codes = hr_approval_codes_snapshot()
+    codes = hr_approval_codes_snapshot() if codes is None else codes
     ot_code = codes.get("OVERTIME", "")
     leave_code = codes.get("LEAVE", "")
     target_codes = [c for c in (ot_code, leave_code) if c]
@@ -1421,6 +1641,7 @@ def _materialize_fusion_rows(
         bucket["details"].append(
             {
                 "owner_pm_name": (eff.month.owner_pm.name or "") if eff.month.owner_pm_id else "",
+                "project_id": eff.project_id,
                 "project_code": (eff.project.project_code or "")
                 if eff.project_id and eff.project
                 else "",
@@ -1478,7 +1699,12 @@ def _materialize_fusion_rows(
     }
     assignments = _active_assignments_map(all_pids)
     feishu_reads = _latest_feishu_attendance_reads(month_start, all_pids)
-    overtimes_by_pid, leaves_by_pid = _collect_approved_overtime_and_leaves(month_start, all_pids)
+    approval_codes = hr_approval_codes_snapshot()
+    leave_code = approval_codes.get("LEAVE", "")
+    leave_coverage = _leave_coverage(month_start, leave_code)
+    overtimes_by_pid, leaves_by_pid = _collect_approved_overtime_and_leaves(
+        month_start, all_pids, codes=approval_codes
+    )
 
     # 基线 diff 状态映射（按人标记是否存在新增/修改）
     current_snap = _snapshot_pm_effective_rows(month_start)
@@ -1620,6 +1846,12 @@ def _materialize_fusion_rows(
                 "overtimes": ot_records,
                 "leaves": leave_records,
             }
+
+        if override is None:
+            coverage = verified_leave_coverage(month_start, leave_coverage, pid, leave_records)
+            feishu_details["annual_leave_observed"] = coverage is not None
+            if coverage:
+                feishu_details["leave_coverage"] = coverage
 
         converted_ot_days = _q4(feishu_ot_hours / HOURS_PER_WORKDAY)
         discarded_pm_days = ZERO

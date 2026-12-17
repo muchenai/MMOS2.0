@@ -67,6 +67,7 @@ from .payroll_access import (
 )
 from .payroll_audit import record_payroll_sensitive_audit
 from .payroll_identity import canonical_id_number, id_number_digest_for_lookup
+from .salary_source_details import one_time_month_status
 from .training_subsidy import read_training_subsidies
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -650,6 +651,8 @@ def _compute_special_record_status(
             PayrollSpecialSubsidyRecord.Status.REVERTED_VOID,
             f"飞书审批状态为「{lbl}」，不入有效台账",
         )
+    if feishu_status != "APPROVED":
+        return (PayrollSpecialSubsidyRecord.Status.PENDING_EFFECTIVE, "专项审批尚未通过")
     if person is None:
         return (
             PayrollSpecialSubsidyRecord.Status.UNMATCHED_PERSON,
@@ -661,25 +664,19 @@ def _compute_special_record_status(
             PayrollSpecialSubsidyRecord.Status.RESIGNED_STOPPED,
             "员工已离职，补贴自动止付",
         )
+    if subsidy_kind != PayrollSpecialSubsidyRecord.SubsidyKind.RECURRING:
+        return one_time_month_status(first_payout_month, ref_month)
     if first_payout_month and ref_month < first_payout_month:
         return (
             PayrollSpecialSubsidyRecord.Status.PENDING_EFFECTIVE,
             f"尚未到达首期发放月（{first_payout_month:%Y-%m}）",
         )
-    if subsidy_kind == PayrollSpecialSubsidyRecord.SubsidyKind.RECURRING:
-        if last_payout_month and ref_month > last_payout_month:
-            return (
-                PayrollSpecialSubsidyRecord.Status.EXPIRED_STOPPED,
-                f"已超过预计最后一期发放月（{last_payout_month:%Y-%m}），自动止付",
-            )
-        return (PayrollSpecialSubsidyRecord.Status.ACTIVE, "周期性补贴发放中")
-    # 一次性补贴
-    if first_payout_month and ref_month > first_payout_month:
+    if last_payout_month and ref_month > last_payout_month:
         return (
             PayrollSpecialSubsidyRecord.Status.EXPIRED_STOPPED,
-            f"一次性补贴归属月为 {first_payout_month:%Y-%m}，已过归属月",
+            f"已超过预计最后一期发放月（{last_payout_month:%Y-%m}），自动止付",
         )
-    return (PayrollSpecialSubsidyRecord.Status.ACTIVE, "一次性补贴归属当月有效")
+    return (PayrollSpecialSubsidyRecord.Status.ACTIVE, "周期性补贴发放中")
 
 
 def sync_special_subsidy_approvals(
@@ -1001,12 +998,10 @@ def list_special_subsidies(
             rec.person_name_snapshot or ""
         )
         chk = checks_by_rec.get(rec.pk)
-        month_eligible = (
-            chk.eligible_to_receive
-            if chk is not None
-            else (eval_status == PayrollSpecialSubsidyRecord.Status.ACTIVE)
+        month_eligible = eval_status == PayrollSpecialSubsidyRecord.Status.ACTIVE and (
+            chk is None or chk.eligible_to_receive
         )
-        if eval_status == PayrollSpecialSubsidyRecord.Status.ACTIVE and month_eligible:
+        if month_eligible:
             active_count += 1
             active_amount += rec.amount
         if eval_status in {
@@ -1093,6 +1088,11 @@ def confirm_special_subsidy_monthly_check(
         pk=record_id,
     )
     eval_status, eval_note = _evaluate_special_record_for_month(rec, ref_month)
+    if rec.subsidy_kind == PayrollSpecialSubsidyRecord.SubsidyKind.ONE_TIME and (
+        rec.first_payout_month != ref_month
+        or eval_status != PayrollSpecialSubsidyRecord.Status.ACTIVE
+    ):
+        raise HttpError(409, "一次性专项只可在审批核准的发放月办理领取确认")
     if eval_status in {
         PayrollSpecialSubsidyRecord.Status.EXCLUDED_DISCONTINUED,
         PayrollSpecialSubsidyRecord.Status.REVERTED_VOID,
@@ -1155,10 +1155,8 @@ def get_special_subsidy_record(actor, *, record_id: int, month: str | None = Non
         rec.employee_no_snapshot or ""
     )
     p_name = ((rec.person.name or "") if rec.person_id else "") or (rec.person_name_snapshot or "")
-    month_eligible = (
-        chk.eligible_to_receive
-        if chk is not None
-        else (eval_status == PayrollSpecialSubsidyRecord.Status.ACTIVE)
+    month_eligible = eval_status == PayrollSpecialSubsidyRecord.Status.ACTIVE and (
+        chk is None or chk.eligible_to_receive
     )
     return {
         "id": rec.pk,

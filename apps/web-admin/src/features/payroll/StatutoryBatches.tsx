@@ -6,8 +6,10 @@ import { monthlyTrialApi } from './monthlyTrialApi';
 import { type OnPayrollDenied, usePayrollAction, usePayrollRead } from './monthlyTrialRequests';
 import { StatutoryBatchDetail } from './StatutoryBatchDetail';
 
-function StageBatch({ month, onClose, onStaged, onDenied }: {
-  month: string; onClose: () => void; onStaged: (id: number) => void; onDenied: OnPayrollDenied;
+import { TaxCorrectionContext } from './TaxCorrectionContext';
+
+function StageBatch({ month, correctsVersion, onClose, onStaged, onDenied }: {
+  month: string; correctsVersion?: number; onClose: () => void; onStaged: (id: number) => void; onDenied: OnPayrollDenied;
 }) {
   const entities = usePayrollRead(monthlyTrialApi.entities, onDenied);
   const [entityId, setEntityId] = useState<number>();
@@ -20,12 +22,13 @@ function StageBatch({ month, onClose, onStaged, onDenied }: {
     if (!ready) return;
     void action.run(idempotency_key => monthlyTrialApi.stage({
       salary_month: month, fee_month: feeMonth.format('YYYY-MM'), entity_id: entityId, idempotency_key,
+      ...(correctsVersion != null ? {corrects_version: correctsVersion} : {}),
     }, files), batch => onStaged(batch.id));
   }
-  return <Modal open title="新建财务导入预检" okText="开始预检" cancelText="取消" onOk={stage} okButtonProps={{ disabled: !ready }}
+  return <Modal open title={correctsVersion != null ? (correctsVersion ? `预检更正税单 · 原锁账 V${correctsVersion}` : '预检首锁前更正税单') : '新建财务导入预检'} okText="开始预检" cancelText="取消" onOk={stage} okButtonProps={{ disabled: !ready }}
     confirmLoading={action.pending} onCancel={() => { if (!action.pending) onClose(); }}>
     {entities.error || !entities.data ? <ResourceState error={entities.error} reload={entities.reload} /> : <Form layout="vertical" disabled={action.pending}>
-      <Typography.Paragraph>工资归属月 {month}</Typography.Paragraph>
+      <Typography.Paragraph>工资归属月 {month}{correctsVersion != null && (correctsVersion ? ` · 更正原锁账 V${correctsVersion}，请上传同主体、同费款月的整月个税新原件。` : ' · 首锁前更正税单，请上传同主体、同费款月的整月个税新原件。')}</Typography.Paragraph>
       <Form.Item label="费款所属月" required extra="确认入账时，费款月只能取工资归属月或次月，并须符合财务核准的映射。"><DatePicker picker="month" aria-label="费款所属月" placeholder="请选择费款所属月" value={feeMonth}
         onChange={value => { action.reset(); setFeeMonth(value); }} /></Form.Item>
       <Form.Item label="申报或缴存主体" required><Select aria-label="申报或缴存主体" value={entityId} placeholder="请选择实际申报或缴存主体"
@@ -58,22 +61,27 @@ function BatchList({ month, page, onPage, onOpen, onDenied }: {
     ]} />;
 }
 
-export function StatutoryBatches({ month, canManage, canConfirm, onDenied, onConfirmed }: {
-  month: string; canManage: boolean; canConfirm: boolean; onDenied: OnPayrollDenied; onConfirmed: (id: number) => void;
+export function StatutoryBatches({ month, canManage, canConfirm, canCorrect, onDenied, onConfirmed }: {
+  month: string; canManage: boolean; canConfirm: boolean; canCorrect: boolean; onDenied: OnPayrollDenied; onConfirmed: (id: number) => void;
 }) {
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
-  const [selection, setSelection] = useState<number | 'stage'>();
+  const [selection, setSelection] = useState<number | 'stage' | 'correct'>();
+  const staged = (id: number) => { setSelection(id); setPage(1); reload(); };
   const reload = () => setRevision(n => n + 1);
   return <Space orientation="vertical" style={{ width: '100%' }}>
     <Space wrap>
       {canManage && <Button type="primary" onClick={() => setSelection('stage')}>新建导入预检</Button>}
+      {canManage && <Button onClick={() => setSelection('correct')}>预检更正税单</Button>}
       <Button onClick={reload}>刷新批次列表</Button>
     </Space>
     <BatchList key={`${page}/${revision}`} month={month} page={page} onPage={setPage} onOpen={setSelection} onDenied={onDenied} />
     {canManage && selection === 'stage' && <StageBatch month={month} onClose={() => setSelection(undefined)} onDenied={onDenied}
-      onStaged={id => { setSelection(id); setPage(1); reload(); }} />}
-    {typeof selection === 'number' && <StatutoryBatchDetail key={selection} id={selection} canManage={canManage} canConfirm={canConfirm}
+      onStaged={staged} />}
+    {canManage && selection === 'correct' && <TaxCorrectionContext month={month} onClose={() => setSelection(undefined)} onDenied={onDenied}>
+      {version => <StageBatch month={month} correctsVersion={version} onClose={() => setSelection(undefined)} onDenied={onDenied} onStaged={staged} />}
+    </TaxCorrectionContext>}
+    {typeof selection === 'number' && <StatutoryBatchDetail key={selection} id={selection} canManage={canManage} canConfirm={canConfirm} canCorrect={canCorrect}
       onClose={() => setSelection(undefined)} onDenied={onDenied} onChanged={reload} onConfirmed={onConfirmed} />}
   </Space>;
 }

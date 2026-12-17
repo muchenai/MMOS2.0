@@ -58,6 +58,8 @@ class BatchIn(StrictSchema):
 
 class ConfirmIn(BatchIn):
     expected_version: int = Field(gt=0)
+    corrects_version: int | None = Field(default=None, ge=0)
+    expected_draft_revision: int | None = Field(default=None, ge=0)
 
 
 class AdjustmentCommandIn(SalaryAdjustmentIn):
@@ -72,6 +74,7 @@ class StageIn(StrictSchema):
     salary_month: MonthText
     fee_month: MonthText
     entity_id: PositiveId
+    corrects_version: int | None = Field(default=None, ge=0)
     files: str = Field(min_length=1, max_length=500)
 
 
@@ -205,18 +208,24 @@ def draft_result(actor, command, reference):
     require_payroll_permission(
         actor, PERM_CONFIRM_STATUTORY if command == CONFIRM else PERM_MANAGE_STATUTORY
     )
-    return services.get_statutory_batch(actor, reference["batch_id"])
+    out = services.get_statutory_batch(actor, reference["batch_id"])
+    if command == CONFIRM and out.get("corrects_version") is not None:
+        require_payroll_permission(actor, "payroll.correct_statutory_tax")
+    return out
 
 
 def confirm_preview(actor, params):
     from . import services
 
     require_payroll_permission(actor, PERM_CONFIRM_STATUTORY)
-    canonical = ConfirmIn.model_validate(params).model_dump(mode="json")
+    canonical = ConfirmIn.model_validate(params).model_dump(mode="json", exclude_none=True)
     out = services.get_statutory_batch(actor, canonical["batch_id"])
     if (
         out["version"] != canonical["expected_version"]
         or out["status"] != "REVIEW"
+        or out.get("corrects_version") != canonical.get("corrects_version")
+        or (out.get("corrects_version") is not None)
+        != (canonical.get("expected_draft_revision") is not None)
         or not out["can_confirm"]
     ):
         raise HttpError(409, "批次未通过核对、已更新或已确认")

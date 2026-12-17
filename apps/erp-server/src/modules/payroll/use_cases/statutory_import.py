@@ -45,6 +45,12 @@ class StatutoryRules:
     # §6.2 仅明确封存字面值；未经样表核定的在缴状态默认需复核，不计入金额。
     chongqing_active_statuses: frozenset[str] = frozenset()
     chengdu_active_statuses: frozenset[str] = frozenset()
+    tax_types: dict[str, str] = field(
+        default_factory=dict
+    )  # 受控原件指纹 → 核准税类；A 表本身无此列。
+    fund_types: dict[str, str] = field(default_factory=dict)
+    # 纯解析器与旧的显式缴存名单保持 NORMAL；持久化入口从财务发布版本覆盖。
+    fund_default_type: str = "NORMAL"
 
     def __post_init__(self):
         declared = [*self.chongqing_entity_ids, self.weiming_entity_id, self.chengdu_entity_id]
@@ -71,6 +77,9 @@ class StatutoryCandidate:
     tax_type: str | None = None
     taxable_wage: Decimal | None = None  # 本次试算 AU，不是上月工资或累计收入。
     fund_entity_id: int | None = None
+    fund_sealed_only: bool = False
+    fund_backpay_receipt: int | None = None
+    fund_normal_receipt: int | None = None
     tax_scope_verified: bool = True
 
 
@@ -141,6 +150,7 @@ class FileCheck:
     template: Template | None = None
     issue: str | None = None
     rows: tuple[RowCheck, ...] = field(default=(), repr=False)
+    fund_type: str = ""
 
     @property
     def totals(self) -> PreviewTotals:
@@ -348,7 +358,9 @@ def _source_rows(sheet: TemplateSheet):
             yield number, row
 
 
-def _row_check(sheet, number, row, entity, month, rules, roster) -> RowCheck:
+def _row_check(
+    sheet, number, row, entity, month, rules, roster, fund_type="", tax_class=None
+) -> RowCheck:
     template = sheet.template
     fund = template in _FUND
     cq = template == Template.FUND_CHONGQING
@@ -382,6 +394,15 @@ def _row_check(sheet, number, row, entity, month, rules, roster) -> RowCheck:
         if sheet.remuneration_index is not None:
             wage = _money(_cell(row, sheet.remuneration_index))
     issue, pool = roster.match(template, entity, name, doc, wage)
+    if not fund and tax_class and not issue and pool[0].tax_type != tax_class:
+        issue = "tax_type_mismatch"
+    if not issue and fund:
+        if fund_type == "BACKPAY" and (
+            not pool[0].fund_backpay_receipt or sealed or not (personal or employer)
+        ):
+            issue = "fund_backpay_receipt_unconfirmed"
+        elif fund_type == "NORMAL" and not sealed and pool[0].fund_sealed_only:
+            issue = "inactive_fund_overpayment"
     if issue:
         selectable = ()
         if issue == "ambiguous_person" and template in _LABOR_TYPES:
@@ -428,11 +449,25 @@ def _check_file(source, base: FileCheck, month, rules, roster) -> FileCheck:
         base = replace(base, template=sheet.template)
         if not _allowed(sheet.template, source.entity_id, rules):
             raise ImportProblem("entity_mismatch")
+        if sheet.template in _FUND:
+            base = replace(
+                base, fund_type=rules.fund_types.get(base.fingerprint, rules.fund_default_type)
+            )
         checks = []
         for number, row in _source_rows(sheet):
             try:
                 checks.append(
-                    _row_check(sheet, number, row, source.entity_id, month, rules, roster)
+                    _row_check(
+                        sheet,
+                        number,
+                        row,
+                        source.entity_id,
+                        month,
+                        rules,
+                        roster,
+                        base.fund_type,
+                        rules.tax_types.get(base.fingerprint),
+                    )
                 )
             except ImportProblem as exc:
                 # 即使明细不完整也保留封存核验标志，绝不按在缴处理。
@@ -450,7 +485,7 @@ def _check_file(source, base: FileCheck, month, rules, roster) -> FileCheck:
 def _flag_duplicates(files: list[FileCheck]) -> tuple[FileCheck, ...]:
     # 批内同人同月的多张税单（包括跨主体）只提示分拆/合并，任何一张都不进净合计。
     def key(file, row):
-        return (file.entity_id if file.template in _FUND else None, row.person_id)
+        return (file.entity_id if file.template in _FUND else None, file.fund_type, row.person_id)
 
     counts = Counter(key(f, r) for f in files for r in f.rows if r.person_id is not None)
     flagged = []

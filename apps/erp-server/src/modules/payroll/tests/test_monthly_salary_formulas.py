@@ -302,6 +302,17 @@ def test_pm_full_month_guarantee_does_not_depend_on_attendance_and_partial_month
         pm_guaranteed_commission(commission=0, covered_workdays=22, **params)
 
 
+@pytest.mark.parametrize(
+    ("delta", "expected"),
+    [("-0.0000000000001", "3800.12"), ("0", "3800.13"), ("0.0000000000001", "3800.13")],
+)
+def test_au_rounds_exact_sum_not_separately_divided_components(delta, expected):
+    cols = base([segment("4975.73", "17.90", "0.82")], required=23, attendance="17.5")
+    values = sheet(**{k: v for k, v in cols.items() if k not in ("O", "P")}, AM=delta)
+    assert taxable_salary(values) == D(expected)
+    assert salary_totals(values)["BB"] == D(expected)
+
+
 def test_external_decimal_context_does_not_change_salary_or_get_mutated():
     with localcontext(prec=4) as caller:
         row = base([segment()], attendance=23)

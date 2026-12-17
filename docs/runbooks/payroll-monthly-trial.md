@@ -1,6 +1,6 @@
 # 2.17 月薪试算与财务核对
 
-第二批已增加独立授权的手工调整、入账确认及整月对账；[办理、来源契约和投产条件](payroll-draft-inputs.md)。只持有查看权限时仍是只读。
+试算页只负责读取、调整与整月核对；正式归档和付款是两件不同的事。核对草稿见[办理与来源契约](payroll-draft-inputs.md)，送审、锁账四项联动和更正见[月薪从固化到更正](payroll-monthly-close.md)。只持有查看权限时仍是只读。
 
 入口：**薪资管理 → 月薪试算**。按工资归属月查询，可用员工编号精确筛选、展开 A–BF 各列核对。普通人事、项目角色、查看档案或查看考勤的权限均不能替代 `payroll.view_monthly_salary_trial`。CLI 读命令 `payroll.monthly-trial.list` 另需受限 scope `payroll:monthly-trial:read`。两种入口调用同一服务；此页不返回银行卡、证件或手机号。
 

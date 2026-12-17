@@ -22,6 +22,7 @@ import { PersonIdentityPanel } from '../person-links/PersonIdentityPanel';
 import { PersonContractsPanel } from './PersonContractsPanel';
 import { PersonDossierPanel } from './PersonDossierPanel';
 import { PersonBankPanel, PersonBenefitsPanel } from './PersonBenefitsPanel';
+import { CoveragePersonPanel } from '../payroll/coverage/CoveragePersonPanel';
 import { canChangePayrollBankCard, canViewSalaryProfiles } from '../payroll/access';
 import { PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonFeishuSourcePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
@@ -134,16 +135,16 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         onCardSwitched={state.reload}
       />,
     }] : []),
-    ...(row && (row.benefits?.benefits != null || canViewPayrollProfile) ? [{
+    ...(row && (row.benefits?.benefits != null || canViewPayrollProfile || capabilities.operations?.['payroll.view_housing_fund']) ? [{
       key: 'benefits',
       label: '薪资与保障',
-      children: <PersonBenefitsPanel
+      children: <><PersonBenefitsPanel
         data={row.benefits}
         source={source}
         personId={id}
         canViewPayrollProfile={canViewPayrollProfile}
         navigate={navigate}
-      />,
+      />{capabilities.operations?.['payroll.view_housing_fund'] === true && <CoveragePersonPanel key={id} personId={id} />}</>,
     }] : []),
     ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} navigate={navigate} /> }] : []),
     ...(history ? [{ key: 'assignments', label: '任职记录', children: <>

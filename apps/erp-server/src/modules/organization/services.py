@@ -12,6 +12,7 @@ from .use_cases.calendar import (
     list_calendar_days as list_calendar_days,
 )
 from .use_cases.calendar import operating_calendar_companies as operating_calendar_companies
+from .use_cases.calendar import payroll_calendar_dates as payroll_calendar_dates
 from .use_cases.calendar import payroll_calendar_evidence as payroll_calendar_evidence
 from .use_cases.calendar import (
     require_calendar_company as require_calendar_company,

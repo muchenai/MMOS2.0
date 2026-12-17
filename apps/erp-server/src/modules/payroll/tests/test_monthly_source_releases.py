@@ -12,6 +12,7 @@ from django.core.files.storage import default_storage
 from modules.payroll.use_cases.monthly_salary_inputs import confirmed_source_inputs
 from modules.payroll.use_cases.monthly_source_releases import read_publication, source_read_scope
 
+pytestmark = pytest.mark.django_db  # 原生确认来源优先，回退时才读私有发布件。
 MONTH = date(2026, 12, 1)
 
 

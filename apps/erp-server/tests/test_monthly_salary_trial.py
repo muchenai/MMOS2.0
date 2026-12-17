@@ -11,7 +11,7 @@ from tests.granular_helpers import (
 )
 
 from modules.assistant.registry import RESTRICTED_READ_SCOPES
-from modules.hr.models import Person
+from modules.hr.models import EmploymentAssignment, Person
 from modules.iam.models import FeishuIdentity
 from modules.organization.models import CompanyCalendarDay
 from modules.payroll.models import (
@@ -55,6 +55,13 @@ def _cycle():
 def _employee(company, *, no="MCE_TEST_1", employment="FULL_TIME", unit="MONTHLY"):
     p = Person.objects.create(
         name="合成试算人员", employee_no=no, employment_type=employment, company=company
+    )
+    EmploymentAssignment.objects.create(
+        person=p,
+        organization=company,
+        company=company,
+        employment_type=employment,
+        effective_from=date(2026, 9, 1),
     )
     entity, _ = PayrollEntity.objects.get_or_create(
         code="TEST_TRIAL", defaults={"name": "合成试算主体"}

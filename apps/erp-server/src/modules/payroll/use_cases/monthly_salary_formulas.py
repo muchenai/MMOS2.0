@@ -11,6 +11,9 @@ from decimal import (
     InvalidOperation,
     localcontext,
 )
+from fractions import Fraction
+
+from .salary_precision import cents_half_up, exact_amount, ratio_amount
 
 type Number = Decimal | int | str
 
@@ -37,7 +40,7 @@ def _number(value: object, field: str, *, nonnegative: bool = False) -> Decimal:
     if not isinstance(value, (Decimal, int, str)) or isinstance(value, bool):
         raise ValueError(f"{field} 缺失或不是精确数值，请提供 Decimal、整数或十进制文本")
     try:
-        amount = Decimal(value)
+        amount = value if isinstance(value, Decimal) else Decimal(value)
     except InvalidOperation as exc:
         raise ValueError(f"{field} 不是有效的十进制数值") from exc
     if not amount.is_finite():
@@ -58,6 +61,7 @@ def _required_days(value: Number) -> Decimal:
 class _Rate:
     amount: Decimal
     unit: str
+    monthly_equivalent: Decimal | None
 
 
 def _split_segments(
@@ -83,21 +87,46 @@ def _split_segments(
             remaining -= days
 
         rates = {}
+        equivalents = segment.get("monthly_equivalents", {})
+        if not isinstance(equivalents, Mapping) or not equivalents.keys() <= {"p", "a", "m"}:
+            raise ValueError(f"{label} 核准月标准分项无效")
         for column, prefix in _BASE_ITEMS:
             unit = segment.get(f"{prefix}_unit")
             if unit not in ("DAILY", "MONTHLY"):
                 raise ValueError(f"{label} {prefix}_unit 缺失或不是 DAILY / MONTHLY")
             key = f"{prefix}_amount"
             amount = _number(segment.get(key), f"{label} {key}", nonnegative=True)
-            rates[column] = _Rate(amount, unit)
+            monthly = None
+            if prefix in equivalents:
+                monthly = _number(equivalents[prefix], f"{label} 核准月标准", nonnegative=True)
+                if unit != "DAILY" or not amount or not monthly:
+                    raise ValueError(f"{label} 不能覆盖档案已有的月标准或零分项")
+            rates[column] = _Rate(amount, unit, monthly)
         result.append((days, rates))
     return result
 
 
 def _monthly_basis(rates: Mapping[str, _Rate], field: str) -> Decimal:
-    if any(rate.unit != "MONTHLY" and rate.amount != 0 for rate in rates.values()):
-        raise ValueError(f"{field} 需要月标准；有非零日薪项且缺少核定月标准，不得直接相加折算")
-    return sum((rate.amount for rate in rates.values()), _ZERO)
+    total = _ZERO
+    for rate in rates.values():
+        if rate.unit == "MONTHLY" or rate.amount == 0:
+            total += rate.amount
+        elif rate.monthly_equivalent is not None:
+            total += rate.monthly_equivalent
+        else:
+            raise ValueError(f"{field} 需要月标准；有非零日薪项且缺少核定月标准，不得直接相加折算")
+    return total
+
+
+def _extra_pay(issues, calculate):
+    # 试算保留有依据的独立列；严格公式调用仍在首个缺项抛错。
+    try:
+        return calculate()
+    except ValueError as err:
+        if issues is None:
+            raise
+        issues.append(str(err))
+        return None
 
 
 def salary_base_columns(
@@ -108,7 +137,10 @@ def salary_base_columns(
     statutory_days: Number,
     annual_days: Number,
     segments: Sequence[Mapping[str, object]],
-) -> dict[str, Decimal]:
+    annual_policy: str | None = None,
+    part_time_default_zero: bool = False,
+    issues: list[str] | None = None,
+) -> dict[str, Decimal | None]:
     """按实际生效标准返回 O、P、AA:AE；不再次打试用折扣、不提前取分。
 
     分段按生效先后给出，各含 p/a/m_amount、p/a/m_unit 及 days_before_next。
@@ -130,8 +162,12 @@ def salary_base_columns(
             raise ValueError("FULL_TIME 须有生效的月薪底薪；请核实末段 p_unit 与人员类型")
         if kind == "INTERN" and any(rates["AA"].unit != "DAILY" for _, rates in parts):
             raise ValueError("INTERN 的底薪应为日薪；请核实各段 p_unit 与人员类型")
-        if kind == "PART_TIME" and (overtime or annual):
-            raise ValueError("兼职协议未给出超应勤或年假计费口径，不能自动分配 P 或 Q 的工资")
+        if annual_policy not in (None, "PRE_CHANGE", "LEAVE_SEGMENTS"):
+            raise ValueError("AE 年假计薪规则未经核准")
+        if type(part_time_default_zero) is not bool or (
+            part_time_default_zero and kind != "PART_TIME"
+        ):
+            raise ValueError("兼职协议的默认零口径无效")
 
         columns = {"O": paid, "P": overtime}
         for column, _ in _BASE_ITEMS:
@@ -143,17 +179,55 @@ def salary_base_columns(
                     monthly_numerator += rate.amount * days
                 else:
                     daily_pay += rate.amount * days
-            columns[column] = monthly_numerator / required + daily_pay
+            columns[column] = ratio_amount(monthly_numerator, required, daily_pay)
 
-        ad = ae = _ZERO
-        if overtime and kind == "FULL_TIME":
-            ad = _monthly_basis(last, "AD 加班工资") * overtime / _OVERTIME_DIVISOR
-        elif overtime and kind == "INTERN":
-            ad = first["AA"].amount * overtime  # X × P，不把日/月补贴加入日薪底薪。
-        if annual:
-            # §4.2 的主式用变动前 X:Z，不用变动后 U:W；日薪不得冒充月标准。
-            ae = _monthly_basis(first, "AE 带薪工资") * annual / required
-        return {**columns, "AD": ad, "AE": ae}
+        def overtime_pay():
+            if not overtime:
+                return _ZERO
+            if kind == "FULL_TIME":
+                return ratio_amount(
+                    _monthly_basis(last, "AD 加班工资") * overtime, _OVERTIME_DIVISOR
+                )
+            if kind == "INTERN":
+                return first["AA"].amount * overtime  # X × P，不把日/月补贴加入日薪底薪。
+            if not part_time_default_zero:
+                raise ValueError("AD 兼职协议未核准超应勤口径，不能套用全职加班工资")
+            return _ZERO
+
+        def annual_pay():
+            if not annual:
+                return _ZERO
+            if kind == "PART_TIME" and not annual_policy:
+                if part_time_default_zero:
+                    return _ZERO
+                raise ValueError("AE 兼职协议未核准带薪年假口径")
+            if kind == "INTERN" and not annual_policy:
+                raise ValueError("AE 实习生有带薪年假，须核对特批依据和月标准")
+            if annual_policy == "LEAVE_SEGMENTS":
+                days = [
+                    _number(s.get("annual_days"), "各段已核年假", nonnegative=True)
+                    for s in segments
+                ]
+                if sum(days, _ZERO) != annual:
+                    raise ValueError("AE 各段已核年假之和与封口 Q 不符")
+                return ratio_amount(
+                    sum(
+                        (
+                            _monthly_basis(rates, "AE 带薪工资") * q
+                            for (_, rates), q in zip(parts, days, strict=True)
+                            if q
+                        ),
+                        _ZERO,
+                    ),
+                    required,
+                )
+            return ratio_amount(_monthly_basis(first, "AE 带薪工资") * annual, required)
+
+        return {
+            **columns,
+            "AD": _extra_pay(issues, overtime_pay),
+            "AE": _extra_pay(issues, annual_pay),
+        }
 
 
 def _exact_cents(amount: Decimal, field: str) -> Decimal:
@@ -166,7 +240,8 @@ def _exact_cents(amount: Decimal, field: str) -> Decimal:
 def _taxable_and_arrears(columns: Mapping[str, object]) -> tuple[Decimal, Decimal]:
     if not isinstance(columns, Mapping):
         raise ValueError("薪资行必须为以列号作键的映射")
-    total = arrears = _ZERO
+    total = Fraction(0)
+    arrears = _ZERO
     for column in _EARNINGS:
         value = columns.get(column)
         if column == "AM" and (value is None or isinstance(value, str) and not value.strip()):
@@ -176,8 +251,8 @@ def _taxable_and_arrears(columns: Mapping[str, object]) -> tuple[Decimal, Decima
             arrears = _exact_cents(amount, "AS 补发应报税")
         if column == "AT" and amount > 0:
             raise ValueError("AT 扣款应为负数或零，不得按正数累加")
-        total += amount
-    return total.quantize(_CENT, rounding=ROUND_HALF_UP), arrears
+        total += exact_amount(amount)
+    return cents_half_up(total), arrears
 
 
 def taxable_salary(columns: Mapping[str, object]) -> Decimal:
@@ -207,7 +282,7 @@ def prorated_allowance(*, eligible: bool, required_days: Number, paid_days: Numb
         paid = _number(paid_days, "O 计薪天数", nonnegative=True)
         if paid > required:
             raise ValueError("O 计薪天数不能超过 L 应出勤天数")
-        return Decimal(500) * paid / required if eligible else _ZERO
+        return ratio_amount(Decimal(500) * paid, required) if eligible else _ZERO
 
 
 def trimmed_manager_mean(positive_manager_totals: Iterable[Number]) -> Decimal:
@@ -260,4 +335,4 @@ def pm_guaranteed_commission(
         covered = _number(covered_workdays, "保底有效期覆盖工作日", nonnegative=True)
         if covered > required:
             raise ValueError("保底有效期覆盖工作日不能超过 L 应出勤天数")
-        return max(profit_share, guarantee * covered / required)
+        return max(profit_share, ratio_amount(guarantee * covered, required))

@@ -4,6 +4,9 @@ from .adapters import trial_resource_capabilities
 from .dto.finance_approval_source import FinanceApprovalSource, FinanceApprovalSourceError
 from .feishu.finance_approval_channel import check_finance_approval_observation_config
 from .feishu.oauth_client import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
+from .feishu.payroll_approval import (
+    read_payroll_terminal_approval as read_payroll_terminal_approval,
+)
 from .feishu.project_master_client import ProjectMasterSyncError
 from .feishu.recruitment_client import RecruitmentDeliveryError
 from .use_cases.approval_display import (

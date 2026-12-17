@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 from hashlib import sha256
 from threading import Barrier
+from uuid import uuid4
 
 import pytest
 from cryptography.fernet import Fernet
@@ -144,6 +145,27 @@ def review(actor, batch, row, decision, *, pid=None, key="review-1", reason="根
     )
 
 
+def post_synthetic_b1(settings, p, entity, amount, *, fee="2026-12"):
+    """给其他工资闭环提供真实预检、财务确认的合成原件。"""
+    from modules.payroll.use_cases.payroll_identity import decrypt_id_number
+
+    operator, _ = User.objects.get_or_create(
+        username="synthetic-tax-fixture", defaults={"is_superuser": True}
+    )
+    if not settings.PAYROLL_IDENTITY_ENCRYPTION_KEYS:
+        settings.PAYROLL_IDENTITY_ENCRYPTION_KEYS = {"test": Fernet.generate_key().decode()}
+        settings.PAYROLL_IDENTITY_ACTIVE_KEY = "test"
+        settings.PAYROLL_IDENTITY_LOOKUP_KEY = Fernet.generate_key().decode()
+    ident = m.PayrollPersonIdentity.objects.filter(person=p).first()
+    if not ident:
+        ident = save_person_identity(person_id=p.pk, id_number="SYNTHETICDOC001", actor=operator)
+    source = tax_file("B1", rows=[(p.name, decrypt_id_number(ident), str(amount))])
+    configure(settings, entity, [source], fee=fee)
+    batch = stage((operator, None, entity), source, key=uuid4(), fee=fee)
+    assert batch["can_confirm"], batch["issues"]
+    return confirm(operator, batch, key=uuid4())
+
+
 def test_single_source_posted_once_real_trial_projection_and_idempotency(setup_data, settings):
     actor, _, entity = setup_data
     p, source = person(setup_data), b1("-7.21")
@@ -166,11 +188,13 @@ def test_single_source_posted_once_real_trial_projection_and_idempotency(setup_d
     assert confirm(actor, batch) == done
     assert m.MonthlyPayrollDraft.objects.get().revision == 1
     assert service.confirmed_deductions_for_people("2026-12", [p.pk]) == {p.pk: {"AV": D("-7.21")}}
-    assert confirmed_deduction_context(SALARY, [p.pk])[p.pk] == {
-        "values": {"AV": D("-7.21")},
-        "refs": {"tax": f"{done['id']}@{done['version']}:2026-12"},
-        "labor_wages": set(),
+    proof = confirmed_deduction_context(SALARY, [p.pk])[p.pk]
+    assert proof["values"] == {"AV": D("-7.21")} and not proof["labor_wages"]
+    assert proof["refs"] == {
+        "tax": f"{done['id']}@{done['version']}:2026-12",
+        "tax_fee_month": "2026-12",
     }
+    assert proof["whole_tax"]["by_part"] == {(entity.pk, "工资薪金"): D("-7.21")}
     assert service.confirmed_deductions_for_people("2027-01", [p.pk]) == {}
     result = trial.monthly_salary_trial(actor, month="2026-12")
     row = next(r for r in result["items"] if r["person_id"] == p.pk)
@@ -499,11 +523,10 @@ def test_labor_context_only_returns_confirmed_source_pay_for_original_person_and
     done = confirm(actor, batch)
     au[p.pk] = D("79.31")  # 已入账原件不能随当前 AU 变动而被覆写。
     ctx = confirmed_deduction_context(SALARY, [p.pk, other.pk])
-    assert ctx[p.pk] == {
-        "values": {"AV": D("4.53")},
-        "refs": {"tax": f"{done['id']}@{done['version']}:2026-12"},
-        "labor_wages": {D("78.21")},
-    }
+    assert ctx[p.pk]["values"] == {} and ctx[p.pk]["whole_tax"]["issue"]
+    assert ctx[p.pk]["refs"]["tax"] == f"{done['id']}@{done['version']}:2026-12"
+    assert ctx[p.pk]["labor_wages"] == {D("78.21")}
+    assert m.PayrollWholeTaxRevision.objects.get(posting__person=p).personal == D("4.53")
     assert ctx[other.pk]["labor_wages"] == {D("12.34")}
     assert confirmed_deduction_context("2027-01", [p.pk]) == {}
 

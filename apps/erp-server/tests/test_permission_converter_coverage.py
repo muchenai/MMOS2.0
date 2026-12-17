@@ -24,7 +24,9 @@ pytestmark = pytest.mark.django_db
 
 
 def test_company_operations_require_manual_grants_not_legacy_expansion():
-    company_codes = {
+    from erp_server.payroll_permissions import COMPLETION_CODES
+
+    company_codes = set(COMPLETION_CODES) | {
         "organization.view_companies",
         "organization.create_company",
         "organization.edit_company",

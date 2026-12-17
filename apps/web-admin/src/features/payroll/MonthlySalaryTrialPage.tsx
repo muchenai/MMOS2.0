@@ -8,6 +8,7 @@ import { ApiError, type Capabilities } from '../projects/api';
 import { canOperate, PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
 import { canViewMonthlyTrial } from './access';
+import { ArrearsImport } from './ArrearsImport';
 import { MonthlyAdjustmentModal } from './MonthlyAdjustmentModal';
 import { MonthlyReconciliation } from './MonthlyReconciliation';
 import { monthlyTrialApi, type TrialRow } from './monthlyTrialApi';
@@ -17,7 +18,7 @@ import { StatutoryBatches } from './StatutoryBatches';
 
 const pageSize = 20;
 type TrialTab = 'trial' | 'finance';
-type Access = { canAdjust: boolean; canManageImports: boolean; canConfirmImports: boolean };
+type Access = { canAdjust: boolean; canImportArrears: boolean; canManageImports: boolean; canConfirmImports: boolean; canCorrectTax: boolean };
 
 function Cell({ row, code }: { row: TrialRow; code: string }) {
   const value = row.columns[code];
@@ -69,7 +70,7 @@ function TrialRows({ month, employeeNo, page, onPage, canAdjust, onDenied }: {
   </Space>;
 }
 
-function TrialWorkspace({ month, onMonth, tab, onTab, canAdjust, canManageImports, canConfirmImports, onDenied }: Access & {
+function TrialWorkspace({ month, onMonth, tab, onTab, canAdjust, canImportArrears, canManageImports, canConfirmImports, canCorrectTax, onDenied }: Access & {
   month: string; onMonth: (month: string) => void; tab: TrialTab; onTab: (tab: TrialTab) => void; onDenied: OnPayrollDenied;
 }) {
   const [input, setInput] = useState('');
@@ -82,13 +83,15 @@ function TrialWorkspace({ month, onMonth, tab, onTab, canAdjust, canManageImport
   return <ScrollableListPage title="月薪试算" activeKey={tab}
     tabs={hasFinance ? [{ key: 'trial', label: '月薪试算' }, { key: 'finance', label: '财务导入' }] : undefined}
     onTabChange={key => { setShowReconciliation(false); setConfirmedBatch(undefined); onTab(key === 'finance' ? 'finance' : 'trial'); }}
-    actions={tab === 'trial' && <Space><Button onClick={() => setShowReconciliation(true)}>整月对账</Button><Button onClick={() => setRevision(n => n + 1)}>刷新试算</Button></Space>}
+    actions={tab === 'trial' && <Space wrap>
+      {canImportArrears && <ArrearsImport month={month} onDenied={onDenied} onImported={() => setRevision(n => n + 1)} />}
+      <Button onClick={() => setShowReconciliation(true)}>整月对账</Button><Button onClick={() => setRevision(n => n + 1)}>刷新试算</Button></Space>}
     filters={<Space wrap>
       <DatePicker picker="month" aria-label="工资归属月" allowClear={false} value={dayjs(`${month}-01`)} onChange={value => { if (value) onMonth(value.format('YYYY-MM')); }} />
       {tab === 'trial' && <Input.Search aria-label="员工编号" placeholder="精确查询员工编号" allowClear maxLength={64} value={input}
         onChange={event => setInput(event.target.value)} onSearch={value => { setEmployeeNo(value.trim()); setPage(1); }} />}
     </Space>}>
-    {tab === 'finance' ? <StatutoryBatches month={month} canManage={canManageImports} canConfirm={canConfirmImports} onDenied={onDenied}
+    {tab === 'finance' ? <StatutoryBatches month={month} canManage={canManageImports} canConfirm={canConfirmImports} canCorrect={canCorrectTax} onDenied={onDenied}
       onConfirmed={batchId => { setConfirmedBatch(batchId); onTab('trial'); }} /> : <>
       {confirmedBatch !== undefined && <Alert type="success" showIcon title={`财务批次 #${confirmedBatch} 已确认导入`} description="已重新查询本月工资试算。" />}
       <TrialRows key={`${employeeNo}/${page}/${revision}`} month={month} employeeNo={employeeNo} page={page} onPage={setPage} canAdjust={canAdjust} onDenied={onDenied} />
@@ -102,8 +105,10 @@ export default function MonthlySalaryTrialPage({ capabilities }: { capabilities:
   const [tab, setTab] = useState<TrialTab>('trial');
   const [denied, setDenied] = useState<Error>();
   const [revision, setRevision] = useState(0);
+  const canImportArrears = canOperate(capabilities, 'payroll.import_salary_arrears');
   const canAdjust = canOperate(capabilities, 'payroll.manage_monthly_salary_adjustments');
   const canManageImports = canOperate(capabilities, 'payroll.manage_statutory_imports');
+  const canCorrectTax = canOperate(capabilities, 'payroll.correct_statutory_tax');
   const canConfirmImports = canOperate(capabilities, 'payroll.confirm_statutory_imports');
   useEffect(() => {
     const refresh = () => setRevision(n => n + 1);
@@ -117,7 +122,7 @@ export default function MonthlySalaryTrialPage({ capabilities }: { capabilities:
   }, []);
   if (!canViewMonthlyTrial(capabilities)) return <PageState state="forbidden" />;
   if (denied) return <ResourceState error={denied} reload={() => setDenied(undefined)} />;
-  return <TrialWorkspace key={`${month}/${canAdjust}/${canManageImports}/${canConfirmImports}/${revision}`}
+  return <TrialWorkspace key={`${month}/${canAdjust}/${canImportArrears}/${canManageImports}/${canConfirmImports}/${canCorrectTax}/${revision}`}
     month={month} onMonth={setMonth} tab={canManageImports || canConfirmImports ? tab : 'trial'} onTab={setTab}
-    canAdjust={canAdjust} canManageImports={canManageImports} canConfirmImports={canConfirmImports} onDenied={setDenied} />;
+    canAdjust={canAdjust} canImportArrears={canImportArrears} canManageImports={canManageImports} canConfirmImports={canConfirmImports} canCorrectTax={canCorrectTax} onDenied={setDenied} />;
 }

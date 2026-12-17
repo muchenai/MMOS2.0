@@ -77,7 +77,7 @@ def company_calendar_projection(company_id, date_from, date_to):
     }
 
 
-def payroll_calendar_evidence(date_from, date_to):
+def payroll_calendar_dates(date_from, date_to):
     """二期试算的日历依据。连休安排不能推导出其中国家法定计薪日的个数。"""
     company_id = sole_calendar_company_id()
     if company_id is None:
@@ -100,7 +100,7 @@ def payroll_calendar_evidence(date_from, date_to):
         return working, None
     closures = {day for day, _, _, category, _ in rows if category == "HOLIDAY"}
     if not closures:
-        return working, 0
+        return working, set()
     # 法定日和调休日不能按名称猜。只消费与本月已应用的官方快照摘要一致的核准清单。
     authority = settings.PAYROLL_STATUTORY_PAID_CALENDAR.get(date_from.strftime("%Y-%m"))
     if (
@@ -124,7 +124,12 @@ def payroll_calendar_evidence(date_from, date_to):
         return working, None
     if len(paid) != len(raw) or not paid.issubset(closures) or paid & working:
         return working, None
-    return working, len(paid)
+    return working, paid
+
+
+def payroll_calendar_evidence(date_from, date_to):
+    working, paid = payroll_calendar_dates(date_from, date_to)
+    return working, len(paid) if paid is not None else None
 
 
 def list_calendar_days(actor, *, company_id, date_from, date_to):

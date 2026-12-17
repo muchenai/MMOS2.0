@@ -8,7 +8,15 @@ from ninja.files import UploadedFile
 
 from erp_server.business import ERRORS, Error, PositiveId
 
-from . import services
+from . import (
+    arrears_api,
+    closing_api,
+    commissions_api,
+    coverage_api,
+    funding_api,
+    payslips_api,
+    services,
+)
 from .draft_api import router as draft_router
 from .schemas import (
     CostGradeRates,
@@ -76,6 +84,12 @@ from .schemas_monthly_trial import MonthlySalaryTrialOut, MonthlySalaryTrialQuer
 
 router = Router(tags=["payroll"])
 router.add_router("", draft_router)
+router.add_router("arrears", arrears_api.router)
+router.add_router("closing", closing_api.router)
+router.add_router("commissions", commissions_api.router)
+router.add_router("coverage", coverage_api.router)
+router.add_router("funding", funding_api.router)
+router.add_router("payslips", payslips_api.router)
 
 
 @router.get("monthly-trial", response={200: MonthlySalaryTrialOut, **ERRORS})

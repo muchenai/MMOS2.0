@@ -1338,6 +1338,8 @@ class PayrollStatutoryBatch(models.Model):
     version = models.PositiveIntegerField(default=1)
     config_digest = models.CharField(max_length=64)
     roster_digest = models.CharField(max_length=64)
+    corrects_version = models.PositiveIntegerField(null=True)
+    correction_draft_revision = models.PositiveIntegerField(null=True)
     issues = models.JSONField(default=list)
     staged_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
     staged_at = models.DateTimeField(auto_now_add=True)

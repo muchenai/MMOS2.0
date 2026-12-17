@@ -148,8 +148,22 @@ def actual_costs(projects, period):
                 monthly_hours[fact.person_id, fact.work_date.replace(day=1)] += Fraction(
                     fact.attendance_hours
                 )
+    for (project_id, day), amount in payroll.approved_project_costs(
+        ids, period.start, period.end
+    ).items():
+        unit = costs[project_id, day.replace(day=1)]
+        unit.activity = True
+        window = windows.get(project_id)
+        if window and window.end and day <= window.end and window.start is None:
+            unit.issues.add("trial:start_missing")
+        elif window and window.start and window.end and window.start <= day <= window.end:
+            unit.company += Fraction(amount)
+        else:
+            unit.known += Fraction(amount)
     for pk, person, day, hours in internal:
         month = day.replace(day=1)
+        if (person, month) in wages.get("frozen", set()):
+            continue  # 已使用锁账时的不可变分摊，不把当前工时再乘一次。
         unit = costs[pk, month]
         amount = salary_share(
             wages, person, day, hours, monthly_hours[person, month], daily_hours[person, day]

@@ -38,11 +38,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   if (currentPath === '/company-calendar' && currentLabel) return [root, { label: '组织管理' }, { label: currentLabel }];
   if (currentPath === '/position-costs' && currentLabel) return [root, { label: '财务' }, { label: currentLabel }];
   if (
-    (currentPath === '/payroll/entities' ||
-      currentPath === '/payroll/profiles' ||
-      currentPath === '/payroll/monthly-trial' ||
-      currentPath === '/payroll/subsidies' ||
-      currentPath === '/payroll/attendance-fusion') &&
+    currentPath.startsWith('/payroll/') &&
     currentLabel
   ) {
     return [root, { label: '薪资管理' }, { label: currentLabel }];

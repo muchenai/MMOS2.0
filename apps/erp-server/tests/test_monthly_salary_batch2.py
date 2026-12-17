@@ -202,7 +202,14 @@ def _source_fixture(settings, pid):
         },
         "performance": {"AH": "0", "AI": "0"},
         "training": {"AO": "0"},
-        "insurance": {"AW": "20.00", "AX": "5", "AY": "1"},
+        "insurance": {
+            "AW": "20.00",
+            "AX": "5",
+            "AY": "1",
+            "payment_details": [
+                {"detail_id": f"synthetic-paid-line-{pid}", "AW": "20", "AX": "5", "AY": "1"}
+            ],
+        },
     }
     releases = {}
     for name, row in fixtures.items():

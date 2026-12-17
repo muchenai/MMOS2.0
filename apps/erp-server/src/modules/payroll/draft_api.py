@@ -63,6 +63,7 @@ def statutory_batch_stage(
     entity_id: PositiveId,
     idempotency_key: Annotated[str, Field(min_length=1, max_length=128)],
     files: File[list[UploadedFile]],
+    corrects_version: Annotated[int, Field(ge=0)] | None = None,
 ):
     response["Cache-Control"] = "private, no-store"
     return services.stage_statutory_batch(
@@ -71,6 +72,7 @@ def statutory_batch_stage(
         fee_month=fee_month,
         entity_id=entity_id,
         idempotency_key=idempotency_key,
+        corrects_version=corrects_version,
         files=files,
     )
 

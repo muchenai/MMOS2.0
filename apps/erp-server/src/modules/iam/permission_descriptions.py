@@ -192,6 +192,12 @@ ACCEPTANCE_DEFAULT = "此动作独立授权；还需项目及验收查看，并�
 
 
 def permission_description(code, definition):
+    from erp_server.payroll_permissions import COMPLETION_CODES
+
+    if code in COMPLETION_CODES:
+        return (
+            f"{definition.name}；按薪资独立授权和业务状态校验，不从普通人事、项目或查看权限扩展。"
+        )
     if definition.finance_resource or code == FINANCE_WORKSPACE:
         return FINANCE_DESCRIPTION
     if code in DESCRIPTIONS:

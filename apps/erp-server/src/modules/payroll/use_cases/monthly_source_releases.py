@@ -6,22 +6,37 @@ import logging
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date
+from datetime import date, timedelta
 
 from django.conf import settings
 from django.core.files.storage import default_storage
 from django.views.decorators.debug import sensitive_variables
+
+from .salary_source_claims import source_conflicts
+from .salary_source_details import (
+    DETAIL_FIELD,
+    SOCIAL_COLUMNS,
+    normalize_source_rows,
+    social_fee_month,
+)
 
 logger = logging.getLogger(__name__)
 MAX_SIZE = 8 * 1024 * 1024
 MAX_PEOPLE = 20_000
 ALLOWED = {
     "benefits": frozenset(
-        ("AJ", "AK", "commute_eligible", "retention_eligible", "trainee_eligible")
+        (
+            "AJ",
+            "AK",
+            "commute_eligible",
+            "retention_eligible",
+            "trainee_eligible",
+            "special_details",
+        )
     ),
     "performance": frozenset(("AH", "AI")),
-    "training": frozenset(("AO",)),
-    "insurance": frozenset(("AW", "AX", "AY")),
+    "training": frozenset(("AO", "payable_ids")),
+    "insurance": frozenset((*SOCIAL_COLUMNS, "payment_details")),
 }
 _cache = ContextVar("monthly_salary_published_sources", default=None)
 
@@ -116,9 +131,30 @@ def _load(group, period, manifest):
         "version": version,
         "salary_month": period,
         "rows": selected,
+        **({"source_digest": digest} if group in DETAIL_FIELD else {}),
         "fee_month": data.get("fee_month"),
         "mapping_ref": data.get("mapping_ref"),
     }
+
+
+@sensitive_variables()
+def _competing_social_keys(month, fee):
+    # 一个费款月只可能对应两个工资月。只比较可独立验真的已核发布件，直接读原件避免相互递归。
+    other = fee if month != fee else (fee - timedelta(days=1)).replace(day=1)
+    period = other.strftime("%Y-%m")
+    registry = settings.PAYROLL_MONTHLY_SOURCE_RELEASES.get(period)
+    if not isinstance(registry, dict) or "insurance" not in registry:
+        return set()
+    data = _load("insurance", period, registry["insurance"])
+    if data["state"] != "CONFIRMED":
+        return set()
+    try:
+        if social_fee_month(other, data.get("fee_month"), data.get("mapping_ref")) != fee:
+            return set()
+        rows = normalize_source_rows("insurance", period, data["rows"])
+    except ValueError:
+        return set()
+    return {line["detail_id"] for row in rows.values() for line in row["payment_details"]}
 
 
 @sensitive_variables()
@@ -129,16 +165,53 @@ def _release(group, month):
     registry = settings.PAYROLL_MONTHLY_SOURCE_RELEASES.get(period, {})
     if not isinstance(registry, dict):
         return {"state": "INVALID"}
-    if group not in registry:
-        return {"state": "NOT_PUBLISHED"}
     cache = _cache.get()
     key = (group, period)
     if cache is not None and key in cache:
-        data = cache[key]
-    else:
-        data = _load(group, period, registry[group])
-        if cache is not None:
-            cache[key] = data
+        return cache[key]
+    data = None
+    if group in ("benefits", "training"):
+        from .native_salary_inputs import native_release
+
+        data = native_release(group, month)
+    if group == "performance":
+        from .. import commissions_services
+
+        candidate = commissions_services.confirmed_performance(month=month)
+        if candidate["state"] == "CONFIRMED":
+            data = candidate
+    if data is None:
+        data = (
+            _load(group, period, registry[group])
+            if group in registry
+            else {"state": "NOT_PUBLISHED"}
+        )
+    if group in DETAIL_FIELD and data["state"] == "CONFIRMED":
+        try:
+            source_month = (
+                social_fee_month(month, data.get("fee_month"), data.get("mapping_ref"))
+                if group == "insurance"
+                else month
+            )
+            rows = normalize_source_rows(group, period, data["rows"])
+        except ValueError:
+            data = {"state": "INVALID"}
+        else:
+            data = {
+                **data,
+                "rows": rows,
+                "blocked_people": source_conflicts(
+                    group,
+                    month,
+                    source_month,
+                    rows,
+                    competing_keys=_competing_social_keys(month, source_month)
+                    if group == "insurance"
+                    else (),
+                ),
+            }
+    if cache is not None:
+        cache[key] = data
     return data
 
 
@@ -147,10 +220,20 @@ def read_publication(group, *, month, person_ids):
     data = _release(group, month)
     if data["state"] != "CONFIRMED":
         return data.copy()
-    return {
-        **data,
-        "rows": {pid: dict(data["rows"][pid]) for pid in person_ids if pid in data["rows"]},
-    }
+    selected = {pid: dict(data["rows"][pid]) for pid in person_ids if pid in data["rows"]}
+    if group not in DETAIL_FIELD:
+        return {**data, "rows": selected}
+    field = DETAIL_FIELD[group]
+    for row in selected.values():
+        row[field] = [dict(detail) for detail in row[field]]
+    blocked = {pid: reason for pid, reason in data["blocked_people"].items() if pid in selected}
+    for pid in blocked:
+        if group == "insurance":
+            del selected[pid]
+        else:
+            selected[pid].pop("AK", None)
+            selected[pid].pop("special_details", None)
+    return {**data, "rows": selected, "blocked_people": blocked}
 
 
 def published_people(month):

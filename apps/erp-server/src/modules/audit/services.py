@@ -1819,6 +1819,8 @@ BUSINESS_ACTIONS.update(
 
 # 薪资体系一期非敏元数据登记：金额/银行卡号/身份证号严禁写入公共 BusinessOperation，
 # 仅允许记录对象标识、版本、状态、审计记录 ID 与导出指纹。
+BUSINESS_ACTIONS.add("payroll.arrears.imported")
+BUSINESS_FIELDS["payroll_arrears_import"] = {"draft_id", "row_count", "audit_log_id"}
 BUSINESS_ACTIONS.add("payroll.monthly_adjustment.revised")
 BUSINESS_FIELDS["monthly_salary_adjustment"] = {"draft_id", "version", "audit_log_id"}
 BUSINESS_FIELDS["payroll_entity"] = {"code", "name", "is_enabled", "version", "change_id"}

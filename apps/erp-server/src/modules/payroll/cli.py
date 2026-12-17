@@ -360,6 +360,7 @@ def cli_upload_command_with_reference(
             salary_month=params["salary_month"],
             fee_month=params["fee_month"],
             entity_id=params["entity_id"],
+            corrects_version=params.get("corrects_version"),
             files=[upload],
             idempotency_key=str(_derived_uuid(command_id, actor.pk, idempotency_key)),
         )
@@ -621,6 +622,8 @@ def cli_sensitive_authorize_plan(
         from .use_cases.payroll_access import PERM_CONFIRM_STATUTORY, require_payroll_permission
 
         require_payroll_permission(actor, PERM_CONFIRM_STATUTORY)
+        if params.get("corrects_version") is not None:
+            require_payroll_permission(actor, "payroll.correct_statutory_tax")
         return {"ok": True}
     if command_id == "payroll.cost-grade-rates.update":
         current = services.cost_grade_rates(actor, params["month"])

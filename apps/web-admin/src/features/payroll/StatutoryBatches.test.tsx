@@ -9,7 +9,8 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ AUTH_EXPIRED_EVENT: 'erp:auth-expired', csrfCookie: () => '', erpApi: { GET: get, POST: post } }));
 const root = '/api/v1/payroll/statutory-batches';
 const trialUrl = '/api/v1/payroll/monthly-trial';
-const caps = (manage: boolean, confirm: boolean) => ({ ...EMPTY_CAPABILITIES, operations: {
+const caps = (manage: boolean, confirm: boolean, correct = false) => ({ ...EMPTY_CAPABILITIES, operations: {
+  'payroll.correct_statutory_tax': correct,
   'payroll.view_monthly_salary_trial': true, 'payroll.manage_statutory_imports': manage, 'payroll.confirm_statutory_imports': confirm,
 } });
 const ok = (data: unknown) => ({ data, response: new Response() });
@@ -30,6 +31,7 @@ const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i
 function serve(current = batch) {
   get.mockImplementation(async (path: string) => {
     switch (path) {
+      case '/api/v1/payroll/closing/status': return ok({ state: 'CALCULATED', revision: 9, history: [{ version: 1 }] });
       case trialUrl: return ok(trial);
       case root: return ok({ count: 1, items: [current] });
       case `${root}/entities`: return ok({ items: [{ id: 8, name: '核验主体' }] });
@@ -38,9 +40,9 @@ function serve(current = batch) {
     }
   });
 }
-async function openFinance(manage: boolean, confirm: boolean, current = batch) {
+async function openFinance(manage: boolean, confirm: boolean, current = batch, correct = false) {
   serve(current);
-  const view = render(<MonthlySalaryTrialPage capabilities={caps(manage, confirm)} />, {
+  const view = render(<MonthlySalaryTrialPage capabilities={caps(manage, confirm, correct)} />, {
     wrapper: ({ children }) => <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider>,
   });
   fireEvent.click(await screen.findByRole('tab', { name: '财务导入' }));
@@ -131,6 +133,24 @@ describe('财务导入', () => {
     await screen.findByText('财务批次 #37 已确认导入');
     expect(post).toHaveBeenLastCalledWith(`${root}/{batch_id}/confirm`, { params: { path: { batch_id: 37 } }, body: { expected_version: 5, idempotency_key: expect.stringMatching(uuid) } });
     expect(get.mock.calls.filter(([path]) => path === trialUrl)).toHaveLength(2);
+  });
+
+  it('更正确认绑定实际反锁或首锁前版本和草稿修订，普通确认权不能替代更正权', async () => {
+    const preLock = {...ready, corrects_version: 0};
+    const deniedZero = await openFinance(false, true, preLock);
+    expect((await openDetail()).queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument();
+    deniedZero.unmount();
+    const correcting = {...ready, corrects_version: 1};
+    const denied = await openFinance(false, true, correcting);
+    expect((await openDetail()).queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument();
+    denied.unmount();
+    await openFinance(false, true, correcting, true);
+    fireEvent.click((await openDetail()).getByRole('button', {name:'确认导入'}));
+    await screen.findByText(/更正原锁账 V1 · 当前草稿修订 9/);
+    post.mockResolvedValueOnce(ok({...correcting, status:'CONFIRMED'}));
+    fireEvent.click(screen.getByRole('button', {name:'确认导入并刷新试算'}));
+    await screen.findByText('财务批次 #37 已确认导入');
+    expect(post.mock.calls[0][1].body).toMatchObject({corrects_version:1, expected_draft_revision:9, expected_version:5});
   });
 
   it('只有确认权限时不能预检或复核；HTTP 成功但批次仍有阻断时，不宣告入账或刷新试算', async () => {

@@ -1,11 +1,14 @@
 """草稿级对账。按整个归属月、稳定主体 ID 汇总，不将分页或已齐人员小计算成全员金额。"""
 
 from collections import defaultdict
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from decimal import Decimal, localcontext
 
+from django.conf import settings
 from django.db import connection, transaction
+from ninja.errors import HttpError
 
+from .close_attribution import allocations, prepare_entity_context
 from .monthly_adjustments import draft_month
 from .monthly_salary_trial import _build_trial_rows, _month_queries
 from .monthly_source_releases import published_people, source_read_scope
@@ -67,15 +70,40 @@ def monthly_salary_reconciliation(actor, *, month):
                 page = list(people.filter(pk__gt=last).order_by("pk")[:100])
                 if not page:
                     break
+                by_id = {person.pk: person for person in page}
+                config = settings.PAYROLL_CLOSE_CONFIG.get("periods", {}).get(
+                    start.strftime("%Y-%m")
+                )
+                context = None
+                if config:
+                    # 未核准归属时只报告待补，不用末段代替。
+                    with suppress(HttpError):
+                        context = prepare_entity_context(start, by_id)
                 for item in _build_trial_rows(cycle, versions, page, start, end):
+                    columns = item["columns"]
                     entity = item["entity_id"]
-                    label = item["columns"]["F"] or (f"主体 #{entity}" if entity else "主体待核对")
+                    label = columns["F"] or (f"主体 #{entity}" if entity else "主体待核对")
+                    amounts_ready = all(columns[k] is not None for k in ("AU", "AS", "BA", "BB"))
+                    if config:
+                        if context and amounts_ready:
+                            try:
+                                parts = allocations(item, by_id[item["person_id"]], start, context)[
+                                    "BANK"
+                                ]
+                            except HttpError:
+                                parts = []
+                            if parts:
+                                _add(company, columns, True)
+                                for part in parts:
+                                    key = part["entity_id"]
+                                    names[key] = part["entity_name"]
+                                    _add(groups[key], part["columns"], True)
+                                continue
+                        entity, label, amounts_ready = None, "主体或计薪待核对", False
                     names[entity] = label
-                    ready = entity is not None and all(
-                        item["columns"][k] is not None for k in ("AU", "AS", "BA", "BB")
-                    )
-                    _add(company, item["columns"], ready)
-                    _add(groups[entity], item["columns"], ready)
+                    ready = entity is not None and amounts_ready
+                    _add(company, columns, ready)
+                    _add(groups[entity], columns, ready)
                 unreconciled_ids.difference_update(person.pk for person in page)
                 last = page[-1].pk
             if unreconciled_ids:

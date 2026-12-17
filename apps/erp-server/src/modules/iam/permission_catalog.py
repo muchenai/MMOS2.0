@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, replace
 
+from erp_server.payroll_permissions import COMPLETION_DEPS, PAYROLL_COMPLETION
 from erp_server.person_sensitive_permissions import (
     PERSON_SENSITIVE_CODES,
     PERSON_SENSITIVE_PERMISSIONS,
@@ -708,6 +709,8 @@ BANK_JOURNAL_BOUND_CODES = (
 
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
+    if permission_code in COMPLETION_DEPS:
+        return COMPLETION_DEPS[permission_code]
     if permission_code in FINANCE_PERMISSION_CODES:
         return finance_permission_dependencies(permission_code)
     if permission_code.startswith("hr.") and permission_code in {
@@ -989,7 +992,10 @@ BUSINESS_CATALOG.update(
             ("all",),
             "integrated",
         )
-        for code, name, obj, action in PAYROLL_FOUNDATION_DEFINITIONS
+        for code, name, obj, action in (
+            *PAYROLL_FOUNDATION_DEFINITIONS,
+            *(r[:4] for r in PAYROLL_COMPLETION),
+        )
     }
 )
 

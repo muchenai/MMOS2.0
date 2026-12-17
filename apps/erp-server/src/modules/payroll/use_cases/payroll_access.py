@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from django.core.exceptions import PermissionDenied
 
+from erp_server.payroll_permissions import COMPLETION_CODES
 from modules.iam.services import (
     authorization_read_scope,
     business_permission_dependencies,
@@ -35,6 +36,7 @@ PERM_VIEW_SUBSIDY_LEDGERS = "payroll.view_subsidy_ledgers"
 PERM_MANAGE_SUBSIDY_LEDGERS = "payroll.manage_subsidy_ledgers"
 
 ALL_PAYROLL_FOUNDATION_PERMS = (
+    *sorted(COMPLETION_CODES),
     PERM_MONTHLY_SALARY_TRIAL,
     PERM_MANAGE_ADJUSTMENTS,
     PERM_MANAGE_STATUTORY,

@@ -25,6 +25,8 @@ class StatutoryRowReviewIn(StrictSchema):
 
 class StatutoryBatchConfirmIn(StrictSchema):
     expected_version: int = Field(gt=0)
+    corrects_version: int | None = Field(default=None, ge=0)
+    expected_draft_revision: int | None = Field(default=None, ge=0)
     idempotency_key: str = Field(min_length=1, max_length=128)
 
 
@@ -54,6 +56,7 @@ class StatutoryRowOut(Schema):
 
 
 class StatutoryFileOut(Schema):
+    contribution_type: Literal["NORMAL", "BACKPAY"] | None = None
     index: int
     fingerprint: str
     template: str | None
@@ -72,6 +75,7 @@ class StatutoryBatchSummaryOut(Schema):
     salary_month: str
     fee_month: str
     entity_id: int
+    corrects_version: int | None = None
     status: Literal["REVIEW", "CONFIRMED"]
     version: int
     file_count: int

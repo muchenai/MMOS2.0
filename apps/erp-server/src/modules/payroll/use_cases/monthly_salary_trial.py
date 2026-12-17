@@ -3,7 +3,7 @@
 import calendar
 import re
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 
 from django.db.models import Exists, OuterRef, Q
@@ -11,21 +11,34 @@ from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
 from modules.hr import services as hr
-from modules.hr.models import Person
-from modules.organization.services import payroll_calendar_evidence
+from modules.organization.services import payroll_calendar_dates
 
 from ..models import (
     MonthlySalaryAdjustment,
     PayrollAttendanceCycle,
     PayrollAttendanceFusionRow,
-    PayrollProfileVersion,
 )
-from .attendance_fusion import sealed_pay_inputs
+from ..schemas_monthly_trial import MonthlySalaryTrialRow
+from . import rate_evidence as rates
+from .attendance_fusion import (
+    leave_coverage_for_month,
+    observed_import_annual,
+    sealed_leave_coverage,
+    sealed_pay_inputs,
+)
 from .monthly_adjustments import adjustment_snapshot, draft_month
-from .monthly_salary_formulas import prorated_allowance, salary_base_columns
+from .monthly_salary_formulas import prorated_allowance
 from .monthly_salary_inputs import confirmed_source_inputs, finish_trial_columns
 from .monthly_source_releases import published_people, source_read_scope
 from .payroll_access import PERM_MONTHLY_SALARY_TRIAL, require_payroll_permission
+from .salary_employment import (
+    PaySpan,
+    employment_spans,
+    period_base_columns,
+    retention_at_month,
+    salary_segments,
+    statutory_for_spans,
+)
 
 ZERO = Decimal(0)
 COLUMNS = (
@@ -45,14 +58,25 @@ def _text(value):
     return str(value) if value is not None else None
 
 
-def _annual(row, start, end):
+def _annual(row, start, end, coverage=None):
     evidence = row.feishu_details_json or {}
     if row.functional_source == PayrollAttendanceFusionRow.FunctionalSource.RESIGNED_EXCEL_IMPORT:
-        # 老版月度补导把缺失年假列也归零；仅正数或明确有数值的年假列可信。
-        if row.leave_annual_days > 0 or (
-            isinstance(evidence, dict) and evidence.get("annual_leave_observed") is True
-        ):
-            return row.leave_annual_days
+        return observed_import_annual(row.leave_annual_days, evidence)
+    if isinstance(evidence, dict) and "leave_coverage" in evidence and not coverage:
+        coverage = sealed_leave_coverage(row, start, {})
+        if not coverage:
+            return None
+    total = row.leave_annual_days
+    if coverage:
+        evidence = {**evidence, "annual_leave_observed": True}
+        if "leaves" in coverage:
+            evidence["leaves"] = coverage["leaves"]
+            total = coverage["annual_total"]
+    return feishu_annual_days(evidence, total, start, end)
+
+
+def feishu_annual_days(evidence, total, start, end):
+    if isinstance(evidence, dict) and evidence.get("annual_leave_observed") is False:
         return None
     leaves = evidence.get("leaves") if isinstance(evidence, dict) else None
     if not isinstance(leaves, list):
@@ -103,74 +127,19 @@ def _annual(row, start, end):
         except (KeyError, TypeError, ValueError, ArithmeticError):
             return None
     # 没有年假记录时，旧版快照未区分「零天」和「来源未接通」，不可据此发薪。
-    if confirmed == row.leave_annual_days and (
-        confirmed > 0 or evidence.get("annual_leave_observed") is True
-    ):
+    if confirmed == total and (confirmed > 0 or evidence.get("annual_leave_observed") is True):
         return in_month
     return None
 
 
-def _pay_kind(raw):
-    if hr.scheduling_employment_category(raw) == "INTERN":
-        return "INTERN"
-    value = hr.normalize_onboarding_employment_type(raw)
-    if value in {"PART_TIME_LABOR", "REEMPLOYED"}:
-        return "PART_TIME"
-    return "FULL_TIME" if value == "FULL_TIME" else None
-
-
-def _segments(versions, kind, start, end, hire_date, workdays):
-    if not versions or any(v.status != "EFFECTIVE" for v in versions):
-        raise ValueError("缺少有效薪资档案，或存在未处理的版本冲突。")
-    scope_start = max(start, hire_date or start)
-    if scope_start > end:
-        raise ValueError("员工入职日期与工资归属月不符。")
-    cursor = scope_start
-    segments, used = [], []
-    for ver in versions:
-        left, right = max(scope_start, ver.effective_from), min(end, ver.effective_to or end)
-        if right < scope_start:
-            continue
-        if left != cursor or right < left:
-            raise ValueError("薪资标准版本存在空档或重叠，不能自动分段。")
-        segment = {}
-        for key in ("p", "a", "m"):
-            amount = getattr(ver, f"{key}_amount")
-            if ver.is_probation and kind == "FULL_TIME" and key in {"p", "a"}:
-                amount *= ver.probation_ratio
-            segment[f"{key}_amount"] = amount
-            segment[f"{key}_unit"] = getattr(ver, f"{key}_unit")
-        if right < end and workdays is None:
-            raise ValueError("分段工资缺少与封口应出勤一致的企业工作日历。")
-        segment["days_before_next"] = (
-            Decimal(sum(left <= day <= right for day in workdays)) if right < end else None
-        )
-        segments.append(segment)
-        used.append(ver)
-        if right != end:
-            cursor = right + timedelta(days=1)
-        elif ver is not versions[-1]:
-            raise ValueError("薪资标准版本存在重叠。")
-    if not used or (used[-1].effective_to or end) < end:
-        raise ValueError("薪资标准未覆盖计算区间。")
-    return segments, used
-
-
-def _retention(profile, used, kind, month, row, values, issues):
-    """只消费已入档的资格区间，不能把尚未接通的资格计算默认为不合格。"""
+def _retention(profile, used, kind, month, employed_at_end, values, issues):
+    """只消费入档资格和工资期任职。"""
     if any(v.change_type == "INTERN_RETENTION" and v.effective_from >= month for v in used):
         return ZERO
-    effective, cancelled = (
-        profile.retention_subsidy_effective_month,
-        profile.retention_subsidy_cancelled_month,
-    )
-    if effective is None or month < effective:
-        return None
-    if cancelled is not None and month >= cancelled and not profile.retention_subsidy_active:
+    eligible = retention_at_month(profile, month, kind, employed_at_end)
+    if eligible is False:
         return ZERO
-    if kind != "INTERN" or row is None or values["O"] is None:
-        return None
-    if not profile.retention_subsidy_active or cancelled or row.employment_status != "EMPLOYED":
+    if eligible is None or values["O"] is None:
         return None
     if profile.retention_subsidy_amount != Decimal(500):
         issues.append("稳岗档案标准与月薪折算规则不一致，须核对。")
@@ -179,49 +148,100 @@ def _retention(profile, used, kind, month, row, values, issues):
 
 
 @sensitive_variables()
-def _trial_row(person, row, versions, cycle, start, end, workdays, statutory, ordinal):
+def _trial_row(
+    person,
+    row,
+    versions,
+    cycle,
+    start,
+    end,
+    workdays,
+    paid_dates,
+    ordinal,
+    *,
+    assignments,
+    leave_coverage,
+    record,
+    source_facts,
+    adjustment,
+    exit_date,
+    fund_refs,
+):
     values = dict.fromkeys(COLUMNS)
+    extra = {}
     entity_id = None
     issues = []
-    kind = _pay_kind(person.employment_type)
+    statutory = len(paid_dates) if paid_dates is not None else None
     employee_no = (row.employee_no if row else person.employee_no) or ""
     name = row.person_name if row else person.name
-    values.update(B=ordinal, C=employee_no, E=name, G=person.employment_type)
+    values.update(
+        B=ordinal,
+        C=employee_no,
+        E=name,
+        G=person.employment_type,
+        H=person.organization.organization_name if person.organization else None,
+        I=person.position.position_name if person.position else None,
+    )
     if not employee_no:
         issues.append("缺少员工编号，不能以姓名代替。")
-    if not kind:
-        issues.append("用工类型未明确，不能选择计薪分支。")
-    if row is None:
-        issues.append("本月有薪资档案，但封口考勤缺行。")
-    else:
+    if row is not None:
         facts = sealed_pay_inputs(row, cycle.sealed_at)
         required, attendance = facts["required_work_days"], facts["total_attendance_days"]
         values.update(
-            H=row.department_name,
-            I=row.position_name,
             L=required,
             M=attendance,
             AF=facts["project_performance_amount"],
             AG=facts["project_extra_amount"],
         )
         if workdays is None or len(workdays) != required:
-            workdays, statutory = None, None
+            workdays, statutory, paid_dates = None, None, None
         values["N"] = statutory
         if statutory is None:
             issues.append("企业日历尚不能确认本月国家法定计薪日数（不按连休天数推算）。")
-        values["Q"] = _annual(row, start, end)
-        if values["Q"] is None:
-            issues.append("带薪年假来源未确认，或跨月审批尚未分摊。")
+        proof = sealed_leave_coverage(row, start, leave_coverage, cycle_version=cycle.version)
+        values["Q"] = _annual(row, start, end, proof)
+        if proof and values["Q"] is not None:
+            extra["leave_coverage_ref"] = (
+                f"{proof['source_ref']}@{proof['version']}:{proof['digest']}"
+            )
         if required > 0 and attendance >= 0:
             values["P"] = max(attendance - required, ZERO)
-            if kind == "INTERN":
-                values["O"] = min(attendance, required)
-            elif kind == "FULL_TIME" and (attendance >= required or statutory is not None):
-                values["O"] = min(required, attendance + (statutory or 0))
         else:
             issues.append("封口应出勤或有效出勤不合法。")
+    supp_leaves = proof.get("leaves") if row is not None and proof and "leaves" in proof else None
+    supp_digest = proof["digest"] if supp_leaves is not None else None
     try:
-        segments, used = _segments(versions, kind, start, end, person.hire_date, workdays)
+        approval = rates.checked_record(
+            record,
+            cycle,
+            person,
+            versions,
+            row,
+            workdays,
+            statutory,
+            assignments=assignments,
+            paid_dates=paid_dates,
+            exit_date=exit_date,
+            leave_supplement_digest=supp_digest,
+        )
+        special = approval and approval["mode"] in rates.SPECIAL
+        # 已有离职事实与本期有额补扣足以办理特殊行。此时工资主体仍须核对。
+        if special and exit_date and exit_date <= end:
+            spans = [PaySpan(start, end, None)]
+        else:
+            spans = employment_spans(assignments, start, end, person, exit_date)
+            if not spans:
+                raise ValueError("工资期内没有在职区间，实际补发或扣费须按经核特殊行办理。")
+        kind = spans[0].kind if len(spans) == 1 else "MIXED"
+        eligible_statutory = statutory_for_spans(spans, paid_dates)
+        if (
+            row is not None
+            and not special
+            and values["P"] is not None
+            and (attendance >= required or eligible_statutory is not None)
+        ):
+            values["O"] = min(required, attendance + (eligible_statutory or 0))
+        segments, used = salary_segments(versions, spans, workdays, paid_dates=paid_dates)
         after = used[-1]
         entity_id = (
             after.payroll_entity_id if len({v.payroll_entity_id for v in used}) == 1 else None
@@ -246,56 +266,82 @@ def _trial_row(person, row, versions, cycle, start, end, workdays, statutory, or
             Y=segments[0]["a_amount"],
             Z=segments[0]["m_amount"],
         )
-        if len(used) > 1:
+        if len({v.pk for v in used}) > 1:
             values.update(
                 R=after.get_change_type_display(),
                 S=after.effective_from,
-                T=segments[0]["days_before_next"] if len(used) == 2 else None,
+                # T 是文档的日历切点；有缺勤时具体计薪权重来自另行绑定的实绩。
+                T=sum(day < after.effective_from for day in workdays) if len(used) == 2 else None,
             )
         if len({v.payroll_entity_id for v in used}) > 1:
             values["F"] = None
             issues.append("月中换主体，正式归属与拆分须按财务确认规则。")
-        values["AN"] = _retention(after.profile, used, kind, start, row, values, issues)
-        if (
-            len(used) > 1
-            and row
-            and (kind == "PART_TIME" or (values["O"] is not None and values["O"] < required))
-        ):
-            values["T"] = None
-            raise ValueError(
-                "多版本且有缺勤或属于兼职协议，缺少逐段核准出勤，不能把差额都归到末段。"
-            )
+        values["AN"] = _retention(
+            after.profile, used, kind, start, spans[-1].last == end, values, issues
+        )
         if values["J"] is None:
             issues.append("不能从一期劳务报税标签推断连续或非连续劳务。")
-        if (
-            row
-            and kind
-            and values["P"] is not None
-            and (values["O"] is not None or kind == "PART_TIME")
-        ):
-            # 未知 N 仅在 O 与 N 无关时进入计算。未知 Q 不影响 O/P/AA–AD，AE 仍须留空。
-            amounts = salary_base_columns(
+        if special:
+            rates.check_exception(
+                approval,
                 kind=kind,
-                required_days=required,
-                attendance_days=attendance,
-                statutory_days=Decimal(statutory or 0),
-                annual_days=values["Q"] or ZERO,
-                segments=segments,
+                person=person,
+                row=row,
+                end=end,
+                exit_date=exit_date,
+                facts=source_facts,
+                adjustment=adjustment,
+                fund_refs=fund_refs,
+                annual=values["Q"],
+            )
+            # 无行不是「封口出勤 0」：M 保留空白。仅对经核明确不适用的工资项给零。
+            values.update(
+                A="仅补发" if approval["mode"] == "ARREARS_ONLY" else "仅扣费",
+                L=Decimal(len(workdays)),
+                N=statutory,
+                O=ZERO,
+                P=ZERO,
+                Q=ZERO,
+            )
+            values.update(dict.fromkeys(("AA", "AB", "AC", "AD", "AE", "AF", "AG"), ZERO))
+            if adjustment is None:  # 核准的仅扣费行明确无手工应发；AM 仍为空。
+                values.update(dict.fromkeys(("AQ", "AR", "AS", "AT"), ZERO))
+            extra["exception_kind"] = approval["mode"]
+        elif row and kind and values["P"] is not None and values["O"] is not None:
+            amounts, days = period_base_columns(
+                segments,
+                used,
+                required,
+                attendance,
+                eligible_statutory,
+                values["Q"],
+                approval=approval,
+                row=row,
+                working=workdays,
+                issues=issues,
+                supplement_leaves=supp_leaves,
             )
             values.update(amounts)
-            if values["Q"] is None:
-                values["AE"] = None
+            if days is not None:
+                extra["approved_rate_days"] = days
+        if approval and values["AA"] is not None:
+            extra["rate_approval"] = rates.approval_ref(approval)
     except ValueError as exc:
         # 只传预定义业务原因，不返回输入值或原始个人数据。
         issues.append(str(exc))
+    if row is not None and values["Q"] is None:
+        issues.append("带薪年假来源未确认，或跨月审批尚未分摊。")
+    if row is None and "exception_kind" not in extra:
+        issues.append("本月核对名单有此人，但封口考勤缺行，未按零出勤计薪。")
     return {
+        **extra,
         "person_id": person.pk,
         "employee_no": employee_no,
         "name": name,
         "salary_line": row.salary_line if row else "",
         "entity_id": entity_id,
         "profile_versions": [v.version_no for v in versions],
-        "columns": {k: _text(v) for k, v in values.items()},
+        "columns": values,  # AU 与例外代扣结清后才投影为文本，保留折算分项的精确分数。
         "issues": issues,
     }
 
@@ -305,20 +351,30 @@ def _month_queries(start):
     cycle = PayrollAttendanceCycle.objects.filter(
         month=start, status="SEALED", sealed_at__isnull=False
     ).first()
-    versions = PayrollProfileVersion.objects.filter(
-        effective_from__lte=end, status__in=("EFFECTIVE", "CONFLICT_PENDING")
-    ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=start))
+    versions = rates.month_versions(start, end)
     if cycle is None:
-        return None, versions, Person.objects.none(), end
+        return None, versions, rates.trial_people().none(), end
     published_ids, _ = published_people(start)
-    people = Person.objects.filter(
-        Q(pk__in=published_ids)
-        | Exists(cycle.fusion_rows.filter(person_id=OuterRef("pk")))
-        | Exists(versions.filter(profile__person_id=OuterRef("pk")))
-        | Exists(
-            MonthlySalaryAdjustment.objects.filter(draft__cycle=cycle, person_id=OuterRef("pk"))
+    adjustments = Exists(
+        MonthlySalaryAdjustment.objects.filter(draft__cycle=cycle, person_id=OuterRef("pk"))
+    )
+    explicit = Q(pk__in=published_ids) | rates.confirmed_fee_people(start) | adjustments
+    rows = cycle.fusion_rows.filter(person_id=OuterRef("pk"))
+    people = rates.trial_people().filter(
+        explicit | Exists(rows) | Exists(versions.filter(profile__person_id=OuterRef("pk")))
+    )
+    exits = hr.payroll_confirmed_exits(
+        people.filter(employment_status="LEFT").values_list("pk", flat=True)
+    )
+    prior_exits = [pid for pid, last_day in exits.items() if last_day < start]
+    if prior_exits:
+        actual = rows.exclude(
+            total_attendance_days=0,
+            project_performance_amount=0,
+            project_extra_amount=0,
+            leave_annual_days=0,
         )
-    ).only("person_id", "employee_no", "name", "employment_type", "hire_date")
+        people = people.filter(~Q(pk__in=prior_exits) | explicit | Exists(actual))
     return cycle, versions, people, end
 
 
@@ -327,6 +383,12 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
     if not page:
         return []
     ids = [p.pk for p in page]
+    if any(not {"organization", "position"} <= p._state.fields_cache.keys() for p in page):
+        # 税单等内部调用可传不同投影；按页补齐主库字段，不逐人懒加载 H/I。
+        current = rates.trial_people().in_bulk(ids)
+        page = [current[pid] for pid in ids]
+    records = rates.rate_entries(cycle)
+    exits, fund_refs = rates.exception_facts(cycle, ids, records)
     sealed = {r.person_id: r for r in cycle.fusion_rows.filter(person_id__in=ids)}
     by_person = defaultdict(list)
     for v in (
@@ -335,7 +397,9 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
         .order_by("effective_from", "sort_order", "pk")
     ):
         by_person[v.profile.person_id].append(v)
-    working, statutory = payroll_calendar_evidence(start, end)
+    working, paid_dates = payroll_calendar_dates(start, end)
+    assignments = hr.payroll_period_assignments(ids, start, end)
+    leave_coverage = leave_coverage_for_month(start)
     adjustments = {
         r.person_id: adjustment_snapshot(r)
         for r in MonthlySalaryAdjustment.objects.filter(draft__cycle=cycle, person_id__in=ids)
@@ -349,12 +413,36 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
         from .statutory_batches_read import confirmed_deduction_context
 
         deductions = confirmed_deduction_context(start, ids)
+    from .close_exceptions import apply_exceptions, exceptions_context
+
+    exceptions = exceptions_context(cycle, ids) if with_deductions else None
     items = []
     for idx, person in enumerate(page, offset + 1):
         pid = person.pk
         item = _trial_row(
-            person, sealed.get(pid), by_person[pid], cycle, start, end, working, statutory, idx
+            person,
+            sealed.get(pid),
+            by_person[pid],
+            cycle,
+            start,
+            end,
+            working,
+            paid_dates,
+            idx,
+            assignments=assignments.get(pid, ()),
+            leave_coverage=leave_coverage,
+            record=records.get(str(pid), rates.NO_APPROVAL),
+            source_facts=facts[pid],
+            adjustment=adjustments.get(pid),
+            exit_date=exits.get(pid),
+            fund_refs=fund_refs.get(pid, ()),
         )
+        if "leave_coverage_ref" in item:
+            facts[pid].references["leave_coverage"] = item["leave_coverage_ref"]
+        if "rate_approval" in item:
+            facts[pid].references["rate_approval"] = item["rate_approval"]
+        if "performance" in facts[pid].basis_digests:
+            item["performance_basis_ref"] = facts[pid].basis_digests["performance"]
         adjustment = adjustments.get(pid)
         proof = deductions.get(pid, {})
         refs = {
@@ -377,8 +465,23 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
                 item["issues"],
                 eligible_period=start >= date(2026, 12, 1),
                 labor_wages=proof.get("labor_wages", ()),
+                split_tax=proof.get("split_tax"),
             ),
         )
+        if proof.get("whole_tax"):
+            actual = proof["whole_tax"]
+            item["actual_tax_by_part"] = actual["by_part"]
+            if actual["issue"]:
+                item["issues"].append(actual["issue"])
+        if proof.get("split_tax"):
+            item["actual_tax_by_entity"] = proof["split_tax"]["by_entity"]
+            if proof["split_tax"].get("by_part"):
+                item["actual_tax_by_part"] = proof["split_tax"]["by_part"]
+            if proof["split_tax"].get("fee_month"):
+                item["source_refs"]["tax_fee_month"] = proof["split_tax"]["fee_month"]
+        if exceptions is not None:
+            apply_exceptions(item, proof, exceptions)
+        item["columns"] = {k: _text(v) for k, v in item["columns"].items()}
         items.append(item)
     return items
 
@@ -432,6 +535,8 @@ def monthly_salary_trial(actor, *, month, employee_no="", offset=0, limit=20):
     }
     if cycle is None:
         return result
+    # 状态描述整个已封口工资月，而不是当前筛选页或仅考勤底表的行数。
+    month_state = "PREVIEW" if people.exists() else "EMPTY"
     if employee_no.strip():
         people = people.filter(
             Q(employee_no=employee_no.strip())
@@ -441,10 +546,14 @@ def monthly_salary_trial(actor, *, month, employee_no="", offset=0, limit=20):
         )
     page = list(people.order_by("employee_no", "pk")[offset : offset + limit])
     result.update(
-        state="PREVIEW" if cycle.fusion_rows.exists() else "EMPTY",
+        state=month_state,
         sealed_at=cycle.sealed_at,
         cycle_version=cycle.version,
         total=people.count(),
-        items=_build_trial_rows(cycle, versions, page, start, end, offset=offset),
+        # CLI 不经过 Ninja 响应序列化；两个入口都只返回公开 DTO。
+        items=[
+            MonthlySalaryTrialRow.model_validate(item).model_dump()
+            for item in _build_trial_rows(cycle, versions, page, start, end, offset=offset)
+        ],
     )
     return result
