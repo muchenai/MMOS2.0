@@ -319,6 +319,12 @@ MENU_PAGES = (
         entry=(("payroll.view_commission_ledgers",),),
     ),
     MenuPage(
+        "payroll_social_security",
+        ("薪资管理", "社保（五险）台账"),
+        "/payroll/social-security",
+        entry=(("payroll.view_social_security",),),
+    ),
+    MenuPage(
         "finance_module",
         ("财务", "财务模块入口"),
         None,
@@ -428,6 +434,7 @@ OBJECT_PLACEMENTS = {
     "attendance_fusion": Placement("payroll_attendance_fusion"),
     "subsidy_ledger": Placement("payroll_subsidies"),
     "commission_ledger": Placement("payroll_commissions"),
+    "social_security": Placement("payroll_social_security", also=("people",)),
     "project": Placement("projects"),
     "project_approval": Placement("project_settings", "项目审批"),
     "project_company": Placement("projects", f"{PROJECT_DETAIL} · 基础资料"),

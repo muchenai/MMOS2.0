@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from ninja import File, Query, Router
+from ninja import File, Form, Query, Router
 from ninja.errors import HttpError
 from ninja.files import UploadedFile
 
@@ -870,3 +870,265 @@ def payroll_commissions_export_final(request, payload: CommissionExportIn):
 )
 def payroll_commissions_export_positive_manager_pool(request, payload: CommissionExportIn):
     return services.export_positive_manager_pool_csv(request.auth, **payload.model_dump())
+
+
+# ===========================================================================
+# 闭环四：社保（五险）独立参保台账、两轮增减员与重庆/成都双模板对账
+# ===========================================================================
+
+from .schemas_social_security import (  # noqa: E402
+    PersonSocialSecuritySummaryOut,
+    SocialAlertResolveIn,
+    SocialAlertsPushIn,
+    SocialAlertsPushOut,
+    SocialChangeTaskListOut,
+    SocialChangeTaskOut,
+    SocialCsvExportOut,
+    SocialImportConfirmOut,
+    SocialImportPreviewOut,
+    SocialLedgerExportIn,
+    SocialOverviewQuery,
+    SocialPaymentsLedgerOut,
+    SocialPaymentsLedgerQuery,
+    SocialPersonOptionsQuery,
+    SocialProfilesQuery,
+    SocialReconcileIn,
+    SocialReconcileOut,
+    SocialReconciliationAlertOut,
+    SocialSecurityOverviewOut,
+    SocialSecurityPersonOptionsOut,
+    SocialSecurityProfileListOut,
+    SocialSecurityProfileOut,
+    SocialSecurityProfileUpsertIn,
+    SocialStopReminderQuery,
+    SocialTaskExportIn,
+    SocialTaskFailIn,
+    SocialTasksMergeNextMonthIn,
+    SocialTasksMergeNextMonthOut,
+    SocialTasksQuery,
+    SocialTasksSyncIn,
+    SocialTasksSyncOut,
+    SocialTaskSubmitIn,
+    StopReminderOverviewOut,
+    StopReminderPushIn,
+    StopReminderPushOut,
+)
+
+_MAX_SOCIAL_UPLOAD_BYTES = 15 * 1024 * 1024
+_MAX_SOCIAL_BATCH_FILES = 30
+
+
+def _read_social_uploads(files: list[UploadedFile]) -> list[tuple[str, bytes]]:
+    if not files:
+        raise HttpError(422, "请至少上传 1 个 .xls 或 .xlsx 文件")
+    if len(files) > _MAX_SOCIAL_BATCH_FILES:
+        raise HttpError(422, f"单次最多同时上传 {_MAX_SOCIAL_BATCH_FILES} 个文件")
+    out: list[tuple[str, bytes]] = []
+    for f in files:
+        data = f.read(_MAX_SOCIAL_UPLOAD_BYTES + 1)
+        if len(data) > _MAX_SOCIAL_UPLOAD_BYTES:
+            raise HttpError(422, f"文件「{f.name or 'upload'}」大小不能超过 15MB")
+        out.append((f.name or "upload.xlsx", data))
+    return out
+
+
+@router.get("social-security/overview", response={200: SocialSecurityOverviewOut, **ERRORS})
+def payroll_social_security_overview(request, query: Query[SocialOverviewQuery]):
+    return services.social_security_overview(request.auth, **query.model_dump())
+
+
+@router.get("social-security/profiles", response={200: SocialSecurityProfileListOut, **ERRORS})
+def payroll_social_security_profiles(request, query: Query[SocialProfilesQuery]):
+    return services.list_social_security_profiles(request.auth, **query.model_dump())
+
+
+@router.get(
+    "social-security/profiles/person-options",
+    response={200: SocialSecurityPersonOptionsOut, **ERRORS},
+)
+def payroll_social_security_person_options(request, query: Query[SocialPersonOptionsQuery]):
+    return services.list_social_security_person_options(request.auth, **query.model_dump())
+
+
+@router.post("social-security/profiles/save", response={200: SocialSecurityProfileOut, **ERRORS})
+def payroll_social_security_profile_save(request, payload: SocialSecurityProfileUpsertIn):
+    return services.upsert_social_security_profile(request.auth, **payload.model_dump())
+
+
+@router.get(
+    "social-security/people/{person_id}/summary",
+    response={200: PersonSocialSecuritySummaryOut, **ERRORS},
+)
+def payroll_social_security_person_summary(request, person_id: PositiveId):
+    return services.person_social_security_summary(request.auth, person_id)
+
+
+@router.get("social-security/tasks", response={200: SocialChangeTaskListOut, **ERRORS})
+def payroll_social_security_tasks(request, query: Query[SocialTasksQuery]):
+    return services.list_social_change_tasks(request.auth, **query.model_dump())
+
+
+@router.post("social-security/tasks/sync", response={200: SocialTasksSyncOut, **ERRORS})
+def payroll_social_security_tasks_sync(request, payload: SocialTasksSyncIn):
+    return services.sync_social_change_tasks(request.auth, **payload.model_dump())
+
+
+@router.post(
+    "social-security/tasks/merge-next-month",
+    response={200: SocialTasksMergeNextMonthOut, **ERRORS},
+)
+def payroll_social_security_tasks_merge(request, payload: SocialTasksMergeNextMonthIn):
+    return services.merge_second_half_tasks_to_next_month(request.auth, **payload.model_dump())
+
+
+@router.post(
+    "social-security/tasks/{task_id}/submit",
+    response={200: SocialChangeTaskOut, **ERRORS},
+)
+def payroll_social_security_task_submit(request, task_id: PositiveId, payload: SocialTaskSubmitIn):
+    return services.submit_social_change_task(request.auth, task_id=task_id, **payload.model_dump())
+
+
+@router.post(
+    "social-security/tasks/{task_id}/complete",
+    response={200: SocialChangeTaskOut, **ERRORS},
+)
+def payroll_social_security_task_complete(
+    request,
+    task_id: PositiveId,
+    receipt: File[UploadedFile],
+    version: Form[int],
+    effective_month: Form[str | None] = None,
+    note: Form[str] = "",
+):
+    return services.complete_social_change_task(
+        request.auth,
+        task_id=task_id,
+        version=version,
+        upload=receipt,
+        effective_month=effective_month or None,
+        note=note,
+    )
+
+
+@router.post(
+    "social-security/tasks/{task_id}/fail",
+    response={200: SocialChangeTaskOut, **ERRORS},
+)
+def payroll_social_security_task_fail(request, task_id: PositiveId, payload: SocialTaskFailIn):
+    return services.fail_social_change_task(request.auth, task_id=task_id, **payload.model_dump())
+
+
+@router.post("social-security/tasks/export", response={200: SocialCsvExportOut, **ERRORS})
+def payroll_social_security_tasks_export(request, payload: SocialTaskExportIn):
+    return services.export_social_change_tasks_csv(request.auth, **payload.model_dump())
+
+
+@router.get(
+    "social-security/stop-reminders",
+    response={200: StopReminderOverviewOut, **ERRORS},
+)
+def payroll_social_security_stop_reminders(request, query: Query[SocialStopReminderQuery]):
+    return services.get_stop_insurance_reminders(request.auth, **query.model_dump())
+
+
+@router.post(
+    "social-security/stop-reminders/push",
+    response={200: StopReminderPushOut, **ERRORS},
+)
+def payroll_social_security_stop_reminders_push(request, payload: StopReminderPushIn):
+    return services.push_stop_insurance_reminders(request.auth, **payload.model_dump())
+
+
+@router.post(
+    "social-security/payments/preview",
+    response={200: SocialImportPreviewOut, **ERRORS},
+)
+def payroll_social_security_payments_preview(
+    request,
+    payroll_entity_id: int,
+    default_month: str,
+    files: File[list[UploadedFile]],
+    file_overrides_json: Form[str] = "",
+):
+    return services.preview_social_payment_import(
+        request.auth,
+        payroll_entity_id=payroll_entity_id,
+        default_month=default_month,
+        files=_read_social_uploads(files),
+        file_overrides_json=file_overrides_json,
+    )
+
+
+@router.post(
+    "social-security/payments/confirm",
+    response={200: SocialImportConfirmOut, **ERRORS},
+)
+def payroll_social_security_payments_confirm(
+    request,
+    payroll_entity_id: int,
+    default_month: str,
+    files: File[list[UploadedFile]],
+    file_overrides_json: Form[str] = "",
+    note: Form[str] = "",
+):
+    return services.confirm_social_payment_import(
+        request.auth,
+        payroll_entity_id=payroll_entity_id,
+        default_month=default_month,
+        files=_read_social_uploads(files),
+        file_overrides_json=file_overrides_json,
+        note=note,
+    )
+
+
+@router.get(
+    "social-security/payments/ledger",
+    response={200: SocialPaymentsLedgerOut, **ERRORS},
+)
+def payroll_social_security_payments_ledger(request, query: Query[SocialPaymentsLedgerQuery]):
+    return services.get_social_payments_ledger(request.auth, **query.model_dump())
+
+
+@router.post(
+    "social-security/payments/reconcile",
+    response={200: SocialReconcileOut, **ERRORS},
+)
+def payroll_social_security_payments_reconcile(request, payload: SocialReconcileIn):
+    return services.reconcile_social_security_month(request.auth, **payload.model_dump())
+
+
+@router.post(
+    "social-security/alerts/{alert_id}/resolve",
+    response={200: SocialReconciliationAlertOut, **ERRORS},
+)
+def payroll_social_security_alert_resolve(
+    request, alert_id: PositiveId, payload: SocialAlertResolveIn
+):
+    return services.resolve_social_reconciliation_alert(
+        request.auth, alert_id=alert_id, **payload.model_dump()
+    )
+
+
+@router.post(
+    "social-security/alerts/push",
+    response={200: SocialAlertsPushOut, **ERRORS},
+)
+def payroll_social_security_alerts_push(request, payload: SocialAlertsPushIn):
+    return services.push_social_reconciliation_alerts(request.auth, **payload.model_dump())
+
+
+@router.post(
+    "social-security/ledger/export",
+    response={200: SocialCsvExportOut, **ERRORS},
+)
+def payroll_social_security_ledger_export(request, payload: SocialLedgerExportIn):
+    return services.export_social_monthly_ledger_csv(request.auth, **payload.model_dump())
+
+
+@router.post(
+    "social-security/overdue-expenses/export",
+    response={200: SocialCsvExportOut, **ERRORS},
+)
+def payroll_social_security_overdue_export(request, payload: SocialLedgerExportIn):
+    return services.export_social_overdue_expenses_csv(request.auth, **payload.model_dump())

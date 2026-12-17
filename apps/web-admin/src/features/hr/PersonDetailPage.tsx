@@ -22,7 +22,7 @@ import { PersonIdentityPanel } from '../person-links/PersonIdentityPanel';
 import { PersonContractsPanel } from './PersonContractsPanel';
 import { PersonDossierPanel } from './PersonDossierPanel';
 import { PersonBankPanel, PersonBenefitsPanel } from './PersonBenefitsPanel';
-import { canChangePayrollBankCard, canViewSalaryProfiles } from '../payroll/access';
+import { canChangePayrollBankCard, canViewSalaryProfiles, canViewSocialSecurity } from '../payroll/access';
 import { PersonManagerHistory, PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonFeishuSourcePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
 import { HistoricalAssignments } from './HistoricalAssignments';
@@ -100,6 +100,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const readApprovalRecords = canReadApprovals(capabilities);
   const canChangePayrollCard = canChangePayrollBankCard(capabilities);
   const canViewPayrollProfile = canViewSalaryProfiles(capabilities);
+  const canViewSocial = canViewSocialSecurity(capabilities);
   const [viewState, setViewState] = usePersistedEntityState<PersonDetailViewState>(
     'detail.person',
     id,
@@ -137,7 +138,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         onCardSwitched={state.reload}
       />,
     }] : []),
-    ...(row && (row.benefits?.benefits != null || canViewPayrollProfile) ? [{
+    ...(row && (row.benefits?.benefits != null || canViewPayrollProfile || canViewSocial) ? [{
       key: 'benefits',
       label: '薪资与保障',
       children: <PersonBenefitsPanel
@@ -145,6 +146,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         source={source}
         personId={id}
         canViewPayrollProfile={canViewPayrollProfile}
+        canViewSocialSecurity={canViewSocial}
         navigate={navigate}
       />,
     }] : []),

@@ -231,6 +231,15 @@ SCOPE_LABELS: dict[str, str] = {
     "payroll:commissions:export": (
         "受控导出PM保底就高最终提成表或有正提成经理样本池CSV并写入审计日志"
     ),
+    "payroll:social-security:read": (
+        "读取五险参保档案、两轮增减员回执、停保提醒、实缴对账台账与离职逾期费用（受限）"
+    ),
+    "payroll:social-security:write": (
+        "维护五险参保档案、两轮增减员回执办结、双模板批量导入与对账预警核验"
+    ),
+    "payroll:social-security:export": (
+        "受控导出五险增减员申报名单、权威月度台账或公司承担离职逾期费用CSV并写入审计日志"
+    ),
     # Phase 4: HR Full Lifecycle
     "hr:recruitment:read": "读取招聘需求与配置选项",
     "hr:recruitment:write": "发起、重提、分配、改派与重试招聘需求",

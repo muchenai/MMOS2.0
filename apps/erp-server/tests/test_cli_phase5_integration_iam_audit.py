@@ -67,13 +67,13 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
         "annotation": 366,
         "approval": 36,
         "organization": 30,
-        "payroll": 93,
+        "payroll": 115,
         "hr": 132,
         "integration": 95,
         "iam": 15,
         "audit": 1,
     }
-    assert len(cmds) == 768
+    assert len(cmds) == 790
 
     # Every registered scope has an explicit Chinese label
     for scope_entry in manifest["scopes"]:

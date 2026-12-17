@@ -55,3 +55,11 @@ export function canViewCommissionLedgers(capabilities: Capabilities | null | und
 export function canManageCommissionLedgers(capabilities: Capabilities | null | undefined): boolean {
   return hasOp(capabilities, 'payroll.manage_commission_ledgers');
 }
+
+export function canViewSocialSecurity(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.view_social_security');
+}
+
+export function canManageSocialSecurity(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.manage_social_security');
+}
