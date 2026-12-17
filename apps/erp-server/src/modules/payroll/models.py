@@ -2659,12 +2659,19 @@ class PayrollSocialReconciliationAlert(models.Model):
 class PayrollSocialOverdueCompanyExpense(models.Model):
     """公司承担离职逾期社保费用台账（绝不向离职员工追缴、绝不流向负实发算薪）。"""
 
+    class SourceType(models.TextChoices):
+        RECONCILIATION = "RECONCILIATION", "实缴对账自动识别"
+        PAYROLL_NEGATIVE_GUARD = "PAYROLL_NEGATIVE_GUARD", "月度算薪负实发保护转入"
+
     payroll_entity = models.ForeignKey(
         PayrollEntity, on_delete=models.PROTECT, related_name="social_overdue_expenses"
     )
     fee_month = models.DateField()
     person = models.ForeignKey(
         "hr.Person", on_delete=models.PROTECT, related_name="social_overdue_expenses"
+    )
+    source_type = models.CharField(
+        max_length=32, choices=SourceType.choices, default=SourceType.RECONCILIATION
     )
     employee_no_snapshot = models.CharField(max_length=64, blank=True, default="")
     person_name_snapshot = models.CharField(max_length=128)

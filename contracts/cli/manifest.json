@@ -212841,6 +212841,14 @@
                 "default": null,
                 "title": "Resignation Last Working Date"
               },
+              "source_type": {
+                "title": "Source Type",
+                "type": "string"
+              },
+              "source_type_label": {
+                "title": "Source Type Label",
+                "type": "string"
+              },
               "total_amount": {
                 "title": "Total Amount",
                 "type": "string"
@@ -212858,6 +212866,8 @@
               "person_id",
               "employee_no",
               "person_name",
+              "source_type",
+              "source_type_label",
               "personal_amount",
               "company_amount",
               "total_amount",

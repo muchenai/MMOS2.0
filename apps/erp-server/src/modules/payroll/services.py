@@ -673,6 +673,9 @@ from .use_cases.social_security import (  # noqa: E402
     reconcile_social_security_month as reconcile_social_security_month,
 )
 from .use_cases.social_security import (  # noqa: E402
+    record_payroll_overdue_social_expense as record_payroll_overdue_social_expense,
+)
+from .use_cases.social_security import (  # noqa: E402
     resolve_social_reconciliation_alert as resolve_social_reconciliation_alert,
 )
 from .use_cases.social_security import (  # noqa: E402
@@ -723,6 +726,7 @@ __all__ += [
     "export_social_overdue_expenses_csv",
     "get_social_export_replay",
     "read_social_security_monthly_ledger",
+    "record_payroll_overdue_social_expense",
 ]
 
 from .cli import (  # noqa: E402

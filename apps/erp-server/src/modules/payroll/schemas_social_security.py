@@ -433,6 +433,8 @@ class SocialOverdueCompanyExpenseOut(StrictSchema):
     person_id: int
     employee_no: str
     person_name: str
+    source_type: str
+    source_type_label: str
     resignation_last_working_date: str | None = None
     personal_amount: str
     company_amount: str

@@ -1,5 +1,5 @@
 import type { paths } from '@mmos/api-client';
-import { csrfCookie, erpApi } from '../../shared/api/client';
+import { AUTH_EXPIRED_EVENT, csrfCookie, erpApi } from '../../shared/api/client';
 import { result } from '../projects/api';
 
 export type SocialSecurityOverviewOut =
@@ -53,6 +53,28 @@ export type SocialFileOverride = {
   payer_side?: string;
 };
 
+function extractDetailMessage(body: unknown, status: number): string {
+  if (body && typeof body === 'object' && 'detail' in body) {
+    const rawDetail = (body as { detail: unknown }).detail;
+    if (typeof rawDetail === 'string' && rawDetail.trim()) {
+      return rawDetail;
+    }
+    if (Array.isArray(rawDetail) && rawDetail.length > 0) {
+      const parts = rawDetail
+        .map(item => {
+          if (typeof item === 'string') return item;
+          if (item && typeof item === 'object' && 'msg' in item) {
+            return String((item as { msg: unknown }).msg);
+          }
+          return '';
+        })
+        .filter(Boolean);
+      if (parts.length > 0) return parts.join('；');
+    }
+  }
+  return `提交失败（HTTP ${status}）`;
+}
+
 async function postFormData<T>(url: string, form: FormData): Promise<T> {
   const response = await fetch(url, {
     method: 'POST',
@@ -60,13 +82,12 @@ async function postFormData<T>(url: string, form: FormData): Promise<T> {
     headers: { 'X-CSRFToken': csrfCookie() },
     body: form,
   });
+  if (response.status === 401) {
+    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+  }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    const detail =
-      body && typeof body === 'object' && 'detail' in body && typeof body.detail === 'string'
-        ? body.detail
-        : `提交失败（HTTP ${response.status}）`;
-    throw new Error(detail);
+    throw new Error(extractDetailMessage(body, response.status));
   }
   return body as T;
 }

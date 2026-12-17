@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { PersonnelAttachmentLink } from './PersonnelAttachmentLink';
-import { Alert, Button, Descriptions, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Descriptions, Space, Spin, Table, Tag, Typography } from 'antd';
 import type { Schema } from '../projects/api';
 import { personnelSourceValue } from './personnelSourceValues';
 import { payrollApi, type PayrollPersonProfileSummaryOut } from '../payroll/api';
@@ -216,7 +216,12 @@ export function PersonBenefitsPanel({
   navigate?: (path: string) => void;
 }) {
   const [payrollSummary, setPayrollSummary] = useState<PayrollPersonProfileSummaryOut | null>(null);
-  const [socialSummary, setSocialSummary] = useState<PersonSocialSecuritySummaryOut | null>(null);
+  const [socialState, setSocialState] = useState<{
+    personId: number;
+    status: 'loaded' | 'error';
+    data: PersonSocialSecuritySummaryOut | null;
+    error: string | null;
+  } | null>(null);
 
   useEffect(() => {
     if (!canViewPayrollProfile || personId == null) return;
@@ -233,9 +238,16 @@ export function PersonBenefitsPanel({
     if (!canViewSocialSecurity || personId == null) return;
     const controller = new AbortController();
     socialSecurityApi.personSummary(personId, controller.signal)
-      .then(res => setSocialSummary(res))
-      .catch(() => {
-        if (!controller.signal.aborted) setSocialSummary(null);
+      .then(res => {
+        if (!controller.signal.aborted) {
+          setSocialState({ personId, status: 'loaded', data: res, error: null });
+        }
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          const msg = err instanceof Error && err.message ? err.message : '加载五险参保摘要失败';
+          setSocialState({ personId, status: 'error', data: null, error: msg });
+        }
       });
     return () => controller.abort();
   }, [canViewSocialSecurity, personId]);
@@ -244,7 +256,22 @@ export function PersonBenefitsPanel({
   const empty = '暂无资料';
   const activeSummary = canViewPayrollProfile && payrollSummary?.person_id === personId ? payrollSummary : null;
   const authoritative = activeSummary?.authorized && activeSummary.has_profile ? activeSummary.summary : null;
-  const activeSocial = canViewSocialSecurity && socialSummary?.person_id === personId ? socialSummary : null;
+  const socialLoading =
+    canViewSocialSecurity && personId != null && socialState?.personId !== personId;
+  const socialError =
+    canViewSocialSecurity &&
+    socialState != null &&
+    socialState.personId === personId &&
+    socialState.status === 'error'
+      ? socialState.error
+      : null;
+  const activeSocial =
+    canViewSocialSecurity &&
+    socialState != null &&
+    socialState.personId === personId &&
+    socialState.status === 'loaded'
+      ? socialState.data
+      : null;
 
   return <Space orientation="vertical" size={16} style={{ width: '100%' }}>
     {canViewPayrollProfile ? (
@@ -336,7 +363,19 @@ export function PersonBenefitsPanel({
     )}
 
     {canViewSocialSecurity && (
-      activeSocial?.has_profile && activeSocial.profile ? (
+      socialLoading ? (
+        <Space size={8}>
+          <Spin size="small" />
+          <Typography.Text type="secondary">正在加载社保（五险）参保档案…</Typography.Text>
+        </Space>
+      ) : socialError ? (
+        <Alert
+          type="error"
+          showIcon
+          title="加载社保（五险）档案失败"
+          description={socialError}
+        />
+      ) : activeSocial?.has_profile && activeSocial.profile ? (
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           <Descriptions
             title={

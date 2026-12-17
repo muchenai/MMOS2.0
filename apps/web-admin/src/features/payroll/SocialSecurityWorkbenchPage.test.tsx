@@ -243,6 +243,8 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
           payroll_entity_id: 1,
           payroll_entity_name: '重庆沐晨人工智能科技有限公司',
           fee_month: '2026-11',
+          source_type: 'RECONCILIATION',
+          source_type_label: '对账识别',
           person_id: 104,
           employee_no: 'MCE40004',
           person_name: '赵前月离',
@@ -273,7 +275,7 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
     expect(await screen.findByText(/1695.00/)).toBeInTheDocument();
   });
 
-  it('hides mutating actions when can_manage is false', async () => {
+  it('hides mutating actions across all 3 tabs when can_manage is false and gates sensitive export', async () => {
     vi.mocked(socialSecurityApi.overview).mockResolvedValue({
       ...baseOverview,
       capabilities: { can_view: true, can_manage: false, can_export_sensitive: false },
@@ -282,6 +284,147 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
 
     expect(await screen.findByText('只读模式')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /新建五险档案/ })).not.toBeInTheDocument();
+
+    // Tab 2: 隐藏同步/合并/回执办结/明文导出
+    fireEvent.click(screen.getByText(/两轮增减员与回执/));
+    expect(await screen.findByText(/2026-11-26/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /同步本月待办/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /下半月合并至次月/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /回执办结/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /明文证件/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /脱敏/ })).toBeInTheDocument();
+
+    // Tab 3: 隐藏上传导入与重跑对账
+    fireEvent.click(screen.getByText(/实缴导入与对账台账/));
+    expect(await screen.findByText(/1695.00/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /校验并预览/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /重跑智能对账/ })).not.toBeInTheDocument();
+  });
+
+  it('syncs month & tab on notification deep-link search change and requires confirmation for plaintext export', async () => {
+    vi.mocked(socialSecurityApi.overview).mockResolvedValue({
+      ...baseOverview,
+      capabilities: { can_view: true, can_manage: true, can_export_sensitive: true },
+    });
+    vi.mocked(socialSecurityApi.exportTasksCsv).mockResolvedValue({
+      filename: 'social-security-declaration-2026-10.csv',
+      content_csv: '\ufeffa,b',
+      row_count: 1,
+      export_sha256: 'abc',
+      audit_log_id: 99,
+    });
+
+    const { rerender } = render(<SocialSecurityWorkbenchPage search="?month=2026-11&tab=profiles" />);
+    expect(await screen.findByText('张早入')).toBeInTheDocument();
+
+    // P1-9: 通知深链在同一页面路由内切换 month 与 tab
+    rerender(<SocialSecurityWorkbenchPage search="?month=2026-10&tab=tasks" />);
+    await waitFor(() =>
+      expect(socialSecurityApi.tasks).toHaveBeenCalledWith(
+        expect.objectContaining({ month: '2026-10' }),
+        expect.any(AbortSignal),
+      ),
+    );
+
+    // 点击明文导出弹出带用途说明的确认弹窗
+    fireEvent.click(await screen.findByRole('button', { name: /导出申报 CSV（明文证件）/ }));
+    expect(await screen.findByText('敏感数据导出提示')).toBeInTheDocument();
+    const reasonInput = screen.getByPlaceholderText(/社保网报系统增减员批量导入/);
+    fireEvent.change(reasonInput, { target: { value: '10月社保网报' } });
+    fireEvent.click(screen.getByRole('button', { name: /确认导出明文/ }));
+
+    await waitFor(() =>
+      expect(socialSecurityApi.exportTasksCsv).toHaveBeenCalledWith(
+        expect.objectContaining({
+          month: '2026-10',
+          include_plaintext_id: true,
+          reason: '10月社保网报',
+        }),
+      ),
+    );
+  });
+
+  it('marks previewDirty and disables confirm when Chengdu file override changes until re-previewed', async () => {
+    vi.mocked(socialSecurityApi.previewPaymentsImport).mockResolvedValue({
+      payroll_entity_id: 1,
+      payroll_entity_name: '重庆沐晨人工智能科技有限公司',
+      default_month: '2026-11',
+      file_count: 1,
+      total_detail_rows: 1,
+      new_detail_rows: 1,
+      skipped_duplicate_rows: 0,
+      backpay_row_count: 0,
+      tax_receipt_count: 0,
+      error_count: 0,
+      can_confirm: true,
+      personal_total: '400.00',
+      company_total: '0.00',
+      tax_receipt_total: '0.00',
+      files: [
+        {
+          filename: '2026-11——养老（个人）.xlsx',
+          template_type: 'CD_7',
+          template_label: '成都7列单险种明细',
+          detected_month: '2026-11',
+          detected_insurance_type: 'PENSION',
+          detected_payer_side: 'PERSONAL',
+          needs_label_confirmation: false,
+          row_count: 1,
+          valid_count: 1,
+          duplicate_count: 0,
+          backpay_count: 0,
+          tax_receipt_count: 0,
+          error_count: 0,
+          personal_total: '400.00',
+          company_total: '0.00',
+          tax_receipt_total: '0.00',
+          warnings: [],
+        },
+      ],
+      errors: [],
+    });
+
+    const { container } = render(<SocialSecurityWorkbenchPage search="?month=2026-11&tab=payments" />);
+    expect(await screen.findByText(/1695.00/)).toBeInTheDocument();
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const dummyFile = new File(['dummy'], '2026-11——养老（个人）.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    fireEvent.change(fileInput, { target: { files: [dummyFile] } });
+    // 等待 AntD Upload.Dragger 内部 microtask 完成 fileList 更新
+    expect(await screen.findByText('2026-11——养老（个人）.xlsx')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /校验并预览/ }));
+    expect(await screen.findByText('成都7列单险种明细')).toBeInTheDocument();
+
+    const confirmBtn = screen.getByRole('button', { name: /确认导入并智能对账/ });
+    expect(confirmBtn).not.toBeDisabled();
+
+    // 修改成都文件月份覆盖 -> 必须置 previewDirty 禁用确认按钮并提示重检
+    const overrideMonthInput = screen.getByPlaceholderText('YYYY-MM');
+    fireEvent.change(overrideMonthInput, { target: { value: '2026-10' } });
+
+    expect(
+      await screen.findByText(/成都文件标签已修改，请重新点击「校验并预览」后再确认导入/),
+    ).toBeInTheDocument();
+    expect(confirmBtn).toBeDisabled();
+
+    // 重新校验并预览后恢复可确认
+    fireEvent.click(screen.getByRole('button', { name: /校验并预览/ }));
+    await waitFor(() => expect(confirmBtn).not.toBeDisabled());
+  });
+
+  it('PersonBenefitsPanel displays error alert on failure instead of false no-profile message', async () => {
+    vi.mocked(socialSecurityApi.personSummary).mockRejectedValue(new Error('五险服务暂不可用'));
+
+    render(
+      <PersonBenefitsPanel personId={101} canViewPayrollProfile={false} canViewSocialSecurity={true} />,
+    );
+
+    expect(await screen.findByText('加载社保（五险）档案失败')).toBeInTheDocument();
+    expect(screen.getByText('五险服务暂不可用')).toBeInTheDocument();
+    expect(screen.queryByText(/尚未建立五险参保档案/)).not.toBeInTheDocument();
   });
 
   it('PersonBenefitsPanel fetches and renders five-insurance card ONLY when canViewSocialSecurity is true', async () => {

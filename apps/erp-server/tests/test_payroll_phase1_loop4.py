@@ -33,7 +33,12 @@ from tests.test_cli_auth import BASE as CLI_BASE
 from tests.test_cli_auth import post as cli_post
 
 from modules.audit.models import BusinessOperation
-from modules.hr.models import EmploymentAssignment, Person, Resignation
+from modules.hr.models import (
+    EmploymentAssignment,
+    Person,
+    ProbationConversion,
+    Resignation,
+)
 from modules.iam.models import (
     BusinessPermissionCutover,
     FeishuIdentity,
@@ -45,11 +50,14 @@ from modules.payroll import services as payroll_services
 from modules.payroll.models import (
     PayrollEntity,
     PayrollPersonIdentity,
+    PayrollPersonProfile,
+    PayrollProfileVersion,
     PayrollSensitiveAuditLog,
     PayrollSocialBaseHistory,
     PayrollSocialChangeTask,
     PayrollSocialMonthlySummary,
     PayrollSocialOverdueCompanyExpense,
+    PayrollSocialReconciliationAlert,
     PayrollSocialSecurityNotice,
     PayrollSocialSecurityProfile,
     PayrollSocialTaxReceipt,
@@ -78,6 +86,13 @@ def _biff_record(opcode: int, payload: bytes) -> bytes:
     return struct.pack("<HH", opcode, len(payload)) + payload
 
 
+class _BiffErrorCell:
+    """在 BIFF5 .xls 中写入真实 XL_CELL_ERROR（BOOLERR fError=1），如 0x2A=42 表示 #N/A。"""
+
+    def __init__(self, error_code: int):
+        self.error_code = error_code
+
+
 def _build_biff5_xls(rows: list[list[object]]) -> bytes:
     """构造可被 xlrd 真实解析的二进制 BIFF5 .xls 文件字节（标准 Workbook + Worksheet 流）。"""
     sheet_name = b"Sheet1"
@@ -101,7 +116,15 @@ def _build_biff5_xls(rows: list[list[object]]) -> bytes:
         for c_idx, val in enumerate(row):
             if val is None or val == "":
                 continue
-            if isinstance(val, (int, float)) and not isinstance(val, bool):
+            if isinstance(val, _BiffErrorCell):
+                ws_chunks.append(
+                    _biff_record(0x0205, struct.pack("<HHHBB", r_idx, c_idx, 0, val.error_code, 1))
+                )
+            elif isinstance(val, bool):
+                ws_chunks.append(
+                    _biff_record(0x0205, struct.pack("<HHHBB", r_idx, c_idx, 0, int(val), 0))
+                )
+            elif isinstance(val, (int, float)):
                 ws_chunks.append(
                     _biff_record(0x0203, struct.pack("<HHHd", r_idx, c_idx, 0, float(val)))
                 )
@@ -1314,3 +1337,553 @@ def test_cli_restricted_scope_and_zero_plaintext_replay_including_receipt_upload
 
     # 敏感审计日志中已留存完整审计记录
     assert PayrollSensitiveAuditLog.objects.filter(action="payroll_social.tasks_exported").exists()
+
+
+def test_real_cq16_locked_headers_cq10_tax_and_xlrd_formula_errors(loop4_env):
+    """P0-1/P0-2/P0-3：真实锁定 16 列 .xls、10 列已缴费费额税票 .xls、XL_CELL_ERROR 阻断。"""
+    mgr_c = _client_for(loop4_env["manager"])
+    ent = loop4_env["entity_cq"]
+    emp_a = loop4_env["emp_a"]
+
+    # 1) 真实重庆 16 列锁定表头 + 跨月补缴 + 生育险独立去重 + 带前缀合计行跳过
+    cq16_locked_rows = [
+        [
+            "序号",
+            "姓名",
+            "身份证件类型",
+            "身份证件号码",
+            "社保经办机构",
+            "单位编号",
+            "人员编号",
+            "参保费种",
+            "征收品目",
+            "征收子目",
+            "费款所属日期起",
+            "费款所属日期止",
+            "职工工资",
+            "缴费基数",
+            "费率",
+            "本期应缴费额",
+        ],
+        [
+            1,
+            emp_a.name,
+            "居民身份证",
+            VALID_ID_1,
+            "重庆两江新区社保局",
+            "U001",
+            "P001",
+            "企业职工基本养老保险",
+            "基本养老保险费",
+            "个人缴纳",
+            "2026-11-01",
+            "2026-11-30",
+            5500,
+            5000,
+            "8%",
+            400.00,
+        ],
+        [
+            2,
+            emp_a.name,
+            "居民身份证",
+            VALID_ID_1,
+            "重庆两江新区社保局",
+            "U001",
+            "P001",
+            "职工基本医疗保险",
+            "基本医疗保险费",
+            "单位缴纳",
+            "2026-11-01",
+            "2026-11-30",
+            5500,
+            5000,
+            "8.5%",
+            425.00,
+        ],
+        [
+            3,
+            emp_a.name,
+            "居民身份证",
+            VALID_ID_1,
+            "重庆两江新区社保局",
+            "U001",
+            "P001",
+            "生育保险",
+            "生育保险费",
+            "单位缴纳",
+            "2026-11-01",
+            "2026-11-30",
+            5500,
+            5000,
+            "0.7%",
+            425.00,  # 故意与基本医疗同金额，验证生育险不会与医疗误判重复
+        ],
+        [
+            4,
+            emp_a.name,
+            "居民身份证",
+            VALID_ID_1,
+            "重庆两江新区社保局",
+            "U001",
+            "P001",
+            "企业职工基本养老保险",
+            "基本养老保险费",
+            "个人缴纳",
+            "2026-10-01",
+            "2026-10-31",
+            5500,
+            5000,
+            "8%",
+            400.00,  # 跨月补缴 10 月
+        ],
+        ["合计（共4条）", "", "", "", "", "", "", "", "", "", "", "", "", "", "", 1650.00],
+    ]
+    cq10_locked_rows = [
+        [
+            "电子税票号码",
+            "征收项目",
+            "征收品目",
+            "费款所属日期起",
+            "费款所属日期止",
+            "已缴费费额",
+            "入库日期",
+            "缴款日期",
+            "开票日期",
+            "税务机关",
+        ],
+        [
+            "CQTAX-LOCKED-01",
+            "社会保险费",
+            "企业职工社会保险费汇总",
+            "2026-11-01",
+            "2026-11-30",
+            1250.00,
+            "2026-11-22",
+            "2026-11-21",
+            "2026-11-21",
+            "国家税务总局重庆两江新区税务局",
+        ],
+        ["合计：", "", "", "", "", 1250.00, "", "", "", ""],
+    ]
+
+    r_prev = mgr_c.post(
+        f"/api/v1/payroll/social-security/payments/preview?payroll_entity_id={ent.pk}&default_month=2026-11",
+        data={
+            "files": [
+                SimpleUploadedFile("cq16_locked.xls", _build_biff5_xls(cq16_locked_rows)),
+                SimpleUploadedFile("cq10_locked.xls", _build_biff5_xls(cq10_locked_rows)),
+            ]
+        },
+    )
+    assert r_prev.status_code == 200, r_prev.content
+    prev_data = r_prev.json()
+    assert prev_data["can_confirm"] is True, prev_data
+    assert prev_data["new_detail_rows"] == 4
+    assert prev_data["backpay_row_count"] == 1
+    assert prev_data["tax_receipt_count"] == 1
+    assert prev_data["tax_receipt_total"] == "1250.00"
+
+    r_conf = mgr_c.post(
+        f"/api/v1/payroll/social-security/payments/confirm?payroll_entity_id={ent.pk}&default_month=2026-11",
+        data={
+            "files": [
+                SimpleUploadedFile("cq16_locked.xls", _build_biff5_xls(cq16_locked_rows)),
+                SimpleUploadedFile("cq10_locked.xls", _build_biff5_xls(cq10_locked_rows)),
+            ]
+        },
+    )
+    assert r_conf.status_code == 200, r_conf.content
+    assert set(r_conf.json()["affected_fee_months"]) == {"2026-10", "2026-11"}
+    oct_sum = PayrollSocialMonthlySummary.objects.get(
+        payroll_entity=ent, fee_month=date(2026, 10, 1), person=emp_a
+    )
+    assert oct_sum.has_backpay is True
+    assert oct_sum.personal_pension == Decimal("400.00")
+
+    # 2) P0-3：真实 xlrd XL_CELL_ERROR (#N/A = 0x2A = 42) 绝不被当成 ¥42.00，必须行级阻断
+    xls_err_rows = [
+        cq16_locked_rows[0],
+        [
+            1,
+            emp_a.name,
+            "居民身份证",
+            VALID_ID_1,
+            "两江社保局",
+            "U001",
+            "P001",
+            "企业职工基本养老保险",
+            "基本养老保险费",
+            "个人缴纳",
+            "2026-12-01",
+            "2026-12-31",
+            5500,
+            5000,
+            "8%",
+            _BiffErrorCell(0x2A),  # #N/A (error code 42)
+        ],
+    ]
+    r_err = mgr_c.post(
+        f"/api/v1/payroll/social-security/payments/preview?payroll_entity_id={ent.pk}&default_month=2026-12",
+        data={"files": [SimpleUploadedFile("err_na.xls", _build_biff5_xls(xls_err_rows))]},
+    )
+    assert r_err.status_code == 200, r_err.content
+    err_data = r_err.json()
+    assert err_data["can_confirm"] is False
+    assert err_data["error_count"] == 1
+    assert "#N/A" in err_data["errors"][0]["message"]
+
+    # .xlsx 公式错误文本 #VALUE! 同样阻断；且单月成都文件 2026年1月 正确识别为 2026-01
+    cd_err_xlsx = _build_xlsx(
+        [
+            ["姓名", "证件类型", "证件号码", "缴费工资", "缴费基数", "费率", "应缴费额"],
+            [emp_a.name, "居民身份证", VALID_ID_1, 5000, 5000, "8%", "#VALUE!"],
+        ]
+    )
+    r_cd_err = mgr_c.post(
+        f"/api/v1/payroll/social-security/payments/preview?payroll_entity_id={ent.pk}&default_month=2026-12",
+        data={"files": [SimpleUploadedFile("2026年1月——养老（个人）.xlsx", cd_err_xlsx)]},
+    )
+    assert r_cd_err.status_code == 200
+    cd_err_data = r_cd_err.json()
+    assert cd_err_data["can_confirm"] is False
+    assert cd_err_data["files"][0]["detected_month"] == "2026-01"
+    assert "#VALUE!" in cd_err_data["errors"][0]["message"]
+
+
+def test_overdue_resignation_edge_cases_and_phase2_negative_guard_preservation(loop4_env):
+    """P1-1/P1-2：无离职日期 LEFT 不崩、重入职不误判、person_ids=[] 返回空、防负值重跑不删。"""
+    mgr = loop4_env["manager"]
+    mgr_c = _client_for(mgr)
+    ent = loop4_env["entity_cq"]
+    emp_a = loop4_env["emp_a"]
+
+    # 1) LEFT 状态但无 Resignation 记录的员工
+    emp_left_nodate = Person.objects.create(
+        employee_no="MCE40009",
+        name="孙无日离",
+        person_type="INTERNAL",
+        status="INACTIVE",
+        employment_status="LEFT",
+        employment_type="FULL_TIME",
+        hire_date=date(2025, 1, 1),
+    )
+    id_left_nodate = "500107199103045678"
+    save_person_identity(person_id=emp_left_nodate.pk, id_number=id_left_nodate, actor=mgr)
+
+    # 2) 重入职在职员工（旧离职日 2026-08-15 < 最新入职日 2026-11-01），严禁误判逾期！
+    emp_rehired = Person.objects.create(
+        employee_no="MCE40010",
+        name="周重入职",
+        person_type="INTERNAL",
+        status="ACTIVE",
+        employment_status="EMPLOYED",
+        employment_type="FULL_TIME",
+        hire_date=date(2026, 11, 1),
+    )
+    id_rehired = "500108199305067892"
+    save_person_identity(person_id=emp_rehired.pk, id_number=id_rehired, actor=mgr)
+    Resignation.objects.create(
+        person=emp_rehired, last_working_date=date(2026, 8, 15), status="APPROVED"
+    )
+    PayrollSocialSecurityProfile.objects.create(
+        person=emp_rehired,
+        payroll_entity=ent,
+        city="重庆",
+        status=PayrollSocialSecurityProfile.Status.INSURED,
+        start_month=date(2026, 11, 1),
+        contribution_base=Decimal("5000.00"),
+    )
+
+    xlsx = _build_xlsx(
+        [
+            ["姓名", "证件类型", "证件号码", "缴费工资", "缴费基数", "费率", "应缴费额"],
+            [emp_left_nodate.name, "居民身份证", id_left_nodate, 5000, 5000, "8%", 400],
+            [emp_rehired.name, "居民身份证", id_rehired, 5000, 5000, "8%", 400],
+            [emp_a.name, "居民身份证", VALID_ID_1, 5000, 5000, "8%", 400],
+        ]
+    )
+    r_conf = mgr_c.post(
+        f"/api/v1/payroll/social-security/payments/confirm?payroll_entity_id={ent.pk}&default_month=2026-11",
+        data={"files": [SimpleUploadedFile("2026-11——养老（个人）.xlsx", xlsx)]},
+    )
+    assert r_conf.status_code == 200, r_conf.content
+
+    # 无离职日期 LEFT 员工正确进入公司承担台账且未崩溃
+    ov_nodate = PayrollSocialOverdueCompanyExpense.objects.get(
+        payroll_entity=ent, fee_month=date(2026, 11, 1), person=emp_left_nodate
+    )
+    assert ov_nodate.source_type == PayrollSocialOverdueCompanyExpense.SourceType.RECONCILIATION
+    assert ov_nodate.resignation_last_working_date is None
+
+    # 重入职在职员工未被误判为逾期
+    assert not PayrollSocialOverdueCompanyExpense.objects.filter(
+        payroll_entity=ent, fee_month=date(2026, 11, 1), person=emp_rehired
+    ).exists()
+
+    # P1-2: person_ids=[] 严格返回空列表，绝不退回全员
+    assert (
+        payroll_services.read_social_security_monthly_ledger(
+            fee_month="2026-11", entity_id=ent.pk, person_ids=[]
+        )
+        == []
+    )
+    assert (
+        len(
+            payroll_services.read_social_security_monthly_ledger(
+                fee_month="2026-11", entity_id=ent.pk, person_ids=[emp_rehired.pk]
+            )
+        )
+        == 1
+    )
+
+    # P1-2: 二期算薪防负值保护写入 PAYROLL_NEGATIVE_GUARD，重跑对账后依然完整保留且排除于扣款读取
+    neg_rec = payroll_services.record_payroll_overdue_social_expense(
+        mgr,
+        payroll_entity_id=ent.pk,
+        fee_month="2026-11",
+        person_id=emp_a.pk,
+        personal_amount=Decimal("400.00"),
+        company_amount=Decimal("800.00"),
+        reason_note="二期月度算薪防负值转公司承担",
+    )
+    assert neg_rec["source_type"] == "PAYROLL_NEGATIVE_GUARD"
+
+    # 重跑对账引擎后，PAYROLL_NEGATIVE_GUARD 绝不被清除或覆盖
+    r_rec = mgr_c.post(
+        "/api/v1/payroll/social-security/payments/reconcile",
+        data=json.dumps({"fee_month": "2026-11", "entity_id": ent.pk}),
+        content_type="application/json",
+    )
+    assert r_rec.status_code == 200, r_rec.content
+    neg_after = PayrollSocialOverdueCompanyExpense.objects.get(
+        payroll_entity=ent, fee_month=date(2026, 11, 1), person=emp_a
+    )
+    assert (
+        neg_after.source_type
+        == PayrollSocialOverdueCompanyExpense.SourceType.PAYROLL_NEGATIVE_GUARD
+    )
+    assert neg_after.total_amount == Decimal("1200.00")
+
+    # emp_a 已被防负值保护接管，二期只读接口不再返回 emp_a
+    after_ids = {
+        row["person_id"]
+        for row in payroll_services.read_social_security_monthly_ledger(
+            fee_month="2026-11", entity_id=ent.pk
+        )
+    }
+    assert emp_a.pk not in after_ids
+    assert emp_rehired.pk in after_ids
+
+
+def test_merged_task_lock_conversion_sync_injury_block_and_fail_closed_key(loop4_env, settings):
+    """P1-3/P1-4/P1-6/P1-7/P2：合并锁定409、转正增员、工伤个人拦截422、缺密钥503、档案直改在保409。"""
+    mgr = loop4_env["manager"]
+    mgr_c = _client_for(mgr)
+    ent = loop4_env["entity_cq"]
+    emp_b = loop4_env["emp_b"]
+
+    # 1) P1-7: 实习生早于当月入职，但当月转全职（CONVERSION 版本 + ProbationConversion）
+    intern_1 = Person.objects.create(
+        employee_no="MCE40011",
+        name="吴上半转正",
+        person_type="INTERNAL",
+        status="ACTIVE",
+        employment_status="EMPLOYED",
+        employment_type="INTERN",
+        hire_date=date(2026, 7, 1),
+    )
+    sal_prof = PayrollPersonProfile.objects.create(
+        person=intern_1, payroll_entity=ent, salary_line="PROJECT"
+    )
+    PayrollProfileVersion.objects.create(
+        profile=sal_prof,
+        payroll_entity=ent,
+        version_no=1,
+        change_type=PayrollProfileVersion.ChangeType.CONVERSION,
+        status=PayrollProfileVersion.Status.EFFECTIVE,
+        effective_from=date(2026, 11, 10),
+        p_amount=Decimal("6000.00"),
+    )
+    intern_2 = Person.objects.create(
+        employee_no="MCE40012",
+        name="郑下半转正",
+        person_type="INTERNAL",
+        status="ACTIVE",
+        employment_status="EMPLOYED",
+        employment_type="INTERN",
+        hire_date=date(2026, 7, 1),
+    )
+    ProbationConversion.objects.create(
+        person=intern_2, conversion_date=date(2026, 11, 20), status="APPROVED"
+    )
+
+    r_sync = mgr_c.post(
+        "/api/v1/payroll/social-security/tasks/sync",
+        data=json.dumps({"month": "2026-11"}),
+        content_type="application/json",
+    )
+    assert r_sync.status_code == 200, r_sync.content
+
+    t_conv1 = PayrollSocialChangeTask.objects.get(
+        person=intern_1, month=date(2026, 11, 1), task_type="ADD"
+    )
+    assert t_conv1.trigger_source == PayrollSocialChangeTask.TriggerSource.CONVERSION
+    assert t_conv1.batch_round == PayrollSocialChangeTask.BatchRound.FIRST_HALF
+
+    t_conv2 = PayrollSocialChangeTask.objects.get(
+        person=intern_2, month=date(2026, 11, 1), task_type="ADD"
+    )
+    assert t_conv2.trigger_source == PayrollSocialChangeTask.TriggerSource.CONVERSION
+    assert t_conv2.batch_round == PayrollSocialChangeTask.BatchRound.SECOND_HALF_NEXT_MONTH
+
+    # P2: 存在未办结 ADD 任务时，直接修改档案状态为 INSURED 被 409 拦截，且更新需传 version
+    prof_conv1 = PayrollSocialSecurityProfile.objects.get(person=intern_1)
+    r_no_ver = mgr_c.post(
+        "/api/v1/payroll/social-security/profiles/save",
+        data=json.dumps(
+            {
+                "person_id": intern_1.pk,
+                "payroll_entity_id": ent.pk,
+                "city": "重庆",
+                "contribution_base": 5000,
+                "status": "PENDING_ADD",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert r_no_ver.status_code == 409
+
+    r_bypass = mgr_c.post(
+        "/api/v1/payroll/social-security/profiles/save",
+        data=json.dumps(
+            {
+                "person_id": intern_1.pk,
+                "payroll_entity_id": ent.pk,
+                "city": "重庆",
+                "contribution_base": 5000,
+                "status": "INSURED",
+                "version": prof_conv1.version,
+            }
+        ),
+        content_type="application/json",
+    )
+    assert r_bypass.status_code == 409
+
+    # 2) P1-4: 下半月合并至次月后，源任务锁定 409 不可提交/办结/失败，默认 CSV 导出排除源任务
+    t_b = PayrollSocialChangeTask.objects.get(
+        person=emp_b, month=date(2026, 11, 1), task_type="ADD"
+    )
+    r_merge = mgr_c.post(
+        "/api/v1/payroll/social-security/tasks/merge-next-month",
+        data=json.dumps({"month": "2026-11", "task_ids": [t_b.pk]}),
+        content_type="application/json",
+    )
+    assert r_merge.status_code == 200
+    assert r_merge.json()["merged_count"] == 1
+    assert r_merge.json()["skipped_count"] == 0
+    t_b.refresh_from_db()
+    assert t_b.batch_round == PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF
+
+    # 尝试对已合并源任务提交、失败、上传回执办结 -> 全部 409
+    assert (
+        mgr_c.post(
+            f"/api/v1/payroll/social-security/tasks/{t_b.pk}/submit",
+            data=json.dumps({"version": t_b.version, "note": ""}),
+            content_type="application/json",
+        ).status_code
+        == 409
+    )
+    assert (
+        mgr_c.post(
+            f"/api/v1/payroll/social-security/tasks/{t_b.pk}/fail",
+            data=json.dumps({"version": t_b.version, "failure_reason": "test"}),
+            content_type="application/json",
+        ).status_code
+        == 409
+    )
+    assert (
+        mgr_c.post(
+            f"/api/v1/payroll/social-security/tasks/{t_b.pk}/complete",
+            data={
+                "version": str(t_b.version),
+                "receipt": SimpleUploadedFile("r.png", MINIMAL_PNG, content_type="image/png"),
+            },
+        ).status_code
+        == 409
+    )
+
+    # 默认申报导出自动剔除已合并至次月的源任务
+    r_exp = mgr_c.post(
+        "/api/v1/payroll/social-security/tasks/export",
+        data=json.dumps({"month": "2026-11", "include_plaintext_id": False}),
+        content_type="application/json",
+    )
+    assert r_exp.status_code == 200
+    assert emp_b.name not in r_exp.json()["content_csv"]
+
+    # 3) P1-6: 工伤+个人被 422 拦截，非法 override 枚举值显式 422
+    cd_injury_xlsx = _build_xlsx(
+        [
+            ["姓名", "证件类型", "证件号码", "缴费工资", "缴费基数", "费率", "应缴费额"],
+            ["张三", "居民身份证", VALID_ID_1, 5000, 5000, "0.4%", 20],
+        ]
+    )
+    r_inj_ov = mgr_c.post(
+        f"/api/v1/payroll/social-security/payments/preview?payroll_entity_id={ent.pk}&default_month=2026-11",
+        data={
+            "files": [SimpleUploadedFile("cd_unknown.xlsx", cd_injury_xlsx)],
+            "file_overrides_json": json.dumps(
+                {"cd_unknown.xlsx": {"insurance_type": "INJURY", "payer_side": "PERSONAL"}}
+            ),
+        },
+    )
+    assert r_inj_ov.status_code == 422
+
+    r_bad_enum = mgr_c.post(
+        f"/api/v1/payroll/social-security/payments/preview?payroll_entity_id={ent.pk}&default_month=2026-11",
+        data={
+            "files": [SimpleUploadedFile("cd_unknown.xlsx", cd_injury_xlsx)],
+            "file_overrides_json": json.dumps(
+                {"cd_unknown.xlsx": {"insurance_type": "NOT_A_REAL_TYPE"}}
+            ),
+        },
+    )
+    assert r_bad_enum.status_code == 422
+
+    # 4) P1-3: PAYROLL_IDENTITY_LOOKUP_KEY 缺失时 fail-closed 返回 503（严禁回退弱摘要）
+    settings.PAYROLL_IDENTITY_LOOKUP_KEY = ""
+    r_no_key = mgr_c.post(
+        f"/api/v1/payroll/social-security/payments/preview?payroll_entity_id={ent.pk}&default_month=2026-11",
+        data={"files": [SimpleUploadedFile("2026-11——养老（个人）.xlsx", cd_injury_xlsx)]},
+    )
+    assert r_no_key.status_code == 503
+
+    # 5) P2: 已核验关闭的预警在明细事实实质变化后自动重开
+    settings.PAYROLL_IDENTITY_LOOKUP_KEY = "k" * 48
+    alert = PayrollSocialReconciliationAlert.objects.create(
+        payroll_entity=ent,
+        fee_month=date(2026, 11, 1),
+        alert_kind=PayrollSocialReconciliationAlert.AlertKind.INSURED_MISSING_PAYMENT,
+        alert_key=f"missing:{intern_1.pk}",
+        person=intern_1,
+        employee_no_snapshot=intern_1.employee_no,
+        person_name_snapshot=intern_1.name,
+        summary="旧摘要",
+        detail_json={"profile_id": prof_conv1.pk, "start_month": None, "contribution_base": "0.00"},
+        is_resolved=True,
+        resolve_note="旧核验说明",
+        resolved_by=mgr,
+    )
+    prof_conv1.status = PayrollSocialSecurityProfile.Status.INSURED
+    prof_conv1.contribution_base = Decimal("6666.00")
+    prof_conv1.save(update_fields=["status", "contribution_base"])
+    r_reopen = mgr_c.post(
+        "/api/v1/payroll/social-security/payments/reconcile",
+        data=json.dumps({"fee_month": "2026-11", "entity_id": ent.pk}),
+        content_type="application/json",
+    )
+    assert r_reopen.status_code == 200
+    alert.refresh_from_db()
+    assert alert.is_resolved is False
+    assert alert.resolve_note == ""

@@ -31,7 +31,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import PurePath
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 import xlrd
 from django.contrib.auth import get_user_model
@@ -45,8 +45,8 @@ from ninja.errors import HttpError
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
-from modules.hr.models import Person, Resignation
-from modules.iam.services import attach_user_names
+from modules.hr.models import Person, ProbationConversion, Resignation
+from modules.iam.services import attach_user_names, authorization_read_scope
 from modules.integration.services import upload_social_security_receipt
 from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 
@@ -54,6 +54,7 @@ from ..models import (
     PayrollEntity,
     PayrollPersonIdentity,
     PayrollPersonProfile,
+    PayrollProfileVersion,
     PayrollSensitiveAuditLog,
     PayrollSocialBaseHistory,
     PayrollSocialChangeTask,
@@ -83,13 +84,26 @@ from .payroll_identity import (
 )
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+MAX_XLSX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 MAX_BATCH_FILES = 30
 TWO_PLACES = Decimal("0.01")
 SIX_PLACES = Decimal("0.000001")
 MAX_MONEY_AMOUNT = Decimal("9999999999.99")
 SOCIAL_LOCK_NAMESPACE = 88514
-SUMMARY_ROW_MARKERS = {"合计", "总计", "小计", "汇总", "grand total", "total"}
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+SUMMARY_ROW_PREFIXES = (
+    "合计",
+    "总计",
+    "小计",
+    "本页小计",
+    "本页合计",
+    "汇总",
+    "grandtotal",
+    "total",
+)
+_EXCEL_ERROR_LITERALS = frozenset(
+    {"#N/A", "#VALUE!", "#REF!", "#DIV/0!", "#NAME?", "#NUM!", "#NULL!", "#ERROR!"}
+)
+_FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@")
 _ID_WEIGHTS = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
 _ID_CHECKSUMS = "10X98765432"
 
@@ -102,6 +116,7 @@ RECON_STATUS_LABELS = dict(PayrollSocialMonthlySummary.ReconciliationStatus.choi
 ALERT_KIND_LABELS = dict(PayrollSocialReconciliationAlert.AlertKind.choices)
 INSURANCE_LABELS = dict(PayrollSocialPaymentDetail.InsuranceType.choices)
 PAYER_SIDE_LABELS = dict(PayrollSocialPaymentDetail.PayerSide.choices)
+OVERDUE_SOURCE_LABELS = dict(PayrollSocialOverdueCompanyExpense.SourceType.choices)
 TEMPLATE_LABELS = {
     "CQ_16": "重庆16列申报明细",
     "CQ_10_TAX_RECEIPT": "重庆10列税票汇总（仅总额核验）",
@@ -186,9 +201,22 @@ def _user_label(user) -> str:
 
 def _csv_cell(value: object) -> str:
     text = "" if value is None else str(value)
-    if text and text[0] in _FORMULA_PREFIXES:
+    if text and (text[0] in ("\t", "\r", "\n") or text.lstrip()[:1] in _FORMULA_TRIGGER_CHARS):
         return "'" + text
     return text
+
+
+def _is_summary_row_text(text: str) -> bool:
+    norm = re.sub(r"[\s:：()（）\[\]【】]", "", text or "").lower()
+    if not norm:
+        return False
+    return any(norm.startswith(prefix) for prefix in SUMMARY_ROW_PREFIXES)
+
+
+def _is_excel_error_text(value: object) -> bool:
+    if isinstance(value, str):
+        return value.strip().upper() in _EXCEL_ERROR_LITERALS
+    return False
 
 
 def _build_csv(headers: list[str], rows: list[list[object]]) -> tuple[str, str]:
@@ -344,17 +372,18 @@ def _compute_id_digest(raw_id: str) -> tuple[str, str, bool]:
 
     lookup_digest = id_number_digest_for_lookup(canonical)
     if lookup_digest is None:
-        lookup_digest = hashlib.sha256(f"ss-fallback:{canonical}".encode()).hexdigest()
+        raise HttpError(503, "身份摘要密钥未配置，暂无法处理证件号")
     masked = mask_id_number(canonical)
     return lookup_digest, masked, valid
 
 
+@authorization_read_scope
 def _resolve_social_notice_recipients(actor) -> list[int]:
     """仅向具备五险权限的在职用户发送站内通知（严格权限隔离，严禁扩散给无关角色）。"""
     User = get_user_model()
     candidates = list(
         User.objects.filter(is_active=True, is_integration_principal=False).only(
-            "id", "is_superuser", "is_active"
+            "id", "is_superuser", "is_active", "is_integration_principal"
         )
     )
     recipient_ids: list[int] = []
@@ -663,6 +692,8 @@ def _serialize_overdue_expense(row: PayrollSocialOverdueCompanyExpense) -> dict:
         "person_id": row.person_id,
         "employee_no": row.employee_no_snapshot or "",
         "person_name": row.person_name_snapshot or "",
+        "source_type": row.source_type,
+        "source_type_label": OVERDUE_SOURCE_LABELS.get(row.source_type, row.source_type),
         "resignation_last_working_date": (
             row.resignation_last_working_date.isoformat()
             if row.resignation_last_working_date
@@ -849,12 +880,43 @@ def upsert_social_security_profile(
         raise HttpError(422, f"不支持的参保状态：{status}")
 
     with transaction.atomic():
+        # 先锁住员工记录，防止并发首次建档触发 OneToOne IntegrityError (500)
+        person = get_object_or_404(Person.objects.select_for_update(), pk=person_id)
         existing = (
             PayrollSocialSecurityProfile.objects.select_for_update(of=("self",))
             .select_related("person", "payroll_entity")
             .filter(person_id=person.pk)
             .first()
         )
+        # 若该员工存在未办结的增减员任务，严禁通过改档案跳过回执直接改为在保或已停保
+        if status in {
+            PayrollSocialSecurityProfile.Status.INSURED,
+            PayrollSocialSecurityProfile.Status.STOPPED,
+        } and (existing is None or existing.status != status):
+            target_types = (
+                [PayrollSocialChangeTask.TaskType.ADD]
+                if status == PayrollSocialSecurityProfile.Status.INSURED
+                else [PayrollSocialChangeTask.TaskType.REMOVE]
+            )
+            has_open_task = (
+                PayrollSocialChangeTask.objects.filter(
+                    person_id=person.pk,
+                    task_type__in=target_types,
+                    status__in=[
+                        PayrollSocialChangeTask.Status.PENDING,
+                        PayrollSocialChangeTask.Status.SUBMITTED,
+                    ],
+                )
+                .exclude(batch_round=PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF)
+                .exists()
+            )
+            if has_open_task:
+                raise HttpError(
+                    409,
+                    "该员工存在未办结的增减员任务，请通过任务上传受控回执凭证确认办结，"
+                    "禁止跳过回执直接修改参保状态",
+                )
+
         before_snapshot: dict = {}
         if existing is None:
             new_status = status or PayrollSocialSecurityProfile.Status.UNINSURED
@@ -882,8 +944,8 @@ def upsert_social_security_profile(
                     changed_by=user,
                 )
         else:
-            if version is not None and existing.version != version:
-                raise HttpError(409, "五险参保档案已被他人更新，请刷新后重试")
+            if version is None or existing.version != version:
+                raise HttpError(409, "五险参保档案版本不匹配或已更新，请刷新后重试")
             before_snapshot = {
                 "entity_id": existing.payroll_entity_id,
                 "city": existing.city,
@@ -1034,7 +1096,33 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
             .all()
         }
 
-        # (A) 全职新入职 / 未参保 / 手动纳管人员 -> 增员待办（按 15 日切分两轮）
+        # (A) 全职新入职 / 实习生转全职 / 未参保 / 手动纳管人员 -> 增员待办（按 15 日切分两轮）
+        conversion_dates: dict[int, date] = {}
+        for pid, eff_d in (
+            PayrollProfileVersion.objects.filter(
+                change_type=PayrollProfileVersion.ChangeType.CONVERSION,
+                status=PayrollProfileVersion.Status.EFFECTIVE,
+                effective_from__gte=month_start,
+                effective_from__lte=month_end,
+            )
+            .order_by("effective_from", "version_no")
+            .values_list("profile__person_id", "effective_from")
+        ):
+            if pid is not None and eff_d is not None:
+                conversion_dates[pid] = eff_d
+        for pid, conv_d in (
+            ProbationConversion.objects.filter(
+                person_id__isnull=False,
+                conversion_date__gte=month_start,
+                conversion_date__lte=month_end,
+            )
+            .exclude(status__in=["CANCELLED", "VOIDED"])
+            .order_by("conversion_date", "id")
+            .values_list("person_id", "conversion_date")
+        ):
+            if pid is not None and conv_d is not None:
+                conversion_dates.setdefault(pid, conv_d)
+
         candidate_people = list(
             Person.objects.filter(
                 Q(employment_type="FULL_TIME", employment_status="EMPLOYED")
@@ -1043,6 +1131,7 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                         pid for pid, prof in social_profiles.items() if prof.manual_enrolled
                     ]
                 )
+                | Q(person_id__in=list(conversion_dates.keys()))
             ).order_by("person_id")
         )
         for p in candidate_people:
@@ -1057,12 +1146,23 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                 PayrollSocialSecurityProfile.Status.EXCEPTION,
             }:
                 continue
+            conv_date = conversion_dates.get(p.pk)
             hire = p.hire_date or p.probation_start_date
-            # 仅对当月入职，或已有待增员/未参保档案的全职员工生成增员待办
-            if hire is not None and hire > month_end:
-                continue
-            if prof is None and (hire is None or hire < month_start):
-                continue
+            if conv_date is not None:
+                event_date: date | None = conv_date
+                trigger_source = PayrollSocialChangeTask.TriggerSource.CONVERSION
+            else:
+                # 仅对当月入职，或已有待增员/未参保档案的全职员工生成增员待办
+                if hire is not None and hire > month_end:
+                    continue
+                if prof is None and (hire is None or hire < month_start):
+                    continue
+                event_date = hire
+                trigger_source = (
+                    PayrollSocialChangeTask.TriggerSource.ONBOARDING
+                    if hire and month_start <= hire <= month_end
+                    else PayrollSocialChangeTask.TriggerSource.MANUAL
+                )
 
             sal_prof = salary_profiles.get(p.pk)
             target_entity = (
@@ -1094,7 +1194,11 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                 prof.updated_by = user
                 prof.save(update_fields=["status", "version", "updated_by", "updated_at"])
 
-            if hire is not None and month_start <= hire <= month_end and hire.day > 15:
+            if (
+                event_date is not None
+                and month_start <= event_date <= month_end
+                and event_date.day > 15
+            ):
                 batch_round = PayrollSocialChangeTask.BatchRound.SECOND_HALF_NEXT_MONTH
                 eff_m = next_m
             else:
@@ -1110,12 +1214,8 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                     "payroll_entity": target_entity,
                     "batch_round": batch_round,
                     "status": PayrollSocialChangeTask.Status.PENDING,
-                    "trigger_source": (
-                        PayrollSocialChangeTask.TriggerSource.ONBOARDING
-                        if hire and month_start <= hire <= month_end
-                        else PayrollSocialChangeTask.TriggerSource.MANUAL
-                    ),
-                    "trigger_date": hire,
+                    "trigger_source": trigger_source,
+                    "trigger_date": event_date,
                     "effective_month": eff_m,
                 },
             )
@@ -1336,7 +1436,7 @@ def merge_second_half_tasks_to_next_month(
             qs = qs.filter(pk__in=task_ids)
         rows = list(qs.select_related("person", "profile", "payroll_entity"))
         for row in rows:
-            next_task, _ = PayrollSocialChangeTask.objects.get_or_create(
+            next_task, created = PayrollSocialChangeTask.objects.get_or_create(
                 person=row.person,
                 month=target_month,
                 task_type=PayrollSocialChangeTask.TaskType.ADD,
@@ -1351,7 +1451,7 @@ def merge_second_half_tasks_to_next_month(
                     "note": f"由 {month_label} 下半月批次任务#{row.pk} 合并转入",
                 },
             )
-            if next_task.pk:
+            if created:
                 row.batch_round = PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF
                 row.merged_into_month = target_month
                 prefix = f"{row.note}；" if row.note else ""
@@ -1412,6 +1512,8 @@ def submit_social_change_task(actor, *, task_id: int, version: int, note: str = 
             ),
             pk=task_id,
         )
+        if task.batch_round == PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF:
+            raise HttpError(409, "该任务已合并转入次月上半月批次，请前往次月对应任务办理")
         if task.status == PayrollSocialChangeTask.Status.SUCCEEDED:
             raise HttpError(409, "该增减员任务已回执办结并锁定，不可再次提交")
         if task.version != version:
@@ -1472,6 +1574,8 @@ def complete_social_change_task(
 
     # 先在事务外做快速预检，再通过受控文件服务持久化回执（file_uploads 使用 durable=True）
     snapshot = get_object_or_404(PayrollSocialChangeTask, pk=task_id)
+    if snapshot.batch_round == PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF:
+        raise HttpError(409, "该任务已合并转入次月上半月批次，请前往次月对应任务上传回执")
     if snapshot.status == PayrollSocialChangeTask.Status.SUCCEEDED:
         raise HttpError(409, "该任务已回执办结锁定，严禁重复办结")
     if snapshot.status == PayrollSocialChangeTask.Status.FAILED:
@@ -1488,6 +1592,8 @@ def complete_social_change_task(
             ),
             pk=task_id,
         )
+        if task.batch_round == PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF:
+            raise HttpError(409, "该任务已合并转入次月上半月批次，请前往次月对应任务上传回执")
         if task.status == PayrollSocialChangeTask.Status.SUCCEEDED:
             raise HttpError(409, "该任务已回执办结锁定，严禁重复办结")
         if task.status == PayrollSocialChangeTask.Status.FAILED:
@@ -1584,6 +1690,8 @@ def fail_social_change_task(
             ),
             pk=task_id,
         )
+        if task.batch_round == PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF:
+            raise HttpError(409, "该任务已合并转入次月上半月批次，请前往次月对应任务办理")
         if task.status == PayrollSocialChangeTask.Status.SUCCEEDED:
             raise HttpError(409, "该任务已回执办结锁定，不可标记为失败")
         if task.version != version:
@@ -1653,7 +1761,16 @@ def export_social_change_tasks_csv(
     data = list_social_change_tasks(
         user, month=month, entity_id=entity_id, batch_round=batch_round, task_type=task_type
     )
-    person_ids = {item["person_id"] for item in data["items"]}
+    export_items = (
+        data["items"]
+        if (batch_round and batch_round.strip())
+        else [
+            item
+            for item in data["items"]
+            if item["batch_round"] != PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF
+        ]
+    )
+    person_ids = {item["person_id"] for item in export_items}
     plain_ids: dict[int, str] = {}
     if include_plaintext_id and person_ids:
         for ident in PayrollPersonIdentity.objects.filter(person_id__in=person_ids):
@@ -1696,7 +1813,7 @@ def export_social_change_tasks_csv(
             item["trigger_date"] or "",
             item["note"],
         ]
-        for item in data["items"]
+        for item in export_items
     ]
     content_csv, sha = _build_csv(headers, rows)
     filename = f"social-security-declaration-{data['month']}.csv"
@@ -1799,7 +1916,11 @@ def get_stop_insurance_reminders(actor, *, month: str) -> dict:
         prof = profiles.get(pid)
         if prof is None:
             continue
-        if prof.status == PayrollSocialSecurityProfile.Status.STOPPED:
+        if prof.status in {
+            PayrollSocialSecurityProfile.Status.STOPPED,
+            PayrollSocialSecurityProfile.Status.UNINSURED,
+            PayrollSocialSecurityProfile.Status.PENDING_ADD,
+        }:
             continue
         task = remove_tasks.get(pid)
         items.append(
@@ -1914,7 +2035,12 @@ def _read_spreadsheet_rows(filename: str, raw_bytes: bytes) -> list[tuple[int, l
                 vals: list[object] = []
                 for c_idx in range(sheet.ncols):
                     cell = sheet.cell(r_idx, c_idx)
-                    if cell.ctype == xlrd.XL_CELL_DATE:
+                    if cell.ctype == xlrd.XL_CELL_ERROR:
+                        err_code = cell.value if isinstance(cell.value, int) else -1
+                        vals.append(xlrd.error_text_from_code.get(err_code, "#ERROR!"))
+                    elif cell.ctype == xlrd.XL_CELL_BOOLEAN:
+                        vals.append(bool(cell.value))
+                    elif cell.ctype == xlrd.XL_CELL_DATE:
                         try:
                             vals.append(xlrd.xldate_as_datetime(cell.value, wb.datemode))
                         except Exception:
@@ -1937,6 +2063,12 @@ def _read_spreadsheet_rows(filename: str, raw_bytes: bytes) -> list[tuple[int, l
     elif ext == ".xlsx":
         wb = None
         try:
+            with ZipFile(io.BytesIO(raw_bytes)) as zf:
+                uncompressed_total = sum(info.file_size for info in zf.infolist())
+                if uncompressed_total > MAX_XLSX_UNCOMPRESSED_BYTES:
+                    raise HttpError(
+                        422, f"文件「{filename}」解压体积超过 50MB 安全上限，已拒绝解析"
+                    )
             wb = load_workbook(io.BytesIO(raw_bytes), data_only=True, read_only=True)
             if not wb.sheetnames:
                 raise HttpError(422, f"文件「{filename}」不包含有效工作表")
@@ -1996,10 +2128,10 @@ def _classify_insurance_item(text: str) -> tuple[str | None, str | None, bool]:
 
 
 def _parse_chengdu_filename(filename: str) -> tuple[date | None, str | None, str | None, bool]:
-    """解析成都文件名，如 `2026-11——养老（个人）.xlsx`、`202611_基本医疗(单位).xlsx`。"""
+    """解析成都文件名，如 `2026-11——养老（个人）.xlsx`、`2026年1月_基本医疗(单位).xlsx`。"""
     stem = PurePath(filename.replace("\\", "/")).stem
     detected_month: date | None = None
-    m = re.search(r"(20\d{2})\s*[-_年./]?\s*(0[1-9]|1[0-2])", stem)
+    m = re.search(r"(20\d{2})\s*[-_年./]?\s*(1[0-2]|0?[1-9])(?:月|$|[^\d])", stem)
     if m:
         detected_month = date(int(m.group(1)), int(m.group(2)), 1)
     ins, side, is_hf = _classify_insurance_item(stem)
@@ -2042,16 +2174,34 @@ def _detect_template_and_header(
             continue
         # 1) 重庆 10 列已缴费税票汇总表
         if ("电子税票号码" in joined or "税票号码" in joined) and (
-            "实缴金额" in joined or "缴款金额" in joined or "征收品目" in joined
+            "已缴费费额" in joined
+            or "实缴金额" in joined
+            or "缴款金额" in joined
+            or "征收品目" in joined
         ):
             return "CQ_10_TAX_RECEIPT", idx, norms
-        # 2) 重庆 16 列申报明细（同时有姓名、证件号、征收品目/险种、费款所属期）
+        # 2) 重庆 16 列申报明细（姓名、证件号、参保费种/征收品目/子目、所属日期/所属期）
         has_name = any(n in {"姓名", "参保人姓名", "职工姓名"} or "姓名" in n for n in norms)
         has_id = any("证件号码" in n or "身份证" in n for n in norms)
-        has_item = any("征收品目" in n or "征收项目" in n or "险种" in n for n in norms)
-        has_period = any("所属期起" in n or "费款所属期" in n for n in norms)
+        has_item = any(
+            "征收品目" in n or "征收项目" in n or "参保费种" in n or "征收子目" in n or "险种" in n
+            for n in norms
+        )
+        has_period = any(
+            "费款所属日期起" in n
+            or "费款所属日期" in n
+            or "所属日期起" in n
+            or "所属期起" in n
+            or "费款所属期" in n
+            for n in norms
+        )
         has_amt = any(
-            "应缴费额" in n or "应缴金额" in n or "实缴金额" in n or "缴费金额" in n for n in norms
+            "本期应缴费额" in n
+            or "应缴费额" in n
+            or "应缴金额" in n
+            or "实缴金额" in n
+            or "缴费金额" in n
+            for n in norms
         )
         if has_name and has_id and has_item and (has_period or has_amt):
             return "CQ_16", idx, norms
@@ -2071,7 +2221,48 @@ def _parse_file_overrides(overrides_json: str | None) -> dict[str, dict]:
         raise HttpError(422, "文件标签覆盖配置（file_overrides_json）不是有效的 JSON") from None
     if not isinstance(parsed, dict):
         raise HttpError(422, "文件标签覆盖配置必须为按文件名索引的 JSON 对象")
-    return {str(k): v for k, v in parsed.items() if isinstance(v, dict)}
+    validated: dict[str, dict] = {}
+    for raw_k, raw_v in parsed.items():
+        fname = str(raw_k)
+        if not isinstance(raw_v, dict):
+            raise HttpError(422, f"文件「{fname}」的标签覆盖配置必须为 JSON 对象")
+        cleaned: dict[str, object] = {}
+        tpl = raw_v.get("template_type")
+        if tpl not in (None, ""):
+            if tpl not in {"CQ_16", "CQ_10_TAX_RECEIPT", "CD_7"}:
+                raise HttpError(422, f"文件「{fname}」的 template_type 非法：{tpl}")
+            cleaned["template_type"] = tpl
+        fm = raw_v.get("fee_month")
+        if fm not in (None, ""):
+            _parse_optional_month(str(fm))
+            cleaned["fee_month"] = str(fm).strip()
+        ins = raw_v.get("insurance_type")
+        if ins not in (None, ""):
+            if ins not in INSURANCE_LABELS:
+                raise HttpError(422, f"文件「{fname}」的险种（insurance_type）非法：{ins}")
+            cleaned["insurance_type"] = ins
+        side = raw_v.get("payer_side")
+        if side not in (None, ""):
+            if side not in PAYER_SIDE_LABELS:
+                raise HttpError(422, f"文件「{fname}」的缴纳方（payer_side）非法：{side}")
+            cleaned["payer_side"] = side
+        if (
+            cleaned.get("insurance_type") == PayrollSocialPaymentDetail.InsuranceType.INJURY
+            and cleaned.get("payer_side") == PayrollSocialPaymentDetail.PayerSide.PERSONAL
+        ):
+            raise HttpError(
+                422, f"文件「{fname}」配置非法：工伤保险依法仅由单位缴纳，不允许选择「个人」"
+            )
+        validated[fname] = cleaned
+    return validated
+
+
+def _find_excel_error_in_row(cells: list[object]) -> str | None:
+    for cell in cells:
+        txt = _cell_to_exact_text(cell)
+        if _is_excel_error_text(txt):
+            return txt
+    return None
 
 
 @sensitive_variables()
@@ -2190,11 +2381,15 @@ def _parse_import_files(
 
         if template_type == "CQ_10_TAX_RECEIPT":
             c_no = _find_col(header_norms, ("电子税票号码", "税票号码", "票号"))
-            c_proj = _find_col(header_norms, ("征收项目",))
+            c_proj = _find_col(header_norms, ("征收项目", "参保费种"))
             c_item = _find_col(header_norms, ("征收品目", "险种"))
-            c_amt = _find_col(header_norms, ("实缴金额", "缴款金额", "金额"))
-            c_start = _find_col(header_norms, ("费款所属期起", "所属期起"))
-            c_end = _find_col(header_norms, ("费款所属期止", "所属期止"))
+            c_amt = _find_col(header_norms, ("已缴费费额", "实缴金额", "缴款金额", "金额"))
+            c_start = _find_col(
+                header_norms, ("费款所属日期起", "费款所属期起", "所属日期起", "所属期起")
+            )
+            c_end = _find_col(
+                header_norms, ("费款所属日期止", "费款所属期止", "所属日期止", "所属期止")
+            )
             c_entry = _find_col(header_norms, ("入库日期",))
             c_pay = _find_col(header_norms, ("缴款日期", "实缴日期"))
             c_inv = _find_col(header_norms, ("开票日期", "填发日期"))
@@ -2204,11 +2399,26 @@ def _parse_import_files(
                 first_txt = _cell_to_exact_text(cells[0]) if cells else ""
                 if not any(_cell_to_exact_text(c) for c in cells):
                     continue
-                if first_txt.lower() in SUMMARY_ROW_MARKERS or any(
-                    _cell_to_exact_text(c).lower() in SUMMARY_ROW_MARKERS for c in cells[:2]
+                if _is_summary_row_text(first_txt) or any(
+                    _is_summary_row_text(_cell_to_exact_text(c)) for c in cells[:2]
                 ):
                     continue
                 file_entry["row_count"] += 1
+                err_val = _find_excel_error_in_row(cells)
+                if err_val is not None:
+                    file_entry["error_count"] += 1
+                    errors.append(
+                        {
+                            "filename": safe_name,
+                            "row_no": row_no,
+                            "field": "formula_error",
+                            "message": (
+                                f"检测到 Excel 公式错误值「{err_val}」，"
+                                "已阻断该行导入，请修正原表后重传"
+                            ),
+                        }
+                    )
+                    continue
                 receipt_no = (
                     _cell_to_exact_text(cells[c_no])
                     if c_no is not None and c_no < len(cells)
@@ -2251,7 +2461,21 @@ def _parse_import_files(
                             "filename": safe_name,
                             "row_no": row_no,
                             "field": "tax_receipt",
-                            "message": "税票号码或实缴金额缺失/格式无效",
+                            "message": "税票号码或已缴费费额/实缴金额缺失/格式无效",
+                        }
+                    )
+                    continue
+                if p_start is not None and p_end is not None and p_end < p_start:
+                    file_entry["error_count"] += 1
+                    errors.append(
+                        {
+                            "filename": safe_name,
+                            "row_no": row_no,
+                            "field": "period",
+                            "message": (
+                                f"费款所属日期止（{p_end.isoformat()}）"
+                                f"不可早于费款所属日期起（{p_start.isoformat()}）"
+                            ),
                         }
                     )
                     continue
@@ -2297,20 +2521,27 @@ def _parse_import_files(
 
         elif template_type == "CQ_16":
             c_name = _find_col(header_norms, ("姓名", "参保人姓名", "职工姓名"))
-            c_id_type = _find_col(header_norms, ("证件类型",))
-            c_id = _find_col(header_norms, ("证件号码", "身份证号码", "身份证号"))
+            c_id_type = _find_col(header_norms, ("身份证件类型", "证件类型"))
+            c_id = _find_col(header_norms, ("身份证件号码", "证件号码", "身份证号码", "身份证号"))
             c_agency = _find_col(header_norms, ("社保经办机构", "经办机构", "参保机构"))
-            c_proj = _find_col(header_norms, ("征收项目",))
+            c_proj = _find_col(header_norms, ("参保费种", "征收项目"))
             c_item = _find_col(header_norms, ("征收品目", "险种名称", "险种"))
+            c_sub_item = _find_col(header_norms, ("征收子目",))
             c_side = _find_col(
                 header_norms, ("缴纳方", "缴费主体", "缴费方", "费款性质", "征收类型")
             )
-            c_start = _find_col(header_norms, ("费款所属期起", "所属期起"))
-            c_end = _find_col(header_norms, ("费款所属期止", "所属期止"))
-            c_wage = _find_col(header_norms, ("缴费工资", "工资基数"))
+            c_start = _find_col(
+                header_norms, ("费款所属日期起", "费款所属期起", "所属日期起", "所属期起")
+            )
+            c_end = _find_col(
+                header_norms, ("费款所属日期止", "费款所属期止", "所属日期止", "所属期止")
+            )
+            c_wage = _find_col(header_norms, ("职工工资", "缴费工资", "工资基数"))
             c_base = _find_col(header_norms, ("缴费基数", "计费依据"))
             c_rate = _find_col(header_norms, ("费率", "缴费比例"))
-            c_amt = _find_col(header_norms, ("应缴费额", "应缴金额", "实缴金额", "缴费金额"))
+            c_amt = _find_col(
+                header_norms, ("本期应缴费额", "应缴费额", "应缴金额", "实缴金额", "缴费金额")
+            )
 
             for row_no, cells in data_rows:
                 if not any(_cell_to_exact_text(c) for c in cells):
@@ -2321,12 +2552,24 @@ def _parse_import_files(
                     else ""
                 )
                 first_txt = _cell_to_exact_text(cells[0]) if cells else ""
-                if (
-                    name_raw.lower() in SUMMARY_ROW_MARKERS
-                    or first_txt.lower() in SUMMARY_ROW_MARKERS
-                ):
+                if _is_summary_row_text(name_raw) or _is_summary_row_text(first_txt):
                     continue
                 file_entry["row_count"] += 1
+                err_val = _find_excel_error_in_row(cells)
+                if err_val is not None:
+                    file_entry["error_count"] += 1
+                    errors.append(
+                        {
+                            "filename": safe_name,
+                            "row_no": row_no,
+                            "field": "formula_error",
+                            "message": (
+                                f"检测到 Excel 公式错误值「{err_val}」，"
+                                "已阻断该行导入，请修正原表后重传"
+                            ),
+                        }
+                    )
+                    continue
                 id_raw = (
                     _cell_to_exact_text(cells[c_id])
                     if c_id is not None and c_id < len(cells)
@@ -2353,12 +2596,19 @@ def _parse_import_files(
                     if c_item is not None and c_item < len(cells)
                     else ""
                 )
+                levy_sub_item = (
+                    _cell_to_exact_text(cells[c_sub_item])
+                    if c_sub_item is not None and c_sub_item < len(cells)
+                    else ""
+                )
                 side_raw = (
                     _cell_to_exact_text(cells[c_side])
                     if c_side is not None and c_side < len(cells)
                     else ""
                 )
-                combined_label = f"{levy_proj} {levy_item} {side_raw}".strip()
+                combined_label = " ".join(
+                    part for part in (levy_proj, levy_item, levy_sub_item, side_raw) if part
+                ).strip()
                 ins_type, payer_side, is_hf = _classify_insurance_item(combined_label)
                 if is_hf:
                     file_entry["error_count"] += 1
@@ -2384,6 +2634,23 @@ def _parse_import_files(
                         }
                     )
                     continue
+                if (
+                    ins_type == PayrollSocialPaymentDetail.InsuranceType.INJURY
+                    and payer_side == PayrollSocialPaymentDetail.PayerSide.PERSONAL
+                ):
+                    file_entry["error_count"] += 1
+                    errors.append(
+                        {
+                            "filename": safe_name,
+                            "row_no": row_no,
+                            "field": "levy_item",
+                            "message": (
+                                f"品目「{combined_label}」非法：工伤保险依法仅由单位缴纳，"
+                                "不允许导入「个人」缴纳方"
+                            ),
+                        }
+                    )
+                    continue
                 amt = _parse_money_cell(
                     cells[c_amt] if c_amt is not None and c_amt < len(cells) else None
                 )
@@ -2394,7 +2661,7 @@ def _parse_import_files(
                             "filename": safe_name,
                             "row_no": row_no,
                             "field": "payable_amount",
-                            "message": "应缴费额缺失或为无效/负数金额",
+                            "message": "本期应缴费额缺失或为无效/负数金额",
                         }
                     )
                     continue
@@ -2404,6 +2671,20 @@ def _parse_import_files(
                 p_end = _parse_date_cell(
                     cells[c_end] if c_end is not None and c_end < len(cells) else None
                 )
+                if p_start is not None and p_end is not None and p_end < p_start:
+                    file_entry["error_count"] += 1
+                    errors.append(
+                        {
+                            "filename": safe_name,
+                            "row_no": row_no,
+                            "field": "period",
+                            "message": (
+                                f"费款所属日期止（{p_end.isoformat()}）"
+                                f"不可早于费款所属日期起（{p_start.isoformat()}）"
+                            ),
+                        }
+                    )
+                    continue
                 fee_m = p_start.replace(day=1) if p_start else default_month
                 p_start = p_start or fee_m
                 p_end = p_end or _month_end(fee_m)
@@ -2411,8 +2692,9 @@ def _parse_import_files(
                     p_start.year != p_end.year or p_start.month != p_end.month
                 )
                 id_digest, id_masked, id_valid = _compute_id_digest(id_raw)
+                maternity_tag = "|MATERNITY" if "生育" in combined_label else ""
                 dedup_src = (
-                    f"dtl|{entity.pk}|{id_digest}|{ins_type}|{payer_side}|"
+                    f"dtl|{entity.pk}|{id_digest}|{ins_type}{maternity_tag}|{payer_side}|"
                     f"{p_start.isoformat()}|{p_end.isoformat()}|{amt:.2f}"
                 )
                 d_hash = hashlib.sha256(dedup_src.encode("utf-8")).hexdigest()
@@ -2450,7 +2732,7 @@ def _parse_import_files(
                         )[:128],
                         "insurance_type": ins_type,
                         "payer_side": payer_side,
-                        "levy_item_raw": (levy_item or combined_label)[:128],
+                        "levy_item_raw": (levy_sub_item or levy_item or combined_label)[:128],
                         "period_start": p_start,
                         "period_end": p_end,
                         "wage_base": wage_val,
@@ -2478,16 +2760,8 @@ def _parse_import_files(
                 if override.get("fee_month")
                 else None
             )
-            ov_ins = (
-                override.get("insurance_type")
-                if override.get("insurance_type") in INSURANCE_LABELS
-                else None
-            )
-            ov_side = (
-                override.get("payer_side")
-                if override.get("payer_side") in PAYER_SIDE_LABELS
-                else None
-            )
+            ov_ins = override.get("insurance_type")
+            ov_side = override.get("payer_side")
 
             resolved_month = ov_month or fn_month or default_month
             resolved_ins = ov_ins or fn_ins
@@ -2502,7 +2776,21 @@ def _parse_import_files(
             file_entry["detected_insurance_type"] = resolved_ins
             file_entry["detected_payer_side"] = resolved_side
 
-            if not fn_is_hf and (resolved_ins is None or resolved_side is None):
+            if not fn_is_hf and (
+                resolved_ins == PayrollSocialPaymentDetail.InsuranceType.INJURY
+                and resolved_side == PayrollSocialPaymentDetail.PayerSide.PERSONAL
+            ):
+                file_entry["needs_label_confirmation"] = True
+                file_entry["error_count"] += 1
+                errors.append(
+                    {
+                        "filename": safe_name,
+                        "row_no": 0,
+                        "field": "filename_label",
+                        "message": "工伤保险依法仅由单位缴纳，不允许配置或导入「个人」缴纳方",
+                    }
+                )
+            elif not fn_is_hf and (resolved_ins is None or resolved_side is None):
                 file_entry["needs_label_confirmation"] = True
                 file_entry["error_count"] += 1
                 errors.append(
@@ -2518,12 +2806,16 @@ def _parse_import_files(
                 )
             elif not fn_is_hf:
                 c_name = _find_col(header_norms, ("姓名", "参保人姓名", "职工姓名"))
-                c_id_type = _find_col(header_norms, ("证件类型",))
-                c_id = _find_col(header_norms, ("证件号码", "身份证号码", "身份证号"))
-                c_wage = _find_col(header_norms, ("缴费工资", "申报工资"))
+                c_id_type = _find_col(header_norms, ("身份证件类型", "证件类型"))
+                c_id = _find_col(
+                    header_norms, ("身份证件号码", "证件号码", "身份证号码", "身份证号")
+                )
+                c_wage = _find_col(header_norms, ("职工工资", "缴费工资", "申报工资"))
                 c_base = _find_col(header_norms, ("缴费基数",))
                 c_rate = _find_col(header_norms, ("费率", "缴费比例"))
-                c_amt = _find_col(header_norms, ("应缴费额", "应缴金额", "实缴金额", "缴费金额"))
+                c_amt = _find_col(
+                    header_norms, ("本期应缴费额", "应缴费额", "应缴金额", "实缴金额", "缴费金额")
+                )
 
                 p_start = resolved_month
                 p_end = _month_end(resolved_month)
@@ -2537,12 +2829,24 @@ def _parse_import_files(
                         else ""
                     )
                     first_txt = _cell_to_exact_text(cells[0]) if cells else ""
-                    if (
-                        name_raw.lower() in SUMMARY_ROW_MARKERS
-                        or first_txt.lower() in SUMMARY_ROW_MARKERS
-                    ):
+                    if _is_summary_row_text(name_raw) or _is_summary_row_text(first_txt):
                         continue
                     file_entry["row_count"] += 1
+                    err_val = _find_excel_error_in_row(cells)
+                    if err_val is not None:
+                        file_entry["error_count"] += 1
+                        errors.append(
+                            {
+                                "filename": safe_name,
+                                "row_no": row_no,
+                                "field": "formula_error",
+                                "message": (
+                                    f"检测到 Excel 公式错误值「{err_val}」，"
+                                    "已阻断该行导入，请修正原表后重传"
+                                ),
+                            }
+                        )
+                        continue
                     id_raw = (
                         _cell_to_exact_text(cells[c_id])
                         if c_id is not None and c_id < len(cells)
@@ -2745,6 +3049,7 @@ def _parse_import_files(
     }
 
 
+@sensitive_variables()
 def preview_social_payment_import(
     actor,
     *,
@@ -2763,6 +3068,7 @@ def preview_social_payment_import(
     return parsed["preview"]
 
 
+@sensitive_variables()
 def confirm_social_payment_import(
     actor,
     *,
@@ -2904,22 +3210,28 @@ def get_social_import_batch_replay(actor, batch_id: int, audit_log_id: int) -> d
         PayrollSocialImportBatch.objects.select_related("payroll_entity"), pk=batch_id
     )
     user_names = _collect_user_names({batch.imported_by_id} if batch.imported_by_id else set())
-    affected = sorted(
-        {
-            _fmt_month(m) or ""
-            for m in PayrollSocialPaymentDetail.objects.filter(batch_id=batch.pk).values_list(
+    affected_dates = sorted(
+        set(
+            PayrollSocialPaymentDetail.objects.filter(batch_id=batch.pk).values_list(
                 "fee_month", flat=True
             )
-        }
-        | {_fmt_month(batch.default_month) or ""}
+        )
+        | set(
+            PayrollSocialTaxReceipt.objects.filter(batch_id=batch.pk).values_list(
+                "fee_month", flat=True
+            )
+        )
+        | {batch.default_month}
     )
+    affected = [_fmt_month(m) or "" for m in affected_dates]
     open_alerts = PayrollSocialReconciliationAlert.objects.filter(
         payroll_entity_id=batch.payroll_entity_id,
-        fee_month=batch.default_month,
+        fee_month__in=affected_dates,
         is_resolved=False,
     ).count()
     overdue_cnt = PayrollSocialOverdueCompanyExpense.objects.filter(
-        payroll_entity_id=batch.payroll_entity_id, fee_month=batch.default_month
+        payroll_entity_id=batch.payroll_entity_id,
+        fee_month__in=affected_dates,
     ).count()
     return {
         "batch": _serialize_batch(batch, user_names),
@@ -2937,6 +3249,9 @@ def get_social_import_batch_replay(actor, batch_id: int, audit_log_id: int) -> d
 
 def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, actor) -> dict:
     """在事务内重建指定主体与费款所属月的权威五险台账、5 类预警与离职逾期费用。"""
+    month_label = _fmt_month(fee_month) or ""
+    _acquire_advisory_xact_lock(f"reconcile:{entity.pk}:{month_label}")
+
     details = list(
         PayrollSocialPaymentDetail.objects.filter(payroll_entity=entity, fee_month=fee_month)
         .select_related("person")
@@ -3011,6 +3326,13 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
 
     summaries_by_digest: dict[str, PayrollSocialMonthlySummary] = {}
     overdue_person_ids: set[int] = set()
+    neg_guard_person_ids = set(
+        PayrollSocialOverdueCompanyExpense.objects.filter(
+            payroll_entity=entity,
+            fee_month=fee_month,
+            source_type=PayrollSocialOverdueCompanyExpense.SourceType.PAYROLL_NEGATIVE_GUARD,
+        ).values_list("person_id", flat=True)
+    )
     detected_alerts: dict[tuple[str, str], dict] = {}
 
     for digest, rows in grouped.items():
@@ -3068,32 +3390,52 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
         display_name = (person.name or "") if person else next(iter(raw_names), "")
 
         # 检查是否属于「费款所属月前已离职」的公司承担逾期费用
+        # 若员工重入职且最新入职日晚于旧离职日，则不沿用旧离职记录
         is_overdue = False
-        resign_date = resign_map.get(person.pk) if person else None
-        if person is not None and resign_date is not None and resign_date < fee_month:
-            is_overdue = True
-            overdue_person_ids.add(person.pk)
-            PayrollSocialOverdueCompanyExpense.objects.update_or_create(
-                payroll_entity=entity,
-                fee_month=fee_month,
-                person=person,
-                defaults={
-                    "employee_no_snapshot": emp_no,
-                    "person_name_snapshot": display_name,
-                    "resignation_last_working_date": resign_date,
-                    "personal_amount": p_total,
-                    "company_amount": c_total,
-                    "total_amount": _quantize_money(p_total + c_total),
-                    "source_detail_ids": [d.pk for d in rows],
-                    "reason_note": (
-                        f"员工已于 {resign_date.isoformat()} 离职"
-                        f"（早于费款所属月 {_fmt_month(fee_month)}），"
-                        "无下月薪资可扣，依法由公司承担逾期未停保费用，严禁向离职员工追缴"
-                    ),
-                    "updated_by": actor if getattr(actor, "pk", None) else None,
-                },
-            )
+        resign_date: date | None = None
+        if person is not None:
+            hire_anchor = person.hire_date or person.probation_start_date
+            raw_resign = resign_map.get(person.pk)
+            if raw_resign is not None and (hire_anchor is None or raw_resign >= hire_anchor):
+                resign_date = raw_resign
+            emp_status = (person.employment_status or "").strip()
+            if (emp_status == "LEFT" and (resign_date is None or resign_date < fee_month)) or (
+                emp_status == "LEAVING" and resign_date is not None and resign_date < fee_month
+            ):
+                is_overdue = True
 
+        resign_desc = (
+            f"已于 {resign_date.isoformat()} 离职（早于费款所属月 {month_label}）"
+            if resign_date is not None
+            else f"已处于离职状态（未登记离职日期，早于费款所属月 {month_label}）"
+        )
+        if person is not None and is_overdue:
+            overdue_person_ids.add(person.pk)
+            if person.pk not in neg_guard_person_ids:
+                PayrollSocialOverdueCompanyExpense.objects.update_or_create(
+                    payroll_entity=entity,
+                    fee_month=fee_month,
+                    person=person,
+                    defaults={
+                        "source_type": PayrollSocialOverdueCompanyExpense.SourceType.RECONCILIATION,
+                        "employee_no_snapshot": emp_no,
+                        "person_name_snapshot": display_name,
+                        "resignation_last_working_date": resign_date,
+                        "personal_amount": p_total,
+                        "company_amount": c_total,
+                        "total_amount": _quantize_money(p_total + c_total),
+                        "source_detail_ids": [d.pk for d in rows],
+                        "reason_note": (
+                            f"员工{resign_desc}，无下月薪资可扣，"
+                            "依法由公司承担逾期未停保费用，严禁向离职员工追缴"
+                        ),
+                        "updated_by": actor if getattr(actor, "pk", None) else None,
+                    },
+                )
+
+        is_company_borne_overdue = is_overdue or (
+            person is not None and person.pk in neg_guard_person_ids
+        )
         summary, _ = PayrollSocialMonthlySummary.objects.update_or_create(
             payroll_entity=entity,
             fee_month=fee_month,
@@ -3109,7 +3451,7 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
                 "personal_total": p_total,
                 "company_total": c_total,
                 "has_backpay": has_backpay,
-                "is_company_borne_overdue": is_overdue,
+                "is_company_borne_overdue": is_company_borne_overdue,
                 "reconciliation_status": PayrollSocialMonthlySummary.ReconciliationStatus.MATCHED,
                 "detail_row_count": len(rows),
             },
@@ -3140,6 +3482,7 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
                 },
             }
         elif is_overdue:
+            resign_label = resign_date.isoformat() if resign_date is not None else "未登记"
             detected_alerts[
                 (
                     PayrollSocialReconciliationAlert.AlertKind.STOPPED_OR_UNENROLLED_OVERPAID,
@@ -3151,13 +3494,15 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
                 "person_name_snapshot": display_name[:128],
                 "id_number_masked": masked,
                 "summary": (
-                    f"已离职员工「{display_name}」（离职日 {resign_date.isoformat()}）在 "
-                    f"{_fmt_month(fee_month)} 仍有实缴扣款"
+                    f"已离职员工「{display_name}」（离职日 {resign_label}）在 "
+                    f"{month_label} 仍有实缴扣款"
                     f"（合计 {_money_str(p_total + c_total)} 元），"
                     "已自动归入公司承担离职逾期社保费用台账"
                 ),
                 "detail_json": {
-                    "resignation_date": resign_date.isoformat(),
+                    "resignation_date": resign_date.isoformat()
+                    if resign_date is not None
+                    else None,
                     "personal_total": _money_str(p_total),
                     "company_total": _money_str(c_total),
                     "company_borne_overdue": True,
@@ -3293,49 +3638,52 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
                         },
                     }
 
-    # 清理不再逾期的旧记录
+    # 仅清理不再逾期的对账来源旧记录（严禁误删薪资二期防负值保护写入的记录）
+    cleanup_qs = PayrollSocialOverdueCompanyExpense.objects.filter(
+        payroll_entity=entity,
+        fee_month=fee_month,
+        source_type=PayrollSocialOverdueCompanyExpense.SourceType.RECONCILIATION,
+    )
     if overdue_person_ids:
-        PayrollSocialOverdueCompanyExpense.objects.filter(
-            payroll_entity=entity, fee_month=fee_month
-        ).exclude(person_id__in=overdue_person_ids).delete()
-    else:
-        PayrollSocialOverdueCompanyExpense.objects.filter(
-            payroll_entity=entity, fee_month=fee_month
-        ).delete()
+        cleanup_qs = cleanup_qs.exclude(person_id__in=overdue_person_ids)
+    cleanup_qs.delete()
 
     # 预警 1：在保漏缴（本主体在保档案在 fee_month 应参保但无实缴汇总）
     paid_person_ids = {s.person_id for s in summaries_by_digest.values() if s.person_id is not None}
-    for pid, prof in profiles_by_pid.items():
-        if prof.status != PayrollSocialSecurityProfile.Status.INSURED:
-            continue
-        if prof.start_month is not None and prof.start_month > fee_month:
-            continue
-        if prof.stop_month is not None and prof.stop_month <= fee_month:
-            continue
-        if pid not in paid_person_ids:
-            p = prof.person
-            detected_alerts[
-                (
-                    PayrollSocialReconciliationAlert.AlertKind.INSURED_MISSING_PAYMENT,
-                    f"missing:{pid}",
-                )
-            ] = {
-                "person": p,
-                "employee_no_snapshot": p.employee_no or "",
-                "person_name_snapshot": p.name or "",
-                "id_number_masked": _id_masked_map({pid}).get(pid, ""),
-                "summary": (
-                    f"在保员工「{p.name}」（{p.employee_no}）在 "
-                    f"{_fmt_month(fee_month)} 未查到实缴明细，疑似漏缴"
-                ),
-                "detail_json": {
-                    "profile_id": prof.pk,
-                    "start_month": _fmt_month(prof.start_month),
-                    "contribution_base": _money_str(prof.contribution_base),
-                },
-            }
+    missing_profiles = [
+        (pid, prof)
+        for pid, prof in profiles_by_pid.items()
+        if prof.status == PayrollSocialSecurityProfile.Status.INSURED
+        and (prof.start_month is None or prof.start_month <= fee_month)
+        and (prof.stop_month is None or prof.stop_month > fee_month)
+        and pid not in paid_person_ids
+    ]
+    missing_id_masked = (
+        _id_masked_map({pid for pid, _ in missing_profiles}) if missing_profiles else {}
+    )
+    for pid, prof in missing_profiles:
+        p = prof.person
+        detected_alerts[
+            (
+                PayrollSocialReconciliationAlert.AlertKind.INSURED_MISSING_PAYMENT,
+                f"missing:{pid}",
+            )
+        ] = {
+            "person": p,
+            "employee_no_snapshot": p.employee_no or "",
+            "person_name_snapshot": p.name or "",
+            "id_number_masked": missing_id_masked.get(pid, ""),
+            "summary": (
+                f"在保员工「{p.name}」（{p.employee_no}）在 {month_label} 未查到实缴明细，疑似漏缴"
+            ),
+            "detail_json": {
+                "profile_id": prof.pk,
+                "start_month": _fmt_month(prof.start_month),
+                "contribution_base": _money_str(prof.contribution_base),
+            },
+        }
 
-    # 同步落库预警（保留用户已核验处理过的记录，删除已消除的未解决旧预警）
+    # 同步落库预警（已核验记录在事实实质变化时重开；删除已消除的未解决旧预警）
     existing_alerts = {
         (a.alert_kind, a.alert_key): a
         for a in PayrollSocialReconciliationAlert.objects.filter(
@@ -3361,23 +3709,29 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
                 **payload,
             )
         else:
+            changed_materially = existing.detail_json != payload["detail_json"]
             existing.person = payload["person"]
             existing.employee_no_snapshot = payload["employee_no_snapshot"]
             existing.person_name_snapshot = payload["person_name_snapshot"]
             existing.id_number_masked = payload["id_number_masked"]
             existing.summary = payload["summary"]
             existing.detail_json = payload["detail_json"]
-            existing.save(
-                update_fields=[
-                    "person",
-                    "employee_no_snapshot",
-                    "person_name_snapshot",
-                    "id_number_masked",
-                    "summary",
-                    "detail_json",
-                    "updated_at",
-                ]
-            )
+            update_fields = [
+                "person",
+                "employee_no_snapshot",
+                "person_name_snapshot",
+                "id_number_masked",
+                "summary",
+                "detail_json",
+                "updated_at",
+            ]
+            if existing.is_resolved and changed_materially:
+                existing.is_resolved = False
+                existing.resolved_by = None
+                existing.resolved_at = None
+                existing.resolve_note = ""
+                update_fields.extend(["is_resolved", "resolved_by", "resolved_at", "resolve_note"])
+            existing.save(update_fields=update_fields)
 
     # 回写每条 summary 的 reconciliation_status
     final_alerts = list(
@@ -3418,10 +3772,13 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
             summary.reconciliation_status = new_st
             summary.save(update_fields=["reconciliation_status", "updated_at"])
 
+    overdue_total_count = PayrollSocialOverdueCompanyExpense.objects.filter(
+        payroll_entity=entity, fee_month=fee_month
+    ).count()
     return {
         "summary_count": len(summaries_by_digest),
         "open_alert_count": sum(1 for a in final_alerts if not a.is_resolved),
-        "overdue_expense_count": len(overdue_person_ids),
+        "overdue_expense_count": overdue_total_count,
     }
 
 
@@ -3893,6 +4250,7 @@ def export_social_overdue_expenses_csv(
     headers = [
         "费款所属月",
         "参保主体",
+        "来源类型",
         "员工编号",
         "姓名",
         "离职最后工作日",
@@ -3905,6 +4263,7 @@ def export_social_overdue_expenses_csv(
         [
             o["fee_month"],
             o["payroll_entity_name"],
+            o["source_type_label"],
             o["employee_no"],
             o["person_name"],
             o["resignation_last_working_date"] or "",
@@ -3984,6 +4343,93 @@ def read_social_security_monthly_ledger(
     ).select_related("payroll_entity")
     if entity_id:
         qs = qs.filter(payroll_entity_id=entity_id)
-    if person_ids:
+    if person_ids is not None:
+        if not person_ids:
+            return []
         qs = qs.filter(person_id__in=person_ids)
     return [_serialize_summary(row) for row in qs.order_by("person_id", "id")]
+
+
+def record_payroll_overdue_social_expense(
+    actor,
+    *,
+    payroll_entity_id: int,
+    fee_month: str,
+    person_id: int,
+    personal_amount: Decimal,
+    company_amount: Decimal = Decimal("0.00"),
+    reason_note: str = "",
+) -> dict:
+    """供薪资二期月度算薪在「离职无薪资可扣 / 实发将成负值」时写入公司承担逾期社保台账。
+
+    采用 source_type=PAYROLL_NEGATIVE_GUARD 隔离，重跑五险实缴对账引擎时绝不会被覆盖或误删。
+    """
+    user = require_payroll_permission(actor, PERM_MANAGE_SOCIAL_SECURITY)
+    entity = get_object_or_404(PayrollEntity, pk=payroll_entity_id)
+    person = get_object_or_404(Person, pk=person_id)
+    month_start, _, month_label = _month_bounds(fee_month)
+    try:
+        p_amt = _quantize_money(Decimal(str(personal_amount)))
+        c_amt = _quantize_money(Decimal(str(company_amount)))
+    except (InvalidOperation, TypeError, ValueError):
+        raise HttpError(422, "个人部分与单位部分金额格式无效") from None
+    if p_amt < Decimal("0.00") or c_amt < Decimal("0.00"):
+        raise HttpError(422, "个人与单位金额均不可为负数")
+    total_amt = _quantize_money(p_amt + c_amt)
+    if total_amt <= Decimal("0.00"):
+        raise HttpError(422, "公司承担逾期社保费用合计必须大于 0")
+
+    resign_date = _latest_resignation_dates({person.pk}).get(person.pk)
+    note_clean = (reason_note or "").strip()[:500] or (
+        f"月度算薪防负值保护：{month_label} 个人部分无法从薪资扣减，转入公司承担逾期社保台账"
+    )
+
+    with transaction.atomic():
+        _acquire_advisory_xact_lock(f"reconcile:{entity.pk}:{month_label}")
+        obj, _ = PayrollSocialOverdueCompanyExpense.objects.update_or_create(
+            payroll_entity=entity,
+            fee_month=month_start,
+            person=person,
+            defaults={
+                "source_type": PayrollSocialOverdueCompanyExpense.SourceType.PAYROLL_NEGATIVE_GUARD,
+                "employee_no_snapshot": person.employee_no or "",
+                "person_name_snapshot": person.name or "",
+                "resignation_last_working_date": resign_date,
+                "personal_amount": p_amt,
+                "company_amount": c_amt,
+                "total_amount": total_amt,
+                "reason_note": note_clean,
+                "updated_by": user,
+            },
+        )
+        PayrollSocialMonthlySummary.objects.filter(
+            payroll_entity=entity,
+            fee_month=month_start,
+            person=person,
+        ).update(is_company_borne_overdue=True, updated_at=timezone.now())
+        record_payroll_sensitive_audit(
+            actor=user,
+            action="payroll_social.overdue_expense_recorded",
+            object_type="payroll_social_overdue_company_expense",
+            object_id=obj.pk,
+            person_id=person.pk,
+            reason=note_clean,
+            detail={
+                "entity_id": entity.pk,
+                "fee_month": month_label,
+                "source_type": obj.source_type,
+                "personal_amount": _money_str(p_amt),
+                "company_amount": _money_str(c_amt),
+                "total_amount": _money_str(total_amt),
+            },
+            public_action="payroll_social.overdue_expense_recorded",
+            public_object_type="payroll_social_security",
+            public_after={
+                "entity_id": entity.pk,
+                "fee_month": month_label,
+                "person_id": person.pk,
+                "source_type": obj.source_type,
+            },
+        )
+    obj.payroll_entity = entity
+    return _serialize_overdue_expense(obj)

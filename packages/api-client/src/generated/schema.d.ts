@@ -39693,6 +39693,10 @@ export interface components {
             reason_note: string;
             /** Resignation Last Working Date */
             resignation_last_working_date?: string | null;
+            /** Source Type */
+            source_type: string;
+            /** Source Type Label */
+            source_type_label: string;
             /** Total Amount */
             total_amount: string;
             /** Updated At */

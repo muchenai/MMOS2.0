@@ -1976,6 +1976,7 @@ BUSINESS_ACTIONS.update(
         "payroll_social.alerts_pushed",
         "payroll_social.ledger_exported",
         "payroll_social.overdue_expenses_exported",
+        "payroll_social.overdue_expense_recorded",
     }
 )
 BUSINESS_FIELDS["payroll_commission_ledger"] = {
@@ -2020,4 +2021,5 @@ BUSINESS_FIELDS["payroll_social_security"] = {
     "export_sha256",
     "audit_log_id",
     "include_plaintext_id",
+    "source_type",
 }
