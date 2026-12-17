@@ -24,7 +24,7 @@ import { PersonDossierPanel } from './PersonDossierPanel';
 import { PersonBankPanel, PersonBenefitsPanel } from './PersonBenefitsPanel';
 import { CoveragePersonPanel } from '../payroll/coverage/CoveragePersonPanel';
 import { canChangePayrollBankCard, canViewSalaryProfiles, canViewSocialSecurity } from '../payroll/access';
-import { PersonProjectsPanel } from './PersonProjectsPanel';
+import { PersonManagerHistory, PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonFeishuSourcePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
 import { HistoricalAssignments } from './HistoricalAssignments';
 import type { PersonAttendanceViewState } from './PersonAttendanceRecords';
@@ -125,6 +125,9 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     { key: 'dossier', label: '人员档案', children: row && <PersonDossierPanel dossier={dossier} source={source}
       canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} navigate={navigate} /> },
     ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),
+    ...(row?.project_manager_history != null && hasBusinessAccess(capabilities, 'annotation.read_personnel_schedule') ? [{
+      key: 'manager-history', label: '项目经理履历', children: <PersonManagerHistory entries={row.project_manager_history} />,
+    }] : []),
     ...(row && (row.benefits?.bank_accounts != null || canChangePayrollCard) ? [{
       key: 'bank',
       label: '银行资料',

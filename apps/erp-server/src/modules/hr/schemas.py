@@ -365,6 +365,15 @@ class PersonProjectAssociation(StrictSchema):
     membership_status: Literal["CURRENT", "HISTORICAL"] = "CURRENT"
 
 
+class PersonProjectManagerEntry(StrictSchema):
+    key: str
+    manager_name: str
+    project_names: list[str]
+    starts_on: date | None
+    ends_on: date | None
+    status: Literal["CURRENT", "HISTORICAL", "UNCONFIRMED"]
+
+
 class PersonAttendanceDay(StrictSchema):
     date: str
     status: str | None = None
@@ -723,6 +732,7 @@ class PersonDetail(PersonnelDirectoryEntry):
     dossier: PersonDossier | None = None
     benefits: PersonBenefits | None = None
     projects: list[PersonProjectAssociation] = []
+    project_manager_history: list[PersonProjectManagerEntry] | None = None
     feishu_source: PersonFeishuSource | None = None
     hire_date: date | None
     employment_type: str

@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
-from django.db.models import Case, Exists, OuterRef, Q, When
+from django.db.models import Case, Q, When
 from ninja.errors import HttpError
 
 from modules.audit.services import business_operations_for_object
@@ -19,7 +19,6 @@ from modules.iam.services import (
 )
 
 from ..models import (
-    AcceptanceBatch,
     PersonnelArrangement,
     PersonnelManagementPeriod,
     PersonnelOutputCase,
@@ -29,7 +28,7 @@ from ..models import (
     ProjectOutputSyncJob,
 )
 from ..models.personnel_scheduling import EXECUTED_SECONDMENT_STATUSES
-from ..project_roles import is_project_operator, operator_filter
+from ..project_roles import is_project_operator
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from .intern_rests import available_intern_rests
 from .personnel_digest import digest_reviews
@@ -49,7 +48,7 @@ from .personnel_reconciliation import (
 )
 from .personnel_releases import available_personnel_releases
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
-from .personnel_scheduling_access import ACTIONS, active_schedule_actor
+from .personnel_scheduling_access import ACTIONS, active_schedule_actor, readable_schedule_projects
 from .personnel_scheduling_state import (
     BUSINESS_ZONE,
     REST_EVIDENCE_SOURCE,
@@ -72,27 +71,14 @@ def _projects(actor, *, project_id=None):
     person_id = active_person_id(actor)
     scopes = business_authorization_summary(actor)["scopes"]
     scope = scopes.get("annotation.read_personnel_schedule", "none")
-    if scope == "none":
-        raise PermissionDenied
     projects = (
-        Project.objects.select_related("pm")
+        readable_schedule_projects(scope, person_id)
+        .select_related("pm")
         .only("pk", "project_code", "project_name", "status", "pm__name")
         .prefetch_related("role_assignments")
     )
-    projects = projects.annotate(
-        has_final=Exists(
-            AcceptanceBatch.objects.filter(
-                project_id=OuterRef("pk"), is_final=True, status="ACCEPTED"
-            )
-        )
-    )
     if project_id:
         projects = projects.filter(pk=project_id)
-    operator = operator_filter(person_id)
-    if scope == "self":
-        projects = projects.filter(operator)
-    elif scope == "all_except_self":
-        projects = projects.exclude(operator)
     grants = [
         a
         for a in ACTIONS
