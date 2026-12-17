@@ -93,7 +93,7 @@ def _resolve(draft, rows):
     for row in rows:
         pid = row.person_id or by_no.get(row.employee_no)
         if pid not in people or row.employee_no and by_no.get(row.employee_no) != pid:
-            raise row_error(row.number, "无法在本月已核名单中按人员 ID 或准确工号核对到同一人")
+            raise row_error(row.number, "请核对人员编号或工号，确保与本月名单中的同一人匹配")
         if pid in seen:
             raise row_error(row.number, "本工资月存在重复人员，不能覆盖或累加")
         seen.add(pid)

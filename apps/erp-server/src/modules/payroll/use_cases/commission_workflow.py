@@ -300,7 +300,7 @@ def _completion_window(month, *, lock=False):
         return None, "请先建立本月考勤周期，再确认绩效补充"
     draft = drafts.filter(cycle=cycle).first()
     if draft and draft.state == MonthlyPayrollDraft.State.LOCKED:
-        return None, "工资月已锁定，须由授权人员反锁后才能确认绩效补充"
+        return None, "本月工资已归档，请联系有权限的人员发起更正后再确认补充绩效"
     return draft, None
 
 
@@ -394,7 +394,7 @@ def trial(actor, month, **kwargs):
         return _view(month, replay)
     if supplement:
         if not batch.confirmed_at:
-            raise HttpError(409, "须先确认原项目过账版，才能补充工资供数")
+            raise HttpError(409, "请先确认原项目提成入账，再补充月薪数据")
         latest = batch.revisions.order_by("-version").values_list("version", flat=True).first()
         if data["expected_version"] != latest:
             raise HttpError(409, "绩效补充版本已变化，请先刷新")
@@ -428,7 +428,7 @@ def _confirm_completion(user, month, batch, rev, key):
             return _view(month, rev)
         raise HttpError(409, "该绩效补充版已确认")
     if rev.snapshot["issues"] or batch.revisions.filter(version__gt=rev.version).exists():
-        raise HttpError(409, "绩效补充存在阻断或已有更新的试算版本")
+        raise HttpError(409, "补充绩效还有待处理的问题，或试算版本已更新")
     draft, blocker = _completion_window(batch.month, lock=True)
     if blocker:
         raise HttpError(409, blocker)
@@ -459,7 +459,7 @@ def confirm(actor, month, **kwargs):
         batch.confirmed_at and rev.version > batch.version and "project_version" in rev.snapshot
     )
     if supplement != (data["purpose"] == "PERFORMANCE_COMPLETION"):
-        raise HttpError(409, "确认用途与目标版本不符，请明确选择项目过账或绩效补充")
+        raise HttpError(409, "确认用途与当前版本不符，请选择项目提成入账或补充绩效")
     key = data["idempotency_key"]
     if (
         ProfitCommissionBatch.objects.filter(confirmed_by=user, confirm_key=key)
@@ -479,7 +479,7 @@ def confirm(actor, month, **kwargs):
             return _view(month, rev)
         raise HttpError(409, "该月已确认，不重复计提")
     if end > timezone.localdate(timezone.now(), ZONE) or rev.snapshot["issues"]:
-        raise HttpError(409, "开票周期尚未结束或仍有核对阻断项")
+        raise HttpError(409, "开票周期尚未结束或仍有待处理的问题")
     fresh = _compute(month, rev.inputs)
     if fresh["issues"] or digest([rev.inputs, fresh]) != rev.fingerprint:
         raise HttpError(409, "发票、成本、责任关系、保底或亏损依据已变更，须重新试算")

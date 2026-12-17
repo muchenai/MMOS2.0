@@ -10,7 +10,7 @@ type Decision = ReviewInput['decision'];
 type Intent = { kind: 'review'; row: BatchRow; decision: Decision } | { kind: 'confirm' };
 type DetailProps = { id: number; canManage: boolean; canConfirm: boolean; canCorrect: boolean; onClose: () => void;
   onDenied: OnPayrollDenied; onChanged: () => void; onConfirmed: (id: number) => void };
-const decisions: Record<Decision, string> = { SELECT_CANDIDATE: '选择候选人员', MERGE_TAX_SLIPS: '复核合并税单' };
+const decisions: Record<Decision, string> = { SELECT_CANDIDATE: '选择候选人员', MERGE_TAX_SLIPS: '合并多张税单' };
 const money = (value: string | null) => value ?? '—';
 const templates: Record<string, string> = { TAX_A: '个税 A', TAX_B1: '个税 B1', TAX_B2: '个税 B2', TAX_B3: '个税 B3', FUND_CHONGQING: '重庆公积金', FUND_CHENGDU: '成都公积金' };
 const issues: Record<string, string> = {
@@ -18,27 +18,32 @@ const issues: Record<string, string> = {
   name_mismatch: '姓名不符', taxable_wage_mismatch: '报税工资不符', tax_type_mismatch: '报税类型不符', tax_type_unconfirmed: '报税类型待核',
   candidate_identity_incomplete: '候选人员身份资料不全', entity_mismatch: '主体与模板不符', invalid_document: '证件信息无法核验',
   fund_status_unconfirmed: '缴存状态待核', fund_month_mismatch: '缴存月份不符', fund_amount_mismatch: '缴存金额不符',
-  fund_type_unconfirmed: '该来源文件的正常／补缴分类未核准', fund_backpay_receipt_unconfirmed: '缺少同人、同主体、同费款月的补缴成功回执',
-  inactive_fund_overpayment: '已封存或未在保人员出现正常实缴', fund_roster_duplicate_source: '显式名单与回执重复认领', fund_roster_conflicting_sources: '显式名单与回执矛盾', fund_receipt_entity_conflict: '回执主体冲突', fund_period_owner_conflict: '已入账归属或费款月冲突',
+  fund_type_unconfirmed: '请确认公积金是正常缴存还是补缴', fund_backpay_receipt_unconfirmed: '缺少同人、同主体、同费款月的补缴成功回执',
+  inactive_fund_overpayment: '已封存或未在保人员出现正常实缴', fund_roster_duplicate_source: '缴存名单与回执重复', fund_roster_conflicting_sources: '缴存名单与回执不一致', fund_receipt_entity_conflict: '回执主体冲突', fund_period_owner_conflict: '已入账的工资月或费款月不一致',
   duplicate_file: '批内文件重复', empty_details: '没有有效明细', unknown_template: '未识别模板', invalid_amount: '金额格式无效',
   import_configuration_missing: '尚未配置财务导入规则', import_configuration_invalid: '财务导入配置无效',
-  fee_month_mapping_unconfirmed: '工资月与费款月的对应关系尚未确认', source_attribution_unconfirmed: '源文件的主体和期间尚未确认',
+  fee_month_mapping_unconfirmed: '工资月与费款月的对应关系尚未确认', source_attribution_unconfirmed: '请确认原文件所属公司和月份',
   fund_roster_unconfirmed: '缴存名单尚未核准', tax_scope_unconfirmed: '申报范围尚未核准', entity_disabled_or_missing: '有关主体不可用',
-  configuration_changed: '导入配置已变更，请重新预检', roster_or_au_changed: '人员名单或报税工资已变更，请重新预检',
-  correction_version_unavailable: '原锁账版本已变化，请重新核对', correction_requires_whole_tax_source: '整月税单更正不能混入公积金或分段来源',
-  correction_replacement_unconfirmed: '更正源文件尚未配置对前序有效税单原件的替代映射',
-  replaced_tax_source_not_active: '配置替代的目标原件不在该员当前有效税单明细中',
-  duplicate_tax_replacement: '同一前序有效税单原件不能被多份更正源文件重复替代',
-  unreplaced_tax_source_incompatible: '保留未替代的前序原件与当前报税口径或合并许可冲突',
+  configuration_changed: '导入配置已变更，请重新上传检查', roster_or_au_changed: '人员名单或报税工资已变更，请重新上传检查',
+  correction_version_unavailable: '原工资版本已变化，请重新核对', correction_requires_whole_tax_source: '请单独上传整月更正税单，勿混入公积金或分段税单',
+  correction_replacement_unconfirmed: '请先在系统中指定这张更正税单要替换的原税单',
+  replaced_tax_source_not_active: '要替换的原税单已不在该员工的有效税单中',
+  duplicate_tax_replacement: '同一张原税单不能被多张更正税单重复替换',
+  unreplaced_tax_source_incompatible: '保留的原税单不符合当前报税或合并规则',
   original_whole_tax_not_in_reopened_version: '原工资版本未使用这笔整月税单，不能以本批替换',
-  duplicate_tax_source: '同一源文件内同一人员重复，请更正原件，不能合并',
+  duplicate_tax_source: '同一源文件内同一人员重复，请更正文件，不能合并',
   deduction_already_confirmed: '同人同项扣款已确认', file_already_confirmed: '源文件已确认导入',
-  month_not_sealed: '本月考勤尚未封口', salary_month_locked: '该工资月已锁账',
+  month_not_sealed: '本月考勤尚未封口', salary_month_locked: '本月工资已归档',
   file_size_invalid: '文件为空或过大', file_format_mismatch: '文件格式与扩展名不符', header_mismatch: '表头与模板不符',
-  unsupported_extension: '不支持的工作簿格式', invalid_workbook: '工作簿无法读取', unsupported_workbook_content: '工作簿包含未支持的内容',
+  unsupported_extension: '不支持该 Excel 文件格式', invalid_workbook: 'Excel 文件无法读取', unsupported_workbook_content: 'Excel 文件含不支持的内容',
   ambiguous_template: '模板不唯一', tax_a_footer_unconfirmed: '个税表尾信息待核', remuneration_header_unconfirmed: '劳务报酬列表头待核',
 };
 const issueText = (code: string) => issues[code] ?? code;
+
+function importErrorText(message: string) {
+  // 确认前资料可能已变更，接口会把多项原因放在同一条错误里。
+  return message.replace(/\b[a-z_]+(?:, [a-z_]+)*$/g, codes => codes.split(', ').map(issueText).join('、'));
+}
 
 function candidateLabel(candidate: BatchRow['candidates'][number]) {
   const tail = candidate.document_tail ? ` · 证件尾号 ${candidate.document_tail.slice(-4)}` : '';
@@ -70,15 +75,15 @@ function BatchAction({ batch, intent, draftRevision, onCancel, onDenied, onAppli
     okText={intent.kind === 'confirm' ? '确认导入并刷新试算' : '提交本行复核'} cancelText="返回" onCancel={() => { if (!action.pending) onCancel(); }}
     okButtonProps={{ disabled: !valid || conflict }} confirmLoading={action.pending} onOk={submit}>
     <Typography.Paragraph>工资归属月 {batch.salary_month} · 费款所属月 {batch.fee_month} · 主体 #{batch.entity_id} · 版本 V{batch.version}</Typography.Paragraph>
-    {batch.corrects_version != null && <Alert type="warning" showIcon title={`${batch.corrects_version ? `更正原锁账 V${batch.corrects_version}` : '首锁前更正税单'}${draftRevision === undefined ? '' : ` · 当前草稿修订 ${draftRevision}`}`} description="将另存经核新税单；不会改写旧工资版本或自动重锁。" />}
-    {intent.kind === 'confirm' ? <Alert type="info" showIcon title="请核实已逐行检查本批次。" description="确认后，符合条件的代扣事实将更新本月试算草稿；不会锁账或发起付款。" /> :
+    {batch.corrects_version != null && <Alert type="warning" showIcon title={`${batch.corrects_version ? `替换原版本 V${batch.corrects_version}` : '归档前更正税单'}${draftRevision === undefined ? '' : `（当前修改次数 ${draftRevision}）`}`} description="新税单会单独保存，原工资版本保持不变，不会自动归档。" />}
+    {intent.kind === 'confirm' ? <Alert type="info" showIcon title="请确认已逐行核对本批数据。" description="确认后，核对通过的代扣数据会更新到本月月薪试算，不会触发归档或打款。" /> :
       <Form layout="vertical" disabled={action.pending || conflict}>
-        {choosePerson && <Form.Item label="可选候选人员" required><Select aria-label="可选候选人员" placeholder="选择已核实的人员" value={personId}
+        {choosePerson && <Form.Item label="候选人员" required><Select aria-label="候选人员" placeholder="选择已核实的人员" value={personId}
           onChange={(id: number) => { action.reset(); setPersonId(id); }} options={candidates.map(c => ({ value: c.person_id, label: candidateLabel(c) }))} /></Form.Item>}
         <Form.Item label="复核原因" required><Input.TextArea aria-label="复核原因" rows={3} value={reason} maxLength={500}
           onChange={event => { action.reset(); setReason(event.target.value); }} /></Form.Item>
       </Form>}
-    {action.error && <Alert type="error" showIcon title={action.error.message} action={conflict && <Button onClick={onReload}>读取最新批次</Button>} />}
+    {action.error && <Alert type="error" showIcon title={importErrorText(action.error.message)} action={conflict && <Button onClick={onReload}>读取最新批次</Button>} />}
   </Modal>;
 }
 
@@ -106,13 +111,13 @@ function BatchWorkspace({ initial, canManage, canConfirm, canCorrect, onClose, o
     <Space orientation="vertical" style={{ width: '100%' }}>
       <Descriptions size="small" bordered items={[
         { key: 'month', label: '工资归属月', children: batch.salary_month }, { key: 'fee', label: '费款所属月', children: batch.fee_month },
-        { key: 'entity', label: '主体编号', children: batch.entity_id }, { key: 'status', label: '导入状态', children: reviewing ? '待确认' : '已确认' },
+        { key: 'entity', label: '公司主体编号', children: batch.entity_id }, { key: 'status', label: '导入状态', children: reviewing ? '待确认' : '已确认' },
         { key: 'version', label: '批次版本', children: `V${batch.version}` }, { key: 'rows', label: '明细行数', children: batch.row_count },
       ]} />
       {(confirmationBlocked || (reviewing && canConfirm && !batch.can_confirm) || batch.issues.length > 0) && <Alert showIcon type="warning"
-        title={confirmationBlocked ? '服务端未确认导入，请核对阻断项。' : '请核对批次问题及逐行检查结果。'}
+        title={confirmationBlocked ? '暂未通过核对，请先处理下方异常项。' : '请核对本批次的异常项和每行检查结果。'}
         description={batch.issues.map(issueText).join('；') || undefined} />}
-      <Descriptions title="服务端核对小计（元）" size="small" items={[
+      <Descriptions title="系统汇总核对（元）" size="small" items={[
         { key: 'tax', label: '个税', children: money(batch.totals.tax) },
         { key: 'personal', label: '个人公积金', children: money(batch.totals.personal_fund) },
         { key: 'employer', label: '单位公积金', children: money(batch.totals.employer_fund) },
@@ -121,21 +126,21 @@ function BatchWorkspace({ initial, canManage, canConfirm, canCorrect, onClose, o
       <Table size="small" rowKey="index" pagination={false} dataSource={batch.files} columns={[
         { title: '文件序号', dataIndex: 'index' }, { title: '模板', render: (_, file) => file.template && (templates[file.template] ?? file.template) || '待核' },
         { title: '缴存分类', dataIndex: 'contribution_type', render: (value: string | null) => value === 'BACKPAY' ? '补缴（有回执）' : value === 'NORMAL' ? '正常缴存' : '—' },
-        { title: 'SHA-256 指纹', dataIndex: 'fingerprint', render: (hash: string) => <Typography.Text copyable ellipsis={{ tooltip: hash }} style={{ maxWidth: 180 }}>{hash}</Typography.Text> },
+        { title: '文件校验码', dataIndex: 'fingerprint', render: (hash: string) => <Typography.Text copyable ellipsis={{ tooltip: hash }} style={{ maxWidth: 180 }}>{hash}</Typography.Text> },
         { title: '文件问题', render: (_, file) => [...new Set([...(file.issue ? [file.issue] : []), ...file.issues])].map(issueText).join('；') || '无' },
       ]} />
-      <Typography.Text strong>逐行检查（来源金额）</Typography.Text>
+      <Typography.Text strong>逐行核对明细</Typography.Text>
       <Table<BatchRow> size="small" rowKey="id" scroll={{ x: 1030 }} pagination={{ pageSize: 20, showSizeChanger: false }} dataSource={batch.rows}
-        locale={{ emptyText: '此批次没有可检查的明细行' }} columns={[
+        locale={{ emptyText: '本批暂无明细' }} columns={[
           { title: '文件 / 行', key: 'source', render: (_, r) => `${r.file_index} / ${r.number}` },
           { title: '人员编号', key: 'person', render: (_, r) => r.person_id ?? '待匹配' },
           { title: '申报报酬', dataIndex: 'reported_wage', render: money }, { title: '申报个税', dataIndex: 'reported_tax', render: money },
           { title: '个人缴存', dataIndex: 'reported_personal', render: money }, { title: '单位缴存', dataIndex: 'reported_employer', render: money },
-          { title: '核验结果', key: 'issue', render: (_, r) => `${r.sealed ? '封存 · ' : ''}${r.issue ? issueText(r.issue) : '本行无单独问题'}` },
-          ...(canManage && reviewing ? [{ title: '可办复核', key: 'actions', render: (_: unknown, r: BatchRow) => {
+          { title: '核验结果', key: 'issue', render: (_, r) => `${r.sealed ? '封存 · ' : ''}${r.issue ? issueText(r.issue) : '本行无异常'}` },
+          ...(canManage && reviewing ? [{ title: '人工复核', key: 'actions', render: (_: unknown, r: BatchRow) => {
             const options = r.allowed_decisions.filter(d => Object.hasOwn(decisions, d) && (d !== 'SELECT_CANDIDATE' || r.candidates.some(c => c.selectable)));
             return options.length ? <Space wrap>{options.map(decision => <Button key={decision} size="small"
-              onClick={() => setIntent({ kind: 'review', row: r, decision })}>{decisions[decision]}</Button>)}</Space> : r.issue ? '此行不可手工解除' : '—';
+              onClick={() => setIntent({ kind: 'review', row: r, decision })}>{decisions[decision]}</Button>)}</Space> : r.issue ? '需修改原表后重新上传' : '—';
           } }] : []),
         ]} expandable={{ rowExpandable: r => Boolean(r.original_issue || r.candidates.length), expandedRowRender: r => <>
           {r.original_issue && <div>初检问题：{issueText(r.original_issue)}</div>}

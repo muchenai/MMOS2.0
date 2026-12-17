@@ -363,6 +363,8 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
 
     from modules.payroll.tests.test_payslip_files import config as settlement_export_config
 
+    # release() 会修改这个字典，不能把合成的应急提成记录带到后续测试。
+    settings.PAYROLL_MONTHLY_SOURCE_RELEASES = {}
     settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.InMemoryStorage"}}
     settings.PAYROLL_FINAL_EXPORT_CONFIG = {
         kind: settlement_export_config(kind, "SHEETS") for kind in ("BANK", "TAX")

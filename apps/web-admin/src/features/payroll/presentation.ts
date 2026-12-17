@@ -1,3 +1,7 @@
+export const COMMISSION_ROLE_LABELS: Record<string, string> = {
+  PM: '项目经理', PA: '项目助理', QA: '质控组长', QC: '质检员', TEACHING: '带教', AWARD: '带教成果补贴',
+};
+
 export const SALARY_LINE_LABELS: Record<string, string> = {
   PROJECT: '项目线',
   FUNCTIONAL: '职能线',

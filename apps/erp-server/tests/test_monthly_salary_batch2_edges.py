@@ -82,7 +82,7 @@ def test_authoritative_records_without_attendance_are_not_dropped(identity, clie
         and report["company"]["people"] == 2
         and report["company"]["totals"] is None
     )
-    assert any("无法关联" in n for n in report["notes"])
+    assert any("未匹配到人员档案" in n for n in report["notes"])
 
 
 @pytest.mark.parametrize(

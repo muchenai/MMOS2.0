@@ -47,7 +47,7 @@ def writable_draft(month):
     """调用方须在 atomic 内。以唯一封口周期串行化同月首写；不修改考勤事实。"""
     month = draft_month(month)
     if month < date(2026, 12, 1):
-        raise HttpError(409, "二期写入仅适用 2026-12 及以后的归属月")
+        raise HttpError(409, "仅可修改 2026 年 12 月及以后的工资数据")
     cycle = (
         PayrollAttendanceCycle.objects.select_for_update()
         .filter(month=month, status="SEALED", sealed_at__isnull=False)
@@ -57,7 +57,7 @@ def writable_draft(month):
         raise HttpError(409, "该月考勤尚未封口")
     draft, _ = MonthlyPayrollDraft.objects.select_for_update().get_or_create(cycle=cycle)
     if draft.state == MonthlyPayrollDraft.State.LOCKED:
-        raise HttpError(409, "已锁账，不允许改动工资草稿或代扣事实")
+        raise HttpError(409, "本月工资已归档，不能修改工资草稿或代扣数据")
     return draft
 
 
@@ -179,7 +179,7 @@ def validated_adjustment(values):
         any(amounts[k] is not None and amounts[k] < 0 for k in ("AM", "AQ", "AR", "AS"))
         or amounts["AT"] > 0
     ):
-        raise HttpError(422, "补贴、赔偿及补发不得为负；AT 扣款应为负数或零")
+        raise HttpError(422, "补贴、赔偿及补发金额不能为负。扣款请填负数或 0")
     if any(
         "\x00" in value
         for value in (
@@ -189,7 +189,7 @@ def validated_adjustment(values):
             data.taxable_arrears_formula,
         )
     ):
-        raise HttpError(422, "调整依据或计算式含无效字符")
+        raise HttpError(422, "调整依据或计算过程含无效字符")
     if not data.reason.strip() or (amounts["AQ"] and not data.approval_ref.strip()):
         raise HttpError(422, "请填写核对事由；非零离职赔偿必须有审批依据")
     for key, formula in (("AR", data.arrears_formula), ("AS", data.taxable_arrears_formula)):
@@ -197,7 +197,8 @@ def validated_adjustment(values):
             if (amounts[key] or formula.strip()) and _formula_amount(formula) != amounts[key]:
                 raise ValueError
         except ValueError:
-            raise HttpError(422, f"{key} 计算式无效或与金额不一致，不会保存") from None
+            label = "补发" if key == "AR" else "补发应报税"
+            raise HttpError(422, f"{label}计算过程有误或与金额不一致，未保存") from None
     return data, amounts
 
 
@@ -263,7 +264,7 @@ def _save_adjustment(user, person_id, values, *, locked_draft=None):
         return previous
     draft = locked_draft if locked_draft is not None else writable_draft(month)
     if draft.cycle.month != month:
-        raise HttpError(409, "调整与已锁定的工资月不一致")
+        raise HttpError(409, "调整月份与当前工资月份不一致")
     if previous := replay():
         return previous
     if person_id not in adjustment_members(draft, (person_id,)):

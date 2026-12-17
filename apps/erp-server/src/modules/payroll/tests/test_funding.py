@@ -333,7 +333,7 @@ def test_current_confirmation_explicit_zero_and_optional_costs(env, settings, mo
 
 def test_approval_xlsx_digest_no_bank_file_and_no_general_payload(env, monkeypatch, settings):
     e = env
-    with pytest.raises(HttpError, match="固化试算"):
+    with pytest.raises(HttpError, match="请先完成本月算薪核对"):
         service.approval_attachment(e.actor, month=MONTH)
     s = estimate(e)
     row = {

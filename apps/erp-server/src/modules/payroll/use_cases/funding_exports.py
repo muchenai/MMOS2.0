@@ -361,7 +361,7 @@ def approval_attachment(actor, *, month):
     month = draft_month(month)
     current = services.calculated_salary_snapshot(month)
     if not current or not re.fullmatch(r"[a-f0-9]{64}", current.get("digest") or ""):
-        raise HttpError(409, "没有可关联审批的当前固化试算；请先完成试算核对")
+        raise HttpError(409, "请先完成本月算薪核对，再导出审批用工资表")
     digest = current["digest"]
     wb, cover = _book("飞书薪资审批汇总附件", month)
     _row(cover, ["固化试算编号", current["id"]])

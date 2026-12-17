@@ -281,7 +281,7 @@ def test_cutoff_proven_receipt_failure_retry_and_distinct_fund_roster(env, setti
     batch = statutory.stage(data, f)
     assert batch["can_confirm"], batch["issues"]
     cfg["periods"][0]["person_ids"] = [left.pk]
-    with pytest.raises(HttpError, match="重新预检"):
+    with pytest.raises(HttpError, match="请重新上传检查"):
         statutory.confirm(actor, batch)
     cfg["periods"][0]["person_ids"] = []
     posted = statutory.confirm(actor, batch)

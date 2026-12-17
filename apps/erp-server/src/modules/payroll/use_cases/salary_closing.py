@@ -239,11 +239,11 @@ def locked_export_identities(actor, close_id, person_ids):
         or not is_active_close(close)
         or PayrollCloseVersion.objects.filter(month=close.month, version__gt=close.version).exists()
     ):
-        raise HttpError(409, "只能从当前有效试算快照或已归档版本导出")
+        raise HttpError(409, "只能导出当前有效的试算结果或已归档版本")
     ids = set(person_ids)
     rows = list(close.salary_rows.filter(person_id__in=ids))
     if set(r.person_id for r in rows) != ids:
-        raise HttpError(404, "导出范围与锁定快照不符")
+        raise HttpError(404, "导出范围与已核对的工资记录不符")
     return {r.person_id: thaw_identity(r) for r in rows}
 
 
@@ -323,7 +323,7 @@ def _assemble(draft, *, lock=False):
     cycle, versions, people, end = _month_queries(start)
     claimed, complete = published_people(start)
     if not cycle or not complete:
-        raise HttpError(409, "考勤或核准供数不完整，不能固化为完整工资月")
+        raise HttpError(409, "考勤或其他算薪数据不全，请补齐后重新核对")
     roster = list(people.order_by("pk"))
     ids = [p.pk for p in roster]
     if not ids or claimed - set(ids):
@@ -377,11 +377,11 @@ def _assemble(draft, *, lock=False):
             if item["missing_columns"] or any(
                 cols[k] is None for k in ("N", "Q", "AU", "AS", "BA", "BB")
             ):
-                raise HttpError(409, f"人员 #{pid} 仍有缺项，不能锁账")
+                raise HttpError(409, f"人员 #{pid} 的工资资料仍有缺项，请补齐后重新核对")
             if Decimal(cols["BB"]) < 0 or Decimal(cols["AU"]) - Decimal(cols["AS"]) - Decimal(
                 cols["BA"]
             ) != Decimal(cols["BB"]):
-                raise HttpError(409, "存在负实发或逐人勾稽差额")
+                raise HttpError(409, "有员工实发工资为负或金额核对不一致")
             fee_months = {**fee_periods[pid], "social": item["source_refs"]["social_fee_month"]}
             if "tax_fee_month" in item["source_refs"]:
                 fee_months["tax"] = item["source_refs"]["tax_fee_month"]
@@ -456,7 +456,7 @@ def _assemble(draft, *, lock=False):
 
     require_reconciled_benefits(start, rows)
     if totals["AU"] - totals["AS"] - totals["BA"] != totals["BB"]:
-        raise HttpError(409, "整表勾稽不平")
+        raise HttpError(409, "全月工资金额核对不一致")
     snapshot = {
         "month": mt,
         "cycle_version": cycle.version,
@@ -669,7 +669,7 @@ def materialize_calculated_close(actor, *, month, reason=""):
             .first()
         )
         if not cycle:
-            raise HttpError(409, "当月考勤尚未封口，不能生成正式快照")
+            raise HttpError(409, "本月考勤尚未封口，不能生成正式工资记录")
         existing = (
             PayrollCloseVersion.objects.select_for_update()
             .select_related("draft", "calculation")
@@ -681,7 +681,7 @@ def materialize_calculated_close(actor, *, month, reason=""):
             return existing.pk
         draft = writable_draft(start)
         if draft.state != "CALCULATED":
-            raise HttpError(409, "请先在算薪校验与归档页执行试算核对并通过全部前置校验")
+            raise HttpError(409, "请先在「月薪核对归档」完成算薪核对，处理所有待办问题")
         version = _version(draft)
         calc = (
             draft.calculations.filter(version=version, revision=draft.revision)
@@ -689,10 +689,10 @@ def materialize_calculated_close(actor, *, month, reason=""):
             .first()
         )
         if not calc:
-            raise HttpError(409, "当前试算快照已过期，请重新执行试算核对")
+            raise HttpError(409, "当前试算结果已过期，请重新执行算薪核对")
         snap, private = _assemble(draft, lock=True)
         if fingerprint([start.isoformat(), calc.version, snap]) != calc.digest:
-            raise HttpError(409, "来源或核算依据已变化，请先重新执行试算核对")
+            raise HttpError(409, "来源或核算依据已变化，请先重新执行算薪核对")
         linked_ref = _linked_approval_ref(draft)
         ref = (
             linked_ref
@@ -749,14 +749,14 @@ def bind_salary_approval(
         return _receipt(old)
     draft_probe = MonthlyPayrollDraft.objects.filter(cycle__month=start).first()
     if not draft_probe or draft_probe.state != "CALCULATED":
-        raise HttpError(409, "请先完成本月试算核对并通过勾稽校验，再关联飞书审批单")
+        raise HttpError(409, "请先核对本月工资，确认各项金额一致后再关联飞书审批单")
     calc = (
         PayrollCalculation.objects.filter(draft=draft_probe, revision=draft_probe.revision)
         .order_by("-pk")
         .first()
     )
     if not calc:
-        raise HttpError(409, "没有对应的试算核对快照，请先执行试算核对")
+        raise HttpError(409, "未找到对应的试算结果，请先执行算薪核对")
     proof = None
     approval_cfg = settings.PAYROLL_CLOSE_CONFIG.get("approval")
     if isinstance(approval_cfg, dict) and approval_cfg.get("app_id"):
@@ -777,7 +777,7 @@ def bind_salary_approval(
         require_any_payroll_permission(user, PREPARE, LOCK)
         _exact_revision(draft, expected_revision)
         if draft.state != "CALCULATED":
-            raise HttpError(409, "试算状态已变更，请重新执行试算核对")
+            raise HttpError(409, "试算状态已变更，请重新执行算薪核对")
         latest_close = (
             draft.closed_versions.select_for_update()
             .select_related("draft", "calculation")
@@ -793,10 +793,10 @@ def bind_salary_approval(
                 .first()
             )
             if not calc:
-                raise HttpError(409, "试算已变更，请先重新执行试算核对")
+                raise HttpError(409, "试算已变更，请先重新执行算薪核对")
         snap, private = _assemble(draft, lock=True)
         if fingerprint([start.isoformat(), calc.version, snap]) != calc.digest:
-            raise HttpError(409, "来源或核算依据已变化，请先重新执行试算核对")
+            raise HttpError(409, "来源或核算依据已变化，请先重新执行算薪核对")
         if proof:
             ev = _evidence(proof, user, calc, approval_ref, False)
             if is_active_close(latest_close):

@@ -1,5 +1,5 @@
 export const adjustmentColumns = {
-  AM: '待岗补贴', AQ: '离职赔偿金', AR: '补发', AS: '补发应报税', AT: '扣款',
+  AM: '待岗补贴', AQ: '离职赔偿金', AR: '补发金额', AS: '补发应报税金额', AT: '扣款金额',
 } as const;
 
 export const trialColumns: Record<string, string> = {
@@ -8,7 +8,23 @@ export const trialColumns: Record<string, string> = {
   R: '档案变动', S: '最近变动日', T: '变动前工作日', U: '变动后基础标准', V: '变动后能力标准', W: '变动后管理标准',
   X: '变动前基础标准', Y: '变动前能力标准', Z: '变动前管理标准',
   AA: '实际底薪', AB: '实际能力补贴', AC: '实际管理补贴', AD: '加班工资', AE: '带薪工资',
-  AF: '出勤绩效', AG: '其他额外发放', AH: '项目利润提成', AI: '职能绩效', AJ: '内推奖励', AK: '专项补贴', AL: '通勤补贴', AM: adjustmentColumns.AM, AN: '稳岗补贴', AO: '培训补贴', AP: '见习补贴',
+  AF: '出勤绩效', AG: '其他发放', AH: '项目利润提成', AI: '职能绩效', AJ: '内推奖励', AK: '专项补贴', AL: '通勤补贴', AM: adjustmentColumns.AM, AN: '稳岗补贴', AO: '培训补贴', AP: '见习补贴',
   AQ: adjustmentColumns.AQ, AR: adjustmentColumns.AR, AS: adjustmentColumns.AS, AT: adjustmentColumns.AT, AU: '报税工资', AV: '个人所得税', AW: '养老保险', AX: '医疗保险', AY: '失业保险', AZ: '公积金',
-  BA: '代缴小计', BB: '实发工资',
+  BA: '代扣小计', BB: '实发工资',
 };
+
+// 这些提示来自算薪公式和历史备资记录。只转换系统提示，不改员工填写的备注、凭证或导出数据。
+const sourceLabels: Record<string, string> = {
+  benefits: '补贴', performance: '提成与绩效', insurance: '五险', training: '培训',
+};
+
+export function salaryIssueLabel(message: string) {
+  return message
+    .replace(/^(benefits|performance|insurance|training)(?= |：)/, key => sourceLabels[key])
+    .replace('已配置的发布件不可读或校验失败，不采用其金额', '数据无法读取或核对未通过，暂不计入工资')
+    .replace(/\b(?:L|M|N|O|Q|AD|AE|BA|BB|AS) (?=应出勤|出勤|法定计薪|计薪|带薪|加班|代缴|实发|补发|兼职|年假|实习生|各段)/g, '')
+    .replace(/\b(AL|AN|Q|AS)\b ?/g, (_, code: string) => trialColumns[code])
+    .replace('现金应发不含 补发应报税金额', '现金应发不含补发应报税金额')
+    .replace('代缴小计不是整分，不能自动勾稽', '代扣小计有不足 1 分的金额，请核对')
+    .replace('稳岗资格已达标，但本月档案入档事实不足，不自动发放。', '已符合稳岗条件，请补齐本月薪资档案后再发放。');
+}

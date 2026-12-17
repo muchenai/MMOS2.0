@@ -41,10 +41,10 @@ def lock_current(close_id):
     # 只锁该版本，不反向再锁 cycle/draft；反锁必须取得同一行。调用方保持 atomic。
     close = PayrollCloseVersion.objects.select_for_update().filter(pk=close_id).first()
     if not close:
-        raise HttpError(404, "找不到锁账版本")
+        raise HttpError(404, "未找到对应的工资版本")
     snap = snapshot(str(close.month)[:7])
     if not snap or snap["id"] != close_id:
-        raise HttpError(409, "该版本已不在当前锁账状态")
+        raise HttpError(409, "该工资版本已失效，请刷新")
     return snap
 
 
@@ -159,7 +159,7 @@ def resolve_close_id(actor, *, close_id=None, month=None, reason="", materialize
     if close_id is not None:
         return close_id
     if not month:
-        raise HttpError(422, "需要提供快照版本编号或月份")
+        raise HttpError(422, "请提供工资版本编号或月份")
     snap = snapshot(month)
     if snap:
         return snap["id"]
@@ -167,7 +167,7 @@ def resolve_close_id(actor, *, close_id=None, month=None, reason="", materialize
         from .. import services
 
         return services.materialize_calculated_close(actor, month=month, reason=reason)
-    raise HttpError(409, "当月尚未生成有效工资条快照")
+    raise HttpError(409, "本月暂无有效的工资条记录")
 
 
 def period(actor, month):
@@ -230,7 +230,7 @@ def generate(actor, *, close_id=None, month=None, reason="", idempotency_key, al
                 continue
             groups, as_difference = project(rows[e.person_id])
             if fingerprints(groups, as_difference)[1] != e.fingerprint:
-                raise HttpError(409, "锁账明细与已开放资格不一致")
+                raise HttpError(409, "工资明细与可生成工资条的人员不一致")
             corrected = snap["version"] > 1
             if corrected and not snap["reason"].strip():
                 raise HttpError(409, "更正版缺少核准原因")

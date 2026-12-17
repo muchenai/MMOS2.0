@@ -30,7 +30,7 @@ beforeEach(() => {
   post.mockReset();
 });
 
-describe('算薪校验与归档页（无人工锁账/反锁按钮）', () => {
+describe('月薪核对与归档页（无人工锁账/反锁按钮）', () => {
   it('不再渲染人工锁账或反锁按钮，提供试算核对与关联飞书审批单自动归档入口', async () => {
     get.mockResolvedValue(
       ok({
@@ -66,8 +66,11 @@ describe('算薪校验与归档页（无人工锁账/反锁按钮）', () => {
       'reopen_monthly_salary',
       'waive_monthly_income_tax',
     );
-    expect(await screen.findByText(/试算核对 · 修订 4 · 当前生效快照 V1/)).toBeVisible();
-    expect(screen.getByText('试算快照')).toBeVisible();
+    expect(await screen.findByText(/核对通过 · 修改次数 4 · 当前生效版本 V1/)).toBeVisible();
+    expect(screen.getByText('生效中')).toBeVisible();
+    expect(screen.getByRole('button', { name: '执行算薪核对' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '同步补贴与培训数据' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '登记免扣个税' })).toBeVisible();
     expect(screen.queryByRole('button', { name: /核验飞书终审并锁账/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /反锁并建立更正版/ })).not.toBeInTheDocument();
 
@@ -76,7 +79,7 @@ describe('算薪校验与归档页（无人工锁账/反锁按钮）', () => {
     fireEvent.change(modal.getByLabelText('飞书审批单号'), {
       target: { value: 'FEISHU-INST-202612' },
     });
-    fireEvent.click(modal.getByRole('button', { name: '确认办理' }));
+    fireEvent.click(modal.getByRole('button', { name: '确认提交' }));
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith('/api/v1/payroll/closing/approval-link', {
         body: {

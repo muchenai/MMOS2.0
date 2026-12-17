@@ -123,7 +123,7 @@ def _row(n, cells, month):
     pid = None if cells[1] in (None, "") else integer(1, 1, 2**63 - 1)
     no, doc = text(2), text(3)
     if (not pid and not no) or no != no.strip() or len(no) > 64 or "\x00" in no:
-        raise row_error(n, "须提供人员 ID 或准确的文本工号")
+        raise row_error(n, "请提供人员编号或文本格式的完整工号")
     if doc and (
         not re.fullmatch(r"[A-Za-z0-9]{8,32}", doc) or re.fullmatch(r"[0-9]+[Ee][0-9]+", doc)
     ):
@@ -149,7 +149,7 @@ def upload_bytes(upload):
     if not upload or PurePath(upload.name or "").suffix.lower() != ".xlsx":
         raise HttpError(422, "请使用标准 .xlsx 补发表")
     if getattr(upload, "size", 0) > MAX_BYTES:
-        raise HttpError(422, "标准补发表不得超过 1 MiB")
+        raise HttpError(422, "补发表不能超过 1MB")
     raw = upload.read(MAX_BYTES + 1)
     if not isinstance(raw, bytes) or len(raw) > MAX_BYTES or not raw.startswith(b"PK\x03\x04"):
         raise HttpError(422, "文件大小或格式不符合标准 .xlsx 补发表")
@@ -164,7 +164,7 @@ def parse_rows(raw, month):
             book = load_workbook(BytesIO(raw), read_only=True, data_only=False, keep_links=False)
         try:
             if SHEET not in book.sheetnames or set(book.sheetnames) - {SHEET, GUIDE}:
-                raise HttpError(422, "工作簿须包含标准补发表，不接受其他数据工作表")
+                raise HttpError(422, "Excel 文件只能包含标准补发表和填写说明")
             ws = book[SHEET]
             if (ws.max_column or 0) > len(HEADERS) or (ws.max_row or 0) > MAX_ROWS + 1:
                 raise HttpError(422, "补发表行列超出标准范围")

@@ -253,7 +253,7 @@ def test_only_document_and_name_or_exact_subject_remuneration_can_pass(case, tem
     )
     bad = stage(c, file=wrong)
     assert bad["issues"] == (["name_mismatch"] if template == "B1" else ["taxable_wage_mismatch"])
-    with pytest.raises(HttpError, match="阻断"):
+    with pytest.raises(HttpError, match="导入前请先处理以下问题"):
         confirm(c, bad)
     assert stage(c, file=good)["can_confirm"]
 
