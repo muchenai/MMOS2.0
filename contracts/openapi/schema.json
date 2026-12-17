@@ -57895,6 +57895,107 @@
         "title": "PersonProjectAssociation",
         "type": "object"
       },
+      "PersonSocialMonthlyRowOut": {
+        "additionalProperties": false,
+        "properties": {
+          "company_total": {
+            "title": "Company Total",
+            "type": "string"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "has_backpay": {
+            "title": "Has Backpay",
+            "type": "boolean"
+          },
+          "is_company_borne_overdue": {
+            "title": "Is Company Borne Overdue",
+            "type": "boolean"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "personal_medical": {
+            "title": "Personal Medical",
+            "type": "string"
+          },
+          "personal_pension": {
+            "title": "Personal Pension",
+            "type": "string"
+          },
+          "personal_total": {
+            "title": "Personal Total",
+            "type": "string"
+          },
+          "personal_unemployment": {
+            "title": "Personal Unemployment",
+            "type": "string"
+          },
+          "reconciliation_status": {
+            "title": "Reconciliation Status",
+            "type": "string"
+          },
+          "reconciliation_status_label": {
+            "title": "Reconciliation Status Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fee_month",
+          "payroll_entity_name",
+          "personal_pension",
+          "personal_medical",
+          "personal_unemployment",
+          "personal_total",
+          "company_total",
+          "has_backpay",
+          "is_company_borne_overdue",
+          "reconciliation_status",
+          "reconciliation_status_label"
+        ],
+        "title": "PersonSocialMonthlyRowOut",
+        "type": "object"
+      },
+      "PersonSocialSecuritySummaryOut": {
+        "additionalProperties": false,
+        "properties": {
+          "has_profile": {
+            "title": "Has Profile",
+            "type": "boolean"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SocialSecurityProfileOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recent_summaries": {
+            "items": {
+              "$ref": "#/components/schemas/PersonSocialMonthlyRowOut"
+            },
+            "title": "Recent Summaries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "person_id",
+          "has_profile",
+          "recent_summaries"
+        ],
+        "title": "PersonSocialSecuritySummaryOut",
+        "type": "object"
+      },
       "PersonSourceAttachmentView": {
         "additionalProperties": false,
         "properties": {
@@ -81676,6 +81777,2522 @@
         "title": "SheetInspectionIn",
         "type": "object"
       },
+      "SocialAlertResolveIn": {
+        "additionalProperties": false,
+        "properties": {
+          "resolve_note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Resolve Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resolve_note"
+        ],
+        "title": "SocialAlertResolveIn",
+        "type": "object"
+      },
+      "SocialAlertsPushIn": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "fee_month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Fee Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fee_month"
+        ],
+        "title": "SocialAlertsPushIn",
+        "type": "object"
+      },
+      "SocialAlertsPushOut": {
+        "additionalProperties": false,
+        "properties": {
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "notice_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Notice Ids",
+            "type": "array"
+          },
+          "open_alert_count": {
+            "title": "Open Alert Count",
+            "type": "integer"
+          },
+          "recipient_count": {
+            "title": "Recipient Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fee_month",
+          "open_alert_count",
+          "recipient_count",
+          "notice_ids"
+        ],
+        "title": "SocialAlertsPushOut",
+        "type": "object"
+      },
+      "SocialBaseHistoryOut": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_by_name": {
+            "title": "Changed By Name",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective_month": {
+            "title": "Effective Month",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "new_base": {
+            "title": "New Base",
+            "type": "string"
+          },
+          "previous_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Base"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "effective_month",
+          "new_base",
+          "reason",
+          "changed_by_name",
+          "created_at"
+        ],
+        "title": "SocialBaseHistoryOut",
+        "type": "object"
+      },
+      "SocialChangeTaskListOut": {
+        "additionalProperties": false,
+        "properties": {
+          "first_half_count": {
+            "title": "First Half Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SocialChangeTaskOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "remove_count": {
+            "title": "Remove Count",
+            "type": "integer"
+          },
+          "second_half_count": {
+            "title": "Second Half Count",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "first_half_count",
+          "second_half_count",
+          "remove_count",
+          "items"
+        ],
+        "title": "SocialChangeTaskListOut",
+        "type": "object"
+      },
+      "SocialChangeTaskOut": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_round": {
+            "title": "Batch Round",
+            "type": "string"
+          },
+          "batch_round_label": {
+            "title": "Batch Round Label",
+            "type": "string"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "contribution_base": {
+            "title": "Contribution Base",
+            "type": "string"
+          },
+          "effective_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Month"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "failure_reason": {
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "handled_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled At"
+          },
+          "handled_by_name": {
+            "title": "Handled By Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "id_number_masked": {
+            "title": "Id Number Masked",
+            "type": "string"
+          },
+          "merged_into_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged Into Month"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "payroll_entity_id": {
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "receipt_download_url": {
+            "title": "Receipt Download Url",
+            "type": "string"
+          },
+          "receipt_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt File Id"
+          },
+          "receipt_file_name": {
+            "title": "Receipt File Name",
+            "type": "string"
+          },
+          "receipt_uploaded_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Uploaded At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          },
+          "task_type": {
+            "title": "Task Type",
+            "type": "string"
+          },
+          "task_type_label": {
+            "title": "Task Type Label",
+            "type": "string"
+          },
+          "trigger_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Date"
+          },
+          "trigger_source": {
+            "title": "Trigger Source",
+            "type": "string"
+          },
+          "trigger_source_label": {
+            "title": "Trigger Source Label",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "employment_status",
+          "payroll_entity_id",
+          "payroll_entity_name",
+          "city",
+          "month",
+          "task_type",
+          "task_type_label",
+          "batch_round",
+          "batch_round_label",
+          "status",
+          "status_label",
+          "trigger_source",
+          "trigger_source_label",
+          "id_number_masked",
+          "contribution_base",
+          "receipt_file_name",
+          "receipt_download_url",
+          "failure_reason",
+          "note",
+          "version",
+          "handled_by_name",
+          "updated_at"
+        ],
+        "title": "SocialChangeTaskOut",
+        "type": "object"
+      },
+      "SocialCsvExportOut": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "SocialCsvExportOut",
+        "type": "object"
+      },
+      "SocialEntityOptionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_enabled": {
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "region_note": {
+            "title": "Region Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "region_note",
+          "is_enabled"
+        ],
+        "title": "SocialEntityOptionOut",
+        "type": "object"
+      },
+      "SocialImportBatchOut": {
+        "additionalProperties": false,
+        "properties": {
+          "backpay_row_count": {
+            "title": "Backpay Row Count",
+            "type": "integer"
+          },
+          "company_total": {
+            "title": "Company Total",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "default_month": {
+            "title": "Default Month",
+            "type": "string"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "files_summary": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Files Summary",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "imported_by_name": {
+            "title": "Imported By Name",
+            "type": "string"
+          },
+          "imported_detail_rows": {
+            "title": "Imported Detail Rows",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "payroll_entity_id": {
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "personal_total": {
+            "title": "Personal Total",
+            "type": "string"
+          },
+          "skipped_duplicate_rows": {
+            "title": "Skipped Duplicate Rows",
+            "type": "integer"
+          },
+          "tax_receipt_count": {
+            "title": "Tax Receipt Count",
+            "type": "integer"
+          },
+          "total_detail_rows": {
+            "title": "Total Detail Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "payroll_entity_id",
+          "payroll_entity_name",
+          "default_month",
+          "file_count",
+          "total_detail_rows",
+          "imported_detail_rows",
+          "skipped_duplicate_rows",
+          "backpay_row_count",
+          "tax_receipt_count",
+          "personal_total",
+          "company_total",
+          "note",
+          "files_summary",
+          "imported_by_name",
+          "created_at"
+        ],
+        "title": "SocialImportBatchOut",
+        "type": "object"
+      },
+      "SocialImportConfirmOut": {
+        "additionalProperties": false,
+        "properties": {
+          "affected_fee_months": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Fee Months",
+            "type": "array"
+          },
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "batch": {
+            "$ref": "#/components/schemas/SocialImportBatchOut"
+          },
+          "overdue_company_expense_count": {
+            "title": "Overdue Company Expense Count",
+            "type": "integer"
+          },
+          "reconciled_alert_count": {
+            "title": "Reconciled Alert Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch",
+          "affected_fee_months",
+          "reconciled_alert_count",
+          "overdue_company_expense_count",
+          "audit_log_id"
+        ],
+        "title": "SocialImportConfirmOut",
+        "type": "object"
+      },
+      "SocialImportFileSummaryOut": {
+        "additionalProperties": false,
+        "properties": {
+          "backpay_count": {
+            "title": "Backpay Count",
+            "type": "integer"
+          },
+          "company_total": {
+            "title": "Company Total",
+            "type": "string"
+          },
+          "detected_insurance_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Insurance Type"
+          },
+          "detected_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Month"
+          },
+          "detected_payer_side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Payer Side"
+          },
+          "duplicate_count": {
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "needs_label_confirmation": {
+            "title": "Needs Label Confirmation",
+            "type": "boolean"
+          },
+          "personal_total": {
+            "title": "Personal Total",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "tax_receipt_count": {
+            "title": "Tax Receipt Count",
+            "type": "integer"
+          },
+          "tax_receipt_total": {
+            "title": "Tax Receipt Total",
+            "type": "string"
+          },
+          "template_label": {
+            "title": "Template Label",
+            "type": "string"
+          },
+          "template_type": {
+            "title": "Template Type",
+            "type": "string"
+          },
+          "valid_count": {
+            "title": "Valid Count",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "filename",
+          "template_type",
+          "template_label",
+          "needs_label_confirmation",
+          "row_count",
+          "valid_count",
+          "duplicate_count",
+          "backpay_count",
+          "tax_receipt_count",
+          "error_count",
+          "personal_total",
+          "company_total",
+          "tax_receipt_total",
+          "warnings"
+        ],
+        "title": "SocialImportFileSummaryOut",
+        "type": "object"
+      },
+      "SocialImportPreviewErrorOut": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "row_no": {
+            "title": "Row No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "row_no",
+          "field",
+          "message"
+        ],
+        "title": "SocialImportPreviewErrorOut",
+        "type": "object"
+      },
+      "SocialImportPreviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "backpay_row_count": {
+            "title": "Backpay Row Count",
+            "type": "integer"
+          },
+          "can_confirm": {
+            "title": "Can Confirm",
+            "type": "boolean"
+          },
+          "company_total": {
+            "title": "Company Total",
+            "type": "string"
+          },
+          "default_month": {
+            "title": "Default Month",
+            "type": "string"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/SocialImportPreviewErrorOut"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SocialImportFileSummaryOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "new_detail_rows": {
+            "title": "New Detail Rows",
+            "type": "integer"
+          },
+          "payroll_entity_id": {
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "personal_total": {
+            "title": "Personal Total",
+            "type": "string"
+          },
+          "skipped_duplicate_rows": {
+            "title": "Skipped Duplicate Rows",
+            "type": "integer"
+          },
+          "tax_receipt_count": {
+            "title": "Tax Receipt Count",
+            "type": "integer"
+          },
+          "tax_receipt_total": {
+            "title": "Tax Receipt Total",
+            "type": "string"
+          },
+          "total_detail_rows": {
+            "title": "Total Detail Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "payroll_entity_id",
+          "payroll_entity_name",
+          "default_month",
+          "file_count",
+          "total_detail_rows",
+          "new_detail_rows",
+          "skipped_duplicate_rows",
+          "backpay_row_count",
+          "tax_receipt_count",
+          "error_count",
+          "can_confirm",
+          "personal_total",
+          "company_total",
+          "tax_receipt_total",
+          "files",
+          "errors"
+        ],
+        "title": "SocialImportPreviewOut",
+        "type": "object"
+      },
+      "SocialLedgerExportIn": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "fee_month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fee_month"
+        ],
+        "title": "SocialLedgerExportIn",
+        "type": "object"
+      },
+      "SocialMonthlySummaryOut": {
+        "additionalProperties": false,
+        "properties": {
+          "company_total": {
+            "title": "Company Total",
+            "type": "string"
+          },
+          "detail_row_count": {
+            "title": "Detail Row Count",
+            "type": "integer"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "has_backpay": {
+            "title": "Has Backpay",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "id_number_masked": {
+            "title": "Id Number Masked",
+            "type": "string"
+          },
+          "is_company_borne_overdue": {
+            "title": "Is Company Borne Overdue",
+            "type": "boolean"
+          },
+          "payroll_entity_id": {
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "personal_medical": {
+            "title": "Personal Medical",
+            "type": "string"
+          },
+          "personal_pension": {
+            "title": "Personal Pension",
+            "type": "string"
+          },
+          "personal_total": {
+            "title": "Personal Total",
+            "type": "string"
+          },
+          "personal_unemployment": {
+            "title": "Personal Unemployment",
+            "type": "string"
+          },
+          "reconciliation_status": {
+            "title": "Reconciliation Status",
+            "type": "string"
+          },
+          "reconciliation_status_label": {
+            "title": "Reconciliation Status Label",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "payroll_entity_id",
+          "payroll_entity_name",
+          "fee_month",
+          "employee_no",
+          "person_name",
+          "id_number_masked",
+          "personal_pension",
+          "personal_medical",
+          "personal_unemployment",
+          "personal_total",
+          "company_total",
+          "has_backpay",
+          "is_company_borne_overdue",
+          "reconciliation_status",
+          "reconciliation_status_label",
+          "detail_row_count",
+          "updated_at"
+        ],
+        "title": "SocialMonthlySummaryOut",
+        "type": "object"
+      },
+      "SocialOverdueCompanyExpenseOut": {
+        "additionalProperties": false,
+        "properties": {
+          "company_amount": {
+            "title": "Company Amount",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "payroll_entity_id": {
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "personal_amount": {
+            "title": "Personal Amount",
+            "type": "string"
+          },
+          "reason_note": {
+            "title": "Reason Note",
+            "type": "string"
+          },
+          "resignation_last_working_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resignation Last Working Date"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "payroll_entity_id",
+          "payroll_entity_name",
+          "fee_month",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "personal_amount",
+          "company_amount",
+          "total_amount",
+          "reason_note",
+          "updated_at"
+        ],
+        "title": "SocialOverdueCompanyExpenseOut",
+        "type": "object"
+      },
+      "SocialOverviewQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          }
+        },
+        "title": "SocialOverviewQuery",
+        "type": "object"
+      },
+      "SocialPaymentsLedgerOut": {
+        "additionalProperties": false,
+        "properties": {
+          "alert_counts_by_kind": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Alert Counts By Kind",
+            "type": "object"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/SocialReconciliationAlertOut"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/SocialImportBatchOut"
+            },
+            "title": "Batches",
+            "type": "array"
+          },
+          "company_total": {
+            "title": "Company Total",
+            "type": "string"
+          },
+          "detail_grand_total": {
+            "title": "Detail Grand Total",
+            "type": "string"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "open_alert_count": {
+            "title": "Open Alert Count",
+            "type": "integer"
+          },
+          "overdue_expense_count": {
+            "title": "Overdue Expense Count",
+            "type": "integer"
+          },
+          "overdue_expense_total": {
+            "title": "Overdue Expense Total",
+            "type": "string"
+          },
+          "overdue_expenses": {
+            "items": {
+              "$ref": "#/components/schemas/SocialOverdueCompanyExpenseOut"
+            },
+            "title": "Overdue Expenses",
+            "type": "array"
+          },
+          "personal_medical_total": {
+            "title": "Personal Medical Total",
+            "type": "string"
+          },
+          "personal_pension_total": {
+            "title": "Personal Pension Total",
+            "type": "string"
+          },
+          "personal_total": {
+            "title": "Personal Total",
+            "type": "string"
+          },
+          "personal_unemployment_total": {
+            "title": "Personal Unemployment Total",
+            "type": "string"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/SocialMonthlySummaryOut"
+            },
+            "title": "Summaries",
+            "type": "array"
+          },
+          "summary_count": {
+            "title": "Summary Count",
+            "type": "integer"
+          },
+          "tax_receipt_count": {
+            "title": "Tax Receipt Count",
+            "type": "integer"
+          },
+          "tax_receipt_diff": {
+            "title": "Tax Receipt Diff",
+            "type": "string"
+          },
+          "tax_receipt_total": {
+            "title": "Tax Receipt Total",
+            "type": "string"
+          },
+          "tax_receipts": {
+            "items": {
+              "$ref": "#/components/schemas/SocialTaxReceiptOut"
+            },
+            "title": "Tax Receipts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fee_month",
+          "summary_count",
+          "personal_pension_total",
+          "personal_medical_total",
+          "personal_unemployment_total",
+          "personal_total",
+          "company_total",
+          "detail_grand_total",
+          "tax_receipt_count",
+          "tax_receipt_total",
+          "tax_receipt_diff",
+          "open_alert_count",
+          "alert_counts_by_kind",
+          "overdue_expense_count",
+          "overdue_expense_total",
+          "summaries",
+          "tax_receipts",
+          "alerts",
+          "overdue_expenses",
+          "batches"
+        ],
+        "title": "SocialPaymentsLedgerOut",
+        "type": "object"
+      },
+      "SocialPaymentsLedgerQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "alert_kind": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert Kind"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "fee_month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Fee Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fee_month"
+        ],
+        "title": "SocialPaymentsLedgerQuery",
+        "type": "object"
+      },
+      "SocialPersonOptionsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search"
+          }
+        },
+        "title": "SocialPersonOptionsQuery",
+        "type": "object"
+      },
+      "SocialProfilesQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 24,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "SocialProfilesQuery",
+        "type": "object"
+      },
+      "SocialReconcileIn": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "fee_month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Fee Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fee_month"
+        ],
+        "title": "SocialReconcileIn",
+        "type": "object"
+      },
+      "SocialReconcileOut": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Entity Ids",
+            "type": "array"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "open_alert_count": {
+            "title": "Open Alert Count",
+            "type": "integer"
+          },
+          "overdue_expense_count": {
+            "title": "Overdue Expense Count",
+            "type": "integer"
+          },
+          "summary_count": {
+            "title": "Summary Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fee_month",
+          "entity_ids",
+          "summary_count",
+          "open_alert_count",
+          "overdue_expense_count"
+        ],
+        "title": "SocialReconcileOut",
+        "type": "object"
+      },
+      "SocialReconciliationAlertOut": {
+        "additionalProperties": false,
+        "properties": {
+          "alert_kind": {
+            "title": "Alert Kind",
+            "type": "string"
+          },
+          "alert_kind_label": {
+            "title": "Alert Kind Label",
+            "type": "string"
+          },
+          "detail_json": {
+            "additionalProperties": true,
+            "title": "Detail Json",
+            "type": "object"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "id_number_masked": {
+            "title": "Id Number Masked",
+            "type": "string"
+          },
+          "is_resolved": {
+            "title": "Is Resolved",
+            "type": "boolean"
+          },
+          "payroll_entity_id": {
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "resolve_note": {
+            "title": "Resolve Note",
+            "type": "string"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "resolved_by_name": {
+            "title": "Resolved By Name",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "payroll_entity_id",
+          "payroll_entity_name",
+          "fee_month",
+          "alert_kind",
+          "alert_kind_label",
+          "employee_no",
+          "person_name",
+          "id_number_masked",
+          "summary",
+          "detail_json",
+          "is_resolved",
+          "resolve_note",
+          "resolved_by_name",
+          "updated_at"
+        ],
+        "title": "SocialReconciliationAlertOut",
+        "type": "object"
+      },
+      "SocialSecurityCapabilitiesOut": {
+        "additionalProperties": false,
+        "properties": {
+          "can_export_sensitive": {
+            "title": "Can Export Sensitive",
+            "type": "boolean"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_view": {
+            "title": "Can View",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "can_view",
+          "can_manage",
+          "can_export_sensitive"
+        ],
+        "title": "SocialSecurityCapabilitiesOut",
+        "type": "object"
+      },
+      "SocialSecurityOverviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "backpay_row_count": {
+            "title": "Backpay Row Count",
+            "type": "integer"
+          },
+          "calendar_error": {
+            "default": "",
+            "title": "Calendar Error",
+            "type": "string"
+          },
+          "calendar_ready": {
+            "title": "Calendar Ready",
+            "type": "boolean"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/SocialSecurityCapabilitiesOut"
+          },
+          "company_total": {
+            "title": "Company Total",
+            "type": "string"
+          },
+          "completed_task_count": {
+            "title": "Completed Task Count",
+            "type": "integer"
+          },
+          "deferred_count": {
+            "title": "Deferred Count",
+            "type": "integer"
+          },
+          "detail_total": {
+            "title": "Detail Total",
+            "type": "string"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/SocialEntityOptionOut"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "exception_count": {
+            "title": "Exception Count",
+            "type": "integer"
+          },
+          "failed_task_count": {
+            "title": "Failed Task Count",
+            "type": "integer"
+          },
+          "first_half_pending_count": {
+            "title": "First Half Pending Count",
+            "type": "integer"
+          },
+          "insured_count": {
+            "title": "Insured Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "open_alert_count": {
+            "title": "Open Alert Count",
+            "type": "integer"
+          },
+          "overdue_company_expense_count": {
+            "title": "Overdue Company Expense Count",
+            "type": "integer"
+          },
+          "overdue_company_expense_total": {
+            "title": "Overdue Company Expense Total",
+            "type": "string"
+          },
+          "pending_add_count": {
+            "title": "Pending Add Count",
+            "type": "integer"
+          },
+          "pending_remove_count": {
+            "title": "Pending Remove Count",
+            "type": "integer"
+          },
+          "personal_total": {
+            "title": "Personal Total",
+            "type": "string"
+          },
+          "remove_pending_count": {
+            "title": "Remove Pending Count",
+            "type": "integer"
+          },
+          "second_half_pending_count": {
+            "title": "Second Half Pending Count",
+            "type": "integer"
+          },
+          "stop_reminder_due_count": {
+            "title": "Stop Reminder Due Count",
+            "type": "integer"
+          },
+          "stop_reminder_working_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reminder Working Day"
+          },
+          "stopped_count": {
+            "title": "Stopped Count",
+            "type": "integer"
+          },
+          "summary_person_count": {
+            "title": "Summary Person Count",
+            "type": "integer"
+          },
+          "tax_receipt_count": {
+            "title": "Tax Receipt Count",
+            "type": "integer"
+          },
+          "tax_receipt_diff": {
+            "title": "Tax Receipt Diff",
+            "type": "string"
+          },
+          "tax_receipt_total": {
+            "title": "Tax Receipt Total",
+            "type": "string"
+          },
+          "total_profiles": {
+            "title": "Total Profiles",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "capabilities",
+          "entities",
+          "total_profiles",
+          "insured_count",
+          "pending_add_count",
+          "pending_remove_count",
+          "deferred_count",
+          "stopped_count",
+          "exception_count",
+          "first_half_pending_count",
+          "second_half_pending_count",
+          "remove_pending_count",
+          "completed_task_count",
+          "failed_task_count",
+          "stop_reminder_due_count",
+          "calendar_ready",
+          "summary_person_count",
+          "personal_total",
+          "company_total",
+          "backpay_row_count",
+          "tax_receipt_count",
+          "tax_receipt_total",
+          "detail_total",
+          "tax_receipt_diff",
+          "open_alert_count",
+          "overdue_company_expense_count",
+          "overdue_company_expense_total"
+        ],
+        "title": "SocialSecurityOverviewOut",
+        "type": "object"
+      },
+      "SocialSecurityPersonOptionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "default_entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Entity Id"
+          },
+          "default_entity_name": {
+            "title": "Default Entity Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "employment_type": {
+            "title": "Employment Type",
+            "type": "string"
+          },
+          "has_social_profile": {
+            "title": "Has Social Profile",
+            "type": "boolean"
+          },
+          "hire_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hire Date"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "person_name",
+          "employment_type",
+          "employment_status",
+          "has_social_profile",
+          "default_entity_name"
+        ],
+        "title": "SocialSecurityPersonOptionOut",
+        "type": "object"
+      },
+      "SocialSecurityPersonOptionsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SocialSecurityPersonOptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SocialSecurityPersonOptionsOut",
+        "type": "object"
+      },
+      "SocialSecurityProfileListOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SocialSecurityProfileOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "SocialSecurityProfileListOut",
+        "type": "object"
+      },
+      "SocialSecurityProfileOut": {
+        "additionalProperties": false,
+        "properties": {
+          "agency": {
+            "title": "Agency",
+            "type": "string"
+          },
+          "base_histories": {
+            "items": {
+              "$ref": "#/components/schemas/SocialBaseHistoryOut"
+            },
+            "title": "Base Histories",
+            "type": "array"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "contribution_base": {
+            "title": "Contribution Base",
+            "type": "string"
+          },
+          "defer_or_proxy_note": {
+            "title": "Defer Or Proxy Note",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "employment_type": {
+            "title": "Employment Type",
+            "type": "string"
+          },
+          "hire_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hire Date"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "id_number_masked": {
+            "title": "Id Number Masked",
+            "type": "string"
+          },
+          "last_working_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Working Date"
+          },
+          "manual_enrolled": {
+            "title": "Manual Enrolled",
+            "type": "boolean"
+          },
+          "payroll_entity_id": {
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Month"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          },
+          "stop_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Month"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_name": {
+            "title": "Updated By Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "employment_type",
+          "employment_status",
+          "payroll_entity_id",
+          "payroll_entity_name",
+          "city",
+          "agency",
+          "contribution_base",
+          "status",
+          "status_label",
+          "manual_enrolled",
+          "defer_or_proxy_note",
+          "id_number_masked",
+          "version",
+          "updated_by_name",
+          "updated_at",
+          "base_histories"
+        ],
+        "title": "SocialSecurityProfileOut",
+        "type": "object"
+      },
+      "SocialSecurityProfileUpsertIn": {
+        "additionalProperties": false,
+        "properties": {
+          "agency": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Agency",
+            "type": "string"
+          },
+          "base_change_reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Base Change Reason",
+            "type": "string"
+          },
+          "base_effective_month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Effective Month"
+          },
+          "city": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "City",
+            "type": "string"
+          },
+          "contribution_base": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "Contribution Base"
+          },
+          "defer_or_proxy_note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Defer Or Proxy Note",
+            "type": "string"
+          },
+          "manual_enrolled": {
+            "default": false,
+            "title": "Manual Enrolled",
+            "type": "boolean"
+          },
+          "payroll_entity_id": {
+            "exclusiveMinimum": 0,
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Month"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 24,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "stop_month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Month"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "person_id",
+          "payroll_entity_id",
+          "city"
+        ],
+        "title": "SocialSecurityProfileUpsertIn",
+        "type": "object"
+      },
+      "SocialStopReminderQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "SocialStopReminderQuery",
+        "type": "object"
+      },
+      "SocialTaskExportIn": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_round": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Round"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "include_plaintext_id": {
+            "default": false,
+            "title": "Include Plaintext Id",
+            "type": "boolean"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_type": {
+            "anyOf": [
+              {
+                "maxLength": 24,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Type"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "SocialTaskExportIn",
+        "type": "object"
+      },
+      "SocialTaskFailIn": {
+        "additionalProperties": false,
+        "properties": {
+          "failure_reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "failure_reason"
+        ],
+        "title": "SocialTaskFailIn",
+        "type": "object"
+      },
+      "SocialTaskSubmitIn": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "SocialTaskSubmitIn",
+        "type": "object"
+      },
+      "SocialTasksMergeNextMonthIn": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "task_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Task Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "SocialTasksMergeNextMonthIn",
+        "type": "object"
+      },
+      "SocialTasksMergeNextMonthOut": {
+        "additionalProperties": false,
+        "properties": {
+          "merged_count": {
+            "title": "Merged Count",
+            "type": "integer"
+          },
+          "merged_task_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Merged Task Ids",
+            "type": "array"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          },
+          "source_month": {
+            "title": "Source Month",
+            "type": "string"
+          },
+          "target_month": {
+            "title": "Target Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_month",
+          "target_month",
+          "merged_count",
+          "skipped_count",
+          "merged_task_ids"
+        ],
+        "title": "SocialTasksMergeNextMonthOut",
+        "type": "object"
+      },
+      "SocialTasksQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_round": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Round"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "task_type": {
+            "anyOf": [
+              {
+                "maxLength": 24,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Type"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "SocialTasksQuery",
+        "type": "object"
+      },
+      "SocialTasksSyncIn": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "SocialTasksSyncIn",
+        "type": "object"
+      },
+      "SocialTasksSyncOut": {
+        "additionalProperties": false,
+        "properties": {
+          "created_count": {
+            "title": "Created Count",
+            "type": "integer"
+          },
+          "entity_transfer_created": {
+            "title": "Entity Transfer Created",
+            "type": "integer"
+          },
+          "existing_count": {
+            "title": "Existing Count",
+            "type": "integer"
+          },
+          "first_half_created": {
+            "title": "First Half Created",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "remove_created": {
+            "title": "Remove Created",
+            "type": "integer"
+          },
+          "second_half_created": {
+            "title": "Second Half Created",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "created_count",
+          "existing_count",
+          "first_half_created",
+          "second_half_created",
+          "remove_created",
+          "entity_transfer_created"
+        ],
+        "title": "SocialTasksSyncOut",
+        "type": "object"
+      },
+      "SocialTaxReceiptOut": {
+        "additionalProperties": false,
+        "properties": {
+          "agency": {
+            "title": "Agency",
+            "type": "string"
+          },
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "entry_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Date"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Date"
+          },
+          "levy_item": {
+            "title": "Levy Item",
+            "type": "string"
+          },
+          "levy_project": {
+            "title": "Levy Project",
+            "type": "string"
+          },
+          "paid_amount": {
+            "title": "Paid Amount",
+            "type": "string"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Date"
+          },
+          "payroll_entity_id": {
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "period_end": {
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "title": "Period Start",
+            "type": "string"
+          },
+          "source_filename": {
+            "title": "Source Filename",
+            "type": "string"
+          },
+          "tax_receipt_no": {
+            "title": "Tax Receipt No",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "batch_id",
+          "payroll_entity_id",
+          "payroll_entity_name",
+          "fee_month",
+          "tax_receipt_no",
+          "levy_project",
+          "levy_item",
+          "paid_amount",
+          "period_start",
+          "period_end",
+          "agency",
+          "source_filename"
+        ],
+        "title": "SocialTaxReceiptOut",
+        "type": "object"
+      },
       "SpecialSubsidyListOut": {
         "properties": {
           "active_amount": {
@@ -82291,6 +84908,170 @@
           "reason"
         ],
         "title": "StatusEntry",
+        "type": "object"
+      },
+      "StopReminderItemOut": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "has_remove_task": {
+            "title": "Has Remove Task",
+            "type": "boolean"
+          },
+          "last_working_date": {
+            "title": "Last Working Date",
+            "type": "string"
+          },
+          "payroll_entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payroll Entity Id"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "profile_status": {
+            "title": "Profile Status",
+            "type": "string"
+          },
+          "profile_status_label": {
+            "title": "Profile Status Label",
+            "type": "string"
+          },
+          "remove_task_status": {
+            "title": "Remove Task Status",
+            "type": "string"
+          },
+          "remove_task_status_label": {
+            "title": "Remove Task Status Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "person_name",
+          "payroll_entity_name",
+          "profile_status",
+          "profile_status_label",
+          "last_working_date",
+          "has_remove_task",
+          "remove_task_status",
+          "remove_task_status_label"
+        ],
+        "title": "StopReminderItemOut",
+        "type": "object"
+      },
+      "StopReminderOverviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "is_due_or_past": {
+            "title": "Is Due Or Past",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StopReminderItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "month_working_days": {
+            "title": "Month Working Days",
+            "type": "integer"
+          },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          },
+          "third_last_working_day": {
+            "title": "Third Last Working Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "third_last_working_day",
+          "month_working_days",
+          "is_due_or_past",
+          "pending_count",
+          "items"
+        ],
+        "title": "StopReminderOverviewOut",
+        "type": "object"
+      },
+      "StopReminderPushIn": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "StopReminderPushIn",
+        "type": "object"
+      },
+      "StopReminderPushOut": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "notice_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Notice Ids",
+            "type": "array"
+          },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          },
+          "recipient_count": {
+            "title": "Recipient Count",
+            "type": "integer"
+          },
+          "third_last_working_day": {
+            "title": "Third Last Working Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "third_last_working_day",
+          "pending_count",
+          "recipient_count",
+          "notice_ids"
+        ],
+        "title": "StopReminderPushOut",
         "type": "object"
       },
       "StructureDeleteInput": {
@@ -170374,6 +173155,2287 @@
           }
         ],
         "summary": "Payroll Sensitive Audit Logs",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/alerts/push": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_alerts_push",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialAlertsPushIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAlertsPushOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Alerts Push",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/alerts/{alert_id}/resolve": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_alert_resolve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Alert Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialAlertResolveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialReconciliationAlertOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Alert Resolve",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/ledger/export": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_ledger_export",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialLedgerExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialCsvExportOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Ledger Export",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/overdue-expenses/export": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_overdue_export",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialLedgerExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialCsvExportOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Overdue Export",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/overview": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_social_security_overview",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{4}-[0-9]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialSecurityOverviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Overview",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/payments/confirm": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_payments_confirm",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "payroll_entity_id",
+            "required": true,
+            "schema": {
+              "title": "Payroll Entity Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "default_month",
+            "required": true,
+            "schema": {
+              "title": "Default Month",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file_overrides_json": {
+                    "default": "",
+                    "title": "File Overrides Json",
+                    "type": "string"
+                  },
+                  "files": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "title": "Files",
+                    "type": "array"
+                  },
+                  "note": {
+                    "default": "",
+                    "title": "Note",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "files"
+                ],
+                "title": "MultiPartBodyParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialImportConfirmOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Payments Confirm",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/payments/ledger": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_social_security_payments_ledger",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fee_month",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{4}-[0-9]{2}$",
+              "title": "Fee Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alert_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Alert Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialPaymentsLedgerOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Payments Ledger",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/payments/preview": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_payments_preview",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "payroll_entity_id",
+            "required": true,
+            "schema": {
+              "title": "Payroll Entity Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "default_month",
+            "required": true,
+            "schema": {
+              "title": "Default Month",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file_overrides_json": {
+                    "default": "",
+                    "title": "File Overrides Json",
+                    "type": "string"
+                  },
+                  "files": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "title": "Files",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "files"
+                ],
+                "title": "MultiPartBodyParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialImportPreviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Payments Preview",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/payments/reconcile": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_payments_reconcile",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialReconcileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialReconcileOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Payments Reconcile",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/people/{person_id}/summary": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_social_security_person_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonSocialSecuritySummaryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Person Summary",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/profiles": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_social_security_profiles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "city",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 24,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialSecurityProfileListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Profiles",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/profiles/person-options": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_social_security_person_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialSecurityPersonOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Person Options",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/profiles/save": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_profile_save",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialSecurityProfileUpsertIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialSecurityProfileOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Profile Save",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/stop-reminders": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_social_security_stop_reminders",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{4}-[0-9]{2}$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopReminderOverviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Stop Reminders",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/stop-reminders/push": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_stop_reminders_push",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StopReminderPushIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopReminderPushOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Stop Reminders Push",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/tasks": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_social_security_tasks",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{4}-[0-9]{2}$",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch_round",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Round"
+            }
+          },
+          {
+            "in": "query",
+            "name": "task_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 24,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 16,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialChangeTaskListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Tasks",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/tasks/export": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_tasks_export",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialTaskExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialCsvExportOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Tasks Export",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/tasks/merge-next-month": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_tasks_merge",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialTasksMergeNextMonthIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialTasksMergeNextMonthOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Tasks Merge",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/tasks/sync": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_tasks_sync",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialTasksSyncIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialTasksSyncOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Tasks Sync",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/tasks/{task_id}/complete": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_task_complete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "effective_month": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Effective Month"
+                  },
+                  "note": {
+                    "default": "",
+                    "title": "Note",
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "format": "binary",
+                    "title": "Receipt",
+                    "type": "string"
+                  },
+                  "version": {
+                    "title": "Version",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "receipt",
+                  "version"
+                ],
+                "title": "MultiPartBodyParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialChangeTaskOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Task Complete",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/tasks/{task_id}/fail": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_task_fail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialTaskFailIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialChangeTaskOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Task Fail",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/social-security/tasks/{task_id}/submit": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_social_security_task_submit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialTaskSubmitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialChangeTaskOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Social Security Task Submit",
         "tags": [
           "payroll"
         ]

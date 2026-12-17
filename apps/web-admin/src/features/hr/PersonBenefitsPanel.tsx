@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { PersonnelAttachmentLink } from './PersonnelAttachmentLink';
-import { Alert, Button, Descriptions, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Descriptions, Space, Table, Tag, Typography } from 'antd';
 import type { Schema } from '../projects/api';
 import { personnelSourceValue } from './personnelSourceValues';
 import { payrollApi, type PayrollPersonProfileSummaryOut } from '../payroll/api';
+import { socialSecurityApi, type PersonSocialSecuritySummaryOut } from '../payroll/socialSecurityApi';
 import { PayrollCardSwitchModal } from '../payroll/PayrollCardSwitchModal';
 import {
   COST_SOURCE_LABELS,
@@ -204,29 +205,46 @@ export function PersonBenefitsPanel({
   source,
   personId,
   canViewPayrollProfile = false,
+  canViewSocialSecurity = false,
   navigate,
 }: {
   data?: Schema['PersonBenefits'] | null;
   source?: Schema['PersonFeishuSource'] | null;
   personId?: number;
   canViewPayrollProfile?: boolean;
+  canViewSocialSecurity?: boolean;
   navigate?: (path: string) => void;
 }) {
   const [payrollSummary, setPayrollSummary] = useState<PayrollPersonProfileSummaryOut | null>(null);
+  const [socialSummary, setSocialSummary] = useState<PersonSocialSecuritySummaryOut | null>(null);
 
   useEffect(() => {
     if (!canViewPayrollProfile || personId == null) return;
     const controller = new AbortController();
     payrollApi.profileSummary(personId, controller.signal)
       .then(res => setPayrollSummary(res))
-      .catch(() => setPayrollSummary(null));
+      .catch(() => {
+        if (!controller.signal.aborted) setPayrollSummary(null);
+      });
     return () => controller.abort();
   }, [canViewPayrollProfile, personId]);
+
+  useEffect(() => {
+    if (!canViewSocialSecurity || personId == null) return;
+    const controller = new AbortController();
+    socialSecurityApi.personSummary(personId, controller.signal)
+      .then(res => setSocialSummary(res))
+      .catch(() => {
+        if (!controller.signal.aborted) setSocialSummary(null);
+      });
+    return () => controller.abort();
+  }, [canViewSocialSecurity, personId]);
 
   const hasSource = source?.state === 'AVAILABLE' || source?.state === 'STALE';
   const empty = '暂无资料';
   const activeSummary = canViewPayrollProfile && payrollSummary?.person_id === personId ? payrollSummary : null;
   const authoritative = activeSummary?.authorized && activeSummary.has_profile ? activeSummary.summary : null;
+  const activeSocial = canViewSocialSecurity && socialSummary?.person_id === personId ? socialSummary : null;
 
   return <Space orientation="vertical" size={16} style={{ width: '100%' }}>
     {canViewPayrollProfile ? (
@@ -315,6 +333,75 @@ export function PersonBenefitsPanel({
         showIcon
         title="未授予独立薪资档案权限，权威薪资标准与敏感金额已隐藏。"
       />
+    )}
+
+    {canViewSocialSecurity && (
+      activeSocial?.has_profile && activeSocial.profile ? (
+        <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+          <Descriptions
+            title={
+              <Space>
+                <span>社保（五险）</span>
+                <Tag color="blue">{activeSocial.profile.status_label}</Tag>
+                {navigate && (
+                  <Button type="link" size="small" onClick={() => navigate('/payroll/social-security')}>
+                    前往五险台账
+                  </Button>
+                )}
+              </Space>
+            }
+            bordered
+            column={{ xs: 1, sm: 2, lg: 3 }}
+            styles={{ label: { whiteSpace: 'nowrap' } }}
+            items={[
+              { key: 'ss_entity', label: '参保主体', children: activeSocial.profile.payroll_entity_name },
+              { key: 'ss_city', label: '参保城市', children: activeSocial.profile.city || '—' },
+              { key: 'ss_agency', label: '经办机构', children: activeSocial.profile.agency || '—' },
+              { key: 'ss_start', label: '参保起始月', children: activeSocial.profile.start_month || '—' },
+              { key: 'ss_stop', label: '停保月份', children: activeSocial.profile.stop_month || '—' },
+              { key: 'ss_base', label: '五险缴费基数', children: `¥${activeSocial.profile.contribution_base}` },
+              { key: 'ss_id', label: '身份证号（脱敏）', children: activeSocial.profile.id_number_masked || '未登记' },
+              { key: 'ss_note', label: '暂缓/代缴说明', children: activeSocial.profile.defer_or_proxy_note || '—' },
+            ]}
+          />
+          {activeSocial.recent_summaries.length > 0 && (
+            <Table
+              size="small"
+              rowKey={row => `${row.fee_month}-${row.payroll_entity_name}`}
+              pagination={false}
+              dataSource={activeSocial.recent_summaries}
+              columns={[
+                { title: '费款所属月', dataIndex: 'fee_month', width: 110 },
+                { title: '参保主体', dataIndex: 'payroll_entity_name', width: 140 },
+                { title: '个人养老', dataIndex: 'personal_pension', align: 'right', render: (v: string) => `¥${v}` },
+                { title: '个人医疗(含大额)', dataIndex: 'personal_medical', align: 'right', render: (v: string) => `¥${v}` },
+                { title: '个人失业', dataIndex: 'personal_unemployment', align: 'right', render: (v: string) => `¥${v}` },
+                { title: '个人合计', dataIndex: 'personal_total', align: 'right', render: (v: string) => <strong>¥{v}</strong> },
+                { title: '公司合计', dataIndex: 'company_total', align: 'right', render: (v: string) => `¥${v}` },
+                {
+                  title: '对账状态',
+                  dataIndex: 'reconciliation_status_label',
+                  render: (label: string, row) => (
+                    <Space size={4}>
+                      <Tag color={row.reconciliation_status === 'ALERT' ? 'red' : 'green'}>{label}</Tag>
+                      {row.has_backpay && <Tag color="orange">含补缴</Tag>}
+                      {row.is_company_borne_overdue && <Tag color="purple">离职逾期公司承担</Tag>}
+                    </Space>
+                  ),
+                },
+              ]}
+            />
+          )}
+        </Space>
+      ) : (
+        <Alert
+          type="info"
+          showIcon
+          title="社保（五险）：尚未建立五险参保档案"
+          description="请前往「薪资管理 → 社保（五险）台账」完成建档或两轮增员回执确认。"
+          action={navigate && <Button size="small" onClick={() => navigate('/payroll/social-security')}>前往五险台账</Button>}
+        />
+      )
     )}
 
     {data?.benefits && (

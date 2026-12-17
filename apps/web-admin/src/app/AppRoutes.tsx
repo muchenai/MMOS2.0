@@ -21,6 +21,7 @@ import {
   canViewCommissionLedgers,
   canViewPayrollEntities,
   canViewSalaryProfiles,
+  canViewSocialSecurity,
   canViewSubsidyLedgers,
 } from "../features/payroll/access";
 import { attendanceBookmarkDestination, isRetiredAttendancePath } from "../features/attendance-month/navigation";
@@ -55,6 +56,7 @@ const PayrollProfilesPage = lazy(() => import('../features/payroll/PayrollProfil
 const SubsidiesWorkbenchPage = lazy(() => import('../features/payroll/SubsidiesWorkbenchPage'));
 const AttendanceFusionPage = lazy(() => import('../features/payroll/AttendanceFusionPage'));
 const CommissionsWorkbenchPage = lazy(() => import('../features/payroll/CommissionsWorkbenchPage'));
+const SocialSecurityWorkbenchPage = lazy(() => import('../features/payroll/SocialSecurityWorkbenchPage'));
 const PositionCostsPage = lazy(() => import('../features/position-costs/PositionCostsPage'));
 const ProjectGroupSettings = lazy(() => import('../features/project-groups/ProjectGroupSettings'));
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
@@ -217,6 +219,14 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return canViewCommissionLedgers(capabilities) ? (
       <CommissionsWorkbenchPage key={`payroll-commissions:${user.id}`} search={window.location.search} />
+    ) : (
+      <PageState state="forbidden" />
+    );
+  }
+  if (path === '/payroll/social-security') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canViewSocialSecurity(capabilities) ? (
+      <SocialSecurityWorkbenchPage key={`payroll-social-security:${user.id}`} search={window.location.search} />
     ) : (
       <PageState state="forbidden" />
     );

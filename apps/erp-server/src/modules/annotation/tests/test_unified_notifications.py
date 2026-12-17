@@ -163,6 +163,7 @@ def test_unread_total_counts_all_authorized_sources_in_one_statement(sync_fixtur
             "training": 1,
             "payroll": 0,
             "payroll_subsidy": 0,
+            "payroll_social_security": 0,
         }
         with CaptureQueriesContext(connection) as queries:
             assert _unread(sources) == sum(counts.values())
