@@ -263,7 +263,7 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
   it('renders 3 tabs, displays profiles/tasks/payments ledger and hides mutating controls in readonly mode', async () => {
     render(<SocialSecurityWorkbenchPage search="?month=2026-11&tab=profiles" />);
 
-    expect(await screen.findByText('社保（五险）独立台账')).toBeInTheDocument();
+    expect(await screen.findByText('社保五险管理')).toBeInTheDocument();
     expect(await screen.findByText('张早入')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /新建五险档案/ })).toBeInTheDocument();
 

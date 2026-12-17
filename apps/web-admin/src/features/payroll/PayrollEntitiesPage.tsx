@@ -161,7 +161,7 @@ export function PayrollEntitiesPage() {
               onSearch={value => setAppliedSearch(value.trim())}
             />
             <Typography.Text type="secondary">
-              独立发薪主体动态同步至个人薪资档案及后续算薪闭环，不影响组织树单公司结构。
+              独立发薪主体将同步至个人薪资档案及月度算薪核算，不影响公司组织架构。
             </Typography.Text>
           </Space>
         }

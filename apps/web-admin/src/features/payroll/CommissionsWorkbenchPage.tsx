@@ -291,7 +291,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
         setPoolData(pool);
       } catch (err) {
         if (ctrl.signal.aborted) return;
-        setPageError(errorMessage(err, '加载提成与PM保底台账失败'));
+        setPageError(errorMessage(err, '加载提成与保底数据失败'));
       } finally {
         if (!ctrl.signal.aborted) setLoading(false);
       }
@@ -370,7 +370,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
         setPoolData(pool);
       } catch (err) {
         if (!active || ctrl.signal.aborted) return;
-        setPageError(errorMessage(err, '加载提成与PM保底台账失败'));
+        setPageError(errorMessage(err, '加载提成与保底数据失败'));
       } finally {
         if (active && !ctrl.signal.aborted) setLoading(false);
       }
@@ -541,7 +541,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       triggerCommissionCsvDownload(out.filename, out.content_csv);
       message.success(`已导出 ${out.filename}（${out.row_count} 名经理）`);
     } catch (err) {
-      message.error(errorMessage(err, '导出有正提成经理样本池失败'));
+      message.error(errorMessage(err, '导出正提成经理名单失败'));
     } finally {
       setBusyAction(null);
     }
@@ -1041,7 +1041,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     { title: '员工编号', dataIndex: 'employee_no', width: 130 },
     { title: '项目经理姓名', dataIndex: 'person_name', width: 120 },
     {
-      title: '财务实得提成（样本口径）',
+      title: '财务实得提成',
       dataIndex: 'finance_commission',
       width: 180,
       align: 'right',
@@ -1126,7 +1126,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   return (
     <>
       <ScrollableListPage
-        title="提成与PM保底台账"
+        title="提成与保底"
         activeKey={activeTab}
         onTabChange={(k) => setActiveTab(k as ActiveTab)}
         tabs={[
@@ -1140,7 +1140,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           },
           {
             key: 'pool',
-            label: `有正提成经理样本池 (${poolData?.total ?? 0})`,
+            label: `正提成经理名单 (${poolData?.total ?? 0})`,
           },
         ]}
         actions={headerControls}
@@ -1188,7 +1188,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
             <Col xs={12} sm={12} md={6}>
               <Card size="small">
                 <Statistic
-                  title="有正提成经理样本池"
+                  title="正提成经理名单"
                   value={overview?.positive_manager_pool_count ?? 0}
                   suffix="人（供人事核验及职能经理均值核算）"
                   styles={{ content: { fontSize: 18 } }}
@@ -1333,7 +1333,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   <Alert
                     type="warning"
                     showIcon
-                    title="已导入财务提成明细，尚未执行当月 Offer 保底就高核算。请点击右上角「执行保底就高核算」生成最终生效提成与样本池。"
+                    title="已导入财务提成明细，尚未执行当月 Offer 保底就高核算。请点击右上角「执行保底就高核算」生成最终生效提成与正提成经理名单。"
                   />
                 ) : null}
                 <Table
@@ -1460,12 +1460,12 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
             <Alert
               type="info"
               showIcon
-              title="样本池严格口径：仅纳入人员类别为「经理（PM）」且当月财务实得提成 > 0 的记录，按财务提成降序排列；严格剔除助理（PA）、质检以及仅领 Offer 保底的 0 提成经理，供人事核验及职能经理绩效均值核算使用。"
+              title="正提成经理名单口径：仅纳入人员类别为「经理（PM）」且当月财务实得提成 > 0 的记录，按财务提成降序排列；严格剔除助理（PA）、质检以及仅领 Offer 保底的 0 提成经理，供人事核验及职能经理绩效均值核算使用。"
             />
             <Row gutter={[12, 12]} align="middle" justify="space-between">
               <Col>
                 <Space wrap>
-                  <Tag color="blue">纳入样本经理：{poolData?.total ?? 0} 人</Tag>
+                  <Tag color="blue">正提成经理人数：{poolData?.total ?? 0} 人</Tag>
                   <Tag color="green">
                     有正提成经理合计基数：¥{poolData?.total_finance_commission ?? '0.00'}
                   </Tag>
@@ -1479,7 +1479,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   disabled={(poolData?.total ?? 0) === 0}
                   onClick={() => void handleExportPool()}
                 >
-                  导出有正提成经理样本池
+                  导出正提成经理名单
                 </Button>
               </Col>
             </Row>

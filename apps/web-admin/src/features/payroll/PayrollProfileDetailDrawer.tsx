@@ -219,7 +219,7 @@ export function PayrollProfileDetailDrawer({
       setDetail(updated);
       setVersionModalOpen(false);
       if (updated.conflict_dates.length > 0) {
-        message.warning('检测到同日多条薪资变动，系统已阻断自动覆盖并标记为「同日冲突待核」，请人工确认排序');
+        message.warning('检测到同日多条薪资变动，系统已暂停自动覆盖并标记为「同日冲突待核」，请人工确认排序');
       } else {
         message.success('新薪资标准版本已生效并自动重算成本标签');
       }
@@ -422,7 +422,7 @@ export function PayrollProfileDetailDrawer({
                 type="error"
                 showIcon
                 title={`存在同日冲突待核版本（${detail.conflict_dates.join('、')}）`}
-                description="同一生效日期出现多条薪资变动，系统已阻断自动覆盖，请人工确认先后排序后生效。"
+                description="同一生效日期出现多条薪资变动，系统已暂停自动覆盖，请人工确认先后排序后生效。"
                 action={
                   detail.can_manage && (
                     <Button danger size="small" onClick={() => openConflictModal(detail.conflict_dates[0])}>

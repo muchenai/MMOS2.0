@@ -855,7 +855,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
     try {
       const res = await socialSecurityApi.exportLedgerCsv(month, entityId);
       triggerSocialCsvDownload(res.filename, res.content_csv);
-      message.success(`已导出 ${res.row_count} 人五险权威月度台账（审计 #${res.audit_log_id}）`);
+      message.success(`已导出 ${res.row_count} 人五险月度实缴汇总（审计 #${res.audit_log_id}）`);
     } catch (err) {
       message.error(getErrMsg(err, '导出月度台账失败'));
     } finally {
@@ -913,7 +913,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
   return (
     <>
       <ScrollableListPage
-        title="社保（五险）独立台账"
+        title="社保五险管理"
         activeKey={activeTab}
         onTabChange={handleTabChange}
         tabs={[
@@ -950,7 +950,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
         summary={
           <Space wrap align="center" size={8}>
             <SafetyOutlined style={{ fontSize: 16, color: '#1677ff' }} />
-            <Typography.Text strong>社保（五险）独立台账</Typography.Text>
+            <Typography.Text strong>社保五险管理</Typography.Text>
             <Typography.Text type="secondary">
               五险独立管理（养老、基本医疗、大额医疗互助、失业、工伤），严禁混入公积金
             </Typography.Text>
@@ -1643,7 +1643,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       options={[
                         {
                           value: 'summaries',
-                          label: `按人权威月度台账 (${ledgerData?.summary_count ?? 0})`,
+                          label: `员工月度实缴汇总 (${ledgerData?.summary_count ?? 0})`,
                         },
                         {
                           value: 'alerts',

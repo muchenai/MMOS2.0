@@ -43,14 +43,14 @@ type WorkbenchTab = 'precheck' | 'baseline' | 'functional' | 'fusion';
 const PAGE_SIZE = 20;
 
 const CYCLE_STATUS_META: Record<string, { label: string; color: string }> = {
-  COLLECTING: { label: '采集中', color: 'default' },
+  COLLECTING: { label: '核对中', color: 'default' },
   EXCEPTIONS_PENDING: { label: '异常待处理', color: 'red' },
-  CONFIRMING: { label: '4–8日确认复核中', color: 'processing' },
+  CONFIRMING: { label: '确认复核中', color: 'processing' },
   SEALED: { label: '已封口', color: 'green' },
 };
 
 const SEVERITY_META: Record<string, { label: string; color: string }> = {
-  BLOCKING: { label: '阻断异常', color: 'red' },
+  BLOCKING: { label: '待处理错误', color: 'red' },
   WARNING: { label: '人工复核提醒', color: 'orange' },
   NORMAL: { label: '正常留痕', color: 'green' },
 };
@@ -303,11 +303,11 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
           scan_live_sheets: scanLiveSheets,
         });
         message.success(
-          `已完成 ${month} 新版 8 条预检与预警巡检：阻断异常 ${res.blocking_count} 条，提醒 ${res.warning_count} 条`,
+          `已完成 ${month} 考勤核查：待处理错误 ${res.blocking_count} 条，提醒 ${res.warning_count} 条`,
         );
         reloadAll();
       },
-      '执行考勤预检失败',
+      '执行考勤核查失败',
     );
   }
 
@@ -365,10 +365,10 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
       'freeze',
       async () => {
         const res = await attendanceFusionApi.freezeBaseline({ month, mode: 'MANUAL', note: '' });
-        message.success(`已冻结 ${month} 初检基线快照（共记录 ${res.total_count} 行有效出勤）`);
+        message.success(`已保存 ${month} 初版出勤快照（共记录 ${res.total_count} 行有效出勤）`);
         reloadAll();
       },
-      '冻结初检基线失败',
+      '保存初版快照失败',
     );
   }
 
@@ -414,7 +414,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
           `整批已拦截未入库（第 ${res.version} 版，发现 ${res.error_count} 条校验异常），请修正后重传`,
         );
       } else {
-        message.success(`历史离职考勤补导成功（第 ${res.version} 版），共匹配 ${res.matched_count} 人`);
+        message.success(`历史离职考勤补录成功（第 ${res.version} 版），共匹配 ${res.matched_count} 人`);
       }
       setImportOpen(false);
       setImportFile(null);
@@ -432,11 +432,11 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
       'build-fusion',
       async () => {
         const res = await attendanceFusionApi.buildFusion(month);
-        message.success(`已生成 ${month} 双线融合底表，共 ${res.fusion_row_count} 人`);
+        message.success(`已生成 ${month} 月度考勤汇总表，共 ${res.fusion_row_count} 人`);
         setTab('fusion');
         reloadAll();
       },
-      '生成双线融合底表失败',
+      '生成考勤汇总失败',
     );
   }
 
@@ -445,7 +445,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
     setSealError(null);
     try {
       const res = await attendanceFusionApi.sealCycle(month, overview?.version || undefined, sealNote);
-      message.success(`已完成 ${month} 8日考勤封口，共产出 ${res.fusion_row_count} 条融合标准底表记录`);
+      message.success(`已完成 ${month} 考勤封口，共产出 ${res.fusion_row_count} 条月度考勤汇总记录`);
       setSealOpen(false);
       setSealNote('');
       setTab('fusion');
@@ -464,10 +464,10 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
         const res = await attendanceFusionApi.exportFusionCsv(month);
         triggerCsvDownload(res.filename, res.content_csv);
         message.success(
-          `已导出 ${res.row_count} 条双线融合标准考勤底表（审计编号 #${res.audit_log_id}，校验指纹 ${res.export_sha256.slice(0, 12)}…）`,
+          `已导出 ${res.row_count} 条月度考勤汇总表（审计编号 #${res.audit_log_id}，校验指纹 ${res.export_sha256.slice(0, 12)}…）`,
         );
       },
-      '导出双线融合底表失败',
+      '导出月度考勤汇总表失败',
     );
   }
 
@@ -570,7 +570,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
   return (
     <>
       <ScrollableListPage
-        title="双线考勤预检与融合"
+        title="月度考勤核对"
         activeKey={tab}
         onTabChange={key => setTab(key as WorkbenchTab)}
         tabs={[
@@ -578,7 +578,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
             key: 'precheck',
             label: (
               <Space size={6}>
-                <span>新版8条预检与预警</span>
+                <span>考勤异常核查</span>
                 {(overview?.blocking_issue_count ?? 0) > 0 && (
                   <Badge count={overview?.blocking_issue_count} size="small" />
                 )}
@@ -589,7 +589,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
             key: 'baseline',
             label: (
               <Space size={6}>
-                <span>4–8日核对台与变动高亮</span>
+                <span>项目出勤核对</span>
                 {(diffState.data?.added_count ?? 0) +
                   (diffState.data?.modified_count ?? 0) +
                   (diffState.data?.removed_count ?? 0) >
@@ -604,8 +604,8 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
               </Space>
             ),
           },
-          { key: 'functional', label: '职能线考勤与离职补导' },
-          { key: 'fusion', label: '双线融合标准底表' },
+          { key: 'functional', label: '飞书打卡与离职补录' },
+          { key: 'fusion', label: '月度考勤汇总表' },
         ]}
         actions={
           <Space wrap>
@@ -617,19 +617,19 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   loading={actionBusy === 'precheck'}
                   onClick={handleRunPrecheck}
                 >
-                  执行预检
+                  开始核查
                 </Button>
                 <Button
                   loading={actionBusy === 'freeze'}
                   onClick={handleFreezeBaseline}
                 >
-                  冻结初检基线
+                  保存初版快照
                 </Button>
                 <Button
                   loading={actionBusy === 'build-fusion'}
                   onClick={handleBuildFusion}
                 >
-                  生成融合底表
+                  生成考勤汇总
                 </Button>
                 <Button
                   type="primary"
@@ -639,7 +639,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                     setSealOpen(true);
                   }}
                 >
-                  8日封口确认
+                  确认封口
                 </Button>
               </>
             )}
@@ -682,7 +682,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   value={severityFilter || undefined}
                   onChange={val => setSeverityFilter(val ?? '')}
                   options={[
-                    { value: 'BLOCKING', label: '阻断异常' },
+                    { value: 'BLOCKING', label: '待处理错误' },
                     { value: 'WARNING', label: '人工复核提醒' },
                     { value: 'NORMAL', label: '正常留痕' },
                   ]}
@@ -788,7 +788,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                 <Tooltip
                   title={
                     !hasFusionRows
-                      ? '当前月份尚未生成双线融合底表，请先点击「生成融合底表」后再导出'
+                      ? '当前月份尚未生成考勤汇总表，请先点击「生成考勤汇总」后再导出'
                       : undefined
                   }
                 >
@@ -797,7 +797,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                     loading={actionBusy === 'export-fusion'}
                     onClick={handleExportFusion}
                   >
-                    导出双线融合标准底表
+                    导出月度考勤汇总表
                   </Button>
                 </Tooltip>
               </>
@@ -811,7 +811,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
               pageSize={PAGE_SIZE}
               total={fusionState.data.total}
               showSizeChanger={false}
-              showTotal={total => `共 ${total} 名员工融合考勤记录`}
+              showTotal={total => `共 ${total} 名员工考勤汇总记录`}
               onChange={setPage}
             />
           ) : null
@@ -837,7 +837,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
               type="error"
               showIcon
               title={`当月（${month}）企业工作日历尚未配置完整，缺失 ${overview.calendar_missing_days.length} 天`}
-              description="应出勤天数严格取自企业工作日历，请先前往「组织管理 → 公司工作日历」补齐当月工作日设置，否则无法执行双线融合与封口。"
+              description="应出勤天数严格取自企业工作日历，请先前往「组织管理 → 公司工作日历」补齐当月工作日设置，否则无法生成考勤汇总与封口。"
               action={
                 navigate ? (
                   <Button size="small" onClick={() => navigate('/company-calendar')}>
@@ -853,7 +853,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
               <Col xs={12} md={6}>
                 <Card size="small">
                   <Statistic
-                    title="阻断级异常"
+                    title="待处理错误（需先修复）"
                     value={overview.blocking_issue_count}
                     styles={{
                       content: {
@@ -870,18 +870,18 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
               </Col>
               <Col xs={12} md={6}>
                 <Card size="small">
-                  <Statistic title="4–8日待审逾期修改" value={overview.pending_late_review_count} />
+                  <Statistic title="待审逾期修改" value={overview.pending_late_review_count} />
                 </Card>
               </Col>
               <Col xs={12} md={6}>
                 <Card size="small">
-                  <Statistic title="双线融合底表人数" value={overview.fusion_row_count} />
+                  <Statistic title="考勤汇总人数" value={overview.fusion_row_count} />
                 </Card>
               </Col>
             </Row>
           )}
 
-          {/* Tab 1: 新版 8 条预检与预警 */}
+          {/* Tab 1: 考勤异常核查 */}
           {tab === 'precheck' && (
             !precheckState.data ? (
               <ResourceState error={precheckState.error} reload={precheckState.reload} />
@@ -891,8 +891,8 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                 showIcon
                 title={
                   overview?.last_precheck_at
-                    ? `${month} 预检已通过，未发现阻断异常或待复核预警`
-                    : `${month} 尚未执行预检，请点击右上角「执行预检」开始核查`
+                    ? `${month} 考勤核查已通过，未发现待处理错误或复核提醒`
+                    : `${month} 尚未核查本月考勤，请点击右上角「开始核查」`
                 }
               />
             ) : (
@@ -910,7 +910,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                     <Space size={8} wrap>
                       <Typography.Text strong>{group.rule_label}</Typography.Text>
                       {group.blocking_count > 0 && (
-                        <Tag color="red">阻断 {group.blocking_count}</Tag>
+                        <Tag color="red">待处理错误 {group.blocking_count}</Tag>
                       )}
                       {group.warning_count > 0 && (
                         <Tag color="orange">提醒 {group.warning_count}</Tag>
@@ -1008,15 +1008,15 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   <Alert
                     type="info"
                     showIcon
-                    title="尚未冻结当月 4 日初检基线快照"
-                    description="请先点击右上角「冻结初检基线」，之后 4–8 日 PM 逾期修正审批通过后将自动在此处高亮新增行、删除行与变动单元格对比。"
+                    title="尚未保存当月初版出勤快照"
+                    description="请先点击右上角「保存初版快照」，之后 PM 逾期修正审批通过后将自动在此处高亮新增行、删除行与变动单元格对比。"
                   />
                 ) : (
                   <Alert
                     type="info"
                     showIcon
-                    title={`已锁定初检基线（新增 ${diffState.data.added_count} 行 · 数值变动 ${diffState.data.modified_count} 行 · 删除 ${diffState.data.removed_count} 行）`}
-                    description="本期员工考勤确认采用线下分发模式：可点击「导出月度考勤核对表」导出后线下核对；PM 在线修正继续走 4 日起逾期审批生效。"
+                    title={`已保存初版快照（新增 ${diffState.data.added_count} 行 · 数值变动 ${diffState.data.modified_count} 行 · 删除 ${diffState.data.removed_count} 行）`}
+                    description="可点击「导出月度考勤核对表」导出后线下核对；PM 逾期修正继续走审批通过后生效。"
                   />
                 )}
 
@@ -1024,7 +1024,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   <Alert
                     type="warning"
                     showIcon
-                    title={`当前有 ${diffState.data.pending_late_changes.length} 份 4–8 日 PM 逾期修正单待人事审批`}
+                    title={`当前有 ${diffState.data.pending_late_changes.length} 份 PM 逾期修正单待人事审批`}
                     action={
                       navigate ? (
                         <Button size="small" onClick={() => navigate('/output-attendance')}>
@@ -1122,8 +1122,8 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                 <Alert
                   type="info"
                   showIcon
-                  title="职能线考勤规则说明"
-                  description="系统每月 3 日自动读取上月飞书考勤快照（支持在此手动重读保留版本）。工作日出勤取飞书原值（迟到、早退、缺卡不二次扣减）；加班按总时长 ÷ 8 折算天数并遵循「加班先补缺勤」规则；系统上线前已离职无法从接口拉取的人员，可通过「导入历史离职考勤表」补导。"
+                  title="飞书打卡与离职补录说明"
+                  description="系统每月 3 日自动读取上月飞书考勤快照（支持在此手动重读保留版本）。工作日出勤取飞书原值（迟到、早退、缺卡不二次扣减）；加班按总时长 ÷ 8 折算天数并遵循「加班先补缺勤」规则；系统上线前已离职无法从接口拉取的人员，可通过「导入历史离职考勤表」补录。"
                 />
                 <Table<FunctionalImportRowOut>
                   rowKey="id"
@@ -1132,7 +1132,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   loading={functionalState.loading}
                   dataSource={functionalState.data.items}
                   pagination={false}
-                  locale={{ emptyText: '当月暂无手动重读或离职补导记录' }}
+                  locale={{ emptyText: '当月暂无手动重读或离职补录记录' }}
                   expandable={{
                     rowExpandable: row => row.errors.length > 0,
                     expandedRowRender: row => (
@@ -1159,7 +1159,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                       width: 150,
                       render: (v: string) =>
                         v === 'RESIGNED_EXCEL_IMPORT' ? (
-                          <Tag color="purple">历史离职补导</Tag>
+                          <Tag color="purple">历史离职补录</Tag>
                         ) : (
                           <Tag color="blue">飞书手动重读</Tag>
                         ),
@@ -1201,7 +1201,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                 dataSource={fusionState.data.items}
                 pagination={false}
                 scroll={{ x: 1620 }}
-                locale={{ emptyText: '暂无融合底表记录，请先点击「生成融合底表」或「8日封口确认」' }}
+                locale={{ emptyText: '暂无考勤汇总记录，请先点击「生成考勤汇总」或「确认封口」' }}
                 columns={[
                   { title: '工号', dataIndex: 'employee_no', width: 120, fixed: 'left' },
                   {
@@ -1379,7 +1379,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
       {/* 单人双线融合下钻抽屉 */}
       <Drawer
         open={detailRow !== null}
-        title={detailRow ? `双线考勤融合下钻 · ${detailRow.person_name}（${detailRow.employee_no || `ID:${detailRow.person_id}`}）` : ''}
+        title={detailRow ? `员工月度考勤明细 · ${detailRow.person_name}（${detailRow.employee_no || `ID:${detailRow.person_id}`}）` : ''}
         size={720}
         onClose={() => setDetailRow(null)}
         destroyOnHidden
@@ -1593,7 +1593,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
               type="warning"
               showIcon
               title={`${resolveIssue.rule_label} · ${resolveIssue.employee_name || resolveIssue.row_location}`}
-              description={`${resolveIssue.summary}（人工核验放行仅解除当月阻断并留存审计记录，绝不自动修改人员主库）`}
+              description={`${resolveIssue.summary}（人工核验放行仅解除当月错误提示并留存审计记录，绝不自动修改人员主库）`}
             />
           )}
           <Input.TextArea
@@ -1650,11 +1650,11 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
         </Space>
       </Modal>
 
-      {/* 8日封口确认弹窗 */}
+      {/* 确认封口弹窗 */}
       <Modal
         open={sealOpen}
-        title={`确认封口 ${month} 双线考勤`}
-        okText="确认封口并产出标准底表"
+        title={`确认封口 ${month} 月度考勤`}
+        okText="确认封口并锁定汇总表"
         cancelText="取消"
         width={520}
         confirmLoading={sealSubmitting}
@@ -1672,15 +1672,15 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
             <Alert
               type="warning"
               showIcon
-              title="尚未生成有效的双线融合底表（融合人数为 0）"
-              description="请先点击右上角「生成融合底表」核对当月融合数据，确认人数大于 0 后再执行封口。"
+              title="尚未生成有效的月度考勤汇总表（汇总人数为 0）"
+              description="请先点击右上角「生成考勤汇总」核对当月考勤数据，确认人数大于 0 后再执行封口。"
             />
           )}
           <Alert
             type="warning"
             showIcon
             title="封口前将自动核验以下全部条件"
-            description="① 当月企业工作日历已配置完整；② 阻断级预检异常（含新版 8 条及培训补贴防重发拦截）全部清零；③ 4–8 日 PM 逾期修正单全部审结；④ 跨 PM 同人同项目疑似重复出勤已核对；⑤ 已生成双线融合底表且融合人数大于 0。封口后融合底表转为只读标准数据供人事导出及下游引用。"
+            description="① 当月企业工作日历已配置完整；② 待处理错误（含考勤核查规则及培训补贴防重发拦截）全部清零；③ PM 逾期修正单全部审结；④ 跨 PM 同人同项目疑似重复出勤已核对；⑤ 已生成月度考勤汇总表且人数大于 0。封口后汇总表将锁定供人事导出及下游引用。"
           />
           <Input.TextArea
             rows={2}
