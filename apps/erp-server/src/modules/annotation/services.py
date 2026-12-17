@@ -594,6 +594,12 @@ def person_project_associations(actor, person_id):
     return execute(actor, person_id)
 
 
+def person_project_manager_history(actor, person):
+    from .use_cases.person_manager_history import person_project_manager_history as execute
+
+    return execute(actor, person)
+
+
 def project_member_permissions(actor, project_id):
     from .use_cases.member_permissions import project_member_permissions as execute
 

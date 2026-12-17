@@ -57,6 +57,35 @@ function rememberedPage(path: string, account = 'a') {
 function page(path: string, caps: Capabilities = capabilities, approvalDirectory = directory) { return render(<AppProviders><BusinessPages path={path} capabilities={caps} navigate={navigate} userId={1} approvalDirectory={approvalDirectory} /></AppProviders>); }
 beforeEach(() => { clearAllPersistedPageStates(); vi.clearAllMocks(); get.mockReset(); get.mockImplementation((path: string) => Promise.resolve(ok((path.endsWith('/approvals') || path.endsWith('/attendance-approvals')) ? { items: [approval], count: 41, summary: { OBSERVED: 41 }, statistics: { pending: 40, approved: 1, waiting: 0, needs_attention: 0, observed: 41 } } : path.endsWith('/assignments') ? { items: [], count: 0 } : path.endsWith('/personnel-changes') ? { items: [change], count: 1 } : path.endsWith('/personnel-changes/{change_id}') ? { ...change, before: { ...summary, department_name: '原部门', work_location_name: '历史办公点' }, after: { ...summary, department_name: '新部门', work_location_name: '新办公点' }, result_available: true, unprocessed_reason: null } : path.includes('/approvals/') ? { ...approval, target: {}, timeline: [{ id: 1, event_version: 1, feishu_status: 'PENDING', erp_status: 'OBSERVED', transport: 'SDK', occurred_at: null, received_at: approval.received_at }], unprocessed_reason: 'observed_only' } : path.includes('/person-links/') ? identity : person))); });
 
+it('按人员展示当前和历任项目经理，缺失的日期不补成今天', async () => {
+  const entries: Schema['PersonProjectManagerEntry'][] = [
+    { key: 'current', manager_name: '现任经理', project_names: ['配音项目', '翻译项目'], starts_on: '2026-10-01', ends_on: null, status: 'CURRENT' },
+    { key: 'period:2', manager_name: '待核经理', project_names: [], starts_on: '2026-08-01', ends_on: null, status: 'UNCONFIRMED' },
+    { key: 'origin:1', manager_name: '前任经理', project_names: ['字幕项目'], starts_on: null, ends_on: '2026-07-31', status: 'HISTORICAL' },
+  ];
+  get.mockResolvedValue(ok({ ...person, project_manager_history: entries }));
+  const caps = { ...capabilities, operations: { ...capabilities.operations, 'annotation.read_personnel_schedule': true } };
+  page('/people/7', caps);
+  fireEvent.click(await screen.findByRole('tab', { name: '项目经理履历' }));
+  const panel = await screen.findByRole('tabpanel', { name: '项目经理履历' });
+  const rows = within(panel).getAllByRole('row', { name: /现任经理|待核经理|前任经理/ });
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toHaveTextContent('现任经理配音项目、翻译项目2026-10-01至今当前');
+  expect(rows[1]).toHaveTextContent('待核经理未记录2026-08-01未记录待核实');
+  expect(rows[2]).toHaveTextContent('前任经理字幕项目未记录2026-07-31历史');
+});
+
+it('区分无调配权限和暂无经理履历', async () => {
+  get.mockResolvedValue(ok({ ...person, project_manager_history: [] }));
+  const view = page('/people/7');
+  await screen.findByRole('heading', { name: person.name });
+  expect(screen.queryByRole('tab', { name: '项目经理履历' })).not.toBeInTheDocument();
+  view.unmount();
+  page('/people/7', { ...capabilities, operations: { ...capabilities.operations, 'annotation.read_personnel_schedule': true } });
+  fireEvent.click(await screen.findByRole('tab', { name: '项目经理履历' }));
+  expect(await screen.findByText('暂无经理履历')).toBeVisible();
+});
+
 it('displays verified personnel file values and distinguishes empty and unconnected sources', async () => {
   const dossier: Schema['PersonDossier'] = {
     state: 'AVAILABLE', submitted_at: '2026-11-19T01:00:00Z',

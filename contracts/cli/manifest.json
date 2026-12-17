@@ -243638,6 +243638,69 @@
             "title": "PersonProjectAssociation",
             "type": "object"
           },
+          "PersonProjectManagerEntry": {
+            "additionalProperties": false,
+            "properties": {
+              "ends_on": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Ends On"
+              },
+              "key": {
+                "title": "Key",
+                "type": "string"
+              },
+              "manager_name": {
+                "title": "Manager Name",
+                "type": "string"
+              },
+              "project_names": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Project Names",
+                "type": "array"
+              },
+              "starts_on": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Starts On"
+              },
+              "status": {
+                "enum": [
+                  "CURRENT",
+                  "HISTORICAL",
+                  "UNCONFIRMED"
+                ],
+                "title": "Status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "manager_name",
+              "project_names",
+              "starts_on",
+              "ends_on",
+              "status"
+            ],
+            "title": "PersonProjectManagerEntry",
+            "type": "object"
+          },
           "PersonSourceAttachmentView": {
             "additionalProperties": false,
             "properties": {
@@ -244057,6 +244120,21 @@
             ],
             "title": "Probation Status",
             "type": "string"
+          },
+          "project_manager_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/PersonProjectManagerEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Manager History"
           },
           "projects": {
             "default": [],

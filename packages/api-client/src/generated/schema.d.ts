@@ -30616,6 +30616,8 @@ export interface components {
              * @enum {string}
              */
             probation_status: "UNKNOWN" | "PROBATION" | "REGULAR";
+            /** Project Manager History */
+            project_manager_history?: components["schemas"]["PersonProjectManagerEntry"][] | null;
             /**
              * Projects
              * @default []
@@ -31133,6 +31135,24 @@ export interface components {
             roles: string[];
             /** Source */
             source: string;
+        };
+        /** PersonProjectManagerEntry */
+        PersonProjectManagerEntry: {
+            /** Ends On */
+            ends_on: string | null;
+            /** Key */
+            key: string;
+            /** Manager Name */
+            manager_name: string;
+            /** Project Names */
+            project_names: string[];
+            /** Starts On */
+            starts_on: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "CURRENT" | "HISTORICAL" | "UNCONFIRMED";
         };
         /** PersonSourceAttachmentView */
         PersonSourceAttachmentView: {

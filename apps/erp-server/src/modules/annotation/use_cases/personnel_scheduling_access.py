@@ -1,9 +1,10 @@
 """Scheduling requires both a dedicated IAM grant and a live project relationship."""
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import Exists, OuterRef
 
-from modules.annotation.models import Project
-from modules.annotation.project_roles import is_project_operator
+from modules.annotation.models import AcceptanceBatch, Project
+from modules.annotation.project_roles import is_project_operator, operator_filter
 from modules.iam.services import (
     active_person_id,
     business_permission_scope,
@@ -30,6 +31,23 @@ def active_schedule_actor(actor):
     if fresh is None:
         raise PermissionDenied
     return fresh
+
+
+def readable_schedule_projects(scope, person_id):
+    projects = Project.objects.annotate(
+        has_final=Exists(
+            AcceptanceBatch.objects.filter(
+                project_id=OuterRef("pk"), is_final=True, status="ACCEPTED"
+            )
+        )
+    )
+    if scope == "all":
+        return projects
+    if scope == "self":
+        return projects.filter(operator_filter(person_id))
+    if scope == "all_except_self":
+        return projects.exclude(operator_filter(person_id))
+    raise PermissionDenied
 
 
 def personnel_schedule_project(actor, project_id, represented_pm_id, action):

@@ -2,6 +2,31 @@ import { Alert, Descriptions, Table, Tag } from 'antd';
 import type { Schema } from '../projects/api';
 import { EnumTag } from '../../shared/presentation/EnumTag';
 
+type ManagerEntry = Schema['PersonProjectManagerEntry'];
+
+const managerStatus = {
+  CURRENT: <Tag color="green">当前</Tag>,
+  HISTORICAL: <Tag>历史</Tag>,
+  UNCONFIRMED: <Tag color="warning">待核实</Tag>,
+};
+
+export function PersonManagerHistory({ entries }: { entries: ManagerEntry[] }) {
+  if (!entries.length) return <Alert type="info" showIcon title="暂无经理履历" />;
+  return <Table<ManagerEntry>
+    size="small"
+    dataSource={entries}
+    pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
+    scroll={{ x: 700 }}
+    columns={[
+      { title: '项目经理', dataIndex: 'manager_name', width: 144 },
+      { title: '关联项目', render: (_, row) => row.project_names.join('、') || '未记录' },
+      { title: '开始日期', width: 128, render: (_, row) => row.starts_on ?? '未记录' },
+      { title: '结束日期', width: 128, render: (_, row) => row.ends_on ?? (row.status === 'CURRENT' ? '至今' : '未记录') },
+      { title: '状态', width: 100, render: (_, row) => managerStatus[row.status] },
+    ]}
+  />;
+}
+
 export function PersonProjectsPanel({ projects = [] }: { projects?: Schema['PersonProjectAssociation'][] }) {
   if (!projects.length) return <Alert type="info" showIcon title="暂无项目关联记录" />;
   return <Table<Schema['PersonProjectAssociation']> size="small" rowKey="project_id" dataSource={projects}
