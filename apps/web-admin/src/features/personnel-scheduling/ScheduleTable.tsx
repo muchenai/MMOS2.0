@@ -13,7 +13,13 @@ import type { Operation } from './SchedulingActionModal';
 import { displayActions, eligibleTarget, targetActions } from './access';
 import { personnelColumn, renderPersonnelIdentity } from './SchedulingRequests';
 import { SchedulingDetail } from './SchedulingDetail';
-import { batchGrants, isListView, viewColumns } from './viewConfig';
+import {
+  abilityTagsColumnKey,
+  batchGrants,
+  isListView,
+  renderAbilityTagsCell,
+  viewColumns,
+} from './viewConfig';
 
 function WorkExperienceMatch({ sentence, search }: { sentence: string; search: string }) {
   const terms = search.split(/[\s,，;；、]+/).filter(Boolean).sort((a, b) => b.length - a.length);
@@ -38,6 +44,8 @@ export type ScheduleTableProps = {
   canReadPerson: boolean;
   onDenied: (e: Error) => void;
   setManagers: (managers: { id: number; name: string }[]) => void;
+  setEducationOptions?: (options: string[]) => void;
+  setAbilityTagOptions?: (options: string[]) => void;
 };
 
 /** 分页、每页条数与详情抽屉跨办理结果刷新保留；列表本身随 revision 保留旧数据原地重查。 */
@@ -71,6 +79,8 @@ function ListResults({
   onDenied,
   projects,
   setManagers,
+  setEducationOptions,
+  setAbilityTagOptions,
   page,
   setPage,
   pageSize,
@@ -127,8 +137,12 @@ function ListResults({
     if (state.error && 'status' in state.error && [401, 403].includes(Number(state.error.status))) onDenied(state.error);
   }, [state.error, onDenied]);
   useEffect(() => {
-    if (state.data) setManagers(state.data.managers ?? []);
-  }, [state.data, setManagers]);
+    if (state.data) {
+      setManagers(state.data.managers ?? []);
+      setEducationOptions?.(state.data.education_options ?? []);
+      setAbilityTagOptions?.(state.data.ability_tag_options ?? []);
+    }
+  }, [state.data, setManagers, setEducationOptions, setAbilityTagOptions]);
   useClampPage(state.data?.total, page, pageSize, setPage);
   if (!workspaceReady) return null;
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
@@ -162,7 +176,11 @@ function ListResults({
             </div>
           ),
         },
-        ...columns.slice(1),
+        ...columns.slice(1).map((col) =>
+          col.key === abilityTagsColumnKey
+            ? { ...col, render: (_: unknown, row: Row) => renderAbilityTagsCell(row.ability_tags, query.ability_tags) }
+            : col,
+        ),
       ]
     : columns;
   const enabledActions =
@@ -364,7 +382,18 @@ function ListResults({
         rowKey="key"
         dataSource={items}
         loading={state.loading}
-        scroll={{ x: view === 'rests' ? 1275 : view === 'history' ? 1320 : view === 'cases' ? 1020 : 880 }}
+        scroll={{
+          x:
+            view === 'rests'
+              ? 1275
+              : view === 'history'
+                ? 1320
+                : view === 'cases'
+                  ? 1020
+                  : listView
+                    ? 1220
+                    : 880,
+        }}
         locale={{ emptyText }}
         pagination={
           total > 0

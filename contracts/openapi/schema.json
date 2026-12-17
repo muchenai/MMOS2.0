@@ -81481,6 +81481,13 @@
       },
       "ScheduleRow": {
         "properties": {
+          "ability_tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ability Tags",
+            "type": "array"
+          },
           "action_pm_id": {
             "anyOf": [
               {
@@ -81645,6 +81652,17 @@
             "title": "Details",
             "type": "array"
           },
+          "education": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Education"
+          },
           "employee_no": {
             "title": "Employee No",
             "type": "string"
@@ -81673,6 +81691,17 @@
           "kind": {
             "title": "Kind",
             "type": "string"
+          },
+          "major": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Major"
           },
           "manager_id": {
             "anyOf": [
@@ -81941,6 +81970,20 @@
       },
       "ScheduleRows": {
         "properties": {
+          "ability_tag_options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ability Tag Options",
+            "type": "array"
+          },
+          "education_options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Education Options",
+            "type": "array"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ScheduleRow"
@@ -131929,6 +131972,54 @@
             "schema": {
               "default": "",
               "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ability_tags",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ability Tags"
+            }
+          },
+          {
+            "in": "query",
+            "name": "educations",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Educations"
+            }
+          },
+          {
+            "in": "query",
+            "name": "major",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Major",
               "type": "string"
             }
           },

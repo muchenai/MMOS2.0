@@ -11,6 +11,7 @@ from django.db.models import Case, Q, When
 from ninja.errors import HttpError
 
 from modules.audit.services import business_operations_for_object
+from modules.hr import services as hr_services
 from modules.hr.models import Person
 from modules.iam.services import (
     active_person_id,
@@ -1088,6 +1089,8 @@ def _audit_timeline(actor, row):
 
 # 申请记录与待办中心共用同一份待办投影，按待办筛选的条数与待办计数一致。
 _REQUEST_TODOS = {"PERSONNEL_CONFIRM": "confirm", "PERSONNEL_RETURN": "return"}
+_STANDARD_EDUCATIONS = ("大专", "成人本科", "本科", "硕士研究生", "博士研究生")
+_ABILITY_TAG_SPLIT_RE = re.compile(r"[,，;；、\n\r]+")
 
 
 @authorization_read_scope
@@ -1106,6 +1109,9 @@ def scheduling_rows(
     classification="",
     relation="",
     status="",
+    ability_tags=None,
+    educations=None,
+    major="",
     starts_from=None,
     starts_to=None,
     availability="",
@@ -1209,9 +1215,10 @@ def scheduling_rows(
     elif view in {"fulltime", "intern"}:
         rows = _public(actor, view, project_id, projects)
     elif view == "roster":
-        rows = _roster(projects, ids)
+        rows = list(_roster(projects, ids))
     else:
         raise HttpError(422, "未知人员列表")
+    is_list_view = view in {"roster", "fulltime", "intern"}
     group_cases = view == "cases" and not case_id and not row_key.startswith("c:")
     if arrangement_id or (row_key and not group_cases):
         rows = [
@@ -1222,6 +1229,35 @@ def scheduling_rows(
         ]
         if not rows:
             raise HttpError(404, "安排已失效")
+    if is_list_view:
+        backgrounds = hr_services.project_people_staffing_backgrounds(
+            {r["person_id"] for r in rows if r.get("person_id")}
+        )
+        for row in rows:
+            bg = backgrounds.get(row.get("person_id"))
+            row["education"] = bg["education"] if bg else None
+            row["major"] = bg["major"] if bg else None
+            row["ability_tags"] = list(bg["ability_tags"]) if bg else []
+    ability_tag_terms = (
+        {
+            token.casefold()
+            for raw in (ability_tags or [])
+            for part in _ABILITY_TAG_SPLIT_RE.split(str(raw))
+            if (token := part.strip())
+        }
+        if is_list_view and ability_tags
+        else set()
+    )
+    education_terms = (
+        {
+            token.casefold()
+            for raw in (educations or [])
+            if isinstance(raw, str) and (token := raw.strip())
+        }
+        if is_list_view and educations
+        else set()
+    )
+    major_term = (major or "").strip().casefold() if is_list_view and major else ""
     terms = [v.casefold() for v in re.split(r"[\s,，;；、]+", search) if v]
     project_term = project_search.strip().casefold()
     pool_search = bool(terms and view in {"fulltime", "intern"})
@@ -1255,6 +1291,14 @@ def scheduling_rows(
             and (not classification or row.get("classification") == classification)
             and (not relation or row.get("relation") == relation)
             and (not status or row["status"] == status)
+            and (
+                not ability_tag_terms
+                or any(
+                    tag.casefold() in ability_tag_terms for tag in (row.get("ability_tags") or ())
+                )
+            )
+            and (not education_terms or (row.get("education") or "").casefold() in education_terms)
+            and (not major_term or major_term in (row.get("major") or "").casefold())
             and (not starts_from or start and start >= str(starts_from))
             and (not starts_to or start and start <= str(starts_to))
             and (
@@ -1271,6 +1315,8 @@ def scheduling_rows(
             if row.get("workExperienceMatch") and matches(row):
                 summary_hits.setdefault(row["person_id"], row)
     managers = set()
+    observed_educations = set()
+    observed_ability_tags = set()
     if group_cases:
         rows, review_scope = _group_reviews(rows, matches, managers, row_key)
     unique = {}
@@ -1285,6 +1331,11 @@ def scheduling_rows(
             scope_count += 1
         if row["manager_id"]:
             managers.add((row["manager_id"], row["manager_name"]))
+        if is_list_view:
+            if row.get("education"):
+                observed_educations.add(row["education"])
+            for tag in row.get("ability_tags") or ():
+                observed_ability_tags.add(tag)
         if not group_cases and not matches(row):
             continue
         if summary_hits.get(row["person_id"], row) is not row:
@@ -1344,6 +1395,15 @@ def scheduling_rows(
         source_sync = _source_sync_status(sync_project_ids, projects)
     if view in {"intern", "rests"}:
         _add_rest_summaries([r for r in items if r["kind"] in {"LEAVE", "EXTRACT"}], projects)
+    education_options = (
+        [
+            *_STANDARD_EDUCATIONS,
+            *sorted(observed_educations - set(_STANDARD_EDUCATIONS)),
+        ]
+        if is_list_view
+        else []
+    )
+    ability_tag_options = sorted(observed_ability_tags) if is_list_view else []
     return dict(
         total=total,
         scope_total=scope_total,
@@ -1351,5 +1411,7 @@ def scheduling_rows(
         managers=[
             dict(id=pk, name=name) for pk, name in sorted(managers, key=lambda pair: pair[1])
         ],
+        education_options=education_options,
+        ability_tag_options=ability_tag_options,
         source_sync=source_sync,
     )

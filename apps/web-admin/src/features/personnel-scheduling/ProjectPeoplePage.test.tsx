@@ -262,13 +262,86 @@ it('在项人员移除左侧项目栏，筛选栏支持按项目名称和编号�
     expect(lastQuery()?.project_search).toBeUndefined();
     expect(lastQuery()?.status).toBeUndefined();
   });
-  expect(screen.getByText('预计可用日期', { selector: '.ps-filter-title' })).toBeVisible();
-  expect(screen.getByText('人员类型', { selector: '.ps-filter-title' })).toBeVisible();
+  expect(screen.queryByText(/来源待接入/)).toBeNull();
+  const toggleMore = screen.getByRole('button', { name: '更多筛选' });
+  expect(toggleMore).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByLabelText('人员类型')).toBeNull();
+  fireEvent.click(toggleMore);
+  expect(screen.getByLabelText('人员类型')).toBeInTheDocument();
+  expect(screen.getByLabelText('预计可用日期起始日期')).toBeVisible();
 
   fireEvent.click(screen.getByRole('tab', { name: '调休记录' }));
   expect(screen.queryByRole('textbox', { name: '搜索项目名称或项目编号' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /更多筛选|收起筛选/ })).toBeNull();
   expect(screen.getByRole('combobox', { name: '项目筛选' })).toBeInTheDocument();
-  expect(screen.getByText('调休 / 提取开始日期', { selector: '.ps-filter-title' })).toBeVisible();
+  expect(screen.getByLabelText('调休 / 提取开始日期起始日期')).toBeVisible();
+});
+
+it('在项人员默认收起高级筛选，支持能力标签、学历、专业筛选与收起态标签关闭，并渲染学历专业与能力标签列', async () => {
+  const [base] = publishedRows();
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    total: 1,
+    education_options: ['大专', '成人本科', '本科', '硕士研究生', '博士研究生'],
+    ability_tag_options: ['双语评测', '代码质检', 'RLHF标注'],
+    items: [
+      {
+        ...base,
+        kind: 'PERSON',
+        education: '硕士研究生',
+        major: '计算机科学与技术',
+        ability_tags: ['双语评测', '代码质检', 'RLHF标注'],
+      },
+    ],
+  });
+  render(<ProjectPeoplePage {...schedulingProps} />);
+  expect(await screen.findByRole('columnheader', { name: '学历 / 专业' })).toBeVisible();
+  expect(screen.getByRole('columnheader', { name: '能力标签' })).toBeVisible();
+  expect(screen.queryByText(/来源待接入/)).toBeNull();
+
+  const row = within(await screen.findByRole('row', { name: /甲.*A0/ }));
+  expect(row.getByText('硕士研究生')).toBeVisible();
+  expect(row.getByText('计算机科学与技术')).toBeVisible();
+  expect(row.getByText('双语评测')).toBeVisible();
+  expect(row.getByText('代码质检')).toBeVisible();
+  expect(row.getByText('+1')).toBeVisible();
+
+  // 在项人员默认收起进“更多筛选”
+  const moreBtn = screen.getByRole('button', { name: '更多筛选' });
+  expect(moreBtn).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('combobox', { name: '能力标签筛选' })).toBeNull();
+
+  fireEvent.click(moreBtn);
+  expect(screen.getByRole('button', { name: '收起筛选' })).toHaveAttribute('aria-expanded', 'true');
+
+  const lastQuery = () => vi.mocked(schedulingApi.rows).mock.lastCall?.[0];
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '能力标签筛选' }));
+  fireEvent.click(await screen.findByText('RLHF标注', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(lastQuery()?.ability_tags).toEqual(['RLHF标注']));
+
+  // 命中的第 3 个能力标签自动前置高亮展示
+  expect(within(await screen.findByRole('row', { name: /甲.*A0/ })).getByText('RLHF标注')).toBeVisible();
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '学历筛选' }));
+  fireEvent.click(await screen.findByText('硕士研究生', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(lastQuery()?.educations).toEqual(['硕士研究生']));
+
+  fireEvent.change(screen.getByRole('textbox', { name: '专业筛选' }), { target: { value: '计算机' } });
+  await waitFor(() =>
+    expect(lastQuery()).toMatchObject({
+      ability_tags: ['RLHF标注'],
+      educations: ['硕士研究生'],
+      major: '计算机',
+    }),
+  );
+
+  // 收起筛选后展示激活计数及可单独移除的条件标签
+  fireEvent.click(screen.getByRole('button', { name: '收起筛选 (3)' }));
+  expect(screen.getByRole('button', { name: '更多筛选 (3)' })).toHaveAttribute('aria-expanded', 'false');
+  const majorChip = screen.getByText('专业：计算机');
+  expect(majorChip).toBeVisible();
+  fireEvent.click(majorChip.closest('.ant-tag')!.querySelector('.ant-tag-close-icon')!);
+  await waitFor(() => expect(lastQuery()?.major).toBeUndefined());
+  expect(screen.getByRole('button', { name: '更多筛选 (2)' })).toBeVisible();
 });
 
 function withEndedProject() {
@@ -420,7 +493,10 @@ it('在项人员以预计释放列展示，实习生不显示计划，不能办�
   expect(fulltime.getByRole('cell', { name: '未发布' })).toBeVisible();
   const intern = within(screen.getByRole('row', { name: /员工2.*P2/ }));
   expect(intern.getByRole('cell', { name: '实习生' })).toBeVisible();
-  expect(intern.getByRole('cell', { name: '—' })).toBeVisible();
+  const releaseColIndex = screen
+    .getAllByRole('columnheader')
+    .findIndex((th) => th.textContent === '预计释放');
+  expect(intern.getAllByRole('cell')[releaseColIndex]).toHaveTextContent('—');
   expect(intern.queryByText('未发布')).toBeNull();
   const unknown = within(screen.getByRole('row', { name: /员工3.*P3/ }));
   expect(unknown.getByText('员工类型未对应')).toBeVisible();

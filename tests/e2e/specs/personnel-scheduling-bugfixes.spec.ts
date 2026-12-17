@@ -221,6 +221,7 @@ test('HXFP-012/147: date range guards invalid intervals and history retries fail
   await expect(page.getByText('林宁')).toBeVisible();
   const beforeCount = rowsRequests.length;
 
+  await page.getByRole('button', { name: '更多筛选' }).click();
   const start = page.getByLabel('预计可用日期起始日期');
   const end = page.getByLabel('预计可用日期结束日期');
   await start.fill('2026-12-10');

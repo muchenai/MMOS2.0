@@ -70,6 +70,23 @@ def approved_personal_information(person_id):
     )
 
 
+def approved_personal_information_by_person(person_ids) -> dict[int, dict]:
+    ids = {pid for pid in person_ids if type(pid) is int and pid > 0}
+    if not ids:
+        return {}
+    folded: dict[int, dict] = {}
+    for row in (
+        PersonInformationChange.objects.filter(
+            person_id__in=ids, employee_no=F("person__employee_no")
+        )
+        .only("person_id", "values", "approved_at")
+        .order_by("person_id", "approved_at", "pk")
+    ):
+        if row.values:
+            folded.setdefault(row.person_id, {}).update(row.values)
+    return folded
+
+
 @sensitive_variables()
 def _previous_values(person_id, approved_at, fields):
     from modules.integration.services import personnel_contract_source
