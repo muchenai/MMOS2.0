@@ -17,6 +17,7 @@ import { canOpenIncentiveSettings } from '../features/project-incentives/access'
 import {
   canViewAttendanceFusion,
   canViewCommissionLedgers,
+  canViewMonthlyTrial,
   canViewPayrollEntities,
   canViewSalaryProfiles,
   canViewSocialSecurity,
@@ -113,6 +114,12 @@ export function buildNavigation({
   });
   if (canViewPayrollEntities(capabilities)) payrollItems.push({ key: '/payroll/entities', label: '公司发薪主体' });
   if (canViewSalaryProfiles(capabilities)) payrollItems.push({ key: '/payroll/profiles', label: '个人薪资档案' });
+  if (canViewMonthlyTrial(capabilities)) payrollItems.push({ key: '/payroll/monthly-trial', label: '月薪试算' });
+  if (canViewMonthlyTrial(capabilities)) payrollItems.push({ key: '/payroll/closing', label: '月薪归档' });
+  if (can('payroll.view_funding_estimates') || can('payroll.export_salary_approval_attachment')) payrollItems.push({ key: '/payroll/funding', label: '备资预估' });
+  if (can('payroll.view_profit_commissions')) payrollItems.push({ key: '/payroll/profit-commissions', label: '项目利润提成' });
+  if (can('payroll.view_housing_fund') || can('payroll.view_intern_liability')) payrollItems.push({ key: '/payroll/coverage', label: '公积金与责任险' });
+  if (can('payroll.view_payslips') || can('payroll.view_payslip_summary') || can('payroll.export_salary_settlement')) payrollItems.push({ key: '/payroll/payslips', label: '每月工资条' });
   if (canViewSubsidyLedgers(capabilities)) payrollItems.push({ key: '/payroll/subsidies', label: '补贴与稳岗台账' });
   if (canViewAttendanceFusion(capabilities)) payrollItems.push({ key: '/payroll/attendance-fusion', label: '双线考勤预检与融合' });
   if (canViewSocialSecurity(capabilities)) payrollItems.push({ key: '/payroll/social-security', label: '社保（五险）台账' });
@@ -165,10 +172,12 @@ const navigationIcons = {
   "system-management": SettingOutlined,
   "/payroll/entities": BankOutlined,
   "/payroll/profiles": WalletOutlined,
+  "/payroll/monthly-trial": WalletOutlined,
   "/payroll/subsidies": GiftOutlined,
   "/payroll/attendance-fusion": CalendarOutlined,
   "/payroll/social-security": SafetyOutlined,
   "/payroll/commissions": DollarOutlined,
+  "/payroll/profit-commissions": DollarOutlined,
   "/projects": FolderOpenOutlined,
   "/applications": FileDoneOutlined,
   "/trials": CheckSquareOutlined,

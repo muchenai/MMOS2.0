@@ -1,0 +1,339 @@
+"""薪资只读身份投影。只读取已核对的人员关系与当前卡；不回填 HR/不按姓名匹配。"""
+
+import hashlib
+import hmac
+from collections import defaultdict
+from datetime import date
+
+from django.db.models import F, Q
+from django.views.decorators.debug import sensitive_variables
+from ninja.errors import HttpError
+
+from ..material_intake_form import effective_material_fields
+from ..models import (
+    CandidateNumberReservation,
+    EmploymentAssignment,
+    EmploymentContract,
+    OnboardingMaterialReceipt,
+    PendingOnboarding,
+    Person,
+    PersonBankAccount,
+    PersonnelChange,
+)
+from .contract_exit import _signed, is_main_contract
+from .person_bank_accounts import (
+    _canonical,
+    _full_card_number,
+    _keys,
+    _unprotect,
+    bank_summary_text,
+)
+from .person_dossier import _verified_intake
+
+
+def _day(v):
+    try:
+        return date.fromisoformat(v) if isinstance(v, str) else None
+    except ValueError:
+        return None
+
+
+@sensitive_variables()
+def payroll_closing_people(person_ids, *, as_of, lock=False):
+    """仅受权薪资服务内部使用；锁与发薪卡切换共享人员→银行记录的顺序。"""
+    ids = set(person_ids)
+
+    def locked(qs):
+        return qs.select_for_update(of=("self",)) if lock else qs
+
+    people = list(
+        locked(Person.objects.filter(pk__in=ids))
+        .select_related("work_location_ref", "organization", "position")
+        .order_by("pk")
+    )
+    cards = {
+        row.person_id: row
+        for row in locked(
+            PersonBankAccount.objects.filter(
+                person_id__in=ids, is_payroll_card=True, state=PersonBankAccount.State.VERIFIED
+            )
+        ).order_by("person_id", "pk")
+    }
+    contracts = locked(
+        EmploymentContract.objects.filter(status="ACTIVE").filter(
+            Q(details__person_id__in=list(ids))
+            | Q(details__person_id__in=[str(i) for i in ids])
+            | Q(details__personId__in=list(ids))
+            | Q(details__personId__in=[str(i) for i in ids])
+        )
+    ).order_by("pk")
+    starts = {}
+    exits = {}
+    for c in contracts:
+        d = c.details if isinstance(c.details, dict) else {}
+        terms = d.get("terms") or {}
+        if not _signed(c) or is_main_contract(d) is not True or not isinstance(terms, dict):
+            continue
+        try:
+            pid = int(d.get("person_id", d.get("personId")))
+        except (TypeError, ValueError):
+            continue
+        if pid not in ids:
+            continue
+        start = _day(terms.get("starts_on"))
+        end = _day(terms.get("ends_on"))
+        stop = _day(terms.get("termination_effective_on"))
+        replace = _day(terms.get("replacement_effective_on"))
+        if (
+            start
+            and start <= as_of
+            and (not end or end >= as_of)
+            and (not stop or stop >= as_of)
+            and (not replace or replace > as_of)
+        ):
+            starts.setdefault(pid, set()).add(start)
+        if stop and (d.get("exit_link") or {}).get("state") == "applied":
+            exits[pid] = max(stop, exits.get(pid, stop))
+    for pid, stamp in PersonnelChange.objects.filter(
+        person_id__in=ids,
+        change_type="RESIGNATION",
+        status="APPLIED",
+        applied_at__isnull=False,
+        effective_at__isnull=False,
+    ).values_list("person_id", "effective_at"):
+        from zoneinfo import ZoneInfo
+
+        day = stamp.astimezone(ZoneInfo("Asia/Shanghai")).date()
+        exits[pid] = max(day, exits.get(pid, day))
+    out = {}
+    for p in people:
+        row = cards.get(p.pk)
+        number = ""
+        if row:
+            try:
+                number = _canonical(
+                    _unprotect(row.account_number_ciphertext, row.account_number_key_version)
+                )
+                lookup = _keys()[2]
+                if (
+                    not _full_card_number(number)
+                    or not hmac.compare_digest(
+                        hmac.new(lookup, number.encode(), hashlib.sha256).hexdigest(),
+                        row.account_number_digest,
+                    )
+                    or number[-4:] != row.account_number_last4
+                ):
+                    number = ""
+            except Exception:
+                # 加密、字符解码、配置等异常均不可把原字段输出到日志。
+                raise HttpError(503, "发薪卡密文或密钥无法验证") from None
+        state, intake = _verified_intake(p.pk)
+        contact = effective_material_fields(intake) if state == "AVAILABLE" else {}
+        phone = contact.get("phone") if isinstance(contact, dict) else None
+        dates = starts.get(p.pk, set())
+        out[p.pk] = {
+            "employee_no": p.employee_no or "",
+            "name": p.name,
+            "department": p.organization.organization_name if p.organization_id else None,
+            "position": p.position.position_name if p.position_id else None,
+            "employment_status": p.employment_status,
+            "work_location": p.work_location_ref.name
+            if p.work_location_ref_id
+            else (p.work_location or ""),
+            "recruitment_number": intake.recruitment_number if intake else None,
+            "contract_start": next(iter(dates)).isoformat() if len(dates) == 1 else None,
+            "exit_date": exits.get(p.pk),
+            "account_id": row.pk if row and number else None,
+            "bank_number": number,
+            "bank_name": bank_summary_text(row.bank_name) if row else "",
+            "branch_name": bank_summary_text(row.branch_name) if row else "",
+            "bank_last4": number[-4:] if number else "",
+            "phone": phone if isinstance(phone, str) else "",
+        }
+    return out
+
+
+def _registered_assignment_starts(initial):
+    from .onboarding_registration_receipts import RECEIPT, original_registered_person
+    from .personnel_summary import confirmed_candidate_dates
+
+    if not initial:
+        return {}
+    has_prior = {
+        pid
+        for pid, first_from, pk in EmploymentAssignment.objects.filter(
+            person_id__in=initial,
+            is_primary=True,
+        ).values_list("person_id", "effective_from", "pk")
+        if pk != initial[pid]["pk"]
+        and (first_from, pk) < (initial[pid]["effective_from"], initial[pid]["pk"])
+    }
+    starts = {}
+    for case in PendingOnboarding.objects.filter(person_id__in=initial, details__has_key=RECEIPT):
+        pid = case.person_id
+        if pid in has_prior or original_registered_person(case) != pid:
+            continue
+        rec_info = case.details.get(RECEIPT)
+        if not isinstance(rec_info, dict) or rec_info.get("state") != "registered":
+            continue
+        receipt = (
+            OnboardingMaterialReceipt.objects.select_related("candidate")
+            .filter(pk=rec_info.get("receipt_id"))
+            .first()
+        )
+        if (
+            receipt is not None
+            and confirmed_candidate_dates(receipt.candidate) == initial[pid]["person__hire_date"]
+        ):
+            starts[pid] = initial[pid]["effective_from"]
+    return starts
+
+
+def _same_day_replacement(old, new, receipt):
+    keys = ("company_id", "organization_id", "position_id", "manager_id")
+    if not isinstance(receipt, dict):
+        return False
+    before = {k: old[k] for k in keys}
+    after = {k: new[k] for k in keys}
+    return (
+        old["status"] == "CLOSED"
+        and old["effective_from"] == old["effective_to"] == new["effective_from"]
+        and before != after
+        and all(old[k] == new[k] for k in ("employment_type", "work_location_id", "job_level"))
+        and receipt.get("before") == before
+        and receipt.get("after") == after
+    )
+
+
+def payroll_period_assignments(person_ids, start, end):
+    """工资期主任职投影。仅用已应用收据还原同日替代和培训后正式建档的边界。"""
+    records = defaultdict(list)
+    for row in (
+        EmploymentAssignment.objects.filter(
+            person_id__in=person_ids,
+            is_primary=True,
+            status__in=("ACTIVE", "CLOSED"),
+            effective_from__lte=end,
+        )
+        .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=start))
+        .order_by("person_id", "effective_from", "pk")
+        .values(
+            "pk",
+            "person_id",
+            "effective_from",
+            "effective_to",
+            "employment_type",
+            "position_name_snapshot",
+            "work_location_name_snapshot",
+            "person__hire_date",
+            "person__created_at",
+            "change_reason",
+            "company_id",
+            "organization_id",
+            "position_id",
+            "manager_id",
+            "work_location_id",
+            "job_level",
+            "status",
+        )
+    ):
+        records[row["person_id"]].append(row)
+    from zoneinfo import ZoneInfo
+
+    shanghai = ZoneInfo("Asia/Shanghai")
+    initial = {
+        pid: rows[0]
+        for pid, rows in records.items()
+        if rows[0]["change_reason"] == "正式入职清单建档"
+        and rows[0]["person__hire_date"]
+        and max(start, rows[0]["person__hire_date"]) < rows[0]["effective_from"]
+        and rows[0]["person__created_at"].astimezone(shanghai).date() == rows[0]["effective_from"]
+    }
+    for pid, first in _registered_assignment_starts(initial).items():
+        records[pid][0]["registered_from"] = first
+    candidates = [
+        new["pk"]
+        for rows in records.values()
+        for old, new in zip(rows, rows[1:], strict=False)
+        if old["effective_from"] == new["effective_from"]
+    ]
+    receipts = dict(
+        PersonnelChange.objects.filter(
+            assignment_id__in=candidates,
+            status="APPLIED",
+            details__source="MANUAL_ASSIGNMENT",
+            person_id=F("assignment__person_id"),
+        ).values_list("assignment_id", "details")
+    )
+    for pid, rows in records.items():
+        retained = []
+        for row in rows:
+            if (
+                retained
+                and row["pk"] in receipts
+                and _same_day_replacement(retained[-1], row, receipts[row["pk"]])
+            ):
+                prior = retained.pop()
+                if "registered_from" in prior:
+                    row["registered_from"] = prior["registered_from"]
+            retained.append(row)
+        records[pid] = retained
+    return records
+
+
+def payroll_confirmed_exits(person_ids):
+    from zoneinfo import ZoneInfo
+
+    out = {}
+    # 正式离职办理以次日零点生效，是否逾期按已核的「最后工作日」而不是次日工资月判断。
+    for (
+        pid,
+        stamp,
+        hire,
+        recorded,
+        receipt_person,
+        receipt_status,
+    ) in PersonnelChange.objects.filter(
+        person_id__in=person_ids,
+        person__employment_status="LEFT",
+        change_type="RESIGNATION",
+        status="APPLIED",
+        applied_at__isnull=False,
+        effective_at__isnull=False,
+    ).values_list(
+        "person_id",
+        "effective_at",
+        "person__hire_date",
+        "resignation__last_working_date",
+        "resignation__person_id",
+        "resignation__status",
+    ):
+        day = stamp.astimezone(ZoneInfo("Asia/Shanghai")).date()
+        if recorded is not None:
+            if receipt_status != "APPLIED" or receipt_person != pid or recorded > day:
+                continue
+            day = recorded
+        if not hire or day >= hire:
+            out[pid] = max(day, out.get(pid, day))
+    return out
+
+
+def verified_training_payroll_owners(candidates):
+    """候选人→正式人员，只接受已核预留工号或已绑定收据；来源冲突时不给归属。"""
+    keys = {c.source_key: c.pk for c in candidates if c.source_key}
+    ids = {c.pk for c in candidates}
+    found = {}
+    for key, pid, number, current in CandidateNumberReservation.objects.filter(
+        source_key__in=keys, person__isnull=False
+    ).values_list("source_key", "person_id", "employee_no", "person__employee_no"):
+        found.setdefault(keys[key], set()).add(pid if current and current == number else None)
+    for cid, pid in OnboardingMaterialReceipt.objects.filter(
+        candidate_id__in=ids,
+        bound_person_id__isnull=False,
+        match_status=OnboardingMaterialReceipt.MatchStatus.MATCHED,
+        match_issue="",
+    ).values_list("candidate_id", "bound_person_id"):
+        found.setdefault(cid, set()).add(pid)
+    return {
+        cid: next(iter(pids)) for cid, pids in found.items() if len(pids) == 1 and None not in pids
+    }

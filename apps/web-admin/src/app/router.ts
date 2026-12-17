@@ -31,6 +31,12 @@ export function activeNavigationKey(path: string, groupFinanceApprovals = true):
   if (/^\/finance\/approvals(?:\/|$)/.test(path)) return "/finance/approvals";
   if (/^\/finance\/customers(?:\/|$)/.test(path)) return "/finance/customers";
   if (/^\/finance\/banking(?:\/|$)/.test(path)) return "/finance/banking";
+  if (/^\/payroll\/monthly-trial(?:\/|$)/.test(path)) return "/payroll/monthly-trial";
+  if (/^\/payroll\/closing(?:\/|$)/.test(path)) return "/payroll/closing";
+  if (/^\/payroll\/funding(?:\/|$)/.test(path)) return "/payroll/funding";
+  if (/^\/payroll\/profit-commissions(?:\/|$)/.test(path)) return "/payroll/profit-commissions";
+  if (/^\/payroll\/coverage(?:\/|$)/.test(path)) return "/payroll/coverage";
+  if (/^\/payroll\/payslips(?:\/|$)/.test(path)) return "/payroll/payslips";
   if (/^\/payroll\/entities(?:\/|$)/.test(path)) return "/payroll/entities";
   if (/^\/payroll\/profiles(?:\/|$)/.test(path)) return "/payroll/profiles";
   if (/^\/payroll\/subsidies(?:\/|$)/.test(path)) return "/payroll/subsidies";

@@ -150,6 +150,7 @@ from .use_cases.operations.work_items import (
 )
 from .use_cases.operations.work_items import supervision_managers as operating_supervision_managers
 from .use_cases.overview import project_overview, project_overview_summary
+from .use_cases.payroll_allocation import payroll_cost_weights as payroll_cost_weights
 from .use_cases.pmo_initiation import pmo_pm_options, pmo_requirement_options
 from .use_cases.preflight import permission_conversion_blockers, project_v1_preflight
 from .use_cases.project_finance_reads import (
@@ -276,7 +277,15 @@ def comment_operating_report(actor, report_id, data):
     )
 
 
+def profit_commission_sources(*, start, end_exclusive):
+    """内部薪资投影；不得直接作为项目经理或普通经营查询接口公开。"""
+    from .use_cases.commission_sources import profit_commission_sources as read
+
+    return read(start=start, end_exclusive=end_exclusive)
+
+
 __all__ = [
+    "profit_commission_sources",
     "external_people",
     "external_people_reconcile_capabilities",
     "external_person_detail",

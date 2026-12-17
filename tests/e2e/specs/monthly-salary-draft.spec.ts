@@ -1,0 +1,31 @@
+import { expect, test } from '@playwright/test';
+import { legacyCapabilities } from '../../../apps/web-admin/src/test/fixtures';
+import { pearlBlueApi } from '../fixtures/pearl-blue';
+
+test('财务显式确认后刷新工资草稿，整月对账不把未齐人员的小计当总额', async ({ page }) => {
+  await pearlBlueApi(page);
+  await page.route('**/api/v1/annotation-projects/capabilities', route => route.fulfill({ json: { ...legacyCapabilities, permissions_mode: 'GRANULAR', operations: { 'payroll.view_monthly_salary_trial': true,'payroll.confirm_statutory_imports': true } } }));
+  let confirmed=false;
+  let confirms=0;
+  const summary={ id:12,version:1,status:'REVIEW',entity_id:2,salary_month:'2026-12',fee_month:'2027-01',file_count:1,row_count:1 };
+  const detail=() => ({...summary,status:confirmed?'CONFIRMED':'REVIEW',version:confirmed?2:1,can_confirm:!confirmed,issues:[],files:[{index:1,fingerprint:'a'.repeat(64),template:'TAX_B1',issue:null,issues:[]}],rows:[{id:70,file_index:1,number:5,issue:null,original_issue:null,person_id:1,template:'TAX_B1',candidates:[],allowed_decisions:[],sealed:false,reported_tax:'3.20',reported_personal:null,reported_employer:null,reported_wage:null}],totals:{tax:'3.20',personal_fund:null,employer_fund:null}});
+  await page.route('**/api/v1/payroll/monthly-trial?*',route=>route.fulfill({json:{month:'2026-12',state:'PREVIEW',cycle_version:1,sealed_at:'2027-01-08T12:00:00+08:00',total:1,missing_sources:[],can_lock:false,items:[{person_id:1,employee_no:'MCE-EXAMPLE',name:'合成月薪员工',salary_line:'PROJECT',profile_versions:[1],adjustment:null,adjustment_version:0,missing_columns:confirmed?[]:['AV'],source_refs:{},issues:[],columns:{AU:'7647.95',BA:confirmed?'34.21':null,BB:confirmed?'7601.24':null}}]}}));
+  await page.route('**/api/v1/payroll/statutory-batches?*',route=>route.fulfill({json:{count:1,items:[summary]}}));
+  await page.route('**/api/v1/payroll/statutory-batches/12',route=>route.fulfill({json:detail()}));
+  await page.route('**/api/v1/payroll/statutory-batches/12/confirm',async route=>{ expect(route.request().method()).toBe('POST'); const body=route.request().postDataJSON();expect(body.expected_version).toBe(1);expect(body.idempotency_key).toBeTruthy();confirms++;confirmed=true;await route.fulfill({json:detail()}); });
+  await page.route('**/api/v1/payroll/monthly-trial/reconciliation?*',route=>route.fulfill({json:{month:'2026-12',state:'INCOMPLETE',can_lock:false,company:{entity_id:null,name:'全公司',people:2,ready_people:1,totals:null,difference:null},entities:[{entity_id:2,name:'合成主体',people:2,ready_people:1,totals:null,difference:null}]}}));
+  await page.goto('/payroll/monthly-trial');
+  await expect(page.getByRole('cell',{name:'MCE-EXAMPLE'})).toBeVisible();
+  await page.getByRole('tab',{name:'财务导入'}).click();
+  await expect(page.getByRole('button',{name:'新建导入预检'})).toHaveCount(0);
+  await page.getByRole('button',{name:'查看批次'}).click();
+  await page.getByRole('button',{name:'确认导入',exact:true}).click();
+  expect(confirms).toBe(0);
+  await page.getByRole('button',{name:'确认导入并刷新试算'}).click();
+  await expect(page.getByRole('cell',{name:'7601.24'})).toBeVisible();
+  expect(confirms).toBe(1);
+  await page.getByRole('button',{name:'整月对账'}).click();
+  const modal=page.getByRole('dialog');
+  await expect(modal.getByText('尚有待补资料或差额')).toBeVisible();
+  await expect(modal.getByRole('row').filter({hasText:'全公司'}).getByText('—')).toHaveCount(5);
+});

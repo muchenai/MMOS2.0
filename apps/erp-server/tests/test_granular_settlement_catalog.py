@@ -187,6 +187,35 @@ LATER_OPERATION_CODES = frozenset(
         "payroll.manage_commission_ledgers",
         "payroll.view_social_security",
         "payroll.manage_social_security",
+        # Payroll Phase 2 (2.17.0) closed loops.
+        "payroll.confirm_liability_bills",
+        "payroll.confirm_profit_commissions",
+        "payroll.confirm_statutory_imports",
+        "payroll.correct_statutory_tax",
+        "payroll.export_funding_estimates",
+        "payroll.export_payslips",
+        "payroll.export_profit_commissions",
+        "payroll.export_salary_approval_attachment",
+        "payroll.export_salary_settlement",
+        "payroll.generate_funding_estimates",
+        "payroll.import_salary_arrears",
+        "payroll.lock_monthly_salary",
+        "payroll.manage_housing_fund",
+        "payroll.manage_intern_liability",
+        "payroll.manage_monthly_salary_adjustments",
+        "payroll.manage_payslips",
+        "payroll.manage_profit_commissions",
+        "payroll.manage_statutory_imports",
+        "payroll.prepare_monthly_salary",
+        "payroll.reopen_monthly_salary",
+        "payroll.view_funding_estimates",
+        "payroll.view_housing_fund",
+        "payroll.view_intern_liability",
+        "payroll.view_monthly_salary_trial",
+        "payroll.view_payslip_summary",
+        "payroll.view_payslips",
+        "payroll.view_profit_commissions",
+        "payroll.waive_monthly_income_tax",
         # Part-time settlement (8be32793).
         "annotation.view_part_time_settlements_all",
         "annotation.link_part_time_settlement_person",
@@ -417,7 +446,7 @@ def test_catalog_extends_43_operations_without_automatic_grants():
     assert len(BASE_BUSINESS_CODES) == 100
     assert "annotation.void_project" not in BUSINESS_CATALOG
     assert len(QUOTATION_AMENDMENT_SCOPES) == 5
-    assert len(LATER_OPERATION_CODES) == 111
+    assert len(LATER_OPERATION_CODES) == 139
     # Field-level finance codes are pinned by test_finance_field_permissions.
     assert len(FINANCE_PERMISSION_CODES) == 392
     assert all(
@@ -478,9 +507,9 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 667
+    assert len(BUSINESS_CATALOG) == 695
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 665
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 693
     assert services.business_permission_dependencies("payroll.maintain_cost_grade_rates") == (
         "payroll.view_position_costs",
     )

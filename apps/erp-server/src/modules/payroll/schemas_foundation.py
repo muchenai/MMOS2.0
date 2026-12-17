@@ -11,7 +11,13 @@ from pydantic import Field, StrictStr, field_validator
 
 from erp_server.business import NonEmpty, StrictSchema
 
-TaxTypeLiteral = Literal["WAGES_SALARIES", "LABOR_REMUNERATION", "INTERN_STIPEND"]
+TaxTypeLiteral = Literal[
+    "WAGES_SALARIES",
+    "CONTINUOUS_LABOR",
+    "NON_CONTINUOUS_LABOR",
+    "LABOR_REMUNERATION",
+    "INTERN_STIPEND",
+]
 SalaryLineLiteral = Literal["PROJECT", "FUNCTIONAL"]
 PayUnitLiteral = Literal["DAILY", "MONTHLY"]
 ChangeTypeLiteral = Literal[

@@ -1,0 +1,83 @@
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from ninja import Schema
+from pydantic import Field
+
+from erp_server.business import PositiveId, StrictSchema
+
+from .schemas_monthly_trial import MonthText
+
+
+class CloseMonth(StrictSchema):
+    month: MonthText
+
+
+class ClosePrepare(CloseMonth):
+    expected_revision: int = Field(ge=0)
+    idempotency_key: UUID
+
+
+class CloseLock(ClosePrepare):
+    calculation_id: PositiveId
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    approval_ref: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")
+
+
+class CloseReopen(ClosePrepare):
+    version: PositiveId
+    reason: str = Field(min_length=1, max_length=500)
+    approval_ref: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")
+
+
+class CloseCollect(ClosePrepare):
+    attest_complete: Literal[True]
+    source_ref: str = Field(min_length=1, max_length=128)
+    training_payable_ids: list[PositiveId] = Field(max_length=20000)
+
+
+class CloseWaiver(ClosePrepare):
+    person_id: PositiveId
+    reason: str = Field(min_length=1, max_length=500)
+    authority_ref: str = Field(min_length=1, max_length=128)
+    active: bool
+
+
+class ClosingReceipt(Schema):
+    month: str
+    action: str
+    receipt_id: int
+    reference: int
+
+
+class ClosingHistory(Schema):
+    id: int
+    version: int
+    locked_at: datetime
+    digest: str
+    approval_ref: str
+
+
+class CloseNoticeRetry(CloseMonth):
+    idempotency_key: UUID
+    notice_id: PositiveId
+
+
+class CloseNotice(Schema):
+    id: int
+    kind: str
+    state: str
+    attempts: int
+    error_code: str
+
+
+class ClosingStatus(Schema):
+    notices: list[CloseNotice]
+    month: str
+    state: str
+    revision: int
+    next_version: int
+    calculation_id: int | None
+    digest: str | None
+    history: list[ClosingHistory]

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, replace
 
+from erp_server.payroll_permissions import COMPLETION_DEPS, PAYROLL_COMPLETION
 from erp_server.person_sensitive_permissions import (
     PERSON_SENSITIVE_CODES,
     PERSON_SENSITIVE_PERMISSIONS,
@@ -708,6 +709,8 @@ BANK_JOURNAL_BOUND_CODES = (
 
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
+    if permission_code in COMPLETION_DEPS:
+        return COMPLETION_DEPS[permission_code]
     if permission_code in FINANCE_PERMISSION_CODES:
         return finance_permission_dependencies(permission_code)
     if permission_code.startswith("hr.") and permission_code in {
@@ -733,6 +736,12 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         return ("payroll.view_position_costs",)
     if permission_code == "payroll.manage_payroll_entities":
         return ("payroll.view_payroll_entities",)
+    if permission_code in {
+        "payroll.manage_monthly_salary_adjustments",
+        "payroll.manage_statutory_imports",
+        "payroll.confirm_statutory_imports",
+    }:
+        return ("payroll.view_monthly_salary_trial",)
     if permission_code == "payroll.manage_attendance_fusion":
         return ("payroll.view_attendance_fusion",)
     if permission_code == "payroll.manage_subsidy_ledgers":
@@ -969,6 +978,10 @@ PAYROLL_FOUNDATION_DEFINITIONS = (
     ("change_payroll_bank_card", "变更员工发薪卡", "payroll_bank_card", "change"),
     ("manage_special_cost_plans", "维护特殊成本方案", "special_cost_plan", "manage"),
     ("export_sensitive_payroll", "查看与导出薪资敏感明文", "salary_profile", "export_sensitive"),
+    ("manage_monthly_salary_adjustments", "维护月薪手工调整", "monthly_salary_trial", "adjust"),
+    ("manage_statutory_imports", "预检与复核薪税导入", "monthly_salary_trial", "review_import"),
+    ("confirm_statutory_imports", "确认薪税导入入账", "monthly_salary_trial", "confirm_import"),
+    ("view_monthly_salary_trial", "查看月薪只读试算", "monthly_salary_trial", "view"),
     ("view_attendance_fusion", "查看双线考勤预检与融合", "attendance_fusion", "view"),
     ("manage_attendance_fusion", "执行双线考勤预检、补导与封口", "attendance_fusion", "manage"),
     ("view_subsidy_ledgers", "查看补贴资格台账与稳岗累计", "subsidy_ledger", "view"),
@@ -997,7 +1010,10 @@ BUSINESS_CATALOG.update(
             ("all",),
             "integrated",
         )
-        for code, name, obj, action in PAYROLL_FOUNDATION_DEFINITIONS
+        for code, name, obj, action in (
+            *PAYROLL_FOUNDATION_DEFINITIONS,
+            *(r[:4] for r in PAYROLL_COMPLETION),
+        )
     }
 )
 

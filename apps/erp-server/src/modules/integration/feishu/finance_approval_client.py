@@ -58,13 +58,15 @@ def _timestamp(value):
 
 
 class FeishuFinanceApprovalClient:
+    allowed_types = _TYPES
+
     def __init__(self, *, definitions, transport=None):
         # An internal caller supplies reviewed configuration. Unconfirmed types have
         # no default mapping, and a source definition cannot represent two types.
         if not isinstance(definitions, Mapping):
             raise FinanceApprovalSourceError("finance_approval_config_invalid")
         self._definitions = dict(definitions)
-        if any(kind not in _TYPES for kind in self._definitions):
+        if any(kind not in self.allowed_types for kind in self._definitions):
             raise FinanceApprovalSourceError("finance_approval_config_invalid")
         for code in self._definitions.values():
             _identifier(code, "finance_approval_config_invalid")

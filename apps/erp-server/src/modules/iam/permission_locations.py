@@ -301,6 +301,49 @@ MENU_PAGES = (
         entry=(("payroll.view_salary_profiles",),),
     ),
     MenuPage(
+        "monthly_salary_trial",
+        ("薪资管理", "月薪试算"),
+        "/payroll/monthly-trial",
+        entry=(("payroll.view_monthly_salary_trial",),),
+    ),
+    MenuPage(
+        "salary_closing",
+        ("薪资管理", "月薪归档"),
+        "/payroll/closing",
+        entry=(("payroll.view_monthly_salary_trial",),),
+    ),
+    MenuPage(
+        "funding_estimates",
+        ("薪资管理", "备资预估"),
+        "/payroll/funding",
+        entry=(
+            ("payroll.view_funding_estimates",),
+            ("payroll.export_salary_approval_attachment", "payroll.view_monthly_salary_trial"),
+        ),
+    ),
+    MenuPage(
+        "profit_commissions",
+        ("薪资管理", "项目利润提成"),
+        "/payroll/profit-commissions",
+        entry=(("payroll.view_profit_commissions",),),
+    ),
+    MenuPage(
+        "benefit_coverage",
+        ("薪资管理", "公积金与责任险"),
+        "/payroll/coverage",
+        entry=(("payroll.view_housing_fund",), ("payroll.view_intern_liability",)),
+    ),
+    MenuPage(
+        "payslip_desk",
+        ("薪资管理", "每月工资条"),
+        "/payroll/payslips",
+        entry=(
+            ("payroll.view_payslips",),
+            ("payroll.view_payslip_summary",),
+            ("payroll.export_salary_settlement", "payroll.view_monthly_salary_trial"),
+        ),
+    ),
+    MenuPage(
         "payroll_attendance_fusion",
         ("薪资管理", "双线考勤预检与融合"),
         "/payroll/attendance-fusion",
@@ -431,6 +474,17 @@ OBJECT_PLACEMENTS = {
     "salary_profile": Placement("payroll_profiles", also=("people",)),
     "payroll_bank_card": Placement("payroll_profiles", "发薪卡变更", ("people",)),
     "special_cost_plan": Placement("payroll_profiles", "特殊成本方案"),
+    **{
+        k: Placement(k)
+        for k in (
+            "salary_closing",
+            "funding_estimates",
+            "profit_commissions",
+            "benefit_coverage",
+            "payslip_desk",
+        )
+    },
+    "monthly_salary_trial": Placement("monthly_salary_trial"),
     "attendance_fusion": Placement("payroll_attendance_fusion"),
     "subsidy_ledger": Placement("payroll_subsidies"),
     "commission_ledger": Placement("payroll_commissions"),

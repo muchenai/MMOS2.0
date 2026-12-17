@@ -29,9 +29,86 @@ class PayrollBatch(models.Model):
 
     class Meta:
         db_table = "payroll_batch"
+        permissions = [("view_monthly_salary_trial", "查看月薪只读试算")]
 
     def __str__(self):
         return f"PayrollBatch:{self.pk}"
+
+
+class MonthlyPayrollDraft(models.Model):
+    """封口考勤之上的算薪草稿。考勤封口并不等于工资锁账。"""
+
+    class State(models.TextChoices):
+        COLLECTING = "COLLECTING", "采集预检"
+        CALCULATED = "CALCULATED", "试算核对"
+        LOCKED = "LOCKED", "锁定归档"
+
+    cycle = models.OneToOneField("payroll.PayrollAttendanceCycle", on_delete=models.PROTECT)
+    state = models.CharField(max_length=12, choices=State.choices, default=State.COLLECTING)
+    revision = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        default_permissions = ()
+        permissions = [
+            ("manage_monthly_salary_adjustments", "维护月薪手工调整"),
+            ("manage_statutory_imports", "预检与复核薪税导入"),
+            ("confirm_statutory_imports", "确认薪税导入入账"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(state__in=("COLLECTING", "CALCULATED", "LOCKED")),
+                name="payroll_draft_valid_state",
+            )
+        ]
+
+    def __str__(self):
+        return f"MonthlyPayrollDraft:{self.pk}"
+
+
+class MonthlySalaryAdjustment(models.Model):
+    """每次核对均新增修订，不覆盖旧值；按真实员工关联，不按姓名匹配。"""
+
+    draft = models.ForeignKey(MonthlyPayrollDraft, on_delete=models.PROTECT)
+    person = models.ForeignKey("hr.Person", on_delete=models.PROTECT)
+    version = models.PositiveIntegerField()
+    standby = models.DecimalField(max_digits=14, decimal_places=2, null=True)
+    severance = models.DecimalField(max_digits=14, decimal_places=2)
+    arrears = models.DecimalField(max_digits=14, decimal_places=2)
+    taxable_arrears = models.DecimalField(max_digits=14, decimal_places=2)
+    deduction = models.DecimalField(max_digits=14, decimal_places=2)
+    reason = models.CharField(max_length=500)
+    approval_ref = models.CharField(max_length=128, blank=True)
+    arrears_formula = models.CharField(max_length=200, blank=True)
+    taxable_arrears_formula = models.CharField(max_length=200, blank=True)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    idempotency_key = models.UUIDField()
+    request_digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=("draft", "person", "version"), name="payroll_adj_person_version"
+            ),
+            models.UniqueConstraint(
+                fields=("actor", "idempotency_key"), name="payroll_adj_actor_key"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    version__gte=1,
+                    severance__gte=0,
+                    arrears__gte=0,
+                    taxable_arrears__gte=0,
+                    deduction__lte=0,
+                )
+                & (models.Q(standby__isnull=True) | models.Q(standby__gte=0)),
+                name="payroll_adj_values_valid",
+            ),
+        ]
+
+    def __str__(self):
+        return f"MonthlySalaryAdjustment:{self.pk}:v{self.version}"
 
 
 class PayrollResult(models.Model):
@@ -448,6 +525,8 @@ class PayrollPersonProfile(models.Model):
 
     class TaxType(models.TextChoices):
         WAGES_SALARIES = "WAGES_SALARIES", "工资薪金"
+        CONTINUOUS_LABOR = "CONTINUOUS_LABOR", "连续劳务"
+        NON_CONTINUOUS_LABOR = "NON_CONTINUOUS_LABOR", "非连续劳务"
         LABOR_REMUNERATION = "LABOR_REMUNERATION", "劳务报酬"
         INTERN_STIPEND = "INTERN_STIPEND", "实习劳务"
 
@@ -1243,6 +1322,174 @@ class PayrollAttendanceFusionRow(models.Model):
 
     def __str__(self):
         return f"PayrollAttendanceFusionRow:{self.cycle_id}:{self.person_id}:{self.salary_line}"
+
+
+class PayrollStatutoryBatch(models.Model):
+    """预检批不保存原始工作簿；固定工资月、费款月、封口和受信任配置的取证指纹。"""
+
+    class Status(models.TextChoices):
+        REVIEW = "REVIEW", "待确认"
+        CONFIRMED = "CONFIRMED", "已确认"
+
+    salary_month = models.DateField(db_index=True)
+    fee_month = models.DateField()
+    entity = models.ForeignKey(PayrollEntity, on_delete=models.PROTECT)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.REVIEW)
+    version = models.PositiveIntegerField(default=1)
+    config_digest = models.CharField(max_length=64)
+    roster_digest = models.CharField(max_length=64)
+    corrects_version = models.PositiveIntegerField(null=True)
+    correction_draft_revision = models.PositiveIntegerField(null=True)
+    issues = models.JSONField(default=list)
+    staged_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    staged_at = models.DateTimeField(auto_now_add=True)
+    confirmed_by = models.ForeignKey(
+        "iam.User", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    confirmed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(salary_month__day=1, fee_month__day=1, version__gte=1),
+                name="stat_batch_valid_months",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    status="REVIEW", confirmed_by__isnull=True, confirmed_at__isnull=True
+                )
+                | models.Q(
+                    status="CONFIRMED", confirmed_by__isnull=False, confirmed_at__isnull=False
+                ),
+                name="stat_batch_confirmation_state",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollStatutoryBatch:{self.pk}:{self.status}"
+
+
+class PayrollStatutoryFile(models.Model):
+    batch = models.ForeignKey(PayrollStatutoryBatch, on_delete=models.PROTECT, related_name="files")
+    index = models.PositiveSmallIntegerField()
+    fingerprint = models.CharField(max_length=64)
+    template = models.CharField(max_length=20, blank=True)
+    issue = models.CharField(max_length=64, blank=True)
+    claimed = models.BooleanField(default=False)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["batch", "index"], name="stat_file_batch_index"),
+            models.UniqueConstraint(
+                fields=["fingerprint"],
+                condition=models.Q(claimed=True),
+                name="stat_file_claim_once",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollStatutoryFile:{self.pk}"
+
+
+class PayrollStatutoryCandidate(models.Model):
+    """只保存导入行实际引用的候选，以及财务复核所需的脱敏提示。"""
+
+    batch = models.ForeignKey(PayrollStatutoryBatch, on_delete=models.PROTECT, related_name="hints")
+    person = models.ForeignKey("hr.Person", on_delete=models.PROTECT, related_name="+")
+    employee_no = models.CharField(max_length=64, blank=True)
+    document_tail = models.CharField(max_length=4, blank=True)
+    taxable_wage = models.DecimalField(max_digits=24, decimal_places=2, null=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["batch", "person"], name="stat_hint_batch_person")
+        ]
+
+    def __str__(self):
+        return f"PayrollStatutoryCandidate:{self.pk}"
+
+
+class PayrollStatutoryRow(models.Model):
+    file = models.ForeignKey(PayrollStatutoryFile, on_delete=models.PROTECT, related_name="rows")
+    number = models.PositiveIntegerField()
+    original_issue = models.CharField(max_length=64, blank=True)
+    issue = models.CharField(max_length=64, blank=True)
+    person = models.ForeignKey("hr.Person", null=True, on_delete=models.PROTECT, related_name="+")
+    candidate_ids = models.JSONField(default=list)
+    selectable_ids = models.JSONField(default=list)
+    sealed = models.BooleanField(default=False)
+    merge_approved = models.BooleanField(default=False)
+    reported_tax = models.DecimalField(max_digits=14, decimal_places=2, null=True)
+    reported_wage = models.DecimalField(max_digits=14, decimal_places=2, null=True)
+    reported_personal = models.DecimalField(max_digits=14, decimal_places=2, null=True)
+    reported_employer = models.DecimalField(max_digits=14, decimal_places=2, null=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["file", "number"], name="stat_row_file_number")
+        ]
+
+    def __str__(self):
+        return f"PayrollStatutoryRow:{self.pk}"
+
+
+class PayrollStatutoryPosting(models.Model):
+    """确认时一次认领同人本类扣款；纠错、跨主体和跨期拆分不得靠再传一批叠加。"""
+
+    batch = models.ForeignKey(
+        PayrollStatutoryBatch, on_delete=models.PROTECT, related_name="postings"
+    )
+    person = models.ForeignKey("hr.Person", on_delete=models.PROTECT, related_name="+")
+    salary_month = models.DateField()
+    fee_month = models.DateField()
+    kind = models.CharField(max_length=4, choices=[("TAX", "个税"), ("FUND", "公积金")])
+    personal = models.DecimalField(max_digits=22, decimal_places=2)
+    employer = models.DecimalField(max_digits=22, decimal_places=2, null=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["salary_month", "person", "kind"], name="stat_once_per_salary_month"
+            ),
+            models.UniqueConstraint(
+                fields=["fee_month", "person", "kind"], name="stat_once_per_fee_month"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(kind="TAX", employer__isnull=True)
+                | models.Q(kind="FUND", personal__gte=0, employer__isnull=False, employer__gte=0),
+                name="stat_posting_known_amounts",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollStatutoryPosting:{self.pk}"
+
+
+class PayrollStatutoryRequest(models.Model):
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    key_digest = models.CharField(max_length=64)
+    payload_digest = models.CharField(max_length=64)
+    action = models.CharField(max_length=24)
+    batch = models.ForeignKey(
+        PayrollStatutoryBatch, on_delete=models.PROTECT, related_name="requests"
+    )
+    reason_ciphertext = models.TextField(blank=True)
+    reason_key_version = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["actor", "key_digest"], name="stat_request_actor_key")
+        ]
+
+    def __str__(self):
+        return f"PayrollStatutoryRequest:{self.pk}:{self.action}"
 
 
 # ---------------------------------------------------------------------------
