@@ -1,5 +1,5 @@
 import { Component, useCallback, useState, type ReactNode } from 'react';
-import { ClampedCellText, DetailPageHeader, PersonAvatar } from '@mmos/ui';
+import { ClampedCellText, DetailPageHeader } from '@mmos/ui';
 import { Alert, Table, Tabs, Typography } from 'antd';
 import { api, type Capabilities, type Schema } from '../projects/api';
 import { hasBusinessAccess } from '../projects/permissions';
@@ -179,7 +179,6 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     <DetailPageHeader
       className="person-detail__header"
       title={row?.name ?? '人员详情'}
-      avatar={row && <PersonAvatar name={row.name} src={row.avatar_url} size={48} />}
       back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
       status={row && <EnumTag domain="employment" value={row.employment_status} />}
       description={row && <div className="person-detail__number"><span>工号</span> <Typography.Text copyable={row.employee_no ? { text: row.employee_no } : false}>{row.employee_no ?? '未匹配'}</Typography.Text></div>}

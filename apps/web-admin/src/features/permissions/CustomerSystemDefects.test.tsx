@@ -183,17 +183,16 @@ describe("Batch A & D permission defect regressions", () => {
     expect(screen.queryByText("authorization.changed")).not.toBeInTheDocument();
   });
 
-  it("renders the work avatar with the employee number in the person picker", async () => {
+  it("selects a person by name and employee number without an avatar", async () => {
     const src = "/api/v1/iam/avatar/" + "e".repeat(64) + "?person_id=1";
     get.mockResolvedValue(ok([{ id: 1, name: "同名员工", employee_no: "E101", status: "ACTIVE", avatar_url: src }]));
-    render(<AppProviders><PersonSelect label="选择员工" known={[]} onChange={vi.fn()} /></AppProviders>);
+    const onChange = vi.fn();
+    render(<AppProviders><PersonSelect label="选择员工" known={[]} onChange={onChange} /></AppProviders>);
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "选择员工" }));
     const option = await screen.findByText("同名员工 E101");
-    const image = option.closest(".ant-select-item-option")?.querySelector("img");
-    expect(image).toHaveAttribute("src", src);
-    fireEvent.error(image!);
-    expect(option).toHaveTextContent(/^同名员工 E101$/);
-    expect(option.closest(".ant-select-item-option")?.querySelector(".erp-person-avatar")).toHaveTextContent("同");
+    expect(document.querySelector(".erp-person-avatar")).toBeNull();
+    fireEvent.click(option);
+    expect(onChange).toHaveBeenCalledWith(1, expect.objectContaining({ label: "同名员工 E101" }));
   });
 
   it("BUG-SYS-005: searches authorization bindings case-insensitively and debounces PersonSelect with allowClear", async () => {

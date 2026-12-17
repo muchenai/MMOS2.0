@@ -161,7 +161,7 @@ beforeEach(() => {
 });
 
 describe("App", () => {
-  it("shows the same work avatar in the menu and account and falls back on image failure", async () => {
+  it("shows the work avatar only in the top bar and falls back on image failure", async () => {
     const src = "/api/v1/iam/avatar/" + "a".repeat(64);
     get.mockResolvedValue({ data: { ...authorized, user: { ...authorized.user, avatar_url: src } }, response: new Response() });
     window.history.replaceState(null, "", "/account");
@@ -170,7 +170,8 @@ describe("App", () => {
     await screen.findByRole("heading", { name: "我的账号" });
     const image = button.querySelector("img");
     expect(image).toHaveAttribute("src", src);
-    expect(document.querySelectorAll(`img[src="${src}"]`)).toHaveLength(2);
+    expect(document.querySelectorAll(".erp-person-avatar")).toHaveLength(1);
+    expect(within(screen.getByRole("main")).getByText("测试员工")).toBeVisible();
     fireEvent.error(image!);
     expect(within(button).getByText("测")).toBeVisible();
   });
