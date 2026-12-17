@@ -1100,7 +1100,10 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
         conversion_dates: dict[int, date] = {}
         for pid, eff_d in (
             PayrollProfileVersion.objects.filter(
-                change_type=PayrollProfileVersion.ChangeType.CONVERSION,
+                change_type__in=[
+                    PayrollProfileVersion.ChangeType.CONVERSION,
+                    PayrollProfileVersion.ChangeType.INTERN_RETENTION,
+                ],
                 status=PayrollProfileVersion.Status.EFFECTIVE,
                 effective_from__gte=month_start,
                 effective_from__lte=month_end,
@@ -2118,7 +2121,7 @@ def _classify_insurance_item(text: str) -> tuple[str | None, str | None, bool]:
     side: str | None = None
     if "个人" in raw:
         side = PayrollSocialPaymentDetail.PayerSide.PERSONAL
-    elif "单位" in raw or "公司" in raw or "企业" in raw or "雇主" in raw:
+    elif "单位" in raw or "公司" in raw or "企业缴纳" in raw or "企业部分" in raw or "雇主" in raw:
         side = PayrollSocialPaymentDetail.PayerSide.COMPANY
     elif ins == PayrollSocialPaymentDetail.InsuranceType.INJURY:
         # 工伤保险法定仅由单位缴纳
@@ -2732,7 +2735,7 @@ def _parse_import_files(
                         )[:128],
                         "insurance_type": ins_type,
                         "payer_side": payer_side,
-                        "levy_item_raw": (levy_sub_item or levy_item or combined_label)[:128],
+                        "levy_item_raw": (combined_label or levy_sub_item or levy_item)[:128],
                         "period_start": p_start,
                         "period_end": p_end,
                         "wage_base": wage_val,
@@ -3347,7 +3350,7 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
         masked = ""
         raw_names: set[str] = set()
         invalid_id_rows: list[int] = []
-        dup_item_counter: dict[tuple[str, str, date, date], int] = defaultdict(int)
+        dup_item_counter: dict[tuple[str, str, date, date, bool], int] = defaultdict(int)
 
         for d in rows:
             if d.person is not None and person is None:
@@ -3360,7 +3363,15 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
                 invalid_id_rows.append(d.source_row_no)
             if d.is_backpay:
                 has_backpay = True
-            dup_item_counter[(d.insurance_type, d.payer_side, d.period_start, d.period_end)] += 1
+            dup_item_counter[
+                (
+                    d.insurance_type,
+                    d.payer_side,
+                    d.period_start,
+                    d.period_end,
+                    "生育" in (d.levy_item_raw or ""),
+                )
+            ] += 1
 
             if d.payer_side == PayrollSocialPaymentDetail.PayerSide.PERSONAL:
                 if d.insurance_type == PayrollSocialPaymentDetail.InsuranceType.PENSION:
@@ -3837,7 +3848,16 @@ def resolve_social_reconciliation_alert(actor, *, alert_id: int, resolve_note: s
     note_clean = (resolve_note or "").strip()
     if not note_clean:
         raise HttpError(422, "核验处理说明不能为空")
+    meta = (
+        PayrollSocialReconciliationAlert.objects.filter(pk=alert_id)
+        .values("payroll_entity_id", "fee_month")
+        .first()
+    )
+    if meta is None:
+        raise HttpError(404, "未找到指定的五险对账预警")
+    lock_tag = f"reconcile:{meta['payroll_entity_id']}:{_fmt_month(meta['fee_month'])}"
     with transaction.atomic():
+        _acquire_advisory_xact_lock(lock_tag)
         alert = get_object_or_404(
             PayrollSocialReconciliationAlert.objects.select_for_update(of=("self",)).select_related(
                 "payroll_entity"
@@ -4379,7 +4399,13 @@ def record_payroll_overdue_social_expense(
     if total_amt <= Decimal("0.00"):
         raise HttpError(422, "公司承担逾期社保费用合计必须大于 0")
 
-    resign_date = _latest_resignation_dates({person.pk}).get(person.pk)
+    raw_resign_date = _latest_resignation_dates({person.pk}).get(person.pk)
+    hire_anchor = person.hire_date or person.probation_start_date
+    resign_date = (
+        None
+        if raw_resign_date is not None and hire_anchor is not None and raw_resign_date < hire_anchor
+        else raw_resign_date
+    )
     note_clean = (reason_note or "").strip()[:500] or (
         f"月度算薪防负值保护：{month_label} 个人部分无法从薪资扣减，转入公司承担逾期社保台账"
     )

@@ -68,10 +68,10 @@ pytestmark = pytest.mark.django_db
 User = get_user_model()
 
 # 合法 18 位测试身份证号（通过 GB 11643-1999 校验码）
-VALID_ID_1 = "500103199001011235"
-VALID_ID_2 = "510104199205062344"
-VALID_ID_3 = "50010519950812345X"
-VALID_ID_4 = "500106198811224561"
+VALID_ID_1 = "500103199001011232"
+VALID_ID_2 = "510104199205062347"
+VALID_ID_3 = "500105199508123455"
+VALID_ID_4 = "500106198811224568"
 INVALID_ID = "500103199001011230"  # 末位校验码故意错误
 
 # 合法 1x1 PNG 字节（用于回执凭证上传测试）
@@ -420,7 +420,7 @@ def test_permission_isolation_and_plaintext_id_export_redline(loop4_env):
     csv_masked = masked_exp.json()["content_csv"]
     assert csv_masked.startswith("\ufeff")
     assert VALID_ID_1 not in csv_masked
-    assert "500103********1235" in csv_masked
+    assert "500103********1232" in csv_masked
 
     # 无 export_sensitive_payroll 权限请求明文身份证导出 -> 403
     assert (
@@ -1501,6 +1501,46 @@ def test_real_cq16_locked_headers_cq10_tax_and_xlrd_formula_errors(loop4_env):
     assert oct_sum.has_backpay is True
     assert oct_sum.personal_pension == Decimal("400.00")
 
+    # 职工基本医疗保险(单位) + 生育保险(单位) 共存时绝不误报 IDENTITY_OR_DUPLICATE 预警
+    assert not PayrollSocialReconciliationAlert.objects.filter(
+        payroll_entity=ent,
+        fee_month=date(2026, 11, 1),
+        person=emp_a,
+        alert_kind=PayrollSocialReconciliationAlert.AlertKind.IDENTITY_OR_DUPLICATE,
+    ).exists()
+
+    # 漏写缴纳方的「企业职工基本养老保险」绝不因险种名含「企业」而静默归为单位
+    missing_side_rows = [
+        cq16_locked_rows[0],
+        [
+            1,
+            emp_a.name,
+            "居民身份证",
+            VALID_ID_1,
+            "两江社保局",
+            "U001",
+            "P001",
+            "企业职工基本养老保险",
+            "基本养老保险费",
+            "",
+            "2026-12-01",
+            "2026-12-31",
+            5500,
+            5000,
+            "8%",
+            400.00,
+        ],
+    ]
+    r_missing_side = mgr_c.post(
+        f"/api/v1/payroll/social-security/payments/preview?payroll_entity_id={ent.pk}&default_month=2026-12",
+        data={
+            "files": [SimpleUploadedFile("cq16_no_side.xls", _build_biff5_xls(missing_side_rows))]
+        },
+    )
+    assert r_missing_side.status_code == 200
+    assert r_missing_side.json()["can_confirm"] is False
+    assert r_missing_side.json()["error_count"] == 1
+
     # 2) P0-3：真实 xlrd XL_CELL_ERROR (#N/A = 0x2A = 42) 绝不被当成 ¥42.00，必须行级阻断
     xls_err_rows = [
         cq16_locked_rows[0],
@@ -1568,7 +1608,7 @@ def test_overdue_resignation_edge_cases_and_phase2_negative_guard_preservation(l
         employment_type="FULL_TIME",
         hire_date=date(2025, 1, 1),
     )
-    id_left_nodate = "500107199103045678"
+    id_left_nodate = "500107199103045674"
     save_person_identity(person_id=emp_left_nodate.pk, id_number=id_left_nodate, actor=mgr)
 
     # 2) 重入职在职员工（旧离职日 2026-08-15 < 最新入职日 2026-11-01），严禁误判逾期！
@@ -1581,7 +1621,7 @@ def test_overdue_resignation_edge_cases_and_phase2_negative_guard_preservation(l
         employment_type="FULL_TIME",
         hire_date=date(2026, 11, 1),
     )
-    id_rehired = "500108199305067892"
+    id_rehired = "500108199305067894"
     save_person_identity(person_id=emp_rehired.pk, id_number=id_rehired, actor=mgr)
     Resignation.objects.create(
         person=emp_rehired, last_working_date=date(2026, 8, 15), status="APPROVED"
@@ -1675,6 +1715,16 @@ def test_overdue_resignation_edge_cases_and_phase2_negative_guard_preservation(l
     assert emp_a.pk not in after_ids
     assert emp_rehired.pk in after_ids
 
+    # 复职员工（旧离职日早于最新入职日）写入防负值台账时不回填旧任职期离职日期
+    rehire_neg = payroll_services.record_payroll_overdue_social_expense(
+        mgr,
+        payroll_entity_id=ent.pk,
+        fee_month="2026-12",
+        person_id=emp_rehired.pk,
+        personal_amount=Decimal("200.00"),
+    )
+    assert rehire_neg["resignation_last_working_date"] is None
+
 
 def test_merged_task_lock_conversion_sync_injury_block_and_fail_closed_key(loop4_env, settings):
     """P1-3/P1-4/P1-6/P1-7/P2：合并锁定409、转正增员、工伤个人拦截422、缺密钥503、档案直改在保409。"""
@@ -1717,6 +1767,27 @@ def test_merged_task_lock_conversion_sync_injury_block_and_fail_closed_key(loop4
     ProbationConversion.objects.create(
         person=intern_2, conversion_date=date(2026, 11, 20), status="APPROVED"
     )
+    intern_3 = Person.objects.create(
+        employee_no="MCE40013",
+        name="钱实习留任",
+        person_type="INTERNAL",
+        status="ACTIVE",
+        employment_status="EMPLOYED",
+        employment_type="INTERN",
+        hire_date=date(2026, 6, 1),
+    )
+    sal_prof_3 = PayrollPersonProfile.objects.create(
+        person=intern_3, payroll_entity=ent, salary_line="PROJECT"
+    )
+    PayrollProfileVersion.objects.create(
+        profile=sal_prof_3,
+        payroll_entity=ent,
+        version_no=1,
+        change_type=PayrollProfileVersion.ChangeType.INTERN_RETENTION,
+        status=PayrollProfileVersion.Status.EFFECTIVE,
+        effective_from=date(2026, 11, 12),
+        p_amount=Decimal("5500.00"),
+    )
 
     r_sync = mgr_c.post(
         "/api/v1/payroll/social-security/tasks/sync",
@@ -1736,6 +1807,12 @@ def test_merged_task_lock_conversion_sync_injury_block_and_fail_closed_key(loop4
     )
     assert t_conv2.trigger_source == PayrollSocialChangeTask.TriggerSource.CONVERSION
     assert t_conv2.batch_round == PayrollSocialChangeTask.BatchRound.SECOND_HALF_NEXT_MONTH
+
+    t_conv3 = PayrollSocialChangeTask.objects.get(
+        person=intern_3, month=date(2026, 11, 1), task_type="ADD"
+    )
+    assert t_conv3.trigger_source == PayrollSocialChangeTask.TriggerSource.CONVERSION
+    assert t_conv3.batch_round == PayrollSocialChangeTask.BatchRound.FIRST_HALF
 
     # P2: 存在未办结 ADD 任务时，直接修改档案状态为 INSURED 被 409 拦截，且更新需传 version
     prof_conv1 = PayrollSocialSecurityProfile.objects.get(person=intern_1)
