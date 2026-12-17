@@ -4,7 +4,7 @@ from calendar import monthrange
 from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import OuterRef, Subquery
+from django.db.models import F, OuterRef, Q, Subquery
 from ninja.errors import HttpError
 
 from modules.hr import services as hr
@@ -192,16 +192,21 @@ def reserve_training(close, new_rows):
 
 
 def _current(qs, month_path):
+    prefix = month_path.removesuffix("__month")
     last = (
         PayrollCloseVersion.objects.filter(month=OuterRef(month_path))
         .order_by("-version")
         .values("pk")[:1]
     )
-    return qs.filter(
-        **{
-            month_path.removesuffix("__month") + "_id": Subquery(last),
-            month_path.removesuffix("__month") + "__draft__state": "LOCKED",
-        }
+    return qs.filter(**{prefix + "_id": Subquery(last)}).filter(
+        Q(**{prefix + "__draft__state": "LOCKED"})
+        | Q(
+            **{
+                prefix + "__draft__state": "CALCULATED",
+                prefix + "__approval_evidence__mode": "CALCULATED_SNAPSHOT",
+                prefix + "__calculation__revision": F(prefix + "__draft__revision"),
+            }
+        )
     )
 
 

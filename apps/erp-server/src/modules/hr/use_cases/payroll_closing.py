@@ -337,3 +337,72 @@ def verified_training_payroll_owners(candidates):
     return {
         cid: next(iter(pids)) for cid, pids in found.items() if len(pids) == 1 and None not in pids
     }
+
+
+def _contract_company_text(details: dict) -> str:
+    terms = details.get("terms") if isinstance(details.get("terms"), dict) else {}
+    signing = details.get("signing") if isinstance(details.get("signing"), dict) else {}
+    for candidate in (
+        details.get("signing_company"),
+        details.get("signed_company"),
+        terms.get("signing_company"),
+        terms.get("company_name"),
+        signing.get("company"),
+        signing.get("signing_company"),
+    ):
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+    return ""
+
+
+def payroll_latest_contract_companies(person_ids, *, start, end):
+    """返回工资期内最新生效且已签署主合同的签约主体文本（同日多份不同主体时不强行猜测）。"""
+    ids = set(person_ids)
+    if not ids:
+        return {}
+    contracts = (
+        EmploymentContract.objects.filter(status="ACTIVE")
+        .filter(
+            Q(details__person_id__in=list(ids))
+            | Q(details__person_id__in=[str(i) for i in ids])
+            | Q(details__personId__in=list(ids))
+            | Q(details__personId__in=[str(i) for i in ids])
+        )
+        .order_by("pk")
+    )
+    by_person: dict[int, tuple[date, set[str]]] = {}
+    for c in contracts:
+        d = c.details if isinstance(c.details, dict) else {}
+        terms = d.get("terms") or {}
+        if not _signed(c) or is_main_contract(d) is not True or not isinstance(terms, dict):
+            continue
+        try:
+            pid = int(d.get("person_id", d.get("personId")))
+        except (TypeError, ValueError):
+            continue
+        if pid not in ids:
+            continue
+        starts_on = _day(terms.get("starts_on"))
+        ends_on = _day(terms.get("ends_on"))
+        stop = _day(terms.get("termination_effective_on"))
+        replace = _day(terms.get("replacement_effective_on"))
+        company_name = _contract_company_text(d)
+        if (
+            not starts_on
+            or not company_name
+            or starts_on > end
+            or (ends_on and ends_on < start)
+            or (stop and stop < start)
+            or (replace and replace <= start)
+        ):
+            continue
+        current = by_person.get(pid)
+        if current is None or starts_on > current[0]:
+            by_person[pid] = (starts_on, {company_name})
+        elif starts_on == current[0]:
+            current[1].add(company_name)
+    return {
+        pid: {"starts_on": starts_on, "company_name": next(iter(names))}
+        for pid, (starts_on, names) in by_person.items()
+        if len(names) == 1
+    }

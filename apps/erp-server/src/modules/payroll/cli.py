@@ -397,6 +397,7 @@ def cli_upload_command_with_reference(
             fee_month=params["fee_month"],
             entity_id=params["entity_id"],
             corrects_version=params.get("corrects_version"),
+            fund_contribution_type=params.get("fund_contribution_type"),
             files=[upload],
             idempotency_key=str(_derived_uuid(command_id, actor.pk, idempotency_key)),
         )

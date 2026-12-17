@@ -62,26 +62,24 @@ beforeEach(() => { get.mockReset(); post.mockReset(); vi.setSystemTime(new Date(
 afterEach(() => vi.useRealTimers());
 
 describe('财务导入', () => {
-  it('经办需明确选择费款月和主体，多文件同批预检且请求中不夹带名单、AU 或本地文件名列表', async () => {
+  it('默认预填费款所属月为工资归属月 M，也支持切换费款月或选择公积金补缴分类；多文件同批预检不夹带名单或本地文件名', async () => {
     post.mockResolvedValueOnce(fail(503, '预检回执未知')).mockResolvedValueOnce(ok(batch));
     await openFinance(true, false);
     fireEvent.click(screen.getByRole('button', { name: '新建导入预检' }));
     const modal = within(await screen.findByRole('dialog'));
     const monthInput = await modal.findByLabelText('费款所属月');
-    expect(monthInput).toHaveValue('');
+    expect(monthInput).toHaveValue('2026-12');
     const first = new File(['synthetic-one'], '脱敏测试甲.xls'); const second = new File(['synthetic-two'], '脱敏测试乙.xlsx');
     fireEvent.change(modal.getByLabelText('个税或公积金文件'), { target: { files: [first, second] } });
     await waitFor(() => expect(modal.getByText('已选 2 份')).toBeVisible());
     expect(modal.queryByText(first.name)).not.toBeInTheDocument();
-    fireEvent.mouseDown(monthInput); fireEvent.click(monthInput);
-    fireEvent.click(await screen.findByTitle('2027-03'));
     expect(modal.getByRole('button', { name: '开始预检' })).toBeDisabled();
     await choose('申报或缴存主体', /核验主体/);
     fireEvent.click(modal.getByRole('button', { name: '开始预检' }));
     await modal.findByText('预检回执未知');
     const [url, init] = post.mock.calls[0];
     expect(url).toBe(`${root}/stage`);
-    expect(init.params).toEqual({ query: { salary_month: '2026-12', fee_month: '2027-03', entity_id: 8, idempotency_key: expect.stringMatching(uuid) } });
+    expect(init.params).toEqual({ query: { salary_month: '2026-12', fee_month: '2026-12', entity_id: 8, idempotency_key: expect.stringMatching(uuid) } });
     const multipart: FormData = init.bodySerializer();
     expect([...multipart.keys()]).toEqual(['files', 'files']);
     expect(multipart.getAll('files')).toEqual([first, second]);

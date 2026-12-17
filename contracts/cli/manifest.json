@@ -205028,6 +205028,22 @@
             "title": "Files",
             "type": "string"
           },
+          "fund_contribution_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "NORMAL",
+                  "BACKPAY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fund Contribution Type"
+          },
           "salary_month": {
             "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
             "title": "Salary Month",
@@ -219237,6 +219253,11 @@
                 "title": "Locked At",
                 "type": "string"
               },
+              "mode": {
+                "default": "ARCHIVED",
+                "title": "Mode",
+                "type": "string"
+              },
               "version": {
                 "title": "Version",
                 "type": "integer"
@@ -219254,6 +219275,30 @@
           }
         },
         "properties": {
+          "active_close_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Active Close Id"
+          },
+          "active_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Active Version"
+          },
           "calculation_id": {
             "anyOf": [
               {
@@ -219282,6 +219327,11 @@
             },
             "title": "History",
             "type": "array"
+          },
+          "linked_approval_ref": {
+            "default": "",
+            "title": "Linked Approval Ref",
+            "type": "string"
           },
           "month": {
             "title": "Month",
@@ -219619,6 +219669,115 @@
       "risk": "write",
       "scope": "payroll:closing:collect",
       "title_zh": "采集已核准的一期来源"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "closing",
+        "approval-link"
+      ],
+      "command_id": "payroll.closing.approval-link",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": {
+        "mapping": "identity",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/closing/approval-link",
+      "idempotency_key_schema": {
+        "format": "uuid",
+        "maxLength": 36,
+        "minLength": 36,
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_ref": {
+            "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "month",
+          "expected_revision",
+          "idempotency_key",
+          "approval_ref"
+        ],
+        "title": "CloseApprovalLink",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "receipt_id": {
+            "title": "Receipt Id",
+            "type": "integer"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "action",
+          "receipt_id",
+          "reference"
+        ],
+        "title": "ClosingReceipt",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:closing:approval-link",
+      "title_zh": "关联飞书审批单并在终审通过时自动归档"
     },
     {
       "audit_action": "cli_command",
@@ -227124,6 +227283,18 @@
       "operation_revision": "1",
       "output_schema": {
         "properties": {
+          "calculation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Calculation Id"
+          },
           "close_id": {
             "anyOf": [
               {
@@ -227137,6 +227308,16 @@
           },
           "month": {
             "title": "Month",
+            "type": "string"
+          },
+          "ready": {
+            "default": false,
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "state": {
+            "default": "COLLECTING",
+            "title": "State",
             "type": "string"
           },
           "version": {
@@ -227780,19 +227961,52 @@
             "type": "boolean"
           },
           "close_id": {
-            "exclusiveMinimum": 0,
-            "title": "Close Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Close Id"
           },
           "idempotency_key": {
             "format": "uuid",
             "title": "Idempotency Key",
             "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
           }
         },
         "required": [
-          "idempotency_key",
-          "close_id"
+          "idempotency_key"
         ],
         "title": "SlipGenerateIn",
         "type": "object"
@@ -227950,9 +228164,17 @@
         "additionalProperties": false,
         "properties": {
           "close_id": {
-            "exclusiveMinimum": 0,
-            "title": "Close Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Close Id"
           },
           "department": {
             "default": "",
@@ -227983,6 +228205,19 @@
             "title": "Kind",
             "type": "string"
           },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
           "person_id": {
             "anyOf": [
               {
@@ -227999,7 +228234,6 @@
         },
         "required": [
           "idempotency_key",
-          "close_id",
           "kind",
           "file_format"
         ],
@@ -228495,9 +228729,17 @@
         "additionalProperties": false,
         "properties": {
           "close_id": {
-            "exclusiveMinimum": 0,
-            "title": "Close Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Close Id"
           },
           "idempotency_key": {
             "format": "uuid",
@@ -228511,11 +228753,36 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
           }
         },
         "required": [
           "idempotency_key",
-          "close_id",
           "kind"
         ],
         "title": "SalarySettlementIn",
@@ -294307,8 +294574,8 @@
       "order": 30
     },
     {
-      "available_count": 174,
-      "command_count": 174,
+      "available_count": 175,
+      "command_count": 175,
       "domain": "payroll",
       "label": "职位成本与薪资",
       "not_enabled_count": 0,
@@ -297437,6 +297704,20 @@
       "label": "原子切换员工唯一当前发薪卡",
       "risk": "write",
       "scope": "payroll:bank-card:write"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.closing.approval-link"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "关联飞书审批单并同步终审归档",
+      "risk": "write",
+      "scope": "payroll:closing:approval-link"
     },
     {
       "availability": "available",

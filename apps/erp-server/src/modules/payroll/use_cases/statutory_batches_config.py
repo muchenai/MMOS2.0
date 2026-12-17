@@ -16,6 +16,12 @@ from .statutory_import import MAX_CANDIDATES, StatutoryRules
 
 MONTH = re.compile(r"[1-9][0-9]{3}-(?:0[1-9]|1[0-2])")
 SHA256 = re.compile(r"[a-f0-9]{64}")
+DEFAULT_ACTIVE_FUND_STATUSES = frozenset({"正常", "正常缴存", "在缴"})
+
+
+def shift_months(start: date, months: int) -> date:
+    total = start.year * 12 + (start.month - 1) + months
+    return date(total // 12, total % 12 + 1, 1)
 
 
 def month_start(value):
@@ -84,6 +90,7 @@ class Period:
     source_ref: str = ""
     tax_types: dict[str, str] = field(default_factory=dict)
     tax_replaces: dict[str, str] = field(default_factory=dict)
+    allow_any_source: bool = False
 
 
 @dataclass(frozen=True, repr=False)
@@ -94,15 +101,140 @@ class ImportConfig:
     periods: dict[str, Period] = field(default_factory=dict)
     fund_owners: dict[int, int] = field(default_factory=dict)
     tax_periods: dict[int, Period] = field(default_factory=dict)  # 同一对工资月与费款月的主体清单。
+    self_service: bool = False
+    fee_month_offset: int = 0
+    enabled_entity_ids: frozenset[int] = field(default_factory=frozenset)
+
+
+def _self_service_rules(raw_rules, entity_rows):
+    if raw_rules is not None:
+        return StatutoryRules(
+            weiming_entity_id=raw_rules.get("weiming_entity_id"),
+            chengdu_entity_id=raw_rules.get("chengdu_entity_id"),
+            chongqing_entity_ids=_items(raw_rules.get("chongqing_entity_ids", []), positive),
+            chongqing_active_statuses=(
+                _items(raw_rules["chongqing_active_statuses"], _label)
+                if "chongqing_active_statuses" in raw_rules
+                else DEFAULT_ACTIVE_FUND_STATUSES
+            ),
+            chengdu_active_statuses=(
+                _items(raw_rules["chengdu_active_statuses"], _label)
+                if "chengdu_active_statuses" in raw_rules
+                else DEFAULT_ACTIVE_FUND_STATUSES
+            ),
+        )
+    weiming_ids = [
+        pk
+        for pk, code, name, _ in entity_rows
+        if "未明" in (name or "") or "weiming" in (code or "").lower()
+    ]
+    chengdu_ids = [
+        pk
+        for pk, code, name, region in entity_rows
+        if pk not in weiming_ids
+        and (
+            "成都" in (name or "") or "成都" in (region or "") or "chengdu" in (code or "").lower()
+        )
+    ]
+    weiming_id = weiming_ids[0] if len(weiming_ids) == 1 else None
+    chengdu_id = chengdu_ids[0] if len(chengdu_ids) == 1 else None
+    chongqing_ids = frozenset(
+        pk for pk, _, _, _ in entity_rows if pk != weiming_id and pk != chengdu_id
+    )
+    return StatutoryRules(
+        weiming_entity_id=weiming_id,
+        chengdu_entity_id=chengdu_id,
+        chongqing_entity_ids=chongqing_ids,
+        chongqing_active_statuses=DEFAULT_ACTIVE_FUND_STATUSES,
+        chengdu_active_statuses=DEFAULT_ACTIVE_FUND_STATUSES,
+        allow_any_entity_template=True,
+    )
+
+
+def _self_service_config(raw, entity_id, salary_month, fee_month):
+    from ..models import PayrollAttendanceCycle, PayrollEntity
+    from ..models.benefit_coverage import CoverageProfile
+
+    offset = raw.get(
+        "fee_month_offset",
+        getattr(settings, "PAYROLL_DEDUCTION_MONTH_OFFSET", 0),
+    )
+    if type(offset) is not int or offset not in (0, 1):
+        return ImportConfig("", ("import_configuration_invalid",))
+    salary, fee = month_start(salary_month), month_start(fee_month)
+    entity_rows = list(
+        PayrollEntity.objects.filter(is_enabled=True)
+        .order_by("pk")
+        .values_list("pk", "code", "name", "region_note")
+    )
+    enabled_ids = frozenset(pk for pk, _, _, _ in entity_rows)
+    try:
+        rules = _self_service_rules(raw.get("rules"), entity_rows)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return ImportConfig("", ("import_configuration_invalid",))
+    delta = (fee.year - salary.year) * 12 + (fee.month - salary.month)
+    selected, tax_periods = {}, {}
+    source_ref = str(raw.get("version") or f"self-service-offset-{offset}")
+    if delta == offset:
+        for owner_id in enabled_ids:
+            tax_periods[owner_id] = Period(
+                frozenset(),
+                frozenset({owner_id}),
+                source_ref,
+                allow_any_source=True,
+            )
+        if positive(entity_id) and entity_id in enabled_ids:
+            selected["TAX"] = tax_periods[entity_id]
+            sealed_people = set(
+                PayrollAttendanceCycle.objects.filter(
+                    month=salary, status="SEALED", sealed_at__isnull=False
+                ).values_list("fusion_rows__person_id", flat=True)
+            )
+            sealed_people.discard(None)
+            profile_people = set(
+                CoverageProfile.objects.filter(kind="FUND", entity_id=entity_id).values_list(
+                    "person_id", flat=True
+                )
+            )
+            fund_members = frozenset(p for p in (sealed_people | profile_people) if positive(p))
+            if len(fund_members) <= MAX_CANDIDATES:
+                selected["FUND"] = Period(
+                    frozenset(),
+                    fund_members,
+                    source_ref,
+                    allow_any_source=True,
+                )
+    fp = digest(
+        "self_service_config",
+        [
+            raw,
+            offset,
+            sorted(enabled_ids),
+            rules.weiming_entity_id,
+            rules.chengdu_entity_id,
+            sorted(rules.chongqing_entity_ids),
+        ],
+    )
+    return ImportConfig(
+        fp,
+        rules=rules,
+        periods=selected,
+        tax_periods=tax_periods,
+        self_service=True,
+        fee_month_offset=offset,
+        enabled_entity_ids=enabled_ids,
+    )
 
 
 @sensitive_variables()
 def current_config(entity_id, salary_month, fee_month):
     raw = getattr(settings, "PAYROLL_STATUTORY_IMPORT_CONFIG", {})
-    if not raw:
-        return ImportConfig("", ("import_configuration_missing",))
+    if not isinstance(raw, dict):
+        return ImportConfig("", ("import_configuration_invalid",))
+    if "periods" not in raw:
+        return _self_service_config(raw, entity_id, salary_month, fee_month)
     try:
-        if not isinstance(raw, dict) or not _label(raw.get("version")):
+        if not _label(raw.get("version")):
             raise ValueError
         r = raw["rules"]
         rules = StatutoryRules(
@@ -210,7 +342,7 @@ def current_config(entity_id, salary_month, fee_month):
         return ImportConfig("", ("import_configuration_invalid",))
 
 
-def file_issues(config, template, fingerprint, *, is_correction=False):
+def file_issues(config, template, fingerprint, *, is_correction=False, fund_type=None):
     if not template:
         return ()
     kind = "FUND" if template.startswith("FUND_") else "TAX"
@@ -220,9 +352,12 @@ def file_issues(config, template, fingerprint, *, is_correction=False):
     issues = []
     if not period.members:
         issues.append("fund_roster_unconfirmed" if kind == "FUND" else "tax_scope_unconfirmed")
-    if kind == "FUND" and config.rules.fund_types.get(
-        fingerprint, config.rules.fund_default_type
-    ) not in ("NORMAL", "BACKPAY"):
+    effective_fund_type = (
+        fund_type
+        if period.allow_any_source and fund_type in ("NORMAL", "BACKPAY")
+        else config.rules.fund_types.get(fingerprint, config.rules.fund_default_type)
+    )
+    if kind == "FUND" and effective_fund_type not in ("NORMAL", "BACKPAY"):
         issues.append("fund_type_unconfirmed")
     if (
         kind == "TAX"
@@ -231,8 +366,9 @@ def file_issues(config, template, fingerprint, *, is_correction=False):
         and period.tax_types[fingerprint] != B_CLASSES[template]
     ):
         issues.append("tax_type_mismatch")
-    if fingerprint not in period.sources:
-        issues.append("source_attribution_unconfirmed")
-    elif is_correction and kind == "TAX" and fingerprint not in period.tax_replaces:
-        issues.append("correction_replacement_unconfirmed")
+    if not period.allow_any_source:
+        if fingerprint not in period.sources:
+            issues.append("source_attribution_unconfirmed")
+        elif is_correction and kind == "TAX" and fingerprint not in period.tax_replaces:
+            issues.append("correction_replacement_unconfirmed")
     return tuple(issues)

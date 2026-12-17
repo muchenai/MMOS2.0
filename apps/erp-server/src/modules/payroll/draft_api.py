@@ -1,6 +1,6 @@
 """算薪草稿、导入复核和对账路由。只做 DTO 和服务分发。"""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from django.http import HttpResponse
 from ninja import File, Query, Router
@@ -64,6 +64,7 @@ def statutory_batch_stage(
     idempotency_key: Annotated[str, Field(min_length=1, max_length=128)],
     files: File[list[UploadedFile]],
     corrects_version: Annotated[int, Field(ge=0)] | None = None,
+    fund_contribution_type: Literal["NORMAL", "BACKPAY"] | None = None,
 ):
     response["Cache-Control"] = "private, no-store"
     return services.stage_statutory_batch(
@@ -73,6 +74,7 @@ def statutory_batch_stage(
         entity_id=entity_id,
         idempotency_key=idempotency_key,
         corrects_version=corrects_version,
+        fund_contribution_type=fund_contribution_type,
         files=files,
     )
 

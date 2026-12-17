@@ -1,5 +1,6 @@
 """薪税导入写服务：权限 → 工资月锁 → 版本与取证复核 → 唯一事实和脱敏审计。"""
 
+from dataclasses import replace
 from decimal import Context, localcontext
 from hashlib import sha256
 from pathlib import PurePath
@@ -171,6 +172,7 @@ def _persist_precheck(batch, checked, config, signature):
             result.template,
             fingerprint,
             is_correction=batch.corrects_version is not None,
+            fund_type=result.fund_type,
         )
         issues.update(attribution)
         files.append(
@@ -226,18 +228,30 @@ def _persist_precheck(batch, checked, config, signature):
 @sensitive_variables()
 @transaction.atomic
 def stage_statutory_batch(
-    actor, *, salary_month, fee_month, entity_id, files, idempotency_key, corrects_version=None
+    actor,
+    *,
+    salary_month,
+    fee_month,
+    entity_id,
+    files,
+    idempotency_key,
+    corrects_version=None,
+    fund_contribution_type=None,
 ):
     user = require_payroll_permission(actor, MANAGE)
     salary, fee, key = month_start(salary_month), month_start(fee_month), _key(idempotency_key)
     if not positive(entity_id):
         raise HttpError(422, "薪税主体编号无效")
+    if fund_contribution_type is not None and fund_contribution_type not in ("NORMAL", "BACKPAY"):
+        raise HttpError(422, "公积金缴存分类无效")
     sources, signature = _read_files(entity_id, files)
     if corrects_version is not None and not non_negative(corrects_version):
         raise HttpError(422, "被更正的锁账版本无效")
     args = [str(salary), str(fee), entity_id, signature]
     if corrects_version is not None:
         args.append(corrects_version)
+    if fund_contribution_type is not None:
+        args.append(f"fund:{fund_contribution_type}")
     payload = digest("stage", args)
     if previous := _replay(user, key, payload):
         return batch_detail(user, previous)
@@ -274,12 +288,20 @@ def stage_statutory_batch(
         _record(user, key, payload, "RESTAGE", reusable)
         return batch_detail(user, reusable, fresh=evidence)
     try:
+        effective_rules = evidence.config.rules
+        fund_period = evidence.config.periods.get("FUND")
+        if (
+            fund_contribution_type is not None
+            and fund_period is not None
+            and fund_period.allow_any_source
+        ):
+            effective_rules = replace(effective_rules, fund_default_type=fund_contribution_type)
         checked = precheck_statutory_import(
             month=salary,
             fee_month=fee,
             files=sources,
             candidates=evidence.roster,
-            rules=evidence.config.rules,
+            rules=effective_rules,
         )
     except ImportProblem as exc:
         raise HttpError(422, str(exc)) from None
@@ -453,6 +475,7 @@ def confirm_statutory_batch(
                 f.template,
                 f.fingerprint,
                 is_correction=is_correction,
+                fund_type=getattr(getattr(f, "fund_source", None), "contribution_type", None),
             )
         )
     if issues:
@@ -507,6 +530,7 @@ def confirm_statutory_batch(
                 lineage = {str(r.pk): r.pk for r in group}
                 root = PayrollStatutoryPosting(
                     batch=batch,
+                    entity_id=batch.entity_id,
                     person_id=pid,
                     salary_month=batch.salary_month,
                     fee_month=batch.fee_month,
@@ -533,12 +557,22 @@ def confirm_statutory_batch(
                 raise HttpError(409, "当前缴存档案归属未经核定")
             (r,) = group
             classified = "BACKPAY" if kind == "FUND_BACKPAY" else "NORMAL"
-            if (
-                evidence.config.rules.fund_types.get(
+            fund_period = evidence.config.periods.get("FUND")
+            source_fund_type = getattr(
+                getattr(r.file, "fund_source", None), "contribution_type", None
+            )
+            expected_fund_type = (
+                source_fund_type
+                if (
+                    fund_period is not None
+                    and fund_period.allow_any_source
+                    and source_fund_type in ("NORMAL", "BACKPAY")
+                )
+                else evidence.config.rules.fund_types.get(
                     r.file.fingerprint, evidence.config.rules.fund_default_type
                 )
-                != classified
-            ):
+            )
+            if expected_fund_type != classified:
                 raise HttpError(409, "公积金来源分类与当前核准发布不符，请重新预检")
             receipt_id = (
                 c.fund_backpay_receipt if classified == "BACKPAY" else c.fund_normal_receipt
@@ -571,6 +605,7 @@ def confirm_statutory_batch(
         postings.append(
             PayrollStatutoryPosting(
                 batch=batch,
+                entity_id=batch.entity_id,
                 salary_month=batch.salary_month,
                 fee_month=batch.fee_month,
                 person_id=pid,

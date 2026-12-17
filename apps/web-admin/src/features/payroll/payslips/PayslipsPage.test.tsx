@@ -48,14 +48,28 @@ describe('工资条与正式底表', () => {
     fireEvent.click(screen.getByRole('button', { name: '登记已送达' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${root}/entries/{entry_id}/register`, { params: { path: { entry_id: 13 } }, body: { expected_slip_id: 34, action: 'DELIVERED', note: '合成送达', idempotency_key: expect.any(String) } }));
   });
-  it('未锁账不显示生成按钮，底表导出被禁用', async () => {
-    get.mockImplementation(async path => path === `${root}/period` ? ok({ month: '2027-01', close_id: null, version: null }) : ok({ count: 0, items: [] }));
-    show('manage_payslips', 'export_salary_settlement');
-    await screen.findByText('未锁账');
+  it('未通过试算核对时不显示生成按钮，底表导出被禁用；试算就绪无需人工锁账即可直接生成工资条和底表', async () => {
+    get.mockImplementation(async path => path === `${root}/period` ? ok({ month: '2027-01', close_id: null, version: null, ready: false, state: 'COLLECTING' }) : ok({ count: 0, items: [] }));
+    const unready = show('manage_payslips', 'export_salary_settlement');
+    await screen.findByText('待试算核对');
     expect(screen.queryByRole('button', { name: '生成待出具工资条' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: '正式底表' }));
     expect(await screen.findByRole('button', { name: '分主体发薪底表' })).toBeDisabled();
     expect(post).not.toHaveBeenCalled();
+    unready.unmount();
+
+    get.mockImplementation(async path => {
+      if (path === `${root}/period`) return ok({ month: '2027-01', close_id: null, version: 1, ready: true, state: 'CALCULATED', calculation_id: 88 });
+      if (path === `${root}/entries`) return ok({ count: 0, items: [] });
+      return ok({ items: [] });
+    });
+    post.mockResolvedValue(ok({ receipt_id: 91, count: 2 }));
+    show('manage_payslips', 'export_salary_settlement');
+    await screen.findByText('试算就绪 V1');
+    fireEvent.click(await screen.findByRole('button', { name: '生成待出具工资条' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(`${root}/generate`, {
+      body: { month: expect.stringMatching(/^\d{4}-\d{2}$/), all_staff: false, idempotency_key: expect.any(String) },
+    }));
   });
   it('财务底表走单独入口；核准样板未配置时不伪造下载成功', async () => {
     post.mockResolvedValue({ error: { detail: '报税底表缺少核准配置' }, response: new Response(null, { status: 409 }) });

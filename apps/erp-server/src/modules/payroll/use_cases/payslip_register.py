@@ -10,7 +10,7 @@ from ninja.errors import HttpError
 
 from erp_server.cli_helpers import facts_digest
 
-from ..models import PayrollCloseVersion
+from ..models import MonthlyPayrollDraft, PayrollCloseVersion
 from ..models.payslips import (
     PayslipCommandReceipt,
     PayslipDeliveryLog,
@@ -18,6 +18,7 @@ from ..models.payslips import (
     PayslipEligibility,
     PayslipVersion,
 )
+from .monthly_adjustments import draft_month
 from .payroll_access import require_any_payroll_permission, require_payroll_permission
 from .payroll_audit import record_payroll_sensitive_audit
 from .payslip_projection import fingerprints, project
@@ -154,20 +155,64 @@ def open_generation(close_id):
     PayslipEligibility.objects.bulk_create(entries)
 
 
-def period(actor, month):
-    require_any_payroll_permission(actor, VIEW, MANAGE, EXPORT, SETTLE, SUMMARY)
+def resolve_close_id(actor, *, close_id=None, month=None, reason="", materialize=False):
+    if close_id is not None:
+        return close_id
+    if not month:
+        raise HttpError(422, "需要提供快照版本编号或月份")
     snap = snapshot(month)
+    if snap:
+        return snap["id"]
+    if materialize:
+        from .. import services
+
+        return services.materialize_calculated_close(actor, month=month, reason=reason)
+    raise HttpError(409, "当月尚未生成有效工资条快照")
+
+
+def period(actor, month):
+    from .. import services
+
+    require_any_payroll_permission(actor, VIEW, MANAGE, EXPORT, SETTLE, SUMMARY)
+    start = draft_month(month)
+    draft = MonthlyPayrollDraft.objects.filter(cycle__month=start).first()
+    snap = snapshot(month)
+    if snap:
+        return {
+            "month": month,
+            "close_id": snap["id"],
+            "version": snap["version"],
+            "ready": True,
+            "state": "LOCKED" if (draft and draft.state == "LOCKED") else "CALCULATED",
+            "calculation_id": None,
+        }
+    calc = services.calculated_salary_snapshot(month)
+    if calc:
+        return {
+            "month": month,
+            "close_id": None,
+            "version": calc["version"],
+            "ready": True,
+            "state": "CALCULATED",
+            "calculation_id": calc["id"],
+        }
     return {
         "month": month,
-        "close_id": snap["id"] if snap else None,
-        "version": snap["version"] if snap else None,
+        "close_id": None,
+        "version": None,
+        "ready": False,
+        "state": draft.state if draft else "COLLECTING",
+        "calculation_id": None,
     }
 
 
 @transaction.atomic
 @sensitive_variables()
-def generate(actor, *, close_id, idempotency_key, all_staff=False):
+def generate(actor, *, close_id=None, month=None, reason="", idempotency_key, all_staff=False):
     user = require_payroll_permission(actor, MANAGE)
+    close_id = resolve_close_id(
+        user, close_id=close_id, month=month, reason=reason, materialize=True
+    )
     snap = lock_current(close_id)
 
     def perform():
@@ -351,10 +396,25 @@ def reconcile(actor, entry_id):
 
 
 def summary(actor, month):
+    from .. import services
+
     require_payroll_permission(actor, SUMMARY)
     snap = snapshot(month)
     if not snap:
-        raise HttpError(409, "当月尚未锁账")
+        calc = services.calculated_salary_snapshot(month)
+        if not calc:
+            raise HttpError(409, "当月尚未完成试算核对")
+        totals = {
+            k: format(sum((Decimal(r["columns"][k]) for r in calc["rows"]), Decimal(0)), ".2f")
+            for k in ("AU", "BA", "BB")
+        }
+        return {
+            "month": month,
+            "version": calc["version"],
+            "people": len(calc["rows"]),
+            "states": {"PENDING": len(calc["rows"])} if calc["rows"] else {},
+            **totals,
+        }
     entries = PayslipEligibility.objects.filter(close_id=snap["id"])
     states = Counter(entries.values_list("state", flat=True))
     # 固定整月唯一范围；不开放按姓名/工号/部门筛选或任意下钻。

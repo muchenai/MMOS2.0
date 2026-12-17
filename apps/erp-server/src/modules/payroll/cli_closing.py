@@ -5,6 +5,7 @@ from erp_server.cli_helpers import UUID_IDEMPOTENCY_KEY_SCHEMA, facts_digest, re
 from erp_server.command_contracts import SensitivePreview
 
 from .schemas_closing import (
+    CloseApprovalLink,
     CloseCollect,
     CloseLock,
     CloseMonth,
@@ -24,6 +25,11 @@ ACTIONS = {
     "retry-notice": (CloseNoticeRetry, "payroll.view_monthly_salary_trial", "补发本人更正通知"),
     "calculate": (ClosePrepare, PREPARE, "固化月薪试算"),
     "collect": (CloseCollect, PREPARE, "采集已核准的一期来源"),
+    "approval-link": (
+        CloseApprovalLink,
+        (PREPARE, LOCK),
+        "关联飞书审批单并在终审通过时自动归档",
+    ),
     "tax-waiver": (CloseWaiver, WAIVE, "确认或撤销个税豁免"),
     "lock": (CloseLock, LOCK, "飞书终审后锁账"),
     "reopen": (CloseReopen, REOPEN, "反锁归档并发起更正"),
@@ -78,6 +84,7 @@ def _run(actor, cmd, params, **extra):
         "retry-notice": services.retry_close_notice,
         "calculate": services.prepare_salary,
         "collect": services.collect_native_inputs,
+        "approval-link": services.bind_salary_approval,
         "tax-waiver": services.set_tax_waiver,
         "lock": services.close_salary_month,
         "reopen": services.reopen_salary_month,
@@ -87,7 +94,7 @@ def _run(actor, cmd, params, **extra):
 
 
 def cli_write(actor, command_id, params):
-    if _action(command_id)[0] not in ("calculate", "collect", "retry-notice"):
+    if _action(command_id)[0] not in ("calculate", "collect", "retry-notice", "approval-link"):
         raise PermissionDenied
     return _run(actor, command_id, params)
 

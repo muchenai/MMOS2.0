@@ -43,7 +43,7 @@ def verified_noncontributors(month, people):
         raise HttpError(409, "公积金归属配置不能核验，不能确认非缴存")
     mapped_fees_by_entity = {}
     other_salary_entities_by_fee = defaultdict(set)
-    if not import_cfg.issues:
+    if not import_cfg.issues and not import_cfg.self_service:
         for entry in settings.PAYROLL_STATUTORY_IMPORT_CONFIG["periods"]:
             if entry["kind"] != "FUND":
                 continue

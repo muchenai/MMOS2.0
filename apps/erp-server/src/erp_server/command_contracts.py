@@ -216,6 +216,7 @@ SCOPE_LABELS: dict[str, str] = {
     "payroll:closing:read": "查看工资月归档与更正历史（受限）",
     "payroll:closing:calculate": "固化完整工资试算",
     "payroll:closing:collect": "核定补贴名单与培训应发",
+    "payroll:closing:approval-link": "关联飞书审批单并同步终审归档",
     "payroll:closing:tax-waiver": "确认个税豁免",
     "payroll:closing:lock": "飞书终审后锁账",
     "payroll:closing:reopen": "反锁重算",
