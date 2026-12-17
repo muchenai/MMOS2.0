@@ -40526,6 +40526,20 @@ export interface components {
             /** Project Code */
             project_code?: string | null;
         };
+        /** ScheduleProjectOption */
+        ScheduleProjectOption: {
+            /**
+             * Current
+             * @default true
+             */
+            current: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Project Code */
+            project_code?: string | null;
+        };
         /** ScheduleRestSummary */
         ScheduleRestSummary: {
             /** Original Pm Name */
@@ -40695,8 +40709,12 @@ export interface components {
             education_options?: string[];
             /** Items */
             items: components["schemas"]["ScheduleRow"][];
+            /** Major Options */
+            major_options?: string[];
             /** Managers */
             managers?: components["schemas"]["ScheduleOption"][];
+            /** Project Options */
+            project_options?: components["schemas"]["ScheduleProjectOption"][];
             /** Scope Total */
             scope_total?: number | null;
             source_sync?: components["schemas"]["ScheduleSourceSyncStatus"] | null;
@@ -61174,12 +61192,18 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: number | null;
+                project_ids?: number[] | null;
                 search?: string;
                 member_type?: string;
+                member_types?: string[] | null;
                 training_stage?: string;
+                training_stages?: string[] | null;
                 anomaly?: string;
+                anomalies?: string[] | null;
                 special_plan?: string;
+                special_plans?: string[] | null;
                 work_type?: string;
+                work_types?: string[] | null;
                 offset?: number;
                 limit?: number;
             };
@@ -68321,6 +68345,7 @@ export interface operations {
             query: {
                 view: "roster" | "intern" | "fulltime" | "requests" | "rests" | "cases" | "history";
                 project_id?: number | null;
+                project_ids?: number[] | null;
                 arrangement_id?: number | null;
                 case_id?: number | null;
                 digest_id?: number | null;
@@ -68328,15 +68353,21 @@ export interface operations {
                 search?: string;
                 project_search?: string;
                 manager_id?: number | null;
+                manager_ids?: number[] | null;
                 classification?: string;
+                classifications?: string[] | null;
                 relation?: string;
+                relations?: string[] | null;
                 status?: string;
+                statuses?: string[] | null;
                 ability_tags?: string[] | null;
                 educations?: string[] | null;
                 major?: string;
+                majors?: string[] | null;
                 starts_from?: string | null;
                 starts_to?: string | null;
                 availability?: string;
+                availabilities?: string[] | null;
                 todo?: ("confirm" | "return") | null;
                 offset?: number;
                 limit?: number;

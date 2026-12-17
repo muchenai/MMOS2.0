@@ -7,7 +7,6 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Q
 from django.db.models.fields.json import KeyTextTransform
 from django.http import Http404
-from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
@@ -24,6 +23,18 @@ ROLE_LABELS = {
     "PM": "PM",
     "PA": "PA",
     "QA": "QA",
+}
+WORK_TYPE_LABELS = {
+    "ANNOTATION": "标注",
+    "LABELING": "标注",
+    "QA": "质检",
+    "QUALITY": "质检",
+    "INSPECTION": "质检",
+    "TRIAL": "试标",
+    "COLLECTION": "采集",
+    "REVIEW": "审核",
+    "AUDIT": "审核",
+    "OFFICIAL": "正式",
 }
 
 
@@ -137,7 +148,7 @@ def _by_project(records):
     return groups
 
 
-def _personnel_rosters(projects, *, current_only, now, anomaly=""):
+def _personnel_rosters(projects, *, current_only, now, anomaly="", anomalies=None):
     if not projects:
         return
     project_ids = [project.pk for project in projects]
@@ -226,9 +237,16 @@ def _personnel_rosters(projects, *, current_only, now, anomaly=""):
         .order_by("person_id", "pk")
     )
     training = hr.project_training_personnel_states(project_ids) if candidates else {}
-    if anomaly:
+    anomaly_set = {
+        token
+        for raw in [*(anomalies or ()), anomaly]
+        if isinstance(raw, str) and (token := raw.strip())
+    }
+    if anomaly_set:
         # Filter and display from a single read, even if HR resolves an anomaly mid-request.
-        anomalies = _onboarding_anomalies([case.pk for group in cases.values() for case in group])
+        case_anomalies = _onboarding_anomalies(
+            [case.pk for group in cases.values() for case in group]
+        )
     for project in projects:
         rows = _merge_roster(
             project,
@@ -241,10 +259,14 @@ def _personnel_rosters(projects, *, current_only, now, anomaly=""):
             cases,
             now,
         )
-        if anomaly:
-            rows = [row for row in rows if anomaly in anomalies.get(row.get("_case_id"), [])]
+        if anomaly_set:
+            rows = [
+                row
+                for row in rows
+                if anomaly_set.intersection(case_anomalies.get(row.get("_case_id"), ()))
+            ]
             for row in rows:
-                row["onboarding_anomalies"] = anomalies[row["_case_id"]]
+                row["onboarding_anomalies"] = case_anomalies[row["_case_id"]]
         yield project, rows
 
 
@@ -653,12 +675,18 @@ def project_personnel_summary(
     actor,
     *,
     project_id=None,
+    project_ids=None,
     search="",
     member_type="",
+    member_types=None,
     training_stage="",
+    training_stages=None,
     anomaly="",
+    anomalies=None,
     special_plan="",
+    special_plans=None,
     work_type="",
+    work_types=None,
     offset=0,
     limit=20,
 ):
@@ -671,9 +699,14 @@ def project_personnel_summary(
         "pk", "status", "project_code", "project_name", "pm_id", "deputy_pm_id", "mentor_pm_id"
     )
     now = timezone.now()
-    if project_id is not None:
-        project = get_object_or_404(projects, pk=project_id)
-        projects = [project] if project.status not in TERMINAL_PROJECT_STATUSES else []
+    requested_project_ids = list(
+        dict.fromkeys([*(project_ids or ()), *([project_id] if project_id is not None else ())])
+    )
+    if requested_project_ids:
+        matched = list(projects.filter(pk__in=requested_project_ids).order_by("pk"))
+        if len(matched) != len(requested_project_ids):
+            raise Http404
+        projects = [p for p in matched if p.status not in TERMINAL_PROJECT_STATUSES]
     else:
         # Duties and output alone cannot make a person current. Keep the detailed
         # merge for eligible projects, including their historical work types and role order.
@@ -690,23 +723,63 @@ def project_personnel_summary(
         )
 
     search = search.strip().casefold()
+    member_type_set = {
+        token
+        for raw in [*(member_types or ()), member_type]
+        if isinstance(raw, str) and (token := raw.strip())
+    }
+    training_stage_set = {
+        token
+        for raw in [*(training_stages or ()), training_stage]
+        if isinstance(raw, str) and (token := raw.strip())
+    }
+    special_plan_terms = [
+        token.casefold()
+        for raw in [*(special_plans or ()), special_plan]
+        if isinstance(raw, str) and (token := raw.strip())
+    ]
+    work_type_terms = [
+        token.casefold()
+        for raw in [*(work_types or ()), work_type]
+        if isinstance(raw, str) and (token := raw.strip())
+    ]
     count = 0
     people = set()
     page = []
-    for project, rows in _personnel_rosters(projects, current_only=True, now=now, anomaly=anomaly):
+    for project, rows in _personnel_rosters(
+        projects, current_only=True, now=now, anomaly=anomaly, anomalies=anomalies
+    ):
         for row in rows:
             if not row["current_member"]:
                 continue
             if search not in f"{row['employee_no']} {row['name']}".casefold():
                 continue
-            if member_type and row["member_type"] != member_type:
+            if member_type_set and row["member_type"] not in member_type_set:
                 continue
-            if training_stage and row.get("training_stage") != training_stage:
+            if training_stage_set and (row.get("training_stage") or "") not in training_stage_set:
                 continue
-            if special_plan and special_plan not in row.get("special_plans", []):
+            if special_plan_terms and not any(
+                term in str(plan).casefold()
+                for plan in row.get("special_plans", [])
+                for term in special_plan_terms
+            ):
                 continue
-            if work_type and work_type not in row["work_types"]:
-                continue
+            if work_type_terms:
+                row_work_type_forms = {
+                    candidate
+                    for raw_wt in row["work_types"]
+                    if isinstance(raw_wt, str) and raw_wt.strip()
+                    for candidate in (
+                        raw_wt.strip().casefold(),
+                        WORK_TYPE_LABELS.get(raw_wt.strip().upper(), raw_wt.strip()).casefold(),
+                    )
+                }
+                if not any(
+                    term in candidate
+                    for candidate in row_work_type_forms
+                    for term in work_type_terms
+                ):
+                    continue
             if offset <= count < offset + limit:
                 page.append((project, row))
             count += 1

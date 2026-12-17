@@ -221,3 +221,32 @@ def test_project_personnel_exposes_read_only_monthly_cost_label_without_hr_permi
     assert summary_by_key[f"person:{labeled_person.pk}"]["monthly_cost_label"]["label"] == "L3"
     assert summary_by_key[f"person:{pending_person.pk}"]["monthly_cost_label"]["pending"] is True
     assert summary_by_key[f"external:{external.pk}"]["monthly_cost_label"] is None
+
+    multi_summary = client.get(
+        "/api/v1/annotation-projects/project-personnel",
+        {
+            "project_ids": [f.project.pk],
+            "member_types": ["INTERNAL", "EXTERNAL"],
+        },
+    )
+    assert multi_summary.status_code == 200
+    assert {row["key"] for row in multi_summary.json()["items"]} >= {
+        f"person:{labeled_person.pk}",
+        f"external:{external.pk}",
+    }
+
+    internal_only = client.get(
+        "/api/v1/annotation-projects/project-personnel",
+        {
+            "project_ids": [f.project.pk],
+            "member_types": ["INTERNAL"],
+        },
+    )
+    assert internal_only.status_code == 200
+    assert all(row["member_type"] == "INTERNAL" for row in internal_only.json()["items"])
+
+    hidden_multi = client.get(
+        "/api/v1/annotation-projects/project-personnel",
+        {"project_ids": [f.project.pk, f.project.pk + 99999]},
+    )
+    assert hidden_multi.status_code == 404

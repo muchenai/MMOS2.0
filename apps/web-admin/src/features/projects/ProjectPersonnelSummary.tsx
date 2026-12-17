@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { EntityListPage, FilterPanel } from '@mmos/ui';
 import { Button, Select, Table, Tag, Typography } from 'antd';
 import { erpApi } from '../../shared/api/client';
@@ -10,19 +10,25 @@ import { ResourceState } from './ResourceState';
 import { ProjectTrainingAssessmentDialog } from '../hr/ProjectTrainingPanel';
 import { PersonnelMarkers } from './PersonnelMarkers';
 import { ProjectPersonnelDetails } from './ProjectPersonnelDetails';
-import { anomalyLabels, formatWorkTypes, trainingStageLabels } from './personnelPresentation';
+import {
+  anomalyLabels,
+  formatWorkTypes,
+  trainingStageLabels,
+  workTypeLabel,
+  workTypeLabels,
+} from './personnelPresentation';
 import './project-personnel-summary.css';
 
 type Row = Schema['ProjectPersonnelSummaryRow'];
 
 type DirectoryQuery = {
-  project_id?: number;
+  project_ids?: number[];
   search: string;
-  member_type: string;
-  training_stage: string;
-  anomaly: string;
-  special_plan: string;
-  work_type: string;
+  member_types?: string[];
+  training_stages?: string[];
+  anomalies?: string[];
+  special_plans?: string[];
+  work_types?: string[];
   offset: number;
   limit: number;
 };
@@ -31,22 +37,49 @@ type DirectoryProjectOption = { value: number; label: string };
 
 type PersistedDirectoryState = {
   query: DirectoryQuery;
-  selectedProjectOption?: DirectoryProjectOption;
+  selectedProjectOptions: DirectoryProjectOption[];
 };
 
 const DEFAULT_DIRECTORY_STATE: PersistedDirectoryState = {
   query: {
     search: '',
-    member_type: '',
-    training_stage: '',
-    anomaly: '',
-    special_plan: '',
-    work_type: '',
     offset: 0,
     limit: 20,
   },
-  selectedProjectOption: undefined,
+  selectedProjectOptions: [],
 };
+
+const STANDARD_WORK_TYPE_OPTIONS = [...new Set(Object.values(workTypeLabels))];
+
+function parsePositiveId(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+function parseStringArray(plural: unknown, legacy: unknown): string[] | undefined {
+  const fromPlural = Array.isArray(plural)
+    ? [
+        ...new Set(
+          plural
+            .filter((item): item is string => typeof item === 'string')
+            .map((item) => item.trim())
+            .filter(Boolean),
+        ),
+      ]
+    : [];
+  if (fromPlural.length) return fromPlural;
+  if (typeof legacy === 'string' && legacy.trim()) return [legacy.trim()];
+  return undefined;
+}
+
+function isValidProjectOption(raw: unknown): raw is DirectoryProjectOption {
+  return Boolean(
+    raw &&
+      typeof raw === 'object' &&
+      !Array.isArray(raw) &&
+      parsePositiveId((raw as DirectoryProjectOption).value) !== undefined &&
+      typeof (raw as DirectoryProjectOption).label === 'string',
+  );
+}
 
 function normalizeDirectoryState(
   raw: unknown,
@@ -54,12 +87,24 @@ function normalizeDirectoryState(
 ): PersistedDirectoryState {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fallback;
   const obj = raw as Record<string, unknown>;
-  const rawQuery = obj.query && typeof obj.query === 'object' && !Array.isArray(obj.query)
-    ? (obj.query as Record<string, unknown>)
-    : {};
-  const project_id =
-    typeof rawQuery.project_id === 'number' && Number.isSafeInteger(rawQuery.project_id) && rawQuery.project_id > 0
-      ? rawQuery.project_id
+  const rawQuery =
+    obj.query && typeof obj.query === 'object' && !Array.isArray(obj.query)
+      ? (obj.query as Record<string, unknown>)
+      : {};
+  const pluralProjectIds = Array.isArray(rawQuery.project_ids)
+    ? [
+        ...new Set(
+          rawQuery.project_ids
+            .map(parsePositiveId)
+            .filter((id): id is number => id !== undefined),
+        ),
+      ]
+    : [];
+  const legacyProjectId = parsePositiveId(rawQuery.project_id);
+  const project_ids = pluralProjectIds.length
+    ? pluralProjectIds
+    : legacyProjectId !== undefined
+      ? [legacyProjectId]
       : undefined;
   const limit =
     typeof rawQuery.limit === 'number' && Number.isInteger(rawQuery.limit) && rawQuery.limit > 0
@@ -69,30 +114,39 @@ function normalizeDirectoryState(
     typeof rawQuery.offset === 'number' && Number.isInteger(rawQuery.offset) && rawQuery.offset >= 0
       ? rawQuery.offset
       : 0;
+  const member_types = parseStringArray(rawQuery.member_types, rawQuery.member_type);
+  const training_stages = parseStringArray(rawQuery.training_stages, rawQuery.training_stage);
+  const anomalies = parseStringArray(rawQuery.anomalies, rawQuery.anomaly);
+  const special_plans = parseStringArray(rawQuery.special_plans, rawQuery.special_plan);
+  const work_types = parseStringArray(rawQuery.work_types, rawQuery.work_type);
+
   const query: DirectoryQuery = {
-    ...(project_id !== undefined ? { project_id } : {}),
+    ...(project_ids ? { project_ids } : {}),
     search: typeof rawQuery.search === 'string' ? rawQuery.search : '',
-    member_type: typeof rawQuery.member_type === 'string' ? rawQuery.member_type : '',
-    training_stage: typeof rawQuery.training_stage === 'string' ? rawQuery.training_stage : '',
-    anomaly: typeof rawQuery.anomaly === 'string' ? rawQuery.anomaly : '',
-    special_plan: typeof rawQuery.special_plan === 'string' ? rawQuery.special_plan : '',
-    work_type: typeof rawQuery.work_type === 'string' ? rawQuery.work_type : '',
+    ...(member_types ? { member_types } : {}),
+    ...(training_stages ? { training_stages } : {}),
+    ...(anomalies ? { anomalies } : {}),
+    ...(special_plans ? { special_plans } : {}),
+    ...(work_types ? { work_types } : {}),
     offset,
     limit,
   };
-  const rawOption = obj.selectedProjectOption;
-  const selectedProjectOption =
-    rawOption &&
-    typeof rawOption === 'object' &&
-    !Array.isArray(rawOption) &&
-    typeof (rawOption as DirectoryProjectOption).value === 'number' &&
-    typeof (rawOption as DirectoryProjectOption).label === 'string'
-      ? {
-          value: (rawOption as DirectoryProjectOption).value,
-          label: (rawOption as DirectoryProjectOption).label,
-        }
-      : undefined;
-  return { query, selectedProjectOption };
+
+  const selectedSet = new Set(project_ids ?? []);
+  const rawOptions = Array.isArray(obj.selectedProjectOptions)
+    ? obj.selectedProjectOptions
+    : obj.selectedProjectOption !== undefined
+      ? [obj.selectedProjectOption]
+      : [];
+  const seenOptionIds = new Set<number>();
+  const selectedProjectOptions: DirectoryProjectOption[] = [];
+  for (const item of rawOptions) {
+    if (isValidProjectOption(item) && selectedSet.has(item.value) && !seenOptionIds.has(item.value)) {
+      seenOptionIds.add(item.value);
+      selectedProjectOptions.push({ value: item.value, label: item.label });
+    }
+  }
+  return { query, selectedProjectOptions };
 }
 
 const DIRECTORY_COLUMN_WIDTHS = {
@@ -114,7 +168,7 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
     DEFAULT_DIRECTORY_STATE,
     { normalize: normalizeDirectoryState },
   );
-  const { query, selectedProjectOption } = directoryState;
+  const { query, selectedProjectOptions } = directoryState;
   const setQuery = useCallback(
     (updater: (current: DirectoryQuery) => DirectoryQuery) => {
       setDirectoryState((current) => ({ ...current, query: updater(current.query) }));
@@ -135,51 +189,156 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
   );
   useClampPage(state.data?.count, currentPage, query.limit, handleClampPage);
 
-  const fetchedProjectOptions = (projects.data ?? []).map(project => ({ value: project.project_id, label: project.project_name }));
-  const projectOptions =
-    selectedProjectOption &&
-    selectedProjectOption.value === query.project_id &&
-    !fetchedProjectOptions.some(option => option.value === selectedProjectOption.value)
-      ? [selectedProjectOption, ...fetchedProjectOptions]
-      : fetchedProjectOptions;
+  const fetchedProjectOptions = useMemo(
+    () =>
+      (projects.data ?? []).map((project) => ({
+        value: project.project_id,
+        label: project.project_code
+          ? `${project.project_name} · ${project.project_code}`
+          : project.project_name,
+      })),
+    [projects.data],
+  );
+
+  const projectOptions = useMemo(() => {
+    const selectedIdSet = new Set(query.project_ids ?? []);
+    const fetchedIdSet = new Set(fetchedProjectOptions.map((opt) => opt.value));
+    const preserved = selectedProjectOptions.filter(
+      (opt) => selectedIdSet.has(opt.value) && !fetchedIdSet.has(opt.value),
+    );
+    return [...preserved, ...fetchedProjectOptions];
+  }, [fetchedProjectOptions, query.project_ids, selectedProjectOptions]);
+
+  const specialPlanOptions = useMemo(() => {
+    const observed = (state.data?.items ?? []).flatMap((row) => row.special_plans ?? []);
+    const unique = [
+      ...new Set(
+        [...observed, ...(query.special_plans ?? [])]
+          .map((v) => v.trim())
+          .filter(Boolean),
+      ),
+    ];
+    return unique.map((value) => ({ value, label: value }));
+  }, [state.data?.items, query.special_plans]);
+
+  const workTypeOptions = useMemo(() => {
+    const observed = (state.data?.items ?? []).flatMap((row) =>
+      (row.work_types ?? []).map(workTypeLabel),
+    );
+    const unique = [
+      ...new Set(
+        [...STANDARD_WORK_TYPE_OPTIONS, ...observed, ...(query.work_types ?? [])]
+          .map((v) => v.trim())
+          .filter(Boolean),
+      ),
+    ];
+    return unique.map((value) => ({ value, label: value }));
+  }, [state.data?.items, query.work_types]);
 
   const hasFilters = Boolean(
-    query.project_id !== undefined ||
+    query.project_ids?.length ||
     query.search ||
-    query.member_type ||
-    query.training_stage ||
-    query.anomaly ||
-    query.special_plan ||
-    query.work_type,
+    query.member_types?.length ||
+    query.training_stages?.length ||
+    query.anomalies?.length ||
+    query.special_plans?.length ||
+    query.work_types?.length,
   );
 
   return <EntityListPage title="项目人员名册" showHeader={false} className="erp-sticky-list" filters={<FilterPanel>
     <Select
+      mode="multiple"
+      maxTagCount="responsive"
       aria-label="项目筛选"
       placeholder="全部项目"
       allowClear
       showSearch
       filterOption={false}
-      style={{ width: 200 }}
-      value={query.project_id}
+      style={{ width: 220 }}
+      value={query.project_ids ?? []}
       onOpenChange={open => { if (open) setProjectsOpen(true); }}
       onSearch={setProjectSearch}
       loading={projects.loading}
       options={projectOptions}
-      onChange={project_id => {
-        const option = projectOptions.find(item => item.value === project_id);
-        setDirectoryState(current => ({
-          query: { ...current.query, project_id, offset: 0 },
-          selectedProjectOption: option,
+      onChange={(nextIds: number[]) => {
+        const optionById = new Map<number, DirectoryProjectOption>();
+        for (const opt of selectedProjectOptions) optionById.set(opt.value, opt);
+        for (const opt of projectOptions) optionById.set(opt.value, opt);
+        const nextSelectedOptions = nextIds
+          .map((id) => optionById.get(id))
+          .filter((opt): opt is DirectoryProjectOption => opt !== undefined);
+        setDirectoryState((current) => ({
+          query: {
+            ...current.query,
+            project_ids: nextIds.length ? nextIds : undefined,
+            offset: 0,
+          },
+          selectedProjectOptions: nextSelectedOptions,
         }));
       }}
     />
     <ControlledSearchInput aria-label="搜索项目人员" placeholder="姓名或人员编号" value={query.search} onSearch={search => setQuery(value => ({ ...value, search, offset: 0 }))} />
-    <Select aria-label="人员类别" placeholder="全部类别" allowClear style={{ width: 130 }} value={query.member_type || undefined} options={[{ value: 'INTERNAL', label: '内部人员' }, { value: 'EXTERNAL', label: '外部人员' }]} onChange={value => setQuery(previous => ({ ...previous, member_type: value ?? '', offset: 0 }))} />
-    <Select aria-label="培训阶段" placeholder="全部培训阶段" allowClear style={{ width: 160 }} value={query.training_stage || undefined} options={Object.entries(trainingStageLabels).map(([value, label]) => ({ value, label }))} onChange={value => setQuery(previous => ({ ...previous, training_stage: value ?? '', offset: 0 }))} />
-    <Select aria-label="入职异常" placeholder="全部入职异常" allowClear style={{ width: 170 }} value={query.anomaly || undefined} options={Object.entries(anomalyLabels).map(([value, label]) => ({ value, label }))} onChange={value => setQuery(previous => ({ ...previous, anomaly: value ?? '', offset: 0 }))} />
-    <ControlledSearchInput aria-label="特殊计划" placeholder="特殊计划" value={query.special_plan} onSearch={special_plan => setQuery(value => ({ ...value, special_plan, offset: 0 }))} />
-    <ControlledSearchInput aria-label="工作类型" placeholder="工作类型" value={query.work_type} onSearch={work_type => setQuery(value => ({ ...value, work_type, offset: 0 }))} />
+    <Select
+      mode="multiple"
+      maxTagCount="responsive"
+      aria-label="人员类别"
+      placeholder="全部类别"
+      allowClear
+      style={{ width: 155 }}
+      value={query.member_types ?? []}
+      options={[{ value: 'INTERNAL', label: '内部人员' }, { value: 'EXTERNAL', label: '外部人员' }]}
+      onChange={(next: string[]) => setQuery(previous => ({ ...previous, member_types: next.length ? next : undefined, offset: 0 }))}
+    />
+    <Select
+      mode="multiple"
+      maxTagCount="responsive"
+      aria-label="培训阶段"
+      placeholder="全部培训阶段"
+      allowClear
+      style={{ width: 175 }}
+      value={query.training_stages ?? []}
+      options={Object.entries(trainingStageLabels).map(([value, label]) => ({ value, label }))}
+      onChange={(next: string[]) => setQuery(previous => ({ ...previous, training_stages: next.length ? next : undefined, offset: 0 }))}
+    />
+    <Select
+      mode="multiple"
+      maxTagCount="responsive"
+      aria-label="入职异常"
+      placeholder="全部入职异常"
+      allowClear
+      style={{ width: 180 }}
+      value={query.anomalies ?? []}
+      options={Object.entries(anomalyLabels).map(([value, label]) => ({ value, label }))}
+      onChange={(next: string[]) => setQuery(previous => ({ ...previous, anomalies: next.length ? next : undefined, offset: 0 }))}
+    />
+    <Select
+      mode="tags"
+      maxTagCount="responsive"
+      aria-label="特殊计划"
+      placeholder="特殊计划"
+      allowClear
+      style={{ width: 170 }}
+      value={query.special_plans ?? []}
+      options={specialPlanOptions}
+      onChange={(next: string[]) => {
+        const cleaned = [...new Set(next.map(v => v.trim()).filter(Boolean))];
+        setQuery(previous => ({ ...previous, special_plans: cleaned.length ? cleaned : undefined, offset: 0 }));
+      }}
+    />
+    <Select
+      mode="tags"
+      maxTagCount="responsive"
+      aria-label="工作类型"
+      placeholder="工作类型"
+      allowClear
+      style={{ width: 170 }}
+      value={query.work_types ?? []}
+      options={workTypeOptions}
+      onChange={(next: string[]) => {
+        const cleaned = [...new Set(next.map(v => v.trim()).filter(Boolean))];
+        setQuery(previous => ({ ...previous, work_types: cleaned.length ? cleaned : undefined, offset: 0 }));
+      }}
+    />
     {hasFilters && <Button onClick={resetDirectoryState}>清除条件</Button>}
     <Button onClick={state.reload}>刷新</Button>
   </FilterPanel>}>

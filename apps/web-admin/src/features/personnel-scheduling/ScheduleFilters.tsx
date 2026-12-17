@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { DownOutlined, SearchOutlined, UpOutlined } from '@ant-design/icons';
-import { Button, DatePicker, Input, Modal, Select, Space, Tag } from 'antd';
+import { Button, DatePicker, Input, Select, Space, Tag } from 'antd';
 import dayjs from 'dayjs';
-import type { Project, Query, View } from './api';
+import type { Project, ProjectOption, Query, View } from './api';
 import { label } from './labels';
 import {
   choices,
@@ -15,21 +15,65 @@ import {
   statusTitle,
 } from './viewConfig';
 
-function formatProjectLabel(p: Project) {
+function formatProjectLabel(p: { name: string; project_code?: string | null }) {
   return p.project_code ? `${p.name} · ${p.project_code}` : p.name;
 }
 
-/** 普通选项只列未结束项目；已结束项目单独成组，仅用于查历史记录。 */
-function projectOptions(projects: Project[]) {
-  const option = (p: Project) => ({ value: p.id, label: formatProjectLabel(p) });
-  const current = projects.filter((p) => p.current).map(option);
-  const ended = projects.filter((p) => !p.current).map(option);
-  return ended.length ? [...current, { label: '已结束项目', options: ended }] : current;
-}
+/** 普通选项只列未结束项目；已结束项目单独成组，仅用于查历史记录或遗留人员。 */
+function buildProjectSelectOptions(
+  view: View,
+  workspaceProjects: Project[],
+  observedProjects: ProjectOption[],
+  selectedIds: number[],
+) {
+  const byId = new Map<number, ProjectOption>();
+  if (isPoolView(view)) {
+    for (const p of observedProjects) {
+      byId.set(p.id, p);
+    }
+    for (const id of selectedIds) {
+      if (!byId.has(id)) {
+        const wsMatch = workspaceProjects.find((p) => p.id === id);
+        byId.set(
+          id,
+          wsMatch
+            ? {
+                id: wsMatch.id,
+                name: wsMatch.name,
+                project_code: wsMatch.project_code ?? null,
+                current: wsMatch.current,
+              }
+            : { id, name: `#${id}`, project_code: null, current: true },
+        );
+      }
+    }
+    return [...byId.values()].map((p) => ({ value: p.id, label: formatProjectLabel(p) }));
+  }
 
-function countSearchTerms(raw?: string) {
-  if (!raw) return 0;
-  return raw.split(/[\s,，;；、]+/).filter(Boolean).length;
+  for (const p of workspaceProjects) {
+    byId.set(p.id, {
+      id: p.id,
+      name: p.name,
+      project_code: p.project_code ?? null,
+      current: p.current,
+    });
+  }
+  for (const p of observedProjects) {
+    if (!byId.has(p.id)) {
+      byId.set(p.id, p);
+    }
+  }
+  for (const id of selectedIds) {
+    if (!byId.has(id)) {
+      byId.set(id, { id, name: `#${id}`, project_code: null, current: true });
+    }
+  }
+
+  const all = [...byId.values()];
+  const option = (p: ProjectOption) => ({ value: p.id, label: formatProjectLabel(p) });
+  const current = all.filter((p) => p.current !== false).map(option);
+  const ended = all.filter((p) => p.current === false).map(option);
+  return ended.length ? [...current, { label: '已结束项目', options: ended }] : current;
 }
 
 const AVAILABILITY_LABELS: Record<string, string> = {
@@ -40,12 +84,13 @@ const AVAILABILITY_LABELS: Record<string, string> = {
 export function ScheduleFilters({
   view,
   filters,
-  status,
   update,
   reset,
   managers,
+  projectOptions = [],
   educationOptions = [],
   abilityTagOptions = [],
+  majorOptions = [],
   projects,
   project,
   selectProject,
@@ -53,18 +98,18 @@ export function ScheduleFilters({
 }: {
   view: View;
   filters: Partial<Query>;
-  status?: string;
   update: (patch: Partial<Query>) => void;
   reset: () => void;
   managers: { id: number; name: string }[];
+  projectOptions?: ProjectOption[];
   educationOptions?: string[];
   abilityTagOptions?: string[];
+  majorOptions?: string[];
   projects: Project[];
   project?: number;
   selectProject: (project?: number) => void;
   showProject: boolean;
 }) {
-  const [batch, setBatch] = useState<string | null>(null);
   // 「可用人员」默认展开全部筛选；「在项人员」默认收起进“更多筛选”。
   const [expandedState, setExpandedState] = useState<{ view: View; open: boolean }>(() => ({
     view,
@@ -100,7 +145,30 @@ export function ScheduleFilters({
   const pm = pmTitle(view);
   const scopedProject =
     list && project !== undefined ? projects.find((p) => p.id === project) : undefined;
-  const batchCount = countSearchTerms(filters.search);
+
+  const mergedProjectOptions = useMemo(
+    () =>
+      buildProjectSelectOptions(
+        view,
+        projects,
+        projectOptions,
+        filters.project_ids ?? [],
+      ),
+    [view, projects, projectOptions, filters.project_ids],
+  );
+
+  const mergedManagerOptions = useMemo(() => {
+    const byId = new Map<number, string>();
+    for (const m of managers) {
+      byId.set(m.id, m.name);
+    }
+    for (const id of filters.manager_ids ?? []) {
+      if (!byId.has(id)) {
+        byId.set(id, `#${id}`);
+      }
+    }
+    return [...byId.entries()].map(([value, text]) => ({ value, label: text }));
+  }, [managers, filters.manager_ids]);
 
   const mergedEducationOptions = useMemo(() => {
     const base = educationOptions.length ? educationOptions : standardEducations;
@@ -112,6 +180,11 @@ export function ScheduleFilters({
     const unique = [...new Set([...abilityTagOptions, ...(filters.ability_tags ?? [])])];
     return unique.map((value) => ({ value, label: value }));
   }, [abilityTagOptions, filters.ability_tags]);
+
+  const mergedMajorOptions = useMemo(() => {
+    const unique = [...new Set([...majorOptions, ...(filters.majors ?? [])])];
+    return unique.map((value) => ({ value, label: value }));
+  }, [majorOptions, filters.majors]);
 
   const clearDates = () => {
     setDateDraftState({
@@ -188,32 +261,32 @@ export function ScheduleFilters({
         clear: () => update({ educations: undefined }),
       });
     }
-    if (filters.major) {
+    if (filters.majors?.length) {
       advancedChips.push({
-        key: 'major',
-        text: `专业：${filters.major}`,
-        clear: () => update({ major: undefined }),
+        key: 'majors',
+        text: `专业：${filters.majors.join('、')}`,
+        clear: () => update({ majors: undefined }),
       });
     }
-    if (view === 'roster' && filters.classification) {
+    if (view === 'roster' && filters.classifications?.length) {
       advancedChips.push({
-        key: 'classification',
-        text: `类型：${label(filters.classification)}`,
-        clear: () => update({ classification: undefined }),
+        key: 'classifications',
+        text: `类型：${filters.classifications.map((c) => label(c)).join('、')}`,
+        clear: () => update({ classifications: undefined }),
       });
     }
-    if (view === 'roster' && filters.relation) {
+    if (view === 'roster' && filters.relations?.length) {
       advancedChips.push({
-        key: 'relation',
-        text: `归属：${label(filters.relation)}`,
-        clear: () => update({ relation: undefined }),
+        key: 'relations',
+        text: `归属：${filters.relations.map((r) => label(r)).join('、')}`,
+        clear: () => update({ relations: undefined }),
       });
     }
-    if (view === 'fulltime' && filters.availability) {
+    if (view === 'fulltime' && filters.availabilities?.length) {
       advancedChips.push({
-        key: 'availability',
-        text: `可用时间：${AVAILABILITY_LABELS[filters.availability] ?? filters.availability}`,
-        clear: () => update({ availability: undefined }),
+        key: 'availabilities',
+        text: `可用时间：${filters.availabilities.map((a) => AVAILABILITY_LABELS[a] ?? a).join('、')}`,
+        clear: () => update({ availabilities: undefined }),
       });
     }
     if (filters.starts_from && filters.starts_to) {
@@ -228,9 +301,9 @@ export function ScheduleFilters({
   const advancedCount = advancedChips.length;
   const hasAnyFilter = Boolean(
     filters.search ||
-      filters.project_search ||
-      status ||
-      filters.manager_id !== undefined ||
+      filters.project_ids?.length ||
+      filters.statuses?.length ||
+      filters.manager_ids?.length ||
       project !== undefined ||
       advancedCount > 0 ||
       filters.starts_from ||
@@ -281,239 +354,222 @@ export function ScheduleFilters({
   const showCollapsedChips = list && !expanded && advancedChips.length > 0;
 
   return (
-    <>
-      <div className="ps-filters" role="group" aria-label="筛选条件">
-        <div className="ps-filter-row">
-          <Space.Compact className="ps-ctl ps-ctl-search">
-            <Input
-              allowClear
-              prefix={<SearchOutlined />}
-              aria-label={poolSearch ? '搜索姓名、员工编号或工作经历' : '搜索姓名或员工编号'}
-              placeholder={poolSearch ? '姓名、员工编号或工作经历' : '姓名或员工编号'}
-              value={filters.search ?? ''}
-              onChange={(e) => update({ search: e.target.value || undefined })}
-            />
-            <Button aria-label="批量搜索" onClick={() => setBatch(filters.search ?? '')}>
-              {batchCount > 1 ? `批量(${batchCount})` : '批量'}
-            </Button>
-          </Space.Compact>
+    <div className="ps-filters" role="group" aria-label="筛选条件">
+      <div className="ps-filter-row">
+        <Input
+          className="ps-ctl ps-ctl-search"
+          allowClear
+          prefix={<SearchOutlined />}
+          aria-label={poolSearch ? '搜索姓名、员工编号或工作经历' : '搜索姓名或员工编号'}
+          placeholder={poolSearch ? '姓名、员工编号或工作经历' : '姓名或员工编号'}
+          value={filters.search ?? ''}
+          onChange={(e) => update({ search: e.target.value || undefined })}
+        />
 
-          {list && (
-            <Input
-              className="ps-ctl ps-ctl-project"
-              allowClear
-              aria-label="搜索项目名称或项目编号"
-              placeholder="项目名称或编号"
-              value={filters.project_search ?? ''}
-              onChange={(e) => update({ project_search: e.target.value || undefined })}
-            />
-          )}
-
-          {showProject && (
-            <Select
-              className="ps-ctl ps-ctl-project-select"
-              allowClear
-              showSearch={{
-                optionFilterProp: 'label',
-                filterOption: (input, option) => {
-                  const needle = input.trim().toLowerCase();
-                  if (!needle) return true;
-                  return String(option?.label ?? '').toLowerCase().includes(needle);
-                },
-              }}
-              placeholder="项目：全部（可搜名称或编号）"
-              aria-label="项目筛选"
-              options={projectOptions(projects)}
-              value={project}
-              onChange={selectProject}
-            />
-          )}
-
+        {showProject && (
           <Select
-            className="ps-ctl ps-ctl-status"
-            aria-label="状态筛选"
+            className="ps-ctl ps-ctl-project-select"
+            mode="multiple"
+            maxTagCount="responsive"
             allowClear
-            placeholder={`${statusTitle(view)}：全部`}
-            options={choices(statusOptions[view]).map((o) =>
-              view === 'history' && o.value === 'PENDING' ? { ...o, label: '待投递' } : o,
-            )}
-            value={status}
-            onChange={(next) => update({ status: next })}
+            showSearch={{
+              optionFilterProp: 'label',
+              filterOption: (input, option) => {
+                if (option && 'options' in option) return false;
+                const needle = input.trim().toLowerCase();
+                if (!needle) return true;
+                return String(option?.label ?? '').toLowerCase().includes(needle);
+              },
+            }}
+            placeholder="项目：全部（可搜名称或编号）"
+            aria-label="项目筛选"
+            options={mergedProjectOptions}
+            value={filters.project_ids ?? []}
+            onChange={(next) => update({ project_ids: next.length ? next : undefined })}
           />
-
-          {list && (
-            <Select
-              className="ps-ctl ps-ctl-pm"
-              allowClear
-              showSearch={{ optionFilterProp: 'label' }}
-              aria-label={`筛选${pm}`}
-              placeholder={`${pm}：全部`}
-              options={managers.map((m) => ({ value: m.id, label: m.name }))}
-              value={filters.manager_id}
-              onChange={(manager_id) => update({ manager_id })}
-            />
-          )}
-
-          {!list && renderDateRange()}
-
-          {(list || hasAnyFilter) && (
-            <div className="ps-toolbar-actions">
-              {list && (
-                <Button
-                  type={advancedCount > 0 && !expanded ? 'primary' : 'default'}
-                  ghost={advancedCount > 0 && !expanded}
-                  aria-expanded={expanded}
-                  onClick={() => setExpandedState({ view, open: !expanded })}
-                >
-                  {expanded
-                    ? advancedCount > 0
-                      ? `收起筛选 (${advancedCount})`
-                      : '收起筛选'
-                    : advancedCount > 0
-                      ? `更多筛选 (${advancedCount})`
-                      : '更多筛选'}
-                  {expanded ? (
-                    <UpOutlined aria-hidden="true" />
-                  ) : (
-                    <DownOutlined aria-hidden="true" />
-                  )}
-                </Button>
-              )}
-              {hasAnyFilter && (
-                <Button type="link" className="ps-reset-btn" onClick={resetAll}>
-                  重置筛选
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {list && expanded && (
-          <div className="ps-filter-row ps-filter-row-advanced">
-            <Select
-              className="ps-ctl ps-ctl-tags"
-              mode="multiple"
-              maxTagCount="responsive"
-              allowClear
-              showSearch={{ optionFilterProp: 'label' }}
-              aria-label="能力标签筛选"
-              placeholder="能力标签（任一）"
-              options={mergedAbilityOptions}
-              value={filters.ability_tags ?? []}
-              onChange={(next) => update({ ability_tags: next.length ? next : undefined })}
-            />
-            <Select
-              className="ps-ctl ps-ctl-edu"
-              mode="multiple"
-              maxTagCount="responsive"
-              allowClear
-              aria-label="学历筛选"
-              placeholder="学历：全部"
-              options={mergedEducationOptions}
-              value={filters.educations ?? []}
-              onChange={(next) => update({ educations: next.length ? next : undefined })}
-            />
-            <Input
-              className="ps-ctl ps-ctl-major"
-              allowClear
-              aria-label="专业筛选"
-              placeholder="专业关键词"
-              value={filters.major ?? ''}
-              onChange={(e) => update({ major: e.target.value || undefined })}
-            />
-            {view === 'roster' && (
-              <>
-                <Select
-                  className="ps-ctl ps-ctl-short"
-                  allowClear
-                  aria-label="人员类型"
-                  placeholder="人员类型：全部"
-                  options={choices(['FULL_TIME', 'INTERN'])}
-                  value={filters.classification}
-                  onChange={(classification) => update({ classification })}
-                />
-                <Select
-                  className="ps-ctl ps-ctl-short"
-                  allowClear
-                  aria-label="人员归属"
-                  placeholder="人员归属：全部"
-                  options={choices(['OWN', 'BORROWED'])}
-                  value={filters.relation}
-                  onChange={(relation) => update({ relation })}
-                />
-              </>
-            )}
-            {view === 'fulltime' && (
-              <Select
-                className="ps-ctl ps-ctl-short"
-                allowClear
-                placeholder="可用时间：全部"
-                aria-label="可用时间"
-                options={[
-                  { value: 'now', label: '今日及以前' },
-                  { value: 'future', label: '未来可用' },
-                ]}
-                value={filters.availability}
-                onChange={(availability) => update({ availability })}
-              />
-            )}
-            {renderDateRange()}
-          </div>
         )}
 
-        {(showScopedProjectTag || showCollapsedChips) && (
-          <div className="ps-active-tags">
-            {showScopedProjectTag && (
-              <Tag
-                color="blue"
-                closable
-                onClose={(e) => {
-                  e.preventDefault();
-                  selectProject(undefined);
-                }}
+        <Select
+          className="ps-ctl ps-ctl-status"
+          mode="multiple"
+          maxTagCount="responsive"
+          aria-label="状态筛选"
+          allowClear
+          placeholder={`${statusTitle(view)}：全部`}
+          options={choices(statusOptions[view]).map((o) =>
+            view === 'history' && o.value === 'PENDING' ? { ...o, label: '待投递' } : o,
+          )}
+          value={filters.statuses ?? []}
+          onChange={(next) => update({ statuses: next.length ? next : undefined })}
+        />
+
+        {list && (
+          <Select
+            className="ps-ctl ps-ctl-pm"
+            mode="multiple"
+            maxTagCount="responsive"
+            allowClear
+            showSearch={{ optionFilterProp: 'label' }}
+            aria-label={`筛选${pm}`}
+            placeholder={`${pm}：全部`}
+            options={mergedManagerOptions}
+            value={filters.manager_ids ?? []}
+            onChange={(next) => update({ manager_ids: next.length ? next : undefined })}
+          />
+        )}
+
+        {!list && renderDateRange()}
+
+        {(list || hasAnyFilter) && (
+          <div className="ps-toolbar-actions">
+            {list && (
+              <Button
+                type={advancedCount > 0 && !expanded ? 'primary' : 'default'}
+                ghost={advancedCount > 0 && !expanded}
+                aria-expanded={expanded}
+                onClick={() => setExpandedState({ view, open: !expanded })}
               >
-                限定项目：
-                {scopedProject
-                  ? `${formatProjectLabel(scopedProject)}${scopedProject.current ? '' : '（已结束）'}`
-                  : `#${project}`}
-              </Tag>
+                {expanded
+                  ? advancedCount > 0
+                    ? `收起筛选 (${advancedCount})`
+                    : '收起筛选'
+                  : advancedCount > 0
+                    ? `更多筛选 (${advancedCount})`
+                    : '更多筛选'}
+                {expanded ? (
+                  <UpOutlined aria-hidden="true" />
+                ) : (
+                  <DownOutlined aria-hidden="true" />
+                )}
+              </Button>
             )}
-            {showCollapsedChips &&
-              advancedChips.map((chip) => (
-                <Tag
-                  key={chip.key}
-                  color="geekblue"
-                  closable
-                  onClose={(e) => {
-                    e.preventDefault();
-                    chip.clear();
-                  }}
-                >
-                  {chip.text}
-                </Tag>
-              ))}
+            {hasAnyFilter && (
+              <Button type="link" className="ps-reset-btn" onClick={resetAll}>
+                重置筛选
+              </Button>
+            )}
           </div>
         )}
       </div>
 
-      <Modal
-        title="批量搜索姓名或员工编号"
-        open={batch !== null}
-        onCancel={() => setBatch(null)}
-        onOk={() => {
-          update({ search: (batch ?? '').trim() || undefined });
-          setBatch(null);
-        }}
-        okText="应用搜索"
-      >
-        <Input.TextArea
-          aria-label="批量搜索内容"
-          rows={5}
-          value={batch ?? ''}
-          placeholder="每行一项，也可用空格或逗号分隔"
-          onChange={(e) => setBatch(e.target.value)}
-        />
-      </Modal>
-    </>
+      {list && expanded && (
+        <div className="ps-filter-row ps-filter-row-advanced">
+          <Select
+            className="ps-ctl ps-ctl-tags"
+            mode="multiple"
+            maxTagCount="responsive"
+            allowClear
+            showSearch={{ optionFilterProp: 'label' }}
+            aria-label="能力标签筛选"
+            placeholder="能力标签（任一）"
+            options={mergedAbilityOptions}
+            value={filters.ability_tags ?? []}
+            onChange={(next) => update({ ability_tags: next.length ? next : undefined })}
+          />
+          <Select
+            className="ps-ctl ps-ctl-edu"
+            mode="multiple"
+            maxTagCount="responsive"
+            allowClear
+            aria-label="学历筛选"
+            placeholder="学历：全部"
+            options={mergedEducationOptions}
+            value={filters.educations ?? []}
+            onChange={(next) => update({ educations: next.length ? next : undefined })}
+          />
+          <Select
+            className="ps-ctl ps-ctl-major"
+            mode="tags"
+            maxTagCount="responsive"
+            allowClear
+            aria-label="专业筛选"
+            placeholder="专业（可选或输入关键词）"
+            options={mergedMajorOptions}
+            value={filters.majors ?? []}
+            onChange={(next) => {
+              const cleaned = [...new Set(next.map((v) => v.trim()).filter(Boolean))];
+              update({ majors: cleaned.length ? cleaned : undefined });
+            }}
+          />
+          {view === 'roster' && (
+            <>
+              <Select
+                className="ps-ctl ps-ctl-short"
+                mode="multiple"
+                maxTagCount="responsive"
+                allowClear
+                aria-label="人员类型"
+                placeholder="人员类型：全部"
+                options={choices(['FULL_TIME', 'INTERN'])}
+                value={filters.classifications ?? []}
+                onChange={(next) => update({ classifications: next.length ? next : undefined })}
+              />
+              <Select
+                className="ps-ctl ps-ctl-short"
+                mode="multiple"
+                maxTagCount="responsive"
+                allowClear
+                aria-label="人员归属"
+                placeholder="人员归属：全部"
+                options={choices(['OWN', 'BORROWED'])}
+                value={filters.relations ?? []}
+                onChange={(next) => update({ relations: next.length ? next : undefined })}
+              />
+            </>
+          )}
+          {view === 'fulltime' && (
+            <Select
+              className="ps-ctl ps-ctl-short"
+              mode="multiple"
+              maxTagCount="responsive"
+              allowClear
+              placeholder="可用时间：全部"
+              aria-label="可用时间"
+              options={[
+                { value: 'now', label: '今日及以前' },
+                { value: 'future', label: '未来可用' },
+              ]}
+              value={filters.availabilities ?? []}
+              onChange={(next) => update({ availabilities: next.length ? next : undefined })}
+            />
+          )}
+          {renderDateRange()}
+        </div>
+      )}
+
+      {(showScopedProjectTag || showCollapsedChips) && (
+        <div className="ps-active-tags">
+          {showScopedProjectTag && (
+            <Tag
+              color="blue"
+              closable
+              onClose={(e) => {
+                e.preventDefault();
+                selectProject(undefined);
+              }}
+            >
+              限定项目：
+              {scopedProject
+                ? `${formatProjectLabel(scopedProject)}${scopedProject.current ? '' : '（已结束）'}`
+                : `#${project}`}
+            </Tag>
+          )}
+          {showCollapsedChips &&
+            advancedChips.map((chip) => (
+              <Tag
+                key={chip.key}
+                color="geekblue"
+                closable
+                onClose={(e) => {
+                  e.preventDefault();
+                  chip.clear();
+                }}
+              >
+                {chip.text}
+              </Tag>
+            ))}
+        </div>
+      )}
+    </div>
   );
 }

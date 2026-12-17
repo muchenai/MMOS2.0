@@ -5,6 +5,7 @@ import { ApiError, result, type Schema } from '../projects/api';
 const root = '/api/v1/annotation-projects/scheduling';
 export type Row = Schema['ScheduleRow'];
 export type Project = Schema['ScheduleProject'];
+export type ProjectOption = Schema['ScheduleProjectOption'];
 export type Outcome = Schema['ScheduleOutcome'];
 export type Query = NonNullable<
   paths['/api/v1/annotation-projects/scheduling/rows']['get']['parameters']['query']

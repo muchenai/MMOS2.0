@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Button, Card, Segmented, Space, Tag } from 'antd';
 import { usePersistedState } from '../../shared/navigation/usePersistedState';
-import type { Project, Query, View } from './api';
+import type { Project, ProjectOption, Query, View } from './api';
 import type { Operation } from './SchedulingActionModal';
 import { ScheduleFilters } from './ScheduleFilters';
 import { ScheduleTable } from './ScheduleTable';
@@ -46,6 +46,74 @@ function parsePositiveId(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
+function parsePositiveIdList(value: unknown): number[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const ids = [...new Set(value.map(parsePositiveId).filter((v): v is number => v !== undefined))];
+  return ids.length ? ids : undefined;
+}
+
+function parseStringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const items = [
+    ...new Set(
+      value
+        .filter((v): v is string => typeof v === 'string')
+        .map((v) => v.trim())
+        .filter(Boolean),
+    ),
+  ];
+  return items.length ? items : undefined;
+}
+
+function normalizePersistedFilters(
+  rawFilters: Record<string, unknown>,
+  migratedProjectId?: number,
+): Partial<Query> {
+  const next: Partial<Query> = {};
+  if (typeof rawFilters.search === 'string' && rawFilters.search) {
+    next.search = rawFilters.search;
+  }
+  const projectIds =
+    parsePositiveIdList(rawFilters.project_ids) ??
+    (migratedProjectId !== undefined ? [migratedProjectId] : undefined);
+  if (projectIds) next.project_ids = projectIds;
+
+  const managerIds =
+    parsePositiveIdList(rawFilters.manager_ids) ??
+    (parsePositiveId(rawFilters.manager_id) !== undefined
+      ? [parsePositiveId(rawFilters.manager_id)!]
+      : undefined);
+  if (managerIds) next.manager_ids = managerIds;
+
+  const stringArrayPairs: [keyof Query, string | undefined][] = [
+    ['statuses', 'status'],
+    ['ability_tags', undefined],
+    ['educations', undefined],
+    ['majors', 'major'],
+    ['classifications', 'classification'],
+    ['relations', 'relation'],
+    ['availabilities', 'availability'],
+  ];
+  for (const [pluralKey, legacyKey] of stringArrayPairs) {
+    const plural = parseStringList(rawFilters[pluralKey]);
+    const legacy =
+      legacyKey && typeof rawFilters[legacyKey] === 'string' && rawFilters[legacyKey].trim()
+        ? [rawFilters[legacyKey].trim()]
+        : undefined;
+    const resolved = plural ?? legacy;
+    if (resolved) {
+      (next as Record<string, unknown>)[pluralKey] = resolved;
+    }
+  }
+  if (typeof rawFilters.starts_from === 'string' && rawFilters.starts_from) {
+    next.starts_from = rawFilters.starts_from;
+  }
+  if (typeof rawFilters.starts_to === 'string' && rawFilters.starts_to) {
+    next.starts_to = rawFilters.starts_to;
+  }
+  return next;
+}
+
 function normalizeSchedulingViewState(
   raw: unknown,
   fallback: PersistedSchedulingViewState,
@@ -53,20 +121,21 @@ function normalizeSchedulingViewState(
 ): PersistedSchedulingViewState {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fallback;
   const obj = raw as Record<string, unknown>;
-  const projectId = restoreProject
+  const legacyProjectId = restoreProject
     ? parsePositiveId(obj.projectId) ?? parsePositiveId(obj.projectScope)
     : undefined;
-  const filters =
+  const rawFilters =
     obj.filters && typeof obj.filters === 'object' && !Array.isArray(obj.filters)
-      ? (obj.filters as Partial<Query>)
+      ? (obj.filters as Record<string, unknown>)
       : {};
+  const filters = normalizePersistedFilters(rawFilters, legacyProjectId);
   const todo: RequestTodo | undefined =
     obj.todo === 'confirm' || obj.todo === 'return' ? obj.todo : undefined;
   const page =
     typeof obj.page === 'number' && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : 1;
   const pageSize =
     typeof obj.pageSize === 'number' && VALID_PAGE_SIZES.has(obj.pageSize) ? obj.pageSize : 10;
-  return { projectId, filters, todo, page, pageSize };
+  return { projectId: undefined, filters, todo, page, pageSize };
 }
 
 /** 单个视图的筛选与列表；页签由所在页面负责。 */
@@ -97,8 +166,10 @@ export function PersonnelLists(props: Props) {
   );
   const { projectId, filters, todo, page, pageSize } = viewState;
   const [managers, setManagers] = useState<{ id: number; name: string }[]>([]);
+  const [projectOptions, setProjectOptions] = useState<ProjectOption[]>([]);
   const [educationOptions, setEducationOptions] = useState<string[]>([]);
   const [abilityTagOptions, setAbilityTagOptions] = useState<string[]>([]);
+  const [majorOptions, setMajorOptions] = useState<string[]>([]);
   // 单条记录深链只查这一条，不叠加待办筛选。
   const todoFilter = view === 'requests' && !props.arrangementId;
   const setPage = useCallback(
@@ -169,7 +240,6 @@ export function PersonnelLists(props: Props) {
         <ScheduleFilters
           view={view}
           filters={filters}
-          status={query.status}
           update={update}
           reset={() => {
             setViewState((current) => ({
@@ -180,12 +250,14 @@ export function PersonnelLists(props: Props) {
             }));
           }}
           managers={managers}
+          projectOptions={projectOptions}
           educationOptions={educationOptions}
           abilityTagOptions={abilityTagOptions}
+          majorOptions={majorOptions}
           projects={projects}
           project={projectId}
           selectProject={selectProject}
-          showProject={!list && !props.caseId && !props.arrangementId}
+          showProject={!props.caseId && !props.arrangementId}
         />
         <div className="ps-records">
           <ScheduleTable
@@ -202,8 +274,10 @@ export function PersonnelLists(props: Props) {
             canReadPerson={props.canReadPerson}
             onDenied={props.onDenied}
             setManagers={setManagers}
+            setProjectOptions={setProjectOptions}
             setEducationOptions={setEducationOptions}
             setAbilityTagOptions={setAbilityTagOptions}
+            setMajorOptions={setMajorOptions}
           />
         </div>
       </Card>

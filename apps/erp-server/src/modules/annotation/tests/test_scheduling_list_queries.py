@@ -384,12 +384,45 @@ def test_roster_and_pools_expose_sanitized_backgrounds_and_filter_intersection(r
         "/api/v1/annotation-projects/scheduling/rows",
         {
             "view": "fulltime",
+            "project_ids": [roster.source.pk],
+            "statuses": ["PUBLISHED"],
+            "manager_ids": [roster.original_person.pk],
             "ability_tags": ["C/C++", "不存在标签"],
             "educations": ["本科", "硕士研究生"],
-            "major": "英语",
+            "majors": ["英语", "不存在专业"],
+            "availabilities": ["now", "future"],
         },
     )
     assert resp.status_code == 200
     body = resp.json()
     assert [r["person_id"] for r in body["items"]] == [worker_b.pk]
     assert body["items"][0]["ability_tags"] == ["多语种翻译", "C/C++", "双语评测"]
+    assert {opt["id"] for opt in body["project_options"]} >= {roster.source.pk}
+    assert set(body["major_options"]) >= {"英语语言文学"}
+
+    # 在项人员多选参数组合查询与越权隔离
+    roster_multi = client.get(
+        "/api/v1/annotation-projects/scheduling/rows",
+        {
+            "view": "roster",
+            "project_ids": [roster.source.pk, roster.extra.pk],
+            "statuses": ["PUBLISHED", "UNPUBLISHED"],
+            "classifications": ["FULL_TIME", "INTERN"],
+            "relations": ["OWN", "BORROWED"],
+            "majors": ["软件", "英语"],
+        },
+    )
+    assert roster_multi.status_code == 200
+    roster_body = roster_multi.json()
+    assert {r["person_id"] for r in roster_body["items"]} == {roster.worker.pk, worker_b.pk}
+    assert set(roster_body["major_options"]) >= {"软件工程", "英语语言文学"}
+
+    outside_multi = client.get(
+        "/api/v1/annotation-projects/scheduling/rows",
+        {
+            "view": "roster",
+            "project_ids": [roster.target.pk],
+        },
+    )
+    assert outside_multi.status_code == 200
+    assert outside_multi.json()["items"] == []
