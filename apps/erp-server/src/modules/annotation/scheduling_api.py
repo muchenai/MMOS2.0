@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Literal
 
-from ninja import Router
+from ninja import Query, Router
 
 from erp_server.business import ERRORS, PositiveId
 
@@ -17,6 +17,7 @@ from .scheduling_schemas import (
 from .schemas import Limit, Offset
 
 router = Router(tags=["personnel-scheduling"])
+_LIST_QUERY = Query(None)
 
 
 @router.get("workspace", response={200: ScheduleWorkspace, **ERRORS})
@@ -39,6 +40,9 @@ def schedule_rows(
     classification: str = "",
     relation: str = "",
     status: str = "",
+    ability_tags: list[str] | None = _LIST_QUERY,
+    educations: list[str] | None = _LIST_QUERY,
+    major: str = "",
     starts_from: date | None = None,
     starts_to: date | None = None,
     availability: str = "",
@@ -61,6 +65,9 @@ def schedule_rows(
         classification=classification,
         relation=relation,
         status=status,
+        ability_tags=ability_tags,
+        educations=educations,
+        major=major,
         starts_from=starts_from,
         starts_to=starts_to,
         availability=availability,

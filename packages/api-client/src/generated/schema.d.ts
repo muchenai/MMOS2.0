@@ -38097,6 +38097,8 @@ export interface components {
         };
         /** ScheduleRow */
         ScheduleRow: {
+            /** Ability Tags */
+            ability_tags?: string[];
             /** Action Pm Id */
             action_pm_id?: number | null;
             /** Action Project Id */
@@ -38145,6 +38147,8 @@ export interface components {
             delivery_attempts?: number | null;
             /** Details */
             details?: components["schemas"]["ScheduleEvidenceDetail"][];
+            /** Education */
+            education?: string | null;
             /** Employee No */
             employee_no: string;
             /** Ends On */
@@ -38158,6 +38162,8 @@ export interface components {
             key: string;
             /** Kind */
             kind: string;
+            /** Major */
+            major?: string | null;
             /** Manager Id */
             manager_id: number | null;
             /** Manager Name */
@@ -38232,6 +38238,10 @@ export interface components {
         };
         /** ScheduleRows */
         ScheduleRows: {
+            /** Ability Tag Options */
+            ability_tag_options?: string[];
+            /** Education Options */
+            education_options?: string[];
             /** Items */
             items: components["schemas"]["ScheduleRow"][];
             /** Managers */
@@ -65448,6 +65458,9 @@ export interface operations {
                 classification?: string;
                 relation?: string;
                 status?: string;
+                ability_tags?: string[] | null;
+                educations?: string[] | null;
+                major?: string;
                 starts_from?: string | null;
                 starts_to?: string | null;
                 availability?: string;

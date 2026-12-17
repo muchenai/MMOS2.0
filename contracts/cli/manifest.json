@@ -72465,6 +72465,22 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "ability_tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ability Tags"
+          },
           "arrangement_id": {
             "anyOf": [
               {
@@ -72516,12 +72532,34 @@
             "default": null,
             "title": "Digest Id"
           },
+          "educations": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Educations"
+          },
           "limit": {
             "default": 50,
             "maximum": 100,
             "minimum": 1,
             "title": "Limit",
             "type": "integer"
+          },
+          "major": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Major",
+            "type": "string"
           },
           "manager_id": {
             "anyOf": [
@@ -73010,6 +73048,13 @@
           },
           "ScheduleRow": {
             "properties": {
+              "ability_tags": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Ability Tags",
+                "type": "array"
+              },
               "action_pm_id": {
                 "anyOf": [
                   {
@@ -73185,6 +73230,18 @@
                 "title": "Details",
                 "type": "array"
               },
+              "education": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Education"
+              },
               "employee_no": {
                 "title": "Employee No",
                 "type": "string"
@@ -73214,6 +73271,18 @@
               "kind": {
                 "title": "Kind",
                 "type": "string"
+              },
+              "major": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Major"
               },
               "manager_id": {
                 "anyOf": [
@@ -73554,9 +73623,23 @@
           }
         },
         "properties": {
+          "ability_tag_options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ability Tag Options",
+            "type": "array"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "education_options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Education Options",
+            "type": "array"
           },
           "has_more": {
             "title": "Has More",
