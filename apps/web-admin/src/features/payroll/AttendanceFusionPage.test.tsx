@@ -67,11 +67,12 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     expect(screen.getByText(/无权|没有权限|禁止/)).toBeInTheDocument();
   });
 
-  it('exposes 双线考勤预检与融合 under 薪资管理 when payroll.view_attendance_fusion is granted', () => {
+  it('exposes 月度考勤核对 under 薪资管理 when payroll.view_attendance_fusion is granted', () => {
     const nav = buildNavigation({ capabilities: fusionCapabilities, canReadAudit: false });
     const group = nav.find(item => item.key === 'payroll-management');
     expect(group?.label).toBe('薪资管理');
     expect(group?.children?.map(c => c.key)).toContain('/payroll/attendance-fusion');
+    expect(group?.children?.find(c => c.key === '/payroll/attendance-fusion')?.label).toBe('月度考勤核对');
   });
 
   it('renders grouped precheck issues, Rule 8 17-item drawer, cross-line reward tags, and explicit error alerts', async () => {
@@ -303,8 +304,8 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     expect(screen.getByText('身份证号一致')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
-    // 点击执行预检默认携带 scan_live_sheets: true，失败时必须显式提示，不可静默吞错
-    fireEvent.click(screen.getByRole('button', { name: '执行预检' }));
+    // 点击开始核查默认携带 scan_live_sheets: true，失败时必须显式提示，不可静默吞错
+    fireEvent.click(screen.getByRole('button', { name: '开始核查' }));
     expect(await screen.findByText('源表读取异常：缺少企业工作日历')).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith(
       '/api/v1/payroll/attendance-fusion/precheck/run',
@@ -313,8 +314,8 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
       }),
     );
 
-    // 切换至「双线融合标准底表」验证跨线保留奖励与飞书下钻明细
-    fireEvent.click(screen.getByRole('tab', { name: '双线融合标准底表' }));
+    // 切换至「月度考勤汇总表」验证跨线保留奖励与飞书下钻明细
+    fireEvent.click(screen.getByRole('tab', { name: '月度考勤汇总表' }));
     await waitFor(() => expect(screen.getByText('职能PM')).toBeInTheDocument());
     expect(screen.getByText('跨线保留奖励')).toBeInTheDocument();
     expect(screen.getByText('已剔除 4.000 天')).toBeInTheDocument();
@@ -410,16 +411,16 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     });
 
     render(<AttendanceFusionPage />);
-    await screen.findByText(/尚未执行预检/);
+    await screen.findByText(/尚未核查本月考勤/);
 
-    // 职能线操作时间列应转为北京时间 YYYY-MM-DD HH:mm，不展示 UTC ISO
-    fireEvent.click(screen.getByRole('tab', { name: '职能线考勤与离职补导' }));
+    // 飞书打卡与离职补录操作时间列应转为北京时间 YYYY-MM-DD HH:mm，不展示 UTC ISO
+    fireEvent.click(screen.getByRole('tab', { name: '飞书打卡与离职补录' }));
     expect(await screen.findByText('2026-12-16 16:36')).toBeInTheDocument();
     expect(screen.queryByText(/08:36:09/)).not.toBeInTheDocument();
 
-    // 未生成融合底表时，导出按钮禁用，不触发 404/409 空导出
-    fireEvent.click(screen.getByRole('tab', { name: '双线融合标准底表' }));
-    const exportBtn = await screen.findByRole('button', { name: '导出双线融合标准底表' });
+    // 未生成月度考勤汇总表时，导出按钮禁用，不触发 404/409 空导出
+    fireEvent.click(screen.getByRole('tab', { name: '月度考勤汇总表' }));
+    const exportBtn = await screen.findByRole('button', { name: '导出月度考勤汇总表' });
     expect(exportBtn).toBeDisabled();
     fireEvent.click(exportBtn);
     expect(post).not.toHaveBeenCalled();

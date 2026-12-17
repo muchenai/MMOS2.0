@@ -120,10 +120,10 @@ export function buildNavigation({
   if (can('payroll.view_profit_commissions')) payrollItems.push({ key: '/payroll/profit-commissions', label: '项目利润提成' });
   if (can('payroll.view_housing_fund') || can('payroll.view_intern_liability')) payrollItems.push({ key: '/payroll/coverage', label: '公积金与责任险' });
   if (can('payroll.view_payslips') || can('payroll.view_payslip_summary') || can('payroll.export_salary_settlement')) payrollItems.push({ key: '/payroll/payslips', label: '每月工资条' });
-  if (canViewSubsidyLedgers(capabilities)) payrollItems.push({ key: '/payroll/subsidies', label: '补贴与稳岗台账' });
-  if (canViewAttendanceFusion(capabilities)) payrollItems.push({ key: '/payroll/attendance-fusion', label: '双线考勤预检与融合' });
-  if (canViewSocialSecurity(capabilities)) payrollItems.push({ key: '/payroll/social-security', label: '社保（五险）台账' });
-  if (canViewCommissionLedgers(capabilities)) payrollItems.push({ key: '/payroll/commissions', label: '提成与PM保底台账' });
+  if (canViewSubsidyLedgers(capabilities)) payrollItems.push({ key: '/payroll/subsidies', label: '补贴与稳岗' });
+  if (canViewAttendanceFusion(capabilities)) payrollItems.push({ key: '/payroll/attendance-fusion', label: '月度考勤核对' });
+  if (canViewSocialSecurity(capabilities)) payrollItems.push({ key: '/payroll/social-security', label: '社保五险管理' });
+  if (canViewCommissionLedgers(capabilities)) payrollItems.push({ key: '/payroll/commissions', label: '提成与保底' });
   if (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can("organization.manage_operating_calendar")) organizationItems.push({ key: "/company-calendar", label: "公司工作日历" });
   if (can('integration.view_sync') || can('integration.configure_hr_approvals')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });

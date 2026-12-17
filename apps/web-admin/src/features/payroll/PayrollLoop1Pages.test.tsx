@@ -238,7 +238,7 @@ describe('Payroll Phase 1 Loop 1 Frontend', () => {
         navigate={vi.fn()}
       />,
     );
-    await waitFor(() => expect(screen.getByText('权威个人薪资档案')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('个人薪资档案')).toBeInTheDocument());
     expect(screen.getByText('橙晨')).toBeInTheDocument();
     expect(screen.getByText('12,000.00 元/月')).toBeInTheDocument();
   });

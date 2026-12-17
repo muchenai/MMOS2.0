@@ -283,7 +283,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
         const tr = await fetchTrainingTab(basisVal, kwVal);
         setTrainingData(tr);
       } catch (err) {
-        message.error(errorMessage(err, '刷新培训补贴只读列表失败'));
+        message.error(errorMessage(err, '刷新培训补贴明细失败'));
       } finally {
         setTabLoading(false);
       }
@@ -312,7 +312,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
       setRetentionData(rt);
       setTrainingData(tr);
     } catch (err) {
-      setPageError(errorMessage(err, '加载补贴与稳岗台账失败，请稍后重试'));
+      setPageError(errorMessage(err, '加载补贴与稳岗数据失败，请稍后重试'));
     } finally {
       setLoading(false);
     }
@@ -408,7 +408,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
         setTrainingData(tr);
       } catch (err) {
         if (!active) return;
-        setPageError(errorMessage(err, '加载补贴与稳岗台账失败，请稍后重试'));
+        setPageError(errorMessage(err, '加载补贴与稳岗数据失败，请稍后重试'));
       } finally {
         if (active) {
           setLoading(false);
@@ -777,7 +777,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     try {
       const res = await subsidiesApi.exportTrainingReadonly(month);
       triggerSubsidyCsvDownload(res.filename, res.content_csv);
-      message.success(`已导出 ${month} 培训补贴只读核对表（共 ${res.row_count} 条），未修改原表状态`);
+      message.success(`已导出 ${month} 培训补贴明细（共 ${res.row_count} 条），未修改原表状态`);
     } catch (err) {
       message.error(errorMessage(err, '导出培训补贴核对表失败'));
     } finally {
@@ -1055,7 +1055,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
       render: (v) => <Text strong>¥{v}</Text>,
     },
     {
-      title: '锁账状态（只读）',
+      title: '锁账状态',
       dataIndex: 'downstream_locked_at',
       width: 140,
       render: (v) => (v ? <Tag color="blue">已锁账</Tag> : <Tag>未锁账</Tag>),
@@ -1091,18 +1091,18 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
   return (
     <>
       <ScrollableListPage
-        title="补贴与稳岗台账"
+        title="补贴与稳岗"
         activeKey={activeTab}
         onTabChange={(k) => setActiveTab(k as ActiveTab)}
         tabs={[
-          { key: 'special', label: `专项补贴（AK）(${specialData?.total_count ?? 0})` },
+          { key: 'special', label: `专项补贴 (${specialData?.total_count ?? 0})` },
           { key: 'referrals', label: `内推奖励 (${referralsData?.total_count ?? 0})` },
           {
             key: 'eligibility',
             label: `见习与小语种通勤资格${(eligibilityData?.open_anomaly_count ?? 0) > 0 ? `（异常 ${eligibilityData?.open_anomaly_count}）` : ''}`,
           },
-          { key: 'retention', label: `稳岗 50 天累计引擎 (${retentionData?.items?.length ?? 0})` },
-          { key: 'training', label: `培训补贴只读视图 (${trainingData?.total_count ?? 0})` },
+          { key: 'retention', label: `稳岗满 50 天达标 (${retentionData?.items?.length ?? 0})` },
+          { key: 'training', label: `培训补贴明细 (${trainingData?.total_count ?? 0})` },
         ]}
         actions={headerControls}
         filters={
@@ -1110,7 +1110,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
             <Col xs={12} sm={8} md={4}>
               <Card size="small">
                 <Statistic
-                  title="专项补贴有效(AK)"
+                  title="专项补贴有效"
                   value={overview?.special_active_count ?? 0}
                   suffix={`条 / ¥${overview?.special_active_amount ?? '0.00'}`}
                   styles={{ content: { fontSize: 16 } }}
@@ -1130,7 +1130,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
             <Col xs={12} sm={8} md={4}>
               <Card size="small">
                 <Statistic
-                  title="见习补贴有效(AP)"
+                  title="见习补贴有效"
                   value={overview?.internship_active_count ?? 0}
                   suffix={`人 · ¥${overview?.internship_monthly_standard ?? '200.00'}`}
                   styles={{ content: { fontSize: 16 } }}
@@ -1140,7 +1140,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
             <Col xs={12} sm={8} md={4}>
               <Card size="small">
                 <Statistic
-                  title="小语种通勤资格(AL)"
+                  title="小语种通勤资格"
                   value={overview?.commute_eligible_count ?? 0}
                   suffix={`人 · 异常 ${overview?.open_anomaly_count ?? 0}`}
                   styles={{ content: { fontSize: 16 } }}
@@ -1160,7 +1160,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
             <Col xs={12} sm={8} md={4}>
               <Card size="small">
                 <Statistic
-                  title="培训补贴(只读)"
+                  title="培训补贴"
                   value={overview?.training_payable_count ?? 0}
                   suffix={`条 / ¥${overview?.training_payable_amount ?? '0.00'}`}
                   styles={{ content: { fontSize: 16 } }}
@@ -1185,7 +1185,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
             <Alert
               type="info"
               showIcon
-              title="专项补贴（AK）唯一来源为飞书「专项补贴/奖金申请通道」审批单据，与项目专项激励方案、内推奖励严格隔离；已停发类型（如 PMO 方案入库奖）同步时自动排除留痕。"
+              title="专项补贴唯一来源为飞书「专项补贴/奖金申请通道」审批单据，与项目专项激励方案、内推奖励严格隔离；已停发类型（如 PMO 方案入库奖）同步时自动排除留痕。"
             />
             <Row gutter={[12, 12]} align="middle" justify="space-between">
               <Col>
@@ -1286,7 +1286,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
             <Alert
               type="info"
               showIcon
-              title="内推奖励独立成台账，绝不与专项补贴（AK）混同；支持同步人员主库内推字段及过渡期批量导入招聘内推底表（按工号/身份证文本防截断，有异常行整批阻断）。"
+              title="内推奖励独立成台账，绝不与专项补贴混同；支持同步人员主库内推字段及过渡期批量导入招聘内推名单（按工号/身份证文本防截断，有异常行整批拦截不入库）。"
             />
             <Row gutter={[12, 12]} align="middle" justify="space-between">
               <Col>
@@ -1394,7 +1394,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
           <Space orientation="vertical" size={16} style={{ width: '100%' }}>
             <Card
               size="small"
-              title={`见习补贴名单（AP）· 当前标准 ¥${eligibilityData?.internship_policy.monthly_amount ?? '200.00'}/月 · 有效期至 ${eligibilityData?.internship_policy.valid_until_month ?? '长期'}`}
+              title={`见习补贴名单 · 当前标准 ¥${eligibilityData?.internship_policy.monthly_amount ?? '200.00'}/月 · 有效期至 ${eligibilityData?.internship_policy.valid_until_month ?? '长期'}`}
               extra={
                 <Space wrap>
                   {canManage ? (
@@ -1421,7 +1421,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                 type="info"
                 showIcon
                 style={{ marginBottom: 12 }}
-                title="自动只读读取人员主库「雇主责任险 = 见习人员」的员工；已离职自动排除、超过截止月自动止付；见习人员不买雇主责任险。"
+                title="自动读取人员主库「雇主责任险 = 见习人员」的员工；已离职自动排除、超过截止月自动止付；见习人员不买雇主责任险。"
               />
               <Table
                 rowKey="person_id"
@@ -1436,7 +1436,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
 
             <Card
               size="small"
-              title={`线下小语种通勤补贴资格名单（AL）· 月标准额 ¥${eligibilityData?.commute_policy.monthly_amount ?? '500.00'}/月`}
+              title={`线下小语种通勤补贴资格名单 · 月标准额 ¥${eligibilityData?.commute_policy.monthly_amount ?? '500.00'}/月`}
               extra={
                 <Space wrap>
                   {canManage ? (
@@ -1527,8 +1527,8 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
               showIcon
               title={
                 retentionData?.sealed_attendance_available
-                  ? `${month} 双线考勤已封口，可执行按月累加。当前门槛：累计总出勤（含加班）满 ${retentionData?.policy.threshold_days ?? '50'} 天，达标次月 1 日起按 ¥${retentionData?.policy.monthly_amount ?? '500.00'}/月 自动写入个人薪资档案生效；实习留任转全职当月即取消，离职再入职从 0 重算。`
-                  : `${month} 双线考勤尚未在「双线考勤预检与融合」完成封口；封口后可在此一键累加当月总出勤（含加班）。`
+                  ? `${month} 月度考勤已封口，可执行按月累加。当前门槛：累计总出勤（含加班）满 ${retentionData?.policy.threshold_days ?? '50'} 天，达标次月 1 日起按 ¥${retentionData?.policy.monthly_amount ?? '500.00'}/月 自动写入个人薪资档案生效；实习留任转全职当月即取消，离职再入职从 0 重算。`
+                  : `${month} 月度考勤尚未在「月度考勤核对」完成封口；封口后可在此一键累加当月总出勤（含加班）。`
               }
             />
             <Row gutter={[12, 12]} align="middle" justify="space-between">
@@ -1630,7 +1630,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
               showIcon
               title={
                 trainingData?.readonly_notice ||
-                '本视图仅只读展示上游候选人培训补贴应发记录，不修改原记录，不回写锁账状态。'
+                '此处仅展示候选人培训补贴应发记录，不修改原记录，不改动锁账状态。'
               }
             />
             <Row gutter={[12, 12]} align="middle" justify="space-between">
@@ -1681,7 +1681,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                   loading={busyAction === 'training-export'}
                   onClick={() => void handleExportTraining()}
                 >
-                  导出培训补贴只读核对表
+                  导出培训补贴明细
                 </Button>
               </Col>
             </Row>
@@ -1790,7 +1790,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
           <Alert
             type="info"
             showIcon
-            title="支持 .xlsx / .csv（最大 10MB），表头需含「员工编号/身份证号」与「内推奖励/金额」；如文件含任何异常行，系统将整批阻断落库并输出逐行错误明细。"
+            title="支持 .xlsx / .csv（最大 10MB），表头需含「员工编号/身份证号」与「内推奖励/金额」；如文件含任何异常行，系统将整批拦截不入库并输出逐行错误明细。"
           />
           <Upload
             beforeUpload={(f) => {
@@ -1846,7 +1846,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
           <Alert
             type="info"
             showIcon
-            title="用于导入系统上线前一个月的存量累计出勤天数（支持 .xlsx / .csv，最大 10MB）；表头需含「员工编号/身份证号」与「期初累计出勤天数」。发现异常行将整批阻断。"
+            title="用于导入系统上线前一个月的存量累计出勤天数（支持 .xlsx / .csv，最大 10MB）；表头需含「员工编号/身份证号」与「期初累计出勤天数」。发现异常行将整批拦截不入库。"
           />
           <Form layout="vertical">
             <Form.Item label="期初累计截止月份">

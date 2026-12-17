@@ -275,11 +275,11 @@ describe('CommissionsWorkbenchPage', () => {
     });
 
     // Switch to positive manager pool tab and export
-    fireEvent.click(screen.getByRole('tab', { name: /有正提成经理样本池/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /正提成经理名单/ }));
     await waitFor(() => {
-      expect(screen.getByText('导出有正提成经理样本池')).toBeInTheDocument();
+      expect(screen.getByText('导出正提成经理名单')).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByText('导出有正提成经理样本池'));
+    fireEvent.click(screen.getByText('导出正提成经理名单'));
     await waitFor(() => {
       expect(commissionsApi.exportPositiveManagerPoolCsv).toHaveBeenCalledWith('2026-11');
     });

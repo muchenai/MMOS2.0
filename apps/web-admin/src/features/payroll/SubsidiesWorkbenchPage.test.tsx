@@ -403,8 +403,8 @@ describe('SubsidiesWorkbenchPage', () => {
       expect(screen.getByText('地点矛盾员')).toBeInTheDocument();
     });
 
-    // 切换到稳岗 50 天累计引擎并打开单人下钻抽屉
-    fireEvent.click(screen.getByRole('tab', { name: /稳岗 50 天累计引擎/ }));
+    // 切换到稳岗满 50 天达标并打开单人下钻抽屉
+    fireEvent.click(screen.getByRole('tab', { name: /稳岗满 50 天达标/ }));
     await waitFor(() => {
       expect(screen.getByText('稳岗达标实习生')).toBeInTheDocument();
     });
@@ -414,8 +414,8 @@ describe('SubsidiesWorkbenchPage', () => {
       expect(screen.getByText('闭环三已封口融合底表')).toBeInTheDocument();
     });
 
-    // 切换到培训补贴只读视图
-    fireEvent.click(screen.getByRole('tab', { name: /培训补贴只读视图/ }));
+    // 切换到培训补贴明细
+    fireEvent.click(screen.getByRole('tab', { name: /培训补贴明细/ }));
     await waitFor(() => {
       expect(screen.getByText('培训退出候选人')).toBeInTheDocument();
     });

@@ -279,8 +279,8 @@ export function PersonBenefitsPanel({
         <Descriptions
           title={
             <Space>
-              <span>权威个人薪资档案</span>
-              <Tag color="green">闭环一权威底座</Tag>
+              <span>个人薪资档案</span>
+              <Tag color="green">薪资核算标准</Tag>
               {navigate && (
                 <Button type="link" size="small" onClick={() => navigate('/payroll/profiles')}>
                   前往个人薪资档案
@@ -349,7 +349,7 @@ export function PersonBenefitsPanel({
         <Alert
           type="info"
           showIcon
-          title="尚未建立权威个人薪资档案"
+          title="尚未建立个人薪资档案"
           description="请前往「薪资管理 → 个人薪资档案」完成建档后在此同步展示。"
           action={navigate && <Button size="small" onClick={() => navigate('/payroll/profiles')}>前往建档</Button>}
         />
@@ -358,7 +358,7 @@ export function PersonBenefitsPanel({
       <Alert
         type="info"
         showIcon
-        title="未授予独立薪资档案权限，权威薪资标准与敏感金额已隐藏。"
+        title="未授予独立薪资档案权限，薪资标准与敏感金额已隐藏。"
       />
     )}
 
@@ -437,8 +437,8 @@ export function PersonBenefitsPanel({
           type="info"
           showIcon
           title="社保（五险）：尚未建立五险参保档案"
-          description="请前往「薪资管理 → 社保（五险）台账」完成建档或两轮增员回执确认。"
-          action={navigate && <Button size="small" onClick={() => navigate('/payroll/social-security')}>前往五险台账</Button>}
+          description="请前往「薪资管理 → 社保五险管理」完成建档或两轮增员回执确认。"
+          action={navigate && <Button size="small" onClick={() => navigate('/payroll/social-security')}>前往社保五险管理</Button>}
         />
       )
     )}
