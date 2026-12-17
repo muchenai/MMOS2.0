@@ -96,7 +96,6 @@ body {
 .erp-mobile-navigation .ant-menu { border-inline-end: 0; }
 .erp-mobile-navigation .ant-drawer-body { padding-top: 12px; }
 .erp-person-avatar.ant-avatar { flex-shrink: 0; background: var(--mmos-hover); color: var(--mmos-accent); }
-.ant-select-item-option-content > .erp-person-avatar { margin-inline-end: 8px; }
 .erp-topbar {
   position: sticky;
   top: 0;

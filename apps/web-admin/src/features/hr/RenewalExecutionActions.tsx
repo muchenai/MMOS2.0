@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import { Alert, Button, Form, Input, Modal, Select, Space } from 'antd';
-import { PersonAvatar } from '@mmos/ui';
 import { erpApi } from '../../shared/api/client';
 import { api, result, type Schema } from '../projects/api';
 import { useMutation, useResource } from '../projects/useResource';
@@ -42,14 +41,8 @@ function Command({ row, action, close, saved }: { row: Schema['ContractRenewalDe
       {action === 'confirmer' && <Form.Item label="确认人" required>
         <Select aria-label="续签确认人" showSearch filterOption={false} onSearch={setSearch} value={personId} onChange={setPersonId} loading={people.loading}
           options={(people.data ?? []).filter(person => person.person_id !== row.person_id).map(person => ({
-            value: person.person_id, label: `${person.name}（${person.employee_no}）`, person,
+            value: person.person_id, label: `${person.name}（${person.employee_no}）`,
           }))}
-          optionRender={({ data }) => (
-            <>
-              <PersonAvatar name={data.person.name} src={data.person.avatar_url} size={24} />
-              <span>{data.label}</span>
-            </>
-          )}
         />
       </Form.Item>}
       <Form.Item label="办理依据" required><Input.TextArea aria-label="续签办理依据" value={reason} onChange={event => setReason(event.target.value)} maxLength={1000} /></Form.Item>

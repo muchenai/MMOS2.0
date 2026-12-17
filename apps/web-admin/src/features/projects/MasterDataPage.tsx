@@ -3,7 +3,7 @@ import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { DownOutlined, UpOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Checkbox, DatePicker, Dropdown, Form, Input, Modal, Pagination, Select, Space, Table, Tabs, type MenuProps } from "antd";
-import { EntityListPage, FilterPanel, PersonAvatar, ScrollableListPage, clickableRow } from "@mmos/ui";
+import { EntityListPage, FilterPanel, ScrollableListPage, clickableRow } from "@mmos/ui";
 import { ledgerSlot, type ScrollListSlots } from "../../shared/finance/ledgerSlot";
 import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -55,7 +55,6 @@ type Row = {
   values: Partial<MasterValues>;
   code: string;
   name: string;
-  avatarUrl?: string | null;
   status: string;
   positionName?: string | null;
   departmentName?: string | null;
@@ -415,7 +414,6 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
             },
             code: row.employee_no ?? "—",
             name: row.name,
-            avatarUrl: row.avatar_url,
             status: row.status,
             positionName: row.position_name,
             departmentName: row.current_department?.name,
@@ -925,15 +923,12 @@ function LoadedMasterDataPage({
             render: (value: string, row: Row) => {
               const linkable = navigate && (kind !== "people" || (standardPeople && canReadPersonDetail(capabilities)));
               const href = kind === "customers" ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`;
-              const name = linkable ? <a href={href} onClick={event => {
+              return linkable ? <a href={href} onClick={event => {
                 if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
                   event.preventDefault();
                   navigate(href);
                 }
               }}>{value}</a> : value;
-              return kind === "people"
-                ? <Space size={8}><PersonAvatar name={value} src={row.avatarUrl} size={28} />{name}</Space>
-                : name;
             },
           },
           ...(kind === "people"
