@@ -41,32 +41,31 @@ export function OutputPersonTypeSettings({ allowManage }: { allowManage: boolean
         <p className="group-note">各项目共用；改名不影响已有费率和人员关联。</p>
       </div>
       {editable && <Space wrap>
-        <Button onClick={() => setReclassifying(true)}>重新识别历史产出</Button>
+        <Button onClick={() => setReclassifying(true)}>更新历史产出分类</Button>
         <Button type="primary" onClick={() => setEditing('new')}>新增类型</Button>
       </Space>}
     </header>
-    {notice && <Alert type="success" showIcon title="类型已保存" description="历史记录不自动更新，须重新识别并确认。" />}
+    {notice && <Alert type="success" showIcon title="类型已保存" description="历史记录不会自动变更，如需同步旧数据请点击“更新历史产出分类”。" />}
     <div className="settings-panel-toolbar output-type-toolbar">
       <div className="output-type-filters">
         <Input aria-label="搜索类型或别名" placeholder="搜索类型或别名" allowClear value={query.search} onChange={event => setQuery({ ...query, search: event.target.value, offset: 0 })} />
         <Select aria-label="类型状态" value={query.status} onChange={status => setQuery({ ...query, status, offset: 0 })} options={[{ value: '', label: '全部状态' }, { value: 'enabled', label: '启用' }, { value: 'disabled', label: '停用' }]} />
         <Button onClick={state.reload}>刷新列表</Button>
       </div>
-      {data && <span className="group-note output-type-count">共 {data.total} 个类型 · 人员类别：外部人员</span>}
+      {data && <span className="group-note output-type-count">共 {data.total} 个类型 · 适用于外部人员</span>}
     </div>
     {data ? <>
       <Table<OutputPersonType>
         rowKey="id"
         size="small"
-        scroll={{ x: 1000 }}
+        scroll={{ x: 820 }}
         dataSource={data.items}
         pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: data.total, showSizeChanger: false, onChange: page => setQuery({ ...query, offset: (page - 1) * query.limit }) }}
         columns={[
-          { title: '类型名称', dataIndex: 'name', width: 150 },
-          { title: '别名', dataIndex: 'aliases', width: 200, render: (aliases: string[]) => aliases.length ? aliases.join('、') : '无' },
+          { title: '类型名称', dataIndex: 'name', width: 160 },
+          { title: '匹配别名', dataIndex: 'aliases', width: 220, render: (aliases: string[]) => aliases.length ? aliases.join('、') : '无' },
           { title: '状态', dataIndex: 'enabled', width: 88, render: (enabled: boolean) => <Tag color={enabled ? 'success' : 'default'}>{enabled ? '启用' : '停用'}</Tag> },
-          { title: '系统编码', dataIndex: 'code', width: 190, className: 'output-type-identity' },
-          { title: '备注', dataIndex: 'notes', minWidth: 160 },
+          { title: '备注', dataIndex: 'notes', minWidth: 180 },
           { title: '最近修改', width: 185, render: (_, row) => <>{formatUpdatedBy(row.updated_by_name)}<br /><span className="group-note">{formatDateTime(row.updated_at)}</span></> },
           ...(editable ? [{ title: '操作', width: 80, render: (_: unknown, row: OutputPersonType) => <Button type="link" size="small" aria-label={`编辑${row.name}`} onClick={() => setEditing(row)}>编辑</Button> }] : []),
         ]}

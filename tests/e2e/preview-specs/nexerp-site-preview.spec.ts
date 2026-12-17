@@ -13,7 +13,7 @@ const landings = [
   ["/quotations", "报价管理", ["项目中心", "项目管理"], null, "合成报价项目"],
   ["/output-attendance", "产出出勤", ["项目中心", "项目管理"], null, "合成产出项目"],
   ["/acceptances", "验收管理", ["项目中心", "项目管理"], null, "暂无数据"],
-  ["/project-group-settings", "项目配置", ["项目中心"], "项目配置", "暂无已验证的同步配置"],
+  ["/project-group-settings", "项目配置", ["项目中心"], "项目配置", "暂无可用的建群公司配置"],
   ["/finance/customers", "客户管理", [], "客户管理", "合成客户"],
   ["/invoices", "开票", ["财务", "开票与回款"], null, "SYNTH-INV-002"],
   ["/receipts", "回款", ["财务", "开票与回款"], null, "SYNTH-RCP-003"],

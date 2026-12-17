@@ -142,8 +142,8 @@ test("PM remains read-only while independent policies control PMO child, ordinar
     const policyPage = await config.newPage(); await policyPage.goto("/project-group-settings"); await policyPage.getByRole("tab", { name: "报价审批", exact: true }).click();
     await expect(policyPage.getByText("已发布 · 必须审批", { exact: true })).toBeVisible();
     await policyPage.getByLabel("变更原因", { exact: true }).fill("通过真实配置页面复核发布");
-    await clickWrite(policyPage, "预览候选", "/quotation-policies/ORDINARY_QUOTATION/preview");
-    await clickWrite(policyPage, "发布配置", "/quotation-policies/ORDINARY_QUOTATION", "PUT");
-    await expect(policyPage.getByText("报价审批策略已发布", { exact: true })).toBeVisible(); await capture(policyPage, "published-policy-settings");
+    await clickWrite(policyPage, "核对审批人", "/quotation-policies/ORDINARY_QUOTATION/preview");
+    await clickWrite(policyPage, "保存并生效", "/quotation-policies/ORDINARY_QUOTATION", "PUT");
+    await expect(policyPage.getByText("报价审批设置已保存生效", { exact: true })).toBeVisible(); await capture(policyPage, "published-policy-settings");
   } finally { for (const context of [admin, pmo, pm, oldChildPm, reviewer, config]) await context.close(); }
 });

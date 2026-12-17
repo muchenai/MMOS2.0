@@ -639,6 +639,7 @@ def test_routing_policy_http_contract_strict_and_permission_guard(routing_case):
     )
     assert saved.status_code == 200, saved.content
     assert saved.json()["version"] == 1
+    assert saved.json()["history"][0]["actor_name"] != ""
     assert (
         client.post(
             url + "/preview", data | {"unknown": True}, content_type="application/json"

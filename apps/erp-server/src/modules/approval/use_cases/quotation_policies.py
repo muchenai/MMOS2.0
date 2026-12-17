@@ -98,10 +98,13 @@ def save_quotation_policy(actor, kind, data):
 
 
 def quotation_policy_detail(actor, kind):
+    from modules.iam.services import user_display_names
+
     require_admin(actor)
     validate_kind(kind)
     policy = QuotationApprovalPolicy.objects.filter(kind=kind).first()
     versions = list(policy.versions.order_by("-version")) if policy else []
+    actor_names = user_display_names(row.actor_id for row in versions)
     latest = versions[0] if versions else None
     sources = latest.sources if latest else {"person_ids": [], "departments": []}
     return dict(
@@ -123,6 +126,7 @@ def quotation_policy_detail(actor, kind):
                 mode=row.mode,
                 reason=row.reason,
                 actor_id=row.actor_id,
+                actor_name=actor_names.get(row.actor_id, "姓名未维护"),
                 created_at=row.created_at,
             )
             for row in versions

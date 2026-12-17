@@ -63,7 +63,7 @@ async function capture(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 async function preview(page: Page) {
-  await page.getByRole('button', { name: '重新识别历史产出' }).click();
+  await page.getByRole('button', { name: '更新历史产出分类' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: '选择项目' }).click();
   await page.locator('.ant-select-item-option-content').filter({ hasText: 'SYNTH-3 · 合成项目' }).click();
@@ -89,7 +89,7 @@ test('create and rename use explicit versions and keep the billing key fixed', a
   await page.getByRole('button', { name: '编辑合成方案一' }).click(); dialog = page.getByRole('dialog'); await dialog.getByLabel('类型名称', { exact: true }).fill('合成方案改名');
   await capture(page, 'editor-desktop.png'); await dialog.getByRole('button', { name: '保存类型' }).click(); await expect(dialog).toHaveCount(0);
   expect(mock.requests[1].body).toMatchObject({ name: '合成方案改名', version: 3, registry_version: 9 }); expect(mock.requests[1].body).not.toHaveProperty('billing_key');
-  await expect(page.getByRole('cell', { name: 'EXTERNAL_1', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'EXTERNAL_1', exact: true })).toHaveCount(0);
   await page.getByLabel('搜索类型或别名').fill('合成方案改名'); await expect(page.getByRole('cell', { name: '合成新供应商', exact: true })).toHaveCount(0);
   await capture(page, 'settings-desktop.png'); await page.setViewportSize({ width: 390, height: 844 }); await capture(page, 'settings-mobile.png');
   expect(mock.requests).toHaveLength(2); expect(mock.unexpected).toEqual([]); expect(mock.errors).toEqual([]);
@@ -98,7 +98,7 @@ test('preview one project and date range then explicitly confirm valid changes w
   const mock = await syntheticApi(page); await page.goto(entry); const dialog = await preview(page);
   expect(mock.requests).toHaveLength(1); expect(mock.requests[0].body).toEqual({ project_id: 3, date_from: '2026-10-01', date_to: null });
   await expect(dialog.getByText('受影响周报 2', { exact: true })).toBeVisible(); await expect(dialog.getByText('冲突 1', { exact: true })).toBeVisible(); await expect(dialog.getByText('类型未识别')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: '确认应用重新识别' })).toBeDisabled(); await capture(page, 'preview-desktop.png');
+  await expect(dialog.getByRole('button', { name: '确认更新' })).toBeDisabled(); await capture(page, 'preview-desktop.png');
   await page.setViewportSize({ width: 390, height: 844 });
   const bounds = await dialog.locator('.output-type-preview').evaluate(element => {
     const dialog = element.closest('[role="dialog"]')!.getBoundingClientRect();
@@ -106,7 +106,7 @@ test('preview one project and date range then explicitly confirm valid changes w
   });
   expect(bounds.every(box => box.left && box.right)).toBe(true);
   await capture(page, 'preview-mobile.png'); await dialog.getByRole('checkbox').scrollIntoViewIfNeeded(); await capture(page, 'preview-mobile-confirm.png');
-  await dialog.getByRole('checkbox').check(); await dialog.getByRole('button', { name: '确认应用重新识别' }).click();
+  await dialog.getByRole('checkbox').check(); await dialog.getByRole('button', { name: '确认更新' }).click();
   await expect(dialog.getByText(/已更新 1 条，保留 1 条冲突/)).toBeVisible();
   expect(mock.requests).toHaveLength(2); expect(mock.requests[1].body.idempotency_key).toMatch(/^[0-9a-f]{32}$/);
   expect(mock.unexpected).toEqual([]); expect(mock.errors).toEqual([]);
@@ -116,10 +116,10 @@ test('409 retains edit inputs, stale confirmation requires preview again and per
   await page.getByRole('button', { name: '编辑合成方案一' }).click(); let dialog = page.getByRole('dialog'); await dialog.getByLabel('类型名称', { exact: true }).fill('未丢失的草稿');
   await dialog.getByRole('button', { name: '保存类型' }).click(); await expect(dialog.getByText('合成字典版本冲突')).toBeVisible(); await expect(dialog.getByLabel('类型名称', { exact: true })).toHaveValue('未丢失的草稿');
   await dialog.getByRole('button', { name: '关闭', exact: true }).click(); dialog = await preview(page); mock.control.confirmStatus = 409;
-  await dialog.getByRole('checkbox').check(); await dialog.getByRole('button', { name: '确认应用重新识别' }).click(); await expect(dialog.getByText('合成来源已变更')).toBeVisible();
-  await expect(dialog.getByText('合成冲突乙')).toHaveCount(0); await expect(dialog.getByRole('button', { name: '确认应用重新识别' })).toHaveCount(0);
+  await dialog.getByRole('checkbox').check(); await dialog.getByRole('button', { name: '确认更新' }).click(); await expect(dialog.getByText('合成来源已变更')).toBeVisible();
+  await expect(dialog.getByText('合成冲突乙')).toHaveCount(0); await expect(dialog.getByRole('button', { name: '确认更新' })).toHaveCount(0);
   await dialog.getByRole('button', { name: '生成预览' }).click(); await expect(dialog.getByText('合成冲突乙')).toBeVisible(); mock.control.deny = true;
-  await dialog.getByRole('checkbox').check(); await dialog.getByRole('button', { name: '确认应用重新识别' }).click();
+  await dialog.getByRole('checkbox').check(); await dialog.getByRole('button', { name: '确认更新' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.getByText('合成冲突乙')).toHaveCount(0); await expect(page.getByText('当前无权访问或记录不存在，已清除页面资料。')).toBeVisible();
   expect(mock.unexpected).toEqual([]); expect(mock.errors).toEqual([]);
 });

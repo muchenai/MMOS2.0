@@ -305,11 +305,14 @@ def save_project_routing(actor, project_type, data):
 
 
 def project_routing_detail(actor, project_type):
+    from modules.iam.services import user_display_names
+
     require_admin(actor)
     if project_type not in TYPES:
         raise HttpError(404, "配置类型不存在")
     policy = ProjectApprovalPolicy.objects.filter(project_type=project_type).first()
     versions = list(policy.versions.order_by("-version")) if policy else []
+    actor_names = user_display_names(row.actor_id for row in versions)
     latest = versions[0] if versions else None
     departments = latest.sources["departments"] if latest else []
     # Current display labels for saved selections, including empty/inactive departments.
@@ -335,6 +338,7 @@ def project_routing_detail(actor, project_type):
                 "enabled": row.enabled,
                 "reason": row.reason,
                 "actor_id": row.actor_id,
+                "actor_name": actor_names.get(row.actor_id, "姓名未维护"),
                 "created_at": row.created_at,
             }
             for row in versions
