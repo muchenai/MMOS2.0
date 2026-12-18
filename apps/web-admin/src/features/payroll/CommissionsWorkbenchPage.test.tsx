@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import CommissionsWorkbenchPage from './CommissionsWorkbenchPage';
 import { commissionsApi, triggerCommissionCsvDownload } from './commissionsApi';
 
@@ -504,5 +504,68 @@ describe('CommissionsWorkbenchPage', () => {
     expect(selectedDisplay).toBeDefined();
     expect(selectedDisplay?.textContent).toContain('孙远程经理');
     expect(selectedDisplay?.textContent?.trim()).not.toBe('88');
+  });
+
+  it('commission preview cannot authorize a replacement workbook', async () => {
+    mockHappyResponses(true);
+    render(<CommissionsWorkbenchPage search="?month=2026-11" />);
+    fireEvent.click(await screen.findByText('导入财务提成表'));
+    await screen.findByText('选择财务提成表文件');
+    const check = vi.mocked(commissionsApi.previewImport);
+    const send = vi.mocked(commissionsApi.confirmImport);
+    type Preview = Awaited<ReturnType<typeof commissionsApi.previewImport>>;
+    let finish!: (data: Preview) => void;
+    check.mockImplementationOnce(
+      () =>
+        new Promise<Preview>(resolve => {
+          finish = resolve;
+        }),
+    );
+    send.mockImplementationOnce(() => new Promise(() => {}));
+    const upload = async (name: string, amount: number) => {
+      const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const file = new File(['员工编号,姓名,人员类别,财务实得提成\nMCE001,合成经理,经理,' + amount], name, {
+        type: 'text/csv',
+      });
+      fireEvent.change(input, { target: { files: [file] } });
+      await screen.findByText(name);
+    };
+    await upload('提成A.csv', 100);
+    fireEvent.click(screen.getByRole('button', { name: /第一步：上传预检/ }));
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+    await upload('提成B.csv', 800);
+    const preview: Preview = {
+      can_confirm: true,
+      total_rows: 1,
+      valid_rows: 1,
+      month: '2026-11',
+      preview_rows: [],
+      errors: [],
+      error_count: 0,
+      loss_alert_count: 0,
+      sheet_name: '汇总',
+      source_filename: '提成A.csv',
+      source_sha256: 'a'.repeat(64),
+      total_commission: '100.00',
+    };
+    await act(async () => {
+      finish(preview);
+    });
+    const displayed = !!screen.queryByText(/预检通过（工作表：汇总）.*提成合计 ¥100.00/);
+    fireEvent.click(screen.getByRole('button', { name: /第二步：确认入库/ }));
+    expect(displayed).toBe(false);
+    expect(check.mock.calls[0][1].name).toBe('提成A.csv');
+    expect(send).not.toHaveBeenCalled();
+    check.mockResolvedValueOnce({
+      ...preview,
+      source_filename: '提成B.csv',
+      source_sha256: 'b'.repeat(64),
+      total_commission: '800.00',
+    });
+    fireEvent.click(screen.getByRole('button', { name: /第一步：上传预检/ }));
+    await screen.findByText(/预检通过（工作表：汇总）.*提成合计 ¥800.00/);
+    fireEvent.click(screen.getByRole('button', { name: /第二步：确认入库/ }));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][1]).toBe(check.mock.calls[1][1]);
   });
 });

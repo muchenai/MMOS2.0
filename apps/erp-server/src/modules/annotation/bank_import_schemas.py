@@ -11,6 +11,7 @@ from modules.iam.types import FinanceFieldAccessMap
 
 
 class BankImportDecision(StrictSchema):
+    confirmed_system_balance: str | None = Field(default=None, max_length=32)
     row_id: int = Field(gt=0)
     action: Literal["POST", "MATCH", "SKIP"]
     entry_id: int | None = Field(default=None, gt=0)
@@ -18,6 +19,7 @@ class BankImportDecision(StrictSchema):
 
 
 class BankImportConfirm(StrictSchema):
+    review_only: bool = Field(default_factory=lambda: False)
     version: int = Field(gt=0)
     idempotency_key: str = Field(min_length=1, max_length=128)
     decisions: list[BankImportDecision] = Field(min_length=1, max_length=30000)
@@ -30,6 +32,9 @@ class BankImportCancel(StrictSchema):
 
 
 class BankImportRowOut(Schema):
+    has_time: bool | None = None
+    system_balance: str | None = None
+    balance_difference: str | None = None
     id: int
     row_number: int
     transaction_at: datetime | None

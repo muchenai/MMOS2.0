@@ -166,8 +166,14 @@ def _period(kind="week", selected_date=None, custom_end=None, *, today=None):
             today=today,
             custom_end=custom_end,
         )
+    except OverflowError:
+        raise HttpError(422, "统计周期超出可用日期范围") from None
     except ValueError as error:
         raise HttpError(422, str(error)) from None
+    # 周报需回看起日前 6 天，末日所在的周五还需能展开到下周四。
+    for window in _windows(result):
+        if window.start < date.min + timedelta(days=6) or window.end == date.max:
+            raise HttpError(422, "统计周期超出可用日期范围")
     if (result.query_range.end - result.query_range.start).days > 366:
         raise HttpError(422, "经营查询单次最多367天")
     return result
@@ -209,7 +215,8 @@ def _snapshot_state(report, retain_failed):
     from .numeric_policy import BASELINE, includes_legacy_payment_costs, needs_piecework_review
 
     if not report.pk:
-        # A failed unsubmitted preview has no publishable amounts.
+        if getattr(report, "preview_last_success", False):
+            return "failed", retain_failed
         if getattr(report, "preview_failed", False):
             return "failed", False
         return "success", True
@@ -237,19 +244,13 @@ def _snapshot_state(report, retain_failed):
     return "pending", False
 
 
-def _entry(report, period, *, retain_failed=False, last_success=False):
+def _entry(report, period, *, retain_failed=False):
     result = report.result
     state, usable = _snapshot_state(report, retain_failed)
     week_end = report.week_start + timedelta(days=6)
     start, end = max(period.start, report.week_start), min(period.end, week_end)
     cutoff = (result.get("source_snapshot") or {}).get("cutoff")
-    stale_cutoff = (
-        isinstance(cutoff, str)
-        and cutoff
-        and cutoff < min(end, _today()).isoformat()
-        # A shown last-success snapshot is already flagged; its old cutoff is expected.
-        and not (last_success or getattr(report, "preview_last_success", False))
-    )
+    stale_cutoff = isinstance(cutoff, str) and cutoff and cutoff < min(end, _today()).isoformat()
     if stale_cutoff and state == "success":
         state, usable = "pending", False
     computed_at = result.get("computed_at")
@@ -322,7 +323,10 @@ def _entry(report, period, *, retain_failed=False, last_success=False):
 
 def _covered_windows(report, windows):
     """Split only failed reads: daily zeros after the published cutoff are not facts."""
-    if not report.pk or report.calculation_status != "FAILED":
+    if not (
+        (report.pk and report.calculation_status == "FAILED")
+        or getattr(report, "preview_last_success", False)
+    ):
         for window in windows:
             yield window, True
         return

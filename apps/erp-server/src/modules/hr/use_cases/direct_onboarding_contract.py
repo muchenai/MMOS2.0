@@ -26,7 +26,7 @@ from modules.integration.types import (
     DirectContractResult,
 )
 
-from ..models import EmploymentContract, PendingOnboarding, Person
+from ..models import EmploymentContract, OnboardingSigningReceipt, PendingOnboarding, Person
 from ..onboarding_policy import ContractLaunchDecision, decide_contract_launch
 from .candidate_sample_supplement import lock_local_candidate_updates
 from .contract_exit import apply_late_signature_exit, contract_type_for_person
@@ -40,9 +40,9 @@ RETRY_READY = "retry_ready"
 # Marks a retry that is allowed without vendor proof of non-creation, because the
 # previous task is known to have ended without a signature.
 TERMINAL_RETRY = "terminal_retry"
+LEGACY_ABOLISHING_RETRY = Q(details__contains={TERMINAL_RETRY: {"provider_status": "abolishing"}})
 TERMINAL_REASONS = {
     "task_terminated": "法大大签署任务已被撤销或终止",
-    "abolishing": "法大大签署任务正在作废",
     "expired": "法大大签署任务已过期",
     "revoked": "法大大签署任务已被撤回",
 }
@@ -61,6 +61,15 @@ ATTEMPT_KEYS = (
 logger = logging.getLogger("modules.hr.onboarding")
 
 
+def may_retry_terminal_task(details):
+    return (
+        details.get("state") == "needs_review"
+        and details.get("provider_terminal") is True
+        and details.get("provider_status") in TERMINAL_REASONS
+        and bool(details.get("task_id"))
+    )
+
+
 def _queue_pending_direct_launches(now):
     from ..services import request_direct_onboarding_contract
 
@@ -72,6 +81,7 @@ def _queue_pending_direct_launches(now):
         person_ref=KeyTextTransform("person_id", "details"),
         contract_ref=Cast("pk", CharField()),
     ).filter(
+        ~LEGACY_ABOLISHING_RETRY,
         status="ACTIVE",
         details__source=SOURCE,
         details__state=RETRY_READY,
@@ -160,17 +170,21 @@ def queue_direct_contract_followups():
         archived_needs_followup |= Q(details__state="archived") & ~Q(
             details__contract_number__gt=""
         )
+    active_task = Q(details__has_key="task_id") & ~Q(details__task_id__in=[None, ""])
+    pending = (
+        Q(details__state__in=["launched", "signed"])
+        | archived_needs_followup
+        | Q(details__state="needs_review", details__provider_status="abolishing")
+    )
+    legacy_retry = Q(details__state=RETRY_READY) & LEGACY_ABOLISHING_RETRY
     contracts = list(
-        EmploymentContract.objects.filter(
-            status="ACTIVE", details__source=SOURCE, details__has_key="task_id"
-        )
-        .exclude(details__task_id__in=[None, ""])
+        EmploymentContract.objects.filter(status="ACTIVE", details__source=SOURCE)
         .annotate(
             case_key=KeyTextTransform("onboarding_id", "details"),
             contract_key=Cast("pk", CharField()),
         )
+        .filter((active_task & pending) | legacy_retry)
         .filter(Exists(current_onboardings))
-        .filter(Q(details__state__in=["launched", "signed"]) | archived_needs_followup)
         .filter(Q(next_followup_at__isnull=True) | Q(next_followup_at__lte=now))
         .order_by(F("next_followup_at").asc(nulls_first=True), "pk")
         .select_for_update(skip_locked=True)[:FOLLOWUP_BATCH_SIZE]
@@ -271,6 +285,40 @@ def _matches_onboarding_contract(contract, row):
     )
 
 
+def _reset_contract_failure(row):
+    row.details = {**row.details, "direct_contract_status": "waiting"}
+    for key in (
+        "direct_contract_failure_reason",
+        "direct_contract_failed_at",
+        "direct_contract_provider_status",
+    ):
+        row.details.pop(key, None)
+
+
+def _restore_abolishing_task(row, contract):
+    """旧版将作废中标为失败，甚至已批准重发。恢复原任务后只能继续回查。"""
+    details = contract.details
+    retry = details.get(TERMINAL_RETRY) or {}
+    if details["state"] == RETRY_READY and retry.get("provider_status") == "abolishing":
+        if retry.get("reference") != details.get("reference") or not retry.get("task_id"):
+            return "needs_review"
+        details["task_id"] = retry["task_id"]
+        details.pop(TERMINAL_RETRY)
+    elif not (
+        details["state"] == "needs_review"
+        and details.get("provider_status") == "abolishing"
+        and details.get("task_id")
+    ):
+        return None
+    details.update(state="launched", provider_status="abolishing")
+    details.pop("provider_terminal", None)
+    contract.save(update_fields=["details", "updated_at"])
+    if row.details.get("direct_contract_status") == "failed":
+        _reset_contract_failure(row)
+        row.save(update_fields=["details", "updated_at"])
+    return "launched"
+
+
 @transaction.atomic
 def _claim(onboarding_id, preparation):
     lock_local_candidate_updates()
@@ -283,6 +331,9 @@ def _claim(onboarding_id, preparation):
         contract = EmploymentContract.objects.select_for_update().filter(pk=contract_id).first()
         if not _matches_onboarding_contract(contract, row):
             return "needs_review", None, None
+        restored = _restore_abolishing_task(row, contract)
+        if restored:
+            return restored, contract.pk, contract.details
         stored_time = contract.details.get("signed_at")
         if (
             contract.details["state"] in {"signed", "archived"}
@@ -311,7 +362,10 @@ def _claim(onboarding_id, preparation):
             # 已离职不再重新发起签署；保留原台账与原因，交人工决定是否续办。
             return "stopped", contract.pk, contract.details
         terminal_retry = contract.details.get(TERMINAL_RETRY) or {}
-        attempt_authorized = terminal_retry.get("reference") == contract.details.get("reference")
+        attempt_authorized = (
+            terminal_retry.get("reference") == contract.details.get("reference")
+            and terminal_retry.get("provider_status") in TERMINAL_REASONS
+        )
         if contract.details.get("task_id") or not (
             attempt_authorized
             or any(
@@ -695,20 +749,27 @@ def _schedule_terminal_retry(actor, onboarding_id, reason):
     details = contract.details
     reference = details.get("reference")
     if details.get("state") == RETRY_READY:
-        if (details.get(TERMINAL_RETRY) or {}).get("reference") == reference:
+        retry = details.get(TERMINAL_RETRY) or {}
+        if retry.get("reference") == reference and retry.get("provider_status") in TERMINAL_REASONS:
             return True
         raise HttpError(409, "本次办理已在重新发起流程中，请刷新后核对")
-    if (
-        details.get("state") != "needs_review"
-        or details.get("provider_terminal") is not True
-        or not details.get("task_id")
-    ):
+    if not may_retry_terminal_task(details):
         raise HttpError(409, "只有法大大已明确终止的合同才能重新发起")
     if row.details.get("direct_contract_status") != "failed":
         raise HttpError(409, "入职单尚未记录签署失败，请刷新后核对")
 
     now = timezone.now()
     previous_task_id = details.get("task_id")
+    receipt = (
+        OnboardingSigningReceipt.objects.select_for_update()
+        .filter(onboarding=row, superseded_at__isnull=True)
+        .first()
+    )
+    if receipt:
+        if receipt.task_id != previous_task_id or receipt.state != "unsigned" or receipt.applied_at:
+            raise HttpError(409, "签署表与终止任务不一致，请先核对")
+        receipt.superseded_at = now
+        receipt.save(update_fields=["superseded_at"])
     next_details = {key: value for key, value in details.items() if key not in ATTEMPT_KEYS}
     next_details.update(
         state=RETRY_READY,
@@ -726,13 +787,7 @@ def _schedule_terminal_retry(actor, onboarding_id, reason):
     contract.details = next_details
     contract.save(update_fields=["details", "updated_at"])
 
-    case_details = {
-        key: value
-        for key, value in row.details.items()
-        if key not in {"direct_contract_failure_reason", "direct_contract_failed_at"}
-    }
-    case_details.pop("direct_contract_provider_status", None)
-    row.details = {**case_details, "direct_contract_status": "waiting"}
+    _reset_contract_failure(row)
     row.next_contract_launch_at = now
     row.save(update_fields=["details", "next_contract_launch_at", "updated_at"])
 
@@ -746,6 +801,7 @@ def _schedule_terminal_retry(actor, onboarding_id, reason):
             "person_id": row.person_id,
             "launch_reference": reference,
             "previous_task_id": previous_task_id,
+            "superseded_receipt_id": receipt.pk if receipt else None,
             "relaunch_reason": reason,
             "requested_at": now,
         },
@@ -835,15 +891,31 @@ def _record_result(contract_id, onboarding_id, result: DirectContractResult):
         return "needs_review"
     if result.completed_at is not None and timezone.is_naive(result.completed_at):
         return "needs_review"
+    if result.completed_at and (
+        result.raw_status == "abolishing" or result.task_completed is False
+    ):
+        return "needs_review"
+    if may_retry_terminal_task(details) and result.raw_status == "abolishing":
+        # 迟到的轮询结果不能把已经确认终止的任务改回处理中。
+        return "needs_review"
 
     formal = bool(row.details.get("formal_candidate_source"))
+    verified = bool(details.get("signed_at")) and (
+        not formal or details.get("formal_task_completed") is True
+    )
+    archive_only = (
+        verified
+        and details["state"] in {"signed", "archived"}
+        and row.person.employment_status
+        in {Person.EmploymentStatus.LEAVING, Person.EmploymentStatus.LEFT}
+    )
     if formal:
         from .formal_onboarding_signing import eligible_direct_result
 
-        if not eligible_direct_result(row, result.task_id):
+        if not eligible_direct_result(row, result.task_id, archive_only=archive_only):
             return "needs_review"
-    if details.get("signed_at") and (not formal or details.get("formal_task_completed") is True):
-        if formal:
+    if verified:
+        if formal and not archive_only:
             _apply_verified_signature(row, contract)
         if result.completed_at and result.contract_number and not details.get("contract_number"):
             contract.details = {**details, "contract_number": result.contract_number}
@@ -862,7 +934,7 @@ def _record_result(contract_id, onboarding_id, result: DirectContractResult):
         if not result.completed_at and (task_complete or details.get("signed_at")):
             return "needs_review"
 
-    if result.task_completed is False:
+    if result.task_completed is False and result.raw_status in TERMINAL_REASONS:
         next_details = {
             **details,
             "state": "needs_review",
@@ -908,12 +980,17 @@ def _record_result(contract_id, onboarding_id, result: DirectContractResult):
 
 
 @transaction.atomic
-def _archive(contract_id, onboarding_id, pdf):
+def _archive(contract_id, onboarding_id, result, pdf):
     row = _lock_current_onboarding(onboarding_id)
     if row is None or row.details.get("direct_contract_id") != contract_id:
         return "stopped"
     contract = EmploymentContract.objects.select_for_update().filter(pk=contract_id).first()
-    if not _matches_onboarding_contract(contract, row):
+    if (
+        not _matches_onboarding_contract(contract, row)
+        or contract.details.get("task_id") != result.task_id
+        or contract.details.get("reference") != result.reference
+        or row.person_id != result.person_id
+    ):
         return "needs_review"
     if contract.details["state"] != "signed":
         return contract.details["state"]
@@ -962,7 +1039,10 @@ def process_direct_onboarding_contract(onboarding_id, *, followup_only=False):
         if (
             contract_id is None
             or EmploymentContract.objects.filter(
-                pk=contract_id, details__source=SOURCE, details__state=RETRY_READY
+                ~LEGACY_ABOLISHING_RETRY,
+                pk=contract_id,
+                details__source=SOURCE,
+                details__state=RETRY_READY,
             ).exists()
         ):
             preparation = provider.prepare(onboarding_id)
@@ -1003,6 +1083,6 @@ def process_direct_onboarding_contract(onboarding_id, *, followup_only=False):
             onboarding_id, contract_id, "read_pdf", provider.read_signed_pdf, details["task_id"]
         )
         return _contract_step(
-            onboarding_id, contract_id, "archive", _archive, contract_id, onboarding_id, pdf
+            onboarding_id, contract_id, "archive", _archive, contract_id, onboarding_id, result, pdf
         )
     return "needs_review" if state == "launch_pending" else state

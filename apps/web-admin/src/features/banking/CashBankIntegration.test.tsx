@@ -79,3 +79,19 @@ it('keeps the full masked label in a regular selector', async () => {
   await waitFor(() => expect(screen.getByRole('combobox', { name: '银行账户' })).not.toBeDisabled());
   expect(await screen.findByText('测试行 · 基本户 · …0001')).toBeInTheDocument();
 });
+
+it('shows the company on transfer options and excludes other companies', async () => {
+  const fields = { status: 'ACTIVE', bank_name: '合成行', field_access: fullFinanceAccess('bank') };
+  get.mockResolvedValue({ data: { items: [
+    { ...fields, id: 1, name: '转出户', company_id: 5, company_name: '甲公司' },
+    { ...fields, id: 2, name: '同主体户', company_id: 5, company_name: '甲公司' },
+    { ...fields, id: 3, name: '不同主体户', company_id: 6, company_name: '乙公司' },
+    { ...fields, id: 4, name: '未绑定户' },
+  ], count: 4, field_access: fields.field_access }, response: new Response() });
+  render(<AppProviders><BankAccountSelect excludeAccountId={1} /></AppProviders>);
+  const select = screen.getByRole('combobox', { name: '银行账户' });
+  await waitFor(() => expect(select).toBeEnabled());
+  fireEvent.mouseDown(select);
+  expect(await screen.findByTitle('合成行 · 同主体户 · 甲公司')).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/转出户|不同主体户|未绑定户/);
+});

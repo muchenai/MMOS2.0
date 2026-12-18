@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
 import { App } from "../../app/App";
 import { projectFixture } from "../../test/fixtures";
@@ -403,6 +404,46 @@ it("rechecks receipt read scopes and ignores a late old response", async () => {
   expect(screen.queryByText("旧响应不得恢复")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "分配预收款" })).not.toBeInTheDocument();
   expect(app.capabilityReads()).toBe(3);
+});
+
+it.each([true, false])("updates invoice rows and both monthly totals only after a successful reversal (success=%s)", async success => {
+  window.history.replaceState(null, "", "/invoices?invoice_tab=invoices");
+  const capabilities = { ...FINANCE_CAPABILITIES, operations: { "annotation.reverse_settlement_invoice": true } };
+  const onChanged = vi.fn();
+  let reversed = false;
+  get.mockImplementation(async (path: string) => path.endsWith("/invoices/summary")
+    ? ok({ pending_amount: "0.00", month_issued_amount: reversed ? "30.00" : "40.00", month_reversed_amount: reversed ? "15.00" : "5.00", partial: false })
+    : invoiceOk({ count: 1, items: [{ ...invoice, status: reversed ? "REVERSED" : "ISSUED", can_reverse: !reversed }] }));
+  post.mockImplementation(async () => {
+    if (!success) throw new Error("冲销凭证无效");
+    reversed = true;
+    return invoiceOk({ ...invoice, status: "REVERSED", can_reverse: false });
+  });
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}>
+    <InvoiceLedger canManage capabilities={capabilities} onChanged={onChanged} />
+  </ConfigProvider></AppProviders>);
+  const checkTotals = (issued: string, cancelled: string) => {
+    expect(screen.getByLabelText("本月已开票").textContent).toBe(issued);
+    expect(screen.getByLabelText("本月已冲销").textContent).toBe(cancelled);
+  };
+  await waitFor(() => checkTotals("40.00元", "5.00元"));
+  fireEvent.click(await screen.findByRole("button", { name: /^冲\s*销$/ }));
+  fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "重新核对" } });
+  fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/evidence" } });
+  fireEvent.click(screen.getByRole("button", { name: "确认冲销" }));
+  if (success) {
+    expect(await screen.findByText("已冲销")).toBeVisible();
+    await waitFor(() => checkTotals("30.00元", "15.00元"));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  } else {
+    const dialog = within(screen.getByRole("dialog", { name: "冲销记录" }));
+    await waitFor(() => expect(dialog.getByText("冲销凭证无效")).toBeVisible());
+    expect(screen.getByText("已开票")).toBeInTheDocument();
+    checkTotals("40.00元", "5.00元");
+    expect(onChanged).not.toHaveBeenCalled();
+  }
+  for (const suffix of ["/invoices", "/invoices/summary"])
+    expect(get.mock.calls.filter(([path]) => path.endsWith(suffix))).toHaveLength(success ? 2 : 1);
 });
 
 it("does not reload a denied mounted ledger when its 403 refresh returns unchanged operations", async () => {

@@ -12,7 +12,7 @@ import { Button, Input, Pagination, Select, Space, Tag } from "antd";
 import { clickableRow, FilterPanel, SummaryCards, type SummaryCard } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
-import { settlementApi, type Invoice, type Receipt, type ReceiptStatus, type Receivable, type ReceivableScope } from "./api";
+import { settlementApi, type Invoice, type InvoiceSummary, type Receipt, type ReceiptStatus, type Receivable, type ReceivableScope } from "./api";
 import { ReverseButton } from "./ReverseButton";
 import { ApiError, type Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
@@ -177,6 +177,8 @@ export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded
 
 function WorkspaceInvoiceLedger(props: ScopeProps & { canManage: boolean }) {
   const { navigate } = props;
+  const totals = useResource(settlementApi.invoiceSummary);
+  const onChanged = () => { totals.reload(); props.onChanged?.(); };
   const [activeKey, setActiveKey] = useUrlSyncedPersistedState<"matters" | "invoices">({
     slotKey: "finance.invoices.tab",
     defaultValue: "matters",
@@ -211,15 +213,14 @@ function WorkspaceInvoiceLedger(props: ScopeProps & { canManage: boolean }) {
     { key: "matters", label: "开票申请" },
     { key: "invoices", label: "发票" },
   ]} render={slots => <>
-    {ledgerSlot(slots.summary, <InvoiceTotals access={access} onPending={showPending} />)}
+    {ledgerSlot(slots.summary, <InvoiceTotals totals={totals} access={access} onPending={showPending} />)}
     {activeKey === "invoices"
-      ? <InvoiceRecords {...props} filters={slots.filters} pager={slots.pager} />
+      ? <InvoiceRecords {...props} onChanged={onChanged} filters={slots.filters} pager={slots.pager} />
       : <InvoiceMatters key={matterView} navigate={props.navigate} access={access} onDenied={props.onDenied} filters={slots.filters} pager={slots.pager} />}
   </>} />;
 }
 /** 待开票 opens the matching matters; the monthly invoice figures only describe the ledger. */
-function InvoiceTotals({ access, onPending }: { access: FieldAccessMap | undefined; onPending: () => void }) {
-  const totals = useResource(useCallback((signal: AbortSignal) => settlementApi.invoiceSummary(signal), []));
+function InvoiceTotals({ totals, access, onPending }: { totals: { data?: InvoiceSummary; error?: Error }; access: FieldAccessMap | undefined; onPending: () => void }) {
   const { pending_amount: pending, month_issued_amount: issued, month_reversed_amount: reversed, partial } = totals.data ?? {};
   const hint = partial ? PARTIAL_TOTAL : undefined;
   const unavailable = withheld(totals);

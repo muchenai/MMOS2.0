@@ -1,6 +1,6 @@
 import { TrainingSubsidySummary } from "./TrainingSubsidySummary";
 import { RightOutlined } from "@ant-design/icons";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Checkbox, Descriptions, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -164,12 +164,14 @@ function contractGuidance(row: LocalOnboardingRow) {
 function OnboardingAnomalySection({
   row,
   busy,
+  disabled,
   canManage,
   onRecheck,
   onResolve,
 }: {
   row: LocalOnboardingRow;
   busy?: number;
+  disabled: boolean;
   canManage: boolean;
   onRecheck: (id: number) => void;
   onResolve: (id: number) => void;
@@ -196,10 +198,10 @@ function OnboardingAnomalySection({
             </Space>
             {canManage && (
               <Space size={4} className="onboarding-anomaly-card__actions">
-                <Button size="small" loading={busy === anomaly.id} disabled={busy !== undefined}
+                <Button size="small" loading={busy === anomaly.id} disabled={disabled}
                   onClick={() => onRecheck(anomaly.id)}>重新核对</Button>
                 {anomaly.state !== "RESOLVED" && (
-                  <Button size="small" type="link" loading={busy === anomaly.id} disabled={busy !== undefined}
+                  <Button size="small" type="link" loading={busy === anomaly.id} disabled={disabled}
                     onClick={() => onResolve(anomaly.id)}>确认已解决</Button>
                 )}
               </Space>
@@ -431,23 +433,25 @@ export function LocalOnboardingPage({
   const initialOrigin = useReturnOrigin(initialId !== undefined ? `onboarding:${initialId}` : null);
   const pageItems = state.data?.items ?? [];
   const selectedOnPage = pageItems.find(row => row.id === selectedId);
+  const needsDetail = selectedId !== undefined && !selectedOnPage;
   const loadSelected = useCallback(
     (signal: AbortSignal) =>
-      selectedId !== undefined && !selectedOnPage
-        ? hrApi.localOnboardingAccounts(signal, undefined, selectedId).then(rows => rows[0])
+      needsDetail
+        ? hrApi.localOnboardingAccounts(signal, undefined, selectedId).then(rows => rows.find(row => row.id === selectedId))
         : Promise.resolve(undefined),
-    [selectedId, selectedOnPage],
+    [selectedId, needsDetail],
   );
   const fallbackSelected = useResource(loadSelected, {
     refreshOnPermissionsChanged: true,
     preserveDataOnReload: true,
+    preserveDataOnError: true,
   });
   const selected = selectedOnPage ?? fallbackSelected.data;
+  const refreshing = state.loading || (needsDetail && fallbackSelected.loading);
+  const readFailed = !!state.error || (needsDetail && !fallbackSelected.loading && (!!fallbackSelected.error || !selected));
   const reloadList = () => {
     state.reload();
-    if (selectedId !== undefined && !selectedOnPage) {
-      fallbackSelected.reload();
-    }
+    if (needsDetail) fallbackSelected.reload();
   };
   const candidateQuery = selected && new URLSearchParams({
     recruitment_number: selected.recruitment_number ?? "",
@@ -486,9 +490,21 @@ export function LocalOnboardingPage({
   }
 
   const { message } = App.useApp();
+  const refreshNotice = useRef<{ text: string; selectedId?: number; load: typeof load } | undefined>(undefined);
+  function refresh(text: string) {
+    refreshNotice.current = { text, selectedId, load };
+    reloadList();
+  }
+  useEffect(() => {
+    const notice = refreshNotice.current;
+    if (!notice || refreshing) return;
+    refreshNotice.current = undefined;
+    if (!readFailed && notice.selectedId === selectedId && notice.load === load) void message.success?.(notice.text);
+  }, [refreshing, readFailed, selectedId, load, message]);
+  const disabled = refreshing || readFailed || pendingId !== undefined || anomalyPendingId !== undefined;
   const [accountNotice, setAccountNotice] = useState<{ id: number; text: string; prior?: string; checked?: string | null }>();
   async function requestAccount(row: LocalOnboardingRow) {
-    if (pendingId !== undefined) return;
+    if (disabled) return;
     setPendingId(row.id);
     setError("");
     setAccountNotice(undefined);
@@ -504,7 +520,7 @@ export function LocalOnboardingPage({
     }
   }
   async function requestExit(row: LocalOnboardingRow) {
-    if (pendingId !== undefined || !exitReason?.trim()) return;
+    if (disabled || !exitReason?.trim()) return;
     setPendingId(row.id);
     setError("");
     try {
@@ -519,7 +535,7 @@ export function LocalOnboardingPage({
   }
 
   async function processAnomaly(anomalyId: number, action: "recheck" | "resolve") {
-    if (anomalyPendingId !== undefined) return;
+    if (disabled) return;
     setAnomalyPendingId(anomalyId);
     setError("");
     try {
@@ -534,7 +550,7 @@ export function LocalOnboardingPage({
   }
 
   async function retryRegistration(row: LocalOnboardingRow) {
-    if (pendingId !== undefined || !row.formal_registration?.can_retry) return;
+    if (disabled || !row.formal_registration?.can_retry) return;
     setPendingId(row.id);
     setError("");
     try {
@@ -551,7 +567,7 @@ export function LocalOnboardingPage({
   }
 
   async function register(row: LocalOnboardingRow, values: LocalRegistrationInput) {
-    if (pendingId !== undefined) return;
+    if (disabled) return;
     setPendingId(row.id);
     setError("");
     try {
@@ -566,6 +582,7 @@ export function LocalOnboardingPage({
   }
 
   async function simulate(row: LocalOnboardingRow, action?: boolean | LocalContractAction | "check_timeout" | "confirm_hiring" | "verify_materials") {
+    if (disabled) return;
     setPendingId(row.id);
     setError("");
     try {
@@ -597,7 +614,6 @@ export function LocalOnboardingPage({
     openRecruitmentReview();
   }
 
-  const disabled = state.loading || pendingId !== undefined;
   const checks = { continue: "可继续办理", review: "账号信息待核对", abandoned: "已判定放弃入职" };
   const time = (value?: string | null) => formatDateTime(value);
   const registrationStatus = (row: LocalOnboardingRow) => row.training_terminated_at ? "已终止" : row.account.abandoned_at
@@ -633,7 +649,7 @@ export function LocalOnboardingPage({
     <Select allowClear aria-label="需求项目" placeholder="需求项目" style={{ width: 160 }}
       value={projectFilter} options={projects.map(value => ({ value }))}
       onChange={value => setFilters(prev => ({ ...prev, projectFilter: value, page: 1 }))} />
-    <Button loading={state.loading} onClick={() => { reloadList(); void message.success?.("入职清单已刷新"); }}>刷新</Button>
+    <Button loading={refreshing} onClick={() => refresh("入职清单已刷新")}>刷新</Button>
     {state.data && !state.error && <Typography.Text type="secondary">共 {state.data.total} 条</Typography.Text>}
   </FilterPanel>}>
     {state.error && <Alert type="error" title="无法读取入职清单" />}
@@ -687,7 +703,9 @@ export function LocalOnboardingPage({
         }
       }} footer={null}>
       {error && <Alert type="error" title={error} />}
-      {!selected && <Typography.Text>{state.loading || fallbackSelected.loading ? "正在读取办理记录…" : "当前记录不可用"}</Typography.Text>}
+      {readFailed && !refreshing && <Alert type="error" title={state.error ? "无法读取入职清单" : "当前记录不可用"}
+        action={<Button onClick={state.error ? reloadList : fallbackSelected.reload}>重试读取</Button>} />}
+      {!selected && refreshing && <Typography.Text>正在读取办理记录…</Typography.Text>}
       {selected && <div className="onboarding-dialog">
         <Alert className="onboarding-dialog__next" showIcon
           type={selected.account.abandoned_at || selected.training_terminated_at ? "warning" : processingStatus(selected) === "已完成" ? "success" : "info"}
@@ -710,12 +728,12 @@ export function LocalOnboardingPage({
           { key: "intent", label: "入职意愿", children: selected.hiring_intent === "DECLINED"
             ? "已记录不入职" : selected.hiring_confirmed ? "已确认入职" : "待确认" },
         ]} />
-        <OnboardingAnomalySection row={selected} busy={anomalyPendingId} canManage={Boolean(selected.can_manage)}
+        <OnboardingAnomalySection row={selected} busy={anomalyPendingId} disabled={disabled} canManage={Boolean(selected.can_manage)}
           onRecheck={id => void processAnomaly(id, "recheck")}
           onResolve={id => void processAnomaly(id, "resolve")} />
         {selected.can_prepare && (preparationOpen
           ? <OnboardingPreparationPanel key={selected.id} onboardingId={selected.id} busy={disabled} onSaved={reloadList} />
-          : <Button onClick={() => setPreparationOpen(true)}>维护入职意愿和任职信息</Button>)}
+          : <Button disabled={disabled} onClick={() => setPreparationOpen(true)}>维护入职意愿和任职信息</Button>)}
         <details ref={accountDetailsRef} className="onboarding-account">
           <summary className="onboarding-account__toggle">
             <span className="onboarding-account__heading">
@@ -757,7 +775,7 @@ export function LocalOnboardingPage({
                 onClick={() => void requestAccount(selected)}>
                 {selected.account_request?.state === "unknown" ? "核对原创建请求" : selected.account.evidence_source ? "重新核对激活" : "办理企业账号"}
               </Button>}
-              {(selected.account_request || accountNotice?.id === selected.id) && <Button disabled={disabled} onClick={() => { reloadList(); void message.success?.("账号结果已刷新"); }}>刷新账号结果</Button>}
+              {(selected.account_request || accountNotice?.id === selected.id) && <Button disabled={disabled} onClick={() => refresh("账号结果已刷新")}>刷新账号结果</Button>}
               {selected.can_simulate && canAdvance && step?.action === "simulate_account" && selected.account.status !== "activated" &&
                 <Button disabled={disabled} onClick={() => void simulate(selected)}>
                   {selected.account.status === "pending" ? "模拟开通" : "模拟激活"}
@@ -889,7 +907,7 @@ export function LocalOnboardingPage({
     {exitReason !== undefined && selected?.can_request_exit && <Modal open
       title={selected.hiring_intent == null ? "确认不入职" : "确认退出办理"}
       okText="保存退出处理" confirmLoading={pendingId === selected.id}
-      okButtonProps={{ disabled: !exitReason.trim(), danger: true }}
+      okButtonProps={{ disabled: disabled || !exitReason.trim(), danger: true }}
       onCancel={() => { if (pendingId === undefined) setExitReason(undefined); }}
       onOk={() => void requestExit(selected)}>
       <Alert type="warning" title="保存后，本次入职将停止继续办理。" />

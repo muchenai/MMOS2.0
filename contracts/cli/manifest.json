@@ -30540,6 +30540,37 @@
             "default": null,
             "title": "Bank Account Id"
           },
+          "cash_entry_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cash Entry Id"
+          },
+          "cash_entry_version": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cash Entry Version"
+          },
+          "confirm_new_income": {
+            "default": false,
+            "title": "Confirm New Income",
+            "type": "boolean"
+          },
           "cumulative_amount": {
             "title": "Cumulative Amount",
             "type": "string"
@@ -120717,6 +120748,30 @@
                 "title": "Can Reconcile",
                 "type": "boolean"
               },
+              "company_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Id"
+              },
+              "company_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Name"
+              },
               "currency": {
                 "anyOf": [
                   {
@@ -120927,6 +120982,24 @@
             "title": "BankAccountOut",
             "type": "object"
           },
+          "BankCompanyOption": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "title": "BankCompanyOption",
+            "type": "object"
+          },
           "FinanceFieldAccess": {
             "properties": {
               "editable": {
@@ -120957,6 +121030,13 @@
           }
         },
         "properties": {
+          "company_options": {
+            "items": {
+              "$ref": "#/$defs/BankCompanyOption"
+            },
+            "title": "Company Options",
+            "type": "array"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -121152,6 +121232,30 @@
                 "title": "Can Reconcile",
                 "type": "boolean"
               },
+              "company_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Id"
+              },
+              "company_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Name"
+              },
               "currency": {
                 "anyOf": [
                   {
@@ -121362,6 +121466,24 @@
             "title": "BankAccountOut",
             "type": "object"
           },
+          "BankCompanyOption": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "title": "BankCompanyOption",
+            "type": "object"
+          },
           "FinanceFieldAccess": {
             "properties": {
               "editable": {
@@ -121392,6 +121514,13 @@
           }
         },
         "properties": {
+          "company_options": {
+            "items": {
+              "$ref": "#/$defs/BankCompanyOption"
+            },
+            "title": "Company Options",
+            "type": "array"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -121603,6 +121732,30 @@
             "default": false,
             "title": "Can Reconcile",
             "type": "boolean"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Name"
           },
           "currency": {
             "anyOf": [
@@ -122414,6 +122567,30 @@
                 "default": false,
                 "title": "Can Reconcile",
                 "type": "boolean"
+              },
+              "company_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Id"
+              },
+              "company_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Name"
               },
               "currency": {
                 "anyOf": [
@@ -123590,6 +123767,18 @@
           },
           "BankImportRowOut": {
             "properties": {
+              "balance_difference": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Balance Difference"
+              },
               "bank_balance": {
                 "anyOf": [
                   {
@@ -123675,6 +123864,18 @@
                 ],
                 "title": "Expense"
               },
+              "has_time": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Has Time"
+              },
               "id": {
                 "title": "Id",
                 "type": "integer"
@@ -123712,6 +123913,18 @@
                   }
                 ],
                 "title": "Summary"
+              },
+              "system_balance": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "System Balance"
               },
               "transaction_at": {
                 "anyOf": [
@@ -123897,6 +124110,18 @@
           },
           "BankImportRowOut": {
             "properties": {
+              "balance_difference": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Balance Difference"
+              },
               "bank_balance": {
                 "anyOf": [
                   {
@@ -123982,6 +124207,18 @@
                 ],
                 "title": "Expense"
               },
+              "has_time": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Has Time"
+              },
               "id": {
                 "title": "Id",
                 "type": "integer"
@@ -124019,6 +124256,18 @@
                   }
                 ],
                 "title": "Summary"
+              },
+              "system_balance": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "System Balance"
               },
               "transaction_at": {
                 "anyOf": [
@@ -145438,6 +145687,18 @@
           },
           "BankImportRowOut": {
             "properties": {
+              "balance_difference": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Balance Difference"
+              },
               "bank_balance": {
                 "anyOf": [
                   {
@@ -145523,6 +145784,18 @@
                 ],
                 "title": "Expense"
               },
+              "has_time": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Has Time"
+              },
               "id": {
                 "title": "Id",
                 "type": "integer"
@@ -145560,6 +145833,18 @@
                   }
                 ],
                 "title": "Summary"
+              },
+              "system_balance": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "System Balance"
               },
               "transaction_at": {
                 "anyOf": [
@@ -146114,6 +146399,19 @@
             "title": "Branch Name",
             "type": "string"
           },
+          "company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Id"
+          },
           "currency": {
             "const": "CNY",
             "default": "CNY",
@@ -146263,6 +146561,30 @@
             "default": false,
             "title": "Can Reconcile",
             "type": "boolean"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Name"
           },
           "currency": {
             "anyOf": [
@@ -151162,6 +151484,19 @@
             "default": null,
             "title": "Branch Name"
           },
+          "company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Id"
+          },
           "currency": {
             "anyOf": [
               {
@@ -151354,6 +151689,30 @@
             "default": false,
             "title": "Can Reconcile",
             "type": "boolean"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Name"
           },
           "currency": {
             "anyOf": [
@@ -151770,6 +152129,30 @@
             "default": false,
             "title": "Can Reconcile",
             "type": "boolean"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Name"
           },
           "currency": {
             "anyOf": [
@@ -153992,6 +154375,19 @@
                 "title": "Action",
                 "type": "string"
               },
+              "confirmed_system_balance": {
+                "anyOf": [
+                  {
+                    "maxLength": 32,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Confirmed System Balance"
+              },
               "entry_id": {
                 "anyOf": [
                   {
@@ -154094,6 +154490,18 @@
           },
           "BankImportRowOut": {
             "properties": {
+              "balance_difference": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Balance Difference"
+              },
               "bank_balance": {
                 "anyOf": [
                   {
@@ -154179,6 +154587,18 @@
                 ],
                 "title": "Expense"
               },
+              "has_time": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Has Time"
+              },
               "id": {
                 "title": "Id",
                 "type": "integer"
@@ -154216,6 +154636,18 @@
                   }
                 ],
                 "title": "Summary"
+              },
+              "system_balance": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "System Balance"
               },
               "transaction_at": {
                 "anyOf": [
@@ -154536,6 +154968,18 @@
           },
           "BankImportRowOut": {
             "properties": {
+              "balance_difference": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Balance Difference"
+              },
               "bank_balance": {
                 "anyOf": [
                   {
@@ -154621,6 +155065,18 @@
                 ],
                 "title": "Expense"
               },
+              "has_time": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Has Time"
+              },
               "id": {
                 "title": "Id",
                 "type": "integer"
@@ -154658,6 +155114,18 @@
                   }
                 ],
                 "title": "Summary"
+              },
+              "system_balance": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "System Balance"
               },
               "transaction_at": {
                 "anyOf": [

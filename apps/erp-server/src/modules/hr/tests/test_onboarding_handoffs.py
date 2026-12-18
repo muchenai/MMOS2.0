@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from tests.granular_helpers import (
     activate_granular_permissions,
     create_ready_actor,
@@ -22,16 +23,13 @@ from modules.hr.use_cases.onboarding_handoffs import list_onboarding_handoffs
 from modules.iam.models import User, UserPersonLink
 
 
-@pytest.mark.django_db
-def test_normal_project_reassignment_hands_off_without_hr_processing_permission(settings):
-    from modules.annotation import services as annotation
-
+def _reassignment_setup(settings, scope):
     settings.HR_ONBOARDING_ENABLED = True
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="handoff-project-manager")
     new_actor, new_pm = create_ready_actor(settings, suffix="handoff-project-new")
     for code in ("annotation.view_project", "annotation.reassign_project"):
-        grant_operation(person, code)
+        grant_operation(person, code, scope)
     for code in ("hr.view_onboarding_cases", "hr.manage_onboarding_cases"):
         grant_operation(new_pm, code)
     customer = Customer.objects.create(customer_name="改派客户")
@@ -45,14 +43,79 @@ def test_normal_project_reassignment_hands_off_without_hr_processing_permission(
         status="OPERATING",
         is_legacy=False,
     )
-    candidate = Candidate.objects.create(source_key="normal-reassign", training_project=project)
+    return actor, person, new_actor, new_pm, project
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("scope,with_candidate", [("all", True), ("self", True), ("self", False)])
+def test_normal_project_reassignment_hands_off_without_hr_processing_permission(
+    settings, scope, with_candidate
+):
+    from modules.annotation import services as annotation
+
+    actor, person, new_actor, new_pm, project = _reassignment_setup(settings, scope)
+    if with_candidate:
+        candidate = Candidate.objects.create(source_key="normal-reassign", training_project=project)
     annotation.reassign_project(
         actor, project.pk, {"version": project.version, "pm_id": new_pm.pk, "reason": "负责人轮岗"}
     )
-    row = OnboardingHandoff.objects.get(candidate=candidate)
-    assert row.recipient_user_id == new_actor.pk
-    assert row.state == "OPEN"
-    assert row.onboarding_id is None
+    project.refresh_from_db()
+    assert project.pm_id == new_pm.pk
+    if with_candidate:
+        row = OnboardingHandoff.objects.get(candidate=candidate)
+        assert row.original_recipient_key == f"user:{actor.pk}"
+        assert row.recipient_user_id == new_actor.pk
+        assert row.state == "OPEN"
+        assert row.onboarding_id is None
+    else:
+        assert not OnboardingHandoff.objects.filter(project=project).exists()
+    if scope == "self":
+        with pytest.raises(Http404):
+            annotation.project_detail(actor, project.pk)
+        # Replaying the same PM identifiers cannot recreate the one-time authorization.
+        with pytest.raises(Http404):
+            handoff_project_onboarding_items(
+                actor,
+                project_id=project.pk,
+                trigger="RESPONSIBLE_CHANGED",
+                previous_pm_id=person.pk,
+                new_pm_id=new_pm.pk,
+            )
+
+
+@pytest.mark.django_db
+def test_reassignment_rejects_substituted_previous_pm_and_revokes_scope_on_failure(
+    settings, monkeypatch
+):
+    from modules.annotation import services as annotation
+    from modules.hr import services as hr
+
+    actor, person, _, new_pm, project = _reassignment_setup(settings, "self")
+    candidate = Candidate.objects.create(source_key="invalid-reassign", training_project=project)
+
+    def substitute_previous_pm(actor, **params):
+        params["previous_pm_id"] = new_pm.pk
+        return handoff_project_onboarding_items(actor, **params)
+
+    monkeypatch.setattr(hr, "handoff_project_onboarding_items", substitute_previous_pm)
+    with pytest.raises(PermissionDenied):
+        annotation.reassign_project(
+            actor, project.pk, {"version": project.version, "pm_id": new_pm.pk, "reason": "轮岗"}
+        )
+    project.refresh_from_db()
+    assert project.pm_id == person.pk
+    assert not OnboardingHandoff.objects.filter(candidate=candidate).exists()
+
+    # 即使随后项目变更为同一接收人，失败事务的交接授权也不可再用。
+    Project.objects.filter(pk=project.pk).update(pm=new_pm)
+    with pytest.raises(Http404):
+        handoff_project_onboarding_items(
+            actor,
+            project_id=project.pk,
+            trigger="RESPONSIBLE_CHANGED",
+            previous_pm_id=person.pk,
+            new_pm_id=new_pm.pk,
+        )
 
 
 @pytest.mark.django_db

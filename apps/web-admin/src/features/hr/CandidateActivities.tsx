@@ -394,7 +394,12 @@ function CandidateChoice({
       loading={options.loading}
       options={options.data?.items.map((row) => ({
         value: row.id,
-        label: `${row.name || "姓名待核对"} · ${row.training_project_name || row.project || "项目待核对"} · ${row.arrival_date || "日期待核对"}`,
+        label: [
+          row.name || "姓名待核对",
+          row.recruitment_number?.trim() || `候选人 #${row.id}`,
+          row.training_project_name || row.project || "项目待核对",
+          row.arrival_date || "日期待核对",
+        ].join(" · "),
       }))}
     />
   );

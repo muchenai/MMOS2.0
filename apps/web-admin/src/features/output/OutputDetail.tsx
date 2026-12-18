@@ -14,6 +14,7 @@ import {
 } from "antd";
 import { useOutputPolling } from "./useOutputPolling";
 import { outputApi } from "./api";
+import { ApiError } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -122,10 +123,15 @@ function OutputDetailContent({
     [setDetailState],
   );
   const [open, setOpen] = useState(false);
+  const projectState = useResource(
+    useCallback((signal: AbortSignal) => outputApi.project(projectId, signal), [projectId]),
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true },
+  );
+  const project = projectState.data;
   const state = useResource(
     useCallback(
       async (signal: AbortSignal) => {
-        const project = await outputApi.project(projectId, signal);
+        if (!project) return;
         const [defaultFrom, defaultTo] = defaultDetailDates(project.today);
         const dateQuery = {
           date_from: appliedFrom || defaultFrom,
@@ -150,13 +156,12 @@ function OutputDetailContent({
           ),
         ]);
         return {
-          project,
           records,
           summary,
           incomplete: workspace.items[0]?.incomplete_metrics || [],
         };
       },
-      [projectId, page, appliedFrom, appliedTo, confirmation, work],
+      [project, projectId, page, appliedFrom, appliedTo, confirmation, work],
     ),
     { refreshOnPermissionsChanged: true },
   );
@@ -166,20 +171,22 @@ function OutputDetailContent({
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
   }, []);
-  const active = state.data?.project.active_job;
+  const active = project?.active_job;
   const root = useRef<HTMLDivElement>(null);
-  useStickyStack(root, state.data ? detailLayers : undefined);
+  useStickyStack(root, project ? detailLayers : undefined);
   useOutputPolling(
-    Boolean(active && ["QUEUED", "RUNNING"].includes(active.status)),
-    state.data,
-    state.reload,
+    Boolean(!projectState.loading && active && ["QUEUED", "RUNNING"].includes(active.status)),
+    project,
+    projectState.reload,
   );
-  if (!state.data)
+  if (!project)
+    return <ResourceState error={projectState.error} reload={projectState.reload} />;
+  const activeTab = tab === "source" && !canConfigure ? "facts" : tab;
+  if (state.error && (activeTab !== "source" || (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status))))
     return <ResourceState error={state.error} reload={state.reload} />;
-  const { project, records, summary } = state.data;
+  const summary = state.data?.summary;
   const [defaultFrom, defaultTo] = defaultDetailDates(project.today);
   const invalidRange = (from || defaultFrom) > (to || defaultTo);
-  const activeTab = tab === "source" && !canConfigure ? "facts" : tab;
   const hasFilters = Boolean(from || to || confirmation || work);
   const changeDates = (nextFrom: string, nextTo: string) => {
     const valid = (nextFrom || defaultFrom) <= (nextTo || defaultTo);
@@ -211,7 +218,7 @@ function OutputDetailContent({
           project.can_sync && project.source_status === "CONFIGURED" && (
             <Button
               type="primary"
-              disabled={Boolean(active) || invalidRange}
+              disabled={projectState.loading || !!projectState.error || !state.data || Boolean(active) || invalidRange}
               onClick={() => setOpen(true)}
             >
               同步产出
@@ -219,6 +226,8 @@ function OutputDetailContent({
           )
         }
       />
+      {projectState.error && <ResourceState error={projectState.error} reload={projectState.reload} />}
+      {state.error && <ResourceState error={state.error} reload={state.reload} />}
       {active && (
         <Alert
           type="info"
@@ -280,6 +289,8 @@ function OutputDetailContent({
                 </Space>
                 {invalidRange ? (
                   <Alert type="warning" title="结束日期不能早于开始日期" />
+                ) : !state.data || !summary ? (
+                  <ResourceState reload={state.reload} />
                 ) : (
                   <>
                     <Typography.Title level={5}>当前来源汇总</Typography.Title>
@@ -311,8 +322,8 @@ function OutputDetailContent({
                       />
                     )}
                     <OutputFacts
-                      rows={records.items}
-                      count={records.count}
+                      rows={state.data.records.items}
+                      count={state.data.records.count}
                       page={page}
                       onPage={setPage}
                       currentSource={project.logical_source_id}
@@ -349,7 +360,7 @@ function OutputDetailContent({
                       projectId={projectId}
                       projectCode={project.project_code}
                       projectName={project.project_name}
-                      onSaved={state.reload}
+                      onSaved={projectState.reload}
                     />
                   ),
                 },
@@ -364,7 +375,7 @@ function OutputDetailContent({
             : [project.recent_date_from || project.today, project.today]
         } onClose={() => setOpen(false)}
         onDenied={error => { setOpen(false); state.deny(error); }}
-        onSaved={() => { setOpen(false); state.reload(); }} />}
+        onSaved={() => { setOpen(false); projectState.reload(); }} />}
 
       </div>
     </Card>

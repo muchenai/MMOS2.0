@@ -14,7 +14,7 @@ export function maskAccountNumber(value?: string | null) {
 /** Also the search text and hover title, so it carries the masked number only. */
 export function accountOptionLabel(account: BankAccount) {
   const number = maskAccountNumber(account.account_number);
-  return `${account.bank_name ?? ''} · ${account.name ?? ''}${number ? ` · ${number}` : ''}${statusSuffix(account.status)}`;
+  return `${account.bank_name ?? ''} · ${account.name ?? ''}${account.company_name ? ' · ' + account.company_name : ''}${number ? ` · ${number}` : ''}${statusSuffix(account.status)}`;
 }
 
 /** One distinguishing token per account fits a narrow selector: the tail, else the holder name.

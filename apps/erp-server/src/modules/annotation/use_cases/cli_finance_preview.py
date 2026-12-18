@@ -76,7 +76,7 @@ def authorize_plan(actor, command_id, params, impact):
         )
     if command_id.startswith("settlement.income.") or command_id.endswith("register-receipt"):
         cash_queries._authorize(actor)
-    if "cash_entry_id" in params:
+    if params.get("cash_entry_id") is not None:
         entry = get_object_or_404(CashJournalEntry, pk=params["cash_entry_id"])
         for line in entry.allocations.filter(is_active=True):
             if not line.receivable_id or line.finance_approval_id:
@@ -362,8 +362,17 @@ def preview(actor, command_id, params, *, lock=False):
                 "allocations": data["allocations"],
             },
         )
-        bank_account_for_cash(actor, data["bank_account_id"], data["received_on"])
-        _, delta = invoice_receipts.validate_cumulative_receipt(invoice, debts, data)
+        previous, delta = invoice_receipts.validate_cumulative_receipt(invoice, debts, data)
+        entry = invoice_receipts.receipt_income_source(
+            actor, data, data["cumulative_amount"] - previous, lock=lock
+        )
+        if entry:
+            entry_id = entry.pk
+            cash_commands.validate_append(
+                entry, dict(version=data["cash_entry_version"], allocations=delta)
+            )
+        elif delta:
+            bank_account_for_cash(actor, data["bank_account_id"], data["received_on"])
         targets = cash_business_links.resolve_links(actor, delta, income=True, lock=lock)
         cash_business_links.validate_links(actor, targets)
         project_ids = sorted({d.project_id for d in debts})

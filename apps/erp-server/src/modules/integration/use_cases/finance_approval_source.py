@@ -398,4 +398,7 @@ def read_finance_approval_snapshot(*, approval_type, instance_code):
     source = read_finance_approval_source(
         definitions=definitions, approval_type=approval_type, instance_code=instance_code
     )
-    return normalize_finance_approval_source(source, mapping)
+    snapshot = normalize_finance_approval_source(source, mapping)
+    # Compare the official completion time without adding fields to the public application.
+    snapshot["source_end_time"] = source.end_time
+    return snapshot

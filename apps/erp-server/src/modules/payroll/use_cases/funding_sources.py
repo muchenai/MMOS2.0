@@ -579,7 +579,11 @@ def collect(month, prior, extras):
     entities_by_id = {e.pk: e for e in PayrollEntity.objects.filter(is_enabled=True).order_by("pk")}
     names = {pk: e.name for pk, e in entities_by_id.items()}
     entity_id_by_name = unique_entity_ids_by_name(names)
-    contracts = hr.payroll_latest_contract_companies(pids, start=month, end=end) if pids else {}
+    contracts = (
+        hr.payroll_latest_contract_companies(pids, start=month, end=end, include_conflicts=True)
+        if pids
+        else {}
+    )
     bank_split = bool(configured_bank_split(month.strftime("%Y-%m")))
     rows = []
     published_or_posted = published_ids | posting_ids

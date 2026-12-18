@@ -83,7 +83,7 @@ export const statusColumn: TableColumnsType<Row>[number] = {
       <>
         {r.status && <Tag color={statusColor}>{statusText}</Tag>}
         {r.overdue && <Tag color="warning">{label('loan_overdue')}</Tag>}
-        {r.kind === 'PERSON' && r.confirmed_plan_status && r.relation !== 'BORROWED' && (
+        {(r.kind === 'PERSON' || r.kind === 'RELEASE') && r.confirmed_plan_status && r.relation !== 'BORROWED' && (
           <Tag color="blue">{label(r.confirmed_plan_status)}</Tag>
         )}
         {r.kind === 'CASE' && r.status === 'PENDING_CONFIRMATION' && !!r.pending_request_ids?.length && (

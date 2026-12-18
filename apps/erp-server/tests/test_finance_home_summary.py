@@ -144,16 +144,25 @@ def test_billing_trend_compares_issued_invoices_with_posted_bank_receipts(settin
     invoice(ctx, "7.00", key="oldest", issued_on=first)
     invoice(ctx, "9.00", key="too-old", issued_on=first - timedelta(days=1))
     receipt(ctx, "60.00", key="this")
+    receipt(ctx, "60.00", key="same-day")
     receipt(ctx, "5.00", key="transfer", source_kind="INTERNAL_TRANSFER")
     receipt(ctx, "3.00", key="reversed", status="REVERSED")
     receipt(ctx, "20.00", key="last", received_on=last_month())
+    project, _ = other_project(ctx)
+    project.pm = ctx.project.pm
+    project.save(update_fields=["pm"])
+    receipt(ctx, "20.00", key="same-pm", project=project, received_on=last_month())
     receipt(ctx, "11.00", key="too-old", received_on=first - timedelta(days=1))
 
     trend = services.settlement_billing_trend(ctx.actor)
 
     assert (trend["partial"], trend["as_of"]) == (False, TODAY())
     assert [row["month"] for row in trend["months"]] == [m.strftime("%Y-%m") for m in months]
-    expected = {first: ("7.00", "0.00"), previous: ("30.00", "20.00"), current: ("100.00", "60.00")}
+    expected = {
+        first: ("7.00", "0.00"),
+        previous: ("30.00", "40.00"),
+        current: ("100.00", "120.00"),
+    }
     assert [(row["issued_amount"], row["received_amount"]) for row in trend["months"]] == [
         expected.get(month, ("0.00", "0.00")) for month in months
     ]

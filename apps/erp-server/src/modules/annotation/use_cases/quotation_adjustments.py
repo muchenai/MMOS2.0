@@ -394,6 +394,27 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
             )
         ),
     )
+    if target_receipt and receipt.cash_entry_id:
+        # The advance consumes released income without creating another bank movement.
+        from ..models.cash_journal import CashJournalEntry
+        from .finance_projection import require_payload
+        from .operations.cash_commands import _revision
+        from .operations.cash_queries import _authorize
+
+        _authorize(actor, write=True, operation="allocate")
+        require_payload(actor, "cash", {"amount": resolution.amount})
+        original = CashJournalEntry.objects.select_for_update().get(pk=receipt.cash_entry_id)
+        if original.status != "ACTIVE" or original.inclusion_state != "POSTED":
+            raise HttpError(409, "原资金流水尚未核实，不能转预收")
+        original.allocations.create(
+            amount=resolution.amount,
+            category="TRANSFER_ADVANCE",
+            object_key=f"quotation-resolution/{resolution.pk}",
+        )
+        before = {"version": original.version, "status": original.status}
+        original.version += 1
+        original.save(update_fields=["version", "updated_at"])
+        _revision(original, actor, "allocated", before=before, reason=resolution.reason)
     row.version += 1
     row.save(update_fields=["version", "status"])
     record_business_operation(

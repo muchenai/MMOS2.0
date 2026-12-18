@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Typography } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
-import { api, type Schema, type OptionKind, type Query } from "./api";
+import { api, ApiError, type Schema, type OptionKind, type Query } from "./api";
 import { refreshTodos } from "../todos/api";
 import { ApplicationBusinessFields } from "./ApplicationBusinessFields";
 import { applicationBusinessValues, applicationRoleChanges, applicationRoleFields as personRoles } from "./applicationFieldDefinitions";
@@ -17,20 +17,22 @@ type ApplicationFields = Omit<Schema["ApplicationUpdate"], "version">;
 
 export function ApplicationDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.application(id, signal), [id]), { refreshOnPermissionsChanged: true });
-  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  const Detail = state.data.project_type === "SUBPROJECT" ? SubprojectApplication : OrdinaryApplicationDetail;
+  // The draft form remounts on refresh. Keep the outcome of its submission here.
+  const mutation = useMutation(state.deny);
+  if (!state.data) return <ResourceState error={state.error} reload={() => { mutation.reset(); state.reload(); }} />;
+  const props = { application: state.data, navigate, reload: state.reload };
   return <div className="application-detail-page">
-    <Detail application={state.data} navigate={navigate} reload={state.reload} deny={state.deny} />
+    {state.data.project_type === "SUBPROJECT"
+      ? <SubprojectApplication {...props} deny={state.deny} />
+      : <OrdinaryApplicationDetail {...props} mutation={mutation} />}
   </div>;
 }
 
-function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { application: Schema["InitiationApplicationOut"]; navigate: (path: string) => void; reload: () => void; deny: (error: Error) => void }) {
+function OrdinaryApplicationDetail({ application, navigate, reload, mutation }: { application: Schema["InitiationApplicationOut"]; navigate: (path: string) => void; reload: () => void; mutation: ReturnType<typeof useMutation> }) {
   const id = application.id;
-  const state = { reload, deny };
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) => api.applicationPeople(id, query, signal), [id]);
-  const mutation = useMutation(state.deny);
   const [form] = Form.useForm<ApplicationFields>();
   const [withdrawMode, setWithdrawMode] = useState<"ordinary" | "force" | null>(null);
   const [withdrawReason, setWithdrawReason] = useState("");
@@ -39,7 +41,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
   const canConfirmWithdrawal = withdrawMode === "ordinary" ? application.can_withdraw
     : withdrawMode === "force" && !application.can_withdraw && application.can_force_withdraw;
   const openWithdrawal = (mode: "ordinary" | "force") => { setWithdrawReason(""); setWithdrawMode(mode); };
-  const changed = () => { refreshTodos(); state.reload(); };
+  const changed = () => { refreshTodos(); reload(); };
   const initialValues = { ...Object.fromEntries(
     ["project_name", "customer_id", "company_id", "customer_type", "customer_poc_ids", "customer_pm_ids", "resource_bp_ids", "task_type",
       "start_date", "terminal", "security_level", "deputy_pm_id", "mentor_pm_id",
@@ -71,8 +73,11 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
         try {
           return direct ? await api.directInitiate(id, saved.version) : await api.submitApplication(id, saved.version);
         } catch (error) {
-          state.reload();
-          throw error;
+          if (!active.current || (error instanceof ApiError && [401, 403, 404].includes(error.status))) throw error;
+          reload();
+          if (!editable) throw error;
+          const reason = error instanceof Error ? error.message : "请求未完成，请重试。";
+          throw new Error(`草稿已保存，${direct ? "直接立项" : "提交"}失败。${reason}`);
         }
       }, changed),
     ).catch(() => undefined);
@@ -134,9 +139,9 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
         </div>
         {editable && <Space wrap>
           {!application.can_submit && !application.can_direct_initiate && <Button type="primary" loading={mutation.pending}
-            onClick={() => void form.validateFields().then(values => mutation.run(() => save(values), state.reload)).catch(() => undefined)}>保存并继续</Button>}
+            onClick={() => void form.validateFields().then(values => mutation.run(() => save(values), reload)).catch(() => undefined)}>保存并继续</Button>}
           <Button loading={mutation.pending} onClick={() => void mutation.run(
-            () => save(form.getFieldsValue()), state.reload,
+            () => save(form.getFieldsValue()), reload,
           )}>保存草稿</Button>
         </Space>}
       </Form>

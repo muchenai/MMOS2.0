@@ -509,6 +509,7 @@ def test_project_elimination_saves_decimal_days_and_exact_money(
     assert payable.days == Decimal(days) and payable.amount == Decimal(amount)
     values = candidate.training_writebacks.order_by("-revision").first().values
     assert values == {
+        "source_checkout_status": "已签退",
         "first_day_status": "淘汰",
         "training_result": "淘汰",
         "source_subsidy_days": days,
@@ -552,13 +553,19 @@ def test_early_pass_is_single_assessment_and_keeps_onboarding_recoverable(traini
     with pytest.raises(HttpError):
         services.record_local_training_pass(f.pm, candidate.pk, day=1)
     assert candidate.training_writebacks.order_by("-revision").first().values == {
+        "source_checkout_status": "已签退",
         "first_day_status": "通过",
         "training_result": "通过",
     }
 
 
 @pytest.mark.django_db
-def test_writeback_failure_retry_and_stale_task_never_restore_training(training_setup, monkeypatch):
+@pytest.mark.parametrize(
+    ("outcome", "status", "days"), [("passed", "通过", None), ("eliminated", "淘汰", "0")]
+)
+def test_writeback_failure_retry_and_stale_task_never_restore_training(
+    training_setup, monkeypatch, outcome, status, days
+):
     f = training_setup
     candidate = f.candidate()
     f.submit()
@@ -573,15 +580,25 @@ def test_writeback_failure_retry_and_stale_task_never_restore_training(training_
     initial.refresh_from_db()
     assert initial.state == "pending" and initial.attempt_count == 1
     services.assess_project_training(
-        f.pm, candidate.pk, outcome="eliminated", subsidy_days="0", expected_version=1
+        f.pm, candidate.pk, outcome=outcome, subsidy_days=days, expected_version=1
     )
     monkeypatch.setattr(
         integration, "write_candidate_training_source", lambda *args: calls.append(args)
     )
-    services.write_candidate_training(initial.pk)
     final = candidate.training_writebacks.order_by("-revision").first()
     services.write_candidate_training(final.pk)
-    assert len(calls) == 1 and calls[0][2]["source_subsidy_days"] == "0"
+    monkeypatch.setattr(training_effects.timezone, "now", lambda: NOW + timedelta(minutes=2))
+    services.write_candidate_training(initial.pk)
+    expected = {
+        "source_checkout_status": "已签退",
+        "first_day_status": status,
+        "training_result": status,
+    }
+    if days is not None:
+        expected["source_subsidy_days"] = days
+    assert calls == [(SOURCE, "one", expected)]
+    initial.refresh_from_db()
+    assert initial.state == "superseded"
     final.refresh_from_db()
     assert final.state == "succeeded"
 
@@ -628,6 +645,57 @@ def test_reminder_groups_remaining_people_deduplicates_and_closes_task(training_
     reminder.refresh_from_db()
     assert reminder.closed_at
     assert ApprovalTask.objects.get(pk=reminder.task_id).status == "APPROVED"
+
+
+@pytest.mark.django_db
+def test_late_checkout_reopens_one_round_and_preserves_handled_tasks(training_setup, monkeypatch):
+    f = training_setup
+    first = f.candidate("one")
+    f.submit("one")
+    late = f.candidate("two")
+    f.candidate("three")
+    assert f.submit("two")["match_state"] == "pending"
+    checkout = TrainingCheckout.objects.get(match_state="pending")
+
+    due = datetime(2026, 12, 1, 17, tzinfo=training_checkouts.BUSINESS_TZ)
+    monkeypatch.setattr(training_checkouts.timezone, "now", lambda: due)
+    training_reminders.schedule_training_operations(now=due)
+    reminder = ProjectTrainingReminder.objects.get()
+    original = reminder.task
+    services.assess_project_training(f.pm, first.pk, outcome="passed", expected_version=1)
+    reminder.refresh_from_db()
+    assert reminder.closed_at
+
+    services.resolve_training_checkout(
+        f.hr,
+        checkout.public_id,
+        candidate_id=late.pk,
+        expected_version=checkout.version,
+        reason="核对原到岗日期和招聘编号",
+    )
+    training_reminders.schedule_training_operations(now=due)
+    training_reminders.schedule_training_operations(now=due)
+    reminder.refresh_from_db()
+    original.refresh_from_db()
+    assert reminder.closed_at is None
+    assert original.status == "APPROVED" and original.round == 1
+    assert reminder.task.instance_id == original.instance_id
+    assert reminder.task.round == 2 and reminder.task.status == "PENDING"
+    assert original.instance.tasks.count() == 2
+    assert list(services.training_task_ids(f.pm, tab="HANDLED")) == [original.pk]
+    historical = approval.todo_detail(f.pm, original.pk)
+    assert historical["training"]["items"] == []
+    assert historical["remaining_count"] == historical["training"]["remaining_count"] == 0
+    assert not historical["training"]["overdue"]
+    assert list(services.training_task_ids(f.pm, tab="PENDING")) == [reminder.task_id]
+    detail = approval.todo_detail(f.pm, reminder.task_id)
+    assert detail["remaining_count"] == 1
+    assert [item["candidate_id"] for item in detail["training"]["items"]] == [late.pk]
+    assert TrainingNotificationDelivery.objects.filter(kind="assessment").count() == 1
+
+    services.assess_project_training(f.pm, late.pk, outcome="passed", expected_version=1)
+    assert not list(services.training_task_ids(f.pm, tab="PENDING"))
+    assert set(services.training_task_ids(f.pm, tab="HANDLED")) == {original.pk, reminder.task_id}
 
 
 @pytest.mark.django_db

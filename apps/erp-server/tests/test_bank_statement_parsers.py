@@ -500,3 +500,32 @@ def test_icbc_metadata_mismatch_is_rejected_without_manual_confirmation():
     )
     with pytest.raises(StatementError, match="不一致"):
         parse_statement(source, account_number="000999")
+
+
+@pytest.mark.parametrize(
+    "currency,amount",
+    [("USD", "10.00"), ("CNY", "1,2,3.45"), ("CNY", "1，23"), ("CNY", "1,23,000.00")],
+)
+def test_icbc_invalid_currency_or_malformed_amount_is_never_postable(currency, amount):
+    content = workbook(
+        [*ICBC, "币种"],
+        [["证", "00123", "2026-11-01 09:00:00", amount, "", "110", "甲", "", "测试", "", currency]],
+    )
+    row = parse_statement(content, account_number="000999").rows[0]
+    assert not row.valid
+    assert ("币种" if currency == "USD" else "金额") in row.error
+
+
+@pytest.mark.parametrize(
+    "first,second_header",
+    [("", "交易币种"), ("CNY", "交易币种"), ("人民币", "交易货币"), ("CNY", "币种")],
+)
+def test_all_currency_columns_are_checked(first, second_header):
+    content = workbook(
+        [*ICBC, "币种", second_header],
+        [
+            ["证", "00123", "2026-11-01", "10", "", "110", "甲", "", "摘要", "", first, "USD"],
+        ],
+    )
+    row = parse_statement(content, account_number="000999").rows[0]
+    assert not row.valid and "币种" in row.error

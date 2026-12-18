@@ -1,13 +1,14 @@
 """Audited cash commands; originals and source amounts are never overwritten."""
 
 import json
+from collections import defaultdict
 from decimal import Decimal
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -22,13 +23,14 @@ from ...cash_adjustment_schemas import (
     CashReviewPreviewInput,
 )
 from ...cash_balance_schemas import CashOpeningConfirmInput
+from ...models.banking import BankAccount
 from ...models.cash_balance import CashBook, CashReconciliation
 from ...models.cash_journal import CashJournalEntry, CashJournalOperation, CashJournalRevision
 from ...models.settlement import ReceiptAllocation, SettlementInvoice
 from ..finance_projection import FinanceProjection, finance_read, require_payload
 from .cash_balance import _authorize as authorize_balance
 from .cash_balance import _sources, advance_cash_book, lock_cash_book, today
-from .cash_business_links import resolve_links
+from .cash_business_links import resolve_links, unprojected_income
 from .cash_commands import _revision, _validate, cash_create_entry, command_hash, command_replay
 from .cash_queries import _authorize, entry_snapshot, money, serialize_entry
 
@@ -62,26 +64,33 @@ def _original(actor, entry_id):
 def _source_permissions(actor, entry, *, correcting=False, lock=True):
     if entry.original_entry_id:
         _source_permissions(actor, entry.original_entry, lock=lock)
-    lines = list(entry.allocations.filter(is_active=True))
-    # Retained legacy free-text links cannot be promoted into typed source facts.
-    typed = [
-        {
-            "receivable_id" if x.receivable_id else "finance_approval_id": x.receivable_id
-            or x.finance_approval_id,
-            "amount": x.amount,
-        }
-        for x in lines
-        if x.receivable_id or x.finance_approval_id
-    ]
-    if typed:
+    # Separate appends may share a target. Reauthorize each typed source once,
+    # without changing the individual allocations or accepting legacy free text.
+    sources = defaultdict(Decimal)
+    returned = defaultdict(Decimal)
+    for line in entry.allocations.filter(is_active=True):
+        if line.receivable_id:
+            sources["receivable_id", line.receivable_id] += line.amount
+        elif line.finance_approval_id:
+            sources["finance_approval_id", line.finance_approval_id] += line.amount
+            if line.return_of_id and entry.income > ZERO:
+                returned[line.finance_approval_id] += line.amount
+    refunds = []
+    if sources:
+        typed = [{field: pk, "amount": amount} for (field, pk), amount in sources.items()]
         _authorize(actor, write=True, operation="allocate")
         require_payload(actor, "cash", dict(allocations=typed))
-        resolve_links(
+        targets = resolve_links(
             actor,
             typed,
             income=bool(entry.original_entry.income if entry.original_entry_id else entry.income),
             lock=lock,
         )
+        refunds = [
+            (target, returned[line["finance_approval_id"]])
+            for line, target in targets
+            if line.get("finance_approval_id") in returned
+        ]
     receipts_query = entry.receipt_projections.select_related("project")
     if lock:
         receipts_query = receipts_query.select_for_update()
@@ -108,7 +117,21 @@ def _source_permissions(actor, entry, *, correcting=False, lock=True):
                 dict(reason="correction", reversal_evidence_url="evidence"),
                 owners=(receipt.project.pm_id,),
             )
-    return receipts
+    return receipts, refunds
+
+
+def _check_refund_correction(refunds):
+    for target, amount in refunds:
+        # Repayment never frees disbursement quota. Other targets already deduct
+        # net cash and any active expense offsets from their approved amount.
+        if target["approval_type"] == "LOAN_REQUEST":
+            continue
+        remaining = target["unpaid_amount"]
+        if remaining is None or amount > Decimal(remaining):
+            message = "冲销退款将超过批准金额，请先更正占用额度的后续付款"
+            if target["approval_type"] == "EXPENSE_CLAIM":
+                message += "或撤销相关抵扣"
+            raise HttpError(409, message)
 
 
 def _returned(entry):
@@ -177,7 +200,7 @@ def cash_refund_entry(actor, entry_id, data):
     data = _validate(CashRefundInput, data)
     _evidence(actor, data)
     original = _original(actor, entry_id)
-    receipts = _source_permissions(actor, original)
+    receipts, _ = _source_permissions(actor, original)
     digest = command_hash(dict(operation="refund", entry_id=entry_id, **data))
     previous = command_replay(actor, data["idempotency_key"], digest)
     if previous:
@@ -190,15 +213,9 @@ def cash_refund_entry(actor, entry_id, data):
     ).exists() and (data["kind"] == "LOAN_REPAYMENT") != _loan(original):
         raise HttpError(422, "借款必须使用实际归还，其他资金使用真实退款")
     return_targets = _return_targets(original, data)
-    if receipts:
-        # Only money never projected to an invoice may return here. Allocated
-        # receipt cash retains the quotation service's shared-capacity guards.
-        unlinked = (original.income or original.expense) - sum(
-            (line.amount for line in original.allocations.filter(is_active=True)), ZERO
-        )
-        returned = (original.income or original.expense) - remaining_return(original)
-        if data["amount"] > unlinked - returned:
-            raise HttpError(409, "退款超过未关联资金；已关联应收的退款须通过报价差额处理")
+    # Project income retains the quotation service's shared-capacity guards.
+    if receipts and data["amount"] > unprojected_income(original):
+        raise HttpError(409, "退款超过未关联资金；已关联应收的退款须通过报价差额处理")
     if data["amount"] <= ZERO or data["amount"] > remaining_return(original):
         raise HttpError(409, "实际归还或退款超过原流水剩余可退金额")
     if data["business_date"] < original.business_date or data["business_date"] > today():
@@ -271,12 +288,19 @@ def cash_correct_entry(actor, entry_id, data):
     data = _validate(CashCorrectionInput, data)
     _evidence(actor, data)
     entry = _original(actor, entry_id)
-    receipts = _source_permissions(actor, entry, correcting=True)
+    receipts, refunds = _source_permissions(actor, entry, correcting=True)
     digest = command_hash(dict(operation="correct", entry_id=entry_id, **data))
     previous = command_replay(actor, data["idempotency_key"], digest)
     if previous:
         return serialize_entry(entry, history=True, actor=actor)
     _live(entry, data["version"])
+    if (
+        entry.bank_account_id
+        and BankAccount.objects.select_for_update()
+        .filter(pk=entry.bank_account_id, status="CLOSED")
+        .exists()
+    ):
+        raise HttpError(409, "已关闭账户不能更正资金流水")
     from ..banking.transfers import entry_transfer, entry_transfer_intent
 
     bank_rows = getattr(entry, "bank_import_rows", None)
@@ -290,32 +314,7 @@ def cash_correct_entry(actor, entry_id, data):
         raise HttpError(
             409, "退款或归还不能替换为普通流水；请先冲销录错记录，再从原流水登记实际退款或归还"
         )
-    # Voiding an expense refund restores net cash paid. Reserve existing noncash settlement.
-    if entry.original_entry_id and entry.income > ZERO:
-        from modules.integration.services import finance_offset_source
-
-        from ...services import expense_loan_offset_totals, finance_approval_net_cash_totals
-
-        returned = (
-            entry.allocations.filter(
-                is_active=True,
-                return_of__isnull=False,
-                finance_approval__approval_type="EXPENSE_CLAIM",
-            )
-            .values("finance_approval_id")
-            .annotate(total=Sum("amount"))
-        )
-        ids = [row["finance_approval_id"] for row in returned]
-        reserved = expense_loan_offset_totals(ids)
-        paid = finance_approval_net_cash_totals(ids)
-        for row in returned:
-            pk = row["finance_approval_id"]
-            if not reserved.get(pk, ZERO):
-                continue
-            source = finance_offset_source(actor, pk, lock=True)
-            restored = paid.get(pk, ZERO) + row["total"] + reserved[pk]
-            if source["approved_amount"] is None or restored > source["approved_amount"]:
-                raise HttpError(409, "更正退款将超过报销结算额度，请先撤销抵扣")
+    _check_refund_correction(refunds)
     if _entry_offset_total(entry):
         raise HttpError(409, "原流水已有有效抵扣，请先撤销抵扣")
     if entry.returns.filter(status="ACTIVE").exists():
@@ -616,7 +615,8 @@ def entry_capabilities(actor, entry):
     # Capability checks do not acquire write locks; command rechecks sources under locks.
     try:
         require_action(actor, "correct_cash_entry")
-        receipts = _source_permissions(actor, entry, correcting=True, lock=False)
+        receipts, refunds = _source_permissions(actor, entry, correcting=True, lock=False)
+        _check_refund_correction(refunds)
         _receipt_dependencies(receipts)
         result["can_correct"] = (
             all(access[k]["editable"] for k in ("reason", "evidence_reference"))
@@ -624,6 +624,7 @@ def entry_capabilities(actor, entry):
             and not entry.returns.filter(status="ACTIVE").exists()
             and not internal_transfer
             and not bank_linked
+            and (not entry.bank_account_id or entry.bank_account.status != "CLOSED")
             and not _entry_offset_total(entry)
         )
     except (PermissionDenied, Http404, HttpError):
@@ -631,13 +632,16 @@ def entry_capabilities(actor, entry):
     try:
         _authorize(actor, write=True, operation="create")
         safe = not entry.original_entry_id and not internal_transfer
-        loan = _loan(entry)
-        amount = remaining_return(entry)
-        if entry.receipt_projections.exists():
-            allocated = sum(
-                (line.amount for line in entry.allocations.filter(is_active=True)), ZERO
+        limits = defaultdict(Decimal)
+        for line, available in _approval_return_limits(entry).values():
+            limits[line.finance_approval.approval_type == "LOAN_REQUEST"] += available
+        if not limits:
+            amount = (
+                max(unprojected_income(entry), ZERO)
+                if entry.receipt_projections.exists()
+                else remaining_return(entry)
             )
-            amount = max(amount - allocated, ZERO)
+            limits[_loan(entry)] = amount
         required = (
             "business_date",
             "summary",
@@ -645,16 +649,11 @@ def entry_capabilities(actor, entry):
             "evidence_reference",
             "income" if entry.expense else "expense",
         )
-        permitted = safe and amount > ZERO and all(access[k]["editable"] for k in required)
-        result["can_repay"] = permitted and loan
-        has_nonloan = (
-            entry.allocations.filter(is_active=True, finance_approval__isnull=False)
-            .exclude(finance_approval__approval_type="LOAN_REQUEST")
-            .exists()
-        )
-        result["can_refund"] = permitted and (not loan or has_nonloan)
-        if money_visible:
-            result["repayable_amount" if loan else "refundable_amount"] = money(amount)
+        permitted = safe and all(access[k]["editable"] for k in required)
+        for loan, amount in limits.items():
+            result["can_repay" if loan else "can_refund"] = permitted and amount > ZERO
+            if money_visible:
+                result["repayable_amount" if loan else "refundable_amount"] = money(amount)
     except PermissionDenied:
         pass
     return result
@@ -731,13 +730,34 @@ def _review_digest(entry):
     return command_hash(dict(ledger=ledger, receipts=receipts, lines=lines))
 
 
+def _approval_return_limits(entry):
+    from ...services import loan_allocation_offset_totals
+
+    lines = list(
+        entry.allocations.filter(is_active=True, finance_approval__isnull=False)
+        .select_related("finance_approval")
+        .annotate(
+            returned=Sum(
+                "cash_returns__amount",
+                filter=Q(
+                    cash_returns__is_active=True,
+                    cash_returns__entry__status="ACTIVE",
+                    cash_returns__entry__inclusion_state="POSTED",
+                ),
+                default=ZERO,
+            )
+        )
+    )
+    offsets = loan_allocation_offset_totals([line.pk for line in lines])
+    return {
+        str(line.pk): (line, max(line.amount - line.returned - offsets.get(line.pk, ZERO), ZERO))
+        for line in lines
+    }
+
+
 def _return_targets(original, data):
     lines = data["return_allocations"]
-    originals = {
-        str(line.pk): line
-        for line in original.allocations.filter(is_active=True)
-        if line.finance_approval_id
-    }
+    originals = _approval_return_limits(original)
     if originals and not lines:
         raise HttpError(422, "审批退款必须明确原付款分项及本次退回金额")
     if not lines:
@@ -748,22 +768,13 @@ def _return_targets(original, data):
         raise HttpError(422, "退回分项合计必须等于实际退款金额")
     result = []
     for line in lines:
-        source = originals.get(str(line["original_allocation_id"]))
+        source, available = originals.get(str(line["original_allocation_id"]), (None, ZERO))
         if source is None:
             raise HttpError(422, "退回分项必须来自原付款流水")
         is_loan = source.finance_approval.approval_type == "LOAN_REQUEST"
         if is_loan != (data["kind"] == "LOAN_REPAYMENT"):
             raise HttpError(422, "归还分项必须为借款审批，普通退款分项不能是借款")
-        returned = (
-            source.cash_returns.filter(
-                is_active=True, entry__status="ACTIVE", entry__inclusion_state="POSTED"
-            ).aggregate(total=Sum("amount"))["total"]
-            or ZERO
-        )
-        from ...services import loan_allocation_offset_totals
-
-        reserved = loan_allocation_offset_totals([source.pk]).get(source.pk, ZERO)
-        if line["amount"] <= ZERO or line["amount"] > source.amount - returned - reserved:
+        if line["amount"] <= ZERO or line["amount"] > available:
             raise HttpError(409, "退回金额超过原付款分项剩余额度")
         result.append((source, line["amount"]))
     return result

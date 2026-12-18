@@ -92,6 +92,32 @@ def test_prepare_uses_real_template_shape_and_verified_onboarding_facts(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(("status", "completion"), [("abolishing", None), ("revoked", False)])
+def test_abolition_only_becomes_terminal_when_confirmed(uat_provider_settings, status, completion):
+    def send(request):
+        data = (
+            {"accessToken": "uat-token"}
+            if request.url.path.endswith("/service/get-access-token")
+            else {"signTaskId": "task-1", "signTaskStatus": status, "transReferenceId": "ref-1"}
+        )
+        return httpx.Response(200, json={"code": "100000", "data": data})
+
+    with httpx.Client(transport=httpx.MockTransport(send)) as http:
+        provider = FadadaOnboardingProvider(
+            client=FadadaClient(
+                service_url="https://fasc.example.test/api/v5",
+                app_id="uat-app",
+                app_secret="uat-secret",
+                http=http,
+            )
+        )
+        result = provider.read_result("task-1")
+    assert result.raw_status == status
+    assert result.task_completed is completion
+    assert result.completed_at is None
+
+
+@pytest.mark.django_db
 def test_read_result_and_signed_pdf_follow_current_v51_paths(uat_provider_settings):
     person = Person.objects.create(
         name="UAT 测试人",

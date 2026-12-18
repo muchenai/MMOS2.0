@@ -10,7 +10,7 @@ import { schedulingApi, type Project, type ProjectOption, type Query, type Row }
 import { mergePageSelection } from './selection';
 import { label } from './labels';
 import type { Operation } from './SchedulingActionModal';
-import { displayActions, eligibleTarget, targetActions } from './access';
+import { displayActions, eligibleTargets, targetActions } from './access';
 import { personnelColumn, renderPersonnelIdentity } from './SchedulingRequests';
 import { SchedulingDetail } from './SchedulingDetail';
 import {
@@ -242,7 +242,7 @@ function ListResults({
   const executableBatchActions = [...batchActions].filter(
     (a) =>
       enabledActions.includes(a) &&
-      (!targetActions.includes(a) || projects.some((p) => eligibleTarget(p, a, selected))),
+      (!targetActions.includes(a) || eligibleTargets(projects, a, selected).length > 0),
   );
   const incompatibleSelection = selectable && selected.length > 0 && executableBatchActions.length === 0;
   const act = (action: string, rows: Row[]) => {

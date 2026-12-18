@@ -13,7 +13,12 @@ from django.views.decorators.debug import sensitive_variables
 from modules.hr import services as hr
 from modules.hr.models import Candidate, OnboardingAnomaly, PendingOnboarding, Person
 
-from ..models import ProjectMember, ProjectOutputParticipation, ProjectRoleAssignment
+from ..models import (
+    PersonnelArrangement,
+    ProjectMember,
+    ProjectOutputParticipation,
+    ProjectRoleAssignment,
+)
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from .access import project_for_actor, require_project_operation, visible_projects
 
@@ -38,8 +43,16 @@ WORK_TYPE_LABELS = {
 }
 
 
-def authorize_personnel_handoff(actor, project_id, trigger):
+def authorize_personnel_handoff(actor, project_id, trigger, *, previous_pm_id=None, new_pm_id=None):
     """Validate the originating project action at the HR service boundary."""
+    if trigger == "RESPONSIBLE_CHANGED":
+        from .projects import _reassignment_handoff
+
+        change = _reassignment_handoff.get()
+        if change is not None:
+            if change != (actor.pk, project_id, previous_pm_id, new_pm_id):
+                raise PermissionDenied
+            return
     project = project_for_actor(actor, project_id, include_members=True)
     if trigger == "RESPONSIBLE_CHANGED":
         require_project_operation(actor, project, "reassign_project")
@@ -148,7 +161,19 @@ def _by_project(records):
     return groups
 
 
-def _personnel_rosters(projects, *, current_only, now, anomaly="", anomalies=None):
+def _matches_identity(search, employee_no, name):
+    return not search or search in f"{employee_no or ''} {name}".casefold()
+
+
+def _active_membership(member, now):
+    return (
+        member.status == "ACTIVE"
+        and member.joined_at <= now
+        and (member.exited_at is None or member.exited_at > now)
+    )
+
+
+def _personnel_rosters(projects, *, current_only, now, anomaly="", anomalies=None, search=""):
     if not projects:
         return
     project_ids = [project.pk for project in projects]
@@ -211,16 +236,28 @@ def _personnel_rosters(projects, *, current_only, now, anomaly="", anomalies=Non
     links = ProjectOutputParticipation.objects.filter(project_id__in=project_ids)
     if current_only:
         # Output contributes order, work types and history, but cannot make a relation current.
+        # Use the already loaded identities to narrow the output query. Keep all member
+        # rows for a matching person so historical work types and role ordering survive.
         internal_ids = {
-            case.person_id for group in cases.values() for case in group if case.person_id
+            case.person_id
+            for group in cases.values()
+            for case in group
+            if case.person_id
+            and _matches_identity(search, case.person.employee_no, case.person.name)
         }
         external_ids = set()
         for group in members.values():
             for member in group:
+                if not _active_membership(member, now):
+                    continue
                 if member.person_id:
-                    internal_ids.add(member.person_id)
+                    person = member.person
+                    if _matches_identity(search, person.employee_no, person.name):
+                        internal_ids.add(member.person_id)
                 elif member.external_subject_id:
-                    external_ids.add(member.external_subject_id)
+                    subject = member.external_subject
+                    if _matches_identity(search, subject.subject_code, subject.display_name):
+                        external_ids.add(member.external_subject_id)
         links = links.filter(
             Q(person_id__in=internal_ids) | Q(external_subject_id__in=external_ids)
         )
@@ -237,6 +274,16 @@ def _personnel_rosters(projects, *, current_only, now, anomaly="", anomalies=Non
         .order_by("person_id", "pk")
     )
     training = hr.project_training_personnel_states(project_ids) if candidates else {}
+    # 初始名册可只建 WORK，不建 ProjectMember。调配结束的工作同样构成离项依据。
+    transferred_out = set(
+        PersonnelArrangement.objects.filter(
+            project_id__in=project_ids,
+            person_id__in={c.person_id for group in cases.values() for c in group if c.person_id},
+            kind="WORK",
+            status__in=["ENDED", "CANCELLED"],
+            source__has_key="ended_by_transfer_id",
+        ).values_list("project_id", "person_id")
+    )
     anomaly_set = {
         token
         for raw in [*(anomalies or ()), anomaly]
@@ -256,6 +303,7 @@ def _personnel_rosters(projects, *, current_only, now, anomaly="", anomalies=Non
             participation[project.pk],
             candidates[project.pk],
             training,
+            transferred_out,
             cases,
             now,
         )
@@ -271,7 +319,16 @@ def _personnel_rosters(projects, *, current_only, now, anomaly="", anomalies=Non
 
 
 def _merge_roster(
-    project, owners, people, members, participation, candidates, training, cases, now
+    project,
+    owners,
+    people,
+    members,
+    participation,
+    candidates,
+    training,
+    transferred_out,
+    cases,
+    now,
 ):
     rows = {}
 
@@ -326,13 +383,13 @@ def _merge_roster(
     for pk, role in owners:
         if pk in people:
             internal(people[pk], role, "职责配置")
+    member_person_ids = set()
     for member in members:
         if member.person_id:
+            member_person_ids.add(member.person_id)
             current = (
                 project.status not in TERMINAL_PROJECT_STATUSES
-                and member.status == "ACTIVE"
-                and member.joined_at <= now
-                and (member.exited_at is None or member.exited_at > now)
+                and _active_membership(member, now)
                 and member.person.status == "ACTIVE"
                 and member.person.employment_status != Person.EmploymentStatus.LEFT
             )
@@ -342,9 +399,7 @@ def _merge_roster(
             row = external(member.external_subject, member.project_role, "项目成员")
             row["current_member"] |= (
                 project.status not in TERMINAL_PROJECT_STATUSES
-                and member.status == "ACTIVE"
-                and member.joined_at <= now
-                and (member.exited_at is None or member.exited_at > now)
+                and _active_membership(member, now)
                 and member.external_subject.is_active
                 and member.external_subject.identity_status != "MERGED"
             )
@@ -416,11 +471,16 @@ def _merge_roster(
             target["_case_id"] = candidate_row["_case_id"]
             target["candidate_id"] = candidate.pk
             target["_assessment"] = candidate_row.get("_assessment", False)
-            target["current_member"] |= (
-                candidate_row["current_member"]
-                and case.person.status == "ACTIVE"
-                and case.person.employment_status != "LEFT"
-            )
+            # 已有项目成员记录时以实际在项期间为准，历史培训不能恢复已退出的关系。
+            if (
+                case.person_id not in member_person_ids
+                and (project.pk, case.person_id) not in transferred_out
+            ):
+                target["current_member"] |= (
+                    candidate_row["current_member"]
+                    and case.person.status == "ACTIVE"
+                    and case.person.employment_status != "LEFT"
+                )
         else:
             rows.setdefault(candidate_row["key"], candidate_row)
     return rows.values()
@@ -747,12 +807,12 @@ def project_personnel_summary(
     people = set()
     page = []
     for project, rows in _personnel_rosters(
-        projects, current_only=True, now=now, anomaly=anomaly, anomalies=anomalies
+        projects, current_only=True, now=now, anomaly=anomaly, anomalies=anomalies, search=search
     ):
         for row in rows:
             if not row["current_member"]:
                 continue
-            if search not in f"{row['employee_no']} {row['name']}".casefold():
+            if not _matches_identity(search, row["employee_no"], row["name"]):
                 continue
             if member_type_set and row["member_type"] not in member_type_set:
                 continue

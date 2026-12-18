@@ -2,7 +2,7 @@
 export const financeFieldKeys = {
   "bank_transfer": ["account_label", "amount", "business_date"],
   "bank_institution": ["bank_name", "status"],
-  "bank_import": ["transaction_at", "income", "expense", "bank_balance", "counterparty_name", "counterparty_account", "summary", "bank_reference", "decision_reason", "bank_name", "original_name"],
+  "bank_import": ["transaction_at", "income", "expense", "bank_balance", "system_balance", "balance_difference", "counterparty_name", "counterparty_account", "summary", "bank_reference", "decision_reason", "bank_name", "original_name"],
   "bank": ["bank_id", "bank_name", "name", "holder_name", "branch_name", "account_number", "currency", "status", "opening_date", "opening_amount", "current_balance", "period_opening", "period_income", "period_expense", "period_closing", "readiness", "reason", "evidence_reference", "as_of_date", "actual_balance", "system_balance", "difference", "original_file", "total_balance"],
   "customer": [
     "customer_code",

@@ -1833,13 +1833,20 @@ def _collect_eligible_pm_guarantees(
     person_ids = {p.person_id for p in profiles}
     ineligible_ids = _ineligible_guarantee_person_ids(person_ids, month_start, month_end)
 
-    # 先识别有 EFFECTIVE 版本的档案；有版本历史的档案严禁回退主档字段，防新保底倒灌历史月
-    profiles_with_versions = set(
-        PayrollProfileVersion.objects.filter(
-            profile_id__in=profile_ids,
-            status=PayrollProfileVersion.Status.EFFECTIVE,
-        ).values_list("profile_id", flat=True)
-    )
+    # 只有从未建立版本的旧档案可以沿用主档保底。未定序的冲突不能产生最终提成。
+    versions = PayrollProfileVersion.objects.filter(profile_id__in=profile_ids)
+    if (
+        versions.filter(
+            status=PayrollProfileVersion.Status.CONFLICT_PENDING,
+            effective_from__lte=month_end,
+        )
+        .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=month_start))
+        .filter(Q(pm_guaranteed_performance__gt=0) | Q(profile__pm_guaranteed_performance__gt=0))
+        .exclude(profile__person_id__in=ineligible_ids)
+        .exists()
+    ):
+        raise HttpError(409, "经理保底存在同日冲突，请先确认薪资版本顺序")
+    profiles_with_versions = set(versions.values_list("profile_id", flat=True))
 
     overlapping_versions_by_profile: dict[int, list[PayrollProfileVersion]] = {}
     if profiles_with_versions:

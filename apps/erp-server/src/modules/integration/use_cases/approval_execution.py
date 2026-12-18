@@ -61,6 +61,28 @@ def _bounds(limit):
         raise ValueError("Invalid approval execution bounds")
 
 
+def _can_redispatch(job):
+    return job.enqueue_attempts < MAX_ATTEMPTS and job.round_attempt_count < MAX_ATTEMPTS
+
+
+def _stop_execution(job, state, error):
+    """Caller holds the structure lock and the current job row, in that order."""
+    from modules.hr import services as hr
+
+    job.state, job.error_code = state, error
+    job.fence = job.lease_until = job.next_attempt_at = None
+    job.last_checked_at = timezone.now()
+    job.save()
+    if job.confirmed_event_id is None:
+        return
+    # A first-read or delivery failure leaves the previous successful receipt intact.
+    # Only clear a pending retry on this job's current failed receipt.
+    IntegrationInboxEvent.objects.filter(
+        pk=job.confirmed_event_id, execution_job=job, status="FAILED", next_attempt_at__isnull=False
+    ).update(next_attempt_at=None)
+    hr.hold_unprocessable_approval_change(job.confirmed_event_id, execution_job_id=job.pk)
+
+
 def _enqueue(job_id):
     from ..tasks import execute_approval_execution_job_task
 
@@ -75,8 +97,7 @@ def _enqueue(job_id):
         now = timezone.now()
         if (
             not _active(job.policy)
-            or job.enqueue_attempts >= MAX_ATTEMPTS
-            or job.round_attempt_count >= MAX_ATTEMPTS
+            or not _can_redispatch(job)
             or job.state not in {"PENDING", "FAILED", "WAITING", "PENDING_APPROVAL", "APPLIED"}
             or job.lease_until
             and job.lease_until > now
@@ -93,6 +114,8 @@ def _enqueue(job_id):
     except Exception:
         # Broker errors may include connection secrets. Store only a fixed code.
         with transaction.atomic():
+            if job.enqueue_attempts >= MAX_ATTEMPTS:
+                lock_structure_mutation()
             current = ApprovalExecutionJob.objects.select_for_update().get(pk=job_id)
             # A publish timeout may follow actual delivery. Never overwrite a worker's result.
             if (
@@ -101,10 +124,11 @@ def _enqueue(job_id):
                 or current.enqueue_attempts != job.enqueue_attempts
             ):
                 return
-            current.error_code = "approval_execution_queue_unavailable"
             if current.enqueue_attempts >= MAX_ATTEMPTS:
-                current.state, current.next_attempt_at = "FAILED", None
-            current.save(update_fields=["state", "next_attempt_at", "error_code", "updated_at"])
+                _stop_execution(current, "FAILED", "approval_execution_queue_unavailable")
+            else:
+                current.error_code = "approval_execution_queue_unavailable"
+                current.save(update_fields=["error_code", "updated_at"])
 
 
 def enqueue_approval_execution_job(job_id):
@@ -223,18 +247,23 @@ def _current(job):
 
 def _finish(job, state, error="", *, retry=False):
     with transaction.atomic():
+        failed = state in {"FAILED", "REVIEW_REQUIRED", "BEFORE_CUTOFF"}
+        if failed:
+            lock_structure_mutation()
         current = _current(job)
         if current is None:
             return
-        current.state, current.error_code = state, error
         # The completed-round boundary also consumes explicit manual retry intent.
         # Transient attempts in the same round retain it until success or exhaustion.
-        if not retry or current.round_attempt_count >= MAX_ATTEMPTS:
+        retry = retry and _can_redispatch(current)
+        if failed and not retry:
+            _stop_execution(current, state, error)
+            return
+        current.state, current.error_code = state, error
+        if not retry:
             current.last_checked_at = timezone.now()
         current.next_attempt_at = (
-            timezone.now() + timedelta(seconds=30 * current.round_attempt_count)
-            if retry and current.round_attempt_count < MAX_ATTEMPTS
-            else None
+            timezone.now() + timedelta(seconds=30 * current.round_attempt_count) if retry else None
         )
         if state in {"PENDING_APPROVAL", "WAITING", "APPLIED"}:
             current.round_attempt_count = current.enqueue_attempts = 0
@@ -422,22 +451,6 @@ def _confirm(job, detail):
         return event
 
 
-@transaction.atomic
-def _hold_failed_confirmation(job, event):
-    from modules.hr import services as hr
-
-    lock_structure_mutation()
-    current = _current(job)
-    if current is None:
-        return
-    if event.next_attempt_at and current.round_attempt_count < MAX_ATTEMPTS:
-        return
-    if event.status == "FAILED" and event.next_attempt_at:
-        # The job owns retries; an exhausted job must not leave a retryable receipt.
-        IntegrationInboxEvent.objects.filter(pk=event.pk).update(next_attempt_at=None)
-    hr.hold_unprocessable_approval_change(event.pk)
-
-
 def execute_approval_execution_job(job_id):
     from .approval_processing import process_approval_inbox_event
 
@@ -466,7 +479,6 @@ def execute_approval_execution_job(job_id):
         change = process_approval_inbox_event(confirmed.pk)
         confirmed.refresh_from_db()
         if confirmed.status != "PROCESSED":
-            _hold_failed_confirmation(job, confirmed)
             _finish(
                 job,
                 "FAILED" if confirmed.status == "FAILED" else "REVIEW_REQUIRED",
@@ -502,24 +514,24 @@ def recover_approval_execution_jobs(limit=100):
         return 0
     now = timezone.now()
     query = ApprovalExecutionJob.objects.filter(policy__enabled=True)
-    query.filter(
-        state="RUNNING", lease_until__lte=now, round_attempt_count__gte=MAX_ATTEMPTS
-    ).update(
-        state="FAILED",
-        lease_until=None,
-        fence=None,
-        next_attempt_at=None,
-        error_code="approval_retry_exhausted",
-        updated_at=now,
+    expired = Q(state="RUNNING", lease_until__lte=now)
+    due = Q(state="PENDING") | Q(
+        state__in=["FAILED", "WAITING", "PENDING_APPROVAL", "APPLIED"], next_attempt_at__lte=now
     )
+    budget = Q(round_attempt_count__lt=MAX_ATTEMPTS, enqueue_attempts__lt=MAX_ATTEMPTS)
+    # The last publish can still be in transit. Allow a full lease for it to be
+    # claimed, but never leave an expired worker or a lost delivery stuck forever.
+    unclaimed = due & Q(updated_at__lte=now - timedelta(seconds=LEASE_SECONDS))
+    exhausted = query.filter(~budget, expired | unclaimed)
+    for pk in list(exhausted.order_by("pk").values_list("pk", flat=True)[:limit]):
+        with transaction.atomic():
+            lock_structure_mutation()
+            # A worker or an explicit retry may have won the race since the scan.
+            job = exhausted.select_for_update(of=("self",)).filter(pk=pk).first()
+            if job is not None:
+                _stop_execution(job, "FAILED", "approval_retry_exhausted")
     ids = list(
-        query.filter(round_attempt_count__lt=MAX_ATTEMPTS, enqueue_attempts__lt=MAX_ATTEMPTS)
-        .filter(
-            Q(state="PENDING")
-            | Q(state="FAILED", next_attempt_at__lte=now)
-            | Q(state__in=["WAITING", "PENDING_APPROVAL", "APPLIED"], next_attempt_at__lte=now)
-            | Q(state="RUNNING", lease_until__lte=now)
-        )
+        query.filter(budget, due | expired)
         .order_by("next_attempt_at", "pk")
         .values_list("pk", flat=True)[:limit]
     )

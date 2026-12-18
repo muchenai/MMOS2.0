@@ -73,7 +73,7 @@ def rank_groups(entries, projects, mode):
             rank = index
         row["rank"] = rank
         previous = amount
-    positive = [r for v, r in eligible if v >= 0]
+    positive = [r for v, r in eligible if v > 0]
     negative = sorted(
         ((v, r) for v, r in eligible if v < 0),
         key=lambda item: (item[0], item[1]["group_code"] or "", item[1]["group_id"]),

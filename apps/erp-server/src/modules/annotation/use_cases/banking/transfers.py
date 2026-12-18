@@ -96,11 +96,12 @@ def transfer_out(row):
     )
 
 
-def eligible(row):
+def eligible(row, *, require_company=True):
     return (
         row.status == "ACTIVE"
         and row.inclusion_state == "POSTED"
         and row.bank_account_id
+        and (not require_company or row.bank_account.company_id is not None)
         and not row.is_opening
         and not row.original_entry_id
         and not row.allocations.filter(is_active=True).exists()
@@ -126,7 +127,7 @@ def bank_transfer_candidates(actor, *, entry_id=None, offset=0, limit=50):
             scope,
             status="ACTIVE",
             inclusion_state="POSTED",
-            bank_account__isnull=False,
+            bank_account__company_id__isnull=False,
             is_opening=False,
             original_entry__isnull=True,
         )
@@ -152,6 +153,7 @@ def bank_transfer_candidates(actor, *, entry_id=None, offset=0, limit=50):
             "version",
             "bank_account",
             "bank_account__name",
+            "bank_account__company_id",
             "income",
             "expense",
             "business_date",
@@ -176,20 +178,21 @@ def bank_transfer_candidates(actor, *, entry_id=None, offset=0, limit=50):
     unrestricted, unrestricted_account = Counter(), Counter()
     restricted, restricted_account = Counter(), Counter()
     for row in incoming:
-        incoming_by_amount[row.income].append(row)
+        key = (row.bank_account.company_id, row.income)
+        incoming_by_amount[key].append(row)
         target = targets.get(row.pk)
         if target is None:
-            unrestricted[row.income] += 1
-            unrestricted_account[row.income, row.bank_account_id] += 1
+            unrestricted[key] += 1
+            unrestricted_account[key, row.bank_account_id] += 1
         else:
-            restricted[row.income, target] += 1
-            restricted_account[row.income, target, row.bank_account_id] += 1
+            restricted[key, target] += 1
+            restricted_account[key, target, row.bank_account_id] += 1
 
     # Count whole outgoing groups before paging, without constructing the Cartesian product.
     groups = []
     for row in outgoing:
         target = targets.get(row.pk)
-        amount, account = row.expense, row.bank_account_id
+        amount, account = (row.bank_account.company_id, row.expense), row.bank_account_id
         count = (
             unrestricted_account[amount, target] + restricted_account[amount, account, target]
             if target is not None
@@ -205,7 +208,9 @@ def bank_transfer_candidates(actor, *, entry_id=None, offset=0, limit=50):
         if remaining >= count:
             remaining -= count
             continue
-        for incoming_row in incoming_by_amount[outgoing_row.expense]:
+        for incoming_row in incoming_by_amount[
+            outgoing_row.bank_account.company_id, outgoing_row.expense
+        ]:
             if (
                 outgoing_row.bank_account_id == incoming_row.bank_account_id
                 or targets.get(outgoing_row.pk, incoming_row.bank_account_id)
@@ -283,6 +288,7 @@ def bank_transfer_create(actor, data):
         or not o.expense
         or o.expense != i.income
         or o.bank_account_id == i.bank_account_id
+        or o.bank_account.company_id != i.bank_account.company_id
         or entry_transfer(o)
         or entry_transfer(i)
     ):
@@ -331,7 +337,8 @@ def bank_transfer_cancel(actor, transfer_id, data):
         .filter(pk__in=[row.outgoing_entry_id, row.incoming_entry_id])
         .order_by("pk")
     )
-    if any(not eligible(e) for e in entries):
+    # Pairs created before company binding remain reversible.
+    if any(not eligible(e, require_company=False) for e in entries):
         raise HttpError(409, "流水已有业务关联")
     row.status = "CANCELLED"
     row.version += 1
@@ -380,6 +387,8 @@ def bank_transfer_intent_create(actor, data):
         or entry_transfer(entry)
         or entry_transfer_intent(entry)
         or target.pk == entry.bank_account_id
+        or not target.company_id
+        or target.company_id != entry.bank_account.company_id
         or target.status != "ACTIVE"
         or not target.bank.is_active
     ):

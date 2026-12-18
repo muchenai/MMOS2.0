@@ -47,5 +47,6 @@ export const settlementApi = {
   invoiceSummary: (signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/invoices/summary", { signal }), false),
   receivableAging: (signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/receivables/aging", { signal }), false),
   billingTrend: (signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/billing-trend", { signal }), false),
+  reverseAllocation: (allocation_id: number, body: Schema["SettlementReverse"]) => financialResponse(result(erpApi.POST("/api/v1/annotation-projects/settlement/allocations/{allocation_id}/reverse", { params: { path: { allocation_id } }, body })), "receipt"),
   reverseInvoice: (invoice_id: number, body: Schema["SettlementReverse"]) => financialResponse(result(erpApi.POST("/api/v1/annotation-projects/settlement/invoices/{invoice_id}/reverse", { params: { path: { invoice_id } }, body })), "invoice"),
 };

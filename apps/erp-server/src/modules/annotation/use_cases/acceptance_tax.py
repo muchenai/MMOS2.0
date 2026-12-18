@@ -1,5 +1,7 @@
 """验收原单税额的确认、更正与历史补录。"""
 
+from decimal import Decimal
+
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -38,6 +40,20 @@ def validate_tax(basis, tax, amount, *, required=False):
                 raise HttpError(422, "本批实际税额不能超过原单验收金额")
         return
     raise HttpError(422, "原单是否含税选项不合法")
+
+
+def tax_intent_hashes(data):
+    """Use cents going forward, but recognize old hashes for equivalent 6, 6.0 and 6.00."""
+    from .quotations import fingerprint
+
+    tax = data.get("tax_amount")
+    if tax is None:
+        return (fingerprint(data),)
+    return tuple(
+        fingerprint({**data, "tax_amount": tax.quantize(scale)})
+        for scale in (Decimal("0.01"), Decimal("0.1"), Decimal("1"))
+        if tax == tax.quantize(scale)
+    )
 
 
 def review_tax(batch, data):
@@ -94,12 +110,12 @@ def correct_acceptance_tax(actor, acceptance_id, data):
     if not can_correct_tax(actor, batch):
         raise PermissionDenied
     key = fingerprint(data.pop("idempotency_key"))
-    intent = fingerprint(data)
+    intents = tax_intent_hashes(data)
     previous = batch.events.filter(
         action="TAX_CORRECT", recorded_by=actor, after__request_key=key
     ).first()
     if previous:
-        if previous.after.get("request_hash") != intent:
+        if previous.after.get("request_hash") not in intents:
             raise HttpError(409, "更正键已用于其他内容")
         return _write_result(actor, batch)
     if batch.version != data["version"]:
@@ -127,6 +143,6 @@ def correct_acceptance_tax(actor, acceptance_id, data):
         "TAX_CORRECT",
         before,
         data["reason"],
-        {"request_key": key, "request_hash": intent},
+        {"request_key": key, "request_hash": intents[0]},
     )
     return _write_result(actor, batch)

@@ -32,7 +32,11 @@ class BankImportBatch(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["account", "file_hash"], name="bank_import_file_uq"),
+            models.UniqueConstraint(
+                fields=["account", "file_hash"],
+                condition=~models.Q(status="CANCELLED"),
+                name="bank_import_active_file_uq",
+            ),
             models.CheckConstraint(
                 condition=models.Q(status__in=["PREVIEW", "CONFIRMED", "CANCELLED"]),
                 name="bank_import_status",
@@ -48,6 +52,8 @@ class BankImportRow(models.Model):
     row_number = models.PositiveIntegerField()
     raw = models.JSONField()
     transaction_at = models.DateTimeField(null=True)
+    has_time = models.BooleanField(null=True)
+    system_balance = models.DecimalField(max_digits=18, decimal_places=2, null=True)
     income = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     expense = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     bank_balance = models.DecimalField(max_digits=18, decimal_places=2, null=True)

@@ -343,6 +343,56 @@ it("saves the current form before submitting its new version", async () => {
   );
 });
 
+it.each([false, true])("keeps the failure through refresh and retries with the latest draft version (direct=%s)", async direct => {
+  let draft = { ...application, can_direct_initiate: direct, can_submit: !direct, snapshot: { ...application.snapshot, start_date: "2026-10-01" } };
+  get.mockImplementation(async (path: string) => ({
+    data: path.includes("options") ? { count: 0, items: [] } : draft, response: new Response(),
+  }));
+  patch.mockImplementation(async () => {
+    draft = { ...draft, version: draft.version + 1 };
+    return { data: draft, response: new Response() };
+  });
+  post.mockRejectedValueOnce(new Error("项目名称重复")).mockResolvedValue({ data: application, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  const name = direct ? "确认立项" : "提交审核";
+  const submit = (button: HTMLElement) => {
+    fireEvent.click(button);
+    if (direct) fireEvent.click(screen.getAllByRole("button", { name })[1]);
+  };
+  submit(await screen.findByRole("button", { name }));
+  const reads = () => get.mock.calls.filter(([path]) => path.endsWith("/applications/{application_id}"));
+  await waitFor(() => expect(reads()).toHaveLength(2));
+  const retry = await screen.findByRole("button", { name });
+  expect(screen.getByText(direct ? /草稿已保存.*直接立项失败.*项目名称重复/ : /草稿已保存.*提交失败.*项目名称重复/)).toBeVisible();
+  submit(retry);
+  await waitFor(() => expect(reads()).toHaveLength(3));
+  expect(patch.mock.calls.map(([, request]) => request.body.version)).toEqual([1, 2]);
+  expect(post.mock.calls.map(([, request]) => request.body.version)).toEqual([2, 3]);
+  await screen.findByRole("button", { name: "保存草稿" });
+  expect(screen.queryByText(/项目名称重复/)).not.toBeInTheDocument();
+});
+
+it("clears the application on submission denial instead of reloading protected draft data", async () => {
+  get.mockResolvedValue({ data: { ...application, snapshot: { ...application.snapshot, start_date: "2026-10-01" } }, response: new Response() });
+  post.mockResolvedValue({ error: { detail: "操作权限已撤回" }, response: new Response(null, { status: 403 }) });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "提交审核" }));
+  expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();
+  expect(screen.queryByText(/草稿已保存/)).not.toBeInTheDocument();
+  expect(screen.queryByDisplayValue("来源需求")).not.toBeInTheDocument();
+  expect(get.mock.calls.filter(([path]) => path.endsWith("/applications/{application_id}"))).toHaveLength(1);
+});
+
+it("reports a failed draft save without claiming it was saved or attempting submission", async () => {
+  get.mockResolvedValue({ data: { ...application, snapshot: { ...application.snapshot, start_date: "2026-10-01" } }, response: new Response() });
+  patch.mockRejectedValue(new Error("草稿版本冲突"));
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "提交审核" }));
+  expect(await screen.findByText("草稿版本冲突")).toBeVisible();
+  expect(screen.queryByText(/草稿已保存/)).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
 it.each([false, true])("requires all four mandatory fields before submitting (direct=%s)", async direct => {
   get.mockResolvedValue({ data: { ...application, can_direct_initiate: direct, snapshot: { project_name: "", task_type: "", customer_id: null, start_date: null } }, response: new Response() });
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);

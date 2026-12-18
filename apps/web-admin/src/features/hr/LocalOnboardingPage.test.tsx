@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../projects/api";
+import { AppProviders } from "../../app/AppProviders";
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { hrApi, type LocalOnboardingAccountPage, type LocalOnboardingRow, type LocalTrainingRow, type OnboardingPreparation } from "./api";
@@ -769,7 +770,7 @@ it("keeps sticky right-fixed 操作 header stacked above scrolling headers in lo
   }
 });
 
-it("reloads off-page fallback onboarding record after modal action when opened via initialId", async () => {
+it("blocks a second contract launch until the off-page onboarding record has refreshed", async () => {
   const pageRow: LocalOnboardingRow = {
     id: 1, recruitment_number: "PAGE1-1", person_name: "首页新人", employee_no: null,
     project: null, training_passed_date: null, hiring_confirmed: false,
@@ -793,10 +794,11 @@ it("reloads off-page fallback onboarding record after modal action when opened v
     contract_launch: { status: "launched", task_id: "offpage-task-999", missing: [] },
   };
   vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([pageRow]));
+  let finishDetail!: (rows: LocalOnboardingRow[]) => void;
   const loadOne = vi.mocked(hrApi.localOnboardingAccounts).mockReset()
     .mockResolvedValueOnce([offPageInitial])
-    .mockResolvedValueOnce([offPageUpdated]);
-  vi.mocked(hrApi.simulateLocalContractLaunch).mockResolvedValue({ status: "launched", task_id: "offpage-task-999", missing: [] });
+    .mockReturnValueOnce(new Promise<LocalOnboardingRow[]>(resolve => { finishDetail = resolve; }));
+  const launch = vi.mocked(hrApi.simulateLocalContractLaunch).mockReset().mockResolvedValue(offPageUpdated.contract_launch);
 
   render(<LocalOnboardingPage initialId={999} />);
   const dialog = within(await screen.findByRole("dialog"));
@@ -804,5 +806,62 @@ it("reloads off-page fallback onboarding record after modal action when opened v
   fireEvent.click(dialog.getByRole("button", { name: "模拟发起签约" }));
 
   await waitFor(() => expect(loadOne).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(hrApi.localOnboardingAccountsPage).toHaveBeenCalledTimes(2));
+  await act(async () => {});
+  const button = dialog.getByRole("button", { name: "模拟发起签约" });
+  fireEvent.click(button);
+  expect(launch).toHaveBeenCalledOnce();
+  expect(button).toBeDisabled();
+  await act(async () => { finishDetail([offPageUpdated]); });
   expect(await dialog.findByText("offpage-task-999")).toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "模拟签署中" })).toBeEnabled();
+});
+
+it("waits for the current account detail before reporting refresh success and retries a failed read", async () => {
+  const row: LocalOnboardingRow = {
+    id: 999, recruitment_number: "OFFPAGE-999", person_name: "跨页新人", employee_no: null,
+    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: false,
+    account: { status: "pending" }, account_request: { state: "unknown", reference: "original" },
+    contract_status: "unknown", contract_launch: { status: "pending", task_id: null, missing: [] },
+    registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false,
+    can_manage: true, can_simulate: false, can_request_account: true,
+  };
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([]));
+  let failRead!: (error: Error) => void;
+  let finishRead!: (rows: LocalOnboardingRow[]) => void;
+  const loadOne = vi.mocked(hrApi.localOnboardingAccounts).mockResolvedValueOnce([row])
+    .mockReturnValueOnce(new Promise<LocalOnboardingRow[]>((_, reject) => { failRead = reject; }))
+    .mockResolvedValueOnce([row])
+    .mockReturnValueOnce(new Promise<LocalOnboardingRow[]>(resolve => { finishRead = resolve; }));
+  render(<AppProviders><LocalOnboardingPage initialId={row.id} /></AppProviders>);
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(await dialog.findByText("展开详情"));
+  fireEvent.click(dialog.getByRole("button", { name: "刷新账号结果" }));
+  await waitFor(() => expect(loadOne).toHaveBeenCalledTimes(2));
+  expect(screen.queryByText("账号结果已刷新")).not.toBeInTheDocument();
+  await act(async () => { failRead(new Error("详情请求失败")); });
+  expect(screen.queryByText("账号结果已刷新")).not.toBeInTheDocument();
+  expect(dialog.getAllByRole("button", { name: "核对原创建请求" }).every(button => button.hasAttribute("disabled"))).toBe(true);
+  fireEvent.click(dialog.getByRole("button", { name: /重试/ }));
+  const refresh = await dialog.findByRole("button", { name: "刷新账号结果" });
+  await waitFor(() => expect(refresh).toBeEnabled());
+  fireEvent.click(refresh);
+  await waitFor(() => expect(loadOne).toHaveBeenCalledTimes(4));
+  expect(screen.queryByText("账号结果已刷新")).not.toBeInTheDocument();
+  await act(async () => { finishRead([{ ...row, account: { status: "activated" } }]); });
+  expect(await screen.findByText("账号结果已刷新")).toBeInTheDocument();
+});
+
+it("does not announce a successful list refresh before a failed response", async () => {
+  let failRead!: (error: Error) => void;
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValueOnce(pageOf([]))
+    .mockReturnValueOnce(new Promise<LocalOnboardingAccountPage>((_, reject) => { failRead = reject; }));
+  render(<AppProviders><LocalOnboardingPage /></AppProviders>);
+  await screen.findByText("共 0 条");
+  fireEvent.click(screen.getByRole("button", { name: /刷\s*新/ }));
+  await act(async () => {});
+  expect(screen.queryByText("入职清单已刷新")).not.toBeInTheDocument();
+  await act(async () => { failRead(new Error("清单请求失败")); });
+  expect(screen.getByText("无法读取入职清单")).toBeInTheDocument();
+  expect(screen.queryByText("入职清单已刷新")).not.toBeInTheDocument();
 });

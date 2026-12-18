@@ -59,7 +59,15 @@ def preview(actor, account, *, key="preview", reference="r1", amount="10.00", su
                 "CNY",
                 amount,
                 "",
-                "110.00",
+                format(
+                    (
+                        account.opening_amount
+                        if account.opening_amount is not None
+                        else Decimal("100.00")
+                    )
+                    + Decimal(amount),
+                    ".2f",
+                ),
                 "000999",
                 "",
                 "测试方",
@@ -206,6 +214,20 @@ def test_matching_existing_cash_adds_provenance_without_cash_effect(actor, accou
     )
     entry.refresh_from_db()
     assert cancelled["status"] == "CANCELLED" and entry.status == "ACTIVE"
+    from modules.annotation.models.bank_imports import BankImportBatch
+
+    saved = BankImportBatch.objects.get(pk=cancelled["id"])
+    with default_storage.open(saved.source_path, "rb") as file:
+        retry = services.bank_import_preview(
+            actor, account.pk, SimpleUploadedFile("same.xlsx", file.read()), idempotency_key="retry"
+        )
+    assert retry["rows"][0]["candidate_entry_ids"] == [entry.pk]
+    with pytest.raises(HttpError, match="原匹配流水"):
+        confirm(actor, retry, key="double", reason="重新入账")
+    rematched = confirm(actor, retry, key="rematch", action="MATCH", entry_id=entry.pk)
+    assert rematched["rows"][0]["system_balance"] == "110.00"
+    assert rematched["rows"][0]["balance_difference"] == "0.00"
+    assert CashJournalEntry.objects.count() == 1
 
 
 def test_linked_post_cannot_cancel_and_unlinked_cancel_keeps_identity(actor, account):
@@ -488,6 +510,7 @@ def test_hidden_money_and_masked_accounts_do_not_leak_through_details_or_source(
     row = result["rows"][0]
     assert result["income"] is None and row["income"] is None and row["bank_balance"] is None
     assert row["counterparty_account"] == "*0123"
+    assert row["system_balance"] is None and row["balance_difference"] is None
     assert row["candidate_entry_ids"] == []
     assert not result["capabilities"]["can_download"]
     with pytest.raises(PermissionDenied):
@@ -664,3 +687,265 @@ def test_own_account_mismatch_creates_no_batch_or_cash(actor, account):
         )
     assert not BankImportBatch.objects.exists()
     assert not CashJournalEntry.objects.exists()
+
+
+def test_reimport_cancelled_source_is_a_new_review_with_original_audit(actor, account):
+    from modules.annotation.models.bank_imports import BankImportBatch
+
+    batch = confirm(actor, preview(actor, account))
+    original = BankImportBatch.objects.get(pk=batch["id"])
+    with default_storage.open(original.source_path, "rb") as f:
+        source = f.read()
+    services.bank_import_cancel(
+        actor,
+        batch["id"],
+        dict(version=batch["version"], reason="误导入", idempotency_key="cancel"),
+    )
+
+    def upload(key):
+        return services.bank_import_preview(
+            actor, account.pk, SimpleUploadedFile("again.xlsx", source), idempotency_key=key
+        )
+
+    assert upload("preview")["status"] == "CANCELLED"
+    retry = upload("reimport")
+    assert retry["id"] != batch["id"] and retry["status"] == "PREVIEW"
+    assert retry["rows"][0]["status"] == "READY"
+    assert confirm(actor, retry, key="confirm-again")["status"] == "CONFIRMED"
+    assert upload("overlap")["id"] == retry["id"]
+    assert CashJournalEntry.objects.filter(status="ACTIVE").count() == 1
+    assert CashJournalEntry.objects.filter(status="VOIDED").count() == 1
+    assert services.bank_balances(actor)["total_balance"] == "110.00"
+
+
+def test_import_before_opening_keeps_history_without_counting_twice(actor, account):
+    services.bank_account_opening(
+        actor,
+        account.pk,
+        dict(
+            version=account.version,
+            opening_date="2026-11-02",
+            opening_amount="110.00",
+            reason="已含历史流水",
+            evidence_reference="source",
+            idempotency_key="previous",
+        ),
+    )
+    result = confirm(actor, preview(actor, account))
+    entry = CashJournalEntry.objects.get(status="ACTIVE")
+    assert result["status"] == "CONFIRMED"
+    assert services.cash_entry(actor, entry.pk)["balance_status"] == "BEFORE_OPENING"
+    assert services.bank_balances(actor)["total_balance"] == "110.00"
+
+
+def test_bank_discrepancy_requires_current_confirmation_and_keeps_warning(actor, account):
+    content = workbook(
+        ICBC, [["凭证", "00123", "2026-11-01 09:00:00", "10", "", "120", "甲", "", "测试", ""]]
+    )
+    batch = services.bank_import_preview(
+        actor, account.pk, SimpleUploadedFile("one.xlsx", content), idempotency_key="mix"
+    )
+    row = batch["rows"][0]
+    with pytest.raises(HttpError, match="余额"):
+        confirm(actor, batch)
+    assert not CashJournalEntry.objects.exists()
+    assert row["balance_difference"] == "10.00" and row["system_balance"] == "110.00"
+    # A changed opening invalidates the amount confirmed from the initial preview.
+    services.bank_account_opening(
+        actor,
+        account.pk,
+        dict(
+            version=account.version,
+            opening_date="2026-01-01",
+            opening_amount="102.00",
+            reason="更正",
+            evidence_reference="source",
+            idempotency_key="revision",
+        ),
+    )
+    decision = dict(row_id=row["id"], action="POST", confirmed_system_balance=row["system_balance"])
+    payload = dict(
+        version=batch["version"], idempotency_key="with-confirmation", decisions=[decision]
+    )
+    with pytest.raises(HttpError, match="余额"):
+        services.bank_import_confirm(actor, batch["id"], payload)
+    checked = services.bank_import_confirm(actor, batch["id"], dict(payload, review_only=True))
+    assert checked["status"] == "PREVIEW" and not CashJournalEntry.objects.exists()
+    decision["confirmed_system_balance"] = checked["rows"][0]["system_balance"]
+    assert decision["confirmed_system_balance"] == "112.00"
+    result = services.bank_import_confirm(actor, batch["id"], payload)
+    assert result["status"] == "CONFIRMED" and result["completeness_pending"]
+    assert result["rows"][0]["balance_difference"] == "8.00"
+    assert services.bank_balances(actor)["items"][0]["readiness"] == "PENDING_REVIEW"
+    assert services.bank_import_confirm(actor, batch["id"], payload)["id"] == batch["id"]
+
+
+def test_cancel_import_cannot_reopen_balance_after_account_closed(actor, account):
+    batch = confirm(actor, preview(actor, account))
+    services.cash_create_entry(
+        actor,
+        dict(
+            bank_account_id=account.pk,
+            business_date="2026-11-01",
+            summary="fee",
+            expense="110",
+            payer="bank",
+            purpose="BANK_FEE",
+            evidence_reference="fee",
+            idempotency_key="bank-fee",
+        ),
+    )
+    services.bank_account_update(actor, account.pk, dict(version=account.version, status="CLOSED"))
+    with pytest.raises(HttpError, match="关闭"):
+        services.bank_import_cancel(
+            actor,
+            batch["id"],
+            dict(version=batch["version"], reason="错误", idempotency_key="cancel"),
+        )
+    assert services.bank_balances(actor)["total_balance"] == "0.00"
+
+
+def test_date_only_transactions_do_not_invent_intraday_balances(actor, account):
+    content = workbook(
+        RURAL,
+        [
+            [
+                1,
+                "evening",
+                "20261101",
+                "CNY",
+                "10.00",
+                "",
+                "115.00",
+                account.account_number,
+                "",
+                "甲",
+                "00123",
+                "",
+                "",
+                "",
+                "晚到",
+            ],
+            [
+                2,
+                "morning",
+                "20261101",
+                "CNY",
+                "5.00",
+                "",
+                "105.00",
+                account.account_number,
+                "",
+                "乙",
+                "00456",
+                "",
+                "",
+                "",
+                "早到",
+            ],
+        ],
+    )
+    batch = services.bank_import_preview(
+        actor, account.pk, SimpleUploadedFile("day.xlsx", content), idempotency_key="day"
+    )
+    result = confirm(actor, batch)
+    assert services.bank_balances(actor)["total_balance"] == "115.00"
+    for row in result["rows"]:
+        entry = services.cash_entry(actor, row["entry_id"])
+        assert entry["balance_status"] == "TIME_UNCERTAIN"
+        assert entry["balance_before"] is None and entry["balance"] is None
+        assert row["system_balance"] is None and row["has_time"] is False
+
+
+def test_statement_review_projects_decisions_in_source_time_order(actor, account):
+    content = workbook(
+        ICBC,
+        [
+            ["凭证2", "00123", "2026-11-01 16:00:00", "10", "", "115", "甲", "", "下午", ""],
+            ["凭证1", "00234", "2026-11-01 09:00:00", "5", "", "105", "乙", "", "上午", ""],
+        ],
+    )
+    batch = services.bank_import_preview(
+        actor, account.pk, SimpleUploadedFile("two.xlsx", content), idempotency_key="two"
+    )
+    afternoon, morning = batch["rows"]
+    assert afternoon["system_balance"] == "115.00"
+    assert morning["system_balance"] == "105.00"
+    decisions = [
+        dict(row_id=afternoon["id"], action="POST"),
+        dict(row_id=morning["id"], action="SKIP", reason="排除"),
+    ]
+    command = dict(version=batch["version"], idempotency_key="skip-change", decisions=decisions)
+    result = services.bank_import_confirm(actor, batch["id"], dict(command, review_only=True))
+    assert result["rows"][0]["system_balance"] == "110.00"
+    assert result["rows"][0]["balance_difference"] == "5.00"
+    assert result["rows"][1]["system_balance"] is None
+    with pytest.raises(HttpError, match="余额"):
+        services.bank_import_confirm(actor, batch["id"], command)
+    assert not CashJournalEntry.objects.exists()
+    decisions[0]["confirmed_system_balance"] = "110.00"
+    services.bank_import_confirm(actor, batch["id"], command)
+    assert CashJournalEntry.objects.count() == 1
+
+
+def test_legacy_preview_requires_cancellation_before_reimport(actor, account):
+    from modules.annotation.models.bank_imports import BankImportBatch
+
+    batch = preview(actor, account)
+    saved = BankImportBatch.objects.get(pk=batch["id"])
+    saved.rows.update(has_time=None)
+    with default_storage.open(saved.source_path, "rb") as file:
+        source = file.read()
+    with pytest.raises(HttpError, match="撤销.*重新导入") as exc:
+        confirm(actor, batch)
+    assert exc.value.status_code == 409
+    assert not CashJournalEntry.objects.exists()
+    for data in [
+        services.bank_import_detail(actor, batch["id"]),
+        services.bank_imports(actor)["items"][0],
+    ]:
+        assert not data["capabilities"]["can_confirm"]
+        assert data["capabilities"]["can_cancel"]
+        assert any("撤销" in warning and "重新导入" in warning for warning in data["warnings"])
+    services.bank_import_cancel(
+        actor,
+        batch["id"],
+        dict(version=batch["version"], reason="旧版预览", idempotency_key="cancel"),
+    )
+    retry = services.bank_import_preview(
+        actor, account.pk, SimpleUploadedFile("new.xlsx", source), idempotency_key="new-preview"
+    )
+    assert retry["id"] != batch["id"] and retry["rows"][0]["has_time"] is False
+    assert confirm(actor, retry)["status"] == "CONFIRMED"
+    BankImportBatch.objects.get(pk=retry["id"]).rows.update(has_time=None)
+    replay = confirm(actor, retry)
+    assert replay["status"] == "CONFIRMED" and not replay["warnings"]
+    assert CashJournalEntry.objects.count() == 1
+
+
+def test_new_invalid_currency_row_can_be_skipped_alongside_valid_date_only_row(actor, account):
+    content = workbook(
+        [*ICBC, "币种", "交易币种"],
+        [
+            ["旧", "00123", "2026-11-01", "5", "", "105", "甲", "", "外币", "", "CNY", "USD"],
+            ["新", "00234", "2026-11-02", "10", "", "110", "乙", "", "本币", "", "CNY", "人民币"],
+        ],
+    )
+    batch = services.bank_import_preview(
+        actor, account.pk, SimpleUploadedFile("two.xlsx", content), idempotency_key="two"
+    )
+    invalid, valid = batch["rows"]
+    assert invalid["status"] == "ERROR" and invalid["has_time"] is None
+    assert valid["status"] == "READY" and valid["has_time"] is False
+    assert batch["capabilities"]["can_confirm"] and not batch["warnings"]
+    decisions = [
+        dict(row_id=invalid["id"], action="SKIP", reason="外币"),
+        dict(row_id=valid["id"], action="POST"),
+    ]
+    result = services.bank_import_confirm(
+        actor,
+        batch["id"],
+        dict(version=batch["version"], idempotency_key="confirm", decisions=decisions),
+    )
+    assert [row["status"] for row in result["rows"]] == ["SKIPPED", "POSTED"]
+    assert CashJournalEntry.objects.get().income == Decimal("10.00")

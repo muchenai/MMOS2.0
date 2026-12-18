@@ -1,5 +1,5 @@
 import { ConfigProvider } from "antd";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import dayjs from "dayjs";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
@@ -7,6 +7,7 @@ import { CandidateArrivals, CandidateCheckouts } from "./CandidateActivities";
 
 const api = vi.hoisted(() => ({
   arrivals: vi.fn(),
+  candidatePage: vi.fn(),
   checkouts: vi.fn(),
   resolve: vi.fn(),
   retryWriteback: vi.fn(),
@@ -18,7 +19,7 @@ vi.mock("./projectTrainingApi", () => ({
 
 vi.mock("./api", () => ({
   hrApi: {
-    candidatePage: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+    candidatePage: api.candidatePage,
   },
 }));
 
@@ -40,6 +41,7 @@ function renderWithProviders(ui: React.ReactNode) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  api.candidatePage.mockResolvedValue({ items: [], total: 0 });
   api.arrivals.mockResolvedValue({
     items: [
       {
@@ -131,6 +133,34 @@ it("passes unsigned=true for 未签退跟进", async () => {
   renderWithProviders(<CandidateArrivals unsigned navigate={vi.fn()} />);
   expect(await screen.findByLabelText("未签退跟进筛选条件")).toBeInTheDocument();
   expect(api.arrivals).toHaveBeenCalledWith({ day: today, unsigned: true }, expect.any(AbortSignal));
+});
+
+it("distinguishes same-name candidates by recruitment number and submits the selected ID", async () => {
+  const common = { name: "签退员2", training_project_name: "项目A", arrival_date: "2026-12-08" };
+  api.candidatePage.mockResolvedValue({
+    items: [
+      { ...common, id: 11, recruitment_number: "REC-011" },
+      { ...common, id: 12, recruitment_number: "REC-012" },
+      { ...common, id: 13, recruitment_number: null },
+    ],
+    total: 3,
+  });
+  renderWithProviders(<CandidateCheckouts navigate={vi.fn()} />);
+  const buttons = await screen.findAllByRole("button", { name: /^核\s*对$/ });
+  fireEvent.click(buttons[0]);
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.mouseDown(dialog.getByRole("combobox"));
+  const option = { selector: ".ant-select-item-option-content" };
+  await waitFor(() => {
+    expect(screen.getByText(/签退员2 · REC-011 · 项目A · 2026-12-08/, option)).toBeVisible();
+    expect(screen.getByText(/签退员2 · 候选人 #13/, option)).toBeVisible();
+  });
+  fireEvent.click(screen.getByText(/签退员2 · REC-012/, option));
+  fireEvent.change(dialog.getByRole("textbox"), { target: { value: "已核对 REC-012" } });
+  fireEvent.click(dialog.getByRole("button", { name: "确认关联" }));
+  await waitFor(() => expect(api.resolve).toHaveBeenCalledExactlyOnceWith("chk-2", {
+    candidate_id: 12, reason: "已核对 REC-012", expected_version: 1,
+  }));
 });
 
 it("resets page to 1 when filtering CandidateCheckouts and supports reset", async () => {

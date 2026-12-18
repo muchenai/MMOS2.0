@@ -124,6 +124,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
 
   // Finance workbook preview-then-confirm modal
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const previewVersion = useRef(0);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importNote, setImportNote] = useState('');
   const [importPreview, setImportPreview] = useState<CommissionImportPreviewOut | null>(null);
@@ -452,6 +453,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   // -------------------------------------------------------------------------
 
   const openImportModal = () => {
+    previewVersion.current++;
     setImportFile(null);
     setImportNote('');
     setImportPreview(null);
@@ -464,10 +466,13 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       setImportError('请先选择财务提成核算表（.xlsx 或 .csv）');
       return;
     }
+    const version = ++previewVersion.current;
     setBusyAction('preview-import');
+    setImportPreview(null);
     setImportError(null);
     try {
       const preview = await commissionsApi.previewImport(month, importFile);
+      if (version !== previewVersion.current) return;
       setImportPreview(preview);
       if (preview.error_count > 0) {
         message.warning(`预检发现 ${preview.error_count} 处异常，请修正表格后再重新上传`);
@@ -477,6 +482,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
         );
       }
     } catch (err) {
+      if (version !== previewVersion.current) return;
       setImportPreview(null);
       setImportError(errorMessage(err, '预检财务提成表失败'));
     } finally {
@@ -485,7 +491,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   };
 
   const handleConfirmImport = async () => {
-    if (!importFile || !importPreview || !importPreview.can_confirm) return;
+    if (!importFile || !importPreview?.can_confirm || importPreview.month !== month || busyAction) return;
     setBusyAction('confirm-import');
     setImportError(null);
     try {
@@ -1094,6 +1100,8 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           if (d) {
             const nextMonth = d.format('YYYY-MM');
             setSelectedBatchId(undefined);
+            previewVersion.current++;
+            setImportPreview(null);
             setMonth(nextMonth);
           }
         }}
@@ -1509,7 +1517,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           <Button
             key="preview"
             loading={busyAction === 'preview-import'}
-            disabled={!importFile}
+            disabled={!importFile || Boolean(busyAction)}
             onClick={() => void handlePreviewImport()}
           >
             第一步：上传预检
@@ -1518,7 +1526,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
             key="confirm"
             type="primary"
             loading={busyAction === 'confirm-import'}
-            disabled={!importPreview || !importPreview.can_confirm}
+            disabled={!importPreview?.can_confirm || importPreview.month !== month || Boolean(busyAction)}
             onClick={() => void handleConfirmImport()}
           >
             第二步：确认入库
@@ -1533,7 +1541,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           />
           <Space wrap align="center">
             <Upload
+              disabled={busyAction === 'confirm-import'}
               beforeUpload={(file) => {
+                previewVersion.current++;
                 setImportFile(file);
                 setImportPreview(null);
                 setImportError(null);
@@ -1547,6 +1557,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   : []
               }
               onRemove={() => {
+                previewVersion.current++;
                 setImportFile(null);
                 setImportPreview(null);
                 setImportError(null);

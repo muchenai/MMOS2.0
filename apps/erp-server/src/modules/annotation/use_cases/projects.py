@@ -1,3 +1,5 @@
+from contextvars import ContextVar
+
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, Subquery
@@ -47,6 +49,8 @@ from .project_names import project_name_write, validate_project_name
 from .project_read_authorization import ProjectReadAuthorization
 from .project_signing import project_quotation_summaries, project_signing_summaries
 from .settlement_access import operation_allowed
+
+_reassignment_handoff = ContextVar("reassignment_handoff", default=None)
 
 
 @authorization_read_scope
@@ -579,13 +583,18 @@ def reassign_project(actor, project_id, data):
     project.save()
     from modules.hr.services import handoff_project_onboarding_items
 
-    handoff_project_onboarding_items(
-        actor,
-        project_id=project.pk,
-        trigger="RESPONSIBLE_CHANGED",
-        previous_pm_id=before["pm_id"],
-        new_pm_id=project.pm_id,
-    )
+    # 仅在本次同步交接中沿用改派前的授权。项目已加锁，新旧负责人均来自本事务。
+    token = _reassignment_handoff.set((actor.pk, project.pk, before["pm_id"], pm.pk))
+    try:
+        handoff_project_onboarding_items(
+            actor,
+            project_id=project.pk,
+            trigger="RESPONSIBLE_CHANGED",
+            previous_pm_id=before["pm_id"],
+            new_pm_id=pm.pk,
+        )
+    finally:
+        _reassignment_handoff.reset(token)
     from .personnel_reconciliation import record_project_pm_change
 
     record_project_pm_change(project, before, actor)

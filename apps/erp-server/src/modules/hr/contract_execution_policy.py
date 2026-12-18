@@ -20,10 +20,13 @@ def contract_execution(signing_status, terms, *, today):
     termination = _read_date(terms.get("termination_effective_on"))
     replacement = _read_date(terms.get("replacement_effective_on"))
     ends_on = contractual_ends_on
-    if replacement is not None and contractual_ends_on is not None:
-        replacement_end = replacement - timedelta(days=1)
-        if replacement <= contractual_ends_on:
-            ends_on = min(contractual_ends_on, replacement_end)
+    if (
+        starts_on
+        and replacement
+        and contractual_ends_on
+        and starts_on < replacement <= contractual_ends_on
+    ):
+        ends_on = replacement - timedelta(days=1)
     projection = {
         "term_type": term_type if term_type in ("fixed", "open_ended") else None,
         "starts_on": starts_on,
@@ -46,6 +49,8 @@ def contract_execution(signing_status, terms, *, today):
     elif (
         (contractual_ends_on and contractual_ends_on < starts_on)
         or (term_type == "open_ended" and terms.get("ends_on"))
+        or terms.get("replacement_effective_on")
+        and (replacement is None or replacement <= starts_on)
         or terms.get("termination_effective_on")
         and (
             termination is None

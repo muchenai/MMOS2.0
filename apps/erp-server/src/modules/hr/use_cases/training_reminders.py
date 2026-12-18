@@ -11,6 +11,7 @@ from ninja.errors import HttpError
 
 from modules.annotation.types import TERMINAL_PROJECT_STATUSES
 from modules.approval import services as approval
+from modules.approval.models import ApprovalTask
 from modules.audit.services import record_business_operation
 from modules.iam import services as iam
 
@@ -73,45 +74,47 @@ def reconcile_training_reminder(project_id, deadline, *, actor=None):
 @transaction.atomic
 def _ensure_reminder(project_id, deadline):
     lock_local_candidate_updates()
-    pending = _pending(project_id, deadline)
-    if not pending.exists():
+    count = _pending(project_id, deadline).count()
+    if not count:
         return None
-    reminder, created = ProjectTrainingReminder.objects.select_for_update().get_or_create(
+    reminder, _ = ProjectTrainingReminder.objects.select_for_update().get_or_create(
         project_id=project_id, deadline_on=deadline
     )
-    if reminder.task_id is None:
+    if reminder.task_id is None or reminder.closed_at is not None:
+        task_round = reminder.task.round + 1 if reminder.task_id else 1
         reminder.task = approval.open_business_task(
             approval_type=TYPE,
             object_type="project_training_reminder",
             object_id=reminder.pk,
             initiator_id=None,
-            round=1,
+            round=task_round,
             snapshot={
                 "project_id": project_id,
                 "project_name": reminder.project.project_name,
                 "deadline_on": deadline.isoformat(),
-                "remaining_count": pending.count(),
+                "remaining_count": count,
             },
         )
-        reminder.save(update_fields=["task"])
+        reminder.closed_at = None
+        reminder.save(update_fields=["task", "closed_at"])
+        record_business_operation(
+            actor=None,
+            action="project_training.reminder_created",
+            object_type="project_training_reminder",
+            object_id=reminder.pk,
+            before={"state": "closed"} if task_round > 1 else None,
+            after={
+                "project_id": project_id,
+                "remaining_count": count,
+                "state": "pending",
+            },
+        )
     delivery, _ = TrainingNotificationDelivery.objects.get_or_create(
         key=f"assessment:{project_id}:{deadline}",
         defaults={"kind": "assessment", "business_date": deadline, "reminder": reminder},
     )
     if delivery.state in {"pending", "blocked"}:
         _enqueue_notice(delivery.pk)
-    if created:
-        record_business_operation(
-            actor=None,
-            action="project_training.reminder_created",
-            object_type="project_training_reminder",
-            object_id=reminder.pk,
-            after={
-                "project_id": project_id,
-                "remaining_count": pending.count(),
-                "state": "pending",
-            },
-        )
     return reminder.pk
 
 
@@ -144,14 +147,20 @@ def training_task_ids(actor, *, tab):
     rows = ProjectTrainingReminder.objects.filter(project_id__in=projects, task__isnull=False)
     if tab == "PENDING":
         rows = rows.filter(closed_at__isnull=True, task__status="PENDING")
-    elif tab == "HANDLED":
-        rows = rows.filter(task__handled_by=actor).exclude(task__status="PENDING")
-    else:
-        return []
-    return rows.values_list("task_id", flat=True)
+        return rows.values_list("task_id", flat=True)
+    if tab == "HANDLED":
+        # The reminder points at the latest round only. Keep earlier decisions in history.
+        return (
+            ApprovalTask.objects.filter(
+                instance_id__in=rows.values("task__instance_id"), handled_by=actor
+            )
+            .exclude(status="PENDING")
+            .values_list("pk", flat=True)
+        )
+    return []
 
 
-def training_reminder_detail(actor, reminder_id):
+def training_reminder_detail(actor, reminder_id, *, task_id=None):
     reminder = (
         ProjectTrainingReminder.objects.select_related("project")
         .filter(pk=reminder_id, project_id__in=assessment_project_ids(actor))
@@ -159,20 +168,25 @@ def training_reminder_detail(actor, reminder_id):
     )
     if reminder is None:
         raise HttpError(403, "无权查看该项目培训待办")
-    pending = [
-        row
-        for row in _pending(reminder.project_id, reminder.deadline_on)
-        .select_related("candidate")
-        .order_by("pk")
-        if can_assess_candidate(actor, row.candidate_id, reminder.project_id)
-    ]
+    active = reminder.closed_at is None and (task_id is None or task_id == reminder.task_id)
+    pending = (
+        [
+            row
+            for row in _pending(reminder.project_id, reminder.deadline_on)
+            .select_related("candidate")
+            .order_by("pk")
+            if can_assess_candidate(actor, row.candidate_id, reminder.project_id)
+        ]
+        if active
+        else []
+    )
     deadline = datetime.combine(reminder.deadline_on, time(18), tzinfo=BUSINESS_TZ)
     return {
         "id": reminder.pk,
         "project_id": reminder.project_id,
         "project_name": reminder.project.project_name,
         "deadline_on": reminder.deadline_on,
-        "overdue": reminder.closed_at is None and timezone.now() > deadline,
+        "overdue": active and timezone.now() > deadline,
         "remaining_count": len(pending),
         "items": [
             {

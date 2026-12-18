@@ -28,7 +28,7 @@ from .fadada import FadadaClient, FadadaError
 logger = logging.getLogger("modules.integration.fadada")
 
 _PLACEHOLDER = re.compile(r"\$\{([A-Za-z0-9_.-]+)\}|\{\{([A-Za-z0-9_.-]+)\}\}")
-_TERMINAL_FAILURE_STATUSES = frozenset({"task_terminated", "expired", "abolishing", "revoked"})
+_TERMINAL_FAILURE_STATUSES = frozenset({"task_terminated", "expired", "revoked"})
 _IDENTITY_KEYS = ("actorOpenId", "actorFDDId", "accountName", "identNameForMatch")
 
 

@@ -244,7 +244,9 @@ def apply_amendment(actor, project, quote, row):
         batch.version += 1
         batch.updated_by = actor
         fields = ["amount", "quotation_amended", "version", "updated_by", "updated_at"]
-        if batch.tax_basis == "INCLUSIVE":
+        if batch.tax_basis == "INCLUSIVE" or (
+            batch.tax_amount is not None and batch.tax_amount > batch.amount
+        ):
             batch.tax_basis = batch.tax_amount = None
             batch.tax_confirmed_by = batch.tax_confirmed_at = None
             fields.extend(["tax_basis", "tax_amount", "tax_confirmed_by", "tax_confirmed_at"])

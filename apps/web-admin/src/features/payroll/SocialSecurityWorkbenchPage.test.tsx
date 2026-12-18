@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SocialSecurityWorkbenchPage from './SocialSecurityWorkbenchPage';
 import { PersonBenefitsPanel } from '../hr/PersonBenefitsPanel';
 import { socialSecurityApi } from './socialSecurityApi';
@@ -69,6 +69,51 @@ const baseOverview = {
 };
 
 describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () => {
+  const taskList: Awaited<ReturnType<typeof socialSecurityApi.tasks>> = {
+    month: '2026-11',
+    total: 1,
+    first_half_count: 1,
+    second_half_count: 0,
+    remove_count: 0,
+    items: [
+      {
+        id: 21,
+        person_id: 101,
+        profile_id: 11,
+        employee_no: 'MCE40001',
+        person_name: '张早入',
+        employment_status: 'EMPLOYED',
+        payroll_entity_id: 1,
+        payroll_entity_name: '重庆沐晨人工智能科技有限公司',
+        city: '重庆',
+        month: '2026-11',
+        task_type: 'ADD',
+        task_type_label: '增员',
+        batch_round: 'FIRST_HALF',
+        batch_round_label: '上半月批次（当月15~20日）',
+        status: 'PENDING',
+        status_label: '待办理',
+        trigger_source: 'ONBOARDING',
+        trigger_source_label: '入职触发',
+        trigger_date: '2026-11-10',
+        effective_month: '2026-11',
+        merged_into_month: null,
+        id_number_masked: '500103********1235',
+        contribution_base: '5000.00',
+        receipt_file_id: null,
+        receipt_file_name: '',
+        receipt_download_url: '',
+        receipt_uploaded_at: null,
+        failure_reason: '',
+        note: '',
+        version: 1,
+        handled_by_name: '',
+        handled_at: null,
+        updated_at: '2026-11-10T10:00:00+08:00',
+      },
+    ],
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(socialSecurityApi.overview).mockResolvedValue(baseOverview);
@@ -103,50 +148,7 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
         },
       ],
     });
-    vi.mocked(socialSecurityApi.tasks).mockResolvedValue({
-      month: '2026-11',
-      total: 1,
-      first_half_count: 1,
-      second_half_count: 0,
-      remove_count: 0,
-      items: [
-        {
-          id: 21,
-          person_id: 101,
-          profile_id: 11,
-          employee_no: 'MCE40001',
-          person_name: '张早入',
-          employment_status: 'EMPLOYED',
-          payroll_entity_id: 1,
-          payroll_entity_name: '重庆沐晨人工智能科技有限公司',
-          city: '重庆',
-          month: '2026-11',
-          task_type: 'ADD',
-          task_type_label: '增员',
-          batch_round: 'FIRST_HALF',
-          batch_round_label: '上半月批次（当月15~20日）',
-          status: 'PENDING',
-          status_label: '待办理',
-          trigger_source: 'ONBOARDING',
-          trigger_source_label: '入职触发',
-          trigger_date: '2026-11-10',
-          effective_month: '2026-11',
-          merged_into_month: null,
-          id_number_masked: '500103********1235',
-          contribution_base: '5000.00',
-          receipt_file_id: null,
-          receipt_file_name: '',
-          receipt_download_url: '',
-          receipt_uploaded_at: null,
-          failure_reason: '',
-          note: '',
-          version: 1,
-          handled_by_name: '',
-          handled_at: null,
-          updated_at: '2026-11-10T10:00:00+08:00',
-        },
-      ],
-    });
+    vi.mocked(socialSecurityApi.tasks).mockResolvedValue(taskList);
     vi.mocked(socialSecurityApi.stopReminders).mockResolvedValue({
       month: '2026-11',
       third_last_working_day: '2026-11-26',
@@ -269,7 +271,8 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
 
     fireEvent.click(screen.getByText(/两轮增减员与回执/));
     expect(await screen.findByText(/2026-11-26/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /回执办结/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /标记已提交/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /回执办结/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText(/实缴导入与对账台账/));
     expect(await screen.findByText(/1695.00/)).toBeInTheDocument();
@@ -344,45 +347,47 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
     );
   });
 
+  const preview = {
+    payroll_entity_id: 1,
+    payroll_entity_name: '重庆沐晨人工智能科技有限公司',
+    default_month: '2026-11',
+    file_count: 1,
+    total_detail_rows: 1,
+    new_detail_rows: 1,
+    skipped_duplicate_rows: 0,
+    backpay_row_count: 0,
+    tax_receipt_count: 0,
+    error_count: 0,
+    can_confirm: true,
+    personal_total: '400.00',
+    company_total: '0.00',
+    tax_receipt_total: '0.00',
+    files: [
+      {
+        filename: '2026-11——养老（个人）.xlsx',
+        template_type: 'CD_7',
+        template_label: '成都7列单险种明细',
+        detected_month: '2026-11',
+        detected_insurance_type: 'PENSION',
+        detected_payer_side: 'PERSONAL',
+        needs_label_confirmation: false,
+        row_count: 1,
+        valid_count: 1,
+        duplicate_count: 0,
+        backpay_count: 0,
+        tax_receipt_count: 0,
+        error_count: 0,
+        personal_total: '400.00',
+        company_total: '0.00',
+        tax_receipt_total: '0.00',
+        warnings: [],
+      },
+    ],
+    errors: [],
+  };
+
   it('marks previewDirty and disables confirm when Chengdu file override changes until re-previewed', async () => {
-    vi.mocked(socialSecurityApi.previewPaymentsImport).mockResolvedValue({
-      payroll_entity_id: 1,
-      payroll_entity_name: '重庆沐晨人工智能科技有限公司',
-      default_month: '2026-11',
-      file_count: 1,
-      total_detail_rows: 1,
-      new_detail_rows: 1,
-      skipped_duplicate_rows: 0,
-      backpay_row_count: 0,
-      tax_receipt_count: 0,
-      error_count: 0,
-      can_confirm: true,
-      personal_total: '400.00',
-      company_total: '0.00',
-      tax_receipt_total: '0.00',
-      files: [
-        {
-          filename: '2026-11——养老（个人）.xlsx',
-          template_type: 'CD_7',
-          template_label: '成都7列单险种明细',
-          detected_month: '2026-11',
-          detected_insurance_type: 'PENSION',
-          detected_payer_side: 'PERSONAL',
-          needs_label_confirmation: false,
-          row_count: 1,
-          valid_count: 1,
-          duplicate_count: 0,
-          backpay_count: 0,
-          tax_receipt_count: 0,
-          error_count: 0,
-          personal_total: '400.00',
-          company_total: '0.00',
-          tax_receipt_total: '0.00',
-          warnings: [],
-        },
-      ],
-      errors: [],
-    });
+    vi.mocked(socialSecurityApi.previewPaymentsImport).mockResolvedValue(preview);
 
     const { container } = render(<SocialSecurityWorkbenchPage search="?month=2026-11&tab=payments" />);
     expect(await screen.findByText(/1695.00/)).toBeInTheDocument();
@@ -472,5 +477,87 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
     await waitFor(() => expect(socialSecurityApi.personSummary).toHaveBeenCalledWith(101, expect.any(AbortSignal)));
     expect(await screen.findByText('社保（五险）')).toBeInTheDocument();
     expect(screen.getByText('¥5000.00')).toBeInTheDocument();
+  });
+
+  it('social files added while previewing must be checked before posting', async () => {
+    const answer = preview;
+    const staged = vi.mocked(socialSecurityApi.previewPaymentsImport);
+    const send = vi.mocked(socialSecurityApi.confirmPaymentsImport);
+    type Preview = Awaited<ReturnType<typeof socialSecurityApi.previewPaymentsImport>>;
+    let finish!: (preview: Preview) => void;
+    staged.mockImplementationOnce(
+      () =>
+        new Promise<Preview>(resolve => {
+          finish = resolve;
+        }),
+    );
+    send.mockImplementationOnce(() => new Promise(() => {}));
+    const { container } = render(<SocialSecurityWorkbenchPage search="?month=2026-11&tab=payments" />);
+    await screen.findByText(/1695.00/);
+    const addFile = async (name: string) => {
+      const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      fireEvent.change(input, {
+        target: {
+          files: [
+            new File(['synthetic'], name, {
+              type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            }),
+          ],
+        },
+      });
+      await screen.findByText(name);
+    };
+    await addFile(answer.files[0].filename);
+    fireEvent.click(screen.getByRole('button', { name: /校验并预览/ }));
+    await waitFor(() => expect(staged).toHaveBeenCalledTimes(1));
+    await addFile('新增文件B.xlsx');
+    await act(async () => {
+      finish(answer);
+    });
+    const submit = screen.getByRole('button', { name: /确认导入并智能对账/ });
+    fireEvent.click(submit);
+    expect(submit).toBeDisabled();
+    const checked = staged.mock.calls[0][2].map(f => f.name);
+    expect(checked).toEqual([answer.files[0].filename]);
+    expect(send).not.toHaveBeenCalled();
+    staged.mockResolvedValueOnce({
+      ...answer,
+      file_count: 2,
+      files: [...answer.files, { ...answer.files[0], filename: '新增文件B.xlsx' }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: /校验并预览/ }));
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][2].map(f => f.name)).toEqual([answer.files[0].filename, '新增文件B.xlsx']);
+  });
+
+  it('failed task navigation must not leave the prior months task actionable', async () => {
+    const { rerender } = render(<SocialSecurityWorkbenchPage search="?month=2026-11&tab=tasks" />);
+    await screen.findByRole('button', { name: /标记已提交/ });
+    expect(socialSecurityApi.tasks).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /回执办结/ })).not.toBeInTheDocument();
+    vi.mocked(socialSecurityApi.tasks).mockRejectedValueOnce(new Error('模拟十二月待办读取失败'));
+    vi.mocked(socialSecurityApi.overview).mockResolvedValueOnce({ ...baseOverview, month: '2026-12' });
+    vi.mocked(socialSecurityApi.submitTask).mockImplementationOnce(() => new Promise(() => {}));
+    rerender(<SocialSecurityWorkbenchPage search="?month=2026-12&tab=tasks" />);
+    await screen.findByText(/模拟十二月待办读取失败/);
+    expect(socialSecurityApi.tasks).toHaveBeenLastCalledWith(
+      expect.objectContaining({ month: '2026-12' }),
+      expect.any(AbortSignal),
+    );
+    expect(screen.getByLabelText('归属月份')).toHaveValue('2026-12');
+    const action = screen.queryByRole('button', { name: /标记已提交/ });
+    expect(action).not.toBeInTheDocument();
+    expect(socialSecurityApi.submitTask).not.toHaveBeenCalled();
+  });
+  it('shows receipt actions for submitted tasks only', async () => {
+    vi.mocked(socialSecurityApi.tasks).mockResolvedValueOnce({
+      ...taskList,
+      items: [{ ...taskList.items[0], status: 'SUBMITTED', status_label: '已提交' }],
+    });
+    render(<SocialSecurityWorkbenchPage search="?month=2026-11&tab=tasks" />);
+    expect(await screen.findByRole('button', { name: /回执办结/ })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /标记已提交/ })).not.toBeInTheDocument();
   });
 });

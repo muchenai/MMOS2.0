@@ -33,6 +33,7 @@ from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
 from modules.hr.models import Candidate, EmploymentAssignment, Person
+from modules.hr.services import scheduling_employment_category
 from modules.iam.models import AuthorizationBinding, RoleProfile, UserPersonLink
 from modules.iam.services import attach_user_names
 from modules.integration.models import FeishuPersonMapping, FeishuPersonnelSourceSnapshot
@@ -392,14 +393,16 @@ def is_daily_intern_person(
     person: Person,
     latest_version_by_person: dict[int, PayrollProfileVersion] | None = None,
     assignment: EmploymentAssignment | None = None,
+    *,
+    employment_type: str | None = None,
 ) -> bool:
-    emp_type_raw = (person.employment_type or "").strip()
-    emp_type = emp_type_raw.upper()
+    emp_type_raw = (employment_type or person.employment_type or "").strip()
+    category = scheduling_employment_category(emp_type_raw)
     # 明确为全职（FULL_TIME / 全职）时，绝不因岗位名称包含「实习」误判为日薪实习生
-    if emp_type == "FULL_TIME" or "全职" in emp_type_raw:
+    if category == "FULL_TIME" or "全职" in emp_type_raw:
         return False
     pos_name = person_position_name(person, assignment)
-    is_intern_type = emp_type == "INTERN" or "实习" in emp_type_raw or "实习" in pos_name
+    is_intern_type = category == "INTERN" or "实习" in emp_type_raw or "实习" in pos_name
     if not is_intern_type:
         return False
     if latest_version_by_person is not None:
@@ -411,12 +414,18 @@ def is_daily_intern_person(
 
 def latest_effective_profile_versions(
     person_ids: list[int] | None = None,
+    *,
+    as_of: date | None = None,
 ) -> dict[int, PayrollProfileVersion]:
     qs = PayrollProfileVersion.objects.filter(
         status=PayrollProfileVersion.Status.EFFECTIVE
     ).select_related("profile")
     if person_ids is not None:
         qs = qs.filter(profile__person_id__in=person_ids)
+    if as_of is not None:
+        qs = qs.filter(effective_from__lte=as_of).filter(
+            Q(effective_to__isnull=True) | Q(effective_to__gte=as_of)
+        )
     result: dict[int, PayrollProfileVersion] = {}
     for ver in qs.order_by("profile__person_id", "-effective_from", "-sort_order", "-version_no"):
         pid = ver.profile.person_id
@@ -1807,7 +1816,9 @@ def _scan_eligibility_and_sync_anomalies(
         )
 
     # 2. 线下小语种通勤补贴（AL）双重校验 + 主库岗位/工作地点自相矛盾扫描
-    latest_vers = latest_effective_profile_versions([p.person_id for p in active_people])
+    latest_vers = latest_effective_profile_versions(
+        [p.person_id for p in active_people], as_of=month_end_date(ref_month)
+    )
 
     commute_items: list[dict] = []
     detected_anomalies: list[dict] = []

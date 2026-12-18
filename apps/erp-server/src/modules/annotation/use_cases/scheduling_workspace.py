@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
-from django.db.models import Case, Q, When
+from django.db.models import Case, Exists, F, OuterRef, Q, When
 from ninja.errors import HttpError
 
 from modules.audit.services import business_operations_for_object
@@ -47,7 +47,7 @@ from .personnel_reconciliation import (
     preload_clockin_rows,
     review_cases,
 )
-from .personnel_releases import available_personnel_releases
+from .personnel_releases import available_personnel_releases, published_releases
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
 from .personnel_scheduling_access import ACTIONS, active_schedule_actor, readable_schedule_projects
 from .personnel_scheduling_state import (
@@ -299,27 +299,30 @@ def _public(actor, view, project_id, projects):
         # 未归还短期使用遵循 2026-11-28 规则继续从全职池隐藏。
         listed_people = {r["person_id"] for r in rows if r["person_id"]}
         confirmed_transfers = (
-            _plans()
-            .filter(
-                kind="TRANSFER",
-                status="CONFIRMED",
-                person_id__in=PersonnelArrangement.objects.filter(
-                    kind="RELEASE", status="PUBLISHED"
-                ).values("person_id"),
-            )
+            PersonnelArrangement.objects.filter(kind="TRANSFER", status="CONFIRMED")
             .exclude(person_id__in=listed_people)
-            .order_by("starts_on", "pk")
+            .select_related("project")
         )
-        seen_confirmed = set()
-        for transfer in confirmed_transfers:
-            if transfer.person_id in seen_confirmed:
+        # 申请后可能撤回并重新发布。生效前来源和可用日期取当前释放，去向取确认安排。
+        releases = {
+            release.person_id: release
+            for release in published_releases()
+            .filter(
+                ~Exists(unreturned_secondments(OuterRef("person_id"))),
+                person_id__in=confirmed_transfers.values("person_id"),
+            )
+            .select_related("person", "manager", "project")
+        }
+        for transfer in confirmed_transfers.filter(person_id__in=releases).order_by(
+            "starts_on", "pk"
+        ):
+            release = releases.pop(transfer.person_id, None)
+            if release is None:
                 continue
-            if unreturned_secondments(transfer.person_id).exists():
-                continue
-            seen_confirmed.add(transfer.person_id)
-            row = _plan_row(transfer)
+            row = _plan_row(release)
             row.update(
                 classification="FULL_TIME",
+                _work_experience_summary=release.person.work_experience_summary,
                 confirmed_plan_kind=transfer.kind,
                 confirmed_plan_status=transfer.status,
                 confirmed_plan_project_name=transfer.project.project_name,
@@ -728,7 +731,8 @@ def _source_sync_status(project_ids, projects):
             project_id__in=project_ids,
             status__in=["SUCCEEDED", "PARTIAL", "FAILED"],
         )
-        .order_by("-finished_at", "-pk")
+        .order_by("project_id", "status", F("finished_at").desc(nulls_last=True), "-pk")
+        .distinct("project_id", "status")
         .values("project_id", "status", "finished_at", "error_code")
     )
     latest_success_by_project = {}
@@ -738,11 +742,12 @@ def _source_sync_status(project_ids, projects):
         pid = job["project_id"]
         finished = job["finished_at"]
         if job["status"] in {"SUCCEEDED", "PARTIAL"}:
-            if pid not in latest_success_by_project:
+            previous = latest_success_by_project.get(pid)
+            if finished and (previous is None or finished > previous):
                 latest_success_by_project[pid] = finished
             if finished and (overall_success is None or finished > overall_success):
                 overall_success = finished
-        elif job["status"] == "FAILED" and pid not in latest_failed_by_project:
+        else:
             latest_failed_by_project[pid] = job
     failed_names = []
     latest_failed_at = None
@@ -1483,7 +1488,20 @@ def scheduling_rows(
     source_sync = None
     if view == "cases":
         _complete_review_page(items)
-        sync_project_ids = ids if digest_id else [project_id] if project_id else list(projects)
+        # Keep the digest or single-project scope even when a multiselect filter is present.
+        sync_project_ids = set(ids)
+        if project_id_set:
+            sync_project_ids.intersection_update(project_id_set)
+        if project_term:
+            sync_project_ids = {
+                pid
+                for pid in sync_project_ids
+                if pid in observed_projects
+                and (
+                    project_term in observed_projects[pid]["name"].casefold()
+                    or project_term in (observed_projects[pid]["project_code"] or "").casefold()
+                )
+            }
         source_sync = _source_sync_status(sync_project_ids, projects)
     if view in {"intern", "rests"}:
         _add_rest_summaries([r for r in items if r["kind"] in {"LEAVE", "EXTRACT"}], projects)

@@ -237,7 +237,9 @@ def handoff_project_onboarding_items(
     if onboarding_enabled() and not permits_onboarding_action(actor, "hr.change_pendingonboarding"):
         from modules.annotation import services as annotation
 
-        annotation.authorize_personnel_handoff(actor, project_id, trigger)
+        annotation.authorize_personnel_handoff(
+            actor, project_id, trigger, previous_pm_id=previous_pm_id, new_pm_id=new_pm_id
+        )
     project = Project.objects.select_for_update().get(pk=project_id)
     if trigger == "PROJECT_ENDED" and project.status not in TERMINAL_PROJECT_STATUSES:
         raise HttpError(409, "项目尚未结束，不能转交人事")
@@ -246,7 +248,7 @@ def handoff_project_onboarding_items(
     candidates = list(
         Candidate.objects.filter(training_project_id=project_id, status="ACTIVE").order_by("pk")
     )
-    recipient = _recipient(trigger, new_pm_id)
+    recipient = _recipient(trigger, project.pm_id)
     result = []
     for candidate in candidates:
         rows = _candidate_onboardings(candidate)
@@ -267,7 +269,7 @@ def handoff_project_onboarding_items(
                         trigger_key=f"{trigger.lower()}:{project_id}:training",
                         original_key=original_key,
                         original_user=original_user,
-                        recipient=_recipient(trigger, new_pm_id, training=True),
+                        recipient=_recipient(trigger, project.pm_id, training=True),
                     )
                 )
         for onboarding in rows:

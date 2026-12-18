@@ -236,7 +236,12 @@ def test_failed_snapshot_only_allocates_visible_manager_days(failed_report):
 
 
 @pytest.mark.parametrize("offset", [0, 3])
-def test_failed_cutoff_never_counts_later_zero_filled_days(failed_report, offset):
+@pytest.mark.parametrize("preview", [False, True])
+def test_failed_cutoff_never_counts_later_zero_filled_days(failed_report, offset, preview):
+    if preview:
+        failed_report.pk = None
+        failed_report.preview_last_success = True
+        failed_report.result["issues"].append("calculation:last_success")
     week = failed_report.week_start
     failed_report.result["source_snapshot"]["cutoff"] = "2026-10-25"
     for i, day in enumerate(failed_report.result["daily"]):

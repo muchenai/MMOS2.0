@@ -1,12 +1,25 @@
 """离职正式生效后结束主合同执行的联动规则。"""
 
 from datetime import date
+from uuid import uuid4
 
 import pytest
+from ninja.errors import HttpError
 
 from modules.audit.models import BusinessOperation
+from modules.hr import services
 from modules.hr.contract_execution_policy import contract_execution
-from modules.hr.models import EmploymentContract, Person, PersonnelChange, Resignation
+from modules.hr.historical_contract_schemas import (
+    HistoricalContractInput,
+    HistoricalContractUpdateInput,
+)
+from modules.hr.models import (
+    EmploymentContract,
+    PendingOnboarding,
+    Person,
+    PersonnelChange,
+    Resignation,
+)
 from modules.hr.use_cases import contract_exit
 
 
@@ -191,6 +204,255 @@ def test_terminated_contract_stops_on_the_exit_date():
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("registered_on", ["2026-11-20", "2026-11-22", "2026-12-31"])
+def test_exit_keeps_earliest_termination_and_original_evidence(registered_on):
+    person = _person()
+    contract = _contract(person)
+    registration = {
+        "termination_effective_on": registered_on,
+        "termination_source": "manual",
+    }
+    contract.details["terms"].update(registration)
+    contract.save(update_fields=["details"])
+    result = contract_exit.terminate_main_contracts_for_exit(
+        person, effective_on=date(2026, 11, 22), change_id=78, reason="离职正式生效"
+    )
+    contract.refresh_from_db()
+    terms = contract.details["terms"]
+    assert contract_execution("signed", terms, today=date(2026, 11, 22))["state"] == "terminated"
+    if registered_on <= "2026-11-22":
+        assert result["already_terminated"] == 1
+        assert terms["termination_effective_on"] == registered_on
+        assert terms["termination_source"] == "manual"
+        assert terms["revision"] == 3
+    else:
+        assert result["applied"] == 1
+        assert terms["termination_effective_on"] == "2026-11-22"
+        assert terms["termination_source"] == "resignation_link"
+        assert terms["revision"] == 4
+        assert contract.details["exit_link"]["previous_termination"] == registration
+        assert contract_execution("signed", terms, today=date(2026, 11, 21))["state"] == "in_effect"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("existing", [None, "2026-11-20", "2026-11-22"])
+def test_historical_edit_cannot_postpone_an_applied_exit(django_user_model, settings, existing):
+    settings.HR_ONBOARDING_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="historical-exit")
+    person = _person()
+    contract = _contract(person, source="hr_historical_material")
+    if existing:
+        contract.details["terms"]["termination_effective_on"] = existing
+        contract.save(update_fields=["details"])
+    contract_exit.terminate_main_contracts_for_exit(
+        person, effective_on=date(2026, 11, 22), change_id=79, reason="离职正式生效"
+    )
+    contract.refresh_from_db()
+    assert contract.details["historical_revision"] == 1
+    payload = HistoricalContractUpdateInput(
+        expected_revision=1,
+        contract_type="劳动合同",
+        contract_number="TEST-EXIT",
+        contract_form="",
+        affiliation="",
+        term_type="fixed",
+        starts_on=date(2026, 11, 1),
+        ends_on=date(2027, 10, 31),
+        signed_at=contract.details["signed_at"],
+        termination_effective_on=date(2026, 12, 31),
+        reason="补录终止日期",
+    )
+    with pytest.raises(HttpError, match="离职日期"):
+        services.update_historical_contract(actor, contract.pk, payload, None)
+    contract.refresh_from_db()
+    assert contract.details["terms"]["termination_effective_on"] == (existing or "2026-11-22")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("original", [True, False])
+def test_correction_cannot_move_a_recorded_replacement_boundary(
+    django_user_model, settings, original
+):
+    settings.HR_ONBOARDING_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="historical-replacement")
+    contract = _contract(_person(), source="hr_historical_material")
+    if original:
+        contract.details["terms"]["replacement_effective_on"] = "2026-11-21"
+    else:
+        contract.details.update(
+            replaces_contract_id=contract.pk + 1, replacement_effective_on="2026-11-01"
+        )
+    contract.save(update_fields=["details"])
+    correction = HistoricalContractUpdateInput(
+        expected_revision=0,
+        contract_type="劳动合同",
+        contract_number="REPLACEMENT",
+        contract_form="",
+        affiliation="",
+        term_type="fixed",
+        starts_on=date(2026, 11, 21),
+        ends_on=date(2027, 10, 31),
+        signed_at=contract.details["signed_at"],
+        reason="更正开始日",
+    )
+    with pytest.raises(HttpError, match="替代生效日") as exc:
+        services.update_historical_contract(actor, contract.pk, correction, None)
+    assert exc.value.status_code == 409
+    assert EmploymentContract.objects.get(pk=contract.pk).details == contract.details
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("operation", ["add", "correct"])
+def test_historical_signed_main_contract_applies_its_first_effective_exit(
+    django_user_model, settings, operation
+):
+    settings.HR_ONBOARDING_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="historical-after-exit")
+    person = _person()
+    first = PersonnelChange.objects.create(
+        person=person, change_type="RESIGNATION", status="APPLIED"
+    )
+    Resignation.objects.create(
+        person=person, change=first, status="APPLIED", last_working_date=date(2026, 11, 21)
+    )
+    Resignation.objects.create(
+        person=person, status="APPLIED", last_working_date=date(2026, 12, 10)
+    )
+    payload = HistoricalContractInput(
+        person_id=person.pk,
+        request_key=uuid4(),
+        contract_type="劳动合同",
+        contract_number="HIS-1",
+        term_type="fixed",
+        starts_on=date(2026, 11, 1),
+        ends_on=date(2027, 10, 31),
+        signed_at="2026-11-01T10:00:00+08:00",
+        reason="补录原合同",
+    )
+    if operation == "add":
+        created = services.add_historical_contract(actor, payload, None)
+        assert services.add_historical_contract(actor, payload, None) == created
+        contract = EmploymentContract.objects.get(pk=created["id"])
+    else:
+        contract = _contract(
+            person,
+            source="hr_historical_material",
+            state="unknown",
+            signed_at=None,
+            contract_type="",
+            contract_category=None,
+        )
+        correction = HistoricalContractUpdateInput(
+            expected_revision=0, **payload.model_dump(exclude={"request_key", "person_id"})
+        )
+        services.update_historical_contract(actor, contract.pk, correction, None)
+        contract.refresh_from_db()
+
+    terms = contract.details["terms"]
+    assert terms["termination_effective_on"] == "2026-11-22"
+    assert contract.details["exit_link"]["change_id"] == first.pk
+    assert contract.details["historical_revision"] == 1
+    assert contract.details["signed_at"] == payload.signed_at.isoformat()
+    assert terms["ends_on"] == "2027-10-31"
+    assert contract_execution("signed", terms, today=date(2026, 11, 21))["state"] == "in_effect"
+    assert contract_execution("signed", terms, today=date(2026, 11, 22))["state"] == "terminated"
+    assert (
+        BusinessOperation.objects.filter(
+            action="employment_contract.terminated_by_exit", object_id=contract.pk
+        ).count()
+        == 1
+    )
+    contract_exit.terminate_main_contracts_for_exit(
+        person, effective_on=date(2026, 12, 11), change_id=first.pk + 1, reason="复聘后再次离职"
+    )
+    contract.refresh_from_db()
+    assert contract.details["exit_link"]["change_id"] == first.pk
+    assert contract.details["historical_revision"] == 1
+
+
+@pytest.mark.django_db
+def test_direct_ledger_correction_checks_exit_using_corrected_period_without_changing_receipt(
+    django_user_model, settings
+):
+    settings.HR_ONBOARDING_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="historical-direct")
+    person = _person()
+    Resignation.objects.create(
+        person=person, status="APPLIED", last_working_date=date(2026, 11, 21)
+    )
+    case = PendingOnboarding.objects.create(person=person)
+    contract = _contract(
+        person,
+        onboarding_id=case.pk,
+        task_id="signed-original",
+        formal_task_completed=True,
+        terms={"term_type": "fixed", "starts_on": "2026-11-01", "ends_on": "2026-11-10"},
+    )
+    case.details = {"direct_contract_id": contract.pk}
+    case.save(update_fields=["details"])
+    payload = HistoricalContractUpdateInput(
+        expected_revision=0,
+        contract_type="劳动合同",
+        contract_number="HIS-DIRECT",
+        contract_form="电子",
+        affiliation="",
+        term_type="fixed",
+        starts_on=date(2026, 11, 1),
+        ends_on=date(2027, 10, 31),
+        reason="核实原件后更正期限",
+    )
+    services.update_historical_contract(actor, contract.pk, payload, None)
+    contract.refresh_from_db()
+    assert contract.details["task_id"] == "signed-original"
+    assert contract.details["terms"]["ends_on"] == "2026-11-10"
+    assert contract.details["ledger_correction"]["terms"]["ends_on"] == "2027-10-31"
+    assert contract.details["terms"]["termination_effective_on"] == "2026-11-22"
+    [view] = services.list_historical_contracts(actor, search="", offset=0)["items"]
+    assert view["execution"]["state"] == "terminated" and view["revision"] == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("case", ["expired", "auxiliary", "unsigned", "rehired", "earlier"])
+def test_historical_contract_correction_respects_independent_boundaries(
+    django_user_model, settings, case
+):
+    settings.HR_ONBOARDING_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="historical-boundaries")
+    person = _person(employment_status="EMPLOYED" if case == "rehired" else "LEFT")
+    Resignation.objects.create(
+        person=person, status="APPLIED", last_working_date=date(2026, 11, 21)
+    )
+    contract = _contract(
+        person,
+        source="hr_historical_material",
+        state="unknown",
+        signed_at=None,
+        contract_category=None,
+    )
+    payload = HistoricalContractUpdateInput(
+        expected_revision=0,
+        contract_type="保密协议" if case == "auxiliary" else "劳动合同",
+        contract_number="TEST-HISTORY",
+        contract_form="",
+        affiliation="",
+        term_type="fixed",
+        starts_on=date(2026, 11, 22) if case == "rehired" else date(2026, 11, 1),
+        ends_on=date(2026, 11, 21) if case == "expired" else date(2027, 10, 31),
+        signed_at=None if case == "unsigned" else "2026-11-01T10:00:00+08:00",
+        termination_effective_on=date(2026, 11, 20) if case == "earlier" else None,
+        reason="核对历史材料",
+    )
+    services.update_historical_contract(actor, contract.pk, payload, None)
+    contract.refresh_from_db()
+    if case == "earlier":
+        assert contract.details["terms"]["termination_effective_on"] == "2026-11-20"
+        assert contract.details["exit_link"]["effective_on"] == "2026-11-22"
+    else:
+        assert "termination_effective_on" not in contract.details["terms"]
+        assert "exit_link" not in contract.details
+
+
+@pytest.mark.django_db
 def test_late_signature_reapplies_the_effective_resignation():
     person = _person(employment_status=Person.EmploymentStatus.LEFT)
     change = PersonnelChange.objects.create(
@@ -203,6 +465,8 @@ def test_late_signature_reapplies_the_effective_resignation():
         last_working_date=date(2026, 11, 21),
     )
     contract = _contract(person, state="signed")
+    contract.details["terms"]["termination_effective_on"] = "2026-12-31"
+    contract.save(update_fields=["details"])
 
     outcome = contract_exit.apply_late_signature_exit(
         contract, person_id=person.pk, reason="离职后收到迟到签署结果"
@@ -213,6 +477,9 @@ def test_late_signature_reapplies_the_effective_resignation():
     assert contract.details["terms"]["termination_effective_on"] == "2026-11-22"
     assert contract.details["terms"]["termination_source"] == "resignation_link_late_signature"
     assert contract.details["exit_link"]["change_id"] == change.pk
+    assert contract.details["exit_link"]["previous_termination"] == {
+        "termination_effective_on": "2026-12-31"
+    }
 
 
 @pytest.mark.django_db

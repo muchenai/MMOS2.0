@@ -46,11 +46,11 @@ from .acceptance_eligibility import (
     delegated_acceptance_action,
 )
 from .acceptance_numbering import next_acceptance_number
-from .acceptance_tax import review_tax, tax_snapshot, validate_tax
+from .acceptance_tax import review_tax, tax_intent_hashes, tax_snapshot, validate_tax
 from .acceptances import _event, _snapshot, _validate_edit_amount, _write_result
 from .access import check_url, manages_projects, project_for_actor, visible_projects
 from .customer_companies import basic_company_snapshot
-from .quotations import fingerprint, lock_idempotency
+from .quotations import lock_idempotency
 from .settlement_access import operation_rows, require_operation
 
 EDITABLE = {S.DRAFT, S.NEEDS_CHANGES, S.WITHDRAWN}
@@ -283,7 +283,7 @@ def acceptance_create_v2(actor, data):
     for field in ("title", "delivery_scope", "material_url"):
         data[field] = data[field] or ""
     # 历史创建请求的幂等指纹不含这两个可选字段。
-    intent_hash = fingerprint(
+    intent_hashes = tax_intent_hashes(
         {k: v for k, v in data.items() if v is not None or k not in {"tax_basis", "tax_amount"}}
     )
     project = project_for_actor(actor, data.pop("project_id"), lock=True, include_members=True)
@@ -291,7 +291,7 @@ def acceptance_create_v2(actor, data):
     lock_idempotency(actor, key, "acceptance-create")
     existing = AcceptanceBatch.objects.filter(recorded_by=actor, creation_key=key).first()
     if existing is not None:
-        if existing.creation_hash != intent_hash:
+        if existing.creation_hash not in intent_hashes:
             raise HttpError(409, "创建键已用于其他验收内容")
         return _write_result(actor, existing)
     if not creation_status_allowed(project):
@@ -321,7 +321,7 @@ def acceptance_create_v2(actor, data):
         recorded_by=actor,
         updated_by=actor,
         creation_key=key,
-        creation_hash=intent_hash,
+        creation_hash=intent_hashes[0],
         **data,
     )
     _event(actor, batch, "CREATE", {})

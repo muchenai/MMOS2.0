@@ -17,7 +17,9 @@ export function CashRefundDialog({ entry, kind, onSaved, onClose, onDenied }: Ca
   const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
   const availableKey = kind === "REFUND" ? "refundable_amount" : "repayable_amount";
   const available = entry.field_access?.[availableKey]?.read === "full" ? cashCents(entry[availableKey]) : null;
-  const approvalLines = (entry.allocations ?? []).filter(line => line.finance_approval_id);
+  const approvalLines = (entry.allocations ?? []).filter(line =>
+    line.finance_approval_id && ((line.business?.approval_type ?? line.category) === "LOAN_REQUEST") === (kind === "LOAN_REPAYMENT"),
+  );
   return <Modal open centered title={kind === "REFUND" ? "登记退款" : "登记借款归还"} width={680} footer={null} onCancel={() => { if (!mutation.pending) onClose(); }} mask={{ closable: false }} styles={{ body: { maxHeight: "70vh", overflowY: "auto" } }}>
     <Typography.Paragraph>原流水 #{entry.id} · 本次按实际资金发生日期登记。</Typography.Paragraph>
     {canReadField(entry.field_access, availableKey) && <Typography.Paragraph>可登记金额：{entry[availableKey] ?? "—"} 元</Typography.Paragraph>}

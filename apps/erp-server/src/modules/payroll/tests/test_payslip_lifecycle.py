@@ -462,6 +462,53 @@ def test_parallel_generation_never_duplicates_a_version(records):
     assert m.PayslipVersion.objects.count() == 2
 
 
+@pytest.mark.parametrize(
+    ("changed", "exported", "expected"),
+    [(True, False, "GENERATED"), (True, True, "EXPORTED"), (False, False, "DELIVERED")],
+)
+def test_dispute_resolution_follows_reused_slip_delivery_evidence(
+    records, changed, exported, expected
+):
+    manager, people, _, close = records
+    exporter = actor("slip-reuse-exporter", EXPORT)
+    person_id = people[0].pk
+
+    def export(version):
+        job = request_file(exporter, version.pk, "SINGLE", person_id=person_id, file_format="PDF")
+        services.payslips.render_job(job["id"])
+        assert read_file(exporter, job["id"]).startswith(b"%PDF")
+
+    def register(entry, action):
+        services.payslips.register(
+            manager,
+            entry.pk,
+            expected_slip_id=entry.slip_id,
+            action=action,
+            note="核对本人明细",
+            idempotency_key=uuid4(),
+        )
+
+    v1 = close()
+    generated(manager, v1.pk)
+    original = m.PayslipEligibility.objects.get(close=v1, person_id=person_id)
+    export(v1)
+    register(original, "DELIVERED")
+    register(original, "OPEN")
+    v2 = close(2, change=changed)
+    generated(manager, v2.pk, all_staff=True)
+    revised = m.PayslipEligibility.objects.get(close=v2, person_id=person_id)
+    assert revised.slip_id != original.slip_id
+    assert (revised.fingerprint != original.fingerprint) == changed
+    if exported:
+        export(v2)
+    v3 = close(3, change=changed)
+    reused = m.PayslipEligibility.objects.get(close=v3, person_id=person_id)
+    assert reused.slip_id == revised.slip_id and reused.state == "DISPUTED"
+    register(reused, "RESOLVE")
+    reused.refresh_from_db()
+    assert reused.state == expected
+
+
 def test_disputes_survive_all_staff_regeneration_and_relock_with_full_history(records):
     manager, people, _, close = records
     exporter = actor("slip-dispute-exporter", EXPORT)

@@ -516,16 +516,8 @@ def test_terminal_due_events_do_not_starve_later_valid_change(pipeline, monkeypa
     )
 
 
-@pytest.mark.parametrize("authorize_location", [True, False])
-@pytest.mark.parametrize(
-    "kind, source_option, local_name, date_field",
-    [
-        ("更换职场地点", "渝-渝中挑花厂", "渝-渝中桃花厂", "work_location_effective_date"),
-        ("实习生工作地点变更", "线上", "线上", "effective_date"),
-    ],
-)
-def test_work_location_approval_waits_and_applies_only_once(
-    pipeline, monkeypatch, authorize_location, kind, source_option, local_name, date_field
+def stage_location_change(
+    pipeline, effective_day, authorize_location, kind, source_option, local_name, date_field
 ):
     config, person, assignment = (pipeline[key] for key in ("config", "person", "assignment"))
     base = pipeline["authority"]
@@ -565,7 +557,6 @@ def test_work_location_approval_waits_and_applies_only_once(
         work_location=target,
         updated_by=pipeline["user"],
     )
-    tomorrow = timezone.localdate() + timedelta(days=1)
     pipeline["remote"]["detail"] = ApprovalInstanceDetail(
         "instance-1",
         mapping.approval_code,
@@ -579,13 +570,37 @@ def test_work_location_approval_waits_and_applies_only_once(
             {
                 "id": mapping.fields[date_field],
                 "type": "date",
-                "value": f"{tomorrow.isoformat()}T00:00:00+08:00",
+                "value": f"{effective_day.isoformat()}T00:00:00+08:00",
             },
         ),
     )
     event = process(ingest(*signed_request(approval_code=mapping.approval_code)))
     person.refresh_from_db()
     assert person.work_location_ref_id == old.pk
+    return event, old, target
+
+
+@pytest.mark.parametrize("authorize_location", [True, False])
+@pytest.mark.parametrize(
+    "kind, source_option, local_name, date_field",
+    [
+        ("更换职场地点", "渝-渝中挑花厂", "渝-渝中桃花厂", "work_location_effective_date"),
+        ("实习生工作地点变更", "线上", "线上", "effective_date"),
+    ],
+)
+def test_work_location_approval_waits_and_applies_only_once(
+    pipeline, monkeypatch, authorize_location, kind, source_option, local_name, date_field
+):
+    person, assignment = pipeline["person"], pipeline["assignment"]
+    event, old, target = stage_location_change(
+        pipeline,
+        timezone.localdate() + timedelta(days=1),
+        authorize_location,
+        kind,
+        source_option,
+        local_name,
+        date_field,
+    )
     if not authorize_location:
         assert not PersonnelChange.objects.filter(person=person).exists()
         return

@@ -5,13 +5,14 @@ import json
 import re
 import uuid
 from collections import Counter, defaultdict
+from datetime import time
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, F, Q, Sum
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -37,10 +38,13 @@ from ...models.bank_imports import (
 )
 from ...models.banking import BankAccount, BankTransfer
 from ...models.cash_journal import CashJournalEntry
+from ..banking.timing import ambiguous_times, booked_times, statement_time
 from ..operations.cash_balance import lock_cash_book
 from .parsers import MAX_UPLOAD, StatementError, parse_statement
 
 ZERO = Decimal("0.00")
+PARSED_PREVIEW_STATES = ("READY", "SUSPECT", "DUPLICATE", "CONFLICT")
+EXPIRED_PREVIEW = "旧版预览已失效，请先撤销批次后重新导入"
 ROW_FIELDS = {
     "transaction_at": ("cash", "business_date"),
     "income": ("cash", "income"),
@@ -194,15 +198,87 @@ def _action_access(actor):
     }
 
 
-def _serialize(actor, batch, *, include_rows=True, access=None, actions=None):
+def _can_compare(access):
+    return _full(
+        access,
+        "bank",
+        ("current_balance", "system_balance", "difference", "opening_date", "opening_amount"),
+    ) and _full(access, "cash", MATCH_FIELDS)
+
+
+def _project_balances(account, rows, decisions):
+    """Simulate the selected cash effects, replacing matched entries instead of adding them."""
+    if account.opening_date is None or account.opening_amount is None:
+        return
+    events = []
+    matched = set()
+    for row in rows:
+        if row.status not in {"READY", "SUSPECT"} or not row.transaction_at:
+            continue
+        decision = decisions.get(row.pk) if decisions else None
+        if decision and decision["action"] == "SKIP":
+            continue
+        day = timezone.localtime(row.transaction_at).date()
+        if day < account.opening_date:
+            continue
+        if decision and decision["action"] == "MATCH":
+            matched.add(decision["entry_id"])
+        events.append(
+            (day, statement_time(row.transaction_at, row.has_time), row.income - row.expense, row)
+        )
+    if not events or not any(row.bank_balance is not None for _, _, _, row in events):
+        return
+    start, end = min(e[0] for e in events), max(e[0] for e in events)
+    posted = CashJournalEntry.objects.filter(
+        bank_account=account,
+        business_date__gte=account.opening_date,
+        is_opening=False,
+        status="ACTIVE",
+        inclusion_state="POSTED",
+    )
+    prefix = posted.filter(business_date__lt=start).aggregate(net=Sum(F("income") - F("expense")))[
+        "net"
+    ]
+    running = account.opening_amount + (prefix or ZERO)
+    entries = posted.filter(business_date__range=(start, end)).exclude(pk__in=matched)
+    times = booked_times(entries)
+    events.extend(
+        (day, times.get(pk), income - expense, None)
+        for pk, day, income, expense in entries.values_list(
+            "id", "business_date", "income", "expense"
+        )
+    )
+    ambiguous = ambiguous_times((account.pk, day, clock) for day, clock, _, _ in events)
+    for day, clock, net, row in sorted(events, key=lambda event: (event[0], event[1] or time.min)):
+        running += net
+        if row and row.bank_balance is not None and (account.pk, day, clock) not in ambiguous:
+            if abs(running) >= Decimal("10000000000000000"):
+                raise HttpError(422, "系统余额超出范围")
+            row.system_balance = running
+
+
+def _has_legacy_rows(rows):
+    # 0171 left time precision unset on old rows. A newly parsed date-only
+    # transaction has False, while an invalid row can fail before parsing its time.
+    return any(row.has_time is None and row.status in PARSED_PREVIEW_STATES for row in rows)
+
+
+def _serialize(actor, batch, *, include_rows=True, access=None, actions=None, decisions=None):
     access = access if access is not None else _disclosure(actor)
     actions = actions if actions is not None else _action_access(actor)
     rows = list(batch.rows.defer("raw").order_by("row_number")) if include_rows else []
+    expired = batch.status == "PREVIEW" and (
+        _has_legacy_rows(rows) if include_rows else batch.legacy_count > 0
+    )
+    can_review = batch.status == "PREVIEW" and not expired
     candidates = (
         _candidate_map(rows, batch.account_id)
-        if include_rows and batch.status == "PREVIEW" and _full(access, "cash", MATCH_FIELDS)
+        if include_rows and can_review and _full(access, "cash", MATCH_FIELDS)
         else {}
     )
+    compare = _can_compare(access)
+    if can_review and rows and compare:
+        _project_balances(batch.account, rows, decisions)
     out_rows = []
     for row in rows if include_rows else []:
         value = {
@@ -219,11 +295,20 @@ def _serialize(actor, batch, *, include_rows=True, access=None, actions=None):
         value.update(
             id=row.pk,
             row_number=row.row_number,
+            has_time=statement_time(row.transaction_at, row.has_time) is not None
+            if value["transaction_at"]
+            else None,
+            system_balance=format(row.system_balance, ".2f")
+            if compare and row.system_balance is not None
+            else None,
+            balance_difference=format(row.bank_balance - row.system_balance, ".2f")
+            if compare and row.system_balance is not None
+            else None,
             status=row.status,
             message=row.message,
             entry_id=row.entry_id,
             candidate_entry_ids=_candidates(row, candidates)
-            if batch.status == "PREVIEW" and _full(access, "cash", MATCH_FIELDS)
+            if can_review and _full(access, "cash", MATCH_FIELDS)
             else [],
         )
         out_rows.append(value)
@@ -233,15 +318,18 @@ def _serialize(actor, batch, *, include_rows=True, access=None, actions=None):
     )
     match = actions["match"] and _full(access, "cash", MATCH_FIELDS)
     capabilities = dict(
-        can_post=post,
-        can_match=match,
-        can_confirm=batch.status == "PREVIEW" and (post or match or actions["import"]),
+        can_post=post and not expired,
+        can_match=match and not expired,
+        can_confirm=can_review and (post or match or actions["import"]),
         can_cancel=batch.status != "CANCELLED" and actions["cancel"],
         can_download=_download_allowed(actor, access, source_allowed=actions["source"]),
     )
     field_access = {name: access[resource][field] for name, (resource, field) in ROW_FIELDS.items()}
     field_access.update(
-        bank_name=access["bank"]["bank_name"], original_name=access["bank"]["original_file"]
+        bank_name=access["bank"]["bank_name"],
+        original_name=access["bank"]["original_file"],
+        system_balance=access["bank"]["system_balance"],
+        balance_difference=access["bank"]["difference"],
     )
     return dict(
         id=batch.pk,
@@ -279,7 +367,7 @@ def _serialize(actor, batch, *, include_rows=True, access=None, actions=None):
             "expense",
             access,
         ),
-        warnings=batch.warnings,
+        warnings=[*batch.warnings, EXPIRED_PREVIEW] if expired else batch.warnings,
         completeness_pending=batch.completeness_pending,
         created_at=batch.created_at,
         confirmed_at=batch.confirmed_at,
@@ -302,7 +390,15 @@ def _duplicate_context(batch, rows):
     identity_rows = list(
         BankImportIdentity.objects.filter(
             account_id=batch.account_id, reference__in=references
-        ).values("reference", "fingerprint", "row__entry__status", "row__entry__inclusion_state")
+        ).values(
+            "reference",
+            "fingerprint",
+            "row__entry__status",
+            "row__entry__inclusion_state",
+            "row__batch__status",
+            "row__batch__file_hash",
+            "row__entry_id",
+        )
     )
     identities = {identity["reference"]: identity["fingerprint"] for identity in identity_rows}
     booked = {
@@ -311,6 +407,12 @@ def _duplicate_context(batch, rows):
         if identity["row__entry__status"] == "ACTIVE"
         and identity["row__entry__inclusion_state"] == "POSTED"
     }
+    retries = {
+        identity["reference"]: identity["row__entry_id"]
+        for identity in identity_rows
+        if identity["row__batch__status"] == "CANCELLED"
+        and identity["row__batch__file_hash"] == batch.file_hash
+    }
     fingerprints = set(
         BankImportRow.objects.filter(
             batch__account_id=batch.account_id,
@@ -318,10 +420,12 @@ def _duplicate_context(batch, rows):
             status__in=["POSTED", "MATCHED", "CANCELLED"],
         )
         .exclude(batch=batch)
+        .exclude(batch__status="CANCELLED", batch__file_hash=batch.file_hash)
         .values_list("fingerprint", flat=True)
     )
     return {
         "identities": identities,
+        "retries": retries,
         "booked": booked,
         "fingerprints": fingerprints,
         "conflicts": {key for key, values in references.items() if len(values) > 1},
@@ -336,7 +440,10 @@ def _classify(batch, row, context, *, seen=None, repeated=False):
     if identity_key:
         if identity_key in context["conflicts"]:
             return "CONFLICT", "同一银行标识内容冲突"
-        previous = context["identities"].get(identity_key) or (seen or {}).get(identity_key)
+        previous = context["identities"].get(identity_key)
+        if identity_key in context["retries"] and previous == row.fingerprint:
+            previous = None
+        previous = previous or (seen or {}).get(identity_key)
         if previous:
             return (
                 ("DUPLICATE", "银行标识已存在")
@@ -392,7 +499,11 @@ def bank_import_preview(actor, account_id, uploaded, *, idempotency_key):
                 raise HttpError(409, "资金账户未启用")
             if account.account_number != parsed_account_number:
                 raise HttpError(409, "资金账户已变更，请重新上传")
-            batch = BankImportBatch.objects.filter(account=account, file_hash=file_hash).first()
+            batch = (
+                BankImportBatch.objects.filter(account=account, file_hash=file_hash)
+                .exclude(status="CANCELLED")
+                .first()
+            )
             if batch:
                 _remember(actor, key, digest, batch)
                 return _serialize(actor, batch)
@@ -418,6 +529,7 @@ def bank_import_preview(actor, account_id, uploaded, *, idempotency_key):
                     batch=batch,
                     row_number=parsed.row_number,
                     raw=parsed.raw,
+                    has_time=parsed.has_time,
                     transaction_at=timezone.make_aware(parsed.transaction_at)
                     if parsed.transaction_at
                     else None,
@@ -472,6 +584,10 @@ def bank_imports(actor, *, account_id=None, offset=0, limit=50):
         BankImportBatch.objects.select_related("account__bank")
         .annotate(
             row_count=Count("rows"),
+            legacy_count=Count(
+                "rows",
+                filter=Q(rows__has_time__isnull=True, rows__status__in=PARSED_PREVIEW_STATES),
+            ),
             total_income=Sum("rows__income"),
             total_expense=Sum("rows__expense"),
         )
@@ -494,8 +610,13 @@ def bank_import_confirm(actor, batch_id, data):
     services.require_bank_action(actor, "import")
     data = validated(BankImportConfirm, data)
     _lock()
+    review_only = data.pop("review_only")
+    # Keep pre-upgrade command hashes valid when no discrepancy was acknowledged.
+    for decision in data["decisions"]:
+        if decision["confirmed_system_balance"] is None:
+            del decision["confirmed_system_balance"]
     digest = _hash(dict(operation="confirm", batch_id=batch_id, **data))
-    previous = _replay(actor, data["idempotency_key"], digest)
+    previous = None if review_only else _replay(actor, data["idempotency_key"], digest)
     if previous:
         return bank_import_detail(actor, previous.batch_id)
     batch = get_object_or_404(
@@ -504,9 +625,38 @@ def bank_import_confirm(actor, batch_id, data):
     if batch.version != data["version"] or batch.status != "PREVIEW":
         raise HttpError(409, "导入批次已变更，请刷新")
     rows = list(batch.rows.select_for_update().order_by("row_number"))
+    if _has_legacy_rows(rows):
+        raise HttpError(409, EXPIRED_PREVIEW)
     decisions = {item["row_id"]: item for item in data["decisions"]}
     if len(decisions) != len(data["decisions"]) or set(decisions) != {row.pk for row in rows}:
         raise HttpError(422, "请为每一行明确选择处理方式")
+    if review_only:
+        if any(d["action"] == "MATCH" for d in decisions.values()):
+            services.require_bank_action(actor, "match")
+            require_finance_fields(actor, "cash", MATCH_FIELDS, action="view")
+            candidates = _candidate_map(rows, batch.account_id)
+            for row in rows:
+                decision = decisions[row.pk]
+                if decision["action"] == "MATCH":
+                    if decision["entry_id"] not in _candidates(row, candidates):
+                        raise HttpError(409, "日记账账户、日期、金额或占用状态不匹配")
+                    candidates[_cash_key(row)].remove(decision["entry_id"])
+        return _serialize(actor, batch, decisions=decisions)
+    _project_balances(batch.account, rows, decisions)
+    differences = [
+        row
+        for row in rows
+        if row.system_balance is not None and row.system_balance != row.bank_balance
+    ]
+    if differences:
+        if not _can_compare(_disclosure(actor)):
+            raise PermissionDenied("无余额差异核对权限")
+        if any(
+            decisions[row.pk].get("confirmed_system_balance") != format(row.system_balance, ".2f")
+            for row in differences
+        ):
+            raise HttpError(409, "银行余额与系统余额不一致，请重新核对余额并确认差异")
+        batch.warnings.append("银行余额与系统余额存在已确认差异，需核对完整性")
     counts = Counter(row.fingerprint for row in rows if row.status != "ERROR")
     context = _duplicate_context(batch, rows)
     for row in rows:
@@ -522,11 +672,25 @@ def bank_import_confirm(actor, batch_id, data):
             if current != "DUPLICATE" or _identity_key(batch, row) not in context["booked"]:
                 batch.completeness_pending = True
         else:
-            if current in {"ERROR", "CONFLICT", "DUPLICATE"}:
+            if row.status not in {"READY", "SUSPECT"} or current in {
+                "ERROR",
+                "CONFLICT",
+                "DUPLICATE",
+            }:
                 raise HttpError(409, "错误、冲突或重复行不能入账，请明确排除")
             services.bank_account_for_cash(
-                actor, batch.account_id, timezone.localtime(row.transaction_at).date()
+                actor,
+                batch.account_id,
+                timezone.localtime(row.transaction_at).date(),
+                allow_before_opening=True,
             )
+            identity = _identity_key(batch, row)
+            if (
+                identity in context["retries"]
+                and identity in context["booked"]
+                and (action != "MATCH" or decision["entry_id"] != context["retries"][identity])
+            ):
+                raise HttpError(409, "原匹配流水仍有效，请重新匹配该笔日记账")
             if action == "POST":
                 services.require_bank_action(actor, "post")
                 if decision["entry_id"] is not None:
@@ -557,15 +721,23 @@ def bank_import_confirm(actor, batch_id, data):
                     raise HttpError(409, "日记账账户、日期、金额或占用状态不匹配")
                 row.status = "MATCHED"
                 context["candidates"][_cash_key(row)].remove(row.entry.pk)
-            identity = _identity_key(batch, row)
             if identity:
-                BankImportIdentity.objects.create(
-                    account=batch.account, reference=identity, fingerprint=row.fingerprint, row=row
-                )
+                if identity in context["retries"]:
+                    BankImportIdentity.objects.filter(
+                        account=batch.account, reference=identity
+                    ).update(row=row)
+                    del context["retries"][identity]
+                else:
+                    BankImportIdentity.objects.create(
+                        account=batch.account,
+                        reference=identity,
+                        fingerprint=row.fingerprint,
+                        row=row,
+                    )
                 context["identities"][identity] = row.fingerprint
                 context["booked"].add(identity)
         row.decision, row.decision_reason = action, reason
-        row.save(update_fields=["status", "entry", "decision", "decision_reason"])
+        row.save(update_fields=["status", "entry", "decision", "decision_reason", "system_balance"])
     batch.status = "CONFIRMED"
     batch.version += 1
     batch.confirmed_by, batch.confirmed_at = actor, timezone.now()

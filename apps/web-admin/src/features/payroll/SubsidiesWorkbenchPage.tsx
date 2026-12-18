@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -125,7 +125,8 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
   const [trainingData, setTrainingData] = useState<TrainingSubsidyListOut | null>(null);
 
   const [loading, setLoading] = useState<boolean>(false);
-  const [tabLoading, setTabLoading] = useState<boolean>(false);
+  const [pendingTabs, setPendingTabs] = useState<Partial<Record<ActiveTab, boolean>>>({});
+  const tabLoading = pendingTabs[activeTab];
   const [pageError, setPageError] = useState<string>('');
 
   // Tab filters（输入框值与已提交关键词分离，避免每敲一个字并发打全部接口）
@@ -231,107 +232,6 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     [month],
   );
 
-  const refreshSpecialOnly = useCallback(
-    async (statusVal: string, kindVal: string, kwVal: string) => {
-      setTabLoading(true);
-      try {
-        const sp = await fetchSpecialTab(statusVal, kindVal, kwVal);
-        setSpecialData(sp);
-      } catch (err) {
-        message.error(errorMessage(err, '刷新专项补贴列表失败'));
-      } finally {
-        setTabLoading(false);
-      }
-    },
-    [fetchSpecialTab],
-  );
-
-  const refreshReferralsOnly = useCallback(
-    async (kwVal: string) => {
-      setTabLoading(true);
-      try {
-        const rf = await fetchReferralsTab(kwVal);
-        setReferralsData(rf);
-      } catch (err) {
-        message.error(errorMessage(err, '刷新内推奖励列表失败'));
-      } finally {
-        setTabLoading(false);
-      }
-    },
-    [fetchReferralsTab],
-  );
-
-  const refreshRetentionOnly = useCallback(
-    async (statusVal: string, kwVal: string) => {
-      setTabLoading(true);
-      try {
-        const rt = await fetchRetentionTab(statusVal, kwVal);
-        setRetentionData(rt);
-      } catch (err) {
-        message.error(errorMessage(err, '刷新稳岗累计列表失败'));
-      } finally {
-        setTabLoading(false);
-      }
-    },
-    [fetchRetentionTab],
-  );
-
-  const refreshTrainingOnly = useCallback(
-    async (basisVal: string, kwVal: string) => {
-      setTabLoading(true);
-      try {
-        const tr = await fetchTrainingTab(basisVal, kwVal);
-        setTrainingData(tr);
-      } catch (err) {
-        message.error(errorMessage(err, '刷新培训补贴明细失败'));
-      } finally {
-        setTabLoading(false);
-      }
-    },
-    [fetchTrainingTab],
-  );
-
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setPageError('');
-    try {
-      const [ov, pol, sp, rf, el, rt, tr] = await Promise.all([
-        subsidiesApi.overview(month),
-        subsidiesApi.policies(),
-        fetchSpecialTab(specialStatus, specialKind, specialKeyword),
-        fetchReferralsTab(referralKeyword),
-        subsidiesApi.eligibility(month),
-        fetchRetentionTab(retentionStatus, retentionKeyword),
-        fetchTrainingTab(trainingBasis, trainingKeyword),
-      ]);
-      setOverview(ov);
-      setPoliciesData(pol);
-      setSpecialData(sp);
-      setReferralsData(rf);
-      setEligibilityData(el);
-      setRetentionData(rt);
-      setTrainingData(tr);
-    } catch (err) {
-      setPageError(errorMessage(err, '加载补贴与稳岗数据失败，请稍后重试'));
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    month,
-    fetchSpecialTab,
-    fetchReferralsTab,
-    fetchRetentionTab,
-    fetchTrainingTab,
-    specialStatus,
-    specialKind,
-    specialKeyword,
-    referralKeyword,
-    retentionStatus,
-    retentionKeyword,
-    trainingBasis,
-    trainingKeyword,
-  ]);
-
   const activeFiltersRef = useRef({
     specialStatus,
     specialKind,
@@ -364,61 +264,93 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     trainingKeyword,
   ]);
 
-  // 仅在切换月份时整页重载，并沿用当前激活的页签筛选与关键字，保证下拉框与表格数据严格一致
+  // 同一页签只接收最近一次查询，切月时整批废弃先前的请求。
+  const requests = useRef({ month, all: 0, special: 0, referrals: 0, retention: 0, training: 0 });
+  useLayoutEffect(() => {
+    requests.current = { month, all: 0, special: 0, referrals: 0, retention: 0, training: 0 };
+  }, [month]);
+
+  async function refreshTab<T>(
+    tab: Exclude<ActiveTab, 'eligibility'>,
+    request: Promise<T>,
+    apply: (data: T) => void,
+    errorText: string,
+  ) {
+    const scope = requests.current;
+    const version = ++scope[tab];
+    const current = () => scope === requests.current && scope[tab] === version;
+    setPendingTabs(prev => ({ ...prev, [tab]: true }));
+    try {
+      const data = await request;
+      if (current()) apply(data);
+    } catch (err) {
+      if (current()) message.error(errorMessage(err, errorText));
+    } finally {
+      if (current()) setPendingTabs(prev => ({ ...prev, [tab]: false }));
+    }
+  }
+
+  const refreshSpecialOnly = (status: string, kind: string, keyword: string) =>
+    refreshTab('special', fetchSpecialTab(status, kind, keyword), setSpecialData, '刷新专项补贴列表失败');
+  const refreshReferralsOnly = (keyword: string) =>
+    refreshTab('referrals', fetchReferralsTab(keyword), setReferralsData, '刷新内推奖励列表失败');
+  const refreshRetentionOnly = (status: string, keyword: string) =>
+    refreshTab('retention', fetchRetentionTab(status, keyword), setRetentionData, '刷新稳岗累计列表失败');
+  const refreshTrainingOnly = (basis: string, keyword: string) =>
+    refreshTab('training', fetchTrainingTab(basis, keyword), setTrainingData, '刷新培训补贴明细失败');
+
+  const loadAll = useCallback(async () => {
+    const scope = requests.current;
+    if (scope.month !== month) return;
+    const version = ++scope.all;
+    const current = () => scope === requests.current && scope.all === version;
+    const f = activeFiltersRef.current;
+    const special = ++scope.special;
+    const referrals = ++scope.referrals;
+    const retention = ++scope.retention;
+    const training = ++scope.training;
+    setLoading(true);
+    setPendingTabs({});
+    setPageError('');
+    try {
+      const [ov, pol, sp, rf, el, rt, tr] = await Promise.all([
+        subsidiesApi.overview(month),
+        subsidiesApi.policies(),
+        fetchSpecialTab(f.specialStatus, f.specialKind, f.specialKeyword),
+        fetchReferralsTab(f.referralKeyword),
+        subsidiesApi.eligibility(month),
+        fetchRetentionTab(f.retentionStatus, f.retentionKeyword),
+        fetchTrainingTab(f.trainingBasis, f.trainingKeyword),
+      ]);
+      if (!current()) return;
+      setOverview(ov);
+      setPoliciesData(pol);
+      setEligibilityData(el);
+      if (special === scope.special) setSpecialData(sp);
+      if (referrals === scope.referrals) setReferralsData(rf);
+      if (retention === scope.retention) setRetentionData(rt);
+      if (training === scope.training) setTrainingData(tr);
+    } catch (err) {
+      if (current()) setPageError(errorMessage(err, '加载补贴与稳岗数据失败，请稍后重试'));
+    } finally {
+      if (current()) setLoading(false);
+    }
+  }, [month, fetchSpecialTab, fetchReferralsTab, fetchRetentionTab, fetchTrainingTab]);
+
   useEffect(() => {
     let active = true;
-    void Promise.resolve().then(async () => {
+    void Promise.resolve().then(() => {
       if (!active) return;
-      const f = activeFiltersRef.current;
-      setLoading(true);
-      setPageError('');
-      try {
-        const [ov, pol, sp, rf, el, rt, tr] = await Promise.all([
-          subsidiesApi.overview(month),
-          subsidiesApi.policies(),
-          subsidiesApi.specialList({
-            month,
-            ...(f.specialStatus ? { status: f.specialStatus } : {}),
-            ...(f.specialKind ? { subsidy_kind: f.specialKind } : {}),
-            ...(f.specialKeyword.trim() ? { keyword: f.specialKeyword.trim() } : {}),
-          }),
-          subsidiesApi.referralsList({
-            month,
-            ...(f.referralKeyword.trim() ? { keyword: f.referralKeyword.trim() } : {}),
-          }),
-          subsidiesApi.eligibility(month),
-          subsidiesApi.retentionList({
-            month,
-            ...(f.retentionStatus ? { status: f.retentionStatus } : {}),
-            ...(f.retentionKeyword.trim() ? { keyword: f.retentionKeyword.trim() } : {}),
-          }),
-          subsidiesApi.trainingList({
-            month,
-            ...(f.trainingBasis ? { basis: f.trainingBasis } : {}),
-            ...(f.trainingKeyword.trim() ? { keyword: f.trainingKeyword.trim() } : {}),
-          }),
-        ]);
-        if (!active) return;
-        setOverview(ov);
-        setPoliciesData(pol);
-        setSpecialData(sp);
-        setReferralsData(rf);
-        setEligibilityData(el);
-        setRetentionData(rt);
-        setTrainingData(tr);
-      } catch (err) {
-        if (!active) return;
-        setPageError(errorMessage(err, '加载补贴与稳岗数据失败，请稍后重试'));
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
+      setSpecialData(null);
+      setReferralsData(null);
+      setRetentionData(null);
+      setTrainingData(null);
+      setEligibilityData(null);
+      setOverview(null);
+      void loadAll();
     });
-    return () => {
-      active = false;
-    };
-  }, [month]);
+    return () => { active = false; };
+  }, [loadAll]);
 
   const policyMap = useMemo(() => {
     const map: Record<string, SubsidyPolicyOut> = {};
@@ -593,6 +525,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     setBusyAction('scan-anomalies');
     try {
       const res = await subsidiesApi.scanAnomalies(month);
+      if (requests.current.month !== month) return;
       setEligibilityData(res);
       message.success(
         `已完成 ${month} 岗位与工作地点矛盾巡检（当前未核正 ${res.open_anomaly_count} 条，已核正记录自动消警）`,

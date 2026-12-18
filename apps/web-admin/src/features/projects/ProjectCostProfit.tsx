@@ -119,6 +119,7 @@ function readinessNotice(readiness: OutputReadiness) {
 }
 
 function settlementStatus(settlement: Schema['ApprovedSettlementCostOut']) {
+  if (settlement.issues.includes('incompatible:approval_cost_currency')) return '待核对';
   if (settlement.pending_count > 0) return '归集处理中';
   if (!settlement.complete) return '待核对';
   return settlement.record_count > 0 ? '已归集' : '暂无结算';
@@ -199,20 +200,25 @@ function CostResults({ projectId, query, navigate, detailTab, onDetailTabChange,
   const reportsPath = data.date_from && data.date_to ? reportLink({}, { start: data.date_from, end: data.date_to }, projectId) : null;
   const longPeriod = Boolean(data.date_from && data.date_to && dayjs(data.date_to).diff(dayjs(data.date_from), 'day') > 366);
   const tabs: NonNullable<TabsProps['items']> = [];
-  if (data.approved_settlement?.permitted === true) {
+  const settlement = data.approved_settlement;
+  if (settlement?.permitted === true) {
+    const amount = (value: string | null) => {
+      const formatted = operatingAmount(value);
+      return formatted === '—' || !settlement.currency ? formatted : <><span>{formatted}</span> {settlement.currency}</>;
+    };
     tabs.push({
       key: 'settlement',
       label: '财务结算成本',
       icon: <AccountBookOutlined aria-hidden />,
       children: <section aria-label="项目付款"><Descriptions bordered size="small" items={[
-        { key: 'amount', label: '已归集金额', children: operatingAmount(data.approved_settlement.value) },
-        { key: 'subtotal', label: '已知小计', children: operatingAmount(data.approved_settlement.subtotal) },
-        { key: 'count', label: '归集单数', children: data.approved_settlement.record_count },
-        { key: 'pending', label: '待归集', children: data.approved_settlement.pending_count },
-        { key: 'state', label: '归集状态', children: settlementStatus(data.approved_settlement) },
-        { key: 'period', label: '期间状态', children: data.approved_settlement.undated_count > 0 ? '日期缺失' : data.approved_settlement.period_complete ? '完整' : '待核对' },
-        { key: 'undated', label: '缺日期数', children: data.approved_settlement.undated_count },
-        { key: 'undatedAmount', label: '缺日金额', children: operatingAmount(data.approved_settlement.undated_amount) },
+        { key: 'amount', label: '已归集金额', children: amount(settlement.value) },
+        { key: 'subtotal', label: '已知小计', children: amount(settlement.subtotal) },
+        { key: 'count', label: '归集单数', children: settlement.record_count },
+        { key: 'pending', label: '待归集', children: settlement.pending_count },
+        { key: 'state', label: '归集状态', children: settlementStatus(settlement) },
+        { key: 'period', label: '期间状态', children: settlement.undated_count > 0 ? '日期缺失' : settlement.period_complete ? '完整' : '待核对' },
+        { key: 'undated', label: '缺日期数', children: settlement.undated_count },
+        { key: 'undatedAmount', label: '缺日金额', children: amount(settlement.undated_amount) },
       ]} /></section>,
     });
   }

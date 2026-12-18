@@ -239,12 +239,12 @@ export function OutingApprovalPage() {
   }, [isBackfillActive, message, state.data, state.error]);
   const { reload } = state;
   useEffect(() => {
-    if (!isBackfillActive) return;
+    if (!isBackfillActive || state.loading) return;
     const timer = window.setInterval(() => {
       reload();
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [isBackfillActive, reload]);
+  }, [isBackfillActive, state.loading, reload]);
   useEffect(() => {
     const close = () => { setDetail(undefined); };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, close);
@@ -294,7 +294,7 @@ export function OutingApprovalPage() {
       options={readStatusFilterOptions.map(value => ({ value, label: labels[value] }))}
       onChange={value => setFiltersState(prev => ({ ...prev, readStatus: value, offset: 0 }))}
     />
-    <Button onClick={() => { state.reload(); void message.success?.("外出记录已刷新"); }}>刷新记录</Button>
+    <Button loading={state.loading} onClick={state.reload}>刷新记录</Button>
     <Tooltip title="仅快速同步近 24 小时内的飞书审批变动；如需补拉更早历史记录，请点击右侧「补读历史审批」">
       <Button loading={sync.pending} onClick={() => void sync.run(
         () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),

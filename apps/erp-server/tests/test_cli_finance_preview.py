@@ -441,3 +441,37 @@ def test_receipt_plan_read_checks_unselected_invoice_receivables(monkeypatch):
             {},
             {"project_ids": []},
         )
+
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_cumulative_receipt_cli_confirms_duplicate_or_links_known_income(finance, debts, existing):
+    from ninja.errors import HttpError
+
+    command = "settlement.invoice.register-receipt"
+    row = services.cash_create_entry(
+        finance,
+        payload(
+            debts[0],
+            income="100.00",
+            allocations=[],
+            purpose="OTHER_INCOME",
+            evidence_reference="bank",
+        ),
+    )
+    data = invoice_payload(debts[0], "80.00", summary="实际到账")
+    data.pop("idempotency_key")
+    data["invoice_id"] = debts[0].invoice_allocation.invoice_id
+    with pytest.raises(HttpError) as exc:
+        services.cli_sensitive_preview(finance, command, data)
+    assert exc.value.status_code == 409
+    if existing:
+        data.update(cash_entry_id=row["id"], cash_entry_version=row["version"])
+    else:
+        data["confirm_new_income"] = True
+    services.cli_sensitive_preview(finance, command, data)
+    assert CashJournalEntry.objects.count() == 1
+    _, result = services.cli_finance_execute_prepared(
+        finance, command, data, key="choice", prepared=None
+    )
+    assert result["received_amount"] == "80.00"
+    assert CashJournalEntry.objects.count() == (1 if existing else 2)

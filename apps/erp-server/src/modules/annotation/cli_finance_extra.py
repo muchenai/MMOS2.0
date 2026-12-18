@@ -503,7 +503,7 @@ BankImportConfirmInput = strict_input_from(
     "CliBankImportConfirmInput",
     BankImportConfirm,
     extra_fields={"batch_id": (PositiveId, ...)},
-    exclude=("idempotency_key",),
+    exclude=("idempotency_key", "review_only"),
 )
 BankImportCancelInput = strict_input_from(
     "CliBankImportCancelInput",

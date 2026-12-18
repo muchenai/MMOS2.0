@@ -23,7 +23,13 @@ FINANCE_KEYS = {
 
 
 def compose(
-    *, development=False, configured=False, services=False, profile=False, blank_json=False
+    *,
+    development=False,
+    configured=False,
+    services=False,
+    profile=False,
+    blank_json=False,
+    switches=None,
 ):
     docker = shutil.which("docker")
     if docker is None:
@@ -31,8 +37,10 @@ def compose(
     env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("FEISHU_", "POSTGRES_", "DJANGO_", "TOS_", "COMPOSE_"))
+        if not key.startswith(("FEISHU_", "POSTGRES_", "DJANGO_", "TOS_", "COMPOSE_", "HOLIDAY_"))
     }
+    if switches:
+        env.update(switches)
     if configured:
         env.update(FINANCE_KEYS)
     if blank_json:
@@ -64,6 +72,17 @@ def compose(
             command, cwd=ROOT, env=env, check=True, capture_output=True, text=True, timeout=30
         )
     return set(result.stdout.splitlines()) if services else json.loads(result.stdout)["services"]
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_shared_runtime_receives_explicit_calendar_and_hr_switches(enabled):
+    calendar = "HOLIDAY_CALENDAR_REFRESH_ENABLED"
+    execution = "FEISHU_APPROVAL_EXECUTION_ENABLED"
+    services = compose(switches={calendar: "true", execution: "true"} if enabled else {})
+    for name in ("erp-server", "celery-worker", "celery-beat"):
+        for key in (calendar, execution):
+            assert services[name]["environment"][key] == str(enabled).lower()
+    assert services["feishu-finance-approval-listener"]["environment"][execution] == "false"
 
 
 def test_finance_listener_is_explicit_and_disabled_until_configured():
