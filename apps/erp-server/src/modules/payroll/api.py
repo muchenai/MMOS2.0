@@ -670,11 +670,6 @@ def payroll_subsidies_retention_list(request, query: Query[RetentionQuery]):
     return services.list_retention_tenures(request.auth, **query.model_dump())
 
 
-@router.get("subsidies/retention/{person_id}", response={200: RetentionPersonDetailOut, **ERRORS})
-def payroll_subsidies_retention_detail(request, person_id: PositiveId):
-    return services.retention_person_detail(request.auth, person_id=person_id)
-
-
 @router.post(
     "subsidies/retention/opening-import",
     response={200: RetentionOpeningBatchOut, **ERRORS},
@@ -706,6 +701,13 @@ def payroll_subsidies_retention_export(request, payload: SubsidyCsvExportIn):
     return services.export_retention_qualified_csv(
         request.auth, **payload.model_dump(exclude_unset=True)
     )
+
+
+@router.get(
+    "subsidies/retention/{int:person_id}", response={200: RetentionPersonDetailOut, **ERRORS}
+)
+def payroll_subsidies_retention_detail(request, person_id: PositiveId):
+    return services.retention_person_detail(request.auth, person_id=person_id)
 
 
 @router.get("subsidies/training", response={200: TrainingSubsidyListOut, **ERRORS})

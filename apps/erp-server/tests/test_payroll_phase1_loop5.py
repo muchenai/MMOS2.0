@@ -1186,3 +1186,120 @@ def test_loop5_audit_round2_multi_version_segments_and_ending_ceiling(settings):
         )
     assert exc_cascade_overflow.value.status_code == 422
     assert "超出允许上限" in str(exc_cascade_overflow.value.message)
+
+
+def test_commissions_operator_names_resolve_real_name_instead_of_feishu_username(settings):
+    """BUG-4 回归：当操作人 username 为 feishu_xxx 时，亏损台账与提成批次均返回关联人员真实姓名。"""
+    company, _entity, admin, _plain_hr, _viewer, _manager = _setup_actors_and_company(settings)
+    dept = Organization.objects.get(organization_code="MC-LOOP5-DEPT")
+    pos = Position.objects.get(position_code="MC-LOOP5-POS")
+    User = get_user_model()
+
+    operator_person = Person.objects.create(
+        employee_no="MCE50000999",
+        name="刘欣炆",
+        company=company,
+        organization=dept,
+        position=pos,
+        employment_type="FULL_TIME",
+        employment_status="EMPLOYED",
+        status="ACTIVE",
+    )
+    EmploymentAssignment.objects.create(
+        person=operator_person,
+        company=company,
+        organization=dept,
+        position=pos,
+        effective_from=date(2026, 1, 1),
+        status="ACTIVE",
+    )
+    feishu_operator = User.objects.create_user(
+        username="feishu_ou_a1b2c3d4e5f6", password="x", is_superuser=False
+    )
+    LoginGrant.objects.create(
+        user=feishu_operator,
+        tenant_key="loop5-tenant",
+        employee_no="MCE50000999",
+        display_name="刘欣炆",
+    )
+    FeishuIdentity.objects.create(
+        user=feishu_operator,
+        app_id="loop5-tests",
+        tenant_key="loop5-tenant",
+        employee_no="MCE50000999",
+        open_id="open-MCE50000999",
+    )
+    UserPersonLink.objects.create(user=feishu_operator, person=operator_person, created_by=admin)
+    grant_operation(operator_person, "payroll.view_commission_ledgers", scope="all")
+    grant_operation(operator_person, "payroll.manage_commission_ledgers", scope="all")
+
+    pm_target = Person.objects.create(
+        employee_no="MCE50000998",
+        name="测试亏损经理",
+        company=company,
+        organization=dept,
+        position=pos,
+        employment_type="FULL_TIME",
+        employment_status="EMPLOYED",
+        status="ACTIVE",
+    )
+
+    # 1. 期初亏损导入与手工维护均返回真实姓名「刘欣炆」
+    loss_csv = (
+        "员工编号,姓名,未抵扣亏损余额,依据说明\nMCE50000998,测试亏损经理,1200.00,历史结转\n"
+    ).encode("utf-8-sig")
+    payroll_services.import_pm_loss_opening(
+        feishu_operator,
+        month="2026-10",
+        filename="loss_opening.csv",
+        raw_bytes=loss_csv,
+        note="期初导入",
+    )
+    saved_entry = payroll_services.save_pm_loss_entry(
+        feishu_operator,
+        person_id=pm_target.pk,
+        month="2026-11",
+        opening_balance=Decimal("1200.00"),
+        new_loss_amount=Decimal("300.00"),
+        offset_amount=Decimal("0.00"),
+        basis_note="11月亏损调整",
+    )
+    assert saved_entry["updated_by_name"] == "刘欣炆"
+
+    losses_oct = payroll_services.list_pm_loss_entries(feishu_operator, month="2026-10")
+    assert losses_oct["opening_batches"][0]["imported_by_name"] == "刘欣炆"
+    assert losses_oct["items"][0]["updated_by_name"] == "刘欣炆"
+
+    losses_nov = payroll_services.list_pm_loss_entries(feishu_operator, month="2026-11")
+    assert losses_nov["items"][0]["updated_by_name"] == "刘欣炆"
+
+    # 2. 财务提成导入与亏损提醒复核均返回真实姓名「刘欣炆」
+    comm_csv = (
+        "员工编号,姓名,类别,求和项:提成,备注\nMCE50000998,测试亏损经理,经理,5000.00,11月提成\n"
+    ).encode("utf-8-sig")
+    confirmed = payroll_services.confirm_commission_import(
+        feishu_operator,
+        month="2026-11",
+        filename="comm_202611.csv",
+        raw_bytes=comm_csv,
+        note="11月导入",
+    )
+    assert confirmed["batch"]["imported_by_name"] == "刘欣炆"
+
+    overview = payroll_services.commissions_overview(feishu_operator, month="2026-11")
+    assert overview["active_batch"]["imported_by_name"] == "刘欣炆"
+    assert overview["batches"][0]["imported_by_name"] == "刘欣炆"
+
+    batches = payroll_services.list_commission_batches(feishu_operator, month="2026-11")
+    assert batches["items"][0]["imported_by_name"] == "刘欣炆"
+
+    results_before = payroll_services.list_commission_results(feishu_operator, month="2026-11")
+    row_id = results_before["import_rows"][0]["id"]
+    acked = payroll_services.acknowledge_commission_loss_alert(
+        feishu_operator, row_id=row_id, note="已与财务核对无二次扣减"
+    )
+    assert acked["loss_alert_ack_by_name"] == "刘欣炆"
+
+    results_after = payroll_services.list_commission_results(feishu_operator, month="2026-11")
+    assert results_after["import_rows"][0]["loss_alert_ack_by_name"] == "刘欣炆"
+    assert "feishu_" not in results_after["import_rows"][0]["loss_alert_ack_by_name"]

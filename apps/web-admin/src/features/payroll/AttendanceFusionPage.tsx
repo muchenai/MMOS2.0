@@ -893,15 +893,23 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
             !precheckState.data ? (
               <ResourceState error={precheckState.error} reload={precheckState.reload} />
             ) : ruleGroups.length === 0 ? (
-              <Alert
-                type={overview?.last_precheck_at ? 'success' : 'info'}
-                showIcon
-                title={
-                  overview?.last_precheck_at
-                    ? `${month} 考勤核查已通过，未发现待处理错误或复核提醒`
-                    : `${month} 尚未核查本月考勤，请点击右上角「开始核查」`
-                }
-              />
+              overview && !overview.calendar_ready ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  title={`请先补齐 ${month} 企业工作日历后再执行核查与封口`}
+                />
+              ) : (
+                <Alert
+                  type={overview?.last_precheck_at ? 'success' : 'info'}
+                  showIcon
+                  title={
+                    overview?.last_precheck_at
+                      ? `${month} 考勤核查已通过，未发现待处理错误或复核提醒`
+                      : `${month} 尚未核查本月考勤，请点击右上角「开始核查」`
+                  }
+                />
+              )
             ) : (
               <Collapse
                 activeKey={activeRuleKeys}

@@ -14,13 +14,13 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connections
 from django.utils import timezone
 from ninja.errors import HttpError
-
-from granular_helpers import (
+from tests.granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
     create_ready_actor,
     grant_operation,
 )
+
 from modules.hr.models import Person
 from modules.iam.models import User
 from modules.payroll import models as m

@@ -457,4 +457,73 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     fireEvent.click(exportBtn);
     expect(post).not.toHaveBeenCalled();
   });
+
+  it('does not render green precheck passed banner when company calendar is incomplete', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/api/v1/payroll/attendance-fusion/overview') {
+        return Promise.resolve(
+          ok({
+            month: '2026-12',
+            status: 'COLLECTING',
+            version: 1,
+            calendar_ready: false,
+            calendar_working_days: 0,
+            calendar_missing_days: ['2026-12-01', '2026-12-02'],
+            precheck_run_seq: 1,
+            last_precheck_at: '2026-12-17T10:00:00+08:00',
+            blocking_issue_count: 0,
+            warning_issue_count: 0,
+            pending_late_review_count: 0,
+            baseline_frozen: false,
+            baseline_frozen_at: null,
+            sealed_at: null,
+            fusion_generated_at: null,
+            fusion_row_count: 0,
+            latest_push: null,
+            latest_functional_import: null,
+            can_manage: true,
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/precheck/issues') {
+        return Promise.resolve(
+          ok({
+            month: '2026-12',
+            cycle_status: 'COLLECTING',
+            run_seq: 1,
+            last_precheck_at: '2026-12-17T10:00:00+08:00',
+            blocking_count: 0,
+            warning_count: 0,
+            normal_count: 0,
+            groups: [],
+            items: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/baseline/diff') {
+        return Promise.resolve(
+          ok({
+            month: '2026-12',
+            baseline_frozen: false,
+            baseline_frozen_at: null,
+            added_count: 0,
+            modified_count: 0,
+            removed_count: 0,
+            unchanged_count: 0,
+            pending_late_changes: [],
+            items: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/functional/imports') {
+        return Promise.resolve(ok({ month: '2026-12', items: [] }));
+      }
+      return Promise.resolve(ok({ month: '2026-12', total: 0, items: [] }));
+    });
+
+    render(<AttendanceFusionPage />);
+    expect(await screen.findByText(/企业工作日历尚未配置完整/)).toBeInTheDocument();
+    expect(await screen.findByText(/请先补齐 .* 企业工作日历后再执行核查与封口/)).toBeInTheDocument();
+    expect(screen.queryByText(/考勤核查已通过/)).not.toBeInTheDocument();
+  });
 });

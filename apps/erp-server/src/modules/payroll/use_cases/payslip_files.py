@@ -22,6 +22,27 @@ class FileUnavailable(Exception):
     """仅返回预定义错误码，不把输入行或文件内容写入任务日志。"""
 
 
+_LINUX_CJK_FONT_CHOICES = (
+    (Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"), 2),
+    (Path("/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf"), 0),
+    (Path("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"), 2),
+    (Path("/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc"), 2),
+    (Path("/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc"), 2),
+    (Path("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"), 0),
+    (Path("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"), 0),
+    (Path("/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"), 0),
+)
+_LINUX_CJK_FONT_GLOBS = (
+    "*NotoSansCJK*.ttc",
+    "*NotoSansCJK*.otf",
+    "*NotoSansCJK*.ttf",
+    "*SourceHanSans*.ttc",
+    "*SourceHanSans*.otf",
+    "*wqy*.ttc",
+    "*wqy*.ttf",
+)
+
+
 def _font_source():
     configured = getattr(settings, "PAYROLL_PAYSLIP_FONT_PATH", "") or os.getenv(
         "PAYROLL_PAYSLIP_FONT_PATH"
@@ -30,13 +51,26 @@ def _font_source():
         choices = [(Path(configured), 0)]
     else:
         choices = [
-            (Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"), 2),
+            *_LINUX_CJK_FONT_CHOICES,
             (Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/msyh.ttc", 0),
             (Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/simsun.ttc", 0),
         ]
     for path, index in choices:
         if path.is_file():
             return str(path), index
+    if not configured:
+        linux_fonts = Path("/usr/share/fonts")
+        if linux_fonts.is_dir():
+            seen = {p for p, _ in choices}
+            for pattern in _LINUX_CJK_FONT_GLOBS:
+                for candidate in sorted(linux_fonts.rglob(pattern)):
+                    if candidate in seen or not candidate.is_file():
+                        continue
+                    seen.add(candidate)
+                    index = (
+                        2 if candidate.suffix.lower() == ".ttc" and "CJK" in candidate.name else 0
+                    )
+                    return str(candidate), index
     raise FileUnavailable("FONT_UNAVAILABLE")
 
 
@@ -45,6 +79,11 @@ def _font(path, index, size):
     try:
         return ImageFont.truetype(path, size=size, index=index)
     except OSError:
+        if index != 0:
+            try:
+                return ImageFont.truetype(path, size=size, index=0)
+            except OSError:
+                pass
         raise FileUnavailable("FONT_UNAVAILABLE") from None
 
 

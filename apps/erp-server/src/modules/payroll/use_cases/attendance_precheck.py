@@ -40,7 +40,7 @@ from modules.hr.models import (
     Person,
 )
 from modules.iam.models import AuthorizationBinding, RoleProfile, UserPersonLink
-from modules.iam.services import attach_user_names
+from modules.iam.services import attach_user_names, user_display_names
 from modules.integration.models import ApprovalDisplayMetadata, IntegrationInboxEvent
 from modules.integration.services import (
     ProjectTableLocator,
@@ -1883,15 +1883,19 @@ def _resolve_target_role_recipients(role_name: str) -> list[dict]:
 
     role_ids = [r.pk for r in roles]
     group_ids = [r.group_id for r in roles]
-    for u in User.objects.filter(
-        is_active=True,
-        is_integration_principal=False,
-        groups__id__in=group_ids,
-    ).distinct():
+    group_users = list(
+        User.objects.filter(
+            is_active=True,
+            is_integration_principal=False,
+            groups__id__in=group_ids,
+        ).distinct()
+    )
+    group_user_names = user_display_names(u.pk for u in group_users)
+    for u in group_users:
         recipients_by_uid[u.pk] = {
             "user_id": u.pk,
             "username": u.username,
-            "display_name": getattr(u, "display_name", "") or u.username,
+            "display_name": group_user_names.get(u.pk, "") or u.username,
             "match_source": "role_group",
         }
 

@@ -415,9 +415,17 @@ body {
   min-width: 0;
   overflow: hidden;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   /* First row is content-sized so a summary above the table stays put.
      The table wrapper is placed on the flexible row below; a lone table spans both. */
   grid-template-rows: auto minmax(0, 1fr);
+}
+.erp-scroll-list-table > * {
+  min-width: 0;
+}
+.erp-scroll-list-table .ant-space-vertical > .ant-space-item {
+  min-width: 0;
+  max-width: 100%;
 }
 .erp-scroll-list-table > :is(.ant-table-wrapper, .ant-spin) {
   grid-row: 2;
