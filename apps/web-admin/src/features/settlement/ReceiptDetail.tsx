@@ -12,7 +12,7 @@ const status = (value: string | null | undefined) => <Tag>{value === "POSTED" ? 
 export function ReceiptDetail({ receipt: sourceReceipt, capabilities, onChanged, onDenied }: { receipt: Receipt; capabilities?: Capabilities; onChanged: () => void; onDenied: (error: Error) => void }) {
   const projectRead = useProjectFinancialRead();
   const receipt = projectRead ? sourceReceipt : projectFinancialResponse("receipt", sourceReceipt);
-  const canRelease = !projectRead && !!receipt.cash_entry_id && financeAllowed(capabilities)
+  const canRelease = !projectRead && (!!receipt.cash_entry_id || receipt.source_kind === "INTERNAL_TRANSFER") && financeAllowed(capabilities)
     && canUseObjectAction(capabilities, "annotation.allocate_cash_entry", true)
     && canUseObjectAction(capabilities, "annotation.reverse_settlement_allocation", true);
   return <><Descriptions bordered column={{ xs: 1, md: 2 }} items={financeItems(receipt.field_access, { project: "project_name", reference: "reference", source: "source_kind", date: "received_on", amount: "amount", cashAmount: "cash_amount", unallocated: "unallocated_amount", status: "status", evidence: "evidence_url", reason: "reason", reversal: "reversal_evidence_url" }, [
@@ -21,7 +21,7 @@ export function ReceiptDetail({ receipt: sourceReceipt, capabilities, onChanged,
         { key: "source", label: "来源", children: receipt.source_kind === "INTERNAL_TRANSFER" ? "内部转预收" : "银行到账" },
         { key: "date", label: "回款日期", children: receipt.received_on },
         { key: "amount", label: "本项目金额", children: `${receipt.amount} ${receipt.currency}` },
-        { key: "cash", label: "关联日记账", children: receipt.cash_entry_id ? `#${receipt.cash_entry_id}` : "历史独立记录，尚未建立资金对应关系" },
+        { key: "cash", label: "关联日记账", children: receipt.cash_entry_id ? `#${receipt.cash_entry_id}` : receipt.source_kind === "INTERNAL_TRANSFER" ? "—" : "历史独立记录，尚未建立资金对应关系" },
         ...(receipt.cash_entry_id ? [{ key: "cashAmount", label: "同笔日记账实际收入", children: receipt.cash_amount == null ? "—" : `${receipt.cash_amount} ${receipt.currency}` }] : []),
         { key: "unallocated", label: "历史未分配", children: `${receipt.unallocated_amount} ${receipt.currency}` },
         { key: "status", label: "状态", children: status(receipt.status) },

@@ -1,5 +1,6 @@
 """Lease a durable job, read outside locks, then atomically publish source facts."""
 
+from dataclasses import replace
 from datetime import date, timedelta
 from uuid import uuid4
 
@@ -30,6 +31,7 @@ from .output_normalization import (
 )
 from .output_source_validation import validate_output_snapshot
 from .output_trial_scope import is_trial_project
+from .output_type_rejections import TYPE_REJECTION_CODES
 
 TERMINAL = {"SUCCEEDED", "PARTIAL", "FAILED", "REJECTED", "CANCELED"}
 LEASE_SECONDS = 600
@@ -405,6 +407,7 @@ def execute_output_sync(job_id):
                 max(current.date_from, effective_from) if effective_from else current.date_from
             )
             scoped_errors = []
+            rejected_keys = set()
             diagnostic_details = []
             for index, row, code in errors:
                 # Unknown dates are errors. Identifiable out-of-window rows stay outside.
@@ -416,12 +419,26 @@ def execute_output_sync(job_id):
                     day = None
                 if day is None or effective_start <= day <= current.date_to:
                     scoped_errors.append((index, row, code))
+                    rejected_key = error_record_key(current.project, row, kind)
+                    rejected_keys.add(rejected_key)
+                    if (
+                        not rejected_key
+                        and kind == "SHEETS"
+                        and code in TYPE_REJECTION_CODES
+                        and row.values.get("工号")
+                    ):
+                        # A conflicting type can hide an otherwise identifiable employee.
+                        # Check presence only. Keep the original rejection and its lineage.
+                        identity = replace(
+                            row, values={**row.values, "人员类型": "", "外部人员类型": ""}
+                        )
+                        rejected_keys.add(error_record_key(current.project, identity, kind))
                     detail = row_diagnostics(row, code, kind)
                     diagnostic_details.append(detail)
                     ProjectOutputError.objects.create(
                         job=current,
                         row_index=row.source_row if row.source_row is not None else index,
-                        source_record_key=error_record_key(current.project, row, kind),
+                        source_record_key=rejected_key,
                         code=code,
                         diagnostic_detail=detail,
                         raw_fields={
@@ -437,7 +454,7 @@ def execute_output_sync(job_id):
 
             acceptance_scope = OutputAcceptanceScope([current.project_id])
             from .external_output_identity import claim_legacy_source_identity_keys
-            from .output_record_reconciliation import reconcile_multiline_records
+            from .output_record_reconciliation import reconcile_sheet_records
 
             scoped_valid = [
                 entry
@@ -451,7 +468,14 @@ def execute_output_sync(job_id):
                 claim_legacy_source_identity_keys(
                     current.project, logical_source_id=current.logical_source_id
                 )
-            reconcile_multiline_records(current, snapshot, scoped_valid, scoped_errors, evidence)
+            reconcile_sheet_records(
+                current,
+                snapshot,
+                scoped_valid,
+                rejected_keys,
+                evidence,
+                effective_from=effective_from,
+            )
             for _, row, key, fields in scoped_valid:
                 if not effective_start <= fields["work_date"] <= current.date_to:
                     continue

@@ -66,6 +66,7 @@ from ..models import (
     PayrollSocialSecurityProfile,
     PayrollSocialTaxReceipt,
 )
+from .import_numbers import import_decimal
 from .payroll_access import (
     PERM_EXPORT_SENSITIVE,
     PERM_MANAGE_SOCIAL_SECURITY,
@@ -82,6 +83,7 @@ from .payroll_identity import (
     id_number_digest_for_lookup,
     mask_id_number,
 )
+from .subsidy_ledgers import latest_effective_profile_versions
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 MAX_XLSX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
@@ -270,31 +272,20 @@ def _normalize_header(text: str) -> str:
     return re.sub(r"[\s_\-:：（）()\[\]【】/\\]", "", text or "").lower()
 
 
-def _parse_money_cell(
-    value: object, *, allow_zero: bool = True, allow_negative: bool = False
-) -> Decimal | None:
-    if value is None or value == "":
+def _parse_money_cell(value: object, *, detail: bool = False) -> Decimal | None:
+    amount = import_decimal(value)
+    if amount is None or not 0 <= amount <= MAX_MONEY_AMOUNT:
         return None
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, float) and not math.isfinite(value):
-        return None
-    text = _cell_to_exact_text(value).replace(",", "").replace("¥", "").replace("￥", "").strip()
-    if not text or text in {"-", "—", "--"}:
-        return None
-    try:
-        dec = Decimal(text)
-    except InvalidOperation:
-        return None
-    if not dec.is_finite():
-        return None
-    if not allow_negative and dec < Decimal("0"):
-        return None
-    if not allow_zero and dec == Decimal("0"):
-        return None
-    if abs(dec) > MAX_MONEY_AMOUNT:
-        return None
-    return _quantize_money(dec)
+    return amount if detail else _quantize_money(amount)
+
+
+def _detail_hashes(identity: str, amount: Decimal) -> tuple[str, str]:
+    # 历史导入先四舍五入到分才生成键。新版键保留精度，旧键仅用于核对旧记录。
+    exact = format(amount.normalize(), "f") if amount else "0"
+    return (
+        hashlib.sha256(f"dtl2|{identity}|{exact}".encode()).hexdigest(),
+        hashlib.sha256(f"dtl|{identity}|{_money_str(amount)}".encode()).hexdigest(),
+    )
 
 
 def _parse_rate_cell(value: object) -> Decimal:
@@ -910,6 +901,7 @@ def upsert_social_security_profile(
                     status__in=[
                         PayrollSocialChangeTask.Status.PENDING,
                         PayrollSocialChangeTask.Status.SUBMITTED,
+                        PayrollSocialChangeTask.Status.FAILED,
                     ],
                 )
                 .exclude(batch_round=PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF)
@@ -1058,6 +1050,18 @@ def person_social_security_summary(actor, person_id: int) -> dict:
 # ---------------------------------------------------------------------------
 
 
+def _salary_profiles_at(day, person_ids=None):
+    # 未建立任何版本的历史主档仍可用。已有版本但当期无效时不回退到未来主体。
+    result = latest_effective_profile_versions(person_ids, as_of=day)
+    legacy = PayrollPersonProfile.objects.filter(versions__isnull=True).select_related(
+        "payroll_entity"
+    )
+    if person_ids is not None:
+        legacy = legacy.filter(person_id__in=person_ids)
+    result.update((profile.person_id, profile) for profile in legacy)
+    return result
+
+
 def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None) -> dict:
     """幂等扫描当月入职/转全职/离职/转主体事件，生成两轮增减员待办。
 
@@ -1086,15 +1090,8 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
         # 下半月增员和次月上半月共用同一生效月，跨月同步与合并需串行判重。
         _acquire_advisory_xact_lock("sync-tasks")
 
-        salary_profiles = {
-            row.person_id: row
-            for row in PayrollPersonProfile.objects.select_related("payroll_entity").only(
-                "person_id",
-                "payroll_entity_id",
-                "payroll_entity__name",
-                "payroll_entity__region_note",
-            )
-        }
+        # 主档投影可能已经指向下月版本。办理月份按当月最后一天的有效版本判定。
+        salary_profiles = _salary_profiles_at(month_end)
         social_profiles = {
             row.person_id: row
             for row in PayrollSocialSecurityProfile.objects.select_for_update(of=("self",))
@@ -1165,7 +1162,7 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                 continue
             conv_date = conversion_dates.get(p.pk)
             hire = p.hire_date or p.probation_start_date
-            if conv_date is not None:
+            if conv_date is not None and (not hire or conv_date >= hire):
                 event_date: date | None = conv_date
                 trigger_source = PayrollSocialChangeTask.TriggerSource.CONVERSION
             else:
@@ -1266,6 +1263,11 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
             prof = social_profiles.get(res.person_id)
             if prof is None:
                 continue
+            hire = res.person.hire_date or res.person.probation_start_date
+            if (hire and res.last_working_date < hire) or (
+                prof.start_month and prof.start_month > month_start
+            ):
+                continue
             if entity_id and prof.payroll_entity_id != entity_id:
                 continue
             if prof.status not in {
@@ -1301,8 +1303,12 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                 existing_count += 1
 
         # (C) 薪资档案发薪主体与在保主体不一致 -> 转主体待办
+        retargeted = []
         for pid, prof in social_profiles.items():
             if prof.status != PayrollSocialSecurityProfile.Status.INSURED:
+                continue
+            hire = prof.person.hire_date or prof.person.probation_start_date
+            if (hire and hire > month_end) or (prof.start_month and prof.start_month > month_start):
                 continue
             sal_prof = salary_profiles.get(pid)
             if (
@@ -1313,7 +1319,8 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                 continue
             if entity_id and sal_prof.payroll_entity_id != entity_id:
                 continue
-            _, created = PayrollSocialChangeTask.objects.get_or_create(
+            note = f"原主体「{prof.payroll_entity.name}」转入「{sal_prof.payroll_entity.name}」"
+            task, created = PayrollSocialChangeTask.objects.get_or_create(
                 person=prof.person,
                 month=month_start,
                 task_type=PayrollSocialChangeTask.TaskType.ENTITY_TRANSFER,
@@ -1325,10 +1332,7 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                     "trigger_source": PayrollSocialChangeTask.TriggerSource.ENTITY_CHANGE,
                     "trigger_date": month_start,
                     "effective_month": month_start,
-                    "note": (
-                        f"原主体「{prof.payroll_entity.name}」"
-                        f"转入「{sal_prof.payroll_entity.name}」"
-                    ),
+                    "note": note,
                 },
             )
             if created:
@@ -1336,6 +1340,27 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                 entity_transfer_created += 1
             else:
                 existing_count += 1
+                # 人事更正当月主体后仅更新未提交的任务。版本条件防止覆盖并发提交。
+                if (
+                    task.payroll_entity_id != sal_prof.payroll_entity_id
+                    and task.status == "PENDING"
+                ):
+                    changed = PayrollSocialChangeTask.objects.filter(
+                        pk=task.pk, version=task.version, status="PENDING"
+                    ).update(
+                        payroll_entity=sal_prof.payroll_entity,
+                        note=note,
+                        version=task.version + 1,
+                        updated_at=timezone.now(),
+                    )
+                    if changed:
+                        retargeted.append(
+                            {
+                                "task_id": task.pk,
+                                "from_entity": task.payroll_entity_id,
+                                "to_entity": sal_prof.payroll_entity_id,
+                            }
+                        )
 
         record_payroll_sensitive_audit(
             actor=user,
@@ -1348,6 +1373,7 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                 "entity_id": entity_id,
                 "created_count": created_count,
                 "existing_count": existing_count,
+                "retargeted": retargeted,
             },
             public_action="payroll_social.tasks_synced",
             public_object_type="payroll_social_security",
@@ -1557,6 +1583,7 @@ def submit_social_change_task(actor, *, task_id: int, version: int, note: str = 
             ).exclude(pk=task.pk)
             if duplicate.exists():
                 raise HttpError(409, "同主体同生效月的增员已提交或办结，请核对并合并任务")
+        _check_social_task_period(task, task.effective_month or task.month, task.profile)
         task.status = PayrollSocialChangeTask.Status.SUBMITTED
         task.failure_reason = ""
         if note and note.strip():
@@ -1607,13 +1634,30 @@ def _check_social_receipt(task, version):
 
 def _check_social_task_period(task, effective_month, profile):
     cutoff = min(task.effective_month or task.month, effective_month)
-    hire = task.person.hire_date
+    hire = task.person.hire_date or task.person.probation_start_date
     trigger = task.trigger_date
     # 转主体按月同步，月初只标识该批次。入离职等真实事件仍按日核对。
     if task.task_type == PayrollSocialChangeTask.TaskType.ENTITY_TRANSFER and trigger == task.month:
         trigger = _month_end(task.month)
     if hire and (hire > _month_end(cutoff) or (trigger and trigger < hire)):
         raise HttpError(409, "该任务早于员工当前入职时间，请核对任职段")
+    if task.task_type == PayrollSocialChangeTask.TaskType.ENTITY_TRANSFER:
+        version = _salary_profiles_at(_month_end(effective_month), [task.person_id]).get(
+            task.person_id
+        )
+        if not version or version.payroll_entity_id != task.payroll_entity_id:
+            raise HttpError(409, "转主体与该月生效的薪资档案不一致，请核对")
+    if task.task_type != PayrollSocialChangeTask.TaskType.REMOVE:
+        # 之前排队的次月增员不得在本段已离职、停保后恢复在保。
+        last_days = Resignation.objects.filter(person_id=task.person_id, status="APPLIED")
+        if hire:
+            last_days = last_days.filter(last_working_date__gte=hire)
+        if last_days.filter(last_working_date__lt=effective_month).exists() or (
+            task.person.employment_status == Person.EmploymentStatus.LEFT
+            and profile
+            and profile.stop_month
+        ):
+            raise HttpError(409, "该任务与本次任职的离职或停保记录冲突，请核对")
     if profile and (
         (profile.start_month and profile.start_month > cutoff)
         or (profile.stop_month and profile.stop_month >= cutoff)
@@ -2352,7 +2396,7 @@ def _parse_import_files(
 
     seen_detail_hashes: set[str] = set()
     seen_receipt_hashes: set[str] = set()
-    candidate_detail_hashes: set[str] = set()
+    legacy_detail_hashes: dict[str, str] = {}
     candidate_receipt_hashes: set[str] = set()
 
     # 先解析所有文件，再统一查库去重（避免 N+1 查询）
@@ -2713,7 +2757,7 @@ def _parse_import_files(
                     )
                     continue
                 amt = _parse_money_cell(
-                    cells[c_amt] if c_amt is not None and c_amt < len(cells) else None
+                    cells[c_amt] if c_amt is not None and c_amt < len(cells) else None, detail=True
                 )
                 if amt is None:
                     file_entry["error_count"] += 1
@@ -2748,12 +2792,11 @@ def _parse_import_files(
                 )
                 id_digest, id_masked, id_valid = _compute_id_digest(id_raw)
                 maternity_tag = "|MATERNITY" if "生育" in combined_label else ""
-                dedup_src = (
-                    f"dtl|{entity.pk}|{id_digest}|{ins_type}{maternity_tag}|{payer_side}|"
-                    f"{p_start.isoformat()}|{p_end.isoformat()}|{amt:.2f}"
+                d_hash, legacy_hash = _detail_hashes(
+                    f"{entity.pk}|{id_digest}|{ins_type}{maternity_tag}|{payer_side}|{p_start}|{p_end}",
+                    amt,
                 )
-                d_hash = hashlib.sha256(dedup_src.encode("utf-8")).hexdigest()
-                candidate_detail_hashes.add(d_hash)
+                legacy_detail_hashes[d_hash] = legacy_hash
                 wage_val = _parse_money_cell(
                     cells[c_wage] if c_wage is not None and c_wage < len(cells) else None
                 ) or Decimal("0.00")
@@ -2919,7 +2962,8 @@ def _parse_import_files(
                         )
                         continue
                     amt = _parse_money_cell(
-                        cells[c_amt] if c_amt is not None and c_amt < len(cells) else None
+                        cells[c_amt] if c_amt is not None and c_amt < len(cells) else None,
+                        detail=True,
                     )
                     if amt is None:
                         file_entry["error_count"] += 1
@@ -2933,12 +2977,11 @@ def _parse_import_files(
                         )
                         continue
                     id_digest, id_masked, id_valid = _compute_id_digest(id_raw)
-                    dedup_src = (
-                        f"dtl|{entity.pk}|{id_digest}|{resolved_ins}|{resolved_side}|"
-                        f"{p_start.isoformat()}|{p_end.isoformat()}|{amt:.2f}"
+                    d_hash, legacy_hash = _detail_hashes(
+                        f"{entity.pk}|{id_digest}|{resolved_ins}|{resolved_side}|{p_start}|{p_end}",
+                        amt,
                     )
-                    d_hash = hashlib.sha256(dedup_src.encode("utf-8")).hexdigest()
-                    candidate_detail_hashes.add(d_hash)
+                    legacy_detail_hashes[d_hash] = legacy_hash
                     wage_val = _parse_money_cell(
                         cells[c_wage] if c_wage is not None and c_wage < len(cells) else None
                     ) or Decimal("0.00")
@@ -2987,10 +3030,10 @@ def _parse_import_files(
     existing_detail_hashes = (
         set(
             PayrollSocialPaymentDetail.objects.filter(
-                dedup_hash__in=candidate_detail_hashes
+                dedup_hash__in=set(legacy_detail_hashes).union(legacy_detail_hashes.values())
             ).values_list("dedup_hash", flat=True)
         )
-        if candidate_detail_hashes
+        if legacy_detail_hashes
         else set()
     )
     existing_receipt_hashes = (
@@ -3024,7 +3067,19 @@ def _parse_import_files(
         for item in fe["details"]:
             total_detail_rows += 1
             h = item["dedup_hash"]
-            if h in existing_detail_hashes or h in seen_detail_hashes:
+            legacy_match = legacy_detail_hashes[h] in existing_detail_hashes
+            if legacy_match and item["payable_amount"] != _quantize_money(item["payable_amount"]):
+                fe["error_count"] += 1
+                errors.append(
+                    {
+                        "filename": fe["filename"],
+                        "row_no": item["source_row_no"],
+                        "field": "payable_amount",
+                        "message": "已有按分记录的历史缴费，无法区分分以下金额，请核对原批次",
+                    }
+                )
+                continue
+            if legacy_match or h in existing_detail_hashes or h in seen_detail_hashes:
                 f_dup += 1
                 skipped_dup_rows += 1
                 continue
@@ -3443,11 +3498,7 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
                 if not d.is_backpay:
                     reg_company += d.payable_amount
 
-        p_pension = _quantize_money(p_pension)
-        p_medical = _quantize_money(p_medical)
-        p_unemp = _quantize_money(p_unemp)
-        p_total = _quantize_money(p_pension + p_medical + p_unemp)
-        c_total = _quantize_money(c_total)
+        p_total = p_pension + p_medical + p_unemp
 
         emp_no = person.employee_no or "" if person else ""
         display_name = (person.name or "") if person else next(iter(raw_names), "")
@@ -3484,9 +3535,9 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
                         "employee_no_snapshot": emp_no,
                         "person_name_snapshot": display_name,
                         "resignation_last_working_date": resign_date,
-                        "personal_amount": p_total,
-                        "company_amount": c_total,
-                        "total_amount": _quantize_money(p_total + c_total),
+                        "personal_amount": _quantize_money(p_total),
+                        "company_amount": _quantize_money(c_total),
+                        "total_amount": _quantize_money(p_total) + _quantize_money(c_total),
                         "source_detail_ids": [d.pk for d in rows],
                         "reason_note": (
                             f"员工{resign_desc}，无下月薪资可扣，"
@@ -3665,7 +3716,7 @@ def _reconcile_entity_month_locked(*, entity: PayrollEntity, fee_month: date, ac
         prev_sum = prev_summaries.get(digest)
         if prev_sum is not None:
             prev_total = prev_sum.personal_total + prev_sum.company_total
-            curr_regular = _quantize_money(reg_personal + reg_company)
+            curr_regular = reg_personal + reg_company
             curr_total = p_total + c_total
             compare_val = (
                 curr_regular if (has_backpay and curr_regular > Decimal("0.00")) else curr_total

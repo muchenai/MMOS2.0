@@ -56839,11 +56839,9 @@
                 "type": "string"
               }
             ],
-            "default": "0.00",
             "title": "A Amount"
           },
           "a_unit": {
-            "default": "MONTHLY",
             "enum": [
               "DAILY",
               "MONTHLY"
@@ -56920,11 +56918,9 @@
                 "type": "string"
               }
             ],
-            "default": "0.00",
             "title": "M Amount"
           },
           "m_unit": {
-            "default": "MONTHLY",
             "enum": [
               "DAILY",
               "MONTHLY"
@@ -56942,11 +56938,9 @@
                 "type": "string"
               }
             ],
-            "default": "0.00",
             "title": "P Amount"
           },
           "p_unit": {
-            "default": "MONTHLY",
             "enum": [
               "DAILY",
               "MONTHLY"
@@ -57091,7 +57085,13 @@
         "required": [
           "effective_from",
           "change_type",
-          "expected_version"
+          "expected_version",
+          "p_amount",
+          "p_unit",
+          "a_amount",
+          "a_unit",
+          "m_amount",
+          "m_unit"
         ],
         "title": "PayrollProfileVersionCreateIn",
         "type": "object"
@@ -57250,6 +57250,17 @@
               }
             ],
             "title": "Probation End Date"
+          },
+          "probation_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation Months"
           },
           "probation_ratio": {
             "title": "Probation Ratio",

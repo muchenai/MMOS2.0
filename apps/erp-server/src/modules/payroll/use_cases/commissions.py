@@ -21,7 +21,7 @@ import re
 import xml.etree.ElementTree as ET
 import zlib
 from datetime import date, datetime
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal
 from zipfile import BadZipFile
 
 from django.db import connection, transaction
@@ -46,6 +46,7 @@ from ..models import (
     PayrollProfileVersion,
     PayrollSensitiveAuditLog,
 )
+from .import_numbers import import_decimal
 from .payroll_access import (
     PERM_MANAGE_COMMISSION_LEDGERS,
     PERM_VIEW_COMMISSION_LEDGERS,
@@ -165,36 +166,6 @@ def _cell_to_exact_text(value: object) -> str:
             return format(value.to_integral_value(), "f")
         return format(value.normalize(), "f")
     return str(value).strip()
-
-
-def _parse_raw_decimal_cell(value: object) -> Decimal | None:
-    """解析单元格原始 Decimal（不提前舍入，便于先判负再量化）。"""
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, Decimal):
-        return value if value.is_finite() else None
-    if isinstance(value, int):
-        return Decimal(value)
-    if isinstance(value, float):
-        if not math.isfinite(value):
-            return None
-        return Decimal(str(value))
-    raw = str(value).strip()
-    if not raw:
-        return None
-    cleaned = raw.replace(",", "").replace("，", "").replace("¥", "").replace("￥", "").strip()
-    if not cleaned:
-        return None
-    try:
-        dec = Decimal(cleaned)
-    except InvalidOperation:
-        return None
-    return dec if dec.is_finite() else None
-
-
-def _parse_decimal_cell(value: object) -> Decimal | None:
-    dec = _parse_raw_decimal_cell(value)
-    return _quantize_money(dec) if dec is not None else None
 
 
 def _normalize_header(text: str) -> str:
@@ -625,7 +596,7 @@ def _validate_commission_upload(month_start: date, filename: str, raw_bytes: byt
             )
             row_has_error = True
 
-        raw_amount = _parse_raw_decimal_cell(amt_raw)
+        raw_amount = import_decimal(amt_raw)
         amount: Decimal | None = None
         if raw_amount is None:
             errors.append(
@@ -650,8 +621,7 @@ def _validate_commission_upload(month_start: date, filename: str, raw_bytes: byt
             )
             row_has_error = True
         else:
-            quantized_amount = _quantize_money(raw_amount)
-            if quantized_amount > MAX_MONEY_AMOUNT:
+            if raw_amount > MAX_MONEY_AMOUNT:
                 errors.append(
                     {
                         "row_no": row_no,
@@ -663,7 +633,7 @@ def _validate_commission_upload(month_start: date, filename: str, raw_bytes: byt
                 )
                 row_has_error = True
             else:
-                amount = quantized_amount
+                amount = raw_amount
 
         if not row_has_error and matched_person is not None and cat_key and amount is not None:
             dup_key = (matched_person.pk, cat_key)
@@ -1146,7 +1116,7 @@ def import_pm_loss_opening(
                 )
                 row_has_error = True
 
-        raw_amount = _parse_raw_decimal_cell(bal_raw)
+        raw_amount = import_decimal(bal_raw)
         amount: Decimal | None = None
         if raw_amount is None:
             errors.append(
@@ -1173,8 +1143,7 @@ def import_pm_loss_opening(
             )
             row_has_error = True
         else:
-            quantized_amount = _quantize_money(raw_amount)
-            if quantized_amount > MAX_MONEY_AMOUNT:
+            if raw_amount > MAX_MONEY_AMOUNT:
                 errors.append(
                     {
                         "row_no": row_no,
@@ -1186,7 +1155,7 @@ def import_pm_loss_opening(
                 )
                 row_has_error = True
             else:
-                amount = quantized_amount
+                amount = _quantize_money(raw_amount)
 
         if not row_has_error and matched_person is not None and amount is not None:
             if matched_person.pk in seen_people:
@@ -2050,7 +2019,7 @@ def calculate_commissions_for_month(actor, *, month: str) -> dict:
                             employee_no_snapshot=emp_no,
                             person_name_snapshot=p_name,
                             person_category=cat,
-                            finance_commission=fin_amt,
+                            finance_commission=row.finance_commission,
                             offer_monthly_guarantee=g["offer_monthly_guarantee"],
                             offer_guarantee_until=g["offer_guarantee_until"],
                             month_working_days=g["month_working_days"],
@@ -2074,7 +2043,7 @@ def calculate_commissions_for_month(actor, *, month: str) -> dict:
                             employee_no_snapshot=emp_no,
                             person_name_snapshot=p_name,
                             person_category=cat,
-                            finance_commission=fin_amt,
+                            finance_commission=row.finance_commission,
                             offer_monthly_guarantee=None,
                             offer_guarantee_until=None,
                             month_working_days=None,
@@ -2099,7 +2068,7 @@ def calculate_commissions_for_month(actor, *, month: str) -> dict:
                         employee_no_snapshot=emp_no,
                         person_name_snapshot=p_name,
                         person_category=cat,
-                        finance_commission=fin_amt,
+                        finance_commission=row.finance_commission,
                         offer_monthly_guarantee=None,
                         offer_guarantee_until=None,
                         month_working_days=None,

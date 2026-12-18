@@ -487,6 +487,15 @@ def test_skipping_reliable_duplicate_reflects_original_cash_effect(actor, accoun
     assert services.bank_balances(actor)["items"][0]["current_balance"] == (
         None if cancelled else "110.00"
     )
+    if not cancelled:
+        services.bank_import_cancel(
+            actor,
+            posted["id"],
+            dict(version=posted["version"], idempotency_key="cancel-known", reason="撤销原入账"),
+        )
+        assert services.bank_import_detail(actor, result["id"])["completeness_pending"]
+        assert services.bank_imports(actor)["items"][0]["completeness_pending"]
+        assert services.bank_balances(actor)["items"][0]["readiness"] == "PENDING_REVIEW"
 
 
 def test_hidden_money_and_masked_accounts_do_not_leak_through_details_or_source(
@@ -888,12 +897,17 @@ def test_statement_review_projects_decisions_in_source_time_order(actor, account
     assert CashJournalEntry.objects.count() == 1
 
 
-def test_legacy_preview_requires_cancellation_before_reimport(actor, account):
+@pytest.mark.parametrize("legacy", ["time", "parser"])
+def test_legacy_preview_requires_cancellation_before_reimport(actor, account, legacy):
     from modules.annotation.models.bank_imports import BankImportBatch
 
     batch = preview(actor, account)
     saved = BankImportBatch.objects.get(pk=batch["id"])
-    saved.rows.update(has_time=None)
+    if legacy == "time":
+        saved.rows.update(has_time=None)
+    else:
+        saved.parser_revision = 1
+        saved.save(update_fields=["parser_revision"])
     with default_storage.open(saved.source_path, "rb") as file:
         source = file.read()
     with pytest.raises(HttpError, match="撤销.*重新导入") as exc:
@@ -949,3 +963,184 @@ def test_new_invalid_currency_row_can_be_skipped_alongside_valid_date_only_row(a
     )
     assert [row["status"] for row in result["rows"]] == ["SKIPPED", "POSTED"]
     assert CashJournalEntry.objects.get().income == Decimal("10.00")
+
+
+def test_renewed_preview_requires_reason_for_new_same_amount_entry(actor, account):
+    batch = preview(actor, account)
+    assert batch["rows"][0]["status"] == "READY"
+    services.cash_create_entry(
+        actor,
+        dict(
+            bank_account_id=account.pk,
+            business_date="2026-11-01",
+            summary="同额",
+            income="10",
+            payer="合成",
+            purpose="OTHER_INCOME",
+            evidence_reference="合成",
+            idempotency_key="added",
+        ),
+    )
+    with pytest.raises(HttpError, match="疑似重复"):
+        confirm(actor, batch)
+    detail = services.bank_import_detail(actor, batch["id"])
+    assert detail["rows"][0]["status"] == "SUSPECT"
+    assert confirm(actor, detail, reason="核实为不同交易")["status"] == "CONFIRMED"
+
+
+def test_import_cancel_checks_only_live_returns(actor, account):
+    posted = confirm(actor, preview(actor, account))
+    entry = CashJournalEntry.objects.get(bank_account=account)
+    refund = services.cash_refund_entry(
+        actor,
+        entry.pk,
+        dict(
+            version=entry.version,
+            bank_account_id=account.pk,
+            kind="REFUND",
+            business_date="2026-11-01",
+            amount="5.00",
+            summary="退款",
+            reason="退款",
+            evidence_reference="合成",
+            idempotency_key="refund",
+        ),
+    )
+    command = dict(version=posted["version"], reason="误导入", idempotency_key="cancel")
+    with pytest.raises(HttpError, match="业务影响"):
+        services.bank_import_cancel(actor, posted["id"], command)
+    services.cash_correct_entry(
+        actor,
+        refund["id"],
+        dict(
+            version=refund["version"],
+            reason="作废",
+            evidence_reference="合成",
+            idempotency_key="void",
+        ),
+    )
+    services.bank_import_cancel(actor, posted["id"], command)
+    assert services.bank_balances(actor)["total_balance"] == "100.00"
+
+
+def test_latest_reconciliation_and_closing_use_same_ledger(actor, account):
+    from django.utils import timezone
+
+    confirm(actor, preview(actor, account), action="SKIP", reason="排除")
+    services.cash_create_entry(
+        actor,
+        dict(
+            bank_account_id=account.pk,
+            business_date="2026-11-01",
+            summary="结清",
+            expense="100",
+            payer="合成",
+            purpose="BANK_FEE",
+            evidence_reference="合成",
+            idempotency_key="fee",
+        ),
+    )
+    for i, amount in enumerate(["0.00", "10.00", "0.00"]):
+        services.bank_reconcile(
+            actor,
+            account.pk,
+            dict(
+                version=account.version,
+                as_of_date=timezone.localdate(),
+                actual_balance=amount,
+                reason="对账",
+                evidence_reference="合成",
+                idempotency_key=f"check-{i}",
+            ),
+        )
+        out = services.bank_balances(actor)["items"][0]
+        assert out["difference"] == amount
+        assert out["readiness"] == ("PENDING_REVIEW" if i == 1 else "READY")
+    services.bank_account_update(actor, account.pk, dict(version=account.version, status="CLOSED"))
+    result = services.bank_balances(actor)
+    assert result["total_balance"] == "0.00" and result["items"][0]["is_stale"] is False
+    assert not services.bank_reconciliations(actor, account.pk)["items"][0]["is_stale"]
+
+
+def test_repeated_source_in_one_batch_does_not_create_a_gap(actor, account):
+    row = [
+        1,
+        "r1",
+        "20261101",
+        "CNY",
+        "10.00",
+        "",
+        "110.00",
+        "000999",
+        "",
+        "甲",
+        "00123",
+        "",
+        "",
+        "",
+        "原账",
+    ]
+    batch = services.bank_import_preview(
+        actor,
+        account.pk,
+        SimpleUploadedFile("same.xlsx", workbook(RURAL, [row, row])),
+        idempotency_key="same-batch",
+    )
+    first, second = batch["rows"]
+    assert (first["status"], second["status"]) == ("SUSPECT", "DUPLICATE")
+    result = services.bank_import_confirm(
+        actor,
+        batch["id"],
+        dict(
+            version=batch["version"],
+            idempotency_key="decisions",
+            decisions=[
+                dict(row_id=first["id"], action="POST", reason="核实原件"),
+                dict(row_id=second["id"], action="SKIP", reason="同批重复"),
+            ],
+        ),
+    )
+    assert not result["completeness_pending"]
+    assert not services.bank_import_detail(actor, batch["id"])["completeness_pending"]
+    assert services.bank_balances(actor)["total_balance"] == "110.00"
+
+
+def test_closing_cannot_revive_a_reconciliation_before_opening_correction(actor, account):
+    from django.utils import timezone
+
+    confirm(actor, preview(actor, account), action="SKIP", reason="排除")
+    data = dict(as_of_date=timezone.localdate(), reason="核实", evidence_reference="合成")
+    services.bank_reconcile(
+        actor,
+        account.pk,
+        dict(data, version=account.version, actual_balance="100", idempotency_key="before"),
+    )
+    updated = services.bank_account_opening(
+        actor,
+        account.pk,
+        dict(
+            version=account.version,
+            opening_amount="0",
+            opening_date=account.opening_date,
+            reason="更正",
+            evidence_reference="合成",
+            idempotency_key="fix",
+        ),
+    )
+    with pytest.raises(HttpError, match="余额不为零或仍有未处理事项"):
+        services.bank_account_update(
+            actor, account.pk, dict(version=updated["version"], status="CLOSED")
+        )
+    services.bank_reconcile(
+        actor,
+        account.pk,
+        dict(data, version=updated["version"], actual_balance="0", idempotency_key="after"),
+    )
+    services.bank_account_update(
+        actor, account.pk, dict(version=updated["version"], status="CLOSED")
+    )
+    assert [r["is_stale"] for r in services.bank_reconciliations(actor, account.pk)["items"]] == [
+        False,
+        True,
+    ]
+    assert services.bank_balances(actor)["total_balance"] == "0.00"

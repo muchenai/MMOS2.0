@@ -892,6 +892,42 @@ def test_incomplete_submission_audience_fails_whole_group(group_fixture, fault):
     assert not f.calls
 
 
+@pytest.mark.parametrize("later_publish_fails", [False, True])
+def test_slow_worker_can_consume_accepted_delivery_once(
+    group_fixture, monkeypatch, later_publish_fails
+):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.integration import tasks
+    from modules.integration.models import ProjectGroupRequest
+    from modules.integration.use_cases import project_groups
+
+    f = group_fixture
+    row = approved_request(f)
+    delayed = []
+
+    def dispatch(request_id):
+        if delayed and later_publish_fails:
+            raise ConnectionError
+        delayed.append(request_id)
+
+    monkeypatch.setattr(tasks.execute_project_group_task, "delay", dispatch)
+    monkeypatch.setattr(project_groups, "enqueue_project_group", f.enqueue)
+    f.enqueue(row.pk)
+    for _ in range(3):
+        ProjectGroupRequest.objects.filter(pk=row.pk).update(
+            delivery_at=timezone.now() - timedelta(minutes=6)
+        )
+        services.recover_project_group_deliveries()
+    row.refresh_from_db()
+    assert row.state == "PENDING" and row.delivery_attempts == 3
+    for request_id in delayed:
+        assert services.execute_project_group_creation(request_id) == "SUCCEEDED"
+    assert len([r for r in f.calls if r.method == "POST" and r.url.path.endswith("/chats")]) == 1
+
+
 def test_queue_delivery_failure_is_bounded_before_create(group_fixture, monkeypatch):
     from datetime import timedelta
 

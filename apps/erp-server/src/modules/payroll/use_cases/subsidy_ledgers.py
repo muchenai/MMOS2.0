@@ -419,7 +419,7 @@ def latest_effective_profile_versions(
 ) -> dict[int, PayrollProfileVersion]:
     qs = PayrollProfileVersion.objects.filter(
         status=PayrollProfileVersion.Status.EFFECTIVE
-    ).select_related("profile")
+    ).select_related("profile", "payroll_entity")
     if person_ids is not None:
         qs = qs.filter(profile__person_id__in=person_ids)
     if as_of is not None:

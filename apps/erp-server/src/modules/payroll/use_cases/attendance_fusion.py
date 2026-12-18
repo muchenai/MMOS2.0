@@ -1525,14 +1525,14 @@ def import_resigned_functional_attendance(
             )
             continue
 
-        ot_hours = _dec(item["overtime_hours"], ZERO)
-        if ot_hours < ZERO:
+        ot_hours = _dec(item["overtime_hours"] or "0", None)
+        if ot_hours is None or ot_hours < ZERO or ot_hours > Decimal("9999999.999"):
             errors.append(
                 {
                     "row_number": rnum,
                     "employee_no": person.employee_no or "",
                     "name": person.name or "",
-                    "reason": "加班时长不能为负数",
+                    "reason": "加班时长须为有效非负小时数",
                 }
             )
             continue
@@ -1604,6 +1604,14 @@ def import_resigned_functional_attendance(
                     "raw_snapshot": data["raw_snapshot"],
                 },
             )
+
+        # 补导改变封口依据。保留上次计算的行供重新生成时替换，不再作为有效预览。
+        cycle.fusion_generated_at = None
+        cycle.fusion_row_count = 0
+        cycle.version += 1
+        cycle.save(
+            update_fields=["fusion_generated_at", "fusion_row_count", "version", "updated_at"]
+        )
 
     record_payroll_sensitive_audit(
         actor=user,
@@ -2246,6 +2254,8 @@ def list_attendance_fusion_rows(
         }
 
     qs = cycle.fusion_rows.all().order_by("employee_no", "person_id")
+    if cycle.fusion_generated_at is None and cycle.status != PayrollAttendanceCycle.Status.SEALED:
+        qs = qs.none()
     term = (search or "").strip()
     if term:
         qs = qs.filter(
@@ -2409,7 +2419,9 @@ def export_attendance_fusion_csv(actor, *, month: str | date, reason: str = "") 
     month_start = parse_month_start(month)
     cycle = PayrollAttendanceCycle.objects.filter(month=month_start).first()
     rows = list(cycle.fusion_rows.all().order_by("employee_no", "person_id")) if cycle else []
-    if cycle is None or not rows:
+    if not rows or (
+        not cycle.fusion_generated_at and cycle.status != PayrollAttendanceCycle.Status.SEALED
+    ):
         raise HttpError(409, "当前月份尚未生成双线融合底表，请先执行双线融合或封口")
 
     line_zh = {

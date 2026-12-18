@@ -549,7 +549,7 @@ def _conflicting_revocation(record, snapshot):
     latest = None
     for current, legacy in withdrawals:
         previous = current if current is not None else legacy
-        if type(previous) is int:
+        if type(previous) is int and previous > 0:
             latest = max(latest or 0, previous)
         elif latest is None:
             return 0  # The latest confirmed withdrawal lacks a comparable timestamp.
@@ -558,6 +558,35 @@ def _conflicting_revocation(record, snapshot):
     ):
         return latest
     return None
+
+
+def _older_payment_detail(record, values, snapshot):
+    if snapshot["conclusion"] != "APPROVED" or record.last_success_at is None:
+        return False
+    # Refreshing the same payment may legitimately change attachment metadata
+    # and source timestamps. Neither may lower the time bound for a future edit.
+    fields = (
+        "approved_amount",
+        "currency",
+        "project_code",
+        "project_name",
+        "source_applicant_open_id",
+    )
+    if record.conclusion == "APPROVED" and all(
+        getattr(record, key) == values[key] for key in fields
+    ):
+        return False
+    incoming = snapshot["source_end_time"] or 0
+    times = record.read_jobs.filter(
+        state="SUCCEEDED", result_snapshot__conclusion="APPROVED"
+    ).values_list(
+        "result_snapshot__source_end_time", "result_snapshot__application__source_end_time"
+    )
+    for current, legacy in times:
+        stamp = current if current is not None else legacy
+        if type(stamp) is int and stamp > incoming:
+            return True
+    return False
 
 
 def process_finance_approval_read_job(job_id):
@@ -634,6 +663,11 @@ def process_finance_approval_read_job(job_id):
                 if approved_facts_differ(record, values, snapshot):
                     error = "part_time_source_discrepancy"
             _failed(record, job, error, retryable=retryable)
+            return
+        if _older_payment_detail(record, values, snapshot):
+            job.before_digest = record.source_digest
+            job.result_snapshot = {**job.result_snapshot, **snapshot}
+            _failed(record, job, "finance_approval_stale_detail", retryable=True)
             return
         if record.approval_type == "PROJECT_PAYMENT":
             from .finance_part_time_snapshot import archive_config_matches

@@ -282,7 +282,9 @@ def bank_account_update(actor, account_id, data):
         .exists()
     ):
         raise HttpError(409, "同一银行账号已存在")
-    get_object_or_404(Bank, pk=identity_bank)
+    bank = get_object_or_404(Bank, pk=identity_bank)
+    if data.get("status", row.status) == "ACTIVE" and not bank.is_active:
+        raise HttpError(409, "银行未启用")
     if data.get("status") == "CLOSED":
         from ...models.banking import BankTransferIntent
         from .balances import calculate_account
@@ -303,8 +305,6 @@ def bank_account_update(actor, account_id, data):
             raise HttpError(409, "余额不为零或仍有未处理事项")
     for key, val in data.items():
         setattr(row, key, val)
-    if data.get("status") == "ACTIVE" and not Bank.objects.get(pk=row.bank_id).is_active:
-        raise HttpError(409, "银行未启用")
     row.version += 1
     row.save()
     audit(actor, "account_updated", row)

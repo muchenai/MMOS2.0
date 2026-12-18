@@ -61,7 +61,7 @@ def _enqueue(job_id):
 
 
 def _queue(source, instance_code):
-    job, _ = ProjectIncentiveJob.objects.get_or_create(
+    job, _ = ProjectIncentiveJob.objects.select_for_update().get_or_create(
         source=source, generation=source.generation, instance_code=instance_code
     )
     return job
@@ -98,7 +98,6 @@ def observe_event(body):
         if event.operation_time < int(source.activated_at.timestamp() * 1000):
             return receipt
         job = _queue(source, event.instance_code)
-        job = ProjectIncentiveJob.objects.select_for_update().get(pk=job.pk)
         if event.operation_time <= job.event_time:
             return receipt
         job.event_time = event.operation_time
@@ -322,8 +321,9 @@ def _stage_files(source, job, result, staged):
             entry["identity"] = hashlib.sha256((item["identity"] + checksum).encode()).hexdigest()
             reserved = _reserve_attachment(source, job, entry, content, checksum)
             entry["_attachment_id"] = reserved.pk
-            if reserved.status != "READY":
-                _store_attachment(reserved, content)
+            # The locator may outlive the stored object. Restore missing bytes at the
+            # reserved key, and verify existing content without overwriting it.
+            _store_attachment(reserved, content)
             staged.append(
                 entry
                 | {

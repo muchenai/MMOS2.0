@@ -267,10 +267,15 @@ def _receipt_out(actor, row, *, authorization=None, lines=None, unallocated=None
         lines = list(_receipt_lines().filter(receipt=row))
     reversible = (
         posted
-        and row.cash_entry_id is not None
-        and row.cash_entry.bank_account_id is not None
-        and row.cash_entry.status == "ACTIVE"
-        and row.cash_entry.inclusion_state == "POSTED"
+        and (
+            (row.source_kind == "INTERNAL_TRANSFER" and row.cash_entry_id is None)
+            or (
+                row.cash_entry_id is not None
+                and row.cash_entry.bank_account_id is not None
+                and row.cash_entry.status == "ACTIVE"
+                and row.cash_entry.inclusion_state == "POSTED"
+            )
+        )
         and authorization.scopes.get("annotation.view_cash_journal") == "all"
         and authorization.scopes.get(
             "annotation.allocate_cash_entry"
@@ -920,18 +925,22 @@ def settlement_reverse_allocation(actor, allocation_id, data):
     line = (
         rows.select_for_update(of=("self",))
         .filter(
+            Q(receipt__source_kind="INTERNAL_TRANSFER", receipt__cash_entry__isnull=True)
+            | Q(
+                receipt__cash_entry__bank_account__isnull=False,
+                receipt__cash_entry__status="ACTIVE",
+                receipt__cash_entry__inclusion_state="POSTED",
+            ),
             pk=allocation_id,
+            status="POSTED",
             invoice_adjustment_open=True,
             receipt__project__is_legacy=False,
             receipt__status="POSTED",
-            receipt__cash_entry__bank_account__isnull=False,
-            receipt__cash_entry__status="ACTIVE",
-            receipt__cash_entry__inclusion_state="POSTED",
         )
         .first()
     )
     if not line:
-        raise HttpError(409, "仅待处理报价差额的银行回款可冲销分配")
+        raise HttpError(409, "仅待处理报价差额的银行回款或内部转预收可冲销分配")
     receipt = SettlementReceipt.objects.select_for_update().get(pk=line.receipt_id)
     project = _project(actor, receipt.project_id, "annotation.reverse_settlement_allocation")
     debt = get_object_or_404(_income_rows(actor), pk=line.receivable_id, project=project)
@@ -943,24 +952,33 @@ def settlement_reverse_allocation(actor, allocation_id, data):
         aliases={"evidence_url": "reversal_evidence_url"},
         context=context,
     )
-    require_payload(
-        actor,
-        "cash",
-        {"allocations": [{"receivable_id": debt.pk, "amount": line.amount}]},
-        context=context,
-    )
     data = validated(SettlementReverse, data)
     _version(line, data["version"])
     check_url(data["evidence_url"])
-    entry = CashJournalEntry.objects.select_for_update().get(pk=receipt.cash_entry_id)
-    cash_line = (
-        entry.allocations.select_for_update()
-        .filter(is_active=True, receivable=debt, amount=line.amount)
-        .order_by("pk")
-        .first()
-    )
-    if not cash_line:
-        raise HttpError(409, "回款与日记账分配不一致，请核对原流水")
+    # Internal advances have no target-side cash entry. Release the allocation
+    # only, preserving the original bank income and the transfer resolution.
+    if receipt.cash_entry_id is not None:
+        require_payload(
+            actor,
+            "cash",
+            {"allocations": [{"receivable_id": debt.pk, "amount": line.amount}]},
+            context=context,
+        )
+        entry = CashJournalEntry.objects.select_for_update().get(pk=receipt.cash_entry_id)
+        cash_line = (
+            entry.allocations.select_for_update()
+            .filter(is_active=True, receivable=debt, amount=line.amount)
+            .order_by("pk")
+            .first()
+        )
+        if not cash_line:
+            raise HttpError(409, "回款与日记账分配不一致，请核对原流水")
+        cash_line.is_active = False
+        cash_line.save(update_fields=["is_active"])
+        before = {"version": entry.version, "status": entry.status}
+        entry.version += 1
+        entry.save(update_fields=["version", "updated_at"])
+        _revision(entry, actor, "unlinked", before=before, reason=data["reason"])
     invoice = SettlementInvoice.objects.select_for_update().get(
         pk=debt.invoice_allocation.invoice_id
     )
@@ -971,12 +989,6 @@ def settlement_reverse_allocation(actor, allocation_id, data):
     line.reversed_by = actor
     line.reversed_at = timezone.now()
     line.save()
-    cash_line.is_active = False
-    cash_line.save(update_fields=["is_active"])
-    before = {"version": entry.version, "status": entry.status}
-    entry.version += 1
-    entry.save(update_fields=["version", "updated_at"])
-    _revision(entry, actor, "unlinked", before=before, reason=data["reason"])
     for document in (receipt, invoice):
         document.version += 1
         document.save(update_fields=["version"])

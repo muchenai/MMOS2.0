@@ -134,7 +134,7 @@ export const labels: Record<string, string> = {
   REJECTION_REASON_REQUIRED: '拒绝时必须填写原因',
   FUTURE_HISTORICAL_DATE: '历史补办日期不能晚于今天',
   INVALID_HISTORICAL_INTERVAL: '历史补办区间无效',
-  FUTURE_PROJECT_MEMBERSHIP: '目标项目存在更早的在项关系冲突',
+  FUTURE_PROJECT_MEMBERSHIP: '生效日后已有新入项记录',
   FUTURE_PROJECT_WORK: '存在更晚的工作安排冲突',
   MANAGEMENT_PERIOD_OVERLAP: '管理期间存在重叠冲突',
   PROJECT_PM_PERIOD_OVERLAP: '项目 PM 期间存在重叠冲突',

@@ -118,9 +118,9 @@ it("includes the receipt list filters in the detail return address", async () =>
 });
 
 
-it("reverses only the selected bank receipt allocation using its own version", async () => {
+it.each(["BANK_RECEIPT", "INTERNAL_TRANSFER"])("reverses only the selected %s allocation using its own version", async source => {
   const row = {
-    ...receipt, cash_entry_id: 12,
+    ...receipt, source_kind: source, cash_entry_id: source === "BANK_RECEIPT" ? 12 : null,
     allocations: [{ id: 84, version: 3, status: "POSTED", amount: "100.00", invoice_no: "INV-84", can_reverse: true }],
   };
   const response = { data: withFinanceFields(row, "receipt"), response: new Response() };

@@ -32302,14 +32302,10 @@ export interface components {
         };
         /** PayrollProfileVersionCreateIn */
         PayrollProfileVersionCreateIn: {
-            /**
-             * A Amount
-             * @default 0.00
-             */
+            /** A Amount */
             a_amount: number | string;
             /**
              * A Unit
-             * @default MONTHLY
              * @enum {string}
              */
             a_unit: "DAILY" | "MONTHLY";
@@ -32339,25 +32335,17 @@ export interface components {
             intern_probation_offset_days: number;
             /** Is Probation */
             is_probation?: boolean | null;
-            /**
-             * M Amount
-             * @default 0.00
-             */
+            /** M Amount */
             m_amount: number | string;
             /**
              * M Unit
-             * @default MONTHLY
              * @enum {string}
              */
             m_unit: "DAILY" | "MONTHLY";
-            /**
-             * P Amount
-             * @default 0.00
-             */
+            /** P Amount */
             p_amount: number | string;
             /**
              * P Unit
-             * @default MONTHLY
              * @enum {string}
              */
             p_unit: "DAILY" | "MONTHLY";
@@ -32439,6 +32427,8 @@ export interface components {
             position_grade: string;
             /** Probation End Date */
             probation_end_date?: string | null;
+            /** Probation Months */
+            probation_months?: number | null;
             /** Probation Ratio */
             probation_ratio: string;
             /** Reason */

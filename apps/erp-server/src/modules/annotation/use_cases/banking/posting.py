@@ -93,7 +93,7 @@ def cancel_bank_import_entry(actor, entry):
         entry.source_kind != "BANK_IMPORT"
         or entry.allocations.filter(is_active=True).exists()
         or entry.receipt_projections.exists()
-        or entry.returns.exists()
+        or entry.returns.filter(status="ACTIVE").exists()
         or entry.original_entry_id
         or entry_transfer(entry)
         or entry_transfer_intent(entry)

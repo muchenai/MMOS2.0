@@ -597,8 +597,10 @@ def _apply_approval_filters(query, *, actor=None, search="", task_type=""):
             details__snapshot__project_type="SUBPROJECT",
         )
     elif kind == "PROJECT_INITIATION":
+        # A missing JSON key is SQL NULL; negating equality alone drops ordinary snapshots.
         query = query.filter(instance__approval_type="PROJECT_INITIATION").exclude(
-            details__snapshot__project_type="SUBPROJECT"
+            details__snapshot__project_type__isnull=False,
+            details__snapshot__project_type="SUBPROJECT",
         )
     elif kind:
         query = query.filter(instance__approval_type=kind)
