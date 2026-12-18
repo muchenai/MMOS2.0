@@ -1982,3 +1982,127 @@ def test_merged_task_lock_conversion_sync_injury_block_and_fail_closed_key(loop4
     alert.refresh_from_db()
     assert alert.is_resolved is False
     assert alert.resolve_note == ""
+
+
+def test_social_alerts_push_recipients_bounded_queries_and_strict_isolation(loop4_env):
+    """BUG-3 回归：多普通用户场景下 alerts/push 查询次数受控（无 N+1）且权限严格隔离。"""
+    from django.contrib.auth.models import Permission
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.iam.models import BusinessPermissionCutover, User, UserPersonLink
+    from modules.payroll.models import PayrollSocialSecurityNotice
+
+    mgr = loop4_env["manager"]
+    sens_mgr = loop4_env["sensitive_manager"]
+    hr_user = loop4_env["hr_user"]
+    viewer = loop4_env["viewer"]
+    ent = loop4_env["entity_cq"]
+    emp_a = loop4_env["emp_a"]
+
+    # 额外构造 30 个无关活跃普通用户（其中 15 个已绑定在职人员），验证不会随用户数线性暴涨 SQL 查询
+    extra_users = [
+        User.objects.create_user(username=f"loop4_noise_user_{i}", password="pw") for i in range(30)
+    ]
+    noise_people = [
+        Person.objects.create(
+            employee_no=f"MCE99{i:04d}",
+            name=f"普通员工{i}",
+            person_type="INTERNAL",
+            status="ACTIVE",
+            employment_status="EMPLOYED",
+            employment_type="FULL_TIME",
+        )
+        for i in range(15)
+    ]
+    for u, p in zip(extra_users[:15], noise_people, strict=True):
+        UserPersonLink.objects.create(user=u, person=p, created_by=mgr)
+
+    PayrollSocialReconciliationAlert.objects.create(
+        payroll_entity=ent,
+        fee_month=date(2026, 12, 1),
+        alert_kind=PayrollSocialReconciliationAlert.AlertKind.INSURED_MISSING_PAYMENT,
+        alert_key=f"missing_perf:{emp_a.pk}",
+        person=emp_a,
+        employee_no_snapshot=emp_a.employee_no,
+        person_name_snapshot=emp_a.name,
+        summary="在保漏缴性能测试预警",
+        detail_json={},
+        is_resolved=False,
+    )
+
+    # 1) GRANULAR 模式（loop4_env 默认模式）：先测当前 SQL 次数，再额外新增 30 个无关活跃用户，
+    # 验证查询次数严格 O(1) 不随普通用户数增长且保持在常数级
+    mgr_c = _client_for(mgr)
+    PayrollSocialSecurityNotice.objects.all().delete()
+    with CaptureQueriesContext(connection) as granular_before_ctx:
+        r_before = mgr_c.post(
+            "/api/v1/payroll/social-security/alerts/push",
+            data=json.dumps({"fee_month": "2026-12", "entity_id": ent.pk}),
+            content_type="application/json",
+        )
+    assert r_before.status_code == 200, r_before.content
+
+    more_noise_users = [
+        User.objects.create_user(username=f"loop4_noise_more_{i}", password="pw") for i in range(30)
+    ]
+    more_noise_people = [
+        Person.objects.create(
+            employee_no=f"MCE98{i:04d}",
+            name=f"新增普通员工{i}",
+            person_type="INTERNAL",
+            status="ACTIVE",
+            employment_status="EMPLOYED",
+            employment_type="FULL_TIME",
+        )
+        for i in range(15)
+    ]
+    for u, p in zip(more_noise_users[:15], more_noise_people, strict=True):
+        UserPersonLink.objects.create(user=u, person=p, created_by=mgr)
+
+    PayrollSocialSecurityNotice.objects.all().delete()
+    with CaptureQueriesContext(connection) as granular_after_ctx:
+        r_granular = mgr_c.post(
+            "/api/v1/payroll/social-security/alerts/push",
+            data=json.dumps({"fee_month": "2026-12", "entity_id": ent.pk}),
+            content_type="application/json",
+        )
+    assert r_granular.status_code == 200, r_granular.content
+    assert len(granular_after_ctx) == len(granular_before_ctx), (
+        f"GRANULAR SQL 次数随无关用户增长: {len(granular_before_ctx)} -> {len(granular_after_ctx)}"
+    )
+    assert len(granular_after_ctx) < 70, f"GRANULAR alerts/push SQL 过多: {len(granular_after_ctx)}"
+    granular_recipients = set(
+        PayrollSocialSecurityNotice.objects.values_list("recipient_id", flat=True)
+    )
+    assert mgr.pk in granular_recipients
+    assert sens_mgr.pk in granular_recipients
+    assert viewer.pk not in granular_recipients
+    assert hr_user.pk not in granular_recipients
+    assert all(u.pk not in granular_recipients for u in extra_users + more_noise_users)
+
+    # 2) LEGACY 模式：SQL 预筛后只校验具备 manage_social_security 的用户与超管
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "LEGACY"})
+    manage_perm = Permission.objects.get(
+        content_type__app_label="payroll", codename="manage_social_security"
+    )
+    view_perm = Permission.objects.get(
+        content_type__app_label="payroll", codename="view_social_security"
+    )
+    mgr.user_permissions.add(manage_perm, view_perm)
+    PayrollSocialSecurityNotice.objects.all().delete()
+    with CaptureQueriesContext(connection) as legacy_ctx:
+        r_legacy = mgr_c.post(
+            "/api/v1/payroll/social-security/alerts/push",
+            data=json.dumps({"fee_month": "2026-12", "entity_id": ent.pk}),
+            content_type="application/json",
+        )
+    assert r_legacy.status_code == 200, r_legacy.content
+    assert len(legacy_ctx) < 40, f"LEGACY alerts/push SQL 过多: {len(legacy_ctx)}"
+    legacy_recipients = set(
+        PayrollSocialSecurityNotice.objects.values_list("recipient_id", flat=True)
+    )
+    assert mgr.pk in legacy_recipients
+    assert viewer.pk not in legacy_recipients
+    assert hr_user.pk not in legacy_recipients
+    assert all(u.pk not in legacy_recipients for u in extra_users)

@@ -9,7 +9,6 @@ from django.db.models import F, Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from modules.iam.models import User
 from modules.iam.services import authorization_read_scope
 from modules.integration.services import send_hr_user_notice
 
@@ -19,6 +18,7 @@ from .monthly_adjustments import draft_month
 from .payroll_access import (
     PERM_MONTHLY_SALARY_TRIAL,
     has_payroll_permission,
+    payroll_permission_recipient_user_ids,
     require_payroll_permission,
 )
 from .salary_closing import LOCK, PREPARE, REOPEN, _key, _prior, _receipt, _record
@@ -39,12 +39,10 @@ def _eligible(user, *, correction=False):
 
 
 def _recipients(*, correction=False):
-    users = User.objects.filter(is_active=True, is_integration_principal=False).order_by("pk")
-    return [
-        pk
-        for pk in users.values_list("pk", flat=True).iterator()
-        if _eligible(pk, correction=correction)
-    ]
+    permissions = (
+        (PREPARE, LOCK, REOPEN, "payroll.manage_payslips") if correction else (PREPARE, LOCK)
+    )
+    return payroll_permission_recipient_user_ids(*permissions)
 
 
 def _enqueue(pk):

@@ -932,6 +932,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
             title: '操作',
             key: 'actions',
             width: 165,
+            fixed: 'right' as const,
             render: (_: unknown, r: CommissionImportRowOut) => (
               <Space size={4}>
                 <Button
@@ -1027,6 +1028,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
             title: '操作',
             key: 'actions',
             width: 80,
+            fixed: 'right' as const,
             render: (_: unknown, r: PmLossEntryOut) => (
               <Button
                 type="link"
@@ -1155,7 +1157,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
         filters={
           <Row gutter={[12, 12]}>
             <Col xs={12} sm={12} md={6}>
-              <Card size="small">
+              <Card size="small" style={{ height: '100%' }}>
                 <Statistic
                   title="财务实得提成合计"
                   value={overview?.total_finance_commission ?? '0.00'}
@@ -1168,7 +1170,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
               </Card>
             </Col>
             <Col xs={12} sm={12} md={6}>
-              <Card size="small">
+              <Card size="small" style={{ height: '100%' }}>
                 <Statistic
                   title="保底就高后最终提成"
                   value={overview?.total_final_commission ?? '0.00'}
@@ -1179,7 +1181,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
               </Card>
             </Col>
             <Col xs={12} sm={12} md={6}>
-              <Card size="small">
+              <Card size="small" style={{ height: '100%' }}>
                 <Statistic
                   title="未结亏损对账提醒"
                   value={overview?.unsettled_loss_alert_count ?? 0}
@@ -1194,314 +1196,386 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
               </Card>
             </Col>
             <Col xs={12} sm={12} md={6}>
-              <Card size="small">
+              <Card size="small" style={{ height: '100%' }}>
                 <Statistic
                   title="正提成经理名单"
                   value={overview?.positive_manager_pool_count ?? 0}
-                  suffix="人（供人事核验及职能经理均值核算）"
+                  suffix="人"
                   styles={{ content: { fontSize: 18 } }}
                 />
+                <Text
+                  type="secondary"
+                  ellipsis={{ tooltip: '供人事核验及职能经理均值核算' }}
+                  style={{ fontSize: 12, display: 'block', marginTop: 2 }}
+                >
+                  供人事核验及职能经理均值核算
+                </Text>
               </Card>
             </Col>
           </Row>
         }
       >
-        {pageError ? (
-          <Alert
-            type="error"
-            showIcon
-            title="操作或加载失败"
-            description={pageError}
-            style={{ marginBottom: 12 }}
-          />
-        ) : null}
+        <div
+          style={{
+            gridRow: '1 / -1',
+            minWidth: 0,
+            minHeight: 0,
+            width: '100%',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            padding: 12,
+            boxSizing: 'border-box',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              width: '100%',
+              minWidth: 0,
+            }}
+          >
+            {pageError ? (
+              <Alert
+                type="error"
+                showIcon
+                title="操作或加载失败"
+                description={pageError}
+              />
+            ) : null}
 
-        {activeTab === 'results' ? (
-          <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-            <Alert
-              type="info"
-              showIcon
-              title="财务《项目提成核算表》汇总页导入的净提成已由财务线下完成亏损抵扣；系统仅对存在未结历史亏损的经理输出对账提醒，严禁对财务实得提成做二次重复扣减。Offer 保底按当月公司工作日历精确折算并就高生效。"
-            />
+            {activeTab === 'results' ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  width: '100%',
+                  minWidth: 0,
+                }}
+              >
+                <Alert
+                  type="info"
+                  showIcon
+                  title="财务《项目提成核算表》汇总页导入的净提成已由财务线下完成亏损抵扣；系统仅对存在未结历史亏损的经理输出对账提醒，严禁对财务实得提成做二次重复扣减。Offer 保底按当月公司工作日历精确折算并就高生效。"
+                />
 
-            <Row gutter={[12, 12]} align="middle" justify="space-between">
-              <Col>
-                <Space wrap>
-                  <Select
-                    allowClear
-                    placeholder="当前生效批次"
-                    style={{ width: 220 }}
-                    value={selectedBatchId}
-                    onChange={(v) => {
-                      setSelectedBatchId(v);
-                      void refreshResultsOnly({ batchId: v });
-                    }}
-                    options={(overview?.batches ?? []).map((b) => ({
-                      value: b.id,
-                      label: `V${b.batch_version} ${b.status === 'ACTIVE' ? '(当前生效)' : '(已替代)'} · ${b.row_count}条`,
-                    }))}
-                  />
-                  <Select
-                    allowClear
-                    placeholder="人员类别"
-                    style={{ width: 130 }}
-                    value={categoryFilter || undefined}
-                    onChange={(v) => {
-                      const next = v ?? '';
-                      setCategoryFilter(next);
-                      void refreshResultsOnly({ category: next });
-                    }}
-                    options={[
-                      { value: 'MANAGER', label: '经理（PM）' },
-                      { value: 'ASSISTANT', label: '助理（PA）' },
-                      { value: 'QA', label: '质检' },
-                    ]}
-                  />
-                  <Select
-                    allowClear
-                    disabled={!showingFinalTable}
-                    placeholder="命中来源"
-                    style={{ width: 155 }}
-                    value={hitSourceFilter || undefined}
-                    onChange={(v) => {
-                      const next = v ?? '';
-                      setHitSourceFilter(next);
-                      void refreshResultsOnly({ hitSource: next });
-                    }}
-                    options={[
-                      { value: 'FINANCE_COMMISSION', label: '取财务提成' },
-                      { value: 'OFFER_GUARANTEE', label: '取Offer保底' },
-                      { value: 'GUARANTEE_NO_PROJECT', label: '未带项目直发保底' },
-                    ]}
-                  />
-                  <Space size={6}>
-                    <Switch
-                      size="small"
-                      checked={onlyLossAlerts}
-                      onChange={(checked) => {
-                        setOnlyLossAlerts(checked);
-                        void refreshResultsOnly({ onlyAlerts: checked });
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    width: '100%',
+                    minWidth: 0,
+                  }}
+                >
+                  <Space wrap>
+                    <Select
+                      allowClear
+                      placeholder="当前生效批次"
+                      style={{ width: 220 }}
+                      value={selectedBatchId}
+                      onChange={(v) => {
+                        setSelectedBatchId(v);
+                        void refreshResultsOnly({ batchId: v });
+                      }}
+                      options={(overview?.batches ?? []).map((b) => ({
+                        value: b.id,
+                        label: `V${b.batch_version} ${b.status === 'ACTIVE' ? '(当前生效)' : '(已替代)'} · ${b.row_count}条`,
+                      }))}
+                    />
+                    <Select
+                      allowClear
+                      placeholder="人员类别"
+                      style={{ width: 130 }}
+                      value={categoryFilter || undefined}
+                      onChange={(v) => {
+                        const next = v ?? '';
+                        setCategoryFilter(next);
+                        void refreshResultsOnly({ category: next });
+                      }}
+                      options={[
+                        { value: 'MANAGER', label: '经理（PM）' },
+                        { value: 'ASSISTANT', label: '助理（PA）' },
+                        { value: 'QA', label: '质检' },
+                      ]}
+                    />
+                    <Select
+                      allowClear
+                      disabled={!showingFinalTable}
+                      placeholder="命中来源"
+                      style={{ width: 155 }}
+                      value={hitSourceFilter || undefined}
+                      onChange={(v) => {
+                        const next = v ?? '';
+                        setHitSourceFilter(next);
+                        void refreshResultsOnly({ hitSource: next });
+                      }}
+                      options={[
+                        { value: 'FINANCE_COMMISSION', label: '取财务提成' },
+                        { value: 'OFFER_GUARANTEE', label: '取Offer保底' },
+                        { value: 'GUARANTEE_NO_PROJECT', label: '未带项目直发保底' },
+                      ]}
+                    />
+                    <Space size={6}>
+                      <Switch
+                        size="small"
+                        checked={onlyLossAlerts}
+                        onChange={(checked) => {
+                          setOnlyLossAlerts(checked);
+                          void refreshResultsOnly({ onlyAlerts: checked });
+                        }}
+                      />
+                      <Text>仅看亏损提醒</Text>
+                    </Space>
+                    <Input.Search
+                      allowClear
+                      placeholder="搜姓名 / 工号 / 备注"
+                      style={{ width: 210 }}
+                      value={resultSearchInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setResultSearchInput(val);
+                        if (!val && resultSearch) {
+                          setResultSearch('');
+                          void refreshResultsOnly({ searchText: '' });
+                        }
+                      }}
+                      onSearch={(val) => {
+                        setResultSearch(val);
+                        void refreshResultsOnly({ searchText: val });
                       }}
                     />
-                    <Text>仅看亏损提醒</Text>
                   </Space>
-                  <Input.Search
-                    allowClear
-                    placeholder="搜姓名 / 工号 / 备注"
-                    style={{ width: 210 }}
-                    value={resultSearchInput}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setResultSearchInput(val);
-                      if (!val && resultSearch) {
-                        setResultSearch('');
-                        void refreshResultsOnly({ searchText: '' });
-                      }
-                    }}
-                    onSearch={(val) => {
-                      setResultSearch(val);
-                      void refreshResultsOnly({ searchText: val });
-                    }}
-                  />
-                </Space>
-              </Col>
-              <Col>
-                <Space wrap>
-                  <Button
-                    icon={<DownloadOutlined />}
-                    loading={busyAction === 'export-final'}
-                    disabled={!overview?.has_final_results}
-                    onClick={() => void handleExportFinal()}
-                  >
-                    导出最终项目提成表
-                  </Button>
-                </Space>
-              </Col>
-            </Row>
+                  <Space wrap>
+                    <Button
+                      icon={<DownloadOutlined />}
+                      loading={busyAction === 'export-final'}
+                      disabled={!overview?.has_final_results}
+                      onClick={() => void handleExportFinal()}
+                    >
+                      导出最终项目提成表
+                    </Button>
+                  </Space>
+                </div>
 
-            {showingFinalTable ? (
-              <Table
-                rowKey="id"
-                size="small"
-                loading={loading}
-                columns={finalResultColumns}
-                dataSource={resultsData?.items ?? []}
-                scroll={{ x: 1620 }}
-                pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条核算结果` }}
-              />
-            ) : (
-              <>
-                {selectedBatchId && selectedBatchId !== overview?.active_batch?.id ? (
-                  <Alert
-                    type="warning"
-                    showIcon
-                    title="当前正在查看历史已替代导入批次的原始明细（仅供追溯审计）。"
+                {showingFinalTable ? (
+                  <Table
+                    rowKey="id"
+                    size="small"
+                    loading={loading}
+                    columns={finalResultColumns}
+                    dataSource={resultsData?.items ?? []}
+                    scroll={{ x: 'max-content' }}
+                    pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条核算结果` }}
                   />
-                ) : resultsData?.import_rows?.length ? (
-                  <Alert
-                    type="warning"
-                    showIcon
-                    title="已导入财务提成明细，尚未执行当月 Offer 保底就高核算。请点击右上角「执行保底就高核算」生成最终生效提成与正提成经理名单。"
-                  />
-                ) : null}
+                ) : (
+                  <>
+                    {selectedBatchId && selectedBatchId !== overview?.active_batch?.id ? (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        title="当前正在查看历史已替代导入批次的原始明细（仅供追溯审计）。"
+                      />
+                    ) : resultsData?.import_rows?.length ? (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        title="已导入财务提成明细，尚未执行当月 Offer 保底就高核算。请点击右上角「执行保底就高核算」生成最终生效提成与正提成经理名单。"
+                      />
+                    ) : null}
+                    <Table
+                      rowKey="id"
+                      size="small"
+                      loading={loading}
+                      columns={importRowColumns}
+                      dataSource={resultsData?.import_rows ?? []}
+                      scroll={{ x: 'max-content' }}
+                      pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条导入明细` }}
+                    />
+                  </>
+                )}
+              </div>
+            ) : null}
+
+            {activeTab === 'pm-losses' ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  width: '100%',
+                  minWidth: 0,
+                }}
+              >
+                <Alert
+                  type="warning"
+                  showIcon
+                  title="独立亏损结转红线：PM 历史亏损台账仅用于记录历史未结亏损结转与对账提醒，绝不对财务导入的净提成做二次重复扣减。期末待抵扣结余 = MAX(期初 + 本月新增 - 本月抵扣, 0)。"
+                />
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    width: '100%',
+                    minWidth: 0,
+                  }}
+                >
+                  <Space wrap>
+                    <Input.Search
+                      allowClear
+                      placeholder="搜 PM 姓名 / 工号 / 依据说明"
+                      style={{ width: 240 }}
+                      value={lossSearchInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setLossSearchInput(val);
+                        if (!val && lossSearch) {
+                          setLossSearch('');
+                          void refreshLossesOnly({ searchText: '' });
+                        }
+                      }}
+                      onSearch={(val) => {
+                        setLossSearch(val);
+                        void refreshLossesOnly({ searchText: val });
+                      }}
+                    />
+                    <Space size={6}>
+                      <Switch
+                        size="small"
+                        checked={onlyUnsettled}
+                        onChange={(checked) => {
+                          setOnlyUnsettled(checked);
+                          void refreshLossesOnly({ onlyUnsettledFlag: checked });
+                        }}
+                      />
+                      <Text>仅看未结清</Text>
+                    </Space>
+                    <Tag color="red">
+                      当月未结亏损合计：¥{pmLossesData?.total_ending_balance ?? '0.00'}
+                    </Tag>
+                  </Space>
+                  {canManage ? (
+                    <Space wrap>
+                      <Button icon={<UploadOutlined />} onClick={openOpeningImportModal}>
+                        导入期初亏损底表
+                      </Button>
+                      <Button
+                        type="primary"
+                        icon={<PlusOutlined />}
+                        onClick={() => void openLossEntryModal(null)}
+                      >
+                        新增/维护月度亏损
+                      </Button>
+                    </Space>
+                  ) : null}
+                </div>
+
                 <Table
                   rowKey="id"
                   size="small"
                   loading={loading}
-                  columns={importRowColumns}
-                  dataSource={resultsData?.import_rows ?? []}
-                  scroll={{ x: 1180 }}
-                  pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条导入明细` }}
+                  columns={pmLossColumns}
+                  dataSource={pmLossesData?.items ?? []}
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条台账记录` }}
                 />
-              </>
-            )}
-          </Space>
-        ) : null}
 
-        {activeTab === 'pm-losses' ? (
-          <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-            <Alert
-              type="warning"
-              showIcon
-              title="独立亏损结转红线：PM 历史亏损台账仅用于记录历史未结亏损结转与对账提醒，绝不对财务导入的净提成做二次重复扣减。期末待抵扣结余 = MAX(期初 + 本月新增 - 本月抵扣, 0)。"
-            />
-            <Row gutter={[12, 12]} align="middle" justify="space-between">
-              <Col>
-                <Space wrap>
-                  <Input.Search
-                    allowClear
-                    placeholder="搜 PM 姓名 / 工号 / 依据说明"
-                    style={{ width: 240 }}
-                    value={lossSearchInput}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setLossSearchInput(val);
-                      if (!val && lossSearch) {
-                        setLossSearch('');
-                        void refreshLossesOnly({ searchText: '' });
-                      }
-                    }}
-                    onSearch={(val) => {
-                      setLossSearch(val);
-                      void refreshLossesOnly({ searchText: val });
-                    }}
-                  />
-                  <Space size={6}>
-                    <Switch
+                {(pmLossesData?.opening_batches?.length ?? 0) > 0 ? (
+                  <Card size="small" title="期初亏损底表导入记录">
+                    <Table
+                      rowKey="id"
                       size="small"
-                      checked={onlyUnsettled}
-                      onChange={(checked) => {
-                        setOnlyUnsettled(checked);
-                        void refreshLossesOnly({ onlyUnsettledFlag: checked });
-                      }}
+                      pagination={false}
+                      scroll={{ x: 'max-content' }}
+                      dataSource={pmLossesData?.opening_batches ?? []}
+                      columns={[
+                        { title: '归属月', dataIndex: 'month', width: 95 },
+                        { title: '来源文件', dataIndex: 'source_filename', width: 220 },
+                        { title: '导入人数', dataIndex: 'row_count', width: 95 },
+                        {
+                          title: '期初合计',
+                          dataIndex: 'total_opening_balance',
+                          width: 130,
+                          align: 'right',
+                          render: (v) => `¥${v}`,
+                        },
+                        { title: '备注', dataIndex: 'note', render: (v) => v || '—' },
+                        { title: '导入人', dataIndex: 'imported_by_name', width: 110 },
+                        {
+                          title: '导入时间',
+                          dataIndex: 'created_at',
+                          width: 155,
+                          render: (v) => dayjs(v).format('YYYY-MM-DD HH:mm'),
+                        },
+                      ]}
                     />
-                    <Text>仅看未结清</Text>
-                  </Space>
-                  <Tag color="red">
-                    当月未结亏损合计：¥{pmLossesData?.total_ending_balance ?? '0.00'}
-                  </Tag>
-                </Space>
-              </Col>
-              <Col>
-                {canManage ? (
-                  <Space wrap>
-                    <Button icon={<UploadOutlined />} onClick={openOpeningImportModal}>
-                      导入期初亏损底表
-                    </Button>
-                    <Button
-                      type="primary"
-                      icon={<PlusOutlined />}
-                      onClick={() => void openLossEntryModal(null)}
-                    >
-                      新增/维护月度亏损
-                    </Button>
-                  </Space>
+                  </Card>
                 ) : null}
-              </Col>
-            </Row>
-
-            <Table
-              rowKey="id"
-              size="small"
-              loading={loading}
-              columns={pmLossColumns}
-              dataSource={pmLossesData?.items ?? []}
-              scroll={{ x: 1420 }}
-              pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条台账记录` }}
-            />
-
-            {(pmLossesData?.opening_batches?.length ?? 0) > 0 ? (
-              <Card size="small" title="期初亏损底表导入记录">
-                <Table
-                  rowKey="id"
-                  size="small"
-                  pagination={false}
-                  dataSource={pmLossesData?.opening_batches ?? []}
-                  columns={[
-                    { title: '归属月', dataIndex: 'month', width: 95 },
-                    { title: '来源文件', dataIndex: 'source_filename', width: 220 },
-                    { title: '导入人数', dataIndex: 'row_count', width: 95 },
-                    {
-                      title: '期初合计',
-                      dataIndex: 'total_opening_balance',
-                      width: 130,
-                      align: 'right',
-                      render: (v) => `¥${v}`,
-                    },
-                    { title: '备注', dataIndex: 'note', render: (v) => v || '—' },
-                    { title: '导入人', dataIndex: 'imported_by_name', width: 110 },
-                    {
-                      title: '导入时间',
-                      dataIndex: 'created_at',
-                      width: 155,
-                      render: (v) => dayjs(v).format('YYYY-MM-DD HH:mm'),
-                    },
-                  ]}
-                />
-              </Card>
+              </div>
             ) : null}
-          </Space>
-        ) : null}
 
-        {activeTab === 'pool' ? (
-          <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-            <Alert
-              type="info"
-              showIcon
-              title="正提成经理名单口径：仅纳入人员类别为「经理（PM）」且当月财务实得提成 > 0 的记录，按财务提成降序排列；严格剔除助理（PA）、质检以及仅领 Offer 保底的 0 提成经理，供人事核验及职能经理绩效均值核算使用。"
-            />
-            <Row gutter={[12, 12]} align="middle" justify="space-between">
-              <Col>
-                <Space wrap>
-                  <Tag color="blue">正提成经理人数：{poolData?.total ?? 0} 人</Tag>
-                  <Tag color="green">
-                    有正提成经理合计基数：¥{poolData?.total_finance_commission ?? '0.00'}
-                  </Tag>
-                </Space>
-              </Col>
-              <Col>
-                <Button
-                  type="primary"
-                  icon={<DownloadOutlined />}
-                  loading={busyAction === 'export-pool'}
-                  disabled={(poolData?.total ?? 0) === 0}
-                  onClick={() => void handleExportPool()}
+            {activeTab === 'pool' ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  width: '100%',
+                  minWidth: 0,
+                }}
+              >
+                <Alert
+                  type="info"
+                  showIcon
+                  title="正提成经理名单口径：仅纳入人员类别为「经理（PM）」且当月财务实得提成 > 0 的记录，按财务提成降序排列；严格剔除助理（PA）、质检以及仅领 Offer 保底的 0 提成经理，供人事核验及职能经理绩效均值核算使用。"
+                />
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    width: '100%',
+                    minWidth: 0,
+                  }}
                 >
-                  导出正提成经理名单
-                </Button>
-              </Col>
-            </Row>
-            <Table
-              rowKey="person_id"
-              size="small"
-              loading={loading}
-              columns={poolColumns}
-              dataSource={poolData?.items ?? []}
-              scroll={{ x: 1120 }}
-              pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 名有正提成经理` }}
-            />
-          </Space>
-        ) : null}
+                  <Space wrap>
+                    <Tag color="blue">正提成经理人数：{poolData?.total ?? 0} 人</Tag>
+                    <Tag color="green">
+                      有正提成经理合计基数：¥{poolData?.total_finance_commission ?? '0.00'}
+                    </Tag>
+                  </Space>
+                  <Button
+                    type="primary"
+                    icon={<DownloadOutlined />}
+                    loading={busyAction === 'export-pool'}
+                    disabled={(poolData?.total ?? 0) === 0}
+                    onClick={() => void handleExportPool()}
+                  >
+                    导出正提成经理名单
+                  </Button>
+                </div>
+                <Table
+                  rowKey="person_id"
+                  size="small"
+                  loading={loading}
+                  columns={poolColumns}
+                  dataSource={poolData?.items ?? []}
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 名有正提成经理` }}
+                />
+              </div>
+            ) : null}
+          </div>
+        </div>
       </ScrollableListPage>
 
       {/* Finance commission preview-then-confirm modal */}

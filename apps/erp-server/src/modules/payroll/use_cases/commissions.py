@@ -33,6 +33,7 @@ from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
 from modules.hr.models import Person, Resignation
+from modules.iam.services import user_display_names
 from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 
 from ..models import (
@@ -130,10 +131,12 @@ def _iso_dt(value: datetime | None) -> str | None:
     return timezone.localtime(value, SHANGHAI).isoformat()
 
 
-def _user_label(user) -> str:
-    if not user:
+def _resolve_user_name(user_id: int | None, user_names: dict[int, str] | None = None) -> str:
+    if not user_id:
         return ""
-    return (getattr(user, "display_name", "") or getattr(user, "username", "") or "").strip()
+    if user_names is not None and user_id in user_names:
+        return user_names[user_id]
+    return user_display_names([user_id]).get(user_id, "")
 
 
 def _cell_to_exact_text(value: object) -> str:
@@ -346,7 +349,9 @@ def _people_by_employee_no() -> dict[str, list[Person]]:
     return mapping
 
 
-def _serialize_batch(batch: PayrollCommissionBatch) -> dict:
+def _serialize_batch(
+    batch: PayrollCommissionBatch, *, user_names: dict[int, str] | None = None
+) -> dict:
     return {
         "id": batch.pk,
         "month": f"{batch.month.year:04d}-{batch.month.month:02d}",
@@ -358,12 +363,14 @@ def _serialize_batch(batch: PayrollCommissionBatch) -> dict:
         "total_commission": _money_str(batch.total_commission),
         "loss_alert_count": batch.loss_alert_count,
         "note": batch.note or "",
-        "imported_by_name": _user_label(batch.imported_by),
+        "imported_by_name": _resolve_user_name(batch.imported_by_id, user_names),
         "created_at": _iso_dt(batch.created_at) or "",
     }
 
 
-def _serialize_import_row(row: PayrollCommissionImportRow) -> dict:
+def _serialize_import_row(
+    row: PayrollCommissionImportRow, *, user_names: dict[int, str] | None = None
+) -> dict:
     return {
         "id": row.pk,
         "batch_id": row.batch_id,
@@ -378,7 +385,7 @@ def _serialize_import_row(row: PayrollCommissionImportRow) -> dict:
         "unsettled_loss_snapshot": _money_str(row.unsettled_loss_snapshot),
         "loss_alert_acknowledged": bool(row.loss_alert_acknowledged),
         "loss_alert_ack_note": row.loss_alert_ack_note or "",
-        "loss_alert_ack_by_name": _user_label(row.loss_alert_ack_by),
+        "loss_alert_ack_by_name": _resolve_user_name(row.loss_alert_ack_by_id, user_names),
         "loss_alert_ack_at": _iso_dt(row.loss_alert_ack_at),
         "remarks": row.remarks or "",
         "source_row_no": row.source_row_no,
@@ -425,7 +432,9 @@ def _serialize_final_result(
     }
 
 
-def _serialize_loss_opening_batch(batch: PayrollPmLossOpeningBatch) -> dict:
+def _serialize_loss_opening_batch(
+    batch: PayrollPmLossOpeningBatch, *, user_names: dict[int, str] | None = None
+) -> dict:
     return {
         "id": batch.pk,
         "month": f"{batch.month.year:04d}-{batch.month.month:02d}",
@@ -434,12 +443,14 @@ def _serialize_loss_opening_batch(batch: PayrollPmLossOpeningBatch) -> dict:
         "row_count": batch.row_count,
         "total_opening_balance": _money_str(batch.total_opening_balance),
         "note": batch.note or "",
-        "imported_by_name": _user_label(batch.imported_by),
+        "imported_by_name": _resolve_user_name(batch.imported_by_id, user_names),
         "created_at": _iso_dt(batch.created_at) or "",
     }
 
 
-def _serialize_loss_entry(entry: PayrollPmLossMonthlyEntry) -> dict:
+def _serialize_loss_entry(
+    entry: PayrollPmLossMonthlyEntry, *, user_names: dict[int, str] | None = None
+) -> dict:
     return {
         "id": entry.pk,
         "person_id": entry.person_id,
@@ -455,7 +466,7 @@ def _serialize_loss_entry(entry: PayrollPmLossMonthlyEntry) -> dict:
         "source_type_label": LOSS_SOURCE_LABELS.get(entry.source_type, entry.source_type),
         "opening_batch_id": entry.opening_batch_id,
         "version": entry.version,
-        "updated_by_name": _user_label(entry.updated_by),
+        "updated_by_name": _resolve_user_name(entry.updated_by_id, user_names),
         "updated_at": _iso_dt(entry.updated_at) or "",
     }
 
@@ -1668,13 +1679,19 @@ def list_pm_loss_entries(
         .select_related("imported_by")
         .order_by("-created_at")[:20]
     )
+    user_names = user_display_names(
+        [b.imported_by_id for b in opening_batches if b.imported_by_id]
+        + [e.updated_by_id for e in entries if e.updated_by_id]
+    )
     return {
         "month": month_label,
         "total": len(entries),
         "unsettled_count": unsettled_count,
         "total_ending_balance": _money_str(total_ending),
-        "opening_batches": [_serialize_loss_opening_batch(b) for b in opening_batches],
-        "items": [_serialize_loss_entry(e) for e in entries],
+        "opening_batches": [
+            _serialize_loss_opening_batch(b, user_names=user_names) for b in opening_batches
+        ],
+        "items": [_serialize_loss_entry(e, user_names=user_names) for e in entries],
     }
 
 
@@ -2257,6 +2274,11 @@ def commissions_overview(actor, *, month: str | None = None) -> dict:
     alert_rows = [r for r in active_import_rows if r.has_unsettled_loss_alert]
     unack_count = sum(1 for r in alert_rows if not r.loss_alert_acknowledged)
 
+    batch_user_names = user_display_names(
+        [b.imported_by_id for b in batches if b.imported_by_id]
+        + ([active_batch.imported_by_id] if active_batch and active_batch.imported_by_id else [])
+    )
+
     return {
         "month": month_label,
         "capabilities": {
@@ -2264,8 +2286,10 @@ def commissions_overview(actor, *, month: str | None = None) -> dict:
             or can_manage_commission_ledgers(actor),
             "can_manage": can_manage_commission_ledgers(actor),
         },
-        "active_batch": _serialize_batch(active_batch) if active_batch else None,
-        "batches": [_serialize_batch(b) for b in batches],
+        "active_batch": (
+            _serialize_batch(active_batch, user_names=batch_user_names) if active_batch else None
+        ),
+        "batches": [_serialize_batch(b, user_names=batch_user_names) for b in batches],
         "has_final_results": has_final,
         "last_calculated_at": _iso_dt(last_calc),
         "total_finance_commission": _money_str(total_finance),
@@ -2288,10 +2312,11 @@ def list_commission_batches(actor, *, month: str | None = None) -> dict:
         .select_related("imported_by")
         .order_by("-batch_version")
     )
+    batch_user_names = user_display_names(b.imported_by_id for b in batches if b.imported_by_id)
     return {
         "month": month_label,
         "total": len(batches),
-        "items": [_serialize_batch(b) for b in batches],
+        "items": [_serialize_batch(b, user_names=batch_user_names) for b in batches],
     }
 
 
@@ -2375,13 +2400,16 @@ def list_commission_results(
             )
         fin_items = [_serialize_final_result(r, all_active_imports) for r in fin_qs]
 
+    row_user_names = user_display_names(
+        r.loss_alert_ack_by_id for r in import_rows if r.loss_alert_ack_by_id
+    )
     return {
         "month": month_label,
         "batch_id": target_batch.pk if target_batch else None,
         "has_final_results": has_final,
         "total": len(fin_items) if has_final else len(import_rows),
         "items": fin_items,
-        "import_rows": [_serialize_import_row(r) for r in import_rows],
+        "import_rows": [_serialize_import_row(r, user_names=row_user_names) for r in import_rows],
     }
 
 

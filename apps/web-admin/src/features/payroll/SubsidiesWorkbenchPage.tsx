@@ -882,6 +882,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
       title: '操作',
       key: 'action',
       width: 120,
+      fixed: 'right',
       render: (_, rec) =>
         rec.is_resolved ? (
           <Text type="secondary">{rec.resolved_note || '已处理'}</Text>
@@ -1103,532 +1104,619 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
           </Row>
         }
       >
-        {pageError ? (
-          <Alert
-            type="error"
-            showIcon
-            title="数据加载失败"
-            description={pageError}
-            style={{ marginBottom: 12 }}
-          />
-        ) : null}
+        <div
+          style={{
+            gridRow: '1 / -1',
+            minWidth: 0,
+            minHeight: 0,
+            width: '100%',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            padding: 12,
+            boxSizing: 'border-box',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              width: '100%',
+              minWidth: 0,
+            }}
+          >
+            {pageError ? (
+              <Alert
+                type="error"
+                showIcon
+                title="数据加载失败"
+                description={pageError}
+              />
+            ) : null}
 
-        {activeTab === 'special' ? (
-          <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-            <Alert
-              type="info"
-              showIcon
-              title="专项补贴唯一来源为飞书「专项补贴/奖金申请通道」审批单据，与项目专项激励方案、内推奖励严格隔离；已停发类型（如 PMO 方案入库奖）同步时自动排除留痕。"
-            />
-            <Row gutter={[12, 12]} align="middle" justify="space-between">
-              <Col>
-                <Space wrap>
-                  <Select
-                    allowClear
-                    placeholder="按状态筛选"
-                    style={{ width: 160 }}
-                    value={specialStatus || undefined}
-                    onChange={(v) => {
-                      const next = v ?? '';
-                      setSpecialStatus(next);
-                      void refreshSpecialOnly(next, specialKind, specialKeyword);
-                    }}
-                    options={[
-                      { value: 'ACTIVE', label: '发放中' },
-                      { value: 'PENDING_EFFECTIVE', label: '待生效' },
-                      { value: 'EXPIRED_STOPPED', label: '已到期止付' },
-                      { value: 'RESIGNED_STOPPED', label: '离职自动止付' },
-                      { value: 'EXCLUDED_DISCONTINUED', label: '已停发类型排除' },
-                      { value: 'REVERTED_VOID', label: '审批已撤销失效' },
-                      { value: 'UNMATCHED_PERSON', label: '人员未匹配' },
-                    ]}
-                  />
-                  <Select
-                    allowClear
-                    placeholder="补贴类型"
-                    style={{ width: 150 }}
-                    value={specialKind || undefined}
-                    onChange={(v) => {
-                      const next = v ?? '';
-                      setSpecialKind(next);
-                      void refreshSpecialOnly(specialStatus, next, specialKeyword);
-                    }}
-                    options={[
-                      { value: 'ONE_TIME', label: '一次性奖金/补贴' },
-                      { value: 'RECURRING', label: '周期性（每月）' },
-                    ]}
-                  />
-                  <Input.Search
-                    allowClear
-                    placeholder="搜单号 / 姓名 / 工号 / 申请类型"
-                    style={{ width: 240 }}
-                    value={specialSearchInput}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSpecialSearchInput(val);
-                      if (!val && specialKeyword) {
-                        setSpecialKeyword('');
-                        void refreshSpecialOnly(specialStatus, specialKind, '');
-                      }
-                    }}
-                    onSearch={(val) => {
-                      setSpecialKeyword(val);
-                      void refreshSpecialOnly(specialStatus, specialKind, val);
-                    }}
-                  />
-                </Space>
-              </Col>
-              <Col>
-                <Space wrap>
-                  {canManage ? (
-                    <Button
-                      type="primary"
-                      icon={<SyncOutlined />}
-                      onClick={() => {
-                        specialSyncForm.resetFields();
-                        setSpecialSyncOpen(true);
-                      }}
-                    >
-                      同步飞书专项补贴审批
-                    </Button>
-                  ) : null}
-                  <Button
-                    icon={<DownloadOutlined />}
-                    loading={busyAction === 'special-export'}
-                    onClick={() => void handleExportSpecial()}
-                  >
-                    导出专项补贴底表
-                  </Button>
-                </Space>
-              </Col>
-            </Row>
-            <Table
-              rowKey="id"
-              size="small"
-              loading={loading || tabLoading}
-              columns={specialColumns}
-              dataSource={specialData?.items ?? []}
-              scroll={{ x: 1320 }}
-              pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
-            />
-          </Space>
-        ) : null}
-
-        {activeTab === 'referrals' ? (
-          <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-            <Alert
-              type="info"
-              showIcon
-              title="内推奖励独立成台账，绝不与专项补贴混同；支持同步人员主库内推字段及过渡期批量导入招聘内推名单（按工号/身份证文本防截断，有异常行整批拦截不入库）。"
-            />
-            <Row gutter={[12, 12]} align="middle" justify="space-between">
-              <Col>
-                <Input.Search
-                  allowClear
-                  placeholder="搜姓名 / 工号 / 来源标识"
-                  style={{ width: 240 }}
-                  value={referralSearchInput}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setReferralSearchInput(val);
-                    if (!val && referralKeyword) {
-                      setReferralKeyword('');
-                      void refreshReferralsOnly('');
-                    }
-                  }}
-                  onSearch={(val) => {
-                    setReferralKeyword(val);
-                    void refreshReferralsOnly(val);
-                  }}
+            {activeTab === 'special' ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  width: '100%',
+                  minWidth: 0,
+                }}
+              >
+                <Alert
+                  type="info"
+                  showIcon
+                  title="专项补贴唯一来源为飞书「专项补贴/奖金申请通道」审批单据，与项目专项激励方案、内推奖励严格隔离；已停发类型（如 PMO 方案入库奖）同步时自动排除留痕。"
                 />
-              </Col>
-              <Col>
-                <Space wrap>
-                  {canManage ? (
-                    <>
-                      <Button
-                        icon={<SyncOutlined />}
-                        loading={busyAction === 'referral-sync'}
-                        onClick={() => void handleSyncReferralsMaster()}
-                      >
-                        同步人员主库内推字段
-                      </Button>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    width: '100%',
+                    minWidth: 0,
+                  }}
+                >
+                  <Space wrap>
+                    <Select
+                      allowClear
+                      placeholder="按状态筛选"
+                      style={{ width: 160 }}
+                      value={specialStatus || undefined}
+                      onChange={(v) => {
+                        const next = v ?? '';
+                        setSpecialStatus(next);
+                        void refreshSpecialOnly(next, specialKind, specialKeyword);
+                      }}
+                      options={[
+                        { value: 'ACTIVE', label: '发放中' },
+                        { value: 'PENDING_EFFECTIVE', label: '待生效' },
+                        { value: 'EXPIRED_STOPPED', label: '已到期止付' },
+                        { value: 'RESIGNED_STOPPED', label: '离职自动止付' },
+                        { value: 'EXCLUDED_DISCONTINUED', label: '已停发类型排除' },
+                        { value: 'REVERTED_VOID', label: '审批已撤销失效' },
+                        { value: 'UNMATCHED_PERSON', label: '人员未匹配' },
+                      ]}
+                    />
+                    <Select
+                      allowClear
+                      placeholder="补贴类型"
+                      style={{ width: 150 }}
+                      value={specialKind || undefined}
+                      onChange={(v) => {
+                        const next = v ?? '';
+                        setSpecialKind(next);
+                        void refreshSpecialOnly(specialStatus, next, specialKeyword);
+                      }}
+                      options={[
+                        { value: 'ONE_TIME', label: '一次性奖金/补贴' },
+                        { value: 'RECURRING', label: '周期性（每月）' },
+                      ]}
+                    />
+                    <Input.Search
+                      allowClear
+                      placeholder="搜单号 / 姓名 / 工号 / 申请类型"
+                      style={{ width: 240 }}
+                      value={specialSearchInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSpecialSearchInput(val);
+                        if (!val && specialKeyword) {
+                          setSpecialKeyword('');
+                          void refreshSpecialOnly(specialStatus, specialKind, '');
+                        }
+                      }}
+                      onSearch={(val) => {
+                        setSpecialKeyword(val);
+                        void refreshSpecialOnly(specialStatus, specialKind, val);
+                      }}
+                    />
+                  </Space>
+                  <Space wrap>
+                    {canManage ? (
                       <Button
                         type="primary"
-                        icon={<UploadOutlined />}
+                        icon={<SyncOutlined />}
                         onClick={() => {
-                          setLastReferralBatch(null);
-                          setReferralImportOpen(true);
+                          specialSyncForm.resetFields();
+                          setSpecialSyncOpen(true);
                         }}
                       >
-                        导入招聘内推底表
+                        同步飞书专项补贴审批
                       </Button>
-                    </>
-                  ) : null}
-                  <Button
-                    icon={<DownloadOutlined />}
-                    loading={busyAction === 'referrals-export'}
-                    onClick={() => void handleExportReferrals()}
-                  >
-                    导出内推奖励底表
-                  </Button>
-                </Space>
-              </Col>
-            </Row>
-            <Table
-              rowKey="id"
-              size="small"
-              loading={loading || tabLoading}
-              columns={referralColumns}
-              dataSource={referralsData?.items ?? []}
-              scroll={{ x: 1120 }}
-              pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
-            />
-            {(referralsData?.batches?.length ?? 0) > 0 ? (
-              <Card size="small" title="最近导入批次记录">
+                    ) : null}
+                    <Button
+                      icon={<DownloadOutlined />}
+                      loading={busyAction === 'special-export'}
+                      onClick={() => void handleExportSpecial()}
+                    >
+                      导出专项补贴底表
+                    </Button>
+                  </Space>
+                </div>
                 <Table
                   rowKey="id"
                   size="small"
-                  pagination={false}
-                  dataSource={referralsData?.batches ?? []}
-                  columns={[
-                    { title: '归属月', dataIndex: 'month', width: 95 },
-                    { title: '文件名', dataIndex: 'filename', width: 220 },
-                    {
-                      title: '状态',
-                      dataIndex: 'status_label',
-                      width: 170,
-                      render: (v, b) => (
-                        <Tag color={b.error_count > 0 ? 'red' : 'green'}>{v}</Tag>
-                      ),
-                    },
-                    {
-                      title: '总行/新增/重复/异常',
-                      key: 'cnt',
-                      width: 170,
-                      render: (_, b) =>
-                        `${b.row_count} / ${b.imported_count} / ${b.skipped_duplicate_count} / ${b.error_count}`,
-                    },
-                    { title: '操作人', dataIndex: 'actor_name', width: 110, render: (v) => v || '—' },
-                    {
-                      title: '时间',
-                      dataIndex: 'created_at',
-                      width: 160,
-                      render: (v) => dayjs(v).format('YYYY-MM-DD HH:mm'),
-                    },
-                  ]}
+                  loading={loading || tabLoading}
+                  columns={specialColumns}
+                  dataSource={specialData?.items ?? []}
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
                 />
-              </Card>
+              </div>
             ) : null}
-          </Space>
-        ) : null}
 
-        {activeTab === 'eligibility' ? (
-          <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-            <Card
-              size="small"
-              title={`见习补贴名单 · 当前标准 ¥${eligibilityData?.internship_policy.monthly_amount ?? '200.00'}/月 · 有效期至 ${eligibilityData?.internship_policy.valid_until_month ?? '长期'}`}
-              extra={
-                <Space wrap>
-                  {canManage ? (
-                    <Button
-                      size="small"
-                      icon={<SettingOutlined />}
-                      onClick={() => openPolicyModal('INTERNSHIP_SUBSIDY')}
-                    >
-                      维护见习标准/截止月
-                    </Button>
-                  ) : null}
-                  <Button
-                    size="small"
-                    icon={<DownloadOutlined />}
-                    loading={busyAction === 'internship-export'}
-                    onClick={() => void handleExportInternship()}
-                  >
-                    导出见习名单
-                  </Button>
-                </Space>
-              }
-            >
-              <Alert
-                type="info"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title="自动读取人员主库「雇主责任险 = 见习人员」的员工；已离职自动排除、超过截止月自动止付；见习人员不买雇主责任险。"
-              />
-              <Table
-                rowKey="person_id"
-                size="small"
-                loading={loading}
-                columns={eligibilityColumns}
-                dataSource={eligibilityData?.internship_items ?? []}
-                scroll={{ x: 1220 }}
-                pagination={{ pageSize: 10, showTotal: (t) => `共 ${t} 人` }}
-              />
-            </Card>
-
-            <Card
-              size="small"
-              title={`线下小语种通勤补贴资格名单 · 月标准额 ¥${eligibilityData?.commute_policy.monthly_amount ?? '500.00'}/月`}
-              extra={
-                <Space wrap>
-                  {canManage ? (
-                    <Button
-                      size="small"
-                      icon={<SettingOutlined />}
-                      onClick={() => openPolicyModal('COMMUTE_SUBSIDY')}
-                    >
-                      调整通勤月标准额
-                    </Button>
-                  ) : null}
-                  <Button
-                    size="small"
-                    icon={<DownloadOutlined />}
-                    loading={busyAction === 'commute-export'}
-                    onClick={() => void handleExportCommute()}
-                  >
-                    导出通勤资格名单
-                  </Button>
-                </Space>
-              }
-            >
-              <Alert
-                type="info"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title="仅面向日薪制「小语种实习生（线下）」且工作地点为非「线上」的员工（严禁以飞书打卡地点反推；普通线下实习生不纳入）；本台账仅维护资格与月标准额，不做按出勤折算。"
-              />
-              <Table
-                rowKey="person_id"
-                size="small"
-                loading={loading}
-                columns={eligibilityColumns}
-                dataSource={eligibilityData?.commute_items ?? []}
-                scroll={{ x: 1220 }}
-                pagination={{ pageSize: 10, showTotal: (t) => `共 ${t} 人` }}
-              />
-            </Card>
-
-            <Card
-              size="small"
-              title={`主库岗位与工作地点自相矛盾异常（未核正 ${eligibilityData?.open_anomaly_count ?? 0} 条）`}
-              extra={
-                canManage ? (
+            {activeTab === 'referrals' ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  width: '100%',
+                  minWidth: 0,
+                }}
+              >
+                <Alert
+                  type="info"
+                  showIcon
+                  title="内推奖励独立成台账，绝不与专项补贴混同；支持同步人员主库内推字段及过渡期批量导入招聘内推名单（按工号/身份证文本防截断，有异常行整批拦截不入库）。"
+                />
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    width: '100%',
+                    minWidth: 0,
+                  }}
+                >
+                  <Input.Search
+                    allowClear
+                    placeholder="搜姓名 / 工号 / 来源标识"
+                    style={{ width: 240 }}
+                    value={referralSearchInput}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setReferralSearchInput(val);
+                      if (!val && referralKeyword) {
+                        setReferralKeyword('');
+                        void refreshReferralsOnly('');
+                      }
+                    }}
+                    onSearch={(val) => {
+                      setReferralKeyword(val);
+                      void refreshReferralsOnly(val);
+                    }}
+                  />
                   <Space wrap>
+                    {canManage ? (
+                      <>
+                        <Button
+                          icon={<SyncOutlined />}
+                          loading={busyAction === 'referral-sync'}
+                          onClick={() => void handleSyncReferralsMaster()}
+                        >
+                          同步人员主库内推字段
+                        </Button>
+                        <Button
+                          type="primary"
+                          icon={<UploadOutlined />}
+                          onClick={() => {
+                            setLastReferralBatch(null);
+                            setReferralImportOpen(true);
+                          }}
+                        >
+                          导入招聘内推底表
+                        </Button>
+                      </>
+                    ) : null}
                     <Button
-                      size="small"
-                      icon={<SyncOutlined />}
-                      loading={busyAction === 'scan-anomalies'}
-                      onClick={() => void handleScanAnomalies()}
+                      icon={<DownloadOutlined />}
+                      loading={busyAction === 'referrals-export'}
+                      onClick={() => void handleExportReferrals()}
                     >
-                      巡检并自动消警
-                    </Button>
-                    <Button
-                      type="primary"
-                      danger
-                      size="small"
-                      icon={<BellOutlined />}
-                      loading={busyAction === 'push-anomalies'}
-                      disabled={(eligibilityData?.open_anomaly_count ?? 0) === 0}
-                      onClick={() => void handlePushAnomalies()}
-                    >
-                      推送异常通知给人事
+                      导出内推奖励底表
                     </Button>
                   </Space>
-                ) : null
-              }
-            >
-              <Table
-                rowKey={(rec) =>
-                  rec.id > 0 ? String(rec.id) : `${rec.anomaly_kind}-${rec.person_id ?? rec.employee_no}`
-                }
-                size="small"
-                loading={loading}
-                columns={anomalyColumns}
-                dataSource={eligibilityData?.anomalies ?? []}
-                scroll={{ x: 1160 }}
-                pagination={{ pageSize: 10 }}
-              />
-            </Card>
-          </Space>
-        ) : null}
+                </div>
+                <Table
+                  rowKey="id"
+                  size="small"
+                  loading={loading || tabLoading}
+                  columns={referralColumns}
+                  dataSource={referralsData?.items ?? []}
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
+                />
+                {(referralsData?.batches?.length ?? 0) > 0 ? (
+                  <Card size="small" title="最近导入批次记录">
+                    <Table
+                      rowKey="id"
+                      size="small"
+                      pagination={false}
+                      scroll={{ x: 'max-content' }}
+                      dataSource={referralsData?.batches ?? []}
+                      columns={[
+                        { title: '归属月', dataIndex: 'month', width: 95 },
+                        { title: '文件名', dataIndex: 'filename', width: 220 },
+                        {
+                          title: '状态',
+                          dataIndex: 'status_label',
+                          width: 170,
+                          render: (v, b) => (
+                            <Tag color={b.error_count > 0 ? 'red' : 'green'}>{v}</Tag>
+                          ),
+                        },
+                        {
+                          title: '总行/新增/重复/异常',
+                          key: 'cnt',
+                          width: 170,
+                          render: (_, b) =>
+                            `${b.row_count} / ${b.imported_count} / ${b.skipped_duplicate_count} / ${b.error_count}`,
+                        },
+                        { title: '操作人', dataIndex: 'actor_name', width: 110, render: (v) => v || '—' },
+                        {
+                          title: '时间',
+                          dataIndex: 'created_at',
+                          width: 160,
+                          render: (v) => dayjs(v).format('YYYY-MM-DD HH:mm'),
+                        },
+                      ]}
+                    />
+                  </Card>
+                ) : null}
+              </div>
+            ) : null}
 
-        {activeTab === 'retention' ? (
-          <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-            <Alert
-              type={retentionData?.sealed_attendance_available ? 'success' : 'warning'}
-              showIcon
-              title={
-                retentionData?.sealed_attendance_available
-                  ? `${month} 月度考勤已封口，可执行按月累加。当前门槛：累计总出勤（含加班）满 ${retentionData?.policy.threshold_days ?? '50'} 天，达标次月 1 日起按 ¥${retentionData?.policy.monthly_amount ?? '500.00'}/月 自动写入个人薪资档案生效；实习留任转全职当月即取消，离职再入职从 0 重算。`
-                  : `${month} 月度考勤尚未在「月度考勤核对」完成封口；封口后可在此一键累加当月总出勤（含加班）。`
-              }
-            />
-            <Row gutter={[12, 12]} align="middle" justify="space-between">
-              <Col>
-                <Space wrap>
-                  <Select
-                    allowClear
-                    placeholder="按累计状态筛选"
-                    style={{ width: 180 }}
-                    value={retentionStatus || undefined}
-                    onChange={(v) => {
-                      const next = v ?? '';
-                      setRetentionStatus(next);
-                      void refreshRetentionOnly(next, retentionKeyword);
-                    }}
-                    options={[
-                      { value: 'ACCUMULATING', label: '累计中' },
-                      { value: 'QUALIFIED_PENDING_NEXT_MONTH', label: '当月达标待次月入档' },
-                      { value: 'ACTIVE_IN_PROFILE', label: '档案生效中' },
-                      { value: 'CANCELLED_CONVERSION', label: '转全职当月取消' },
-                      { value: 'RESIGNED_RESET', label: '离职清零归档' },
-                    ]}
+            {activeTab === 'eligibility' ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 16,
+                  width: '100%',
+                  minWidth: 0,
+                }}
+              >
+                <Card
+                  size="small"
+                  title={`见习补贴名单 · 当前标准 ¥${eligibilityData?.internship_policy.monthly_amount ?? '200.00'}/月 · 有效期至 ${eligibilityData?.internship_policy.valid_until_month ?? '长期'}`}
+                  extra={
+                    <Space wrap>
+                      {canManage ? (
+                        <Button
+                          size="small"
+                          icon={<SettingOutlined />}
+                          onClick={() => openPolicyModal('INTERNSHIP_SUBSIDY')}
+                        >
+                          维护见习标准/截止月
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="small"
+                        icon={<DownloadOutlined />}
+                        loading={busyAction === 'internship-export'}
+                        onClick={() => void handleExportInternship()}
+                      >
+                        导出见习名单
+                      </Button>
+                    </Space>
+                  }
+                >
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    title="自动读取人员主库「雇主责任险 = 见习人员」的员工；已离职自动排除、超过截止月自动止付；见习人员不买雇主责任险。"
                   />
-                  <Input.Search
-                    allowClear
-                    placeholder="搜姓名 / 工号"
-                    style={{ width: 220 }}
-                    value={retentionSearchInput}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setRetentionSearchInput(val);
-                      if (!val && retentionKeyword) {
-                        setRetentionKeyword('');
-                        void refreshRetentionOnly(retentionStatus, '');
-                      }
-                    }}
-                    onSearch={(val) => {
-                      setRetentionKeyword(val);
-                      void refreshRetentionOnly(retentionStatus, val);
-                    }}
+                  <Table
+                    rowKey="person_id"
+                    size="small"
+                    loading={loading}
+                    columns={eligibilityColumns}
+                    dataSource={eligibilityData?.internship_items ?? []}
+                    scroll={{ x: 'max-content' }}
+                    pagination={{ pageSize: 10, showTotal: (t) => `共 ${t} 人` }}
                   />
-                </Space>
-              </Col>
-              <Col>
-                <Space wrap>
-                  {canManage ? (
-                    <>
+                </Card>
+
+                <Card
+                  size="small"
+                  title={`线下小语种通勤补贴资格名单 · 月标准额 ¥${eligibilityData?.commute_policy.monthly_amount ?? '500.00'}/月`}
+                  extra={
+                    <Space wrap>
+                      {canManage ? (
+                        <Button
+                          size="small"
+                          icon={<SettingOutlined />}
+                          onClick={() => openPolicyModal('COMMUTE_SUBSIDY')}
+                        >
+                          调整通勤月标准额
+                        </Button>
+                      ) : null}
                       <Button
-                        icon={<SettingOutlined />}
-                        onClick={() => openPolicyModal('RETENTION_SUBSIDY')}
+                        size="small"
+                        icon={<DownloadOutlined />}
+                        loading={busyAction === 'commute-export'}
+                        onClick={() => void handleExportCommute()}
                       >
-                        调整门槛/标准
+                        导出通勤资格名单
                       </Button>
-                      <Button
-                        icon={<UploadOutlined />}
-                        onClick={() => {
-                          setLastOpeningBatch(null);
-                          setOpeningImportOpen(true);
-                        }}
-                      >
-                        导入期初累计出勤
-                      </Button>
-                      <Button
-                        type="primary"
-                        icon={<CheckCircleOutlined />}
-                        loading={busyAction === 'retention-sync'}
-                        onClick={() => void handleSyncRetentionMonth()}
-                      >
-                        累加 {month} 已封口出勤并自动入档
-                      </Button>
-                    </>
-                  ) : null}
+                    </Space>
+                  }
+                >
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    title="仅面向日薪制「小语种实习生（线下）」且工作地点为非「线上」的员工（严禁以飞书打卡地点反推；普通线下实习生不纳入）；本台账仅维护资格与月标准额，不做按出勤折算。"
+                  />
+                  <Table
+                    rowKey="person_id"
+                    size="small"
+                    loading={loading}
+                    columns={eligibilityColumns}
+                    dataSource={eligibilityData?.commute_items ?? []}
+                    scroll={{ x: 'max-content' }}
+                    pagination={{ pageSize: 10, showTotal: (t) => `共 ${t} 人` }}
+                  />
+                </Card>
+
+                <Card
+                  size="small"
+                  title={`主库岗位与工作地点自相矛盾异常（未核正 ${eligibilityData?.open_anomaly_count ?? 0} 条）`}
+                  extra={
+                    canManage ? (
+                      <Space wrap>
+                        <Button
+                          size="small"
+                          icon={<SyncOutlined />}
+                          loading={busyAction === 'scan-anomalies'}
+                          onClick={() => void handleScanAnomalies()}
+                        >
+                          巡检并自动消警
+                        </Button>
+                        <Button
+                          type="primary"
+                          danger
+                          size="small"
+                          icon={<BellOutlined />}
+                          loading={busyAction === 'push-anomalies'}
+                          disabled={(eligibilityData?.open_anomaly_count ?? 0) === 0}
+                          onClick={() => void handlePushAnomalies()}
+                        >
+                          推送异常通知给人事
+                        </Button>
+                      </Space>
+                    ) : null
+                  }
+                >
+                  <Table
+                    rowKey={(rec) =>
+                      rec.id > 0 ? String(rec.id) : `${rec.anomaly_kind}-${rec.person_id ?? rec.employee_no}`
+                    }
+                    size="small"
+                    loading={loading}
+                    columns={anomalyColumns}
+                    dataSource={eligibilityData?.anomalies ?? []}
+                    scroll={{ x: 'max-content' }}
+                    pagination={{ pageSize: 10 }}
+                  />
+                </Card>
+              </div>
+            ) : null}
+
+            {activeTab === 'retention' ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  width: '100%',
+                  minWidth: 0,
+                }}
+              >
+                <Alert
+                  type={retentionData?.sealed_attendance_available ? 'success' : 'warning'}
+                  showIcon
+                  title={
+                    retentionData?.sealed_attendance_available
+                      ? `${month} 月度考勤已封口，可执行按月累加。当前门槛：累计总出勤（含加班）满 ${retentionData?.policy.threshold_days ?? '50'} 天，达标次月 1 日起按 ¥${retentionData?.policy.monthly_amount ?? '500.00'}/月 自动写入个人薪资档案生效；实习留任转全职当月即取消，离职再入职从 0 重算。`
+                      : `${month} 月度考勤尚未在「月度考勤核对」完成封口；封口后可在此一键累加当月总出勤（含加班）。`
+                  }
+                />
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    width: '100%',
+                    minWidth: 0,
+                  }}
+                >
+                  <Space wrap>
+                    <Select
+                      allowClear
+                      placeholder="按累计状态筛选"
+                      style={{ width: 180 }}
+                      value={retentionStatus || undefined}
+                      onChange={(v) => {
+                        const next = v ?? '';
+                        setRetentionStatus(next);
+                        void refreshRetentionOnly(next, retentionKeyword);
+                      }}
+                      options={[
+                        { value: 'ACCUMULATING', label: '累计中' },
+                        { value: 'QUALIFIED_PENDING_NEXT_MONTH', label: '当月达标待次月入档' },
+                        { value: 'ACTIVE_IN_PROFILE', label: '档案生效中' },
+                        { value: 'CANCELLED_CONVERSION', label: '转全职当月取消' },
+                        { value: 'RESIGNED_RESET', label: '离职清零归档' },
+                      ]}
+                    />
+                    <Input.Search
+                      allowClear
+                      placeholder="搜姓名 / 工号"
+                      style={{ width: 220 }}
+                      value={retentionSearchInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setRetentionSearchInput(val);
+                        if (!val && retentionKeyword) {
+                          setRetentionKeyword('');
+                          void refreshRetentionOnly(retentionStatus, '');
+                        }
+                      }}
+                      onSearch={(val) => {
+                        setRetentionKeyword(val);
+                        void refreshRetentionOnly(retentionStatus, val);
+                      }}
+                    />
+                  </Space>
+                  <Space wrap>
+                    {canManage ? (
+                      <>
+                        <Button
+                          icon={<SettingOutlined />}
+                          onClick={() => openPolicyModal('RETENTION_SUBSIDY')}
+                        >
+                          调整门槛/标准
+                        </Button>
+                        <Button
+                          icon={<UploadOutlined />}
+                          onClick={() => {
+                            setLastOpeningBatch(null);
+                            setOpeningImportOpen(true);
+                          }}
+                        >
+                          导入期初累计出勤
+                        </Button>
+                        <Button
+                          type="primary"
+                          icon={<CheckCircleOutlined />}
+                          loading={busyAction === 'retention-sync'}
+                          onClick={() => void handleSyncRetentionMonth()}
+                        >
+                          累加 {month} 已封口出勤并自动入档
+                        </Button>
+                      </>
+                    ) : null}
+                    <Button
+                      icon={<DownloadOutlined />}
+                      loading={busyAction === 'retention-export'}
+                      onClick={() => void handleExportRetention()}
+                    >
+                      导出当月达标资格清单
+                    </Button>
+                  </Space>
+                </div>
+                <Table
+                  rowKey="tenure_id"
+                  size="small"
+                  loading={loading || tabLoading}
+                  columns={retentionColumns}
+                  dataSource={retentionData?.items ?? []}
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 人` }}
+                />
+              </div>
+            ) : null}
+
+            {activeTab === 'training' ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  width: '100%',
+                  minWidth: 0,
+                }}
+              >
+                <Alert
+                  type="info"
+                  showIcon
+                  title={
+                    trainingData?.readonly_notice ||
+                    '此处仅展示候选人培训补贴应发记录，不修改原记录，不改动锁账状态。'
+                  }
+                />
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    width: '100%',
+                    minWidth: 0,
+                  }}
+                >
+                  <Space wrap>
+                    <Select
+                      allowClear
+                      placeholder="按补贴依据筛选"
+                      style={{ width: 220 }}
+                      value={trainingBasis || undefined}
+                      onChange={(v) => {
+                        const next = v ?? '';
+                        setTrainingBasis(next);
+                        void refreshTrainingOnly(next, trainingKeyword);
+                      }}
+                      options={[
+                        { value: 'day_one', label: '培训第1天淘汰/退出' },
+                        { value: 'day_two', label: '培训第2天淘汰/退出' },
+                        { value: 'day_three', label: '培训第3天淘汰/退出' },
+                        { value: 'confirmed_exit', label: '超72小时放弃（人事确认160元）' },
+                        { value: 'project_elimination', label: '项目培训淘汰补贴' },
+                        { value: 'corrected', label: '人事更正培训补贴' },
+                      ]}
+                    />
+                    <Input.Search
+                      allowClear
+                      placeholder="搜候选人姓名 / 工号 / 项目"
+                      style={{ width: 240 }}
+                      value={trainingSearchInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setTrainingSearchInput(val);
+                        if (!val && trainingKeyword) {
+                          setTrainingKeyword('');
+                          void refreshTrainingOnly(trainingBasis, '');
+                        }
+                      }}
+                      onSearch={(val) => {
+                        setTrainingKeyword(val);
+                        void refreshTrainingOnly(trainingBasis, val);
+                      }}
+                    />
+                  </Space>
                   <Button
                     icon={<DownloadOutlined />}
-                    loading={busyAction === 'retention-export'}
-                    onClick={() => void handleExportRetention()}
+                    loading={busyAction === 'training-export'}
+                    onClick={() => void handleExportTraining()}
                   >
-                    导出当月达标资格清单
+                    导出培训补贴明细
                   </Button>
-                </Space>
-              </Col>
-            </Row>
-            <Table
-              rowKey="tenure_id"
-              size="small"
-              loading={loading || tabLoading}
-              columns={retentionColumns}
-              dataSource={retentionData?.items ?? []}
-              scroll={{ x: 1580 }}
-              pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 人` }}
-            />
-          </Space>
-        ) : null}
-
-        {activeTab === 'training' ? (
-          <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-            <Alert
-              type="info"
-              showIcon
-              title={
-                trainingData?.readonly_notice ||
-                '此处仅展示候选人培训补贴应发记录，不修改原记录，不改动锁账状态。'
-              }
-            />
-            <Row gutter={[12, 12]} align="middle" justify="space-between">
-              <Col>
-                <Space wrap>
-                  <Select
-                    allowClear
-                    placeholder="按补贴依据筛选"
-                    style={{ width: 220 }}
-                    value={trainingBasis || undefined}
-                    onChange={(v) => {
-                      const next = v ?? '';
-                      setTrainingBasis(next);
-                      void refreshTrainingOnly(next, trainingKeyword);
-                    }}
-                    options={[
-                      { value: 'day_one', label: '培训第1天淘汰/退出' },
-                      { value: 'day_two', label: '培训第2天淘汰/退出' },
-                      { value: 'day_three', label: '培训第3天淘汰/退出' },
-                      { value: 'confirmed_exit', label: '超72小时放弃（人事确认160元）' },
-                      { value: 'project_elimination', label: '项目培训淘汰补贴' },
-                      { value: 'corrected', label: '人事更正培训补贴' },
-                    ]}
-                  />
-                  <Input.Search
-                    allowClear
-                    placeholder="搜候选人姓名 / 工号 / 项目"
-                    style={{ width: 240 }}
-                    value={trainingSearchInput}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setTrainingSearchInput(val);
-                      if (!val && trainingKeyword) {
-                        setTrainingKeyword('');
-                        void refreshTrainingOnly(trainingBasis, '');
-                      }
-                    }}
-                    onSearch={(val) => {
-                      setTrainingKeyword(val);
-                      void refreshTrainingOnly(trainingBasis, val);
-                    }}
-                  />
-                </Space>
-              </Col>
-              <Col>
-                <Button
-                  icon={<DownloadOutlined />}
-                  loading={busyAction === 'training-export'}
-                  onClick={() => void handleExportTraining()}
-                >
-                  导出培训补贴明细
-                </Button>
-              </Col>
-            </Row>
-            <Table
-              rowKey="payable_id"
-              size="small"
-              loading={loading || tabLoading}
-              columns={trainingColumns}
-              dataSource={trainingData?.items ?? []}
-              scroll={{ x: 1280 }}
-              pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
-            />
-          </Space>
-        ) : null}
+                </div>
+                <Table
+                  rowKey="payable_id"
+                  size="small"
+                  loading={loading || tabLoading}
+                  columns={trainingColumns}
+                  dataSource={trainingData?.items ?? []}
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
+                />
+              </div>
+            ) : null}
+          </div>
+        </div>
       </ScrollableListPage>
 
       {/* Policy Config Modal */}

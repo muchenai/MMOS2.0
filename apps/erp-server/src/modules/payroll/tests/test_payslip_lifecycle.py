@@ -15,13 +15,13 @@ from django.core.files.storage import default_storage
 from django.db import DatabaseError, close_old_connections, connections, transaction
 from ninja.errors import HttpError
 from openpyxl import load_workbook
-
-from granular_helpers import (
+from tests.granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
     create_ready_actor,
     grant_operation,
 )
+
 from modules.hr.models import Person
 from modules.iam.models import BusinessPermissionCutover, User
 from modules.iam.services import business_permission_dependencies

@@ -27,10 +27,13 @@ async function personnelApi(page: Page, { canSchedule, canAssess }: { canSchedul
       { ...person, key: 'external:8', name: '合成外协员', employee_no: 'X008', member_type: 'EXTERNAL',
         project_id: 11, project_code: 'P11', project_name: '图像项目', work_types: ['图像审核'] },
     ];
-    const workType = query.get('work_type');
+    const workTypes = [
+      ...query.getAll('work_types').flatMap(value => value.split(',')),
+      ...query.getAll('work_type'),
+    ].map(value => value.trim()).filter(Boolean);
     const items = rows.filter(row =>
       (row.name + row.employee_no).includes(query.get('search') || '') &&
-      (!workType || row.work_types.includes(workType)));
+      (!workTypes.length || workTypes.some(workType => row.work_types.includes(workType))));
     return route.fulfill({ json: { items, count: items.length, people_count: new Set(items.map(row => row.key)).size } });
   });
   await page.route('**/api/v1/hr/candidates/17/project-training', route => route.fulfill({ json: {
@@ -69,7 +72,8 @@ test('one menu opens scheduling and the old directory link preserves cross-proje
   await expect(page.getByText('共 1 人，2 条项目关系')).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'P11 图像项目' }).filter({ hasText: '林宁' })).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'P12 语音项目' }).filter({ hasText: '林宁' })).toBeVisible();
-  const workType = page.getByRole('searchbox', { name: '工作类型' });
+  const workType = page.getByRole('combobox', { name: '工作类型' });
+  await workType.click();
   await workType.fill('音频审核');
   await workType.press('Enter');
   await expect(page.getByText('共 1 人，1 条项目关系')).toBeVisible();
