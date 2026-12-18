@@ -207,44 +207,36 @@
   box-sizing: border-box;
 }
 .ps-ctl-search {
-  flex: 0 1 268px;
-  width: 268px;
-}
-.ps-ctl-search > .ant-input-affix-wrapper {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.ps-ctl-project {
-  flex: 0 1 176px;
-  width: 176px;
+  flex: 0 1 220px;
+  width: 220px;
 }
 .ps-ctl-project-select {
-  flex: 0 1 215px;
-  width: 215px;
+  flex: 0 1 230px;
+  width: 230px;
 }
 .ps-ctl-status {
-  flex: 0 1 148px;
-  width: 148px;
+  flex: 0 1 168px;
+  width: 168px;
 }
 .ps-ctl-pm {
-  flex: 0 1 150px;
-  width: 150px;
+  flex: 0 1 168px;
+  width: 168px;
 }
 .ps-ctl-tags {
   flex: 0 1 210px;
   width: 210px;
 }
 .ps-ctl-edu {
-  flex: 0 1 164px;
-  width: 164px;
+  flex: 0 1 168px;
+  width: 168px;
 }
 .ps-ctl-major {
-  flex: 0 1 156px;
-  width: 156px;
+  flex: 0 1 188px;
+  width: 188px;
 }
 .ps-ctl-short {
-  flex: 0 1 140px;
-  width: 140px;
+  flex: 0 1 154px;
+  width: 154px;
 }
 .ps-ctl-dates {
   display: flex;
@@ -327,7 +319,6 @@
 }
 @container (max-width:520px) {
   .ps-ctl-search,
-  .ps-ctl-project,
   .ps-ctl-project-select,
   .ps-ctl-status,
   .ps-ctl-pm,

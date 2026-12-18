@@ -942,3 +942,20 @@ def test_partial_reallocation_after_refund_cannot_attribute_more_than_new_amount
         == 409
     )
     assert row.resolutions.values().get() == first_evidence
+
+
+@pytest.mark.parametrize(("target", "cleared"), [("5.00", True), ("6.00", False)])
+def test_quotation_drop_rechecks_exclusive_tax(target, cleared):
+    pmo, _, reviewer, project, quote, batch, *_ = financial_project(paid=False)
+    batch.tax_amount = Decimal("6.00")
+    batch.tax_basis = "EXCLUSIVE"
+    batch.tax_confirmed_by = reviewer
+    batch.tax_confirmed_at = timezone.now()
+    batch.save()
+    amend(pmo, project, quote, batch, target)
+    batch.refresh_from_db()
+    assert batch.amount == Decimal(target)
+    assert batch.tax_amount == (None if cleared else Decimal("6.00"))
+    assert (batch.tax_confirmed_at is None) == cleared
+    event = AcceptanceEvent.objects.get(batch=batch, action="QUOTATION_AMEND")
+    assert event.before["tax_amount"] == "6.00"

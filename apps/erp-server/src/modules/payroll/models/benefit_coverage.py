@@ -213,10 +213,11 @@ class CoverageFundContribution(CoverageRecord):
         default_permissions = ()
         constraints = [
             models.UniqueConstraint(
-                fields=("person", "fee_month", "contribution_type"), name="cov_contrib_person_fee"
+                fields=("entity", "person", "fee_month", "contribution_type"),
+                name="cov_contrib_person_fee",
             ),
             models.UniqueConstraint(
-                fields=("person", "salary_month", "contribution_type"),
+                fields=("entity", "person", "salary_month", "contribution_type"),
                 name="cov_contrib_person_salary",
             ),
             models.UniqueConstraint(

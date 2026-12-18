@@ -9,11 +9,15 @@ import { initialTaxFields, syncTaxFormOnChange, taxValues } from "./validation";
 import { AcceptanceFormFields, type AcceptanceFields } from "./AcceptanceFormFields";
 import { settlementApi, type Acceptance } from "./api";
 
-type Props = { autoOpen?: boolean; onCancel?: () => void; canViewSummary?: boolean; batch?: Acceptance; allowed?: boolean; canSubmit?: boolean; triggerLabel?: string; triggerType?: ButtonProps["type"]; projectId: number; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name" | "started_on" | "ended_on">; acceptanceSource?: Record<string, unknown>; onChanged: (batch?: Acceptance) => void; onDenied: (error: Error) => void };
+function latestDraft(batch: Acceptance, saved?: Acceptance) {
+  return saved?.acceptance_id === batch.acceptance_id && saved.version > batch.version ? saved : batch;
+}
 
-export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary = false, batch, allowed = true, canSubmit = true, triggerLabel, triggerType, projectId, projectSource, acceptanceSource, onChanged, onDenied }: Props) {
+type Props = { autoOpen?: boolean; onCancel?: () => void; canViewSummary?: boolean; batch?: Acceptance; allowed?: boolean; canSubmit?: boolean; triggerLabel?: string; triggerType?: ButtonProps["type"]; projectId: number; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name" | "started_on" | "ended_on">; acceptanceSource?: Record<string, unknown>; onChanged: (batch?: Acceptance) => void; onDraftSaved?: (batch: Acceptance) => void; onDenied: (error: Error) => void };
+
+export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary = false, batch, allowed = true, canSubmit = true, triggerLabel, triggerType, projectId, projectSource, acceptanceSource, onChanged, onDraftSaved = onChanged, onDenied }: Props) {
   const saveAllowed = allowed && (!batch || batch.can_edit);
-  const submitAllowed = batch ? batch.can_submit : canSubmit;
+  const submitAllowed = canSubmit && (!batch || batch.can_submit);
   const authority = useRef({ save: saveAllowed, submit: submitAllowed });
   useLayoutEffect(() => {
     authority.current = { save: saveAllowed, submit: submitAllowed };
@@ -41,6 +45,8 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
   const mutation = useMutation(onDenied);
   const requireSubmit = useRef(false);
   const saved = useRef(batch);
+  const savedContent = useRef<string | undefined>(undefined);
+  const [submitting, setSubmitting] = useState(false);
   const creationIntent = useRef<{ content: string; key: string } | null>(null);
   const save = async (submit: boolean) => {
     if (mutation.pending || uploading || !authority.current.save || (submit && !authority.current.submit)) return;
@@ -58,10 +64,16 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
       creationIntent.current = { content, key: createIdempotencyKey() };
     }
     void mutation.run(async () => {
-      saved.current = saved.current
-        ? await settlementApi.updateAcceptance(saved.current.acceptance_id, { ...fields, version: saved.current.version })
-        : await settlementApi.createAcceptance({ ...fields, project_id: projectId, workflow_version: 2, idempotency_key: creationIntent.current!.key });
-      if (!submit || !saved.current.can_submit || !authority.current.submit) return saved.current;
+      if (!submit || !saved.current || savedContent.current !== content) {
+        setSubmitting(false);
+        saved.current = saved.current
+          ? await settlementApi.updateAcceptance(saved.current.acceptance_id, { ...fields, version: saved.current.version })
+          : await settlementApi.createAcceptance({ ...fields, project_id: projectId, workflow_version: 2, idempotency_key: creationIntent.current!.key });
+        if (!submit || !saved.current.can_submit || !authority.current.submit) return saved.current;
+        savedContent.current = content;
+        if (batch) onDraftSaved(saved.current);
+      }
+      setSubmitting(true);
       return settlementApi.submit(saved.current.acceptance_id, { version: saved.current.version });
     }, (result) => { setOpen(false); if (!batch) { saved.current = undefined; creationIntent.current = null; form.resetFields(); setEvidenceId(null); setAttachmentId(null); } onChanged(result); });
   };
@@ -72,17 +84,33 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
   } : { amount: "0", ...initialTaxFields(undefined, "0") };
   const openEditor = () => {
     mutation.reset();
-    saved.current = batch; requireSubmit.current = false; setMissingEvidence(false);
-    setEvidenceId(batch?.evidence_file_id ?? null); setAttachmentId(batch?.acceptance_file_id ?? null);
+    const target = batch && latestDraft(batch, saved.current);
+    saved.current = target;
+    savedContent.current = undefined;
+    requireSubmit.current = false;
+    setMissingEvidence(false);
+    setEvidenceId(target?.evidence_file_id ?? null);
+    setAttachmentId(target?.acceptance_file_id ?? null);
     form.resetFields();
-    form.setFieldsValue(editorValues(batch));
+    form.setFieldsValue(editorValues(target));
     setOpen(true);
+  };
+  const cancel = () => {
+    if (mutation.pending || uploading) return;
+    mutation.reset();
+    setOpen(false);
+    if (!batch && saved.current) {
+      creationIntent.current = null;
+      onChanged(saved.current);
+      saved.current = undefined;
+    } else onCancel?.();
   };
   if (open && !saveAllowed) setOpen(false);
   if (!saveAllowed) return null;
   return <>{!autoOpen && <Button type={triggerType} onClick={openEditor}>{triggerLabel ?? (batch ? "编辑批次" : "新增验收批次")}</Button>}
-    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "发起验收"} open={open} destroyOnHidden width="min(1080px, calc(100vw - 32px))" footer={null} closable={!mutation.pending && !uploading} mask={{ closable: !mutation.pending && !uploading }} keyboard={!mutation.pending && !uploading} onCancel={() => { if (!mutation.pending && !uploading) { mutation.reset(); setOpen(false); onCancel?.(); } }}>
-      {mutation.error && <Alert showIcon type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
+    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "发起验收"} open={open} destroyOnHidden width="min(1080px, calc(100vw - 32px))" footer={null} closable={!mutation.pending && !uploading} mask={{ closable: !mutation.pending && !uploading }} keyboard={!mutation.pending && !uploading} onCancel={cancel}>
+      {mutation.error && <Alert showIcon type="error" title={submitting ? "草稿已保存，提交失败" : mutation.error.message}
+        description={submitting ? mutation.error.message : undefined} style={{ marginBottom: 12 }} />}
       {contextError && <Alert type="warning" showIcon title="项目计价信息加载失败" description={contextError.message} />}
       {(projectSource || contextSource) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[{ key: "project", label: "项目", children: `${String(contextSource?.project_code ?? projectSource?.project_code ?? "") } · ${String(contextSource?.project_name ?? projectSource?.project_name ?? "")}` }, { key: "customer", label: "客户", children: String(contextSource?.customer_name ?? projectSource?.customer_name ?? "—") }, { key: "pm", label: "PM", children: String(contextSource?.pm_name ?? projectSource?.pm_name ?? "—") }, { key: "pricing", label: "计价方式", children: String(contextSource?.pricing_method || "暂无可用计价信息") }, { key: "unit-price", label: "报价单价", children: contextSource?.unit_price == null ? "暂无可用报价单价" : `${String(contextSource.unit_price)} ${String(contextSource.currency || "CNY")}` }]} />}
       <Typography.Title level={5}>{submitAllowed ? "填写后提交" : "填写后保存草稿"}</Typography.Title>
@@ -98,11 +126,15 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
 
 export function AcceptanceV2Actions({ batch, navigate, onChanged, onDenied }: { batch: Acceptance; navigate?: (path: string) => void; onChanged: () => void; onDenied: (error: Error) => void }) {
   const mutation = useMutation(onDenied);
-  const act = (action: "submit" | "withdraw" | "retry-billing") => void mutation.run(() => action === "submit" ? settlementApi.submit(batch.acceptance_id, { version: batch.version }) : action === "withdraw" ? settlementApi.withdraw(batch.acceptance_id, { version: batch.version }) : settlementApi.retryBilling(batch.acceptance_id, { version: batch.version }), onChanged);
+  // Reloading the list unmounts the editor. Apply the saved version immediately and reload on close.
+  const [draft, setDraft] = useState<Acceptance>();
+  const current = latestDraft(batch, draft);
+  const act = (action: "submit" | "withdraw" | "retry-billing") => void mutation.run(() => action === "submit" ? settlementApi.submit(current.acceptance_id, { version: current.version }) : action === "withdraw" ? settlementApi.withdraw(current.acceptance_id, { version: current.version }) : settlementApi.retryBilling(current.acceptance_id, { version: current.version }), onChanged);
   return <Space wrap>
     {batch.approval_group_id && <a {...spaLinkProps(`/acceptance-groups/${batch.approval_group_id}`, navigate)}>查看合并组</a>}
     {batch.can_review && batch.review_todo_id && <Button type="link" onClick={() => { const path = `/todos/${batch.review_todo_id}`; if (navigate) navigate(path); else window.location.assign(path); }}>审核验收</Button>}
-    {batch.can_edit && <AcceptanceV2Editor batch={batch} projectId={batch.project_id} acceptanceSource={batch.source} onChanged={onChanged} onDenied={onDenied} />}
+    {batch.can_edit && <AcceptanceV2Editor batch={current} canSubmit={batch.can_submit} projectId={batch.project_id} acceptanceSource={current.source}
+      onDraftSaved={setDraft} onCancel={() => { if (current === draft) onChanged(); }} onChanged={onChanged} onDenied={onDenied} />}
     {batch.can_submit && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("submit")}>提交验收</Button>}
     {batch.can_withdraw && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("withdraw")}>撤回验收</Button>}
     {batch.can_retry_billing && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("retry-billing")}>重试财务交接</Button>}

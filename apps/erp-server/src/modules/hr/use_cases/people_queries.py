@@ -11,6 +11,7 @@ from ninja.errors import HttpError
 
 from ..models import (
     Candidate,
+    OnboardingSigningReceipt,
     PendingOnboarding,
     Person,
     PersonnelChange,
@@ -186,17 +187,7 @@ def people_page(
                 rows = rows.filter(probation_status=personnel_stage)
     if onboarding_contract_status == "UNSIGNED":
         latest = (
-            _current_onboarding_rows()
-            .filter(person_id=OuterRef("pk"))
-            .annotate(
-                contract_state=Coalesce(
-                    NullIf(KeyTextTransform("direct_contract_status", "details"), Value("")),
-                    NullIf(KeyTextTransform("local_contract_status", "details"), Value("")),
-                    "signing_receipt__state",
-                    output_field=TextField(),
-                )
-            )
-            .values("contract_state")[:1]
+            _current_onboarding_rows().filter(person_id=OuterRef("pk")).values("contract_state")[:1]
         )
         rows = rows.alias(contract_state=Subquery(latest)).filter(contract_state="unsigned")
     count = rows.count()
@@ -360,8 +351,20 @@ def directory_entries(page, *, cost_month=None):
 
 
 def _current_onboarding_rows():
-    return PendingOnboarding.objects.filter(status="ACTIVE").order_by(
-        "person_id", "-updated_at", "-pk"
+    current_receipt = OnboardingSigningReceipt.objects.filter(
+        onboarding_id=OuterRef("pk"), superseded_at__isnull=True
+    )
+    return (
+        PendingOnboarding.objects.filter(status="ACTIVE")
+        .annotate(
+            contract_state=Coalesce(
+                NullIf(KeyTextTransform("direct_contract_status", "details"), Value("")),
+                NullIf(KeyTextTransform("local_contract_status", "details"), Value("")),
+                Subquery(current_receipt.values("state")[:1]),
+                output_field=TextField(),
+            )
+        )
+        .order_by("person_id", "-updated_at", "-pk")
     )
 
 
@@ -373,21 +376,11 @@ def _onboarding_contract_statuses(page):
     rows = (
         _current_onboarding_rows()
         .filter(person_id__in=person_ids)
-        .select_related("signing_receipt")
+        .distinct("person_id")
+        .values_list("person_id", "contract_state")
     )
-    statuses = {}
-    for row in rows:
-        if row.person_id in statuses:
-            continue
-        details = row.details if isinstance(row.details, dict) else {}
-        status = details.get("direct_contract_status") or details.get("local_contract_status")
-        receipt = getattr(row, "signing_receipt", None)
-        status = status or (receipt.state if receipt is not None else None)
-        statuses[row.person_id] = {
-            "signed": "SIGNED",
-            "unsigned": "UNSIGNED",
-        }.get(status)
-    return statuses
+    labels = {"signed": "SIGNED", "unsigned": "UNSIGNED"}
+    return {person_id: labels.get(status) for person_id, status in rows}
 
 
 def _parse_source_date(value):

@@ -9,7 +9,11 @@ from .approval_execution import (
     approval_execution_types,
 )
 from .approval_mapping import ApprovalTargetMapping
-from .attendance_approval_reads import AttendanceApprovalHistory, AttendanceApprovalRead
+from .attendance_approval_reads import (
+    AttendanceApprovalHistory,
+    AttendanceApprovalHistoryItem,
+    AttendanceApprovalRead,
+)
 from .candidate_sync import CandidateSyncItem, CandidateSyncJob, CandidateSyncRetryRequest
 from .cli_files import CliFileUpload
 from .contract_attachments import ContractAttachment
@@ -70,6 +74,7 @@ __all__ = [
     "PersonalAttendanceDailyRequest",
     "PersonalAttendanceMonthlyRequest",
     "AttendanceApprovalHistory",
+    "AttendanceApprovalHistoryItem",
     "AttendanceApprovalRead",
     "CandidateSyncItem",
     "CandidateSyncJob",

@@ -90,3 +90,44 @@ it('rejects non-xlsx files in the import wizard and resets file error when stepp
   expect(screen.queryByText('仅支持上传 .xlsx 格式的银行流水文件')).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
+
+it('requires a separate acknowledgement of a bank balance difference', async () => {
+  open({ ...batch, rows: [{ ...row, system_balance: '4.00', balance_difference: '1.00' }] });
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '第2行处理' }));
+  fireEvent.click(screen.getByText('入账', { selector: '.ant-select-item-option-content' }));
+  expect(screen.getByRole('button', { name: '确认入账' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox', { name: '已核对余额差异' }));
+  fireEvent.click(screen.getByRole('button', { name: '确认入账' }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][1].body.decisions[0].confirmed_system_balance).toBe('4.00');
+});
+
+it('rechecks the decision amounts without posting and clears previous approval', async () => {
+  const changed = vi.fn();
+  const initial = { ...batch, rows: [{ ...row, system_balance: '4.00', balance_difference: '1.00' }] };
+  post.mockResolvedValueOnce({ data: { ...initial, rows: [{ ...row, system_balance: '3.00', balance_difference: '2.00' }] }, response: new Response() });
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><BankBatchReview batch={initial} onChanged={changed} /></ConfigProvider></AppProviders>);
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '第2行处理' }));
+  fireEvent.click(screen.getByText('入账', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '已核对余额差异' }));
+  fireEvent.click(screen.getByRole('button', { name: '核对余额' }));
+  expect(await screen.findByText('3.00')).toBeVisible();
+  expect(post.mock.calls[0][1].body.review_only).toBe(true);
+  expect(post.mock.calls[0][1].body.decisions[0].confirmed_system_balance).toBeUndefined();
+  expect(screen.getByRole('checkbox', { name: '已核对余额差异' })).not.toBeChecked();
+  expect(screen.getByRole('button', { name: '确认入账' })).toBeDisabled();
+  expect(changed).not.toHaveBeenCalled();
+});
+
+it('allows cancellation but no row decisions on expired previews', async () => {
+  const expired = { ...batch, capabilities: { ...batch.capabilities, can_confirm: false, can_match: false, can_post: false }, warnings: ['旧版预览已失效，请先撤销批次后重新导入'] };
+  post.mockResolvedValueOnce({ data: { ...expired, status: 'CANCELLED' }, response: new Response() });
+  open(expired);
+  expect(screen.getByText(expired.warnings[0])).toBeVisible();
+  expect(screen.queryByRole('combobox', { name: '第2行处理' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认入账' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '撤销批次' }));
+  fireEvent.change(await screen.findByLabelText('撤销原因'), { target: { value: '重新校验' } });
+  fireEvent.click(screen.getByRole('button', { name: /^撤\s*销$/ }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-imports/{batch_id}/cancel', expect.objectContaining({ body: expect.objectContaining({ reason: '重新校验' }) })));
+});

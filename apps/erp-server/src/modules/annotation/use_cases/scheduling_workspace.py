@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
-from django.db.models import Case, Q, When
+from django.db.models import Case, Exists, F, OuterRef, Q, When
 from ninja.errors import HttpError
 
 from modules.audit.services import business_operations_for_object
@@ -47,7 +47,7 @@ from .personnel_reconciliation import (
     preload_clockin_rows,
     review_cases,
 )
-from .personnel_releases import available_personnel_releases
+from .personnel_releases import available_personnel_releases, published_releases
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
 from .personnel_scheduling_access import ACTIONS, active_schedule_actor, readable_schedule_projects
 from .personnel_scheduling_state import (
@@ -299,27 +299,30 @@ def _public(actor, view, project_id, projects):
         # 未归还短期使用遵循 2026-11-28 规则继续从全职池隐藏。
         listed_people = {r["person_id"] for r in rows if r["person_id"]}
         confirmed_transfers = (
-            _plans()
-            .filter(
-                kind="TRANSFER",
-                status="CONFIRMED",
-                person_id__in=PersonnelArrangement.objects.filter(
-                    kind="RELEASE", status="PUBLISHED"
-                ).values("person_id"),
-            )
+            PersonnelArrangement.objects.filter(kind="TRANSFER", status="CONFIRMED")
             .exclude(person_id__in=listed_people)
-            .order_by("starts_on", "pk")
+            .select_related("project")
         )
-        seen_confirmed = set()
-        for transfer in confirmed_transfers:
-            if transfer.person_id in seen_confirmed:
+        # 申请后可能撤回并重新发布。生效前来源和可用日期取当前释放，去向取确认安排。
+        releases = {
+            release.person_id: release
+            for release in published_releases()
+            .filter(
+                ~Exists(unreturned_secondments(OuterRef("person_id"))),
+                person_id__in=confirmed_transfers.values("person_id"),
+            )
+            .select_related("person", "manager", "project")
+        }
+        for transfer in confirmed_transfers.filter(person_id__in=releases).order_by(
+            "starts_on", "pk"
+        ):
+            release = releases.pop(transfer.person_id, None)
+            if release is None:
                 continue
-            if unreturned_secondments(transfer.person_id).exists():
-                continue
-            seen_confirmed.add(transfer.person_id)
-            row = _plan_row(transfer)
+            row = _plan_row(release)
             row.update(
                 classification="FULL_TIME",
+                _work_experience_summary=release.person.work_experience_summary,
                 confirmed_plan_kind=transfer.kind,
                 confirmed_plan_status=transfer.status,
                 confirmed_plan_project_name=transfer.project.project_name,
@@ -596,10 +599,19 @@ def _requests(
         if plan.kind == "RELEASE" and plan.status == "PUBLISHED" and "release" in rights:
             row["actions"] = ["withdraw", "release_date"]
         suffix = "transfer" if plan.kind == "TRANSFER" else "loan"
+        related_pids = {plan.project_id}
         if plan.kind in {"TRANSFER", "SECONDMENT"}:
             original_pm_id = plan_source.get("original_pm_id")
             if type(original_pm_id) is int:
                 row["_original_pm_id"] = original_pm_id
+            orig_pid = plan_source.get("original_project_id")
+            if (
+                not rest
+                and plan.status != "PENDING"
+                and type(orig_pid) is int
+                and orig_pid in projects
+            ):
+                related_pids.add(orig_pid)
             if plan.status in {"PENDING", "CONFIRMED"} and (
                 historical_cancel if row["historical"] else "change" in rights
             ):
@@ -611,6 +623,7 @@ def _requests(
             t = tasks.get(plan.pk)
             if t and t["kind"] == "PERSONNEL_CONFIRM":
                 row.update(action_project_id=t["project_id"], action_pm_id=t["represented_pm_id"])
+                related_pids.add(t["project_id"])
                 row["actions"].append(
                     "decide_" + ("backfill_" if row["historical"] else "") + suffix
                 )
@@ -619,6 +632,7 @@ def _requests(
                 row["actions"].append("cancel_rest")
             elif plan.kind == "EXTRACT" and "change" in rights:
                 row["actions"].append("cancel_claim")
+        row["_related_project_ids"] = related_pids
         yield row
 
 
@@ -717,7 +731,8 @@ def _source_sync_status(project_ids, projects):
             project_id__in=project_ids,
             status__in=["SUCCEEDED", "PARTIAL", "FAILED"],
         )
-        .order_by("-finished_at", "-pk")
+        .order_by("project_id", "status", F("finished_at").desc(nulls_last=True), "-pk")
+        .distinct("project_id", "status")
         .values("project_id", "status", "finished_at", "error_code")
     )
     latest_success_by_project = {}
@@ -727,11 +742,12 @@ def _source_sync_status(project_ids, projects):
         pid = job["project_id"]
         finished = job["finished_at"]
         if job["status"] in {"SUCCEEDED", "PARTIAL"}:
-            if pid not in latest_success_by_project:
+            previous = latest_success_by_project.get(pid)
+            if finished and (previous is None or finished > previous):
                 latest_success_by_project[pid] = finished
             if finished and (overall_success is None or finished > overall_success):
                 overall_success = finished
-        elif job["status"] == "FAILED" and pid not in latest_failed_by_project:
+        else:
             latest_failed_by_project[pid] = job
     failed_names = []
     latest_failed_at = None
@@ -1099,6 +1115,7 @@ def scheduling_rows(
     *,
     view,
     project_id=None,
+    project_ids=None,
     arrangement_id=None,
     case_id=None,
     digest_id=None,
@@ -1106,15 +1123,21 @@ def scheduling_rows(
     search="",
     project_search="",
     manager_id=None,
+    manager_ids=None,
     classification="",
+    classifications=None,
     relation="",
+    relations=None,
     status="",
+    statuses=None,
     ability_tags=None,
     educations=None,
     major="",
+    majors=None,
     starts_from=None,
     starts_to=None,
     availability="",
+    availabilities=None,
     todo=None,
     offset=0,
     limit=20,
@@ -1143,12 +1166,15 @@ def scheduling_rows(
             actor,
             projects,
             project_id=project_id,
+            project_ids=project_ids,
             arrangement_id=arrangement_id,
             row_key=row_key,
             search=search,
             project_search=project_search,
             manager_id=manager_id,
+            manager_ids=manager_ids,
             status=status,
+            statuses=statuses,
             offset=offset,
             limit=limit,
             select_all=select_all,
@@ -1199,18 +1225,20 @@ def scheduling_rows(
             results = _reviews(actor, ids, tasks)
     if view == "cases":
         relevant = {t["case_id"] for t in tasks if t["kind"] == "PERSONNEL_BACKFILL"}
-        rows = _case_rows(results, relevant)
+        rows = list(_case_rows(results, relevant))
     elif view in {"requests", "rests"}:
-        rows = _requests(
-            actor,
-            projects,
-            tasks,
-            ids,
-            rest=view == "rests",
-            arrangement_id=arrangement_id,
-            project_filter=project_id,
-            todo=todo,
-            select_all=select_all,
+        rows = list(
+            _requests(
+                actor,
+                projects,
+                tasks,
+                ids,
+                rest=view == "rests",
+                arrangement_id=arrangement_id,
+                project_filter=project_id,
+                todo=todo,
+                select_all=select_all,
+            )
         )
     elif view in {"fulltime", "intern"}:
         rows = _public(actor, view, project_id, projects)
@@ -1238,6 +1266,50 @@ def scheduling_rows(
             row["education"] = bg["education"] if bg else None
             row["major"] = bg["major"] if bg else None
             row["ability_tags"] = list(bg["ability_tags"]) if bg else []
+    observed_projects = (
+        {}
+        if view in {"intern", "fulltime"}
+        else {
+            p["id"]: dict(
+                id=p["id"],
+                name=p["name"],
+                project_code=p.get("project_code") or None,
+                current=bool(p.get("current", True)),
+            )
+            for p in projects.values()
+        }
+    )
+    for row in rows:
+        pid = row.get("project_id")
+        if pid and pid not in observed_projects:
+            observed_projects[pid] = dict(
+                id=pid,
+                name=row.get("project_name") or "",
+                project_code=row.get("project_code") or None,
+                current=True,
+            )
+    project_id_set = set(project_ids or ())
+    manager_id_set = {*(manager_ids or ()), *([manager_id] if manager_id else ())}
+    classification_set = {
+        token
+        for raw in [*(classifications or []), classification]
+        if isinstance(raw, str) and (token := raw.strip())
+    }
+    relation_set = {
+        token
+        for raw in [*(relations or []), relation]
+        if isinstance(raw, str) and (token := raw.strip())
+    }
+    status_set = {
+        token
+        for raw in [*(statuses or []), status]
+        if isinstance(raw, str) and (token := raw.strip())
+    }
+    availability_set = {
+        token
+        for raw in [*(availabilities or []), availability]
+        if isinstance(raw, str) and (token := raw.strip())
+    }
     ability_tag_terms = (
         {
             token.casefold()
@@ -1257,7 +1329,15 @@ def scheduling_rows(
         if is_list_view and educations
         else set()
     )
-    major_term = (major or "").strip().casefold() if is_list_view and major else ""
+    major_terms = (
+        [
+            token.casefold()
+            for raw in [*(majors or []), major]
+            if isinstance(raw, str) and (token := raw.strip())
+        ]
+        if is_list_view
+        else []
+    )
     terms = [v.casefold() for v in re.split(r"[\s,，;；、]+", search) if v]
     project_term = project_search.strip().casefold()
     pool_search = bool(terms and view in {"fulltime", "intern"})
@@ -1283,14 +1363,18 @@ def scheduling_rows(
                 )
             )
             and (
+                not project_id_set
+                or bool((row.get("_related_project_ids") or {row["project_id"]}) & project_id_set)
+            )
+            and (
                 not project_term
                 or project_term in (row["project_name"] or "").casefold()
                 or project_term in (row.get("project_code") or "").casefold()
             )
-            and (not manager_id or row["manager_id"] == manager_id)
-            and (not classification or row.get("classification") == classification)
-            and (not relation or row.get("relation") == relation)
-            and (not status or row["status"] == status)
+            and (not manager_id_set or row["manager_id"] in manager_id_set)
+            and (not classification_set or (row.get("classification") or "") in classification_set)
+            and (not relation_set or (row.get("relation") or "") in relation_set)
+            and (not status_set or row["status"] in status_set)
             and (
                 not ability_tag_terms
                 or any(
@@ -1298,13 +1382,21 @@ def scheduling_rows(
                 )
             )
             and (not education_terms or (row.get("education") or "").casefold() in education_terms)
-            and (not major_term or major_term in (row.get("major") or "").casefold())
+            and (
+                not major_terms
+                or any(term in (row.get("major") or "").casefold() for term in major_terms)
+            )
             and (not starts_from or start and start >= str(starts_from))
             and (not starts_to or start and start <= str(starts_to))
             and (
-                not availability
-                or start
-                and ((start <= today) if availability == "now" else (start > today))
+                not availability_set
+                or (
+                    bool(start)
+                    and any(
+                        (start <= today) if avail == "now" else (start > today)
+                        for avail in availability_set
+                    )
+                )
             )
         )
 
@@ -1317,6 +1409,7 @@ def scheduling_rows(
     managers = set()
     observed_educations = set()
     observed_ability_tags = set()
+    observed_majors = set()
     if group_cases:
         rows, review_scope = _group_reviews(rows, matches, managers, row_key)
     unique = {}
@@ -1334,6 +1427,8 @@ def scheduling_rows(
         if is_list_view:
             if row.get("education"):
                 observed_educations.add(row["education"])
+            if major_val := (row.get("major") or "").strip():
+                observed_majors.add(major_val)
             for tag in row.get("ability_tags") or ():
                 observed_ability_tags.add(tag)
         if not group_cases and not matches(row):
@@ -1367,6 +1462,8 @@ def scheduling_rows(
         )
         total = len(ordered)
         items = ordered if select_all else ordered[offset : offset + limit]
+    for row in items:
+        row.pop("_related_project_ids", None)
     if arrangement_id or row_key:
         for row in items:
             if row.get("arrangement_id") and (
@@ -1391,10 +1488,27 @@ def scheduling_rows(
     source_sync = None
     if view == "cases":
         _complete_review_page(items)
-        sync_project_ids = ids if digest_id else [project_id] if project_id else list(projects)
+        # Keep the digest or single-project scope even when a multiselect filter is present.
+        sync_project_ids = set(ids)
+        if project_id_set:
+            sync_project_ids.intersection_update(project_id_set)
+        if project_term:
+            sync_project_ids = {
+                pid
+                for pid in sync_project_ids
+                if pid in observed_projects
+                and (
+                    project_term in observed_projects[pid]["name"].casefold()
+                    or project_term in (observed_projects[pid]["project_code"] or "").casefold()
+                )
+            }
         source_sync = _source_sync_status(sync_project_ids, projects)
     if view in {"intern", "rests"}:
         _add_rest_summaries([r for r in items if r["kind"] in {"LEAVE", "EXTRACT"}], projects)
+    project_options = sorted(
+        observed_projects.values(),
+        key=lambda p: (not p["current"], p["name"], p["id"]),
+    )
     education_options = (
         [
             *_STANDARD_EDUCATIONS,
@@ -1404,6 +1518,7 @@ def scheduling_rows(
         else []
     )
     ability_tag_options = sorted(observed_ability_tags) if is_list_view else []
+    major_options = sorted(observed_majors) if is_list_view else []
     return dict(
         total=total,
         scope_total=scope_total,
@@ -1411,7 +1526,9 @@ def scheduling_rows(
         managers=[
             dict(id=pk, name=name) for pk, name in sorted(managers, key=lambda pair: pair[1])
         ],
+        project_options=project_options,
         education_options=education_options,
         ability_tag_options=ability_tag_options,
+        major_options=major_options,
         source_sync=source_sync,
     )

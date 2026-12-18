@@ -125,7 +125,6 @@ export function PayrollProfilesPage() {
       m_unit: 'MONTHLY',
       is_probation: false,
       probation_ratio: 0.8,
-      payroll_entity_id: entities[0]?.id,
     });
     setCreateOpen(true);
     loadPersonOptions('');
@@ -136,7 +135,8 @@ export function PayrollProfilesPage() {
     if (!opt) return;
     createForm.setFieldsValue({
       salary_line: opt.default_salary_line,
-      payroll_entity_id: opt.default_payroll_entity_id ?? entities[0]?.id,
+      // 人员选项只提供今天的建议值，建档应按所选生效日重新匹配。
+      payroll_entity_id: undefined,
       p_unit: opt.default_p_unit,
       a_unit: opt.default_a_unit,
       m_unit: opt.default_m_unit,
@@ -152,7 +152,7 @@ export function PayrollProfilesPage() {
       const created = await payrollApi.createProfile({
         person_id: v.person_id,
         effective_from: v.effective_from.format('YYYY-MM-DD'),
-        payroll_entity_id: v.payroll_entity_id,
+        ...(v.payroll_entity_id != null ? { payroll_entity_id: v.payroll_entity_id } : {}),
         tax_type: v.tax_type,
         salary_line: v.salary_line,
         position_grade: (v.position_grade ?? '').trim(),
@@ -453,8 +453,8 @@ export function PayrollProfilesPage() {
               </Form.Item>
             </Col>
             <Col span={6}>
-              <Form.Item name="payroll_entity_id" label="公司发薪主体" rules={[{ required: true }]}>
-                <Select options={entities.map(e => ({ value: e.id, label: e.name }))} />
+              <Form.Item name="payroll_entity_id" label="公司发薪主体">
+                <Select allowClear placeholder="按生效日匹配" options={entities.map(e => ({ value: e.id, label: e.name }))} />
               </Form.Item>
             </Col>
             <Col span={6}>

@@ -65,6 +65,35 @@ def test_personnel_summary_query_growth_and_page_order(output_fixture):
         assert item["relation_review_state"] == ("PENDING_REVIEW" if n else "NORMAL")
     assert query_counts[1] <= query_counts[0] + 1, query_counts
 
+    today = timezone.localdate()
+    job = models.ProjectOutputSyncJob.objects.create(
+        project=f.project,
+        actor=f.actor,
+        date_from=today,
+        date_to=today,
+        source_version=1,
+        logical_source_id="summary",
+        status="SUCCEEDED",
+    )
+    models.ProjectOutputParticipation.objects.create(
+        project=f.project,
+        external_subject=subject,
+        logical_source_id="summary",
+        first_work_date=today,
+        last_work_date=today,
+        first_job=job,
+        last_job=job,
+        work_types=["QA"],
+    )
+    page = services.project_personnel_summary(
+        f.actor, search="summary-ext external", work_types=["质检"]
+    )
+    assert [row["project_id"] for row in page["items"]] == [f.project.pk]
+    with CaptureQueriesContext(connection) as queries:
+        empty = services.project_personnel_summary(f.actor, search="no-such-person")
+    assert empty["count"] == 0
+    assert not any('FROM "project_output_participation"' in q["sql"] for q in queries)
+
 
 def test_summary_keeps_scope_and_filters_after_candidate_identity_merge(
     output_fixture, monkeypatch
@@ -221,3 +250,32 @@ def test_project_personnel_exposes_read_only_monthly_cost_label_without_hr_permi
     assert summary_by_key[f"person:{labeled_person.pk}"]["monthly_cost_label"]["label"] == "L3"
     assert summary_by_key[f"person:{pending_person.pk}"]["monthly_cost_label"]["pending"] is True
     assert summary_by_key[f"external:{external.pk}"]["monthly_cost_label"] is None
+
+    multi_summary = client.get(
+        "/api/v1/annotation-projects/project-personnel",
+        {
+            "project_ids": [f.project.pk],
+            "member_types": ["INTERNAL", "EXTERNAL"],
+        },
+    )
+    assert multi_summary.status_code == 200
+    assert {row["key"] for row in multi_summary.json()["items"]} >= {
+        f"person:{labeled_person.pk}",
+        f"external:{external.pk}",
+    }
+
+    internal_only = client.get(
+        "/api/v1/annotation-projects/project-personnel",
+        {
+            "project_ids": [f.project.pk],
+            "member_types": ["INTERNAL"],
+        },
+    )
+    assert internal_only.status_code == 200
+    assert all(row["member_type"] == "INTERNAL" for row in internal_only.json()["items"])
+
+    hidden_multi = client.get(
+        "/api/v1/annotation-projects/project-personnel",
+        {"project_ids": [f.project.pk, f.project.pk + 99999]},
+    )
+    assert hidden_multi.status_code == 404

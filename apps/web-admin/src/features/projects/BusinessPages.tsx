@@ -7,7 +7,6 @@ import type { Capabilities } from "./api";
 import { financeReturnPathname, financeReturnTo } from "../../shared/navigation/financeNavigation";
 import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "./permissions";
 import { projectStages } from "./projectStages";
-import { CustomerDetail } from "./CustomerDetail";
 import { RequirementsListLoading } from "./RequirementListLoading";
 import { requirementSection } from "./requirementSections";
 import { canonicalApprovalPath, HR_APPROVAL_ROOT, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL, type ApprovalDirectory } from '../hr/approvalSections';
@@ -20,6 +19,7 @@ const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ defau
 const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ default: module.ProjectDetail })));
 const ProjectPricingSettings = lazy(() => import("../operations/ProjectPricingSettings").then(module => ({ default: module.ProjectPricingSettings })));
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
+const CustomerDetail = lazy(() => import("./CustomerDetail").then(module => ({ default: module.CustomerDetail })));
 const CustomerSummaryPage = lazy(() => import("./CustomerSummaryPage").then(module => ({ default: module.CustomerSummaryPage })));
 const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module => ({ default: module.PersonDetailPage })));
 const LocalOnboardingPage = lazy(() => import('../hr/LocalOnboardingPage').then(module => ({ default: module.LocalOnboardingPage })));

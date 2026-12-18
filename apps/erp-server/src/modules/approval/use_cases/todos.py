@@ -1141,12 +1141,18 @@ def todo_detail(actor, task_id, *, for_cli=False):
     if task.instance.approval_type == "HR_PROJECT_TRAINING":
         from modules.hr import services as hr_services
 
-        detail = hr_services.training_reminder_detail(actor, task.instance.object_id)
+        detail = hr_services.training_reminder_detail(
+            actor, task.instance.object_id, task_id=task.pk
+        )
         return {
             **_todo_result(
-                actor, task, can_review=task.status == "PENDING", authorization=authorization
+                actor,
+                task,
+                can_review=task.status == "PENDING" and bool(detail["items"]),
+                authorization=authorization,
             ),
             "training": detail,
+            "remaining_count": detail["remaining_count"],
             "submitted_snapshot": task.details.get("snapshot", {}),
         }
     if task.instance.approval_type == "RECRUITMENT_REQUEST":

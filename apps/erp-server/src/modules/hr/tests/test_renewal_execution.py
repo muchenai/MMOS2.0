@@ -1,6 +1,6 @@
 import json
 from contextlib import closing
-from datetime import timedelta
+from datetime import date, timedelta
 from hashlib import sha256
 from io import BytesIO
 
@@ -14,6 +14,7 @@ from pypdf import PdfWriter
 from tests.granular_helpers import create_ready_actor, grant_operation
 
 from modules.hr import services
+from modules.hr.contract_execution_policy import contract_execution
 from modules.hr.models import (
     ContractRenewal,
     EmploymentContract,
@@ -760,6 +761,10 @@ def test_detail_and_signing_action_serialize_through_real_session_http(execution
 @pytest.fixture
 def manual_contract(execution):
     _, person, record, provider = execution
+    original = EmploymentContract.objects.create(
+        details={"person_id": person.pk, "contract_type": "劳动合同"}
+    )
+    record.details["original_contract"]["id"] = original.pk
     record.details.update(stage="人事办理中", employee_type="全职", salary_snapshot=None)
     record.save()
     contract = EmploymentContract.objects.create(
@@ -781,11 +786,164 @@ def manual_contract(execution):
     return contract
 
 
+@pytest.mark.parametrize(
+    "candidate",
+    [
+        {"contract_type": "保密协议"},
+        {"contract_type": "劳动合同", "contract_category": "AUXILIARY"},
+        {"contract_type": "竞业限制协议", "contract_category": "MAIN"},
+        {"contract_type": "实习生协议"},
+        {"contract_type": "其他文件"},
+    ],
+)
+def test_manual_completion_rejects_non_matching_contract_without_replacing_original(
+    execution, manual_contract, candidate
+):
+    actor, person, record, _ = execution
+    original = EmploymentContract.objects.create(
+        details={"person_id": person.pk, "contract_type": "劳动合同"}
+    )
+    record.details["original_contract"]["id"] = original.pk
+    record.save(update_fields=["details"])
+    manual_contract.details.update(
+        candidate, salary_snapshot={"amount": "5000", "unit": "元/月"}, signing_company="测试公司"
+    )
+    manual_contract.save(update_fields=["details"])
+
+    with pytest.raises(HttpError, match="主合同") as exc:
+        services.complete_contract_renewal_from_contract(
+            actor, record.pk, contract_id=manual_contract.pk, reason="核对原件"
+        )
+    assert exc.value.status_code == 409
+    record.refresh_from_db()
+    original.refresh_from_db()
+    manual_contract.refresh_from_db()
+    assert record.details["stage"] == "人事办理中"
+    assert "new_contract_id" not in record.details
+    assert "replacement" not in original.details
+    assert "replaces_contract_id" not in manual_contract.details
+
+
+@pytest.mark.parametrize(
+    "case", ["contract_id", "originalContract", "conflict", "deleted_old", "deleted_new"]
+)
+def test_manual_completion_requires_distinct_existing_contracts(execution, manual_contract, case):
+    actor, _, record, _ = execution
+    original = EmploymentContract.objects.get(pk=record.details["original_contract"]["id"])
+    manual_contract.details.update(
+        salary_snapshot={"amount": "5000", "unit": "元/月"}, signing_company="测试公司"
+    )
+    if case in {"contract_id", "originalContract"}:
+        record.details.pop("original_contract")
+        record.details[case] = (
+            str(manual_contract.pk) if case == "contract_id" else {"id": manual_contract.pk}
+        )
+    elif case == "conflict":
+        record.details["contract_id"] = manual_contract.pk
+    elif case == "deleted_new":
+        manual_contract.details["ledger_deleted"] = True
+    else:
+        original.details["ledger_deleted"] = True
+        original.save(update_fields=["details"])
+    manual_contract.save(update_fields=["details"])
+    record.save(update_fields=["details"])
+    with pytest.raises(HttpError) as exc:
+        services.complete_contract_renewal_from_contract(
+            actor, record.pk, contract_id=manual_contract.pk, reason="核对原件"
+        )
+    assert exc.value.status_code == 409
+    record.refresh_from_db()
+    original.refresh_from_db()
+    manual_contract.refresh_from_db()
+    assert record.details["stage"] == "人事办理中"
+    assert (
+        "replacement" not in original.details
+        and "replaces_contract_id" not in manual_contract.details
+    )
+
+
+@pytest.mark.parametrize(
+    "conflict",
+    ["older", "same_day", "inverted", "replaced", "used", "cycle", "corrected_start"],
+)
+def test_manual_renewal_rejects_invalid_dates_and_replacement_links(
+    execution, manual_contract, conflict
+):
+    actor, _, record, _ = execution
+    original = EmploymentContract.objects.get(pk=record.details["original_contract"]["id"])
+    original.details.update(
+        state="signed",
+        signed_at="2026-01-01T00:00:00+08:00",
+        terms={"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2026-12-15"},
+    )
+    manual_contract.details.update(
+        salary_snapshot={"amount": "5000", "unit": "元/月"}, signing_company="测试公司"
+    )
+    if conflict == "older":
+        manual_contract.details.update(
+            signed_at="2025-01-01T10:00:00+08:00",
+            starts_on="2025-01-01",
+            ends_on="2025-12-31",
+            terms={"term_type": "fixed", "starts_on": "2025-01-01", "ends_on": "2025-12-31"},
+        )
+    elif conflict == "same_day":
+        manual_contract.details["starts_on"] = "2026-01-01"
+    elif conflict == "inverted":
+        manual_contract.details["ends_on"] = "2026-12-15"
+    elif conflict == "replaced":
+        original.details["replacement"] = {"replacement_contract_id": manual_contract.pk + 1}
+    elif conflict == "used":
+        manual_contract.details["replaces_contract_id"] = original.pk + 2
+    elif conflict == "cycle":
+        original.details["replaces_contract_id"] = manual_contract.pk
+    else:
+        original.details["ledger_correction"] = {
+            "terms": {"starts_on": "2027-01-01", "ends_on": "2027-12-31"}
+        }
+    original.save(update_fields=["details"])
+    manual_contract.save(update_fields=["details"])
+    with pytest.raises(HttpError) as exc:
+        services.complete_contract_renewal_from_contract(
+            actor, record.pk, contract_id=manual_contract.pk, reason="按合同登记"
+        )
+    assert exc.value.status_code == 409
+    for row in (original, manual_contract, record):
+        assert type(row).objects.get(pk=row.pk).details == row.details
+
+
+def test_retrospective_renewal_with_a_gap_keeps_the_natural_end(execution, manual_contract):
+    actor, _, record, _ = execution
+    original = EmploymentContract.objects.get(pk=record.details["original_contract"]["id"])
+    original.details["terms"] = {
+        "term_type": "fixed",
+        "starts_on": "2025-01-01",
+        "ends_on": "2025-12-31",
+    }
+    original.save(update_fields=["details"])
+    manual_contract.details.update(
+        signed_at="2026-02-10T10:00:00+08:00",
+        starts_on="2026-02-01",
+        ends_on="2026-10-31",
+        salary_snapshot={"amount": "5000", "unit": "元/月"},
+        signing_company="测试公司",
+    )
+    manual_contract.save(update_fields=["details"])
+    result = services.complete_contract_renewal_from_contract(
+        actor, record.pk, contract_id=manual_contract.pk, reason="补登记已签合同"
+    )
+    assert result["stage"] == "已完成"
+    original.refresh_from_db()
+    old = contract_execution("signed", original.details["terms"], today=date(2026, 2, 1))
+    assert old["state"] == "expired" and old["ends_on"] == date(2025, 12, 31)
+
+
 def test_manual_completion_keeps_confirmed_actual_salary_company_and_contract(
     execution, manual_contract
 ):
     actor, person, record, _ = execution
     contract = manual_contract
+    contract.details["contract_type"] = "固定期限劳动合同"
+    contract.save(update_fields=["details"])
     grant_operation(person, "hr.record_renewal_salary")
     grant_operation(person, "hr.view_person_salary")
     with pytest.raises(HttpError, match="薪资"):
@@ -803,6 +961,7 @@ def test_manual_completion_keeps_confirmed_actual_salary_company_and_contract(
     )
     assert result["salary_amount"] == "5628.75" and result["salary_unit"] == "元/月"
     assert result["signing_company"] == "实际签署公司" and result["stage"] == "已完成"
+    assert result["renewal_type"] == "固定期限劳动合同"
     assert result["pdf_url"] == f"/api/v1/hr/historical-contracts/{contract.pk}/pdf?download=false"
     contract.refresh_from_db()
     assert contract.details["salary_snapshot"]["source_contract_id"] == contract.pk

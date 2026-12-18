@@ -16,7 +16,9 @@ from ninja.errors import HttpError
 from modules.audit.services import business_operations_for_object, record_business_operation
 from modules.iam import services as iam
 
+from ..contract_execution_policy import contract_execution
 from ..models import ContractRenewal, EmploymentContract, Person
+from .contract_exit import contract_type_for_person, is_main_contract
 from .onboarding_access import permits_contract_action
 from .renewal_policy import (
     confirmation_source_ready,
@@ -145,6 +147,12 @@ def _confirmation_version(details, expected_version):
         raise HttpError(409, "续签记录已更新，请重新读取后办理")
 
 
+def _original_start(details, original):
+    return _date_value(
+        _fact(details, "original_starts_on", "original_contract_starts_on")
+    ) or _date_value(original.get("starts_on"))
+
+
 def _row(record, people, today):
     details = record.details if isinstance(record.details, dict) else {}
     person_id = renewal_person_id(details)
@@ -169,9 +177,7 @@ def _row(record, people, today):
             or assignee.get("kind"),
         }
     round_no = _int_value(_fact(details, "round_no", "round", "current_round")) or 1
-    original_starts_on = _date_value(
-        _fact(details, "original_starts_on", "original_contract_starts_on")
-    ) or _date_value(original.get("starts_on"))
+    original_starts_on = _original_start(details, original)
     original_ends_on = _date_value(
         _fact(details, "original_ends_on", "original_contract_ends_on")
     ) or _date_value(original.get("ends_on"))
@@ -1061,11 +1067,14 @@ def complete_contract_renewal_from_contract(
     salary_unit=None,
     signing_company=None,
 ):
+    from .historical_contracts import _ledger_deleted, _ledger_facts
+    from .renewal_contract_sources import _terms
+
     if not permits_contract_action(actor, "hr.change_employmentcontract"):
         raise PermissionDenied
     if not permits_contract_action(actor, "hr.view_employmentcontract_original"):
         raise PermissionDenied
-    people = _visible_people(actor).only("person_id", "name", "employee_no")
+    people = _visible_people(actor).only("person_id", "name", "employee_no", "employment_type")
     today = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
     with transaction.atomic():
         lock_renewal_updates()
@@ -1073,11 +1082,7 @@ def complete_contract_renewal_from_contract(
         if record is None:
             raise HttpError(404, "续签记录不存在")
         details = record.details if isinstance(record.details, dict) else {}
-        original = details.get("original_contract")
-        original = original if isinstance(original, dict) else {}
-        original_contract_id = _int_value(_fact(details, "original_contract_id")) or _int_value(
-            original.get("id")
-        )
+        original_contract_id = policy_original_contract_id(details)
         person_id = renewal_person_id(details)
         person = people.filter(pk=person_id).first() if person_id else None
         if person is None:
@@ -1107,8 +1112,25 @@ def complete_contract_renewal_from_contract(
         contract_details = (
             contract.details if contract and isinstance(contract.details, dict) else {}
         )
-        if contract is None or _int_value(contract_details.get("person_id")) != person.pk:
+        if (
+            contract is None
+            or _ledger_deleted(contract)
+            or renewal_person_id(contract_details) != person.pk
+        ):
             raise HttpError(409, "所选合同不存在或不属于当前人员")
+        facts = _ledger_facts(contract)
+        actual_type = _text_value(facts.get("contract_type"))
+        expected_type = contract_type_for_person(person)
+        # 全职按已签主合同的实际名称登记，实习生仍按用工类型核对指定协议。
+        full_time = employee_group(person.employment_type) == "FULL_TIME"
+        if (
+            is_main_contract(facts) is not True
+            or is_main_contract({"contract_type": actual_type}) is not True
+            or not expected_type
+            or (full_time and "劳动" not in actual_type)
+            or (not full_time and actual_type != expected_type)
+        ):
+            raise HttpError(409, "请核对所选合同是否为符合当前用工类型的主合同")
         if (
             ContractRenewal.objects.exclude(pk=record.pk)
             .filter(
@@ -1120,13 +1142,12 @@ def complete_contract_renewal_from_contract(
             and _int_value(contract_details.get("renewal_id")) != record.pk
         ):
             raise HttpError(409, "所选合同已关联其他续签，请核对业务依据")
-        terms = contract_details.get("terms")
-        terms = terms if isinstance(terms, dict) else {}
-        contract_number = _text_value(contract_details.get("contract_number"))
-        signed_at = _datetime_value(contract_details.get("signed_at"))
-        starts_on = _date_value(contract_details.get("starts_on") or terms.get("starts_on"))
-        ends_on = _date_value(contract_details.get("ends_on") or terms.get("ends_on"))
-        term_type = _text_value(contract_details.get("term_type") or terms.get("term_type"))
+        terms, term_issues = _terms(facts)
+        contract_number = _text_value(facts.get("contract_number"))
+        signed_at = _datetime_value(facts.get("signed_at"))
+        starts_on = _date_value(terms["starts_on"])
+        ends_on = _date_value(terms["ends_on"])
+        term_type = _text_value(terms["term_type"])
         original_path = _text_value(
             contract_details.get("pdf_path")
             or contract_details.get("archive_path")
@@ -1136,12 +1157,23 @@ def complete_contract_renewal_from_contract(
             raise HttpError(409, "合同缺少编号、签署时间或开始日期，暂不能登记完成")
         if not ends_on and term_type != "open_ended":
             raise HttpError(409, "合同缺少截止日期或无固定期限标记，暂不能登记完成")
+        # 允许追溯登记，按新合同起始日核对执行依据，旧台账有截止日但可能未标记固定期限。
+        execution = contract_execution(
+            "signed", {**terms, "term_type": term_type or "fixed"}, today=starts_on
+        )
+        if term_issues or execution["state"] != "in_effect":
+            raise HttpError(409, "请核对续签合同的有效期和终止依据")
         if not original_path or not default_storage.exists(original_path):
             raise HttpError(409, "合同原件尚未归档，暂不能登记完成")
-        if contract.pk == original_contract_id or contract_details.get("state") in {
-            "terminated",
-            "revoked",
-        }:
+        if (
+            not original_contract_id
+            or contract.pk == original_contract_id
+            or contract_details.get("state")
+            in {
+                "terminated",
+                "revoked",
+            }
+        ):
             raise HttpError(409, "所选合同不能作为本轮续签完成依据")
         salary = contract_details.get("salary_snapshot") or {}
         if supplies_salary:
@@ -1170,32 +1202,52 @@ def complete_contract_renewal_from_contract(
         if not isinstance(company, str) or not company.strip() or len(company) > 200:
             raise HttpError(409, "请依据已签合同补齐实际签署单位")
         replacement_effective_on = starts_on.isoformat()
-        if original_contract_id and original_contract_id != contract.pk:
-            original_contract = (
-                EmploymentContract.objects.select_for_update()
-                .filter(pk=original_contract_id, status="ACTIVE")
-                .first()
+        original_contract = (
+            EmploymentContract.objects.select_for_update()
+            .filter(pk=original_contract_id, status="ACTIVE")
+            .first()
+        )
+        if (
+            original_contract is None
+            or _ledger_deleted(original_contract)
+            or renewal_person_id(original_contract.details) != person.pk
+            or is_main_contract(_ledger_facts(original_contract)) is not True
+        ):
+            raise HttpError(409, "请核对本轮续签的原合同是否为该人员的有效主合同")
+        original_details = original_contract.details
+        original_period, original_issues = _terms(_ledger_facts(original_contract))
+        original_start = _date_value(original_period["starts_on"])
+        if not original_period["starts_on"]:
+            snapshot = _fact(details, "original_contract", "originalContract")
+            original_start = _original_start(
+                details, snapshot if isinstance(snapshot, dict) else {}
             )
-            if (
-                original_contract
-                and _int_value(original_contract.details.get("person_id")) == person.pk
-            ):
-                original_details = original_contract.details
-                original_terms = original_details.get("terms")
-                original_terms = original_terms if isinstance(original_terms, dict) else {}
-                original_contract.details = {
-                    **original_details,
-                    "terms": {
-                        **original_terms,
-                        "replacement_effective_on": replacement_effective_on,
-                    },
-                    "replacement": {
-                        "replacement_contract_id": contract.pk,
-                        "effective_on": replacement_effective_on,
-                        "renewal_id": record.pk,
-                    },
-                }
-                original_contract.save(update_fields=["details", "updated_at"])
+        if original_issues or not original_start or starts_on <= original_start:
+            raise HttpError(409, "续签合同开始日须晚于已核实的原合同开始日")
+        if (
+            original_details.get("replacement")
+            or original_period["replacement_effective_on"]
+            or positive_id(original_details.get("replaces_contract_id")) == contract.pk
+            or contract_details.get("replaces_contract_id")
+            or contract_details.get("replacement")
+            or terms["replacement_effective_on"]
+        ):
+            raise HttpError(409, "新旧合同已有冲突的替代关系，请核对后办理")
+        original_terms = original_details.get("terms")
+        original_terms = original_terms if isinstance(original_terms, dict) else {}
+        original_contract.details = {
+            **original_details,
+            "terms": {
+                **original_terms,
+                "replacement_effective_on": replacement_effective_on,
+            },
+            "replacement": {
+                "replacement_contract_id": contract.pk,
+                "effective_on": replacement_effective_on,
+                "renewal_id": record.pk,
+            },
+        }
+        original_contract.save(update_fields=["details", "updated_at"])
         contract.details = {
             **contract_details,
             "salary_snapshot": salary,
@@ -1212,6 +1264,7 @@ def complete_contract_renewal_from_contract(
             "record_version": _version(details) + 1,
             "stage": "已完成",
             "decision": "已完成",
+            "original_contract_id": original_contract_id,
             "contract_id": contract.pk,
             "new_contract_id": contract.pk,
             "replacement": {
@@ -1223,8 +1276,7 @@ def complete_contract_renewal_from_contract(
             "contract_completed_at": signed_at.isoformat(),
             "renewal_starts_on": starts_on.isoformat(),
             "renewal_ends_on": ends_on.isoformat() if ends_on else None,
-            "renewal_type": _text_value(contract_details.get("contract_type"))
-            or details.get("renewal_type"),
+            "renewal_type": actual_type,
             "file_state": "已归档",
             "salary_snapshot": salary,
             "contract_affiliation": contract_details.get("affiliation"),

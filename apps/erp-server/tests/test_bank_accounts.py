@@ -8,6 +8,7 @@ from ninja.errors import HttpError
 
 from modules.annotation import services
 from modules.iam.models import User
+from modules.payroll.models import PayrollEntity
 
 pytestmark = pytest.mark.django_db
 
@@ -18,11 +19,15 @@ def actor():
 
 
 def account(actor, number="00001234567890123456"):
+    company, _ = PayrollEntity.objects.get_or_create(
+        code="BANK-HOME", defaults={"name": "银行测试公司"}
+    )
     bank = services.bank_create(actor, {"name": "测试银行", "is_active": True})
     return services.bank_account_create(
         actor,
         {
             "bank_id": bank["id"],
+            "company_id": company.pk,
             "name": "基本户",
             "holder_name": "测试公司",
             "branch_name": "测试支行",
@@ -39,6 +44,20 @@ def test_bank_services_exist():
 def test_account_identity_and_opening_replay(actor):
     row = account(actor)
     assert row["account_number"] == "00001234567890123456"
+    assert row["company_name"] == "银行测试公司"
+    options = services.bank_accounts(actor)["company_options"]
+    assert {"id": row["company_id"], "name": row["company_name"]} in options
+    assert services.bank_account_options(actor)["items"][0]["company_name"] == row["company_name"]
+    new_account = dict(
+        bank_id=row["bank_id"],
+        name="第二户",
+        holder_name=row["holder_name"],
+        account_number="00002222",
+    )
+    with pytest.raises(HttpError, match="主体"):
+        services.bank_account_create(actor, new_account)
+    with pytest.raises(HttpError, match="主体"):
+        services.bank_account_create(actor, dict(new_account, company_id=row["company_id"] + 99999))
     data = dict(
         opening_date="2026-01-01",
         opening_amount="100.00",
@@ -56,6 +75,7 @@ def test_account_identity_and_opening_replay(actor):
             {
                 "bank_id": row["bank_id"],
                 "name": "重复",
+                "company_id": row["company_id"],
                 "holder_name": "测试",
                 "branch_name": "",
                 "account_number": row["account_number"],
@@ -199,6 +219,7 @@ def test_transfer_pair_excludes_external_cash_and_cancel_restores_totals(actor):
         dict(
             bank_id=bank["id"],
             name="一般户",
+            company_id=a["company_id"],
             holder_name="公司",
             branch_name="",
             account_number="00002",
@@ -370,6 +391,11 @@ def test_bank_read_permission_does_not_disclose_ungranted_financial_fields(actor
         Permission.objects.get(codename="view_bank_accounts", content_type__app_label="annotation")
     )
     value = services.bank_accounts(reader)
+    assert not value["company_options"]
+    assert (
+        value["items"][0].get("company_id") is None
+        and value["items"][0].get("company_name") is None
+    )
     assert value["items"][0]["account_number"] is None
     assert value["items"][0]["opening_amount"] is None
     assert services.bank_balances(reader)["total_balance"] is None
@@ -394,6 +420,7 @@ def test_same_digits_are_allowed_in_different_banks(actor):
             name="本公司",
             holder_name="公司",
             branch_name="",
+            company_id=first["company_id"],
             account_number=first["account_number"],
             currency="CNY",
         ),

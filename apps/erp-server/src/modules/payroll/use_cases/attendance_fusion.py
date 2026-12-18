@@ -23,7 +23,8 @@ import json
 import re
 from calendar import monthrange
 from collections import defaultdict
-from datetime import date, datetime
+from collections.abc import Iterable
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from zipfile import BadZipFile
 from zoneinfo import ZoneInfo
@@ -71,6 +72,7 @@ from .attendance_precheck import (
     _active_assignments_map,
     _clean_text,
     _dept_pos_from_assignment,
+    checked_pm_rows_for_seal,
     parse_month_start,
 )
 from .close_crypto import fingerprint
@@ -183,13 +185,16 @@ def _resolve_required_work_days(month_start: date) -> tuple[Decimal | None, list
     return Decimal(work_days), []
 
 
-def _snapshot_pm_effective_rows(month_start: date) -> dict[str, dict]:
+def _snapshot_pm_effective_rows(
+    month_start: date, rows: Iterable[AttendanceMonthEffective] | None = None
+) -> dict[str, dict]:
     """构建当月有效 PM 出勤快照字典（只取 attendance_days，严禁读取 wage_days）。"""
-    rows = (
-        AttendanceMonthEffective.objects.filter(month__month=month_start, is_removed=False)
-        .select_related("month__owner_pm", "project", "department", "person", "row")
-        .order_by("month_id", "project_id", "department_id", "person_id")
-    )
+    if rows is None:
+        rows = (
+            AttendanceMonthEffective.objects.filter(month__month=month_start, is_removed=False)
+            .select_related("month__owner_pm", "project", "department", "person", "row")
+            .order_by("month_id", "project_id", "department_id", "person_id")
+        )
     snapshot: dict[str, dict] = {}
     for eff in rows:
         vals = eff.values if isinstance(eff.values, dict) else {}
@@ -360,16 +365,61 @@ def _parse_iso_date(value) -> date | None:
     text = _clean_text(value)
     if not text:
         return None
-    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d"):
-        try:
-            return datetime.strptime(text[:10], fmt).date()
-        except ValueError:
-            continue
     try:
         dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
         return timezone.localtime(dt, SHANGHAI).date() if timezone.is_aware(dt) else dt.date()
     except ValueError:
+        for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d"):
+            try:
+                return datetime.strptime(text[:10], fmt).date()
+            except ValueError:
+                continue
         return None
+
+
+def _approved_overtime_by_day(
+    fields: dict, hours: Decimal, month_start: date, month_end: date
+) -> dict[str, str] | None:
+    """只有核准起止时刻完整、整段时长与审批值相等，才可按北京时间精确截取。"""
+    if _clean_text(fields.get("duration_unit")).upper() not in {
+        "HOUR",
+        "HOURS",
+        "H",
+        "小时",
+        "MINUTE",
+        "MINUTES",
+        "MIN",
+        "分钟",
+    }:
+        return None
+    try:
+        start = datetime.fromisoformat(fields["start_at"])
+        end = datetime.fromisoformat(fields["end_at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if timezone.is_naive(start) or timezone.is_naive(end):
+        return None
+    start, end = start.astimezone(SHANGHAI), end.astimezone(SHANGHAI)
+
+    def elapsed_hours(until: datetime) -> Decimal:
+        return Decimal((until - start) // timedelta(microseconds=1)) / Decimal("3600000000")
+
+    if elapsed_hours(end) != hours:
+        # 只有日期、扣过休息时间或只有明细条数时，无法判定时长落在哪一天。
+        return None
+
+    # 用累计时长的差分配三位小数的尾差，逐日和跨月汇总都与原单一致。
+    daily = {}
+    day = max(start.date(), month_start)
+    while day <= min(end.date(), month_end):
+        midnight = datetime.combine(day, time.min, SHANGHAI)
+        before = elapsed_hours(max(midnight, start))
+        after = elapsed_hours(min(midnight + timedelta(days=1), end))
+        portion = _q3(after) - _q3(before)
+        if portion > ZERO:
+            daily[day.isoformat()] = format(portion, "f")
+        day += timedelta(days=1)
+    return daily
 
 
 def _classify_leave_category(leave_type: str) -> str:
@@ -701,7 +751,22 @@ def _collect_approved_overtime_and_leaves(
             hours = _duration_to_hours(
                 fields.get("duration"), _clean_text(fields.get("duration_unit"))
             )
-            if hours > ZERO:
+            if hours > ZERO or start_day != end_day:
+                allocation = {}
+                if start_day != end_day:
+                    cross_month = start_day < m_start or end_day > m_end
+                    daily = (
+                        _approved_overtime_by_day(fields, hours, m_start, m_end)
+                        if hours > ZERO
+                        else None
+                    )
+                    allocation = {
+                        "approved_hours": format(_q3(hours), "f"),
+                        "allocation_pending": cross_month and daily is None,
+                    }
+                    if daily is not None or cross_month:
+                        allocation["hours_by_date"] = daily or {}
+                        hours = sum((Decimal(value) for value in (daily or {}).values()), ZERO)
                 overtimes[pid].append(
                     {
                         "instance_code": meta.instance_code,
@@ -709,6 +774,7 @@ def _collect_approved_overtime_and_leaves(
                         "start_date": start_day.isoformat(),
                         "end_date": end_day.isoformat(),
                         "hours": format(_q3(hours), "f"),
+                        **allocation,
                         "overtime_type": _clean_text(fields.get("overtime_type")),
                         "reason": _clean_text(fields.get("reason"))[:200],
                     }
@@ -836,35 +902,14 @@ def _extract_feishu_workday_and_daily(
 
 
 def _segments_for_month(
-    profile: PayrollPersonProfile | None, month_start: date, month_end: date
+    profile: PayrollPersonProfile | None,
+    month_start: date,
+    month_end: date,
+    segments: list[PayrollLineSegment],
 ) -> list[dict]:
     """解析员工当月的薪资线路分段（支持月中跨线按生效起止日切分）。"""
-    if profile is None:
-        return [
-            {
-                "salary_line": PayrollPersonProfile.SalaryLine.PROJECT,
-                "effective_from": month_start.isoformat(),
-                "effective_to": month_end.isoformat(),
-            }
-        ]
-    segs = list(
-        PayrollLineSegment.objects.filter(
-            profile=profile,
-            effective_from__lte=month_end,
-        )
-        .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=month_start))
-        .order_by("effective_from", "pk")
-    )
-    if not segs:
-        return [
-            {
-                "salary_line": profile.salary_line,
-                "effective_from": month_start.isoformat(),
-                "effective_to": month_end.isoformat(),
-            }
-        ]
     clipped: list[dict] = []
-    for seg in segs:
+    for seg in segments:
         s_from = max(seg.effective_from, month_start)
         s_to = min(seg.effective_to or month_end, month_end)
         if s_to < s_from:
@@ -881,7 +926,9 @@ def _segments_for_month(
             )
     return clipped or [
         {
-            "salary_line": profile.salary_line,
+            "salary_line": profile.salary_line
+            if profile
+            else PayrollPersonProfile.SalaryLine.PROJECT,
             "effective_from": month_start.isoformat(),
             "effective_to": month_end.isoformat(),
         }
@@ -1607,6 +1654,8 @@ def import_resigned_functional_attendance(
 
 def _materialize_fusion_rows(
     cycle: PayrollAttendanceCycle,
+    *,
+    checked_rows: list[AttendanceMonthEffective] | None = None,
 ) -> tuple[int, Decimal | None, list[str]]:
     """核心双线自动融合引擎（§6.4 + §6.5）：防错剔除职能线项目考勤并保留奖励、月中跨线分段。"""
     month_start = cycle.month
@@ -1616,11 +1665,14 @@ def _materialize_fusion_rows(
     cycle.calendar_missing_days = missing_days
 
     # 1. 项目线有效 PM 出勤（只读，严格用 attendance_days，跨 PM/项目累加，排除已移除行）
-    pm_effs = list(
-        AttendanceMonthEffective.objects.filter(month__month=month_start, is_removed=False)
-        .select_related("month__owner_pm", "project", "department", "person")
-        .order_by("person_id", "month_id", "pk")
-    )
+    if checked_rows is not None:
+        pm_effs = sorted(checked_rows, key=lambda eff: (eff.person_id, eff.month_id, eff.pk))
+    else:
+        pm_effs = list(
+            AttendanceMonthEffective.objects.filter(month__month=month_start, is_removed=False)
+            .select_related("month__owner_pm", "project", "department", "person")
+            .order_by("person_id", "month_id", "pk")
+        )
     pm_by_person: dict[int, dict] = defaultdict(
         lambda: {
             "attendance_days": ZERO,
@@ -1662,8 +1714,16 @@ def _materialize_fusion_rows(
         )
 
     # 2. 闭环一个人薪资档案与线路分段
-    profiles = list(PayrollPersonProfile.objects.select_related("person").order_by("person_id"))
+    profiles = list(PayrollPersonProfile.objects.only("person_id", "salary_line"))
     profile_by_pid = {p.person_id: p for p in profiles}
+    segments_by_profile: dict[int, list[PayrollLineSegment]] = defaultdict(list)
+    for segment in (
+        PayrollLineSegment.objects.filter(effective_from__lte=m_end)
+        .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=m_start))
+        .only("profile_id", "salary_line", "effective_from", "effective_to")
+        .order_by("profile_id", "effective_from", "pk")
+    ):
+        segments_by_profile[segment.profile_id].append(segment)
 
     # 3. 历史离职考勤补导与飞书个人考勤快照
     overrides = {
@@ -1707,9 +1767,9 @@ def _materialize_fusion_rows(
     )
 
     # 基线 diff 状态映射（按人标记是否存在新增/修改）
-    current_snap = _snapshot_pm_effective_rows(month_start)
     diff_by_pid: dict[int, str] = {}
     if cycle.baseline_frozen_at and isinstance(cycle.baseline_snapshot, dict):
+        current_snap = _snapshot_pm_effective_rows(month_start, pm_effs)
         diff_info = _compute_baseline_diff(cycle.baseline_snapshot, current_snap)
         for item in diff_info["items"]:
             pid = item.get("person_id")
@@ -1734,7 +1794,9 @@ def _materialize_fusion_rows(
             continue
         prof = profile_by_pid.get(pid)
         dept_name, pos_name = _dept_pos_from_assignment(assignments.get(pid))
-        segments = _segments_for_month(prof, m_start, m_end)
+        segments = _segments_for_month(
+            prof, m_start, m_end, segments_by_profile[prof.pk] if prof else []
+        )
         distinct_lines = {seg["salary_line"] for seg in segments}
         if len(distinct_lines) > 1:
             line_mode = PayrollAttendanceFusionRow.SalaryLineMode.MIXED_MID_MONTH
@@ -1754,6 +1816,34 @@ def _materialize_fusion_rows(
         feishu_read = feishu_reads.get(pid)
         ot_records = overtimes_by_pid.get(pid, [])
         leave_records = leaves_by_pid.get(pid, [])
+        pending_line_split = False
+        if line_mode == PayrollAttendanceFusionRow.SalaryLineMode.MIXED_MID_MONTH:
+            # 无打卡快照时同样按职能段筛选。同一天落入多个分段时也只能计一次。
+            functional = [
+                seg
+                for seg in segments
+                if seg["salary_line"] == PayrollPersonProfile.SalaryLine.FUNCTIONAL
+            ]
+            approved_ot_hours = ZERO
+            for ot in ot_records:
+                if "hours_by_date" not in ot and ot["start_date"] != ot["end_date"]:
+                    crossed = {
+                        seg["salary_line"]
+                        for seg in segments
+                        if seg["effective_from"] <= ot["end_date"]
+                        and seg["effective_to"] >= ot["start_date"]
+                    }
+                    if len(crossed) > 1:
+                        ot["allocation_pending"] = pending_line_split = True
+                        continue
+                daily = ot.get("hours_by_date", {ot["start_date"]: ot["hours"]})
+                for day, hours in daily.items():
+                    if any(
+                        seg["effective_from"] <= day <= seg["effective_to"] for seg in functional
+                    ):
+                        approved_ot_hours += Decimal(hours)
+        else:
+            approved_ot_hours = sum((Decimal(ot["hours"]) for ot in ot_records), ZERO)
 
         leave_totals = {
             "annual": ZERO,
@@ -1787,10 +1877,7 @@ def _materialize_fusion_rows(
                 # 月中跨线：仅截取职能线分段日期区间内的飞书打卡明细
                 feishu_work_days = ZERO
                 seg_daily: list[dict] = []
-                seg_ot_hours = ZERO
-                for seg in segments:
-                    if seg["salary_line"] != PayrollPersonProfile.SalaryLine.FUNCTIONAL:
-                        continue
+                for seg in functional:
                     s_from = date.fromisoformat(seg["effective_from"])
                     s_to = date.fromisoformat(seg["effective_to"])
                     w_days, _, d_list = _extract_feishu_workday_and_daily(
@@ -1798,12 +1885,8 @@ def _materialize_fusion_rows(
                     )
                     feishu_work_days += w_days
                     seg_daily.extend(d_list)
-                    for ot in ot_records:
-                        ot_d = _parse_iso_date(ot.get("start_date"))
-                        if ot_d and s_from <= ot_d <= s_to:
-                            seg_ot_hours += _dec(ot.get("hours"), ZERO)
                     seg["functional_workday_days"] = format(_q3(w_days), "f")
-                feishu_ot_hours = seg_ot_hours
+                feishu_ot_hours = approved_ot_hours
                 feishu_details = {
                     "source": "FEISHU_API",
                     "read_id": feishu_read.pk,
@@ -1816,10 +1899,7 @@ def _materialize_fusion_rows(
                 feishu_work_days, summary_ot_hours, daily_all = _extract_feishu_workday_and_daily(
                     feishu_read
                 )
-                approved_ot_hours = sum((_dec(r.get("hours"), ZERO) for r in ot_records), ZERO)
-                feishu_ot_hours = (
-                    approved_ot_hours if approved_ot_hours > ZERO else summary_ot_hours
-                )
+                feishu_ot_hours = approved_ot_hours if ot_records else summary_ot_hours
                 feishu_details = {
                     "source": "FEISHU_API",
                     "read_id": feishu_read.pk,
@@ -1835,7 +1915,7 @@ def _materialize_fusion_rows(
         else:
             func_source = PayrollAttendanceFusionRow.FunctionalSource.NONE
             feishu_work_days = ZERO
-            feishu_ot_hours = sum((_dec(r.get("hours"), ZERO) for r in ot_records), ZERO)
+            feishu_ot_hours = approved_ot_hours
             for lr in leave_records:
                 cat = lr.get("category") or "other"
                 if cat in leave_totals:
@@ -1887,6 +1967,15 @@ def _materialize_fusion_rows(
             effective_ot = ZERO
 
         row_flags = list(flags_by_pid.get(pid, []))
+        if override is None and any(ot.get("allocation_pending") for ot in ot_records):
+            kind = "跨线路加班" if pending_line_split else "跨月加班"
+            message = f"{kind}缺少核准分日依据，请更正飞书审批并重新生成融合底表"
+            if (
+                checked_rows is not None
+                and line_mode != PayrollAttendanceFusionRow.SalaryLineMode.PROJECT
+            ):
+                raise HttpError(409, f"{person.employee_no} {message}，无法封口")
+            row_flags.append(message)
         if prof is None:
             row_flags.append("尚未建立个人薪资档案，暂按项目线归集")
         if missing_days:
@@ -2009,6 +2098,7 @@ def seal_attendance_cycle(
             "（含新版 8 条规则或培训补贴错报拦截），请全部修正并重新预检通过后再封口",
         )
 
+    checked_rows = checked_pm_rows_for_seal(cycle)
     pending_late = AttendanceMonthChange.objects.filter(
         month__month=month_start,
         late=True,
@@ -2022,27 +2112,23 @@ def seal_attendance_cycle(
 
     # 检查是否存在跨 PM 同人同项目未核对的重复出勤（同步校验有效行指纹，防 4–8 日修改后旧复核失效）
     dup_groups: dict[tuple[int, int], list[tuple[int, int, int]]] = defaultdict(list)
-    for eff_pk, eff_ver, pid, proj_id, mid in AttendanceMonthEffective.objects.filter(
-        month__month=month_start, is_removed=False, project_id__isnull=False
-    ).values_list("pk", "version", "person_id", "project_id", "month_id"):
-        dup_groups[(pid, proj_id)].append((eff_pk, eff_ver, mid))
-    unreviewed_dups = 0
+    for eff in checked_rows:
+        if eff.project_id:
+            dup_groups[(eff.person_id, eff.project_id)].append((eff.pk, eff.version, eff.month_id))
+    duplicates = set()
     for (pid, proj_id), entries in dup_groups.items():
         if len({mid for _, _, mid in entries}) > 1:
-            fingerprint = hashlib.sha256(
+            digest = hashlib.sha256(
                 json.dumps(
                     sorted((eff_pk, eff_ver) for eff_pk, eff_ver, _ in entries),
                     separators=(",", ":"),
                 ).encode()
             ).hexdigest()
-            if not AttendanceDuplicateReview.objects.filter(
-                month=month_start,
-                person_id=pid,
-                project_id=proj_id,
-                fingerprint=fingerprint,
-                outcome="NORMAL_SEGMENT",
-            ).exists():
-                unreviewed_dups += 1
+            duplicates.add((pid, proj_id, digest))
+    reviewed = AttendanceDuplicateReview.objects.filter(
+        month=month_start, outcome="NORMAL_SEGMENT", fingerprint__in=[d[2] for d in duplicates]
+    ).values_list("person_id", "project_id", "fingerprint")
+    unreviewed_dups = len(duplicates.difference(reviewed))
     if unreviewed_dups > 0:
         raise HttpError(
             409,
@@ -2055,7 +2141,7 @@ def seal_attendance_cycle(
             "当前月份尚未生成双线融合底表（融合人数为 0），请先点击「生成融合底表」核对后再封口",
         )
 
-    count, required_days, missing_days = _materialize_fusion_rows(cycle)
+    count, required_days, missing_days = _materialize_fusion_rows(cycle, checked_rows=checked_rows)
     if count <= 0:
         raise HttpError(
             409,

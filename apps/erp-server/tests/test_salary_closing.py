@@ -1,7 +1,7 @@
 """合成的月薪终审—锁账—更正，覆盖真实数据库事务与飞书官方响应适配，不接生产。"""
 
 import json
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal as D
 from hashlib import sha256
 from uuid import uuid4
@@ -347,6 +347,68 @@ def test_final_approval_atomic_close_reopen_and_correct_only_changed(
         == 1
     )
     assert m.PayslipVersion.objects.count() == 2
+
+
+def test_snapshot_correction_requires_final_approval_and_lock(prepared_case, monkeypatch):
+    user, person, _, evidence = prepared_case
+    args = prep(user)
+    close_id = services.materialize_calculated_close(user, month=MONTH)
+    snapshot_at = m.PayrollCloseVersion.objects.get(pk=close_id).locked_at
+    final_at = snapshot_at + timedelta(minutes=10)
+    lock_at = snapshot_at + timedelta(minutes=15)
+
+    class ApprovalClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return timezone.now().astimezone(tz)
+
+    monkeypatch.setattr(timezone, "now", lambda: lock_at)
+    monkeypatch.setattr("modules.integration.feishu.payroll_approval.datetime", ApprovalClock)
+    evidence["final"] = {
+        "digest": args["digest"],
+        "end_time": int(final_at.timestamp() * 1000),
+    }
+    services.bind_salary_approval(
+        user,
+        month=MONTH,
+        expected_revision=args["expected_revision"],
+        approval_ref="final",
+        idempotency_key=uuid4(),
+    )
+    dashboard = services.close_dashboard(user, month=MONTH)
+    assert dashboard["state"] == "LOCKED"
+    assert dashboard["linked_approval_ref"] == "final"
+    cost = services.approved_pay_facts([person.pk], [START])["monthly"][person.pk, START]
+    reopen = {
+        "month": MONTH,
+        "version": dashboard["active_version"],
+        "expected_revision": dashboard["revision"],
+        "reason": "重新核对更正依据",
+    }
+    for ref, at in (
+        ("before-final", final_at - timedelta(minutes=5)),
+        ("before-lock", lock_at - timedelta(milliseconds=1)),
+    ):
+        evidence[ref] = {
+            "code": "correction-approved",
+            "digest": args["digest"],
+            "end_time": int(at.timestamp() * 1000),
+        }
+        with pytest.raises(HttpError, match="审批早于") as exc:
+            services.reopen_salary_month(user, **reopen, approval_ref=ref, idempotency_key=uuid4())
+        assert exc.value.status_code == 409
+        assert not m.PayrollCloseAction.objects.filter(action="REOPEN").exists()
+        assert services.close_dashboard(user, month=MONTH)["state"] == "LOCKED"
+        assert services.locked_salary_snapshot(MONTH)["id"] == close_id
+        assert (
+            services.approved_pay_facts([person.pk], [START])["monthly"][person.pk, START] == cost
+        )
+        assert person.pk in services.locked_export_identities(user, close_id, [person.pk])
+
+    monkeypatch.setattr(timezone, "now", lambda: lock_at + timedelta(minutes=1))
+    evidence["after-lock"] = {"code": "correction-approved", "digest": args["digest"]}
+    services.reopen_salary_month(user, **reopen, approval_ref="after-lock", idempotency_key=uuid4())
+    assert services.close_dashboard(user, month=MONTH)["state"] == "CALCULATED"
 
 
 def test_prepared_amounts_cannot_survive_changed_source_or_employee_card(prepared_case, settings):

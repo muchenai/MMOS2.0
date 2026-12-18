@@ -170,12 +170,17 @@ def schedule_output_sync(*, slot, at=None):
     return count
 
 
-def enqueue_output_notification(job_id):
+def enqueue_output_notification(job_id, *, stale_before=None):
     from ..tasks import notify_output_sync_task
 
     with transaction.atomic():
         job = ProjectOutputSyncJob.objects.select_for_update().get(pk=job_id)
         if job.notification_status in {"SENT", "EXHAUSTED"}:
+            return False
+        if job.notification_status == "QUEUED" and (
+            stale_before is None
+            or (job.notification_dispatched_at and job.notification_dispatched_at > stale_before)
+        ):
             return False
         if job.notification_attempt >= MAX_ATTEMPTS:
             job.notification_status = "EXHAUSTED"
@@ -183,7 +188,7 @@ def enqueue_output_notification(job_id):
             return False
         job.notification_attempt += 1
         job.notification_status = "QUEUED"
-        job.notification_dispatched_at = timezone.now()
+        sent_at = job.notification_dispatched_at = timezone.now()
         job.save(
             update_fields=[
                 "notification_attempt",
@@ -194,8 +199,11 @@ def enqueue_output_notification(job_id):
     try:
         notify_output_sync_task.delay(job_id)
     except Exception:
-        ProjectOutputSyncJob.objects.filter(pk=job_id, notification_status="QUEUED").update(
-            notification_status="FAILED"
-        )
+        ProjectOutputSyncJob.objects.filter(
+            pk=job_id,
+            notification_status="QUEUED",
+            notification_dispatched_at=sent_at,
+            notification_attempt=job.notification_attempt,
+        ).update(notification_status="FAILED")
         return False
     return True

@@ -1065,3 +1065,36 @@ def test_retry_exhaustion_keeps_original_source_error(request_fixture):
     assert job.status == "FAILED"
     assert job.error_code == "feishu_unavailable"
     assert job.finished_at is not None
+
+
+@pytest.mark.parametrize("replay", [False, True])
+def test_notification_active_last_attempt(
+    request_fixture, monkeypatch, django_capture_on_commit_callbacks, replay
+):
+    from modules.annotation import tasks
+    from modules.annotation.use_cases import output_dispatch
+
+    f = request_fixture
+    j = f.sync([f.row(产出量="bad")])
+    assert j.status in ("FAILED", "PARTIAL")
+    attempts = []
+
+    def delayed(pk):
+        attempts.append(pk)
+        if len(attempts) <= 3:
+            raise ConnectionError("simulated broker outage")
+
+    monkeypatch.setattr(tasks.notify_output_sync_task, "delay", delayed)
+    for _ in range(3):
+        assert not output_dispatch.enqueue_output_notification(j.pk)
+    assert output_dispatch.enqueue_output_notification(j.pk)
+    j.refresh_from_db()
+    assert j.notification_status == "QUEUED" and j.notification_attempt == 4
+    if replay:
+        with django_capture_on_commit_callbacks(execute=True):
+            services.run_output_sync_job(j.pk)
+    result = services.notify_output_sync(attempts[3])
+    j.refresh_from_db()
+    assert result["delivered"] == 1
+    assert j.notification_status == "SENT"
+    assert models.ProjectOutputNotice.objects.filter(job=j).count() == 1

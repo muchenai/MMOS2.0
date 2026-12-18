@@ -17,6 +17,7 @@ from tests.test_monthly_salary_batch2 import MONTH, START, payload
 from tests.test_salary_closing import prep
 from tests.test_salary_closing import prepared_case as prepared_case
 
+from modules.hr.models import EmploymentContract
 from modules.payroll import models as m
 from modules.payroll import services
 from modules.payroll.tests.test_statutory_batches import DOC, b1, configure, confirm, person, stage
@@ -71,13 +72,9 @@ def test_whole_b1_requires_current_identity_class_scope_and_original(setup_data,
     assert m.PayrollStatutoryPosting.objects.get().personal == 100
 
 
-@pytest.mark.parametrize("switch", ["MONTH_END", "NEW_ENTITY", "PAY_DATE"])
-@pytest.mark.parametrize("gap", [False, True])
-def test_whole_roster_and_formal_tax_use_the_same_anchor(setup_data, settings, switch, gap):
-    actor, cycle, old = setup_data
+def _transfer_employee(setup_data, change, *, gap=False):
     employee = person(setup_data)
     new = m.PayrollEntity.objects.create(code="declared-cutoff", name="合成切点主体")
-    change = date(2027, 1, 5) if switch == "PAY_DATE" else date(2026, 12, 16)
     first = m.PayrollProfileVersion.objects.get(profile__person=employee)
     first.effective_to = change - timedelta(days=2 if gap else 1)
     first.save(update_fields=["effective_to"])
@@ -90,6 +87,15 @@ def test_whole_roster_and_formal_tax_use_the_same_anchor(setup_data, settings, s
         tax_type="WAGES_SALARIES",
         change_type="TRANSFER",
     )
+    return employee, new
+
+
+@pytest.mark.parametrize("switch", ["MONTH_END", "NEW_ENTITY", "PAY_DATE"])
+@pytest.mark.parametrize("gap", [False, True])
+def test_whole_roster_and_formal_tax_use_the_same_anchor(setup_data, settings, switch, gap):
+    actor, cycle, old = setup_data
+    change = date(2027, 1, 5) if switch == "PAY_DATE" else date(2026, 12, 16)
+    employee, new = _transfer_employee(setup_data, change, gap=gap)
     settings.PAYROLL_CLOSE_CONFIG = {
         "periods": {
             MONTH: {
@@ -136,6 +142,64 @@ def test_whole_roster_and_formal_tax_use_the_same_anchor(setup_data, settings, s
         "工资薪金",
         "100.00",
     )
+
+
+@pytest.mark.parametrize(
+    ("bank_switch", "tax_switch", "pay_date", "contract", "bank_owner", "tax_owner"),
+    [
+        ("NEW_ENTITY", "PAY_DATE", "2027-01-08", "old", "old", "new"),
+        ("NEW_ENTITY", "PAY_DATE", "2027-01-08", None, "old", "new"),
+        ("NEW_ENTITY", "PAY_DATE", "2027-01-04", "old", "old", "old"),
+        ("NEW_ENTITY", "PAY_DATE", "2027-01-08", "third", "third", "new"),
+        ("PAY_DATE", "NEW_ENTITY", "2027-01-08", "old", "new", "old"),
+    ],
+)
+def test_bank_and_tax_use_independent_profile_cutoffs(
+    setup_data, settings, bank_switch, tax_switch, pay_date, contract, bank_owner, tax_owner
+):
+    _, _, old = setup_data
+    employee, new = _transfer_employee(setup_data, date(2027, 1, 5))
+    owners = {"old": old, "new": new}
+    if contract == "third":
+        owners["third"] = m.PayrollEntity.objects.create(code="third", name="合成主合同主体")
+    if contract:
+        EmploymentContract.objects.create(
+            status="ACTIVE",
+            details={
+                "person_id": employee.pk,
+                "contract_category": "MAIN",
+                "contract_type": "劳动合同",
+                "state": "signed",
+                "signed_at": "2026-12-15T10:00:00+08:00",
+                "signing_company": owners[contract].name,
+                "terms": {"starts_on": "2026-12-15"},
+            },
+        )
+    settings.PAYROLL_CLOSE_CONFIG = {
+        "periods": {
+            MONTH: {
+                "bank": {"basis": "PAYROLL_PROFILE", "switch": bank_switch},
+                "tax": {"basis": "PAYROLL_PROFILE", "switch": tax_switch},
+                "pay_date": pay_date,
+            }
+        }
+    }
+    ctx = prepare_entity_context(START, [employee.pk])
+    if contract:
+        assert ctx[-1][employee.pk]["company_name"] == owners[contract].name
+    row = {
+        "columns": dict(AU="7000", AS="0", AV="100", AW="0", AX="0", AY="0", AZ="0", J="工资薪金"),
+        "actual_tax_by_part": {(owners[tax_owner].pk, "工资薪金"): Decimal(100)},
+    }
+    result = allocations(row, employee, START, ctx)
+    (bank,) = result["BANK"]
+    (tax,) = result["TAX"]
+    assert (bank["entity_id"], bank["columns"]["BB"]) == (owners[bank_owner].pk, "6900.00")
+    assert (tax["entity_id"], tax["columns"]["AV"]) == (owners[tax_owner].pk, "100.00")
+    if tax_switch == "NEW_ENTITY":
+        row["actual_tax_by_part"] = {(new.pk, "工资薪金"): Decimal(100)}
+        with pytest.raises(HttpError, match="报税主体或税类"):
+            allocations(row, employee, START, ctx)
 
 
 @pytest.mark.parametrize("change", ["class", "document"])

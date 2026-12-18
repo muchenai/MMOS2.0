@@ -161,8 +161,8 @@ def test_period_cause_recipient_revision_duplicate_and_permissions(
     assert sent == [
         (
             user.pk,
-            f"{MONTH} 工资草稿修订 {draft.revision} 前置预检提醒："
-            "当期个税未齐且无有效豁免。请登录月薪归档核对。",
+            f"{MONTH} 算薪前提醒（草稿版本 {draft.revision}）："
+            "当期个税未齐且无有效豁免。请前往「月薪核对归档」查看。",
             f"payroll-preflight:{note.pk}",
         )
     ]

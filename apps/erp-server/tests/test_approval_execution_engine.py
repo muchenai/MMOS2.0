@@ -150,6 +150,7 @@ def test_broker_exhaustion_becomes_failed_and_explicit_reset_can_publish_again(
     assert job.state == "FAILED"
     assert job.enqueue_attempts == 4 and job.next_attempt_at is None
     assert job.error_code == "approval_execution_queue_unavailable"
+    assert job.last_checked_at is not None
     enqueue_approval_execution_job(job.pk)
     job.refresh_from_db()
     assert job.enqueue_attempts == 4
@@ -242,13 +243,15 @@ def test_manual_retry_marker_survives_transient_failures_within_same_round(execu
     assert job.confirmed_event.details == {"execution_retry_command_id": command.pk}
 
 
+@pytest.mark.parametrize("failed_read", [1, 2])
 def test_explicit_retry_resumes_transiently_held_future_plan_after_fresh_reads(
-    execution, monkeypatch
+    execution, monkeypatch, failed_read
 ):
     from django.contrib.auth.models import Permission
     from django.contrib.contenttypes.models import ContentType
 
     from granular_helpers import grant_operation
+    from modules.hr.models import PersonLifecycleHistory, Resignation
     from modules.integration import services
     from modules.integration.feishu.approval_client import ApprovalReadError
     from modules.integration.models import IntegrationSyncBatch
@@ -256,25 +259,37 @@ def test_explicit_retry_resumes_transiently_held_future_plan_after_fresh_reads(
     job = run(job_for(execution))
     assert job.state == "WAITING", job.error_code
     change = PersonnelChange.objects.get()
+    cutoff = change.access_cutoff_at
+    original_receipt = job.confirmed_event_id
     clock = [job.next_attempt_at]
     monkeypatch.setattr(timezone, "now", lambda: clock[0])
     reads = []
     detail = execution["remote"]["detail"]
 
-    def failed_second_read(*args):
+    def fail_recheck(*args):
         reads.append(True)
-        if len(reads) % 2 == 0:
+        if len(reads) % failed_read == 0:
             raise ApprovalReadError("approval_read_unavailable", retryable=True)
         return detail
 
-    monkeypatch.setattr(FeishuApprovalClient, "fetch_instance", failed_second_read)
-    for _ in range(4):
+    monkeypatch.setattr(FeishuApprovalClient, "fetch_instance", fail_recheck)
+    for attempt in range(1, 5):
         job = run(job)
-        if job.next_attempt_at:
+        change.refresh_from_db()
+        assert change.access_cutoff_at == cutoff
+        if attempt < 4:
+            assert change.status == "WAITING" and job.next_attempt_at is not None
             clock[0] = job.next_attempt_at
-    change.refresh_from_db()
+    assert len(reads) == 4 * failed_read
     assert job.state == "FAILED" and job.next_attempt_at is None
     assert change.status == "REVIEW_REQUIRED" and change.error_code == "approval_processing_blocked"
+    if failed_read == 1:
+        assert job.confirmed_event_id == original_receipt
+        assert job.confirmed_event.status == "PROCESSED"
+    else:
+        assert job.confirmed_event.status == "FAILED"
+        assert job.confirmed_event.next_attempt_at is None
+    assert not Resignation.objects.exists()
     Permission.objects.get_or_create(
         content_type=ContentType.objects.get_for_model(IntegrationSyncBatch),
         codename="view_approval_events",
@@ -296,7 +311,65 @@ def test_explicit_retry_resumes_transiently_held_future_plan_after_fresh_reads(
     assert job.state == "WAITING", job.error_code
     assert change.status == "WAITING" and change.error_code == ""
     assert change.effective_at == job.effective_at
-    assert change.access_cutoff_at == job.effective_at
+    assert change.access_cutoff_at == cutoff == job.effective_at
+    clock[0] = cutoff
+    assert run(job).state == "APPLIED"
+    clock[0] = job.next_attempt_at
+    assert run(job).state == "APPLIED"
+    assert Resignation.objects.filter(change=change).count() == 1
+    assert PersonLifecycleHistory.objects.filter(change=change).count() == 1
+
+
+@pytest.mark.parametrize("failure", ["broker", "lost_delivery", "expired_worker", "read_denied"])
+def test_terminal_execution_holds_only_the_waiting_plan_once(execution, monkeypatch, failure):
+    from modules.audit.models import BusinessOperation
+    from modules.integration import services
+    from modules.integration.feishu.approval_client import ApprovalReadError
+    from modules.integration.use_cases import approval_execution as flow
+
+    job = run(job_for(execution))
+    change = PersonnelChange.objects.get()
+    cutoff = change.access_cutoff_at
+    clock = [job.next_attempt_at]
+    monkeypatch.setattr(timezone, "now", lambda: clock[0])
+
+    if failure == "read_denied":
+
+        def denied(*args):
+            raise ApprovalReadError("approval_read_not_configured")
+
+        monkeypatch.setattr(FeishuApprovalClient, "fetch_instance", denied)
+        assert run(job).state == "REVIEW_REQUIRED"
+    else:
+
+        def publish(*args):
+            if failure == "broker":
+                raise ConnectionError("broker unavailable")
+
+        monkeypatch.setattr(
+            "modules.integration.tasks.execute_approval_execution_job_task.delay", publish
+        )
+        job.enqueue_attempts = flow.MAX_ATTEMPTS - 1
+        job.save(update_fields=["enqueue_attempts"])
+        services.enqueue_approval_execution_job(job.pk)
+        if failure == "expired_worker":
+            assert flow._claim(job.pk).state == "RUNNING"
+        if failure != "broker":
+            services.recover_approval_execution_jobs()
+            change.refresh_from_db()
+            assert change.status == "WAITING"
+            clock[0] += timedelta(seconds=flow.LEASE_SECONDS + 1)
+            services.recover_approval_execution_jobs()
+        job.refresh_from_db()
+        assert job.state == "FAILED"
+
+    assert job.next_attempt_at is None
+    assert services.recover_approval_execution_jobs() == 0
+    change.refresh_from_db()
+    assert (change.status, change.error_code) == ("REVIEW_REQUIRED", "approval_processing_blocked")
+    assert change.access_cutoff_at == cutoff and change.applied_at is None
+    assert job.confirmed_event.status == "PROCESSED"
+    assert BusinessOperation.objects.filter(action="lifecycle.processing_blocked").count() == 1
 
 
 @pytest.mark.parametrize("creation", [None, "old"])
@@ -344,6 +417,49 @@ def test_manual_retry_metadata_does_not_change_legacy_http_processing(execution)
     event.refresh_from_db()
     assert event.status == "PROCESSED"
     assert PersonnelChange.objects.get().status == "WAITING"
+
+
+def test_due_scan_skips_dedicated_plans_before_taking_the_limit(execution, monkeypatch):
+    from modules.hr import services as hr
+    from modules.hr.models import Resignation
+    from modules.iam.models import IntegrationAuthorityGrant
+    from modules.integration import services
+    from test_approval_transfer_pipeline import configure
+
+    # A single earlier dedicated plan fills a one-item page, even if its job has stopped.
+    resignation = execution["remote"]["detail"]
+    configure(execution, effective_day=timezone.localdate() + timedelta(days=1))
+    execution["policy"].enabled_types = ["POSITION_TRANSFER"]
+    execution["policy"].save(update_fields=["enabled_types"])
+    job = run(job_for(execution))
+    assert job.state == "WAITING"
+    dedicated = PersonnelChange.objects.get(source_event=job.confirmed_event)
+    job.state, job.next_attempt_at = "FAILED", None
+    job.save(update_fields=["state", "next_attempt_at"])
+
+    base = execution["authority"]
+    IntegrationAuthorityGrant.objects.create(
+        principal=base.principal,
+        app_id=base.app_id,
+        tenant_key=base.tenant_key,
+        company=base.company,
+        operation="RESIGNATION",
+        valid_until=base.valid_until,
+    )
+    execution["remote"]["detail"] = replace(resignation, instance_code="ordinary")
+    ordinary = ingest(*signed_request(instance_code="ordinary"))
+    services.process_approval_inbox_event(ordinary.pk)
+    change = PersonnelChange.objects.get(source_event=ordinary)
+    assert dedicated.effective_at < change.effective_at
+    monkeypatch.setattr(timezone, "now", lambda: change.effective_at)
+    assert hr.due_approval_event_ids(limit=1) == [ordinary.pk]
+    assert services.process_due_approval_changes() == 1
+    assert services.process_due_approval_changes() == 0
+    change.refresh_from_db()
+    dedicated.refresh_from_db()
+    job.refresh_from_db()
+    assert change.status == "APPLIED" and Resignation.objects.get().change_id == change.pk
+    assert dedicated.status == "WAITING" and job.state == "FAILED"
 
 
 def test_old_observation_stays_immutable_and_is_never_enqueued(execution, monkeypatch):
@@ -436,7 +552,8 @@ def test_recovery_reclaims_expired_lease_or_due_pending_job(execution, state):
     assert PersonnelChange.objects.count() == 1
 
 
-def test_recovery_exhaustion_is_persistent_and_does_not_reenqueue(execution):
+@pytest.mark.parametrize("published,claimed", [(0, 4), (3, 4), (4, 3), (4, 4)])
+def test_recovery_exhaustion_is_persistent_and_does_not_reenqueue(execution, published, claimed):
     from uuid import uuid4
 
     from modules.integration.use_cases.approval_execution import recover_approval_execution_jobs
@@ -444,13 +561,115 @@ def test_recovery_exhaustion_is_persistent_and_does_not_reenqueue(execution):
     job = job_for(execution)
     job.state, job.fence = "RUNNING", uuid4()
     job.lease_until = timezone.now() - timedelta(seconds=1)
-    job.round_attempt_count = 4
+    job.enqueue_attempts = published
+    job.attempt_count = job.round_attempt_count = claimed
     job.save()
     assert recover_approval_execution_jobs() == 0
     job.refresh_from_db()
     assert job.state == "FAILED" and job.error_code == "approval_retry_exhausted"
     assert job.fence is None and job.next_attempt_at is None
     assert not PersonnelChange.objects.exists()
+
+
+def test_expired_manual_retry_does_not_authorize_next_automatic_round(execution):
+    from modules.integration.models import ApprovalExecutionCommand
+    from modules.integration.use_cases.approval_execution import recover_approval_execution_jobs
+    from modules.integration.use_cases.approval_execution_policy import _digest
+
+    job = job_for(execution)
+    ApprovalExecutionCommand.objects.create(
+        policy=job.policy,
+        actor=execution["user"],
+        idempotency_key="manual-lost",
+        request_digest=_digest({"retry": job.instance_code}),
+        result={"job_id": job.pk, "state": "PENDING"},
+    )
+    job.state, job.enqueue_attempts = "RUNNING", 4
+    job.lease_until = timezone.now() - timedelta(seconds=1)
+    job.save()
+    recover_approval_execution_jobs()
+    job.refresh_from_db()
+    assert job.state == "FAILED"
+    execution["remote"]["detail"] = replace(execution["remote"]["detail"], status="PENDING")
+    job.state, job.enqueue_attempts = "PENDING", 0
+    job.save()
+    job = run(job)
+    assert job.state == "PENDING_APPROVAL"
+    assert "execution_retry_command_id" not in job.confirmed_event.details
+
+
+@pytest.mark.parametrize("outcome", ["crash", "transient", "success"])
+def test_last_publish_after_broker_loss_has_a_recovery_path(execution, monkeypatch, outcome):
+    from modules.integration.use_cases import approval_execution as flow
+    from modules.integration.use_cases.approval_execution_policy import _retryable
+
+    job = job_for(execution)
+    queue = []
+    destination = "modules.integration.tasks.execute_approval_execution_job_task.delay"
+
+    def unavailable(*args):
+        raise ConnectionError("broker unavailable")
+
+    monkeypatch.setattr(destination, unavailable)
+    flow.enqueue_approval_execution_job(job.pk)
+    monkeypatch.setattr(destination, queue.append)
+    for _ in range(2):
+        assert flow.recover_approval_execution_jobs() == 1
+        active = flow._claim(queue.pop())
+        flow._finish(active, "FAILED", "approval_read_unavailable", retry=True)
+        job.refresh_from_db()
+        assert job.next_attempt_at is not None
+        job.next_attempt_at = timezone.now() - timedelta(seconds=1)
+        job.save(update_fields=["next_attempt_at"])
+
+    assert flow.recover_approval_execution_jobs() == 1
+    assert queue.pop() == job.pk
+    if outcome == "success":
+        run(job)
+        assert job.state == "WAITING" and job.attempt_count == 3
+        assert job.enqueue_attempts == job.round_attempt_count == 0
+        assert PersonnelChange.objects.count() == 1
+        return
+
+    active = flow._claim(job.pk)
+    assert (active.enqueue_attempts, active.round_attempt_count) == (4, 3)
+    if outcome == "crash":
+        assert flow.recover_approval_execution_jobs() == 0
+        job.refresh_from_db()
+        assert job.state == "RUNNING" and job.fence == active.fence
+        job.lease_until = timezone.now() - timedelta(seconds=1)
+        job.save(update_fields=["lease_until"])
+    else:
+        flow._finish(active, "FAILED", "approval_read_unavailable", retry=True)
+    assert flow.recover_approval_execution_jobs() == 0
+    job.refresh_from_db()
+    assert job.state == "FAILED" and _retryable(job)
+    assert job.lease_until is job.fence is job.next_attempt_at is None
+    assert not queue and not PersonnelChange.objects.exists()
+
+
+def test_lost_final_delivery_allows_claim_time_then_becomes_retryable(execution, monkeypatch):
+    from modules.integration.use_cases import approval_execution as flow
+    from modules.integration.use_cases.approval_execution_policy import _retryable
+
+    job = job_for(execution)
+    job.enqueue_attempts = 3
+    job.save()
+    queue = []
+    monkeypatch.setattr(
+        "modules.integration.tasks.execute_approval_execution_job_task.delay", queue.append
+    )
+    flow.enqueue_approval_execution_job(job.pk)
+    assert flow.recover_approval_execution_jobs() == 0
+    job.refresh_from_db()
+    assert job.state == "PENDING" and queue == [job.pk]
+    later = job.updated_at + timedelta(seconds=flow.LEASE_SECONDS + 1)
+    monkeypatch.setattr(timezone, "now", lambda: later)
+    assert flow.recover_approval_execution_jobs() == 0
+    job.refresh_from_db()
+    assert job.state == "FAILED" and _retryable(job)
+    assert job.next_attempt_at is None and job.attempt_count == 0
+    assert flow._claim(queue.pop()) is None
 
 
 def test_persisted_source_creation_time_cannot_change_between_rechecks(execution):

@@ -10,6 +10,7 @@ from tests.test_project_review import _actor
 
 from modules.annotation.models.cash_journal import CashJournalEntry
 from modules.annotation.models.settlement import ReceiptAllocation
+from modules.payroll.models import PayrollEntity
 
 pytestmark = pytest.mark.django_db
 BASE = "/api/v1/annotation-projects"
@@ -33,12 +34,14 @@ def post(client, path, body):
 
 
 def prepare(client):
+    company = PayrollEntity.objects.create(code="BANK-HTTP", name="合成公司")
     bank = post(client, "/banks", {"name": "合成银行"})
     account = post(
         client,
         "/bank-accounts",
         {
             "bank_id": bank["id"],
+            "company_id": company.pk,
             "name": "合成账户",
             "holder_name": "合成公司",
             "account_number": "000999",
@@ -99,6 +102,10 @@ def test_http_import_then_business_allocation_keeps_account_balance(client, debt
     batch, data = preview(client, account)
     assert CashJournalEntry.objects.count() == 0
     assert batch["rows"][0]["status"] == "READY"
+    assert (
+        batch["rows"][0]["system_balance"] == "110.00"
+        and batch["rows"][0]["balance_difference"] == "0.00"
+    )
     command = {
         "version": batch["version"],
         "idempotency_key": "confirm-http",

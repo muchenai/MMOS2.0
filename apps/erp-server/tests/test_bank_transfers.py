@@ -19,6 +19,7 @@ def setup_accounts(actor):
     source = BankAccount.objects.get(pk=opened(actor)["id"])
     target = BankAccount.objects.create(
         bank=source.bank,
+        company_id=source.company_id,
         name="一般户",
         holder_name="测试公司",
         account_number="00000002",
@@ -103,6 +104,11 @@ def test_explicit_transfer_intent_excludes_external_totals_until_cross_day_pair(
         ),
     )
     assert pair["status"] == "ACTIVE"
+    assert services.cash_entries(actor, unallocated_only=True)["total"] == 1  # bank fee only
+    paired = [r for r in services.cash_entries(actor)["items"] if r["transfer_status"] == "PAIRED"]
+    assert len(paired) == 2
+    assert all(r["unallocated_amount"] == "0.00" for r in paired)
+    assert services.cash_entry(actor, incoming.pk)["unallocated_amount"] == "0.00"
     assert services.bank_transfer_candidates(actor)["intents"] == []
     assert services.bank_balances(actor)["total_balance"] == "99.00"
     assert services.cash_overview(actor)["income"] == "0.00"
@@ -179,6 +185,7 @@ def test_transfer_candidates_respect_confirmed_counterparty_account(actor):
     source, target = setup_accounts(actor)
     other = BankAccount.objects.create(
         bank=source.bank,
+        company_id=source.company_id,
         name="另户",
         holder_name="测试公司",
         account_number="00000003",
@@ -202,3 +209,51 @@ def test_transfer_candidates_respect_confirmed_counterparty_account(actor):
     result = services.bank_transfer_candidates(actor)
     assert result["count"] == 1
     assert result["items"][0]["incoming_entry_id"] == incoming.pk
+
+
+@pytest.mark.parametrize("unknown", [False, True])
+def test_transfer_requires_bound_identical_companies_even_if_holder_names_match(actor, unknown):
+    from modules.payroll.models import PayrollEntity
+
+    source, target = setup_accounts(actor)
+    other = PayrollEntity.objects.create(code="BANK-AWAY", name="第二家银行测试公司")
+    target.company_id = None if unknown else other.pk
+    target.save(update_fields=["company"])
+    out = cash(actor, source, "out")
+    inc = cash(actor, target, "in", incoming=True)
+    assert services.bank_transfer_candidates(actor)["count"] == 0
+    with pytest.raises(HttpError) as exc:
+        services.bank_transfer_intent_create(
+            actor,
+            dict(
+                entry_id=out.pk,
+                entry_version=1,
+                target_account_id=target.pk,
+                idempotency_key="intent",
+            ),
+        )
+    assert exc.value.status_code == 409
+    pair = dict(
+        outgoing_entry_id=out.pk,
+        incoming_entry_id=inc.pk,
+        outgoing_version=1,
+        incoming_version=1,
+        idempotency_key="pair",
+    )
+    with pytest.raises(HttpError) as exc:
+        services.bank_transfer_create(actor, pair)
+    assert exc.value.status_code == 409
+    summary = services.cash_overview(actor)
+    assert summary["income"] == summary["expense"] == "20.00"
+    if unknown:
+        assert not services.cash_entry(actor, inc.pk)["can_manage_transfer"]
+        # A historical account may be explicitly bound, never auto-matched by name.
+        row = services.bank_account_update(
+            actor, target.pk, dict(version=target.version, company_id=source.company_id)
+        )
+        assert row["company_id"] == source.company_id
+        assert services.bank_transfer_create(actor, pair)["status"] == "ACTIVE"
+        with pytest.raises(HttpError):
+            services.bank_account_update(
+                actor, target.pk, dict(version=row["version"], company_id=other.pk)
+            )

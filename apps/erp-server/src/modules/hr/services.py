@@ -121,6 +121,9 @@ from .use_cases.payroll_closing import (
     payroll_closing_people as payroll_closing_people,
 )
 from .use_cases.payroll_closing import payroll_confirmed_exits as payroll_confirmed_exits
+from .use_cases.payroll_closing import (
+    payroll_latest_contract_companies as payroll_latest_contract_companies,
+)
 from .use_cases.payroll_closing import payroll_period_assignments as payroll_period_assignments
 from .use_cases.payroll_closing import (
     verified_training_payroll_owners as verified_training_payroll_owners,
@@ -463,10 +466,10 @@ def training_task_ids(actor, *, tab):
     return execute(actor, tab=tab)
 
 
-def training_reminder_detail(actor, reminder_id):
+def training_reminder_detail(actor, reminder_id, *, task_id=None):
     from .use_cases.training_reminders import training_reminder_detail as execute
 
-    return execute(actor, reminder_id)
+    return execute(actor, reminder_id, task_id=task_id)
 
 
 def training_reminder_notifications(actor):

@@ -580,8 +580,12 @@ def test_late_receipt_does_not_reinstate_a_stopped_case(formal_case, stop):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("employment_status", "status"),
+    [("EMPLOYED", "ACTIVE"), ("LEAVING", "ACTIVE"), ("LEFT", "ACTIVE"), ("LEFT", "INACTIVE")],
+)
 def test_direct_formal_result_requires_company_task_completion_and_resumes_archive(
-    formal_case, monkeypatch
+    formal_case, monkeypatch, employment_status, status
 ):
     from io import BytesIO
 
@@ -634,15 +638,92 @@ def test_direct_formal_result_requires_company_task_completion_and_resumes_archi
         and contract.details["archive_issue"] == "file_missing"
     )
     assert services.list_local_onboarding_accounts(hr)[0]["contract_status"] == "signed"
+    signed_at = contract.details["signed_at"]
+    Person.objects.filter(pk=row.person_id).update(
+        employment_status=employment_status, status=status
+    )
+    provider.read_signed_pdf.reset_mock()
+    assert run("已完成", task_id="wrong") == "needs_review"
+    assert run("已完成", owner=row.person_id + 1) == "needs_review"
+    provider.read_signed_pdf.assert_not_called()
     stream = BytesIO()
     writer = PdfWriter()
     writer.add_blank_page(width=80, height=100)
     writer.write(stream)
     provider.read_signed_pdf.return_value = stream.getvalue()
-    assert run("部分签署") == "archived"
+    assert run("部分签署" if employment_status == "EMPLOYED" else "已完成") == "archived"
     contract.refresh_from_db()
-    assert contract.details["pdf_path"]
+    assert contract.details["pdf_path"] and contract.details["signed_at"] == signed_at
+    assert not contract.details["archive_issue"]
+    row.refresh_from_db()
+    assert (row.person.employment_status, row.person.status) == (employment_status, status)
+    assert row.details["direct_contract_id"] == contract.pk
+    provider.read_signed_pdf.assert_called_once_with(task)
     provider.launch.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_formal_relaunch_keeps_unsigned_history_and_accepts_only_new_task(
+    formal_case, monkeypatch, django_user_model
+):
+    from modules.integration.direct_contract_types import (
+        DirectContractPreparation,
+        DirectContractResult,
+    )
+
+    _, row, _, _ = formal_case
+    register_facts(formal_case)
+    actor = django_user_model.objects.create_superuser(username="formal-retry")
+    provider = Mock()
+    provider.prepare.return_value = DirectContractPreparation(
+        person_id=row.person_id,
+        account_activated=True,
+        materials_ready=True,
+        configuration_verified=True,
+        existing_task=False,
+        template_payload={"signTemplateId": "formal"},
+    )
+    provider.launch.side_effect = ["task-A", "task-B"]
+    provider.read_signed_pdf.return_value = None
+    monkeypatch.setattr(integration, "get_direct_contract_provider", lambda: provider)
+
+    def poll(task, status, completed=False):
+        contract = EmploymentContract.objects.get(details__onboarding_id=row.pk)
+        provider.read_result.return_value = DirectContractResult(
+            task,
+            row.person_id,
+            contract.details["reference"],
+            status,
+            timezone.now() if completed else None,
+            task_completed=completed,
+        )
+        return services.process_direct_onboarding_contract(row.pk, followup_only=True)
+
+    assert services.process_direct_onboarding_contract(row.pk) == "launched"
+    assert signing_observation(formal_case, task_id="task-A", flow_status="签署中") == "unsigned"
+    assert poll("task-A", "abolishing") == "launched"
+    with pytest.raises(HttpError, match="明确终止"):
+        services.retry_terminal_direct_contract(actor, row.pk, reason="作废中")
+    assert poll("task-A", "revoked") == "needs_review"
+    assert signing_observation(formal_case, task_id="task-A") == "review"
+    services.retry_terminal_direct_contract(actor, row.pk, reason="已撤销")
+    assert services.process_direct_onboarding_contract(row.pk) == "launched"
+    assert signing_observation(formal_case, task_id="task-A") == "review"
+    row.refresh_from_db()
+    assert row.person.employment_status == "PENDING_ONBOARDING"
+    assert poll("task-B", "已完成", True) == "signed"
+    assert (
+        signing_observation(
+            formal_case, task_id="task-B", source_record_key="feishu-signing:isolated:rec2"
+        )
+        == "signed"
+    )
+    row.refresh_from_db()
+    assert row.person.employment_status == "EMPLOYED"
+    assert row.signing_receipt.task_id == "task-B"
+    old = OnboardingSigningReceipt.objects.get(task_id="task-A")
+    assert old.state == "unsigned" and old.superseded_at and not old.applied_at
+    assert provider.launch.call_count == 2
 
 
 @pytest.mark.django_db

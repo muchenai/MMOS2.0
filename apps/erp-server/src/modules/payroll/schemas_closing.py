@@ -19,6 +19,11 @@ class ClosePrepare(CloseMonth):
     idempotency_key: UUID
 
 
+class CloseApprovalLink(ClosePrepare):
+    approval_ref: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class CloseLock(ClosePrepare):
     calculation_id: PositiveId
     digest: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -57,6 +62,7 @@ class ClosingHistory(Schema):
     locked_at: datetime
     digest: str
     approval_ref: str
+    mode: str = "ARCHIVED"
 
 
 class CloseNoticeRetry(CloseMonth):
@@ -78,6 +84,9 @@ class ClosingStatus(Schema):
     state: str
     revision: int
     next_version: int
+    active_close_id: int | None = None
+    active_version: int | None = None
+    linked_approval_ref: str = ""
     calculation_id: int | None
     digest: str | None
     history: list[ClosingHistory]

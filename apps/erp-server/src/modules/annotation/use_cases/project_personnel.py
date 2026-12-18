@@ -7,14 +7,18 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Q
 from django.db.models.fields.json import KeyTextTransform
 from django.http import Http404
-from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from modules.hr import services as hr
 from modules.hr.models import Candidate, OnboardingAnomaly, PendingOnboarding, Person
 
-from ..models import ProjectMember, ProjectOutputParticipation, ProjectRoleAssignment
+from ..models import (
+    PersonnelArrangement,
+    ProjectMember,
+    ProjectOutputParticipation,
+    ProjectRoleAssignment,
+)
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from .access import project_for_actor, require_project_operation, visible_projects
 
@@ -25,10 +29,30 @@ ROLE_LABELS = {
     "PA": "PA",
     "QA": "QA",
 }
+WORK_TYPE_LABELS = {
+    "ANNOTATION": "标注",
+    "LABELING": "标注",
+    "QA": "质检",
+    "QUALITY": "质检",
+    "INSPECTION": "质检",
+    "TRIAL": "试标",
+    "COLLECTION": "采集",
+    "REVIEW": "审核",
+    "AUDIT": "审核",
+    "OFFICIAL": "正式",
+}
 
 
-def authorize_personnel_handoff(actor, project_id, trigger):
+def authorize_personnel_handoff(actor, project_id, trigger, *, previous_pm_id=None, new_pm_id=None):
     """Validate the originating project action at the HR service boundary."""
+    if trigger == "RESPONSIBLE_CHANGED":
+        from .projects import _reassignment_handoff
+
+        change = _reassignment_handoff.get()
+        if change is not None:
+            if change != (actor.pk, project_id, previous_pm_id, new_pm_id):
+                raise PermissionDenied
+            return
     project = project_for_actor(actor, project_id, include_members=True)
     if trigger == "RESPONSIBLE_CHANGED":
         require_project_operation(actor, project, "reassign_project")
@@ -137,7 +161,19 @@ def _by_project(records):
     return groups
 
 
-def _personnel_rosters(projects, *, current_only, now, anomaly=""):
+def _matches_identity(search, employee_no, name):
+    return not search or search in f"{employee_no or ''} {name}".casefold()
+
+
+def _active_membership(member, now):
+    return (
+        member.status == "ACTIVE"
+        and member.joined_at <= now
+        and (member.exited_at is None or member.exited_at > now)
+    )
+
+
+def _personnel_rosters(projects, *, current_only, now, anomaly="", anomalies=None, search=""):
     if not projects:
         return
     project_ids = [project.pk for project in projects]
@@ -200,16 +236,28 @@ def _personnel_rosters(projects, *, current_only, now, anomaly=""):
     links = ProjectOutputParticipation.objects.filter(project_id__in=project_ids)
     if current_only:
         # Output contributes order, work types and history, but cannot make a relation current.
+        # Use the already loaded identities to narrow the output query. Keep all member
+        # rows for a matching person so historical work types and role ordering survive.
         internal_ids = {
-            case.person_id for group in cases.values() for case in group if case.person_id
+            case.person_id
+            for group in cases.values()
+            for case in group
+            if case.person_id
+            and _matches_identity(search, case.person.employee_no, case.person.name)
         }
         external_ids = set()
         for group in members.values():
             for member in group:
+                if not _active_membership(member, now):
+                    continue
                 if member.person_id:
-                    internal_ids.add(member.person_id)
+                    person = member.person
+                    if _matches_identity(search, person.employee_no, person.name):
+                        internal_ids.add(member.person_id)
                 elif member.external_subject_id:
-                    external_ids.add(member.external_subject_id)
+                    subject = member.external_subject
+                    if _matches_identity(search, subject.subject_code, subject.display_name):
+                        external_ids.add(member.external_subject_id)
         links = links.filter(
             Q(person_id__in=internal_ids) | Q(external_subject_id__in=external_ids)
         )
@@ -226,9 +274,26 @@ def _personnel_rosters(projects, *, current_only, now, anomaly=""):
         .order_by("person_id", "pk")
     )
     training = hr.project_training_personnel_states(project_ids) if candidates else {}
-    if anomaly:
+    # 初始名册可只建 WORK，不建 ProjectMember。调配结束的工作同样构成离项依据。
+    transferred_out = set(
+        PersonnelArrangement.objects.filter(
+            project_id__in=project_ids,
+            person_id__in={c.person_id for group in cases.values() for c in group if c.person_id},
+            kind="WORK",
+            status__in=["ENDED", "CANCELLED"],
+            source__has_key="ended_by_transfer_id",
+        ).values_list("project_id", "person_id")
+    )
+    anomaly_set = {
+        token
+        for raw in [*(anomalies or ()), anomaly]
+        if isinstance(raw, str) and (token := raw.strip())
+    }
+    if anomaly_set:
         # Filter and display from a single read, even if HR resolves an anomaly mid-request.
-        anomalies = _onboarding_anomalies([case.pk for group in cases.values() for case in group])
+        case_anomalies = _onboarding_anomalies(
+            [case.pk for group in cases.values() for case in group]
+        )
     for project in projects:
         rows = _merge_roster(
             project,
@@ -238,18 +303,32 @@ def _personnel_rosters(projects, *, current_only, now, anomaly=""):
             participation[project.pk],
             candidates[project.pk],
             training,
+            transferred_out,
             cases,
             now,
         )
-        if anomaly:
-            rows = [row for row in rows if anomaly in anomalies.get(row.get("_case_id"), [])]
+        if anomaly_set:
+            rows = [
+                row
+                for row in rows
+                if anomaly_set.intersection(case_anomalies.get(row.get("_case_id"), ()))
+            ]
             for row in rows:
-                row["onboarding_anomalies"] = anomalies[row["_case_id"]]
+                row["onboarding_anomalies"] = case_anomalies[row["_case_id"]]
         yield project, rows
 
 
 def _merge_roster(
-    project, owners, people, members, participation, candidates, training, cases, now
+    project,
+    owners,
+    people,
+    members,
+    participation,
+    candidates,
+    training,
+    transferred_out,
+    cases,
+    now,
 ):
     rows = {}
 
@@ -304,13 +383,13 @@ def _merge_roster(
     for pk, role in owners:
         if pk in people:
             internal(people[pk], role, "职责配置")
+    member_person_ids = set()
     for member in members:
         if member.person_id:
+            member_person_ids.add(member.person_id)
             current = (
                 project.status not in TERMINAL_PROJECT_STATUSES
-                and member.status == "ACTIVE"
-                and member.joined_at <= now
-                and (member.exited_at is None or member.exited_at > now)
+                and _active_membership(member, now)
                 and member.person.status == "ACTIVE"
                 and member.person.employment_status != Person.EmploymentStatus.LEFT
             )
@@ -320,9 +399,7 @@ def _merge_roster(
             row = external(member.external_subject, member.project_role, "项目成员")
             row["current_member"] |= (
                 project.status not in TERMINAL_PROJECT_STATUSES
-                and member.status == "ACTIVE"
-                and member.joined_at <= now
-                and (member.exited_at is None or member.exited_at > now)
+                and _active_membership(member, now)
                 and member.external_subject.is_active
                 and member.external_subject.identity_status != "MERGED"
             )
@@ -394,11 +471,16 @@ def _merge_roster(
             target["_case_id"] = candidate_row["_case_id"]
             target["candidate_id"] = candidate.pk
             target["_assessment"] = candidate_row.get("_assessment", False)
-            target["current_member"] |= (
-                candidate_row["current_member"]
-                and case.person.status == "ACTIVE"
-                and case.person.employment_status != "LEFT"
-            )
+            # 已有项目成员记录时以实际在项期间为准，历史培训不能恢复已退出的关系。
+            if (
+                case.person_id not in member_person_ids
+                and (project.pk, case.person_id) not in transferred_out
+            ):
+                target["current_member"] |= (
+                    candidate_row["current_member"]
+                    and case.person.status == "ACTIVE"
+                    and case.person.employment_status != "LEFT"
+                )
         else:
             rows.setdefault(candidate_row["key"], candidate_row)
     return rows.values()
@@ -653,12 +735,18 @@ def project_personnel_summary(
     actor,
     *,
     project_id=None,
+    project_ids=None,
     search="",
     member_type="",
+    member_types=None,
     training_stage="",
+    training_stages=None,
     anomaly="",
+    anomalies=None,
     special_plan="",
+    special_plans=None,
     work_type="",
+    work_types=None,
     offset=0,
     limit=20,
 ):
@@ -671,9 +759,14 @@ def project_personnel_summary(
         "pk", "status", "project_code", "project_name", "pm_id", "deputy_pm_id", "mentor_pm_id"
     )
     now = timezone.now()
-    if project_id is not None:
-        project = get_object_or_404(projects, pk=project_id)
-        projects = [project] if project.status not in TERMINAL_PROJECT_STATUSES else []
+    requested_project_ids = list(
+        dict.fromkeys([*(project_ids or ()), *([project_id] if project_id is not None else ())])
+    )
+    if requested_project_ids:
+        matched = list(projects.filter(pk__in=requested_project_ids).order_by("pk"))
+        if len(matched) != len(requested_project_ids):
+            raise Http404
+        projects = [p for p in matched if p.status not in TERMINAL_PROJECT_STATUSES]
     else:
         # Duties and output alone cannot make a person current. Keep the detailed
         # merge for eligible projects, including their historical work types and role order.
@@ -690,23 +783,63 @@ def project_personnel_summary(
         )
 
     search = search.strip().casefold()
+    member_type_set = {
+        token
+        for raw in [*(member_types or ()), member_type]
+        if isinstance(raw, str) and (token := raw.strip())
+    }
+    training_stage_set = {
+        token
+        for raw in [*(training_stages or ()), training_stage]
+        if isinstance(raw, str) and (token := raw.strip())
+    }
+    special_plan_terms = [
+        token.casefold()
+        for raw in [*(special_plans or ()), special_plan]
+        if isinstance(raw, str) and (token := raw.strip())
+    ]
+    work_type_terms = [
+        token.casefold()
+        for raw in [*(work_types or ()), work_type]
+        if isinstance(raw, str) and (token := raw.strip())
+    ]
     count = 0
     people = set()
     page = []
-    for project, rows in _personnel_rosters(projects, current_only=True, now=now, anomaly=anomaly):
+    for project, rows in _personnel_rosters(
+        projects, current_only=True, now=now, anomaly=anomaly, anomalies=anomalies, search=search
+    ):
         for row in rows:
             if not row["current_member"]:
                 continue
-            if search not in f"{row['employee_no']} {row['name']}".casefold():
+            if not _matches_identity(search, row["employee_no"], row["name"]):
                 continue
-            if member_type and row["member_type"] != member_type:
+            if member_type_set and row["member_type"] not in member_type_set:
                 continue
-            if training_stage and row.get("training_stage") != training_stage:
+            if training_stage_set and (row.get("training_stage") or "") not in training_stage_set:
                 continue
-            if special_plan and special_plan not in row.get("special_plans", []):
+            if special_plan_terms and not any(
+                term in str(plan).casefold()
+                for plan in row.get("special_plans", [])
+                for term in special_plan_terms
+            ):
                 continue
-            if work_type and work_type not in row["work_types"]:
-                continue
+            if work_type_terms:
+                row_work_type_forms = {
+                    candidate
+                    for raw_wt in row["work_types"]
+                    if isinstance(raw_wt, str) and raw_wt.strip()
+                    for candidate in (
+                        raw_wt.strip().casefold(),
+                        WORK_TYPE_LABELS.get(raw_wt.strip().upper(), raw_wt.strip()).casefold(),
+                    )
+                }
+                if not any(
+                    term in candidate
+                    for candidate in row_work_type_forms
+                    for term in work_type_terms
+                ):
+                    continue
             if offset <= count < offset + limit:
                 page.append((project, row))
             count += 1

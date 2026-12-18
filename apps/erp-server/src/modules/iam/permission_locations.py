@@ -308,13 +308,13 @@ MENU_PAGES = (
     ),
     MenuPage(
         "salary_closing",
-        ("薪资管理", "月薪归档"),
+        ("薪资管理", "月薪核对归档"),
         "/payroll/closing",
         entry=(("payroll.view_monthly_salary_trial",),),
     ),
     MenuPage(
         "funding_estimates",
-        ("薪资管理", "备资预估"),
+        ("薪资管理", "发薪备资预估"),
         "/payroll/funding",
         entry=(
             ("payroll.view_funding_estimates",),

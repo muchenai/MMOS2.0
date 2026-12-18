@@ -512,6 +512,13 @@ def test_bug_sys_008_security_events_filters_timezone_validation_and_scope(setti
     )
     assert [row["id"] for row in cst_oct8.json()["items"]] == [e1.pk]
 
+    last_day = client.get(
+        "/api/v1/audit/security-events",
+        {"date_from": "2026-10-09", "date_to": "9999-12-31", "action": "cli_consent"},
+    )
+    assert last_day.status_code == 200
+    assert [row["id"] for row in last_day.json()["items"]] == [e4.pk]
+
     # Reversed date range rejected with 422
     bad_range = client.get(
         "/api/v1/audit/security-events",

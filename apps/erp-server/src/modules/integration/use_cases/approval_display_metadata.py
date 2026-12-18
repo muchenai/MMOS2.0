@@ -5,16 +5,23 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import Exists, F, OuterRef, Q, Subquery
+from django.db.models import CharField, Exists, F, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Cast, Concat
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 from ..feishu.approval_contact_client import FeishuApprovalContactClient
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
+from ..feishu.attendance_forms import attendance_codes
 from ..feishu.oauth_client import FeishuError
 from ..feishu.outing import OUTING_CODES
-from ..models import ApprovalDisplayMetadata, ApprovalTargetMapping, FeishuPersonMapping
+from ..models import (
+    ApprovalDisplayMetadata,
+    ApprovalTargetMapping,
+    AttendanceApprovalRead,
+    FeishuPersonMapping,
+)
 from .approval_display_access import current_event, display_events, display_metadata
 
 UNMATCHED_REASONS: dict[str, str] = {
@@ -539,8 +546,6 @@ def enrich_approval_display(
                 )
                 projection.target_position = _target(event, detail, mapping, "position", "POSITION")
             projection.status, projection.error_code = "READ", ""
-            from ..feishu.attendance_forms import attendance_codes
-
             if event.approval_code in attendance_codes() and person_mapping is None:
                 if unmatched_reason == "subject_ambiguous":
                     projection.error_code = "approval_subject_ambiguous"
@@ -607,23 +612,26 @@ def queue_approval_display_reads(*, limit=50):
         )
     )
     exhausted = metadata.filter(attempt_count__gte=4)
+    # Attendance can fail before any display projection exists. Exclude only this
+    # event and configuration version so a newer request receives a fresh budget.
+    failed_reads = AttendanceApprovalRead.objects.filter(
+        config_id=OuterRef("config_id"),
+        config_version=OuterRef("config__version"),
+        instance_code=OuterRef("instance_code"),
+        approval_code=OuterRef("approval_code"),
+        approval_code__in=attendance_codes(),
+        request_key=Concat(Value("event:"), Cast(OuterRef("pk"), CharField())),
+        state="failed",
+    )
     ids = (
-        ids.filter(~Exists(completed), ~Exists(exhausted))
+        ids.filter(~Exists(completed), ~Exists(exhausted), ~Exists(failed_reads))
         .annotate(display_read_at=Subquery(metadata.values("read_at")[:1]))
         # Successful periodic refreshes move behind older waiting work. Missing
         # current-source/config projections come first; receipt order only breaks ties.
         .order_by(F("display_read_at").asc(nulls_first=True), "created_at", "pk")
     )
-    selected = list(ids.values_list("pk", flat=True)[: max(1, min(limit, 100))])
-    for pk in selected:
-        from ..feishu.attendance_forms import attendance_codes
-        from ..models import IntegrationInboxEvent
-
-        code = (
-            IntegrationInboxEvent.objects.filter(pk=pk)
-            .values_list("approval_code", flat=True)
-            .first()
-        )
+    selected = list(ids.values_list("pk", "approval_code")[: max(1, min(limit, 100))])
+    for pk, code in selected:
         if code in attendance_codes():
             from .attendance_approval_reads import request_attendance_event_read
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import SubsidiesWorkbenchPage from './SubsidiesWorkbenchPage';
 import { subsidiesApi } from './subsidiesApi';
 
@@ -468,5 +468,42 @@ describe('SubsidiesWorkbenchPage', () => {
       expect(screen.getByText('数据加载失败')).toBeInTheDocument();
       expect(screen.getByText('模拟后端服务不可用')).toBeInTheDocument();
     });
+  });
+
+  it('slow November search must not change the December payout switch', async () => {
+    mockHappyResponses();
+    const api = vi.mocked(subsidiesApi.specialList);
+    const { rerender } = render(<SubsidiesWorkbenchPage search="?month=2026-11&tab=special" />);
+    await screen.findByText('张三');
+    const first = await api.mock.results[0].value;
+    const special = screen.getByPlaceholderText('搜单号 / 姓名 / 工号 / 申请类型');
+    let finish!: (value: typeof first) => void;
+    api.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        }),
+    );
+    fireEvent.change(special, { target: { value: '张三' } });
+    fireEvent.keyDown(special, { key: 'Enter', code: 'Enter' });
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(expect.objectContaining({ month: '2026-11', keyword: '张三' })),
+    );
+    api.mockResolvedValueOnce({
+      ...first,
+      month: '2026-12',
+      items: [{ ...first.items[0], month_eligible_to_receive: false }],
+    });
+    rerender(<SubsidiesWorkbenchPage search="?month=2026-12&tab=special" />);
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(expect.objectContaining({ month: '2026-12', keyword: '张三' })),
+    );
+    await screen.findAllByText('2026-12 领取确认');
+    await waitFor(() => expect(screen.getAllByRole('switch')[0]).toHaveAttribute('aria-checked', 'false'));
+    await act(async () => {
+      finish(first);
+    });
+    expect(screen.getAllByText('2026-12 领取确认')[0]).toBeInTheDocument();
+    expect(screen.getAllByRole('switch')[0]).toHaveAttribute('aria-checked', 'false');
   });
 });

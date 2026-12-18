@@ -44,6 +44,7 @@ EXECUTION_ERRORS = {
     "assignment_version_changed": "人员任职已变更，需要人工核实",
     "approval_authority_denied": "执行授权已失效，请检查权限后重新核验",
     "approval_processing_blocked": "核验重试已停止，请检查配置后重新核验",
+    "approval_target_mapping_changed": "审批目标映射已变更或停用，需要重新核验",
     "approval_retry_exhausted": "核验重试次数已用尽，请检查配置后重新核验",
     "approval_read_unavailable": "飞书读取暂不可用，请稍后重新核验",
     "approval_read_not_configured": "飞书审批读取凭证未配置，请检查集成配置",

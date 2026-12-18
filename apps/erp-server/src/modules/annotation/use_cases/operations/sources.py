@@ -613,6 +613,7 @@ def calculate_report(
     include_cost_detail=False,
     include_calculation_detail=True,
     include_calculation_rows=False,
+    include_output_snapshot=False,
     coverage_start=None,
     source_reads=None,
     value_basis="report",
@@ -634,6 +635,53 @@ def calculate_report(
         if source_reads is None
         else load_report_sources(report, coverage_start=coverage_start, source_reads=source_reads)
     )
+    payload, result, metrics, charges = _calculate_from_sources(report, source)
+    archive_output = (
+        include_output_snapshot and report.week_start + timedelta(days=6) >= GRADE_START
+    )
+    if archive_output:
+        # Publish both bases from one source read. Even equal weekly quantities
+        # can have different daily values (actual work vs. working-day shares).
+        output = payload
+        if _decimal(report.checked_quantity) is not None:
+            automatic = copy(report)
+            automatic.checked_quantity = None
+            output, *_ = _calculate_from_sources(automatic, source)
+        payload["details"]["output_snapshot"] = {
+            "output_value": output["output_value"],
+            "profit": output["profit"],
+            "profit_margin": output["profit_margin"],
+            "value_complete": output["value_complete"],
+            "profit_complete": output["profit_complete"],
+            "issues": output["issues"],
+            "warnings": output["warnings"],
+            "daily": output["daily"],
+            "details": {
+                key: output["details"][key] for key in ("value", "profit", "margin", "allocation")
+            },
+        }
+    grade_detail = bool(source["snapshot"].get("monthly_cost_labels")) or any(
+        row.day >= GRADE_START and row.source_kind == "internal" and row.work_type != "培训"
+        for row in source["inputs"]
+    )
+    if include_cost_detail or archive_output or (grade_detail and report.pk):
+        from .cost_detail import project_cost_detail
+
+        payload["cost_detail"] = project_cost_detail(report, source, result, metrics, charges)
+        if grade_detail or archive_output:
+            for line in payload["cost_detail"]["rows"]:
+                line["work_date"] = line["work_date"].isoformat()
+                line["week_start"] = line["week_start"].isoformat()
+    if include_calculation_detail:
+        from .calculation_detail import build_calculation_detail
+
+        payload["calculation_detail"] = build_calculation_detail(
+            report, source, result, metrics, include_rows=include_calculation_rows
+        )
+    return payload
+
+
+def _calculate_from_sources(report, source):
     trial_only = (
         source.get("trial_only", False)
         or bool(source["inputs"])
@@ -895,22 +943,4 @@ def calculate_report(
         "cost_complete": details["cost"]["complete"],
         "profit_complete": details["value"]["complete"] and details["cost"]["complete"],
     }
-    grade_detail = monthly_pricing or any(
-        row.day >= GRADE_START and row.source_kind == "internal" and row.work_type != "培训"
-        for row in source["inputs"]
-    )
-    if include_cost_detail or (grade_detail and report.pk):
-        from .cost_detail import project_cost_detail
-
-        payload["cost_detail"] = project_cost_detail(report, source, result, metrics, charges)
-        if grade_detail:
-            for line in payload["cost_detail"]["rows"]:
-                line["work_date"] = line["work_date"].isoformat()
-                line["week_start"] = line["week_start"].isoformat()
-    if include_calculation_detail:
-        from .calculation_detail import build_calculation_detail
-
-        payload["calculation_detail"] = build_calculation_detail(
-            report, source, result, metrics, include_rows=include_calculation_rows
-        )
-    return payload
+    return payload, result, metrics, charges

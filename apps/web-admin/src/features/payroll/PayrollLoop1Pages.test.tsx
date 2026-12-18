@@ -324,4 +324,43 @@ describe('Payroll Phase 1 Loop 1 Frontend', () => {
 
     expect(await screen.findByText(/加载可选员工失败/)).toBeInTheDocument();
   });
+
+  it('leaves company resolution to the effective date unless a company was manually selected', async () => {
+    get.mockImplementation(async (path: string) => {
+      if (path.endsWith('/entities/options')) {
+        return ok({ items: [{ id: 1, name: '第一主体' }, { id: 2, name: '第二主体' }] });
+      }
+      if (path.endsWith('/person-options')) {
+        const defaults = {
+          default_salary_line: 'PROJECT', default_p_unit: 'MONTHLY',
+          default_a_unit: 'MONTHLY', default_m_unit: 'MONTHLY',
+        };
+        return ok({ items: [
+          { ...defaults, person_id: 51, name: '待核对员工', default_payroll_entity_id: null },
+          { ...defaults, person_id: 52, name: '已签约员工', default_payroll_entity_id: 1 },
+        ] });
+      }
+      return ok({ can_manage: true, total: 0, items: [] });
+    });
+    post.mockResolvedValue({ error: { detail: '请核对主体' }, response: new Response(null, { status: 422 }) });
+    render(<PayrollProfilesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '新建薪资档案' }));
+    const choose = async (field: RegExp, name: RegExp) => {
+      fireEvent.mouseDown(await screen.findByRole('combobox', { name: field }));
+      fireEvent.click(await screen.findByText(name, { selector: '.ant-select-item-option-content' }));
+    };
+    const save = async (count: number) => {
+      fireEvent.click(screen.getByRole('button', { name: '建档并自动定级' }));
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(count));
+      return post.mock.calls[count - 1][1].body;
+    };
+    await choose(/选择员工/, /待核对员工/);
+    expect((await save(1)).payroll_entity_id).toBeUndefined();
+    await choose(/公司发薪主体/, /第二主体/);
+    expect((await save(2)).payroll_entity_id).toBe(2);
+    await choose(/选择员工/, /已签约员工/);
+    const body = await save(3);
+    expect(body.person_id).toBe(52);
+    expect(body.payroll_entity_id).toBeUndefined();
+  });
 });

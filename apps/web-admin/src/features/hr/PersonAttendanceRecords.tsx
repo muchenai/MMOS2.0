@@ -313,12 +313,12 @@ function PersonalApprovals({
   }, [isBackfillActive, message, state.data, state.error]);
   const { reload } = state;
   useEffect(() => {
-    if (!isBackfillActive) return;
+    if (!isBackfillActive || state.loading) return;
     const timer = window.setInterval(() => {
       reload();
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [isBackfillActive, reload]);
+  }, [isBackfillActive, state.loading, reload]);
   const showProgressBanner = Boolean(
     state.data &&
       ((state.data.history_read_state && state.data.history_read_state !== "COMPLETED") ||
@@ -533,7 +533,7 @@ export function PersonAttendanceRecords({
             }}
           />
         )}
-        <Button onClick={() => { state.reload(); void message.success?.("出勤查询已刷新"); }}>刷新查询</Button>
+        <Button loading={state.loading} onClick={state.reload}>刷新查询</Button>
       </Flex>
       {(state.error || mutation.error) && (
         <Alert type="error" title={state.error?.message || mutation.error?.message} />

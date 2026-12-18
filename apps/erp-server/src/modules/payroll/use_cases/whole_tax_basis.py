@@ -20,22 +20,37 @@ class WholeTaxBasis:
 
 
 def whole_tax_scope(period, versions, person, month, anchor, owner, members, enabled):
-    """核准切点取当日版本；未指定切点的既有导入只接受整期稳定档案。"""
+    """核准切点取当日版本；未显式指定拆税时，支持月中换主体跨主体实际申报个税汇总。"""
+    end = month.replace(day=calendar.monthrange(month.year, month.month)[1])
     hire_start = max(month, person.hire_date or month)
     if versions and versions[0].effective_from > hire_start:
-        end = month.replace(day=calendar.monthrange(month.year, month.month)[1])
         pa = hr.payroll_period_assignments([person.pk], month, end).get(person.pk, ())
         hire_start = period_hire_start(person, pa, month)
+    policy = period.get("tax") if isinstance(period, dict) else None
+    effective_anchor = anchor
+    if (policy is None or (isinstance(policy, dict) and policy.get("switch") == "NEW_ENTITY")) and (
+        versions and versions[-1].effective_to and hire_start <= versions[-1].effective_to < anchor
+    ):
+        exit_date = hr.payroll_confirmed_exits([person.pk]).get(person.pk)
+        if exit_date and hire_start <= exit_date < anchor:
+            effective_anchor = min(anchor, exit_date)
     try:
-        selected = whole_tax_versions(versions, hire_start, anchor)
+        selected = whole_tax_versions(versions, hire_start, effective_anchor)
     except HttpError:
         return None
-    policy = period.get("tax") if isinstance(period, dict) else None
     approval = None
     if policy is None:
-        if len({(v.payroll_entity_id, v.tax_type) for v in selected}) != 1:
-            return None
-        relevant = selected
+        distinct_entities = {v.payroll_entity_id for v in selected}
+        if len(distinct_entities) > 1:
+            relevant = [v for v in selected if v.payroll_entity_id == owner]
+            if not relevant:
+                return selected[-1].payroll_entity_id, None, None
+            if len({v.tax_type for v in relevant}) != 1:
+                return None
+        else:
+            if len({(v.payroll_entity_id, v.tax_type) for v in selected}) != 1:
+                return None
+            relevant = selected
     else:
         if not isinstance(policy, dict) or policy.get("basis") not in BASES:
             return None
@@ -44,6 +59,16 @@ def whole_tax_scope(period, versions, person, month, anchor, owner, members, ena
             return None
         if policy.get("switch") == "EFFECTIVE_DATE_SPLIT":
             relevant = selected
+            if len({v.tax_type for v in relevant}) != 1:
+                return None
+        elif (
+            policy.get("switch") == "NEW_ENTITY"
+            and len({version_entity(policy, v) for v in selected}) > 1
+        ):
+            relevant = [v for v in selected if version_entity(policy, v) == owner]
+            if not relevant:
+                fallback_owner = version_entity(policy, selected[-1])
+                return (fallback_owner, None, None) if type(fallback_owner) is int else None
             if len({v.tax_type for v in relevant}) != 1:
                 return None
         elif policy.get("switch") in ("NEW_ENTITY", "MONTH_END", "PAY_DATE"):
@@ -59,7 +84,7 @@ def whole_tax_scope(period, versions, person, month, anchor, owner, members, ena
         v.payroll_entity_id not in members or v.payroll_entity_id not in enabled for v in relevant
     ):
         return None
-    tax = TAX_TYPES.get(selected[-1].tax_type)
+    tax = TAX_TYPES.get(relevant[-1].tax_type)
     if not tax:
         return None
     return (
@@ -68,7 +93,7 @@ def whole_tax_scope(period, versions, person, month, anchor, owner, members, ena
         [
             approval,
             [policy.get(k) for k in ("switch", "basis", "allocation")] if policy else None,
-            str(anchor),
+            str(effective_anchor),
             [
                 (
                     v.pk,
@@ -76,7 +101,7 @@ def whole_tax_scope(period, versions, person, month, anchor, owner, members, ena
                     v.payroll_entity_id,
                     v.tax_type,
                     str(max(hire_start, v.effective_from)),
-                    str(min(anchor, v.effective_to or anchor)),
+                    str(min(effective_anchor, v.effective_to or effective_anchor)),
                 )
                 for v in selected
             ],

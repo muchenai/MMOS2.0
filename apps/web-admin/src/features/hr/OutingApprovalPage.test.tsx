@@ -229,3 +229,58 @@ it("shows backfill modal and live progress banner on outing approvals page", asy
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
+
+it("a slow but successful backfill response survives the next polling tick", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    const basePage = { ...page, count: 0, items: [], feishu_configured: true, local_status: "DISABLED" };
+    let resolveSlow!: (v: ReturnType<typeof ok>) => void;
+    const delayed = new Promise<ReturnType<typeof ok>>(resolve => {
+      resolveSlow = resolve;
+    });
+    get
+      .mockResolvedValueOnce(ok({ ...basePage, history_read_state: "READING", pending_reads: 7 }))
+      .mockReturnValueOnce(delayed)
+      .mockImplementation(() => new Promise(() => {}));
+    await act(async () => {
+      render(
+        <AppProviders>
+          <OutingApprovalPage />
+        </AppProviders>,
+      );
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(get).toHaveBeenCalledTimes(2);
+    const signal = get.mock.calls[1][1].signal;
+    expect(signal.aborted).toBe(false);
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    await act(async () => {
+      resolveSlow(ok({ ...basePage, history_read_state: "COMPLETED", pending_reads: 0 }));
+    });
+    expect(signal.aborted).toBe(false);
+    expect(await screen.findByText(/外出审批同步\/补读已完成/)).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("no success before the outing refresh result", async () => {
+  let fail!: (reason: Error) => void;
+  const delayed = new Promise((_, reject) => {
+    fail = reject;
+  });
+  get.mockResolvedValueOnce(ok(page)).mockReturnValueOnce(delayed);
+  mount();
+  await screen.findByText("测试申请人");
+  fireEvent.click(screen.getByRole("button", { name: /刷新记录/ }));
+  expect(get).toHaveBeenCalledTimes(2);
+  const premature = !!screen.queryByText("外出记录已刷新");
+  await act(async () => {
+    fail(new Error("模拟读取中断"));
+  });
+  expect(await screen.findByText("模拟读取中断")).toBeVisible();
+  expect(premature).toBe(false);
+});

@@ -21,6 +21,39 @@ def configured_close_period(month_key):
     return periods.get(month_key) if isinstance(periods, dict) else None
 
 
+def configured_bank_split(month_key):
+    """仅当财务显式配置发薪按生效日分段时才拆成多主体打款；默认归入最新有效主体全月发放。"""
+    period = configured_close_period(month_key)
+    policy = period.get("bank") if isinstance(period, dict) else None
+    return (
+        policy
+        if isinstance(policy, dict) and policy.get("switch") == "EFFECTIVE_DATE_SPLIT"
+        else None
+    )
+
+
+def unique_entity_ids_by_name(entity_names: dict[int, str]) -> dict[str, int]:
+    counts = defaultdict(list)
+    for pk, name in entity_names.items():
+        if isinstance(name, str) and name.strip():
+            counts[name.strip()].append(pk)
+    return {name: pks[0] for name, pks in counts.items() if len(pks) == 1}
+
+
+def resolve_latest_profile_entity(latest_version, contract_info, entity_id_by_name):
+    """取当月最新有效主合同主体；若薪资档案同周期有更新的显式生效版本则以档案为准。"""
+    if (
+        isinstance(contract_info, dict)
+        and contract_info.get("starts_on")
+        and contract_info["starts_on"] > latest_version.effective_from
+    ):
+        name = contract_info["company_name"]
+        return entity_id_by_name.get(name), name
+    entity = getattr(latest_version, "payroll_entity", None)
+    name = latest_version.payroll_entity_name_snapshot or getattr(entity, "name", None)
+    return latest_version.payroll_entity_id, name
+
+
 def configured_tax_split(month_key):
     """仅当财务显式选择按生效日分段时进入该分支；缺少其他依据仍不得过账。"""
     period = configured_close_period(month_key)
@@ -50,6 +83,10 @@ def approved_payday(period, end):
     if not 0 <= (payday - end).days <= 62:
         raise HttpError(409, "核准发薪日不在允许的结算窗口")
     return payday
+
+
+def new_entity_cutoff(start, end, exit_date):
+    return exit_date if exit_date and start <= exit_date < end else end
 
 
 def whole_tax_versions(versions, start, anchor):
@@ -83,6 +120,8 @@ def entity_weights(
     approved_rate_days=None,
     paid_dates=None,
     hire_start=None,
+    exit_date=None,
+    contract_entity_id=None,
 ):
     if (
         not isinstance(policy, dict)
@@ -100,7 +139,12 @@ def entity_weights(
     ]
     effective_start = hire_start or max(month, person.hire_date or month)
     split = mode == "EFFECTIVE_DATE_SPLIT"
-    if not split and side == "tax":
+    if mode == "NEW_ENTITY":
+        if any(v.status != "EFFECTIVE" for v in selected):
+            raise HttpError(409, "薪资档案同日变更未决")
+        effective_anchor = new_entity_cutoff(effective_start, end, exit_date)
+        selected = whole_tax_versions(selected, effective_start, effective_anchor)[-1:]
+    elif not split and side == "tax":
         selected = whole_tax_versions(selected, effective_start, anchor)[-1:]
     elif any(v.status != "EFFECTIVE" for v in selected):
         raise HttpError(409, "薪资档案同日变更未决")
@@ -137,6 +181,14 @@ def entity_weights(
     start = cursor = effective_start
     for v in selected:
         entity = version_entity(policy, v)
+        if (
+            not split
+            and mode == "NEW_ENTITY"
+            and side == "bank"
+            and policy.get("basis") == "PAYROLL_PROFILE"
+            and contract_entity_id is not None
+        ):
+            entity = contract_entity_id
         tax = TAX_TYPES.get(v.tax_type) if side == "tax" else None
         if type(entity) is not int or entity not in entities or (side == "tax" and not tax):
             raise HttpError(409, "缺少可验证的独立主体／报税类型")

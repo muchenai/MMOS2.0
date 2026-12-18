@@ -15,18 +15,25 @@ export function displayActions(actions: string[], view: string) {
   return ['pick', ...actions.filter((a) => !usageActions.includes(a))];
 }
 
-export function eligibleTarget(
-  project: Project,
+export function eligibleTargets(
+  projects: Project[],
   action: string,
   rows: Pick<Row, 'kind' | 'project_id' | 'manager_id'>[],
 ) {
   const grant = action === 'claim' ? 'extract' : action === 'edit_transfer' ? 'change' : 'request';
-  if (!project.eligible_target || !project.actions.includes(grant)) return false;
-  if (action === 'claim') return true;
-  if (action === 'edit_transfer') return rows.every((row) => row.manager_id === project.pm_id);
-  return rows.every(
-    (row) =>
-      row.project_id !== project.id &&
-      (row.kind === 'RELEASE' ? row.manager_id !== project.pm_id : row.manager_id === project.pm_id),
+  const authorized = projects.filter((p) => p.actions.includes(grant));
+  const targets = authorized.filter((p) => p.eligible_target);
+  if (action === 'claim') return targets;
+  if (action === 'edit_transfer') {
+    // 改派后安排仍保留原经理，修改时以当前项目的办理权限和负责人为准。
+    const managers = new Map(authorized.map((p) => [p.id, p.pm_id]));
+    return targets.filter((p) => p.pm_id && rows.every((row) => managers.get(row.project_id) === p.pm_id));
+  }
+  return targets.filter((project) =>
+    rows.every(
+      (row) =>
+        row.project_id !== project.id &&
+        (row.kind === 'RELEASE' ? row.manager_id !== project.pm_id : row.manager_id === project.pm_id),
+    ),
   );
 }

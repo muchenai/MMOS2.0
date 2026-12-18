@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Badge,
@@ -207,11 +207,18 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
   const [importEntityId, setImportEntityId] = useState<number | undefined>(undefined);
   const [importFiles, setImportFiles] = useState<UploadFile[]>([]);
   const [fileOverrides, setFileOverrides] = useState<Record<string, SocialFileOverride>>({});
+  const previewVersion = useRef(0);
   const [previewDirty, setPreviewDirty] = useState(false);
   const [importNote, setImportNote] = useState('');
   const [importPreview, setImportPreview] = useState<SocialImportPreviewOut | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [importBusy, setImportBusy] = useState(false);
+  const resetImportPreview = () => {
+    previewVersion.current++;
+    setImportPreview(null);
+    setPreviewDirty(false);
+    setImportError(null);
+  };
 
   // 预警关闭弹窗
   const [resolveAlertTarget, setResolveAlertTarget] =
@@ -228,8 +235,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
     const timer = window.setTimeout(() => {
       if (patch.month) {
         setMonth(patch.month);
-        setImportPreview(null);
-        setPreviewDirty(false);
+        resetImportPreview();
       }
       if (patch.tab) {
         setActiveTab(patch.tab);
@@ -325,22 +331,32 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
     }
   }, [entityId, debouncedProfileCity, profileStatusFilter, debouncedProfileSearch]);
 
+  const taskQuery = useMemo(
+    () => ({
+      month,
+      ...(entityId ? { entity_id: entityId } : {}),
+      ...(taskRoundFilter ? { batch_round: taskRoundFilter } : {}),
+      ...(taskStatusFilter ? { status: taskStatusFilter } : {}),
+    }),
+    [month, entityId, taskRoundFilter, taskStatusFilter],
+  );
+  const activeTaskQuery = useRef(taskQuery);
+  useLayoutEffect(() => {
+    activeTaskQuery.current = taskQuery;
+    return () => tasksCtrlRef.current?.abort();
+  }, [taskQuery]);
+
   const loadTasks = useCallback(async () => {
+    if (activeTaskQuery.current !== taskQuery) return;
     tasksCtrlRef.current?.abort();
     const ctrl = new AbortController();
     tasksCtrlRef.current = ctrl;
     setTasksLoading(true);
+    setTasksData(null);
+    setStopReminderData(null);
     try {
       const [tasksRes, remRes] = await Promise.all([
-        socialSecurityApi.tasks(
-          {
-            month,
-            ...(entityId ? { entity_id: entityId } : {}),
-            ...(taskRoundFilter ? { batch_round: taskRoundFilter } : {}),
-            ...(taskStatusFilter ? { status: taskStatusFilter } : {}),
-          },
-          ctrl.signal,
-        ),
+        socialSecurityApi.tasks(taskQuery, ctrl.signal),
         socialSecurityApi.stopReminders(month, ctrl.signal).catch(() => null),
       ]);
       if (ctrl.signal.aborted) return;
@@ -353,7 +369,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
     } finally {
       if (!ctrl.signal.aborted) setTasksLoading(false);
     }
-  }, [month, entityId, taskRoundFilter, taskStatusFilter]);
+  }, [month, taskQuery]);
 
   const loadLedger = useCallback(async () => {
     ledgerCtrlRef.current?.abort();
@@ -404,6 +420,9 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
   useEffect(() => {
     if (activeTab !== 'tasks') return;
     const timer = window.setTimeout(() => {
+      setCompleteTaskTarget(null);
+      setFailTaskTarget(null);
+      setStopReminderModalOpen(false);
       void loadTasks();
     }, 0);
     return () => window.clearTimeout(timer);
@@ -598,6 +617,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
   };
 
   const handleSubmitTask = async (task: SocialChangeTaskOut) => {
+    if (task.month !== month || tasksLoading) return;
     setActionBusy(true);
     try {
       await socialSecurityApi.submitTask(task.id, task.version, '已提交社保申报系统');
@@ -620,7 +640,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
   };
 
   const handleCompleteTask = async () => {
-    if (!completeTaskTarget) return;
+    if (!completeTaskTarget || completeTaskTarget.month !== month) return;
     const rawFile = receiptFileList[0]?.originFileObj;
     if (!rawFile) {
       setCompleteError('请先上传社保办理回执凭证（PDF 或图片）后再确认办结');
@@ -660,7 +680,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
   };
 
   const handleFailTask = async () => {
-    if (!failTaskTarget) return;
+    if (!failTaskTarget || failTaskTarget.month !== month) return;
     if (!failReason.trim()) {
       setFailError('请填写办理失败原因');
       return;
@@ -737,7 +757,9 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
       setImportError('请先选择至少 1 个 .xls 或 .xlsx 实缴明细或税票文件');
       return;
     }
+    const version = ++previewVersion.current;
     setImportBusy(true);
+    setImportPreview(null);
     setImportError(null);
     try {
       const res = await socialSecurityApi.previewPaymentsImport(
@@ -746,6 +768,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
         rawFiles,
         overridesMap,
       );
+      if (version !== previewVersion.current) return;
       setImportPreview(res);
       setPreviewDirty(false);
       if (res.error_count > 0) {
@@ -756,6 +779,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
         );
       }
     } catch (err) {
+      if (version !== previewVersion.current) return;
       setImportError(getErrMsg(err, '预检实缴文件失败'));
     } finally {
       setImportBusy(false);
@@ -764,7 +788,11 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
 
   const handleConfirmImport = async () => {
     const rawFiles = getRawUploadFiles();
-    if (!importEntityId || rawFiles.length === 0 || previewDirty) return;
+    if (
+      !importEntityId || !rawFiles.length || importBusy || previewDirty ||
+      !importPreview?.can_confirm || importPreview.default_month !== month ||
+      importPreview.payroll_entity_id !== importEntityId
+    ) return;
     setImportBusy(true);
     setImportError(null);
     try {
@@ -780,8 +808,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
       );
       setImportFiles([]);
       setFileOverrides({});
-      setImportPreview(null);
-      setPreviewDirty(false);
+      resetImportPreview();
       setImportNote('');
       void loadOverview();
       void loadLedger();
@@ -793,6 +820,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
   };
 
   const updateFileOverride = (filename: string, patch: Partial<SocialFileOverride>) => {
+    previewVersion.current++;
     setFileOverrides(prev => {
       const next = { ...prev, [filename]: { ...(prev[filename] || {}), ...patch } };
       return next;
@@ -888,8 +916,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
         onChange={val => {
           if (!val) return;
           setMonth(val.format('YYYY-MM'));
-          setImportPreview(null);
-          setPreviewDirty(false);
+          resetImportPreview();
         }}
         style={{ width: 130 }}
       />
@@ -1442,7 +1469,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                                   标记已提交
                                 </Button>
                               )}
-                              {(row.status === 'PENDING' || row.status === 'SUBMITTED') && (
+                              {row.status === 'SUBMITTED' && (
                                 <>
                                   <Button
                                     size="small"
@@ -1496,7 +1523,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                         </Button>
                         <Button
                           type="primary"
-                          disabled={!importPreview?.can_confirm || previewDirty}
+                          disabled={importBusy || !importPreview?.can_confirm || previewDirty}
                           loading={importBusy}
                           onClick={() => void handleConfirmImport()}
                         >
@@ -1521,8 +1548,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                           value={importEntityId}
                           onChange={val => {
                             setImportEntityId(val);
-                            setImportPreview(null);
-                            setPreviewDirty(false);
+                            resetImportPreview();
                           }}
                           options={entities.map(e => ({
                             value: e.id,
@@ -1547,14 +1573,10 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                         beforeUpload={() => false}
                         onChange={info => {
                           setImportFiles(info.fileList);
-                          setImportPreview(null);
-                          setPreviewDirty(false);
-                          setImportError(null);
+                          resetImportPreview();
                         }}
                         onRemove={file => {
-                          setImportError(null);
-                          setImportPreview(null);
-                          setPreviewDirty(false);
+                          resetImportPreview();
                           setFileOverrides(prev => {
                             const next = { ...prev };
                             delete next[file.name];

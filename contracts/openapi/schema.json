@@ -10593,6 +10593,18 @@
             "title": "Branch Name",
             "type": "string"
           },
+          "company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
           "currency": {
             "const": "CNY",
             "default": "CNY",
@@ -10704,6 +10716,28 @@
             "default": false,
             "title": "Can Reconcile",
             "type": "boolean"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
           },
           "currency": {
             "anyOf": [
@@ -10902,6 +10936,13 @@
       },
       "BankAccountPage": {
         "properties": {
+          "company_options": {
+            "items": {
+              "$ref": "#/components/schemas/BankCompanyOption"
+            },
+            "title": "Company Options",
+            "type": "array"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -10967,6 +11008,18 @@
               }
             ],
             "title": "Branch Name"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
           },
           "currency": {
             "anyOf": [
@@ -11162,6 +11215,24 @@
         "title": "BankCancelInput",
         "type": "object"
       },
+      "BankCompanyOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BankCompanyOption",
+        "type": "object"
+      },
       "BankImportCancel": {
         "additionalProperties": false,
         "properties": {
@@ -11242,6 +11313,10 @@
             "title": "Idempotency Key",
             "type": "string"
           },
+          "review_only": {
+            "title": "Review Only",
+            "type": "boolean"
+          },
           "version": {
             "exclusiveMinimum": 0,
             "title": "Version",
@@ -11267,6 +11342,18 @@
             ],
             "title": "Action",
             "type": "string"
+          },
+          "confirmed_system_balance": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed System Balance"
           },
           "entry_id": {
             "anyOf": [
@@ -11483,6 +11570,17 @@
       },
       "BankImportRowOut": {
         "properties": {
+          "balance_difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Difference"
+          },
           "bank_balance": {
             "anyOf": [
               {
@@ -11567,6 +11665,17 @@
             ],
             "title": "Expense"
           },
+          "has_time": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Time"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -11604,6 +11713,17 @@
               }
             ],
             "title": "Summary"
+          },
+          "system_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Balance"
           },
           "transaction_at": {
             "anyOf": [
@@ -21550,6 +21670,51 @@
         "title": "CliSession",
         "type": "object"
       },
+      "CloseApprovalLink": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_ref": {
+            "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "month",
+          "expected_revision",
+          "idempotency_key",
+          "approval_ref"
+        ],
+        "title": "CloseApprovalLink",
+        "type": "object"
+      },
       "CloseCollect": {
         "additionalProperties": false,
         "properties": {
@@ -21849,6 +22014,11 @@
             "title": "Locked At",
             "type": "string"
           },
+          "mode": {
+            "default": "ARCHIVED",
+            "title": "Mode",
+            "type": "string"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -21894,6 +22064,28 @@
       },
       "ClosingStatus": {
         "properties": {
+          "active_close_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Close Id"
+          },
+          "active_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Version"
+          },
           "calculation_id": {
             "anyOf": [
               {
@@ -21922,6 +22114,11 @@
             },
             "title": "History",
             "type": "array"
+          },
+          "linked_approval_ref": {
+            "default": "",
+            "title": "Linked Approval Ref",
+            "type": "string"
           },
           "month": {
             "title": "Month",
@@ -41020,6 +41217,35 @@
               }
             ],
             "title": "Bank Account Id"
+          },
+          "cash_entry_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Entry Id"
+          },
+          "cash_entry_version": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Entry Version"
+          },
+          "confirm_new_income": {
+            "default": false,
+            "title": "Confirm New Income",
+            "type": "boolean"
           },
           "cumulative_amount": {
             "anyOf": [
@@ -80779,9 +81005,16 @@
         "additionalProperties": false,
         "properties": {
           "close_id": {
-            "exclusiveMinimum": 0,
-            "title": "Close Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Id"
           },
           "idempotency_key": {
             "format": "uuid",
@@ -80795,11 +81028,34 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "required": [
           "idempotency_key",
-          "close_id",
           "kind"
         ],
         "title": "SalarySettlementIn",
@@ -81451,6 +81707,40 @@
         "title": "ScheduleProject",
         "type": "object"
       },
+      "ScheduleProjectOption": {
+        "properties": {
+          "current": {
+            "default": true,
+            "title": "Current",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ScheduleProjectOption",
+        "type": "object"
+      },
       "ScheduleRestSummary": {
         "properties": {
           "original_pm_name": {
@@ -82051,11 +82341,25 @@
             "title": "Items",
             "type": "array"
           },
+          "major_options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Major Options",
+            "type": "array"
+          },
           "managers": {
             "items": {
               "$ref": "#/components/schemas/ScheduleOption"
             },
             "title": "Managers",
+            "type": "array"
+          },
+          "project_options": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleProjectOption"
+            },
+            "title": "Project Options",
             "type": "array"
           },
           "scope_total": {
@@ -86157,9 +86461,16 @@
         "additionalProperties": false,
         "properties": {
           "close_id": {
-            "exclusiveMinimum": 0,
-            "title": "Close Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Id"
           },
           "department": {
             "default": "",
@@ -86190,6 +86501,18 @@
             "title": "Kind",
             "type": "string"
           },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
           "person_id": {
             "anyOf": [
               {
@@ -86205,7 +86528,6 @@
         },
         "required": [
           "idempotency_key",
-          "close_id",
           "kind",
           "file_format"
         ],
@@ -86348,19 +86670,49 @@
             "type": "boolean"
           },
           "close_id": {
-            "exclusiveMinimum": 0,
-            "title": "Close Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Id"
           },
           "idempotency_key": {
             "format": "uuid",
             "title": "Idempotency Key",
             "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "required": [
-          "idempotency_key",
-          "close_id"
+          "idempotency_key"
         ],
         "title": "SlipGenerateIn",
         "type": "object"
@@ -86447,6 +86799,17 @@
       },
       "SlipPeriodOut": {
         "properties": {
+          "calculation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculation Id"
+          },
           "close_id": {
             "anyOf": [
               {
@@ -86460,6 +86823,16 @@
           },
           "month": {
             "title": "Month",
+            "type": "string"
+          },
+          "ready": {
+            "default": false,
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "state": {
+            "default": "COLLECTING",
+            "title": "State",
             "type": "string"
           },
           "version": {
@@ -120375,6 +120748,26 @@
           },
           {
             "in": "query",
+            "name": "project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Ids"
+            }
+          },
+          {
+            "in": "query",
             "name": "search",
             "required": false,
             "schema": {
@@ -120395,12 +120788,50 @@
           },
           {
             "in": "query",
+            "name": "member_types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Member Types"
+            }
+          },
+          {
+            "in": "query",
             "name": "training_stage",
             "required": false,
             "schema": {
               "default": "",
               "title": "Training Stage",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "training_stages",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Training Stages"
             }
           },
           {
@@ -120415,6 +120846,25 @@
           },
           {
             "in": "query",
+            "name": "anomalies",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Anomalies"
+            }
+          },
+          {
+            "in": "query",
             "name": "special_plan",
             "required": false,
             "schema": {
@@ -120425,12 +120875,50 @@
           },
           {
             "in": "query",
+            "name": "special_plans",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Special Plans"
+            }
+          },
+          {
+            "in": "query",
             "name": "work_type",
             "required": false,
             "schema": {
               "default": "",
               "title": "Work Type",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "work_types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Work Types"
             }
           },
           {
@@ -131909,6 +132397,26 @@
           },
           {
             "in": "query",
+            "name": "project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Ids"
+            }
+          },
+          {
+            "in": "query",
             "name": "arrangement_id",
             "required": false,
             "schema": {
@@ -132007,12 +132515,51 @@
           },
           {
             "in": "query",
+            "name": "manager_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Manager Ids"
+            }
+          },
+          {
+            "in": "query",
             "name": "classification",
             "required": false,
             "schema": {
               "default": "",
               "title": "Classification",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "classifications",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Classifications"
             }
           },
           {
@@ -132027,12 +132574,50 @@
           },
           {
             "in": "query",
+            "name": "relations",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Relations"
+            }
+          },
+          {
+            "in": "query",
             "name": "status",
             "required": false,
             "schema": {
               "default": "",
               "title": "Status",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Statuses"
             }
           },
           {
@@ -132085,6 +132670,25 @@
           },
           {
             "in": "query",
+            "name": "majors",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Majors"
+            }
+          },
+          {
+            "in": "query",
             "name": "starts_from",
             "required": false,
             "schema": {
@@ -132125,6 +132729,25 @@
               "default": "",
               "title": "Availability",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "availabilities",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Availabilities"
             }
           },
           {
@@ -173441,6 +174064,104 @@
         ]
       }
     },
+    "/api/v1/payroll/closing/approval-link": {
+      "post": {
+        "operationId": "modules_payroll_closing_api_salary_close_approval_link",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseApprovalLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosingReceipt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Salary Close Approval Link",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/closing/calculate": {
       "post": {
         "operationId": "modules_payroll_closing_api_salary_close_calculate",
@@ -186739,6 +187460,26 @@
                 }
               ],
               "title": "Corrects Version"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fund_contribution_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NORMAL",
+                    "BACKPAY"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fund Contribution Type"
             }
           }
         ],

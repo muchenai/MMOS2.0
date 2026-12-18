@@ -287,3 +287,23 @@ it('rejects negative zero, oversized balance, invalid account number and formats
   fireEvent.click(historyDialog.getByRole('tab', { name: '期初记录' }));
   expect(await historyDialog.findByText('2026-11-02 09:05')).toBeInTheDocument();
 });
+
+it('binds a legacy account only after selecting an internal company', async () => {
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/bank-accounts')
+    ? ok({ items: [{ ...account, field_access: { ...access, bank_id: access.bank_name, currency: access.name } }], count: 1, company_options: [{ id: 48, name: '独立主体' }], field_access: access })
+    : path.endsWith('/bank-balances') ? ok({ items: [], field_access: access })
+    : originalGet(path, options));
+  patch.mockResolvedValueOnce(ok({ ...account, company_id: 48, company_name: '独立主体' }));
+  openPage();
+  fireEvent.click(await screen.findByRole('tab', { name: '银行账户' }));
+  expect(await screen.findByText('未绑定')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /^编\s*辑$/ }));
+  const dialog = within(await screen.findByRole('dialog'));
+  fireEvent.mouseDown(dialog.getByRole('combobox', { name: '公司主体' }));
+  fireEvent.click(await screen.findByText('独立主体'));
+  fireEvent.click(dialog.getByRole('button', { name: /^保\s*存$/ }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-accounts/{account_id}', expect.objectContaining({
+    body: expect.objectContaining({ company_id: 48, version: 1 }),
+  })));
+});

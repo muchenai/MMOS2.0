@@ -78,6 +78,54 @@ def test_hxfp007_037_roster_and_fulltime_expose_origin_and_confirmed_destination
     assert receiver_client.get(ROOT + "rows", {"view": "fulltime"}).json()["items"] == []
 
 
+def test_fulltime_pool_filters_on_release_until_transfer_takes_effect(roster, monkeypatch):
+    f = roster
+
+    def pool_for(project, manager):
+        return services.scheduling_rows(
+            f.receiver, view="fulltime", project_ids=[project.pk], manager_ids=[manager.pk]
+        )
+
+    published = transfers.release(f, starts_on=TODAY)
+    assert pool_for(f.source, f.original_person)["total"] == 1
+    assert pool_for(f.target, f.receiver_person)["total"] == 0
+    confirmed = transfers.decide(f, transfers.request(f, published))
+    assert confirmed["status"] == "SUCCEEDED"
+    page = pool_for(f.source, f.original_person)
+    [row] = page["items"]
+    assert [p["id"] for p in page["project_options"]] == [f.source.pk]
+    assert [m["id"] for m in page["managers"]] == [f.original_person.pk]
+    assert row["project_name"] == f.source.project_name
+    assert row["project_code"] == f.source.project_code
+    assert row["manager_name"] == f.original_person.name
+    assert row["starts_on"] == TODAY
+    assert row["arrangement_id"] == published["result"]["arrangement_id"]
+    assert row["confirmed_plan_status"] == "CONFIRMED"
+    assert row["confirmed_plan_project_name"] == f.target.project_name
+    assert row["confirmed_plan_starts_on"] == TOMORROW
+    assert row["actions"] == []
+    assert pool_for(f.target, f.receiver_person)["total"] == 0
+    assert pool_for(f.source, f.receiver_person)["total"] == 0
+    assert pool_for(f.target, f.original_person)["total"] == 0
+
+    cancelled = services.cancel_personnel_transfers(
+        f.receiver, request_key="cancel", rows=[transfers.edit_row(f, confirmed)]
+    )[0]
+    assert cancelled["status"] == "SUCCEEDED"
+    [available] = pool_for(f.source, f.original_person)["items"]
+    assert "transfer" in available["actions"]
+    assert not available.get("confirmed_plan_project_name")
+
+    pending = transfers.request(f, published, key="request-again")
+    confirmed = transfers.decide(f, pending, key="confirm-again")
+    transfers.set_date(monkeypatch, TOMORROW)
+    active = services.activate_personnel_transfer(
+        confirmed["result"]["arrangement_id"], version=confirmed["version"]
+    )
+    assert active["status"] == "ACTIVE"
+    assert pool_for(f.source, f.original_person)["scope_total"] == 0
+
+
 def test_hxfp032_048_duplicate_release_and_loan_overlap_return_conflict_details(loan_roster):
     """HXFP-032 & HXFP-048: 重复设置预计释放及借调/换项区间重叠时返回明确冲突安排详情。"""
     f = loan_roster

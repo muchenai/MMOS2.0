@@ -29,7 +29,11 @@ from .use_cases.approval_instances import (
     apply_feishu_approval_instance,
     normalize_approval_instance,
 )
-from .use_cases.approval_mappings import approval_target_mappings, save_approval_target_mapping
+from .use_cases.approval_mappings import (
+    approval_target_mappings,
+    approval_targets_match_evidence,
+    save_approval_target_mapping,
+)
 from .use_cases.approval_observation import (
     check_approval_observation_config,
     observe_approval_event,
@@ -271,6 +275,7 @@ __all__ = [
     "sync_hr_approval_instances",
     "sync_hr_approvals",
     "approval_target_mappings",
+    "approval_targets_match_evidence",
     "save_approval_target_mapping",
     "recover_approval_events",
     "process_approval_inbox_event",
@@ -1291,6 +1296,12 @@ def inspect_file_reference(actor, file_id, **options):
 __all__ += ["inspect_file_reference"]
 
 __all__ += ["system_runtime_status"]
+
+
+def require_cash_approval_release(actor, record_id):
+    from .use_cases.finance_payment_targets import require_cash_approval_release as execute
+
+    execute(actor, record_id)
 
 
 def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):

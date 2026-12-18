@@ -23,9 +23,9 @@ test('已授权薪资人员查封口金额，切换工号后清除旧行；未�
   await expect(page.getByRole('cell', { name: '102.35' })).toBeVisible();
   await page.getByRole('searchbox', { name: '员工编号' }).fill('MCE-ABSENT');
   await page.getByRole('searchbox', { name: '员工编号' }).press('Enter');
-  await expect(page.getByText('没有匹配的核对人员')).toBeVisible();
+  await expect(page.getByText('未找到匹配人员')).toBeVisible();
   await expect(page.getByText('合成核对员工')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /锁账|导出/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /锁账|归档|导出/ })).toHaveCount(0);
   const before = reads;
   allowed = false;
   await page.reload();

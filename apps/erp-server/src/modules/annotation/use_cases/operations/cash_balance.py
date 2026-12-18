@@ -394,8 +394,8 @@ def _account_running_balances(actor, items):
     )
     if not visible:
         return items
-    from ...models.bank_imports import BankImportRow
     from ..banking.balances import unreconciled_import_accounts
+    from ..banking.timing import ambiguous_times, booked_times
 
     selected = {item["id"]: item for item in items}
     for item in items:
@@ -454,27 +454,24 @@ def _account_running_balances(actor, items):
                 pending.add(account_id)
         else:
             rows.append(row)
-    source_times = {
-        row["entry_id"]: timezone.localtime(row["transaction_at"]).time().replace(tzinfo=None)
-        for row in BankImportRow.objects.filter(
-            status__in=["POSTED", "MATCHED"],
-            batch__status="CONFIRMED",
-            entry__in=eligible.filter(in_window),
-            transaction_at__isnull=False,
-        ).values("entry_id", "transaction_at")
+    source_times = booked_times(eligible.filter(in_window))
+    bank_days = {
+        (r["bank_account_id"], r["entry_day"])
+        for r in rows
+        if r["entry_id"] in source_times and r["net"] is not None
     }
+    ambiguous = ambiguous_times(
+        (r["bank_account_id"], r["entry_day"], source_times.get(r["entry_id"]))
+        for r in rows
+        if r["net"] is not None and (r["bank_account_id"], r["entry_day"]) in bank_days
+    )
     rows.sort(
         key=lambda row: (
             row["entry_day"],
-            source_times.get(row["entry_id"], time.min),
+            source_times.get(row["entry_id"]) or time.min,
             row["entry_id"],
         )
     )
-    date_only_days = {
-        (row["bank_account_id"], row["entry_day"])
-        for row in rows
-        if row["entry_id"] not in source_times and row["net"] is not None
-    }
     for row in rows:
         account_id = row["bank_account_id"]
         before = totals[account_id]
@@ -485,8 +482,10 @@ def _account_running_balances(actor, items):
         if row["entry_id"] in selected:
             item = selected[row["entry_id"]]
             uncertain_time = (
-                row["entry_id"] in source_times and (account_id, row["entry_day"]) in date_only_days
-            )
+                account_id,
+                row["entry_day"],
+                source_times.get(row["entry_id"]),
+            ) in ambiguous
             known = account_id not in pending and not uncertain_time
             balance = money(totals[account_id]) if known else None
             item.update(

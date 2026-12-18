@@ -61,6 +61,27 @@ def test_form_callback_queues_one_followup(contract, monkeypatch):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("event", ["sign-task-abolishing", "sign-task-revoked"])
+def test_legacy_abolishing_retry_callback_follows_original_task(contract, monkeypatch, event):
+    contract.details.update(
+        state="retry_ready",
+        task_id="",
+        terminal_retry={"task_id": "task-42", "provider_status": "abolishing"},
+    )
+    contract.save(update_fields=["details"])
+    queued = []
+    monkeypatch.setattr(
+        "modules.hr.services.request_direct_onboarding_contract",
+        lambda onboarding_id, **kwargs: queued.append((onboarding_id, kwargs)),
+    )
+    result = receive_callback(form(event=event, signTaskId="task-42"), "", {})
+    assert result.queued
+    assert queued == [(contract.details["onboarding_id"], {"followup_only": True})]
+    contract.refresh_from_db()
+    assert contract.details["state"] == "retry_ready"
+
+
+@pytest.mark.django_db
 def test_json_callback_queues_followup(contract, monkeypatch):
     queued = []
     monkeypatch.setattr(

@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfigProvider } from "antd";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { AcceptanceV2Actions, AcceptanceV2Editor } from "./AcceptanceV2";
@@ -112,6 +113,56 @@ it("edits the compact form without sending hidden historical fields", async () =
   expect(body).not.toHaveProperty("delivery_scope");
   expect(body).not.toHaveProperty("material_url");
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/submit"), expect.objectContaining({ body: { version: 3 } })));
+});
+
+it.each([
+  { incoming: batch, version: 4, quantity: "2000" },
+  { incoming: { ...batch, version: 5, quantity_description: "3000", can_submit: false }, version: 5, quantity: "3000" },
+])("reopens version $version after a failed submission with list version $incoming.version", async ({ incoming, version, quantity }) => {
+  const saved = { ...batch, version: 4, quantity_description: "2000" };
+  const changed = vi.fn();
+  patch.mockResolvedValueOnce(ok(saved));
+  post.mockResolvedValueOnce({ error: { detail: "提交未成功" }, response: new Response(null, { status: 422 }) });
+  const editor = (row: Acceptance) => <AppProviders><ConfigProvider theme={{ token: { motion: false } }}>
+    <AcceptanceV2Editor batch={row} projectId={12} onChanged={changed} onDenied={vi.fn()} />
+  </ConfigProvider></AppProviders>;
+  const view = render(editor(batch));
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "2000" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交验收" }));
+  await screen.findByText(/提交未成功/);
+  expect(post).toHaveBeenCalledWith(expect.stringContaining("/submit"), expect.objectContaining({ body: { version: 4 } }));
+  expect(changed).toHaveBeenCalledExactlyOnceWith(saved);
+  expect(screen.getByText(/草稿已保存/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /关闭|Close/ }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  view.rerender(editor(incoming));
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  expect(screen.getByLabelText("验收数据量")).toHaveValue(quantity);
+  if (!incoming.can_submit) expect(screen.queryByRole("button", { name: "提交验收" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(patch).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({
+    body: expect.objectContaining({ version, quantity_description: quantity }),
+  })));
+});
+
+it("keeps the editor open for an in-place retry without saving the same edit twice", async () => {
+  const changed = vi.fn();
+  patch.mockResolvedValueOnce(ok({ ...batch, version: 4, quantity_description: "2000" }));
+  post.mockResolvedValueOnce({ error: { detail: "提交未成功" }, response: new Response(null, { status: 422 }) })
+    .mockResolvedValueOnce(ok({ ...batch, status: "SUBMITTED", version: 5 }));
+  render(<AppProviders><AcceptanceTable items={[batch]} navigate={vi.fn()} onChanged={changed} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("验收数据量"), { target: { value: "2000" } });
+  fireEvent.click(dialog.getByRole("button", { name: "提交验收" }));
+  await dialog.findByText(/提交未成功/);
+  expect(dialog.getByLabelText("验收数据量")).toHaveValue("2000");
+  fireEvent.click(dialog.getByRole("button", { name: "提交验收" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post).toHaveBeenLastCalledWith(expect.stringContaining("/submit"), expect.objectContaining({ body: { version: 4 } }));
+  expect(patch).toHaveBeenCalledOnce();
+  expect(changed).toHaveBeenCalledOnce();
 });
 
 it("reviews from the acceptance page with version and a required return reason", async () => {

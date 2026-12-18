@@ -499,7 +499,7 @@ it("restores quotation stage, search and pagination after explicit detail return
   fireEvent.click(await screen.findByRole("tab", { name: "报价结果" }));
   fireEvent.change(screen.getByLabelText("搜索报价项目"), { target: { value: "customer" } });
   fireEvent.keyDown(screen.getByLabelText("搜索报价项目"), { key: "Enter", code: "Enter", keyCode: 13 });
-  fireEvent.click(screen.getByTitle("3"));
+    fireEvent.click(await screen.findByTitle("3"));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { search: "customer", stage: "SUCCEEDED", limit: 20, offset: 40 } } })));
   fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
   expect(screen.queryByLabelText("搜索报价项目")).not.toBeInTheDocument();

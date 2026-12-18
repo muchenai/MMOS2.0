@@ -124,15 +124,21 @@ it('translates English work type codes and deduplicates repeated labels', async 
   expect(screen.queryByText(/ANNOTATION/)).not.toBeInTheDocument();
 });
 
-it('persists directory filters and selected project label across remount and clears cleanly', async () => {
+it('persists multi-select directory filters and selected project labels across remount and clears cleanly', async () => {
   get.mockImplementation((path: string) => Promise.resolve({
     data: path.endsWith('/projects')
-      ? { count: 1, items: [{ project_id: 12, project_name: '合成项目' }] }
+      ? {
+          count: 2,
+          items: [
+            { project_id: 12, project_name: '合成项目' },
+            { project_id: 15, project_name: '评测项目', project_code: 'EVAL-15' },
+          ],
+        }
       : {
           count: 1, people_count: 1, items: [{
             key: 'person:1', project_id: 12, project_code: 'TEST-12', project_name: '合成项目',
             name: '合成人员', employee_no: 'MCE00000001', position: '标注员', member_type: 'INTERNAL',
-            work_types: ['标注'], special_plans: [], training_stage: '', onboarding_anomalies: [], relation_review_state: 'NORMAL',
+            work_types: ['标注'], special_plans: ['晨星计划'], training_stage: '', onboarding_anomalies: [], relation_review_state: 'NORMAL',
           }],
         },
     response: new Response(),
@@ -149,18 +155,68 @@ it('persists directory filters and selected project label across remount and cle
 
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '项目筛选' }));
   fireEvent.click(await screen.findByText('合成项目', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(await screen.findByText('评测项目 · EVAL-15', { selector: '.ant-select-item-option-content' }));
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '人员类别' }));
+  fireEvent.click(await screen.findByText('内部人员', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(await screen.findByText('外部人员', { selector: '.ant-select-item-option-content' }));
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '培训阶段' }));
+  fireEvent.click(await screen.findByText('培训通过', { selector: '.ant-select-item-option-content' }));
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '入职异常' }));
+  fireEvent.click(await screen.findByText('资料不全', { selector: '.ant-select-item-option-content' }));
+
+  const planCombo = screen.getByRole('combobox', { name: '特殊计划' });
+  fireEvent.mouseDown(planCombo);
+  fireEvent.click(await screen.findByText('晨星计划', { selector: '.ant-select-item-option-content' }));
+
+  const workTypeCombo = screen.getByRole('combobox', { name: '工作类型' });
+  fireEvent.mouseDown(workTypeCombo);
+  fireEvent.click(await screen.findByText('标注', { selector: '.ant-select-item-option-content' }));
+
   const search = screen.getByRole('searchbox', { name: '搜索项目人员' });
   fireEvent.change(search, { target: { value: 'MCE00000001' } });
   fireEvent.keyDown(search, { key: 'Enter', code: 'Enter' });
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(
     '/api/v1/annotation-projects/project-personnel',
-    expect.objectContaining({ params: { query: expect.objectContaining({ project_id: 12, search: 'MCE00000001' }) } }),
+    expect.objectContaining({
+      params: {
+        query: expect.objectContaining({
+          project_ids: [12, 15],
+          member_types: ['INTERNAL', 'EXTERNAL'],
+          training_stages: ['passed'],
+          anomalies: ['MATERIAL_INCOMPLETE'],
+          special_plans: ['晨星计划'],
+          work_types: ['标注'],
+          search: 'MCE00000001',
+        }),
+      },
+    }),
   ));
   view.unmount();
 
-  // Remount — selected project keeps label (not numeric "12") and search stays filled.
+  // Remount — persisted multi-select query is restored immediately and selected project options keep readable labels.
   render(renderSummary());
-  expect(await screen.findByText('合成项目', { selector: '.ant-select-content' })).toBeInTheDocument();
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    '/api/v1/annotation-projects/project-personnel',
+    expect.objectContaining({
+      params: {
+        query: expect.objectContaining({
+          project_ids: [12, 15],
+          member_types: ['INTERNAL', 'EXTERNAL'],
+          training_stages: ['passed'],
+          anomalies: ['MATERIAL_INCOMPLETE'],
+          special_plans: ['晨星计划'],
+          work_types: ['标注'],
+          search: 'MCE00000001',
+        }),
+      },
+    }),
+  ));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '项目筛选' }));
+  expect(await screen.findByText('合成项目', { selector: '.ant-select-item-option-selected .ant-select-item-option-content' })).toBeInTheDocument();
+  expect(screen.getByText('评测项目 · EVAL-15', { selector: '.ant-select-item-option-selected .ant-select-item-option-content' })).toBeInTheDocument();
   expect(screen.getByRole('searchbox', { name: '搜索项目人员' })).toHaveValue('MCE00000001');
 
   fireEvent.click(screen.getByRole('button', { name: '清除条件' }));
@@ -169,7 +225,7 @@ it('persists directory filters and selected project label across remount and cle
     const [path, options] = get.mock.lastCall ?? [];
     expect(path).toBe('/api/v1/annotation-projects/project-personnel');
     expect(options?.params?.query).toMatchObject({ search: '', offset: 0 });
-    expect(options?.params?.query?.project_id).toBeUndefined();
+    expect(options?.params?.query?.project_ids).toBeUndefined();
   });
 });
 
@@ -242,4 +298,34 @@ it('keeps the 8 directory column widths and scroll.x within 1120px so relation a
   const headerTitles = Array.from(table!.querySelectorAll('thead th'))
     .map(th => th.textContent?.trim());
   expect(headerTitles).toEqual(['项目', '姓名 / 人员编号', '类别', '岗位', '工作类型', '培训 / 入职 / 计划', '关系', '操作']);
+});
+
+it('re-queries after clearing a project that no longer exists', async () => {
+  get.mockImplementation((path: string, input) => {
+    if (path.endsWith('/projects'))
+      return Promise.resolve({
+        data: { count: 1, items: [{ project_id: 12, project_name: '待移除项目' }] },
+        response: new Response(),
+      });
+    if (input.params.query.project_ids?.length)
+      return Promise.resolve({ error: { detail: 'gone' }, response: new Response(null, { status: 404 }) });
+    return Promise.resolve({ data: { count: 0, people_count: 0, items: [] }, response: new Response() });
+  });
+  render(
+    <AppProviders>
+      <ProjectPersonnelSummary navigate={vi.fn()} />
+    </AppProviders>,
+  );
+  await screen.findByText(/共 0 人/);
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '项目筛选' }));
+  fireEvent.click(await screen.findByText('待移除项目', { selector: '.ant-select-item-option-content' }));
+  await screen.findByText(/当前无权访问或记录不存在/);
+  fireEvent.click(screen.getByRole('button', { name: '清除条件' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '清除条件' })).not.toBeInTheDocument());
+  const calls = () =>
+    get.mock.calls
+      .filter(([path]) => path.endsWith('/project-personnel'))
+      .map(([, input]) => input.params.query.project_ids ?? []);
+  await waitFor(() => expect(calls()).toEqual([[], [12], []]));
+  expect(await screen.findByText(/共 0 人/)).toBeInTheDocument();
 });

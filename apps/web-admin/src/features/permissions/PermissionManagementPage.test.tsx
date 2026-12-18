@@ -46,8 +46,8 @@ it("selects multiple people for one preview and save", async () => {
   render(<AppProviders><PermissionEditor initial={{ kind: "binding", name: "", description: "", effect: "allow", include_descendants: false, is_active: true, reason: "批量", target_type: "person", role_id: 1, scopes: [] }} data={{ ...base, people }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   const input = screen.getByRole("combobox", { name: "授权人员" });
   fireEvent.mouseDown(input);
-  fireEvent.click(await screen.findByText("批量甲", { selector: ".ant-select-item-option-content > span" }));
-  fireEvent.click(await screen.findByText("批量乙", { selector: ".ant-select-item-option-content > span" }));
+  fireEvent.click(await screen.findByText("批量甲", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("批量乙", { selector: ".ant-select-item-option-content" }));
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ person_ids: [1, 2] }) })));
 });

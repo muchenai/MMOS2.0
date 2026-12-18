@@ -1,13 +1,14 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { Alert, Button, Form, Input, Modal, Typography } from "antd";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Alert, Button, Form, Input, Modal, Select, Typography } from "antd";
 import { DateInput } from "@mmos/ui";
 import { BankAccountField } from "../banking/BankAccountField";
-import { useMutation } from "../projects/useResource";
+import { cashApi, type CashEntry } from "../operations/cashApi";
+import { useMutation, useResource } from "../projects/useResource";
 import { allocationTotal, cashCents, cashInputCents, cashMoney } from "../operations/cashMoney";
 import { newRequestKey } from "./validation";
 import { settlementApi, type Invoice } from "./api";
 
-type Values = { bank_account_id?: number; cumulative_amount: string; received_on: string; payer: string; summary: string; allocations: { amount: string }[] };
+type Values = { bank_account_id?: number; income_source?: number | "new"; cumulative_amount: string; received_on: string; payer: string; summary: string; allocations: { amount: string }[] };
 const amountRules = [
   { required: true, message: "请填写累计金额，无回款填0" },
   {
@@ -29,6 +30,23 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
   const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
   const mutation = useMutation(onDenied);
   const cumulative = Form.useWatch("cumulative_amount", form) as string | undefined;
+  const account = Form.useWatch("bank_account_id", form);
+  const date = Form.useWatch("received_on", form);
+  const selected = Form.useWatch("income_source", form);
+  const income = useResource(useCallback(async (signal: AbortSignal) => {
+    const rows: CashEntry[] = [];
+    if (!open || !allowed || !account || !date) return rows;
+    for (;;) {
+      const page = await cashApi.entries({
+        bank_account_id: account, date_from: date, date_to: date, direction: "income",
+        unallocated_only: true, offset: rows.length, limit: 200,
+      }, signal);
+      rows.push(...page.items);
+      if (!page.items.length || rows.length >= page.total || page.items.length < 200 || signal.aborted) break;
+    }
+    return rows.filter(row => !row.original_entry_id && !row.transfer_status && row.source_kind !== "LEGACY" && cashCents(row.unallocated_amount) !== null);
+  }, [open, allowed, date, account]), { refreshOnPermissionsChanged: true });
+  const selectedIncome = income.data?.find(row => row.id === selected);
   const amount = cashInputCents(cumulative);
   const previous = cashCents(invoice.received_amount);
   const delta = amount === null || previous === null || amount < previous ? null : amount - previous;
@@ -46,7 +64,9 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
     <Modal title={`登记回款 · ${invoice.invoice_no}`} open={open && allowed} width={800} destroyOnHidden okText="保存回款" cancelText="取消" confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) { mutation.reset(); setOpen(false); } }} onOk={() => form.submit()}>
 
       {(mutation.error || validation) && <Alert type="error" showIcon title={validation || mutation.error?.message} />}
-      <Form form={form} layout="vertical" onFinish={values => {
+      <Form form={form} layout="vertical" onValuesChange={changed => {
+        if ("received_on" in changed || "bank_account_id" in changed) form.setFieldValue("income_source", undefined);
+      }} onFinish={values => {
         if (!authority.current) return;
         setValidation("");
         const current = cashCents(invoice.received_amount);
@@ -65,7 +85,20 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
         }
         const sum = allocationTotal(links.map(line => line.amount));
         if ((sum ?? 0n) !== next) { setValidation("各验收累计分配合计必须等于整票累计回款"); return; }
-        const body = { ...(values.bank_account_id ? { bank_account_id: values.bank_account_id } : {}), version: invoice.version, cumulative_amount: cashMoney(next), received_on: values.received_on, payer: values.payer.trim(), summary: values.summary.trim(), allocations: links };
+        const source = income.data?.find(row => row.id === values.income_source);
+        if (typeof values.income_source === "number" && (!source || next === current || (cashCents(source.unallocated_amount) ?? 0n) < next - current)) {
+          setValidation("请选择可分配金额足够的已有收入");
+          return;
+        }
+        if (next > current && !values.income_source) {
+          const hasCandidate = income.data?.some(row => (cashCents(row.unallocated_amount) ?? 0n) >= next - current);
+          if (income.loading || income.error || !income.data || hasCandidate) {
+            setValidation("请选择已有收入或确认新增一笔交易");
+            return;
+          }
+        }
+        const selection = source ? { cash_entry_id: source.id, cash_entry_version: source.version } : {};
+        const body = { ...selection, confirm_new_income: values.income_source === "new", ...(values.bank_account_id ? { bank_account_id: values.bank_account_id } : {}), version: invoice.version, cumulative_amount: cashMoney(next), received_on: values.received_on, payer: values.payer.trim(), summary: values.summary.trim(), allocations: links };
         const content = JSON.stringify(body);
         if (!attempt.current || attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
         void mutation.run(() => settlementApi.registerInvoiceReceipt(invoice.id, { ...body, idempotency_key: attempt.current!.key }), () => {
@@ -75,11 +108,26 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
         });
       }}>
         <Form.Item name="cumulative_amount" label="整票累计回款（元）" validateFirst rules={amountRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>
-        <Typography.Paragraph role="status">当前已收 {invoice.received_amount ?? "—"} 元；本次新增收入 {delta === null ? "—" : `${cashMoney(delta)} 元`}</Typography.Paragraph>
+        <Typography.Paragraph role="status">当前已收 {invoice.received_amount ?? "—"} 元；{selectedIncome ? "本次关联收入" : "本次新增收入"} {delta === null ? "—" : `${cashMoney(delta)} 元`}</Typography.Paragraph>
         <BankAccountField disabled={mutation.pending} />
         <Form.Item name="received_on" label="实际回款日期" rules={[{ required: true, message: "请选择实际回款日期" }]}><DateInput disabled={mutation.pending} /></Form.Item>
-        <Form.Item name="payer" label="付款人" rules={[{ required: true, whitespace: true, message: "请填写付款人" }]}><Input maxLength={200} disabled={mutation.pending} /></Form.Item>
-        <Form.Item name="summary" label="回款摘要" rules={[{ required: true, whitespace: true, message: "请填写回款摘要" }]}><Input maxLength={1000} disabled={mutation.pending} /></Form.Item>
+        {account && date && <Form.Item name="income_source" label="收入流水">
+          <Select loading={income.loading} disabled={mutation.pending} allowClear showSearch optionFilterProp="label"
+            options={[
+              { value: "new", label: "确认新增一笔收入" },
+              ...(income.data ?? []).map(row => ({
+                value: row.id, label: ["#" + row.id, row.payer, row.summary, "可分配 " + row.unallocated_amount + " 元"].filter(Boolean).join(" · "),
+                disabled: delta !== null && (cashCents(row.unallocated_amount) ?? 0n) < delta,
+              })),
+            ]}
+            onChange={value => {
+              const entry = income.data?.find(row => row.id === value);
+              if (entry) form.setFieldsValue({ payer: entry.payer ?? "", summary: entry.summary ?? "" });
+            }} />
+        </Form.Item>}
+        {income.error && <Alert type="error" title={income.error.message} action={<Button onClick={income.reload}>重试</Button>} />}
+        <Form.Item name="payer" label="付款人" rules={[{ required: true, whitespace: true, message: "请填写付款人" }]}><Input maxLength={200} disabled={mutation.pending || !!selectedIncome?.payer} /></Form.Item>
+        <Form.Item name="summary" label="回款摘要" rules={[{ required: true, whitespace: true, message: "请填写回款摘要" }]}><Input maxLength={1000} disabled={mutation.pending || !!selectedIncome?.summary} /></Form.Item>
         <Typography.Title level={5}>各验收累计分配</Typography.Title>
 
         {invoice.allocations.map((line, index) => <Form.Item key={line.id} name={["allocations", index, "amount"]} label={`${line.project_name} · ${line.acceptance_no || line.batch_title}`} extra={`应收 ${line.amount} 元，原累计回款 ${line.received_amount ?? "—"} 元`} validateFirst rules={amountRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>)}

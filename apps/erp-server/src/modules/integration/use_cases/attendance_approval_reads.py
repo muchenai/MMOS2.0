@@ -7,15 +7,17 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
+from ..dto.approval_display import validate_backfill_range
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
 from ..feishu.attendance_forms import attendance_codes
 from ..feishu.outing import OUTING_CODE
 from ..models import (
     AttendanceApprovalHistory,
+    AttendanceApprovalHistoryItem,
     AttendanceApprovalRead,
     IntegrationInboxEvent,
 )
@@ -75,6 +77,22 @@ def _lock_instance_read(config_id: int, instance_code: str) -> None:
         )
 
 
+def _prepare_read(row, config_version, approval_code, request_key):
+    if row.approval_code != approval_code:
+        raise ValueError("approval_read_identity_conflict")
+    if row.request_key == request_key and row.config_version == config_version:
+        return False
+    row.generation += 1
+    row.request_key = request_key
+    row.config_version = config_version
+    row.attempt_count = 0
+    row.error_code = ""
+    row.next_attempt_at = None
+    row.state = "pending"
+    row.lease_token = row.lease_until = None
+    return True
+
+
 @transaction.atomic
 def request_attendance_read(config, instance_code, approval_code, request_key, *, countdown=0):
     if (
@@ -84,7 +102,7 @@ def request_attendance_read(config, instance_code, approval_code, request_key, *
         return None
     # Per-instance lock avoids serializing unrelated approval reads behind FeishuSyncConfig.
     _lock_instance_read(config.pk, instance_code)
-    row, created = AttendanceApprovalRead.objects.select_for_update().get_or_create(
+    row, _ = AttendanceApprovalRead.objects.select_for_update().get_or_create(
         config=config,
         instance_code=instance_code,
         defaults={
@@ -93,18 +111,9 @@ def request_attendance_read(config, instance_code, approval_code, request_key, *
             "request_key": request_key,
         },
     )
-    if row.approval_code != approval_code:
-        raise ValueError("approval_read_identity_conflict")
-    if not created and row.request_key != request_key:
-        row.generation += 1
-        row.request_key = request_key
-        row.config_version = config.version
-        row.attempt_count = 0
-        row.next_attempt_at = None
-        row.state = "pending"
-        row.lease_token = row.lease_until = None
+    if _prepare_read(row, config.version, approval_code, request_key):
         row.save()
-    if row.state in {"pending", "failed"}:
+    if row.state == "pending":
         if countdown:
             _enqueue_read(row.pk, countdown=countdown)
         else:
@@ -112,56 +121,45 @@ def request_attendance_read(config, instance_code, approval_code, request_key, *
     return row.pk
 
 
-def _bulk_request_attendance_reads(config, instance_codes, approval_code, request_key):
-    """Batch-create/reset AttendanceApprovalRead rows without locking FeishuSyncConfig."""
-    unique_codes = list(dict.fromkeys(code for code in instance_codes if code))
-    if not unique_codes:
-        return []
-    existing_rows = {
-        row.instance_code: row
-        for row in AttendanceApprovalRead.objects.select_for_update().filter(
-            config_id=config.pk, instance_code__in=unique_codes
-        )
-    }
-    to_create = []
+def _bulk_request_attendance_reads(history, instance_codes, request_key):
+    """The locked history, its new memberships and its page cursor commit together."""
+    seen = history.items.filter(read__instance_code__in=instance_codes).values_list(
+        "read__instance_code", flat=True
+    )
+    codes = sorted(set(instance_codes).difference(seen))
+    if not codes:
+        return 0
+    # A live event can create the same instance concurrently. Lock the winning row
+    # before choosing the generation required by this batch.
+    AttendanceApprovalRead.objects.bulk_create(
+        [
+            AttendanceApprovalRead(
+                config_id=history.config_id,
+                config_version=history.config_version,
+                instance_code=code,
+                approval_code=history.approval_code,
+                request_key=request_key,
+            )
+            for code in codes
+        ],
+        ignore_conflicts=True,
+    )
+    rows = (
+        AttendanceApprovalRead.objects.select_for_update()
+        .filter(config_id=history.config_id, instance_code__in=codes)
+        .order_by("instance_code")
+    )
+    items = []
     to_update = []
     enqueue_ids = []
-    for code in unique_codes:
-        row = existing_rows.get(code)
-        if row is None:
-            to_create.append(
-                AttendanceApprovalRead(
-                    config_id=config.pk,
-                    config_version=config.version,
-                    instance_code=code,
-                    approval_code=approval_code,
-                    request_key=request_key,
-                )
-            )
-            continue
-        if row.approval_code != approval_code:
-            raise ValueError("approval_read_identity_conflict")
-        if row.request_key != request_key:
-            row.generation += 1
-            row.request_key = request_key
-            row.config_version = config.version
-            row.attempt_count = 0
-            row.next_attempt_at = None
-            row.state = "pending"
-            row.lease_token = row.lease_until = None
+    for row in rows:
+        if _prepare_read(row, history.config_version, history.approval_code, request_key):
             to_update.append(row)
-        if row.state in {"pending", "failed"}:
-            enqueue_ids.append(row.pk)
-    if to_create:
-        AttendanceApprovalRead.objects.bulk_create(to_create, ignore_conflicts=True)
-        created_rows = list(
-            AttendanceApprovalRead.objects.filter(
-                config_id=config.pk,
-                instance_code__in=[item.instance_code for item in to_create],
-                state__in=["pending", "failed"],
-            ).values_list("pk", flat=True)
+        items.append(
+            AttendanceApprovalHistoryItem(history=history, read=row, generation=row.generation)
         )
-        enqueue_ids.extend(created_rows)
+        if row.state == "pending":
+            enqueue_ids.append(row.pk)
     if to_update:
         AttendanceApprovalRead.objects.bulk_update(
             to_update,
@@ -170,19 +168,21 @@ def _bulk_request_attendance_reads(config, instance_codes, approval_code, reques
                 "request_key",
                 "config_version",
                 "attempt_count",
+                "error_code",
                 "next_attempt_at",
                 "state",
                 "lease_token",
                 "lease_until",
             ],
         )
-    for index, pk in enumerate(dict.fromkeys(enqueue_ids)):
+    AttendanceApprovalHistoryItem.objects.bulk_create(items)
+    for index, pk in enumerate(enqueue_ids):
         delay = _read_countdown(index)
         if delay:
             _enqueue_read(pk, countdown=delay)
         else:
             _enqueue_read(pk)
-    return enqueue_ids
+    return len(items)
 
 
 def request_attendance_event_read(event_id):
@@ -379,10 +379,10 @@ def backfill_attendance_approval_history(actor, *, start_date, through_date, app
     if any(kind not in code_map for kind in resolved_types):
         raise HttpError(422, "包含不支持的历史补读审批类型")
     _require_backfill_permission(actor, resolved_types)
-    if start_date > through_date:
-        raise HttpError(422, "开始日期不能晚于结束日期")
-    if (through_date - start_date).days > 366:
-        raise HttpError(422, "单次补读时间范围不能超过 366 天")
+    try:
+        validate_backfill_range(start_date, through_date)
+    except ValueError as exc:
+        raise HttpError(422, str(exc)) from None
     start_at = datetime.combine(start_date, time.min, tzinfo=BEIJING)
     through_at = datetime.combine(through_date + timedelta(days=1), time.min, tzinfo=BEIJING)
     target_codes = [code_map[kind] for kind in resolved_types]
@@ -439,10 +439,8 @@ def read_attendance_approval_history(pk):
         cursor_at = row.cursor_at
         page_token = row.page_token
         seen_tokens = list(row.seen_tokens)
-        while cursor_at < row.through_at and pages_processed < MAX_HISTORY_PAGES_PER_TURN:
-            if pages_processed > 0 and monotonic() >= deadline:
-                break
-            end = min(cursor_at + WINDOW, row.through_at)
+        while cursor_at < row.through_at:
+            end = cursor_at + min(WINDOW, row.through_at - cursor_at)
             page = client.list_instances(
                 row.approval_code,
                 start_time=cursor_at,
@@ -452,22 +450,16 @@ def read_attendance_approval_history(pk):
             if page.has_more and (not page.page_token or page.page_token in seen_tokens):
                 raise ValueError("approval_history_pagination_invalid")
             with transaction.atomic():
-                current = (
-                    AttendanceApprovalHistory.objects.select_for_update()
-                    .select_related("config")
-                    .get(pk=pk)
-                )
+                current = AttendanceApprovalHistory.objects.select_for_update().get(pk=pk)
                 if current.lease_token != row.lease_token or current.lease_until <= timezone.now():
                     return
                 if not _configured(row):
                     raise ValueError("approval_read_configuration_changed")
-                _bulk_request_attendance_reads(
-                    current.config,
+                current.discovered_count += _bulk_request_attendance_reads(
+                    current,
                     page.instance_codes,
-                    row.approval_code,
                     f"history:{pk}:{scoped_digest(cursor_at.isoformat(), page_token)}",
                 )
-                current.discovered_count += len(page.instance_codes)
                 if page.has_more:
                     page_token = page.page_token
                     seen_tokens = [*seen_tokens, page.page_token]
@@ -478,7 +470,6 @@ def read_attendance_approval_history(pk):
                 current.cursor_at = cursor_at
                 current.page_token = page_token
                 current.seen_tokens = seen_tokens
-                current.attempt_count = 0
                 current.error_code = ""
                 current.next_attempt_at = None
                 finished = cursor_at >= current.through_at
@@ -488,6 +479,8 @@ def read_attendance_approval_history(pk):
                     and pages_processed < MAX_HISTORY_PAGES_PER_TURN
                     and monotonic() < deadline
                 )
+                # 同一租约直接开始下一页时，这次读取就是该页的第一次尝试。
+                current.attempt_count = 1 if more_this_turn else 0
                 if not more_this_turn:
                     current.state = "succeeded" if finished else "pending"
                     current.completed_at = timezone.now() if finished else None
@@ -495,6 +488,9 @@ def read_attendance_approval_history(pk):
                 current.save()
                 if not more_this_turn and current.state == "pending":
                     _enqueue_history(pk)
+            if not more_this_turn:
+                return
+            row = current
     except (ApprovalReadError, ValueError) as exc:
         _fail(AttendanceApprovalHistory, row, exc)
 
@@ -517,73 +513,45 @@ def recover_attendance_approval_reads():
 
 
 def _select_progress_rows(configs, approval_code):
-    """为每个配置选择用于进度展示的批次：优先展示活跃中的长区间补读，不被近24h快同步覆盖。"""
+    """Prefer a backfill with unfinished details over a newer 24h refresh."""
     if not configs:
         return []
-    selected = {}
-    # 1. 优先选出正在运行或排队中的扫描任务（长区间补读优先于 sync: 24h 快同步）。
-    active_rows = list(
-        AttendanceApprovalHistory.objects.filter(
-            config_id__in=configs,
-            approval_code=approval_code,
-            state__in=["pending", "running"],
-        ).order_by("config_id", "-pk")
+    history = AttendanceApprovalHistory.objects.filter(
+        config_id__in=configs, approval_code=approval_code
+    ).order_by("config_id", "-pk")
+    latest = history.distinct("config_id")
+    backfills = latest.exclude(request_key__startswith="sync:")
+    # A later successful generation also fulfils an outstanding request. Once
+    # fulfilled, a subsequent event cannot reopen a completed batch.
+    outstanding = Q(items__read__processed_generation__lt=F("items__generation"))
+    candidates = history.filter(
+        Q(state__in=["pending", "running"])
+        | Q(pk__in=latest.values("pk"))
+        | Q(pk__in=backfills.values("pk"))
+    ).annotate(
+        item_count=Count("items"),
+        completed_count=Count(
+            "items", filter=Q(items__read__processed_generation__gte=F("items__generation"))
+        ),
+        failed_count=Count("items", filter=outstanding & Q(items__read__state="failed")),
     )
-    for row in active_rows:
-        is_sync = row.request_key.startswith("sync:")
-        prev = selected.get(row.config_id)
-        if prev is None or (prev.request_key.startswith("sync:") and not is_sync):
-            selected[row.config_id] = row
-
-    remaining = [cid for cid in configs if cid not in selected]
-    if not remaining:
-        return [selected[cid] for cid in configs if cid in selected]
-
-    # 2. 对未处于扫描阶段的其余配置，取最新批次与最新长区间补读批次；
-    # 若补读仍有待读详情则优先保留补读进度。
-    latest_any = {
-        row.config_id: row
-        for row in AttendanceApprovalHistory.objects.filter(
-            config_id__in=remaining, approval_code=approval_code
-        )
-        .order_by("config_id", "-pk")
-        .distinct("config_id")
-    }
-    latest_backfill = {
-        row.config_id: row
-        for row in AttendanceApprovalHistory.objects.filter(
-            config_id__in=remaining, approval_code=approval_code
-        )
-        .exclude(request_key__startswith="sync:")
-        .order_by("config_id", "-pk")
-        .distinct("config_id")
-    }
-    check_pending_q = Q()
-    candidates_to_check = {}
-    for cid in remaining:
-        any_row = latest_any.get(cid)
-        bf_row = latest_backfill.get(cid)
-        if bf_row is not None and any_row is not None and bf_row.pk != any_row.pk:
-            candidates_to_check[cid] = bf_row
-            check_pending_q |= Q(config_id=cid, request_key__startswith=f"history:{bf_row.pk}:")
-    backfill_with_pending = set()
-    if candidates_to_check:
-        pending_keys = list(
-            AttendanceApprovalRead.objects.filter(
-                approval_code=approval_code,
-                state__in=["pending", "running"],
-            )
-            .filter(check_pending_q)
-            .values_list("config_id", flat=True)
-            .distinct()
-        )
-        backfill_with_pending = set(pending_keys)
-    for cid in remaining:
-        if cid in backfill_with_pending:
-            selected[cid] = candidates_to_check[cid]
-        elif cid in latest_any:
-            selected[cid] = latest_any[cid]
-    return [selected[cid] for cid in configs if cid in selected]
+    selected = {}
+    for row in candidates:
+        # Pre-migration events may already have overwritten a history key. An
+        # unaccounted detail needs a new scan, never a synthetic success.
+        missing = max(0, row.discovered_count - row.item_count)
+        row.discovered_count = row.item_count + missing
+        scanning = row.state in {"pending", "running"}
+        if not scanning:
+            row.failed_count += missing
+        row.pending_count = row.discovered_count - row.completed_count - row.failed_count
+        active = scanning or row.pending_count > 0
+        failed = row.state == "failed" or row.failed_count > 0
+        backfill = not row.request_key.startswith("sync:")
+        priority = (backfill and active, active, backfill and failed, row.pk)
+        if row.config_id not in selected or priority > selected[row.config_id][0]:
+            selected[row.config_id] = (priority, row)
+    return [row for _, row in selected.values()]
 
 
 def approval_history_progress(approval_code):
@@ -599,19 +567,10 @@ def approval_history_progress(approval_code):
             "start_date": None,
             "through_date": None,
         }
-    prefix_q = Q()
-    for row in latest:
-        prefix_q |= Q(config_id=row.config_id, request_key__startswith=f"history:{row.pk}:")
-    batch_reads = AttendanceApprovalRead.objects.filter(approval_code=approval_code).filter(
-        prefix_q
-    )
-    completed_count = batch_reads.filter(state="succeeded").count()
-    failed_count = batch_reads.filter(state="failed").count()
-    pending_count = batch_reads.filter(state__in=["pending", "running"]).count()
-    discovered_count = max(
-        sum(row.discovered_count for row in latest),
-        completed_count + failed_count + pending_count,
-    )
+    completed_count = sum(row.completed_count for row in latest)
+    failed_count = sum(row.failed_count for row in latest)
+    pending_count = sum(row.pending_count for row in latest)
+    discovered_count = sum(row.discovered_count for row in latest)
     states = {row.state for row in latest}
     if states.intersection({"pending", "running"}) or pending_count > 0:
         state = "READING"

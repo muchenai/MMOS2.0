@@ -312,12 +312,12 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   }, [isBackfillActive, message, state.data, state.error]);
   const { reload } = state;
   useEffect(() => {
-    if (!isBackfillActive) return;
+    if (!isBackfillActive || state.loading) return;
     const timer = window.setInterval(() => {
       reload();
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [isBackfillActive, reload]);
+  }, [isBackfillActive, state.loading, reload]);
   const canBackfill = Boolean(!embedded && approvalType && state.data?.can_backfill);
   const formKindLabel = (approvalType && FORM_KIND_LABELS[approvalType]) || '表单选项';
   const formKindOptions = state.data?.form_kind_options ?? [];

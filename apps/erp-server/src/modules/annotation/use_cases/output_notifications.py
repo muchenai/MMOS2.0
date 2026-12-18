@@ -209,7 +209,9 @@ def recover_output_notifications(*, stale_seconds=300, limit=100):
         .values_list("pk", flat=True)[:limit]
     )
     for pk in rows:
-        transaction.on_commit(lambda job_id=pk: enqueue_output_notification(job_id))
+        transaction.on_commit(
+            lambda job_id=pk: enqueue_output_notification(job_id, stale_before=cutoff)
+        )
     ProjectOutputSyncJob.objects.filter(notification_attempt__gte=4).exclude(
         notification_status__in=("SENT", "QUEUED")
     ).update(notification_status="EXHAUSTED")

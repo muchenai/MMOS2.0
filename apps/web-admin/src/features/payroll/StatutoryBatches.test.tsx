@@ -45,13 +45,13 @@ async function openFinance(manage: boolean, confirm: boolean, current = batch, c
   const view = render(<MonthlySalaryTrialPage capabilities={caps(manage, confirm, correct)} />, {
     wrapper: ({ children }) => <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider>,
   });
-  fireEvent.click(await screen.findByRole('tab', { name: '财务导入' }));
-  await screen.findByRole('button', { name: '查看批次' });
+  fireEvent.click(await screen.findByRole('tab', { name: '个税与公积金导入' }));
+  await screen.findByRole('button', { name: '查看明细' });
   return view;
 }
 async function openDetail() {
-  fireEvent.click(screen.getByRole('button', { name: '查看批次' }));
-  await screen.findByText('逐行检查（来源金额）');
+  fireEvent.click(screen.getByRole('button', { name: '查看明细' }));
+  await screen.findByText('逐行核对明细');
   return within(screen.getByRole('dialog'));
 }
 async function choose(label: string, text: RegExp) {
@@ -61,32 +61,30 @@ async function choose(label: string, text: RegExp) {
 beforeEach(() => { get.mockReset(); post.mockReset(); vi.setSystemTime(new Date(2027, 0, 15)); });
 afterEach(() => vi.useRealTimers());
 
-describe('财务导入', () => {
-  it('经办需明确选择费款月和主体，多文件同批预检且请求中不夹带名单、AU 或本地文件名列表', async () => {
+describe('个税与公积金导入', () => {
+  it('默认预填费款所属月为工资归属月 M，也支持切换费款月或选择公积金补缴分类；多文件同批预检不夹带名单或本地文件名', async () => {
     post.mockResolvedValueOnce(fail(503, '预检回执未知')).mockResolvedValueOnce(ok(batch));
     await openFinance(true, false);
-    fireEvent.click(screen.getByRole('button', { name: '新建导入预检' }));
+    fireEvent.click(screen.getByRole('button', { name: '上传个税/公积金表' }));
     const modal = within(await screen.findByRole('dialog'));
     const monthInput = await modal.findByLabelText('费款所属月');
-    expect(monthInput).toHaveValue('');
+    expect(monthInput).toHaveValue('2026-12');
     const first = new File(['synthetic-one'], '脱敏测试甲.xls'); const second = new File(['synthetic-two'], '脱敏测试乙.xlsx');
     fireEvent.change(modal.getByLabelText('个税或公积金文件'), { target: { files: [first, second] } });
     await waitFor(() => expect(modal.getByText('已选 2 份')).toBeVisible());
     expect(modal.queryByText(first.name)).not.toBeInTheDocument();
-    fireEvent.mouseDown(monthInput); fireEvent.click(monthInput);
-    fireEvent.click(await screen.findByTitle('2027-03'));
-    expect(modal.getByRole('button', { name: '开始预检' })).toBeDisabled();
+    expect(modal.getByRole('button', { name: '上传并检查' })).toBeDisabled();
     await choose('申报或缴存主体', /核验主体/);
-    fireEvent.click(modal.getByRole('button', { name: '开始预检' }));
+    fireEvent.click(modal.getByRole('button', { name: '上传并检查' }));
     await modal.findByText('预检回执未知');
     const [url, init] = post.mock.calls[0];
     expect(url).toBe(`${root}/stage`);
-    expect(init.params).toEqual({ query: { salary_month: '2026-12', fee_month: '2027-03', entity_id: 8, idempotency_key: expect.stringMatching(uuid) } });
+    expect(init.params).toEqual({ query: { salary_month: '2026-12', fee_month: '2026-12', entity_id: 8, idempotency_key: expect.stringMatching(uuid) } });
     const multipart: FormData = init.bodySerializer();
     expect([...multipart.keys()]).toEqual(['files', 'files']);
     expect(multipart.getAll('files')).toEqual([first, second]);
-    fireEvent.click(modal.getByRole('button', { name: '开始预检' }));
-    await screen.findByText('逐行检查（来源金额）');
+    fireEvent.click(modal.getByRole('button', { name: '上传并检查' }));
+    await screen.findByText('逐行核对明细');
     expect(post.mock.calls[1][1].params).toEqual(init.params);
     expect(screen.queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument();
     expect(screen.queryByText(/已确认导入/)).not.toBeInTheDocument();
@@ -101,12 +99,12 @@ describe('财务导入', () => {
     fireEvent.click(first.getAllByRole('button')[0]);
     await waitFor(() => expect(detail.getByText(/MCE_HINT.*6612/)).toBeVisible());
     expect(detail.queryByText(/仅允许尾号/)).not.toBeInTheDocument();
-    expect(within(detail.getByText('1 / 7').closest('tr')!).queryByRole('button', { name: /选择候选人员|合并税单/ })).not.toBeInTheDocument();
-    expect(detail.queryByRole('button', { name: '复核合并税单' })).not.toBeInTheDocument();
+    expect(within(detail.getByText('1 / 7').closest('tr')!).queryByRole('button', { name: /选择候选人员|合并多张税单/ })).not.toBeInTheDocument();
+    expect(detail.queryByRole('button', { name: '合并多张税单' })).not.toBeInTheDocument();
     fireEvent.click(first.getByRole('button', { name: '选择候选人员' }));
     const form = within(await screen.findByRole('dialog', { name: /选择候选人员/ }));
     expect(form.getByRole('button', { name: '提交本行复核' })).toBeDisabled();
-    await choose('可选候选人员', /MCE_CHOICE/);
+    await choose('候选人员', /MCE_CHOICE/);
     expect(screen.queryByText(/MCE_HINT/, { selector: '.ant-select-item-option-content' })).not.toBeInTheDocument();
     fireEvent.change(form.getByLabelText('复核原因'), { target: { value: '已按来源记录核对' } });
     fireEvent.click(form.getByRole('button', { name: '提交本行复核' }));
@@ -116,13 +114,13 @@ describe('财务导入', () => {
     expect(screen.queryByText(/已确认导入/)).not.toBeInTheDocument();
   });
 
-  it('复核合并税单只传这一行的决定。确认需要第二次点击，提交新版本，只有 CONFIRMED 才切回试算', async () => {
+  it('合并多张税单只传这一行的决定。确认需要第二次点击，提交新版本，只有 CONFIRMED 才切回试算', async () => {
     const merge = { ...batch, rows: [{ ...row, issue: 'multiple_tax_slips', person_id: 11, candidates: [], allowed_decisions: ['MERGE_TAX_SLIPS' as const] }] };
     post.mockResolvedValueOnce(ok(ready)).mockResolvedValueOnce(ok({ ...ready, status: 'CONFIRMED' }));
     await openFinance(true, true, merge);
     const detail = await openDetail();
     expect(detail.getByRole('button', { name: '确认导入' })).toBeDisabled();
-    fireEvent.click(detail.getByRole('button', { name: '复核合并税单' }));
+    fireEvent.click(detail.getByRole('button', { name: '合并多张税单' }));
     fireEvent.change(await screen.findByLabelText('复核原因'), { target: { value: '核准同人分拆申报' } });
     fireEvent.click(screen.getByRole('button', { name: '提交本行复核' }));
     await screen.findByText('V5');
@@ -146,7 +144,7 @@ describe('财务导入', () => {
     denied.unmount();
     await openFinance(false, true, correcting, true);
     fireEvent.click((await openDetail()).getByRole('button', {name:'确认导入'}));
-    await screen.findByText(/更正原锁账 V1 · 当前草稿修订 9/);
+    await screen.findByText(/替换原版本 V1（当前修改次数 9）/);
     post.mockResolvedValueOnce(ok({...correcting, status:'CONFIRMED'}));
     fireEvent.click(screen.getByRole('button', {name:'确认导入并刷新试算'}));
     await screen.findByText('财务批次 #37 已确认导入');
@@ -156,12 +154,12 @@ describe('财务导入', () => {
   it('只有确认权限时不能预检或复核；HTTP 成功但批次仍有阻断时，不宣告入账或刷新试算', async () => {
     post.mockResolvedValueOnce(ok({ ...batch, issues: ['来源快照已变更'], version: 6 }));
     await openFinance(false, true, ready);
-    expect(screen.queryByRole('button', { name: '新建导入预检' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '上传个税/公积金表' })).not.toBeInTheDocument();
     const detail = await openDetail();
-    expect(detail.queryByText('可办复核')).not.toBeInTheDocument();
+    expect(detail.queryByText('人工复核')).not.toBeInTheDocument();
     fireEvent.click(detail.getByRole('button', { name: '确认导入' }));
     fireEvent.click(await screen.findByRole('button', { name: '确认导入并刷新试算' }));
-    await waitFor(() => expect(screen.getByText('服务端未确认导入，请核对阻断项。')).toBeVisible());
+    await waitFor(() => expect(screen.getByText('暂未通过核对，请先处理下方异常项。')).toBeVisible());
     expect(screen.getByText('来源快照已变更')).toBeVisible();
     expect(screen.getByRole('button', { name: '确认导入' })).toBeDisabled();
     expect(screen.queryByText(/已确认导入/)).not.toBeInTheDocument();
@@ -169,12 +167,15 @@ describe('财务导入', () => {
     expect(get.mock.calls.filter(([path]) => path === trialUrl)).toHaveLength(1);
   });
 
-  it('确认返回 409 时保留阻断而不入账；重读批次若返回 403，及时移除列表、详情与金额', async () => {
-    post.mockResolvedValue(fail(409, '其他批次已确认同一来源或同人扣款，不会重复入账'));
+  it.each([
+    ['其他批次已确认同一来源或同人扣款，不会重复入账', '其他批次已确认同一来源或同人扣款，不会重复入账'],
+    ['导入前请先处理以下问题：invalid_document, person_not_found', '导入前请先处理以下问题：证件信息无法核验、未找到匹配人员'],
+  ])('确认返回 409 时保留具体原因且不入账，重读返回 403 时清除资料（%s）', async (message, expected) => {
+    post.mockResolvedValue(fail(409, message));
     await openFinance(false, true, ready);
     fireEvent.click((await openDetail()).getByRole('button', { name: '确认导入' }));
     fireEvent.click(await screen.findByRole('button', { name: '确认导入并刷新试算' }));
-    await screen.findByText('其他批次已确认同一来源或同人扣款，不会重复入账');
+    await screen.findByText(expected);
     expect(screen.getByRole('button', { name: '确认导入并刷新试算' })).toBeDisabled();
     expect(screen.queryByText(/已确认导入/)).not.toBeInTheDocument();
     get.mockResolvedValueOnce(fail(403, '已撤销授权'));
@@ -195,7 +196,7 @@ describe('财务导入', () => {
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     view.rerender(<MonthlySalaryTrialPage capabilities={caps(false, false)} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: '财务导入' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: '个税与公积金导入' })).not.toBeInTheDocument();
     await act(async () => finish(ok({ ...ready, status: 'CONFIRMED' })));
     expect(screen.queryByText(/已确认导入/)).not.toBeInTheDocument();
   });

@@ -1252,6 +1252,24 @@ def test_cli_restricted_scope_and_zero_plaintext_replay_including_receipt_upload
         person=loop4_env["emp_a"], month=date(2026, 11, 1), task_type="ADD"
     )
 
+    submit = anon.post(
+        "/api/v1/assistant/commands/payroll.social-security.tasks.submit/invoke",
+        data=json.dumps(
+            {
+                "params": {"task_id": task_a.pk, "version": task_a.version},
+                "idempotency_key": f"loop4-submit-{uuid.uuid4()}",
+                "operation_revision": by_id["payroll.social-security.tasks.submit"][
+                    "operation_revision"
+                ],
+            }
+        ),
+        content_type="application/json",
+        **auth,
+    )
+    assert submit.status_code == 200, submit.content
+    task_a.refresh_from_db()
+    assert task_a.status == "SUBMITTED"
+
     # 2) CLI 上传受控回执办结（验证 staged=True 不会报 durable atomic 嵌套错，且支持幂等回放）
     idem_comp = f"loop4-comp-{uuid.uuid4()}"
     comp_url = "/api/v1/assistant/commands/payroll.social-security.tasks.complete/upload"

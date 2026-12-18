@@ -5,7 +5,7 @@ from typing import Literal
 from uuid import UUID
 
 from ninja import Schema
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from erp_server.business import PositiveId, StrictSchema
 
@@ -20,6 +20,9 @@ class SlipPeriodOut(Schema):
     month: str
     close_id: int | None
     version: int | None
+    ready: bool = False
+    state: str = "COLLECTING"
+    calculation_id: int | None = None
 
 
 class SlipQuery(SlipMonthIn):
@@ -54,8 +57,16 @@ class SlipKeyIn(StrictSchema):
 
 
 class SlipGenerateIn(SlipKeyIn):
-    close_id: PositiveId
+    close_id: PositiveId | None = None
+    month: MonthText | None = None
+    reason: str | None = Field(default=None, max_length=500)
     all_staff: bool = False
+
+    @model_validator(mode="after")
+    def _require_target(self):
+        if self.close_id is None and self.month is None:
+            raise ValueError("close_id 与 month 至少提供一个")
+        return self
 
 
 class SlipCountOut(Schema):
@@ -112,16 +123,31 @@ class SlipSummaryOut(Schema):
 
 
 class SlipExportIn(SlipKeyIn):
-    close_id: PositiveId
+    close_id: PositiveId | None = None
+    month: MonthText | None = None
     kind: Literal["SINGLE", "ZIP", "EXCEL"]
     file_format: Literal["PNG", "PDF", "XLSX"]
     person_id: PositiveId | None = None
     department: str = Field(default="", max_length=300)
 
+    @model_validator(mode="after")
+    def _require_target(self):
+        if self.close_id is None and self.month is None:
+            raise ValueError("close_id 与 month 至少提供一个")
+        return self
+
 
 class SalarySettlementIn(SlipKeyIn):
-    close_id: PositiveId
+    close_id: PositiveId | None = None
+    month: MonthText | None = None
+    reason: str | None = Field(default=None, max_length=500)
     kind: Literal["BANK", "TAX"]
+
+    @model_validator(mode="after")
+    def _require_target(self):
+        if self.close_id is None and self.month is None:
+            raise ValueError("close_id 与 month 至少提供一个")
+        return self
 
 
 class SlipExportOut(Schema):

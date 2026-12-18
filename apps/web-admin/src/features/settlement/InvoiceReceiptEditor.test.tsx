@@ -29,7 +29,7 @@ it("sends cumulative manual allocations across projects and previews the exact d
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("本次新增收入 0.20 元"));
   await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled()); fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/, { selector: ".ant-select-item-option-content" })); fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
   await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
-  expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/settlement/invoices/{invoice_id}/receipts", expect.objectContaining({ params: { path: { invoice_id: 9 } }, body: { bank_account_id: 1, version: 2, cumulative_amount: "0.30", received_on: "2026-10-25", payer: "客户甲", summary: "发票 INV-ONE 回款", idempotency_key: expect.any(String), allocations: [{ receivable_id: 21, amount: "0.20" }, { receivable_id: 22, amount: "0.10" }] } }));
+  expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/settlement/invoices/{invoice_id}/receipts", expect.objectContaining({ params: { path: { invoice_id: 9 } }, body: { bank_account_id: 1, confirm_new_income: false, version: 2, cumulative_amount: "0.30", received_on: "2026-10-25", payer: "客户甲", summary: "发票 INV-ONE 回款", idempotency_key: expect.any(String), allocations: [{ receivable_id: 21, amount: "0.20" }, { receivable_id: 22, amount: "0.10" }] } }));
 });
 
 it("rejects allocation mismatch and cumulative decreases", async () => {
@@ -57,4 +57,61 @@ it("keeps entered amounts and the same request identity after a failed save", as
 it("hides receipt registration without explicit permission", () => {
   render(<AppProviders><InvoiceReceiptEditor invoice={invoice} allowed={false} onChanged={vi.fn()} /></AppProviders>);
   expect(screen.queryByRole("button", { name: "登记回款" })).not.toBeInTheDocument();
+});
+
+
+it("links an existing bank income by id and version without creating a second receipt", async () => {
+  get.mockImplementation(async (path: string) => ({
+    data: path.endsWith("/cash-journal")
+      ? { items: [{ id: 77, version: 4, source_kind: "BANK_IMPORT", unallocated_amount: "0.20", payer: "银行来款", summary: "到账回单", field_access: fullFinanceAccess("cash") }], total: 1 }
+      : { items: [{ id: 1, name: "测试账户", status: "ACTIVE", field_access: fullFinanceAccess("bank") }], count: 1 },
+    response: new Response(),
+  }));
+  render(<AppProviders><InvoiceReceiptEditor invoice={invoice} allowed onChanged={vi.fn()} /></AppProviders>);
+  openEditor();
+  input("整票累计回款（元）", "0.30");
+  input("甲项目 · A-ONE", "0.30");
+  await waitFor(() => expect(screen.getByLabelText("银行账户")).toBeEnabled());
+  fireEvent.mouseDown(screen.getByLabelText("银行账户"));
+  fireEvent.click(await screen.findByText(/测试账户/, { selector: ".ant-select-item-option-content" }));
+  fireEvent.mouseDown(await screen.findByLabelText("收入流水"));
+  fireEvent.click(await screen.findByText(/#77.*银行来款/, { selector: ".ant-select-item-option-content" }));
+  expect(screen.getByLabelText("付款人")).toHaveValue("银行来款");
+  fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][1].body).toMatchObject({ cash_entry_id: 77, cash_entry_version: 4, cumulative_amount: "0.30", bank_account_id: 1 });
+  expect(post.mock.calls[0][1].body.confirm_new_income).toBe(false);
+});
+
+
+it.each(["loading", "error", "partial"])("does not silently add income while existing credits are %s", async state => {
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/cash-journal")) {
+      if (state === "loading") return new Promise(() => {});
+      if (state === "error") throw new Error("候选收入读取失败");
+      return {
+        data: { items: [{ id: 31, version: 3, income: "1.00", unallocated_amount: "1.00", payer: "银行付款", field_access: fullFinanceAccess("cash") }], total: 1 },
+        response: new Response(),
+      };
+    }
+    return { data: { items: [{ id: 1, name: "测试账户", status: "ACTIVE", field_access: fullFinanceAccess("bank") }], count: 1 }, response: new Response() };
+  });
+  render(<AppProviders><InvoiceReceiptEditor invoice={invoice} allowed onChanged={vi.fn()} /></AppProviders>);
+  openEditor();
+  input("整票累计回款（元）", "0.90");
+  input("甲项目 · A-ONE", "0.60");
+  input("乙项目 · A-TWO", "0.30");
+  await waitFor(() => expect(screen.getByLabelText("银行账户")).toBeEnabled());
+  fireEvent.mouseDown(screen.getByLabelText("银行账户"));
+  fireEvent.click(await screen.findByText(/测试账户/, { selector: ".ant-select-item-option-content" }));
+  const source = await screen.findByLabelText("收入流水");
+  if (state === "error") await screen.findByText("候选收入读取失败");
+  fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
+  await screen.findByText("请选择已有收入或确认新增一笔交易");
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.mouseDown(source);
+  fireEvent.click(await screen.findByText("确认新增一笔收入", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][1].body).toMatchObject({ confirm_new_income: true, cumulative_amount: "0.90" });
 });

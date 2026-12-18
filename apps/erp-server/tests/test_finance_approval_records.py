@@ -444,6 +444,320 @@ def test_queue_failure_keeps_database_job_and_last_success(config, monkeypatch):
     assert '"integration_financeapprovalreadjob"' in locked[-1]
 
 
+@pytest.fixture
+def published_reads(monkeypatch):
+    published = []
+    monkeypatch.setattr(
+        "modules.integration.tasks.process_finance_approval_read_task.apply_async",
+        lambda **kwargs: published.append(kwargs["args"]),
+    )
+    return published
+
+
+@pytest.mark.parametrize("outcome", ["success", "processing", "backoff", "terminal"])
+def test_recovery_rechecks_worker_progress_after_selecting_job(
+    config, monkeypatch, outcome, published_reads
+):
+    job = observe()
+    attempts = 1 if outcome == "backoff" else reads.MAX_ATTEMPTS
+    FinanceApprovalReadJob.objects.filter(pk=job.pk).update(enqueue_attempts=attempts)
+    error = (
+        FinanceApprovalSourceError("finance_approval_unavailable", retryable=True)
+        if outcome in {"backoff", "terminal"}
+        else None
+    )
+    source(monkeypatch, error=error)
+    lock = reads._locked_job
+
+    def worker_before_recovery_lock(pk):
+        monkeypatch.setattr(reads, "_locked_job", lock)
+        if outcome == "processing":
+            assert reads._claim(pk)
+        else:
+            services.process_finance_approval_read_job(pk)
+        return lock(pk)
+
+    monkeypatch.setattr(reads, "_locked_job", worker_before_recovery_lock)
+    assert services.recover_finance_approval_reads() == 1
+    job.refresh_from_db()
+    assert job.attempt_count == 1 and job.enqueue_attempts == attempts and not published_reads
+    if outcome == "success":
+        assert job.state == "SUCCEEDED" and job.record.read_status == "READ"
+        assert job.record.approved_amount == Decimal("1200.00") and not job.record.failure_reason
+    elif outcome == "processing":
+        assert job.state == "PROCESSING" and job.worker_token and job.lease_until > timezone.now()
+        assert job.record.read_status == "PENDING"
+    else:
+        assert job.state == "FAILED" and job.error_code == "finance_approval_unavailable"
+        assert (job.next_attempt_at is not None) == (outcome == "backoff")
+        assert (job.completed_at is not None) == (outcome == "terminal")
+
+
+@pytest.mark.parametrize("claimed", [True, False])
+def test_recovery_gives_final_publish_time_to_be_claimed(
+    config, monkeypatch, claimed, published_reads
+):
+    job = observe()
+    FinanceApprovalReadJob.objects.filter(pk=job.pk).update(enqueue_attempts=reads.MAX_ATTEMPTS - 1)
+    services.recover_finance_approval_reads()
+    services.recover_finance_approval_reads()
+    job.refresh_from_db()
+    assert published_reads == [[job.pk]] and job.enqueue_attempts == reads.MAX_ATTEMPTS
+    assert job.state == "PENDING" and job.attempt_count == 0
+    if claimed:
+        source(monkeypatch)
+        services.process_finance_approval_read_job(job.pk)
+        job.refresh_from_db()
+        assert job.state == "SUCCEEDED" and job.record.read_status == "READ"
+    else:
+        expired = timezone.now() - timedelta(seconds=reads.LEASE_SECONDS + 1)
+        FinanceApprovalReadJob.objects.filter(pk=job.pk).update(
+            updated_at=expired, lease_until=expired
+        )
+        services.recover_finance_approval_reads()
+        job.refresh_from_db()
+        assert job.state == "FAILED" and job.error_code == "finance_approval_read_exhausted"
+        assert job.completed_at and job.next_attempt_at is None
+        assert job.record.read_status == "FAILED"
+        assert services.recover_finance_approval_reads() == 0
+        assert published_reads == [[job.pk]]
+
+
+def test_legacy_final_publish_uses_last_update_as_claim_window(config, published_reads):
+    job = observe()
+    rows = FinanceApprovalReadJob.objects.filter(pk=job.pk)
+    rows.update(enqueue_attempts=reads.MAX_ATTEMPTS)
+    services.recover_finance_approval_reads()
+    job.refresh_from_db()
+    assert job.state == "PENDING" and not published_reads
+    rows.update(updated_at=timezone.now() - timedelta(seconds=reads.LEASE_SECONDS + 1))
+    services.recover_finance_approval_reads()
+    job.refresh_from_db()
+    assert job.state == "FAILED" and job.completed_at and not published_reads
+
+
+def test_recovery_replaces_expired_worker_once_and_discards_its_late_result(
+    config, monkeypatch, published_reads
+):
+    job = observe()
+
+    def delayed(**kwargs):
+        FinanceApprovalReadJob.objects.filter(pk=job.pk).update(
+            lease_until=timezone.now() - timedelta(seconds=1)
+        )
+        services.recover_finance_approval_reads()
+        services.recover_finance_approval_reads()
+        source(monkeypatch, facts("200.00"))
+        services.process_finance_approval_read_job(job.pk)
+        return facts("100.00")
+
+    monkeypatch.setattr(
+        "modules.integration.use_cases.finance_approval_source.read_finance_approval_snapshot",
+        delayed,
+    )
+    services.process_finance_approval_read_job(job.pk)
+    job.refresh_from_db()
+    assert published_reads == [[job.pk]] and job.attempt_count == 2 and job.state == "SUCCEEDED"
+    assert job.record.approved_amount == Decimal("200.00")
+
+
+def test_reverted_notification_waits_for_matching_detail(config, actor, monkeypatch):
+    job = observe(status="REVERTED")
+    source(monkeypatch)
+    services.process_finance_approval_read_job(job.pk)
+    job.refresh_from_db()
+    assert job.state == "FAILED" and job.error_code == "finance_approval_status_conflict"
+    assert job.next_attempt_at and job.completed_at is None
+    assert job.record.last_success_at is None and job.record.approved_amount is None
+    assert services.finance_approval_payment_summary(actor)["unpaid_count"] == 0
+    services.process_finance_approval_read_job(job.pk)
+    job.refresh_from_db()
+    assert job.attempt_count == 1
+
+    job.next_attempt_at = timezone.now() - timedelta(seconds=1)
+    job.save(update_fields=["next_attempt_at"])
+    source(monkeypatch, facts(conclusion="REVERTED", approved_amount=None))
+    services.process_finance_approval_read_job(job.pk)
+    job.refresh_from_db()
+    assert job.state == "SUCCEEDED" and job.attempt_count == 2
+    assert job.record.conclusion == "REVERTED" and job.record.read_status == "READ"
+    assert services.finance_approval_payment_summary(actor)["unpaid_count"] == 0
+    no_money()
+
+
+@pytest.mark.parametrize("kind", ["EXPENSE_CLAIM", "PROJECT_PAYMENT"])
+def test_reversal_blocks_old_approval_through_exhaustion_and_manual_retry(
+    config, actor, monkeypatch, kind
+):
+    first = observe(kind=kind, version=1000)
+    source(monkeypatch)
+    services.process_finance_approval_read_job(first.pk)
+    first.refresh_from_db()
+    row = first.record
+    digest, read_at = row.source_digest, row.read_at
+    attachments, archive = row.attachments, row.approved_snapshot
+    assert services.finance_approval_payment_summary(actor)["unpaid_count"] == 1
+    if kind == "EXPENSE_CLAIM":
+        assert services.list_finance_payment_targets(actor)["total"] == 1
+    revoked = observe(kind=kind, event_id="revoked", version=2000, status="REVERTED")
+    assert services.finance_approval_payment_summary(actor)["unpaid_count"] == 0
+    source(monkeypatch, facts("9999.00", attachments=[]))
+    for attempt in range(1, reads.MAX_ATTEMPTS + 1):
+        services.process_finance_approval_read_job(revoked.pk)
+        revoked.refresh_from_db()
+        assert revoked.attempt_count == attempt and revoked.state == "FAILED"
+        assert revoked.error_code == "finance_approval_status_conflict"
+        if attempt < reads.MAX_ATTEMPTS:
+            assert revoked.next_attempt_at is not None
+            revoked.next_attempt_at = timezone.now() - timedelta(seconds=1)
+            revoked.save(update_fields=["next_attempt_at"])
+    assert revoked.next_attempt_at is None and revoked.completed_at
+    row.refresh_from_db()
+    assert row.read_status == "FAILED" and row.failure_reason
+    retry = services.retry_finance_approval_read(
+        actor, row.pk, {"version": row.version, "idempotency_key": "verify-reversal"}
+    )
+    services.process_finance_approval_read_job(retry["id"])
+    row.refresh_from_db()
+    first.refresh_from_db()
+    assert row.read_status == "FAILED" and row.conclusion != "APPROVED"
+    assert row.source_digest == digest and row.read_at == row.last_success_at == read_at
+    assert row.approved_amount == Decimal("1200.00") and row.attachments == attachments
+    assert row.approved_snapshot == archive
+    assert first.state == "SUCCEEDED" and first.result_snapshot["conclusion"] == "APPROVED"
+    assert first.result_snapshot["approved_amount"] == "1200.00"
+    summary = services.finance_approval_payment_summary(actor)
+    assert (summary["unpaid_count"], summary["unpaid_amount"]) == (0, "0.00")
+    detail = services.finance_approval_detail(actor, row.pk)
+    assert detail["unpaid_amount"] is None and detail["payment_status"] == "UNKNOWN"
+    assert not services.list_finance_payment_targets(actor)["items"]
+    with pytest.raises(HttpError, match="通过结论"):
+        services.finance_payment_target_for_cash_write(actor, row.pk)
+    no_money()
+
+
+@pytest.mark.parametrize(
+    "status,end_time", [("REVERTED", 1000), ("CANCELED", 2000), ("REVERTED", None)]
+)
+def test_late_revocation_pauses_unproven_approval_until_new_detail(
+    config, actor, monkeypatch, status, end_time
+):
+    approved = observe(version=3000)
+    source(monkeypatch, facts(source_end_time=end_time))
+    services.process_finance_approval_read_job(approved.pk)
+    approved.refresh_from_db()
+    assert approved.state == "SUCCEEDED"
+    assert services.finance_approval_payment_summary(actor)["unpaid_amount"] == "1200.00"
+
+    late = observe(event_id="late", version=2000, status=status)
+    summary = services.finance_approval_payment_summary(actor)
+    assert (summary["unpaid_count"], summary["unpaid_amount"]) == (0, "0.00")
+    assert not services.list_finance_payment_targets(actor)["items"]
+    assert late.state == "PENDING" and late.record.read_generation == late.generation
+    assert late.record.approved_amount == Decimal("1200.00")
+    assert late.record.source_digest == approved.after_digest
+    assert approved.result_snapshot.get("source_end_time") == end_time
+    assert "source_end_time" not in late.record.application
+
+    services.process_finance_approval_read_job(late.pk)
+    late.refresh_from_db()
+    assert late.state == "FAILED" and late.error_code == "finance_approval_status_conflict"
+    assert late.next_attempt_at
+    assert services.finance_approval_payment_summary(actor)["unpaid_count"] == 0
+    late.next_attempt_at = timezone.now() - timedelta(seconds=1)
+    late.save(update_fields=["next_attempt_at"])
+    source(monkeypatch, facts(source_end_time=3000))
+    services.process_finance_approval_read_job(late.pk)
+    late.refresh_from_db()
+    assert late.state == "SUCCEEDED" and late.record.conclusion == "APPROVED"
+    assert services.finance_approval_payment_summary(actor)["unpaid_amount"] == "1200.00"
+    no_money()
+
+
+def test_late_revocation_uses_last_success_even_after_failed_refresh(config, actor, monkeypatch):
+    approved = observe(version=3000)
+    source(monkeypatch, facts(source_end_time=3000))
+    services.process_finance_approval_read_job(approved.pk)
+    refresh = observe(event_id="refresh", version=4000)
+    source(monkeypatch, error=FinanceApprovalSourceError("finance_approval_unavailable"))
+    services.process_finance_approval_read_job(refresh.pk)
+    late = observe(event_id="late", version=2000, status="CANCELED")
+    assert late.state == "STALE" and late.record.read_generation == refresh.generation
+    assert late.record.read_status == "FAILED" and late.record.conclusion == "APPROVED"
+    assert services.finance_approval_payment_summary(actor)["unpaid_count"] == 1
+    stale_read = observe(event_id="stale-detail", version=5000)
+    source(monkeypatch, facts("100.00", source_end_time=1000))
+    services.process_finance_approval_read_job(stale_read.pk)
+    stale_read.refresh_from_db()
+    assert stale_read.state == "FAILED" and stale_read.next_attempt_at
+    assert "已暂停待付" not in stale_read.record.failure_reason
+    assert services.finance_approval_payment_summary(actor)["unpaid_amount"] == "1200.00"
+
+
+def test_approval_cannot_commit_stale_detail_after_revocation_during_verification(
+    config, actor, monkeypatch
+):
+    job = observe(kind="PROJECT_PAYMENT", version=3000)
+    source(monkeypatch, facts(source_end_time=1000))
+
+    def revoke_during_verification(record, snapshot):
+        observe(kind="PROJECT_PAYMENT", event_id="late", version=2000, status="REVERTED")
+
+    monkeypatch.setattr(
+        "modules.integration.use_cases.finance_approval_archive.verify_part_time_attachment_content",
+        revoke_during_verification,
+    )
+    services.process_finance_approval_read_job(job.pk)
+    job.refresh_from_db()
+    assert job.record.last_success_at is None and not job.record.approved_snapshot
+    assert services.finance_approval_payment_summary(actor)["unpaid_count"] == 0
+
+
+def test_reapproval_requires_newer_event_and_no_known_stale_detail(config, actor, monkeypatch):
+    observe(status="REVERTED", version=2000)
+    tied = observe(event_id="tie", version=2000)
+    source(monkeypatch)
+    services.process_finance_approval_read_job(tied.pk)
+    tied.refresh_from_db()
+    assert tied.state == "FAILED"
+    newer = observe(event_id="newer", version=3000)
+    source(monkeypatch, facts(source_end_time=1000))
+    services.process_finance_approval_read_job(newer.pk)
+    newer.refresh_from_db()
+    assert newer.state == "FAILED" and newer.next_attempt_at
+    newer.next_attempt_at = timezone.now() - timedelta(seconds=1)
+    newer.save(update_fields=["next_attempt_at"])
+    source(monkeypatch, facts(source_end_time=3000))
+    services.process_finance_approval_read_job(newer.pk)
+    late = observe(status="REVERTED", event_id="late", version=1900)
+    assert late.state == "STALE"
+    assert services.finance_approval_payment_summary(actor)["unpaid_count"] == 1
+    no_money()
+
+
+def test_reversal_preserves_cash_even_if_read_fails_on_a_legacy_approval(
+    config, actor, monkeypatch
+):
+    from tests.test_finance_payment_targets import cash, record
+
+    row = record(config)
+    cash(actor, row, amount="30.00")
+    assert services.finance_approval_payment_summary(actor)["unpaid_amount"] == "70.00"
+    job = observe(instance=row.source_instance_code, status="CANCELED")
+    source(
+        monkeypatch,
+        error=FinanceApprovalSourceError("finance_approval_unavailable", retryable=True),
+    )
+    services.process_finance_approval_read_job(job.pk)
+    summary = services.finance_approval_payment_summary(actor)
+    assert (summary["unpaid_count"], summary["unpaid_amount"]) == (0, "0.00")
+    assert summary["paid_amount"] == "30.00"
+    detail = services.finance_approval_detail(actor, row.pk)
+    assert detail["read_status"] == "FAILED" and detail["approved_amount"] == "100.00"
+    assert detail["paid_amount"] == "30.00" and detail["unpaid_amount"] is None
+    assert detail["outstanding_amount"] is None
+
+
 def test_reverted_source_is_saved_as_real_conclusion_without_money(config, monkeypatch):
     job = observe()
     source(
@@ -803,3 +1117,50 @@ def test_attachment_download_sanitizes_filename_and_preserves_safe_extension(
     row.save(update_fields=["attachments"])
     unsafe = downloads.finance_approval_attachment(actor, row.pk, 0)
     assert f"approval-{row.pk}-attachment-1.bin" in unsafe["Content-Disposition"]
+
+
+def test_reversion_seen_in_detail_must_survive_stale_manual_retry(config, actor, monkeypatch):
+    def refresh(snapshot, key):
+        action = services.retry_finance_approval_read(
+            actor, row.pk, {"version": row.version, "idempotency_key": key}
+        )
+        source(monkeypatch, snapshot)
+        services.process_finance_approval_read_job(action["id"])
+        row.refresh_from_db()
+
+    job = observe(version=1000)
+    source(monkeypatch, facts(source_end_time=1000))
+    services.process_finance_approval_read_job(job.pk)
+    row = job.record
+    row.refresh_from_db()
+    assert services.finance_approval_payment_summary(actor)["unpaid_amount"] == "1200.00"
+    # No withdrawal notification was delivered. A subsequent manual read is the proof.
+    refresh(
+        facts(
+            conclusion="REVERTED",
+            approved_amount=None,
+            source_end_time=2000,
+            application={"source_status": "APPROVED", "reverted": True},
+        ),
+        "withdrawn",
+    )
+    assert row.conclusion == "REVERTED" and row.read_status == "READ"
+    assert services.finance_approval_payment_summary(actor)["unpaid_amount"] == "0.00"
+    refresh(facts(source_end_time=1000), "lagging-detail")
+    result = services.finance_approval_payment_summary(actor)
+    targets = services.list_finance_payment_targets(actor)["total"]
+    assert (result["unpaid_amount"], targets) == ("0.00", 0), (
+        row.conclusion,
+        row.read_status,
+        result["unpaid_amount"],
+        targets,
+    )
+    assert row.conclusion == "REVERTED"
+    # A lagging withdrawal must not lower the confirmed source time either.
+    refresh(
+        facts(conclusion="REVERTED", approved_amount=None, source_end_time=1200), "older-withdrawal"
+    )
+    refresh(facts(source_end_time=1500), "older-approval")
+    assert row.conclusion == "REVERTED"
+    refresh(facts(source_end_time=3000), "later-approval")
+    assert row.conclusion == "APPROVED"

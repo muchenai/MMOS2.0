@@ -15,6 +15,8 @@ MAX_UPLOAD = 10 * 1024 * 1024
 MAX_EXPANDED = 100 * 1024 * 1024
 MAX_ROWS = 30000
 MAX_COLUMNS = 100
+CNY = {"CNY", "RMB", "人民币", "人民币元", "156"}
+CURRENCY_COLUMNS = {"币种", "交易货币", "交易币种"}
 
 
 class StatementError(ValueError):
@@ -26,6 +28,7 @@ class StatementRow:
     row_number: int
     raw: list
     transaction_at: datetime | None = None
+    has_time: bool | None = None
     income: Decimal = Decimal("0.00")
     expense: Decimal = Decimal("0.00")
     bank_balance: Decimal | None = None
@@ -103,7 +106,12 @@ def _money(value, *, empty=True):
             return Decimal("0.00")
         return None
     try:
-        result = Decimal(_text(value).replace(",", "").replace("，", ""))
+        text = _text(value).replace("，", ",")
+        if isinstance(value, str) and not re.fullmatch(
+            r"[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)", text
+        ):
+            raise InvalidOperation
+        result = Decimal(text.replace(",", ""))
         if not result.is_finite() or abs(result) >= Decimal("10000000000000000"):
             raise InvalidOperation
         if result != result.quantize(Decimal("0.01")):
@@ -121,6 +129,7 @@ def _account(value):
 
 
 def _date_time(day, clock=None):
+    has_time = isinstance(day, datetime) and day.time() != time.min
     if isinstance(day, datetime):
         result = day.replace(tzinfo=None)
     elif isinstance(day, date):
@@ -140,6 +149,7 @@ def _date_time(day, clock=None):
         ):
             try:
                 result = datetime.strptime(text, pattern)
+                has_time = "%H" in pattern
                 break
             except ValueError:
                 pass
@@ -164,7 +174,8 @@ def _date_time(day, clock=None):
             if parsed is None:
                 raise StatementError("交易时间格式错误")
         result = datetime.combine(result.date(), parsed)
-    return result
+        has_time = True
+    return result, has_time
 
 
 def _json_cell(value):
@@ -186,6 +197,14 @@ def _parse_row(kind, headers, values, number, account_number):
             return None
 
     try:
+        # Some exports repeat currency under different or identical headers.
+        currencies = {
+            _text(value).upper()
+            for header, value in zip(headers, values, strict=False)
+            if header in CURRENCY_COLUMNS and _text(value)
+        }
+        if (not currencies and kind != "ICBC") or not currencies.issubset(CNY):
+            raise StatementError("仅支持人民币币种")
         if kind == "ICBC":
             # Some exports omit our account entirely: the selected account is
             # authoritative then. Explicit own-account columns must still match.
@@ -194,7 +213,7 @@ def _parse_row(kind, headers, values, number, account_number):
             )
             if own and own != account_number:
                 raise StatementError("文件本方账户与所选账户不一致")
-            row.transaction_at = _date_time(get("交易时间"))
+            row.transaction_at, row.has_time = _date_time(get("交易时间"))
             row.income, row.expense = (
                 _money(get("转入", "转入金额")),
                 _money(get("转出", "转出金额")),
@@ -209,12 +228,9 @@ def _parse_row(kind, headers, values, number, account_number):
                 )
             )
         else:
-            currency = _text(get("币种", "交易货币")).upper()
-            if currency not in {"CNY", "RMB", "人民币", "人民币元", "156"}:
-                raise StatementError("仅支持人民币币种")
             if kind == "RURAL":
                 own = _account(get("交易账号"))
-                row.transaction_at = _date_time(get("交易日期"))
+                row.transaction_at, row.has_time = _date_time(get("交易日期"))
                 row.income, row.expense = _money(get("收入金额")), _money(get("支出金额"))
                 row.counterparty_name = _text(get("对方账户名"))
                 row.counterparty_account = _account(get("对方账号"))
@@ -239,7 +255,7 @@ def _parse_row(kind, headers, values, number, account_number):
                     raise StatementError("交易方向与本方账户不一致")
                 row.counterparty_account = payer if incoming else payee
                 row.counterparty_name = _text(get("付款人名称" if incoming else "收款人名称"))
-                row.transaction_at = _date_time(get("交易日期"), get("交易时间"))
+                row.transaction_at, row.has_time = _date_time(get("交易日期"), get("交易时间"))
                 amount = _money(get("交易金额", "金额"))
                 if incoming and amount < 0:
                     raise StatementError("来账金额方向不一致")
@@ -262,7 +278,9 @@ def _parse_row(kind, headers, values, number, account_number):
                 )
             else:
                 own = _account(get("账号"))
-                row.transaction_at = _date_time(get("交易日"), get("交易时间", "时间"))
+                row.transaction_at, row.has_time = _date_time(
+                    get("交易日"), get("交易时间", "时间")
+                )
                 row.income, row.expense = (
                     _money(get("贷方", "贷方金额")),
                     _money(get("借方", "借方金额")),
@@ -349,6 +367,15 @@ def parse_statement(source: bytes, *, account_number: str) -> Statement:
                 following = next(
                     (cell for cell in values[index + 1 :] if cell is not None and _text(cell)), None
                 )
+                currency = re.match(r"^(?:币种|交易货币|交易币种)\s*[:：]\s*(\S+)", text)
+                if currency and currency[1].upper() not in CNY:
+                    raise StatementError("仅支持人民币币种")
+                if (
+                    label in CURRENCY_COLUMNS
+                    and following is not None
+                    and _text(following).upper() not in CNY
+                ):
+                    raise StatementError("仅支持人民币币种")
                 if (
                     label in {"查询账号", "查询账户", "本方账号", "本方账户"}
                     and following is not None

@@ -147,11 +147,11 @@ DESCRIPTIONS = {
         "高敏感独立权限：查看员工发薪卡/身份证号明文或导出薪资明文报表，"
         "每次操作强制写入专属不可变审计日志。"
     ),
-    "payroll.manage_monthly_salary_adjustments": "在已封口工资月按人登记调整，保留依据及修订记录。",
-    "payroll.manage_statutory_imports": "预检并复核个税和公积金导入；不附带确认入账权限。",
-    "payroll.confirm_statutory_imports": "核对来源后确认代扣事实；不授予修改工资、锁账或导出。",
+    "payroll.manage_monthly_salary_adjustments": "考勤封口后，可逐人调整月薪并保留调整依据和记录。",
+    "payroll.manage_statutory_imports": "检查并复核导入的个税和公积金数据。确认入账需另行授权。",
+    "payroll.confirm_statutory_imports": "核对来源后确认代扣金额。修改工资、归档和导出需另行授权。",
     "payroll.view_monthly_salary_trial": (
-        "独立查看已封口考勤和档案生成的工资试算；不授予锁账、明文导出或工资条权限。"
+        "查看根据已封口的考勤和薪资档案试算的月薪。归档、导出敏感信息和查看工资条需另行授权。"
     ),
     "payroll.view_attendance_fusion": (
         "独立查看双线考勤新版 8 条预检异常、4–8 日基线变动差异与融合标准底表；"
@@ -211,9 +211,7 @@ def permission_description(code, definition):
     from erp_server.payroll_permissions import COMPLETION_CODES
 
     if code in COMPLETION_CODES:
-        return (
-            f"{definition.name}；按薪资独立授权和业务状态校验，不从普通人事、项目或查看权限扩展。"
-        )
+        return f"{definition.name}。此权限需单独授予，实际操作还需符合当前业务状态。"
     if definition.finance_resource or code == FINANCE_WORKSPACE:
         return FINANCE_DESCRIPTION
     if code in DESCRIPTIONS:

@@ -156,11 +156,17 @@ class ProjectPeopleOptionsInput(SearchPageInput):
 
 class ProjectPersonnelSummaryInput(SearchPageInput):
     project_id: PositiveId | None = None
+    project_ids: list[PositiveId] | None = None
     member_type: Annotated[str, Field(max_length=64)] = ""
+    member_types: list[Annotated[str, Field(max_length=64)]] | None = None
     training_stage: Annotated[str, Field(max_length=64)] = ""
+    training_stages: list[Annotated[str, Field(max_length=64)]] | None = None
     anomaly: Annotated[str, Field(max_length=64)] = ""
+    anomalies: list[Annotated[str, Field(max_length=64)]] | None = None
     special_plan: Annotated[str, Field(max_length=64)] = ""
+    special_plans: list[Annotated[str, Field(max_length=64)]] | None = None
     work_type: Annotated[str, Field(max_length=64)] = ""
+    work_types: list[Annotated[str, Field(max_length=64)]] | None = None
 
 
 class ProjectPersonnelProfileInput(StrictSchema):
@@ -177,21 +183,28 @@ class ProjectPersonnelEducationAttachmentDownloadInput(StrictSchema):
 class SchedulingRowsInput(SearchPageInput):
     view: Literal["roster", "intern", "fulltime", "requests", "rests", "cases", "history"]
     project_id: PositiveId | None = None
+    project_ids: list[PositiveId] | None = None
     arrangement_id: PositiveId | None = None
     case_id: PositiveId | None = None
     digest_id: PositiveId | None = None
     row_key: Annotated[str, Field(max_length=200)] = ""
     project_search: Annotated[str, Field(max_length=200)] = ""
     manager_id: PositiveId | None = None
+    manager_ids: list[PositiveId] | None = None
     classification: Annotated[str, Field(max_length=64)] = ""
+    classifications: list[Annotated[str, Field(max_length=64)]] | None = None
     relation: Annotated[str, Field(max_length=64)] = ""
+    relations: list[Annotated[str, Field(max_length=64)]] | None = None
     status: Annotated[str, Field(max_length=64)] = ""
+    statuses: list[Annotated[str, Field(max_length=64)]] | None = None
     ability_tags: list[Annotated[str, Field(max_length=120)]] | None = None
     educations: list[Annotated[str, Field(max_length=64)]] | None = None
     major: Annotated[str, Field(max_length=200)] = ""
+    majors: list[Annotated[str, Field(max_length=200)]] | None = None
     starts_from: date | None = None
     starts_to: date | None = None
     availability: Annotated[str, Field(max_length=64)] = ""
+    availabilities: list[Annotated[str, Field(max_length=64)]] | None = None
     todo: Literal["confirm", "return"] | None = None
     select_all: bool = False
 

@@ -1,5 +1,6 @@
 """薪税导入写服务：权限 → 工资月锁 → 版本与取证复核 → 唯一事实和脱敏审计。"""
 
+from dataclasses import replace
 from decimal import Context, localcontext
 from hashlib import sha256
 from pathlib import PurePath
@@ -171,6 +172,7 @@ def _persist_precheck(batch, checked, config, signature):
             result.template,
             fingerprint,
             is_correction=batch.corrects_version is not None,
+            fund_type=result.fund_type,
         )
         issues.update(attribution)
         files.append(
@@ -226,18 +228,30 @@ def _persist_precheck(batch, checked, config, signature):
 @sensitive_variables()
 @transaction.atomic
 def stage_statutory_batch(
-    actor, *, salary_month, fee_month, entity_id, files, idempotency_key, corrects_version=None
+    actor,
+    *,
+    salary_month,
+    fee_month,
+    entity_id,
+    files,
+    idempotency_key,
+    corrects_version=None,
+    fund_contribution_type=None,
 ):
     user = require_payroll_permission(actor, MANAGE)
     salary, fee, key = month_start(salary_month), month_start(fee_month), _key(idempotency_key)
     if not positive(entity_id):
         raise HttpError(422, "薪税主体编号无效")
+    if fund_contribution_type is not None and fund_contribution_type not in ("NORMAL", "BACKPAY"):
+        raise HttpError(422, "公积金缴存分类无效")
     sources, signature = _read_files(entity_id, files)
     if corrects_version is not None and not non_negative(corrects_version):
-        raise HttpError(422, "被更正的锁账版本无效")
+        raise HttpError(422, "要更正的工资版本无效")
     args = [str(salary), str(fee), entity_id, signature]
     if corrects_version is not None:
         args.append(corrects_version)
+    if fund_contribution_type is not None:
+        args.append(f"fund:{fund_contribution_type}")
     payload = digest("stage", args)
     if previous := _replay(user, key, payload):
         return batch_detail(user, previous)
@@ -245,7 +259,7 @@ def stage_statutory_batch(
     if previous := _replay(user, key, payload):
         return batch_detail(user, previous)
     if corrects_version is not None and not correction_reopen(salary, corrects_version):
-        raise HttpError(409, "只能为当前未锁草稿或已反锁的工资版本预检更正原件")
+        raise HttpError(409, "只能为当前未归档或正在更正的工资版本上传更正税单")
     evidence = collect_evidence(
         draft.cycle,
         entity_id,
@@ -274,12 +288,20 @@ def stage_statutory_batch(
         _record(user, key, payload, "RESTAGE", reusable)
         return batch_detail(user, reusable, fresh=evidence)
     try:
+        effective_rules = evidence.config.rules
+        fund_period = evidence.config.periods.get("FUND")
+        if (
+            fund_contribution_type is not None
+            and fund_period is not None
+            and fund_period.allow_any_source
+        ):
+            effective_rules = replace(effective_rules, fund_default_type=fund_contribution_type)
         checked = precheck_statutory_import(
             month=salary,
             fee_month=fee,
             files=sources,
             candidates=evidence.roster,
-            rules=evidence.config.rules,
+            rules=effective_rules,
         )
     except ImportProblem as exc:
         raise HttpError(422, str(exc)) from None
@@ -334,7 +356,7 @@ def _fresh(draft, batch):
         tax_sources=batch.files.values_list("fingerprint", "template"),
     )
     if errors := stale_issues(batch, ev):
-        raise HttpError(409, "请重新预检：" + ", ".join(sorted(errors)))
+        raise HttpError(409, "请重新上传检查：" + ", ".join(sorted(errors)))
     return ev
 
 
@@ -377,7 +399,7 @@ def review_statutory_row(
     }
     if decision == "SELECT_CANDIDATE":
         if person_id not in eligible:
-            raise HttpError(409, "只能选择原始预检中有匹配依据的劳务候选")
+            raise HttpError(409, "请选择首次检查时匹配到的劳务人员")
         row.person_id, row.issue = person_id, ""
         # 合并依据针对当时那一组税单。后来选入新行，先作废该组旧同意，逐行重新确认。
         others = groups.get((person_id, "TAX"), [])
@@ -426,22 +448,22 @@ def confirm_statutory_batch(
     if is_correction:
         require_payroll_permission(user, CORRECT)
         if not non_negative(corrects_version) or not non_negative(expected_draft_revision):
-            raise HttpError(422, "更正需要明确的原锁账版本和工资草稿版本")
+            raise HttpError(422, "更正时需指定原工资版本和当前草稿版本")
         args.extend([corrects_version, expected_draft_revision])
     elif expected_draft_revision is not None:
-        raise HttpError(422, "缺少被更正的原锁账版本")
+        raise HttpError(422, "请指定要更正的原工资版本")
     key = _key(idempotency_key)
     payload = digest("confirm", args)
     draft, batch = _lock_batch(batch_id, expected_version, user, key, payload)
     if draft is None:
         return batch_detail(user, batch)
     if batch.corrects_version != corrects_version:
-        raise HttpError(409, "确认用途或被更正的锁账版本与预检不符")
+        raise HttpError(409, "确认用途或更正版本与上传时不一致")
     reopen_action = None
     if is_correction:
         reopened = correction_reopen(batch.salary_month, corrects_version)
         if not reopened or draft.revision != expected_draft_revision:
-            raise HttpError(409, "反锁或草稿版本已变化，请重新核对")
+            raise HttpError(409, "更正记录或草稿版本已变化，请重新核对")
         _, reopen_action = reopened
     evidence = _fresh(draft, batch)
     files, rows = content(batch, lock=True)
@@ -453,10 +475,11 @@ def confirm_statutory_batch(
                 f.template,
                 f.fingerprint,
                 is_correction=is_correction,
+                fund_type=getattr(getattr(f, "fund_source", None), "contribution_type", None),
             )
         )
     if issues:
-        raise HttpError(409, "批次存在阻断：" + ", ".join(sorted(issues)))
+        raise HttpError(409, "导入前请先处理以下问题：" + ", ".join(sorted(issues)))
     postings, fund_lines, tax_segments, whole_taxes = [], [], [], []
     roots = correctable_postings(batch, {pid for pid, _ in groups}) if is_correction else {}
     salary_version = (
@@ -466,7 +489,7 @@ def confirm_statutory_batch(
     for (pid, kind), group in groups.items():
         c = roster.get(pid)
         if not c or not c.document_number or any(pid not in r.candidate_ids for r in group):
-            raise HttpError(409, "当前身份不在原始行候选内，请重新预检")
+            raise HttpError(409, "当前人员不在原候选名单中，请重新上传检查")
         if kind == "TAX":
             if not c.tax_scope_verified or not c.on_payroll or c.tax_entity_id != batch.entity_id:
                 raise HttpError(409, "当前报税档案归属未经核定")
@@ -481,7 +504,7 @@ def confirm_statutory_batch(
                 personal, employer = sum(r.reported_tax for r in group), None
             if plan := evidence.tax_plans.get(pid):
                 if is_correction:
-                    raise HttpError(409, "整月更正不能认领分段税单")
+                    raise HttpError(409, "更正整月个税时不能使用分段税单")
                 tax_segments.append(new_segment(batch, pid, plan, c.tax_type, personal))
                 continue
             basis = evidence.whole_bases.get(pid)
@@ -507,6 +530,7 @@ def confirm_statutory_batch(
                 lineage = {str(r.pk): r.pk for r in group}
                 root = PayrollStatutoryPosting(
                     batch=batch,
+                    entity_id=batch.entity_id,
                     person_id=pid,
                     salary_month=batch.salary_month,
                     fee_month=batch.fee_month,
@@ -533,13 +557,23 @@ def confirm_statutory_batch(
                 raise HttpError(409, "当前缴存档案归属未经核定")
             (r,) = group
             classified = "BACKPAY" if kind == "FUND_BACKPAY" else "NORMAL"
-            if (
-                evidence.config.rules.fund_types.get(
+            fund_period = evidence.config.periods.get("FUND")
+            source_fund_type = getattr(
+                getattr(r.file, "fund_source", None), "contribution_type", None
+            )
+            expected_fund_type = (
+                source_fund_type
+                if (
+                    fund_period is not None
+                    and fund_period.allow_any_source
+                    and source_fund_type in ("NORMAL", "BACKPAY")
+                )
+                else evidence.config.rules.fund_types.get(
                     r.file.fingerprint, evidence.config.rules.fund_default_type
                 )
-                != classified
-            ):
-                raise HttpError(409, "公积金来源分类与当前核准发布不符，请重新预检")
+            )
+            if expected_fund_type != classified:
+                raise HttpError(409, "公积金缴存分类与当前核准信息不符，请重新上传检查")
             receipt_id = (
                 c.fund_backpay_receipt if classified == "BACKPAY" else c.fund_normal_receipt
             )
@@ -571,6 +605,7 @@ def confirm_statutory_batch(
         postings.append(
             PayrollStatutoryPosting(
                 batch=batch,
+                entity_id=batch.entity_id,
                 salary_month=batch.salary_month,
                 fee_month=batch.fee_month,
                 person_id=pid,

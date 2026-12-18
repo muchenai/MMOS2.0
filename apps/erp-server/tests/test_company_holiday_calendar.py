@@ -179,6 +179,45 @@ def test_noop_refresh_does_not_change_versions_or_audit(data):
     assert BusinessOperation.objects.count() == audits
 
 
+def test_payroll_verifies_mixed_day_sources_against_the_approved_month(data, monkeypatch, settings):
+    actor, company = data
+    first, last = date(2026, 12, 1), date(2026, 12, 31)
+    initial = apply(data, preview(data))
+    original = CompanyCalendarDay.objects.get(company=company, day=first)
+    feed = annual_feed()
+    feed["days"].append({"name": "元旦", "date": last.isoformat(), "isOffDay": True})
+    install_transport(monkeypatch, feed)
+    applied = apply(data, preview(data))
+    assert applied["changed_count"] == 1 and preview(data)["changed_count"] == 0
+    unchanged = CompanyCalendarDay.objects.get(pk=original.pk)
+    assert unchanged.dataset_id == original.dataset_id and unchanged.version == original.version
+
+    approved = {"source_ref": "approval", "calendar_digest": initial["digest"], "paid_dates": []}
+    settings.PAYROLL_STATUTORY_PAID_CALENDAR = {"2026-12": approved}
+    assert services.payroll_calendar_dates(first, last)[1] is None
+    approved["calendar_digest"] = applied["digest"]
+    assert services.payroll_calendar_dates(first, last)[1] == set()
+    approved["paid_dates"] = [last.isoformat()]
+    assert services.payroll_calendar_dates(first, last)[1] == {last}
+
+    # A second revision changes a weekday. The first approval still names a real
+    # applied snapshot, but it no longer describes the complete month.
+    feed["days"].append({"name": "元旦", "date": "2026-12-30", "isOffDay": True})
+    install_transport(monkeypatch, feed)
+    updated = apply(data, preview(data))
+    assert services.payroll_calendar_dates(first, last)[1] is None
+    approved["calendar_digest"] = updated["digest"]
+    assert services.payroll_calendar_dates(first, last)[1] == {last}
+    services.save_calendar_day(
+        actor,
+        company_id=company.pk,
+        day=first,
+        is_working_day=original.is_working_day,
+        version=original.version,
+    )
+    assert services.payroll_calendar_dates(first, last)[1] is None
+
+
 def test_pinned_snapshot_and_post_fetch_permission_recheck(data, monkeypatch):
     actor, company = data
     result = preview(data)
@@ -687,3 +726,34 @@ def test_changed_grant_cancels_running_refresh_without_replacement(
     )
     assert services.calendar_sync_policy(actor, company_id=company.pk) == cancelled["policy"]
     assert not CompanyCalendarDay.objects.exists()
+
+
+def test_annual_digest_after_december_only_correction(data, monkeypatch, settings):
+    _, company = data
+    start, end = date(2026, 1, 1), date(2026, 1, 31)
+    first = apply(data, preview(data))
+    january = {
+        "source_ref": "synthetic",
+        "calendar_digest": first["digest"],
+        "paid_dates": ["2026-01-01"],
+    }
+    settings.PAYROLL_STATUTORY_PAID_CALENDAR = {"2026-01": january}
+    assert services.payroll_calendar_dates(start, end)[1] == {start}
+    feed = annual_feed()
+    feed["days"].append({"name": "元旦", "date": "2026-12-31", "isOffDay": True})
+    install_transport(monkeypatch, feed)
+    next_preview = preview(data)
+    january["calendar_digest"] = next_preview["digest"]
+    assert services.payroll_calendar_dates(start, end)[1] is None
+    january["calendar_digest"] = first["digest"]
+    v2 = apply(data, next_preview)
+    assert v2["changed_count"] == 1
+    assert (
+        CompanyCalendarDay.objects.get(day=date(2026, 12, 31), company=company).dataset.digest
+        == v2["digest"]
+    )
+    assert preview(data)["changed_count"] == 0
+    assert services.payroll_calendar_dates(start, end)[1] == {start}
+    january["calendar_digest"] = v2["digest"]
+    result = services.payroll_calendar_dates(start, end)
+    assert result[1] == {start}

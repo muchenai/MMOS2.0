@@ -47,6 +47,11 @@ def apply_directory_employment_states(actor, rows, *, batch_key, app_id, digest,
     for row in rows:
         person = people[row["person_id"]]
         target = row["target"]
+        if (
+            target == "EMPLOYED"
+            and person.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING
+        ):
+            raise HttpError(409, "待入职人员需核实签署结果，不能按账号激活转在职")
         if target == "EMPLOYED" and (
             person.status != "ACTIVE" or person.employment_status in {"LEAVING", "LEFT"}
         ):

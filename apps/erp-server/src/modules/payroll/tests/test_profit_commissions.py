@@ -439,7 +439,7 @@ def test_completion_refuses_role_inputs_overwrites_false_zero_stale_offer_and_lo
     assert not pre["can_confirm"] and any("考勤周期" in s for s in pre["issues"])
     cycle = m.PayrollAttendanceCycle.objects.create(month=MONTH_DATE)
     draft = m.MonthlyPayrollDraft.objects.create(cycle=cycle, state="LOCKED")
-    with pytest.raises(HttpError, match="反锁"):
+    with pytest.raises(HttpError, match="本月工资已归档，请联系有权限的人员发起更正"):
         confirm_completion(f, 2)
     m.MonthlyPayrollDraft.objects.filter(pk=draft.pk).update(state="COLLECTING")
     m.PayrollProfileVersion.objects.filter(pk=offer.pk).update(pm_guaranteed_performance=500)

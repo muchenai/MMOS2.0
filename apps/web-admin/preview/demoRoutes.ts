@@ -670,6 +670,22 @@ export function filterPage(data: unknown, url: URL, parameters: Route['parameter
       if (view === 'requests' && !['TRANSFER', 'SECONDMENT'].includes(String(row.kind))) return false;
       if (view === 'cases' && row.kind !== 'CASE') return false;
       if (view === 'history' && !row.arrangement_id) return false;
+      const projectIds = [...q.getAll('project_ids'), ...q.getAll('project_id')].filter(Boolean);
+      if (projectIds.length && !projectIds.includes(String(row.project_id))) return false;
+      const managerIds = [...q.getAll('manager_ids'), ...q.getAll('manager_id')].filter(Boolean);
+      if (managerIds.length && !managerIds.includes(String(row.manager_id))) return false;
+      const statuses = [...q.getAll('statuses'), ...q.getAll('status')].filter(Boolean);
+      if (statuses.length && !statuses.includes(String(row.status))) return false;
+      const classifications = [...q.getAll('classifications'), ...q.getAll('classification')].filter(Boolean);
+      if (classifications.length && !classifications.includes(String(row.classification ?? ''))) return false;
+      const relations = [...q.getAll('relations'), ...q.getAll('relation')].filter(Boolean);
+      if (relations.length && !relations.includes(String(row.relation ?? ''))) return false;
+      const availabilities = [...q.getAll('availabilities'), ...q.getAll('availability')].filter(Boolean);
+      if (availabilities.length) {
+        const start = String(row.starts_on ?? '');
+        const today = new Date().toISOString().slice(0, 10);
+        if (!start || !availabilities.some(a => (a === 'now' ? start <= today : start > today))) return false;
+      }
       const projectSearch = (q.get('project_search') ?? '').trim().toLowerCase();
       if (
         projectSearch &&
@@ -691,8 +707,34 @@ export function filterPage(data: unknown, url: URL, parameters: Route['parameter
         !educations.includes(String(row.education ?? '').trim().toLowerCase())
       )
         return false;
-      const major = (q.get('major') ?? '').trim().toLowerCase();
-      if (major && !String(row.major ?? '').toLowerCase().includes(major)) return false;
+      const majors = [...q.getAll('majors'), ...q.getAll('major')].map(v => v.trim().toLowerCase()).filter(Boolean);
+      if (majors.length) {
+        const rowMajor = String(row.major ?? '').toLowerCase();
+        if (!majors.some(term => rowMajor.includes(term))) return false;
+      }
+    }
+    if (url.pathname.endsWith('/project-personnel')) {
+      const projectIds = [...q.getAll('project_ids'), ...q.getAll('project_id')].filter(Boolean);
+      if (projectIds.length && !projectIds.includes(String(row.project_id))) return false;
+      const memberTypes = [...q.getAll('member_types'), ...q.getAll('member_type')].filter(Boolean);
+      if (memberTypes.length && !memberTypes.includes(String(row.member_type ?? ''))) return false;
+      const trainingStages = [...q.getAll('training_stages'), ...q.getAll('training_stage')].filter(Boolean);
+      if (trainingStages.length && !trainingStages.includes(String(row.training_stage ?? ''))) return false;
+      const anomalies = [...q.getAll('anomalies'), ...q.getAll('anomaly')].filter(Boolean);
+      if (anomalies.length) {
+        const rowAnomalies = Array.isArray(row.onboarding_anomalies) ? row.onboarding_anomalies.map(String) : [];
+        if (!rowAnomalies.some(a => anomalies.includes(a))) return false;
+      }
+      const specialPlans = [...q.getAll('special_plans'), ...q.getAll('special_plan')].map(v => v.trim().toLowerCase()).filter(Boolean);
+      if (specialPlans.length) {
+        const rowPlans = Array.isArray(row.special_plans) ? row.special_plans.map(v => String(v).toLowerCase()) : [];
+        if (!rowPlans.some(p => specialPlans.some(term => p.includes(term)))) return false;
+      }
+      const workTypes = [...q.getAll('work_types'), ...q.getAll('work_type')].map(v => v.trim().toLowerCase()).filter(Boolean);
+      if (workTypes.length) {
+        const rowWorkTypes = Array.isArray(row.work_types) ? row.work_types.map(v => String(v).toLowerCase()) : [];
+        if (!rowWorkTypes.some(w => workTypes.some(term => w.includes(term)))) return false;
+      }
     }
     for (const { name } of parameters) {
       const v = q.get(name);

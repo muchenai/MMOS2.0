@@ -218,19 +218,17 @@ def process_due_approval_changes():
     ids = hr.due_approval_event_ids()
     for pk in ids:
         source = IntegrationInboxEvent.objects.get(pk=pk)
-        if source.transport == "API_CONFIRMED":
-            # API evidence can only execute while its dedicated job owns a current fence.
-            continue
         latest = (
             IntegrationInboxEvent.objects.filter(
                 provider=PROVIDER, correlation_key=source.correlation_key
             )
             .exclude(status="OBSERVED")
             .order_by("-event_version", "-pk")
-            .values_list("pk", flat=True)
+            .values_list("pk", "transport")
             .first()
         )
-        if latest is not None:
-            process_approval_inbox_event(latest, due=True)
-            hr.hold_unprocessable_approval_change(latest)
+        # A newer receipt for the same instance may belong to the dedicated execution job.
+        if latest is not None and latest[1] != "API_CONFIRMED":
+            process_approval_inbox_event(latest[0], due=True)
+            hr.hold_unprocessable_approval_change(latest[0])
     return len(ids)

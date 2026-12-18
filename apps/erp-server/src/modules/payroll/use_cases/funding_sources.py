@@ -33,6 +33,11 @@ from .attendance_fusion import (
     sealed_leave_coverage,
     verified_leaves_before_seal,
 )
+from .close_entity_weights import (
+    configured_bank_split,
+    resolve_latest_profile_entity,
+    unique_entity_ids_by_name,
+)
 from .funding_benefits import ready_flags
 from .funding_totals import (
     DEDUCTIONS,
@@ -571,17 +576,32 @@ def collect(month, prior, extras):
                 approved[item["person_id"]] = item
     unit_social = _unit_social(month, pids) if "employer_social" in extras else {}
     prior_by_person = locked_people(prior)
-    names = dict(
-        PayrollEntity.objects.filter(is_enabled=True).order_by("pk").values_list("pk", "name")
+    entities_by_id = {e.pk: e for e in PayrollEntity.objects.filter(is_enabled=True).order_by("pk")}
+    names = {pk: e.name for pk, e in entities_by_id.items()}
+    entity_id_by_name = unique_entity_ids_by_name(names)
+    contracts = (
+        hr.payroll_latest_contract_companies(pids, start=month, end=end, include_conflicts=True)
+        if pids
+        else {}
     )
+    bank_split = bool(configured_bank_split(month.strftime("%Y-%m")))
     rows = []
     published_or_posted = published_ids | posting_ids
     for person in people:
         pid = person.pk
         vv, facts = versions[pid], inputs[pid]
         ent_ids = {v.payroll_entity_id for v in vv}
-        entity = vv[-1].payroll_entity if len(ent_ids) == 1 else None
-        name = (vv[-1].payroll_entity_name_snapshot or entity.name) if entity else "主体待核"
+        if vv and (len(ent_ids) == 1 or not bank_split):
+            resolved_id, resolved_name = resolve_latest_profile_entity(
+                vv[-1], contracts.get(pid), entity_id_by_name
+            )
+            entity = entities_by_id.get(resolved_id) or (
+                vv[-1].payroll_entity if resolved_id == vv[-1].payroll_entity_id else None
+            )
+            name = (resolved_name or (entity.name if entity else None)) or "主体待核"
+        else:
+            entity = None
+            name = "主体待核"
         pending = set(facts.issues)
         exit_date = exits.get(pid)
         try:

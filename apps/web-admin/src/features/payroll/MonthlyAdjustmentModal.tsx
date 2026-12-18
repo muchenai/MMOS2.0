@@ -29,16 +29,16 @@ export function MonthlyAdjustmentModal({ row, month, onClose, onReload, onDenied
       arrears_formula: values.arrears_formula?.trim() ?? '', taxable_arrears_formula: values.taxable_arrears_formula?.trim() ?? '',
     }), onReload);
   }
-  return <Modal open title={`薪资调整 · ${row.name}（${row.employee_no}）`} okText="保存并刷新试算" cancelText="取消"
+  return <Modal open title={`薪资调整 · ${row.name}（${row.employee_no}）`} okText="保存并刷新" cancelText="取消"
     confirmLoading={action.pending} okButtonProps={{ disabled: conflict }} onOk={() => form.submit()} onCancel={() => { if (!action.pending) onClose(); }}>
-    <Typography.Paragraph type="secondary">工资归属月 {month} · 调整版本 V{row.adjustment_version}。已核实为零的项目请填写 0。</Typography.Paragraph>
+    <Typography.Paragraph type="secondary">工资归属月 {month} · 当前版本 V{row.adjustment_version}。确认无金额的项目请填 0。</Typography.Paragraph>
     <Form form={form} layout="vertical" disabled={action.pending || conflict} onFinish={save} onValuesChange={action.reset}
       initialValues={{ ...existing?.amounts, reason: existing?.reason, approval_ref: existing?.approval_ref,
         arrears_formula: existing?.arrears_formula, taxable_arrears_formula: existing?.taxable_arrears_formula }}>
       <Row gutter={12}>
         {Object.entries(adjustmentColumns).map(([code, label]) => <Col xs={24} sm={12} key={code}>
-          <Form.Item name={code} label={`${code} ${label}`} rules={[
-            { required: code !== 'AM', whitespace: true, message: '请填写核实金额，可显式填写 0' },
+          <Form.Item name={code} label={label} rules={[
+            { required: code !== 'AM', whitespace: true, message: '请填写核实后的金额，无金额请填 0' },
             { pattern: code === 'AT' ? deductionMoney : nonNegativeMoney,
               message: code === 'AT' ? '扣款请填写负数或 0，最多两位小数' : '请填写非负金额，最多两位小数' },
           ]}>
@@ -48,12 +48,12 @@ export function MonthlyAdjustmentModal({ row, month, onClose, onReload, onDenied
       </Row>
       <Form.Item name="reason" label="调整原因" rules={[{ required: true, whitespace: true, message: '请填写调整原因' }]}><Input.TextArea rows={2} maxLength={500} /></Form.Item>
       <Form.Item name="approval_ref" label="审批依据或单号" dependencies={['AQ']}
-        rules={[({ getFieldValue }) => ({ required: /[1-9]/.test(getFieldValue('AQ') ?? ''), whitespace: true, message: '非零离职赔偿须填写审批依据' })]}><Input maxLength={128} /></Form.Item>
-      <Form.Item name="arrears_formula" label="补发计算式" dependencies={['AR']}
-        rules={[({ getFieldValue }) => ({ required: /[1-9]/.test(getFieldValue('AR') ?? ''), whitespace: true, message: '非零补发须填写计算式' })]}><Input maxLength={200} placeholder="支持数字、括号和四则运算" /></Form.Item>
-      <Form.Item name="taxable_arrears_formula" label="补发应报税计算式" dependencies={['AS']}
-        rules={[({ getFieldValue }) => ({ required: /[1-9]/.test(getFieldValue('AS') ?? ''), whitespace: true, message: '非零补发应报税须填写计算式' })]}><Input maxLength={200} placeholder="支持数字、括号和四则运算" /></Form.Item>
+        rules={[({ getFieldValue }) => ({ required: /[1-9]/.test(getFieldValue('AQ') ?? ''), whitespace: true, message: '离职赔偿金不为 0 时，请填写审批依据' })]}><Input maxLength={128} /></Form.Item>
+      <Form.Item name="arrears_formula" label="补发计算过程" dependencies={['AR']}
+        rules={[({ getFieldValue }) => ({ required: /[1-9]/.test(getFieldValue('AR') ?? ''), whitespace: true, message: '补发金额不为 0 时，请填写计算过程' })]}><Input maxLength={200} placeholder="支持数字、括号和四则运算" /></Form.Item>
+      <Form.Item name="taxable_arrears_formula" label="补发应报税计算过程" dependencies={['AS']}
+        rules={[({ getFieldValue }) => ({ required: /[1-9]/.test(getFieldValue('AS') ?? ''), whitespace: true, message: '补发应报税金额不为 0 时，请填写计算过程' })]}><Input maxLength={200} placeholder="支持数字、括号和四则运算" /></Form.Item>
     </Form>
-    {action.error && <Alert type="error" showIcon title={action.error.message} action={conflict && <Button onClick={onReload}>读取最新试算</Button>} />}
+    {action.error && <Alert type="error" showIcon title={action.error.message} action={conflict && <Button onClick={onReload}>刷新最新数据</Button>} />}
   </Modal>;
 }

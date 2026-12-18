@@ -209,6 +209,65 @@ def test_partial_monthly_cost_excludes_company_borne_internal_cost(monthly_proje
 
 
 @pytest.mark.django_db
+def test_failed_preview_preserves_only_published_days_until_retry(monthly_project, monkeypatch):
+    from modules.annotation import services
+    from modules.annotation.models import PositionCostRecalculationTarget
+    from modules.annotation.use_cases.operations import december_previews
+    from modules.hr.models import PersonMonthlyCostLabel
+    from modules.payroll.models import MonthlyCostLabelRate
+
+    actor, project, second = monthly_project
+    month, friday, saturday = date(2026, 12, 1), date(2026, 12, 4), date(2026, 12, 5)
+    PersonMonthlyCostLabel.objects.filter(month=month, person=second).update(manual_label="L0")
+    rate = MonthlyCostLabelRate.objects.filter(month=month, label="L0")
+
+    def target():
+        change = services.invalidate_person_cost_labels([second.pk], month)
+        return PositionCostRecalculationTarget.objects.get(
+            job__change_id=change["recalculation_id"], project=project, week_start=friday
+        ).pk
+
+    def query(start, end):
+        return services.project_cost_profit(actor, project.pk, date_from=start, date_to=end)
+
+    rate.update(daily_rate="80")
+    with monkeypatch.context() as patch:
+        patch.setattr(timezone, "now", lambda: datetime(2026, 12, 4, 12, tzinfo=UTC))
+        assert services.recalculate_december_preview(target()) == "SUCCEEDED"
+
+    def fail(_report, **kwargs):
+        raise RuntimeError("calculation failed")
+
+    rate.update(daily_rate="160")
+    with monkeypatch.context() as patch:
+        patch.setattr(december_previews, "calculate_report", fail)
+        assert services.recalculate_december_preview(target()) == "FAILED"
+
+    covered = query(friday, friday)
+    assert covered["totals"]["cost"]["value"] == "20"
+    assert "calculation:last_success" in {issue["code"] for issue in covered["issues"]}
+    missing = query(saturday, saturday)
+    assert missing["totals"]["cost"]["value"] is None
+    assert not missing["totals"]["cost"]["complete"]
+    assert missing["components"]["internal_cost"]["value"] is None
+    assert missing["daily"][0]["cost"] is None and not missing["rows"]
+    assert "stale:business_date" in {issue["code"] for issue in missing["issues"]}
+    mixed = query(friday, saturday)
+    assert mixed["totals"]["cost"]["value"] is None
+    assert mixed["totals"]["cost"]["subtotal"] == "20"
+    assert mixed["components"]["internal_cost"]["subtotal"] == "20"
+    assert [day["cost"] for day in mixed["daily"]] == ["20", None]
+    assert mixed["rows"] == covered["rows"] and mixed["row_count"] == 1
+
+    assert services.recalculate_december_preview(target()) == "SUCCEEDED"
+    recovered = query(friday, saturday)
+    assert [day["cost"] for day in recovered["daily"]] == ["40", "20"]
+    assert recovered["totals"]["cost"]["value"] == "60"
+    assert recovered["totals"]["cost"]["complete"]
+    assert "calculation:last_success" not in {issue["code"] for issue in recovered["issues"]}
+
+
+@pytest.mark.django_db
 def test_monthly_recalculation_publishes_new_amount_idempotently_and_retains_last_success(
     monthly_project, monkeypatch
 ):

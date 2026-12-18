@@ -151,6 +151,9 @@ class SettlementAllocate(StrictSchema):
 
 
 class InvoiceReceiptRegister(StrictSchema):
+    cash_entry_id: PositiveId | None = None
+    cash_entry_version: PositiveId | None = None
+    confirm_new_income: bool = False
     bank_account_id: int | None = Field(default=None, gt=0)
     version: PositiveId
     cumulative_amount: CashAmount

@@ -17,6 +17,7 @@ from ..models import (
     MonthlySalaryAdjustment,
     PayrollAttendanceCycle,
     PayrollAttendanceFusionRow,
+    PayrollEntity,
 )
 from ..schemas_monthly_trial import MonthlySalaryTrialRow
 from . import rate_evidence as rates
@@ -25,6 +26,13 @@ from .attendance_fusion import (
     observed_import_annual,
     sealed_leave_coverage,
     sealed_pay_inputs,
+)
+from .close_entity_weights import (
+    TAX_TYPES,
+    configured_bank_split,
+    configured_tax_split,
+    resolve_latest_profile_entity,
+    unique_entity_ids_by_name,
 )
 from .monthly_adjustments import adjustment_snapshot, draft_month
 from .monthly_salary_formulas import prorated_allowance
@@ -47,8 +55,8 @@ COLUMNS = (
     *(f"B{c}" for c in "ABCDEF"),
 )
 PENDING = (
-    "各行按来源列出缺数；未确认的补贴和税费不计为零。草稿对账不等于锁账。",
-    "核对范围合并封口考勤、有期内档案、权威发布件和已核手工记录；来源不全时不是最终发薪名单。",
+    "未确认的补贴和税费显示为待补充，不按 0 元计算。核对草稿不会归档。",
+    "名单来自已封口的考勤、本月薪资档案、已确认的数据和手工记录。资料不全时，发薪名单仍可能变化。",
 )
 
 
@@ -166,6 +174,10 @@ def _trial_row(
     adjustment,
     exit_date,
     fund_refs,
+    contract_company=None,
+    entity_id_by_name=None,
+    bank_split=False,
+    tax_split=False,
 ):
     values = dict.fromkeys(COLUMNS)
     extra = {}
@@ -207,7 +219,7 @@ def _trial_row(
         if required > 0 and attendance >= 0:
             values["P"] = max(attendance - required, ZERO)
         else:
-            issues.append("封口应出勤或有效出勤不合法。")
+            issues.append("请核对已封口的应出勤和实际出勤天数。")
     supp_leaves = proof.get("leaves") if row is not None and proof and "leaves" in proof else None
     supp_digest = proof["digest"] if supp_leaves is not None else None
     try:
@@ -243,21 +255,20 @@ def _trial_row(
             values["O"] = min(required, attendance + (eligible_statutory or 0))
         segments, used = salary_segments(versions, spans, workdays, paid_dates=paid_dates)
         after = used[-1]
-        entity_id = (
-            after.payroll_entity_id if len({v.payroll_entity_id for v in used}) == 1 else None
-        )
+        multi_entity = len({v.payroll_entity_id for v in used}) > 1
+        if multi_entity and bank_split:
+            entity_id = None
+            entity_name = None
+        else:
+            entity_id, entity_name = resolve_latest_profile_entity(
+                after, contract_company, entity_id_by_name or {}
+            )
+            if entity_id is None:
+                issues.append("最新主合同未匹配到唯一启用的发薪主体，请核对。")
         types = {v.tax_type for v in used}
-        tax = (
-            {
-                "WAGES_SALARIES": "工资薪金",
-                "CONTINUOUS_LABOR": "连续劳务",
-                "NON_CONTINUOUS_LABOR": "非连续劳务",
-            }.get(after.tax_type)
-            if len(types) == 1
-            else None
-        )
+        tax = None if (len(types) > 1 and tax_split) else TAX_TYPES.get(after.tax_type)
         values.update(
-            F=after.payroll_entity_name_snapshot or None,
+            F=entity_name or None,
             J=tax,
             U=after.p_amount,
             V=after.a_amount,
@@ -273,14 +284,14 @@ def _trial_row(
                 # T 是文档的日历切点；有缺勤时具体计薪权重来自另行绑定的实绩。
                 T=sum(day < after.effective_from for day in workdays) if len(used) == 2 else None,
             )
-        if len({v.payroll_entity_id for v in used}) > 1:
+        if multi_entity and bank_split:
             values["F"] = None
             issues.append("月中换主体，正式归属与拆分须按财务确认规则。")
         values["AN"] = _retention(
             after.profile, used, kind, start, spans[-1].last == end, values, issues
         )
         if values["J"] is None:
-            issues.append("不能从一期劳务报税标签推断连续或非连续劳务。")
+            issues.append("请确认劳务报税类型是连续劳务还是非连续劳务。")
         if special:
             rates.check_exception(
                 approval,
@@ -332,7 +343,7 @@ def _trial_row(
     if row is not None and values["Q"] is None:
         issues.append("带薪年假来源未确认，或跨月审批尚未分摊。")
     if row is None and "exception_kind" not in extra:
-        issues.append("本月核对名单有此人，但封口考勤缺行，未按零出勤计薪。")
+        issues.append("本月缺少该员工的考勤记录，未按零出勤计薪。")
     return {
         **extra,
         "person_id": person.pk,
@@ -399,6 +410,16 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
         by_person[v.profile.person_id].append(v)
     working, paid_dates = payroll_calendar_dates(start, end)
     assignments = hr.payroll_period_assignments(ids, start, end)
+    contracts = hr.payroll_latest_contract_companies(
+        ids, start=start, end=end, include_conflicts=True
+    )
+    entity_names = dict(
+        PayrollEntity.objects.filter(is_enabled=True).order_by("pk").values_list("pk", "name")
+    )
+    entity_id_by_name = unique_entity_ids_by_name(entity_names)
+    month_key = start.strftime("%Y-%m")
+    bank_split = bool(configured_bank_split(month_key))
+    tax_split = bool(configured_tax_split(month_key))
     leave_coverage = leave_coverage_for_month(start)
     adjustments = {
         r.person_id: adjustment_snapshot(r)
@@ -436,6 +457,10 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
             adjustment=adjustments.get(pid),
             exit_date=exits.get(pid),
             fund_refs=fund_refs.get(pid, ()),
+            contract_company=contracts.get(pid),
+            entity_id_by_name=entity_id_by_name,
+            bank_split=bank_split,
+            tax_split=tax_split,
         )
         if "leave_coverage_ref" in item:
             facts[pid].references["leave_coverage"] = item["leave_coverage_ref"]

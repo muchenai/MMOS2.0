@@ -167,6 +167,7 @@ def test_internal_transfer_does_not_hide_bank_fee(actor):
     b = BankAccount.objects.create(
         bank_id=a["bank_id"],
         name="第二户",
+        company_id=a["company_id"],
         holder_name="公司",
         account_number="fees-two",
         opening_date=date(2026, 1, 1),

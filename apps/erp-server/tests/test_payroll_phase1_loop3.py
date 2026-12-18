@@ -14,6 +14,7 @@ from django.contrib.auth.models import Group
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, override_settings
 from django.utils import timezone
+from ninja.errors import HttpError
 from openpyxl import Workbook
 
 from granular_helpers import (
@@ -1235,14 +1236,12 @@ def test_loop3_p0_reread_live_sheet_export_notifications_and_collector(settings)
     from modules.annotation.models import AttendanceDuplicateReview
     from modules.hr.models import PendingOnboarding
     from modules.integration.services import ProjectTableLocator, inspect_attendance_sheet_structure
-    from modules.payroll.models import (
-        PayrollAttendanceNotice,
-        PayrollAttendancePrecheckIssue,
-    )
+    from modules.payroll.models import PayrollAttendanceNotice
     from modules.payroll.services import (
         reread_functional_attendance,
         resolve_attendance_precheck_issue,
         run_attendance_precheck,
+        seal_attendance_cycle,
     )
 
     with override_settings(
@@ -1648,6 +1647,13 @@ def test_loop3_p0_reread_live_sheet_export_notifications_and_collector(settings)
             for i in by_rule["RULE_6"]
         )
         # P0-7: CANCELLED 行未混入
+        with pytest.raises(HttpError, match="在线扫描"):
+            run_attendance_precheck(admin_user, month="2026-11", scan_live_sheets=False)
+        assert (
+            PayrollAttendanceCycle.objects.get(month=date(2026, 11, 1))
+            .precheck_issues.filter(issue_type="hidden_row", is_resolved=False)
+            .exists()
+        )
         assert all(i["employee_no"] != "CANCELLED_999" for i in pre_out["items"])
         # P0-5: 通过 local_training_candidate_id 成功拦截补贴重发
         assert any(
@@ -1826,10 +1832,26 @@ def test_loop3_p0_reread_live_sheet_export_notifications_and_collector(settings)
         )
         e1.version = 2
         e1.save(update_fields=["version"])
-        # 先清掉当前未解阻断项，专门验证重复出勤指纹失效拦截
-        PayrollAttendancePrecheckIssue.objects.filter(
-            cycle__month=m_start, severity="BLOCKING"
-        ).update(is_resolved=True)
+        # 先从有效表移除前面的补贴错报和负天数，再单独验证重复出勤指纹。
+        AttendanceMonthEffective.objects.filter(row__in=[row_sub, row_tri]).update(is_removed=True)
+        with pytest.raises(HttpError, match="在线扫描"):
+            run_attendance_precheck(admin_user, month=m_start, scan_live_sheets=False)
+        with pytest.raises(HttpError, match="阻断"):
+            seal_attendance_cycle(admin_user, month=m_start)
+        ws.row_dimensions[7].hidden = False
+        ws.column_dimensions["K"].hidden = False
+        fixed_sheet = io.BytesIO()
+        wb.save(fixed_sheet)
+        xlsx_payload = fixed_sheet.getvalue()
+        assert (
+            run_attendance_precheck(
+                admin_user,
+                month=m_start,
+                scan_live_sheets=True,
+                transport=httpx.MockTransport(_sheet_ok_handler),
+            )["blocking_count"]
+            == 0
+        )
         seal_dup_res = client.post(
             "/api/v1/payroll/attendance-fusion/seal",
             data={"month": "2026-11"},

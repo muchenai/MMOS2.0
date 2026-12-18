@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
@@ -59,6 +59,7 @@ from ..models import (
     PayrollPersonProfile,
     TrainingSubsidyPayable,
 )
+from .close_crypto import fingerprint
 from .payroll_access import (
     PERM_MANAGE_ATTENDANCE_FUSION,
     PERM_VIEW_ATTENDANCE_FUSION,
@@ -159,19 +160,25 @@ _INVALID_CHANGE_STATUSES = ("CANCELLED", "REJECTED", "FAILED")
 
 
 def _collect_pm_attendance_rows(
-    month_start: date,
-) -> tuple[list[dict], list[AttendanceMonthChange], list[AttendanceMonthChange]]:
-    """收集当月 PM 出勤有效行、最新有效变更与最新在线源表变更（只读，唯一使用 attendance_days）。"""
-    months = list(
-        AttendanceMonth.objects.filter(month=month_start).select_related("owner_pm").order_by("pk")
-    )
+    month_start: date, *, for_seal: bool = False
+) -> tuple[
+    list[dict],
+    list[AttendanceMonthChange],
+    list[AttendanceMonthChange],
+    list[AttendanceMonthEffective],
+]:
+    """封口与 PM 提报锁同一月表，并把核验过的有效行直接交给融合。"""
+    month_qs = AttendanceMonth.objects.filter(month=month_start).select_related("owner_pm")
+    if for_seal:
+        month_qs = month_qs.select_for_update(of=("self",))
+    months = list(month_qs.order_by("pk"))
     month_ids = [m.pk for m in months]
     if not month_ids:
-        return [], [], []
+        return [], [], [], []
 
     month_by_id = {m.pk: m for m in months}
-    effective_rows = list(
-        AttendanceMonthEffective.objects.filter(month_id__in=month_ids, is_removed=False)
+    effective_rows = (
+        AttendanceMonthEffective.objects.filter(month_id__in=month_ids)
         .select_related("month__owner_pm", "project", "department", "person", "row")
         .order_by("month_id", "row__ordinal", "pk")
     )
@@ -234,6 +241,11 @@ def _collect_pm_attendance_rows(
             if "attendance_days" in raw and raw.get("attendance_days") not in (None, "")
             else vals.get("attendance_days")
         )
+        # 封口消费生效值。原表填写正确也不能掩盖生效值缺失或为负。
+        att_days = _to_decimal(att_raw)
+        if is_effective and att_days is not None and att_days >= 0:
+            att_raw = vals.get("attendance_days")
+            att_days = _to_decimal(att_raw)
         perf_raw = (
             vals.get("performance_amount")
             if vals.get("performance_amount") not in (None, "")
@@ -262,29 +274,33 @@ def _collect_pm_attendance_rows(
             "project_code": submitted_project_code,
             "project_name": submitted_project_name,
             "attendance_days_raw": att_raw,
-            "attendance_days": _to_decimal(att_raw),
+            "attendance_days": att_days,
             "performance_amount": _to_decimal(perf_raw),
             "extra_amount": _to_decimal(extra_raw),
             "remarks": remarks,
             "is_effective": is_effective,
         }
 
+    active_rows = []
     for eff in effective_rows:
         seen_row_ids.add(eff.row_id)
+        if eff.is_removed:
+            continue
+        active_rows.append(eff)
         effective_keys.add((eff.month_id, eff.person_id, eff.project_id))
         dept_name = (
             (eff.department.organization_name or "") if eff.department_id and eff.department else ""
         )
-        collected.append(
-            _pack_row(
-                row_obj=eff.row,
-                owner_pm=eff.month.owner_pm,
-                project=eff.project,
-                department_name=dept_name,
-                values_dict=eff.values,
-                is_effective=True,
-            )
+        packed = _pack_row(
+            row_obj=eff.row,
+            owner_pm=eff.month.owner_pm,
+            project=eff.project,
+            department_name=dept_name,
+            values_dict=eff.values,
+            is_effective=True,
         )
+        packed["person_id"] = eff.person_id
+        collected.append(packed)
 
     # 扫描最新有效变更中未入有效表的提报行（跳过已由有效行覆盖的同一人+项目，避免重复报警）
     change_ids = [ch.pk for ch in latest_changes]
@@ -321,7 +337,11 @@ def _collect_pm_attendance_rows(
                 )
             )
 
-    return collected, latest_changes, online_changes
+    return collected, latest_changes, online_changes, active_rows
+
+
+def _online_source_digest(changes):
+    return fingerprint([(ch.pk, ch.source_snapshot) for ch in changes])
 
 
 def _scan_live_sheets_outside_tx(
@@ -460,7 +480,10 @@ def _check_rule1_and_rule6(
         if isinstance(extra, dict):
             inspections.append(extra)
 
+    live_ids = {id(item) for item in live_inspections or []}
+    online_digest = _online_source_digest(online_changes or []) if live_ids else None
     for item in inspections:
+        first_issue = len(issues)
         pm_id = item.get("owner_pm_id")
         pm_name = _clean_text(item.get("owner_pm_name") or item.get("project_manager"))
         spreadsheet_title = _clean_text(
@@ -627,6 +650,10 @@ def _check_rule1_and_rule6(
                     },
                 }
             )
+
+        if id(item) in live_ids:
+            for issue in issues[first_issue:]:
+                issue["details"]["online_source_digest"] = online_digest
 
     return issues
 
@@ -900,8 +927,10 @@ def run_attendance_precheck(
         raise HttpError(409, "当月双线考勤已封口，不可重新执行初检")
 
     live_inspections: list[dict] = []
+    scanned_digest = None
     if scan_live_sheets:
-        _, _, pre_online_changes = _collect_pm_attendance_rows(month_start)
+        _, _, pre_online_changes, _ = _collect_pm_attendance_rows(month_start)
+        scanned_digest = _online_source_digest(pre_online_changes)
         live_inspections = _scan_live_sheets_outside_tx(pre_online_changes, transport=transport)
 
     return _persist_attendance_precheck(
@@ -909,24 +938,29 @@ def run_attendance_precheck(
         month_start=month_start,
         check_date=check_date,
         live_inspections=live_inspections,
+        scanned_digest=scanned_digest,
         sheet_inspections=sheet_inspections,
     )
 
 
-@transaction.atomic
-def _persist_attendance_precheck(
-    user,
-    *,
+def _evaluate_pm_attendance(
     month_start: date,
-    check_date: date,
-    live_inspections: list[dict],
+    rows: list[dict],
+    changes: list[AttendanceMonthChange],
+    online_changes: list[AttendanceMonthChange],
+    *,
+    live_inspections: list[dict] | None = None,
     sheet_inspections: list[dict] | None = None,
-) -> dict:
-    cycle, _ = PayrollAttendanceCycle.objects.select_for_update().get_or_create(month=month_start)
-    if cycle.status == PayrollAttendanceCycle.Status.SEALED:
-        raise HttpError(409, "当月双线考勤已封口，不可重新执行初检")
-
-    rows, changes, online_changes = _collect_pm_attendance_rows(month_start)
+) -> list[dict]:
+    """预检和封口共用同一套本地规则，不写入预检批次或触发飞书请求。"""
+    raw_issues = _check_rule1_and_rule6(
+        changes,
+        online_changes=online_changes,
+        live_inspections=live_inspections,
+        sheet_inspections=sheet_inspections,
+    )
+    if not rows:
+        return raw_issues
 
     # 预加载主库人员（按工号 & 按姓名索引）
     all_people = list(
@@ -937,7 +971,7 @@ def _persist_attendance_precheck(
             "employment_status",
             "hire_date",
             "probation_start_date",
-        )
+        ).order_by("pk")
     )
     person_by_emp_no: dict[str, Person] = {}
     people_by_name: dict[str, list[Person]] = defaultdict(list)
@@ -983,18 +1017,6 @@ def _persist_attendance_precheck(
 
     # 预加载培训补贴防重发名单（只读，绝不回写）
     subsidy_by_pid, subsidy_by_emp = _training_subsidy_blocked_identities()
-
-    raw_issues: list[dict] = []
-
-    # 规则 1 & 规则 6
-    raw_issues.extend(
-        _check_rule1_and_rule6(
-            changes,
-            online_changes=online_changes,
-            live_inspections=live_inspections,
-            sheet_inspections=sheet_inspections,
-        )
-    )
 
     for row in rows:
         emp_no = row["submitted_emp_no"]
@@ -1489,9 +1511,11 @@ def _persist_attendance_precheck(
                 )
 
         # §6.2 培训补贴防重发强拦截（只读交叉比对，绝不回写 downstream_locked_at）
-        effective_pid = matched_person.pk if matched_person else row["person_id"]
-        subsidy_hit = (subsidy_by_pid.get(effective_pid) if effective_pid else None) or (
-            subsidy_by_emp.get(emp_no) if emp_no else None
+        effective_pid = row["person_id"] or (matched_person.pk if matched_person else None)
+        subsidy_hit = (
+            subsidy_by_pid.get(effective_pid)
+            or subsidy_by_emp.get(emp_no)
+            or (subsidy_by_pid.get(matched_person.pk) if matched_person else None)
         )
         if subsidy_hit:
             raw_issues.append(
@@ -1529,6 +1553,106 @@ def _persist_attendance_precheck(
                 }
             )
 
+    return raw_issues
+
+
+def checked_pm_rows_for_seal(cycle: PayrollAttendanceCycle) -> list[AttendanceMonthEffective]:
+    rows, changes, online_changes, active = _collect_pm_attendance_rows(cycle.month, for_seal=True)
+    if (
+        cycle.precheck_issues.filter(
+            details__has_key="online_source_digest",
+            severity=PayrollAttendancePrecheckIssue.Severity.BLOCKING,
+        )
+        .exclude(details__online_source_digest=_online_source_digest(online_changes))
+        .exists()
+    ):
+        raise HttpError(409, "在线出勤来源已变化，请重新在线扫描后再封口")
+    current = _evaluate_pm_attendance(cycle.month, rows, changes, online_changes)
+    blocking = [
+        item
+        for item in current
+        if item["severity"] == PayrollAttendancePrecheckIssue.Severity.BLOCKING
+    ]
+    if not blocking:
+        return active
+
+    # 只复用同一人、同一来源位置、同一异常内容的人事核验。补贴错报必须从源表更正。
+    fields = (
+        "rule_code",
+        "issue_type",
+        "owner_pm_id",
+        "project_id",
+        "person_id",
+        "row_location",
+        "employee_no",
+        "employee_name",
+        "details",
+    )
+    reviewed = Counter(
+        fingerprint(values)
+        for values in cycle.precheck_issues.filter(
+            run_seq=cycle.last_precheck_run_seq,
+            severity=PayrollAttendancePrecheckIssue.Severity.BLOCKING,
+            is_resolved=True,
+            resolved_by__isnull=False,
+            resolved_at__isnull=False,
+        ).values_list(*fields)
+    )
+    for item in blocking:
+        if item["rule_code"] == PayrollAttendancePrecheckIssue.RuleCode.TRAINING_SUBSIDY_CONFLICT:
+            raise HttpError(409, "当前出勤存在培训补贴错报，请移除错报行并重新预检后再封口")
+        key = fingerprint(
+            [item.get(field, None if field.endswith("_id") else "") for field in fields]
+        )
+        if not reviewed[key]:
+            raise HttpError(409, "当前出勤存在阻断级预检异常，请重新预检并处理后再封口")
+        reviewed[key] -= 1
+    return active
+
+
+@transaction.atomic
+def _persist_attendance_precheck(
+    user,
+    *,
+    month_start: date,
+    check_date: date,
+    live_inspections: list[dict],
+    scanned_digest: str | None = None,
+    sheet_inspections: list[dict] | None = None,
+) -> dict:
+    cycle, _ = PayrollAttendanceCycle.objects.select_for_update().get_or_create(month=month_start)
+    if cycle.status == PayrollAttendanceCycle.Status.SEALED:
+        raise HttpError(409, "当月双线考勤已封口，不可重新执行初检")
+
+    rows, changes, online_changes, _ = _collect_pm_attendance_rows(month_start, for_seal=True)
+    if scanned_digest is not None and scanned_digest != _online_source_digest(online_changes):
+        raise HttpError(409, "在线出勤来源已变化，请重新在线扫描")
+    # 关掉扫描或飞书读取失败均不能作为已更正的证据。兼容升级前未记摘要的异常。
+    prior = cycle.precheck_issues.filter(
+        severity=PayrollAttendancePrecheckIssue.Severity.BLOCKING,
+        rule_code__in=["RULE_1", "RULE_6"],
+    )
+    if (
+        online_changes
+        and prior.exists()
+        and (
+            not live_inspections
+            or any(
+                item.get("hidden_scan_status") == "FAILED"
+                or item.get("header_scan_status") == "FAILED"
+                for item in live_inspections
+            )
+        )
+    ):
+        raise HttpError(409, "上次源表检查存在阻断异常，请启用在线扫描重新核实")
+    raw_issues = _evaluate_pm_attendance(
+        month_start,
+        rows,
+        changes,
+        online_changes,
+        live_inspections=live_inspections,
+        sheet_inspections=sheet_inspections,
+    )
     # §6.2 到期转正审批卡滞预警
     raw_issues.extend(_check_probation_stalled_warnings(check_date))
 

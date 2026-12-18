@@ -25,6 +25,14 @@ def _enqueue(pk):
 def queue_training_writeback(candidate, values):
     source = candidate.formal_source
     last = candidate.training_writebacks.order_by("-revision").first()
+    # The newer revision cancels earlier retries, so it must carry unsent checkout facts.
+    if (
+        last
+        and last.state != "succeeded"
+        and last.source == source.source
+        and last.record_id == source.record_id
+    ):
+        values = {**last.values, **values}
     entry = CandidateTrainingWriteback.objects.create(
         candidate=candidate,
         revision=last.revision + 1 if last else 1,

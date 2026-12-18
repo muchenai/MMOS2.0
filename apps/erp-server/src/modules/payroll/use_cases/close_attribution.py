@@ -13,11 +13,19 @@ from modules.organization.services import payroll_calendar_dates, payroll_calend
 
 from ..models import PayrollEntity, PayrollProfileVersion
 from .bank_rounding import balance_bank_rounding
-from .close_entity_weights import approved_payday, entity_weights
+from .close_entity_weights import (
+    TAX_TYPES,
+    approved_payday,
+    entity_weights,
+    new_entity_cutoff,
+    resolve_latest_profile_entity,
+    unique_entity_ids_by_name,
+)
 from .salary_employment import employment_spans, period_hire_start
 
 ZERO = Decimal(0)
 CENT = Decimal(".01")
+DEFAULT_SWITCH_POLICY = {"basis": "PAYROLL_PROFILE", "switch": "NEW_ENTITY"}
 
 
 def portion(amount, weights):
@@ -38,19 +46,29 @@ def portion(amount, weights):
 
 
 def period_policy(month):
-    cfg = settings.PAYROLL_CLOSE_CONFIG
-    entry = (
+    cfg = getattr(settings, "PAYROLL_CLOSE_CONFIG", {})
+    raw_entry = (
         cfg.get("periods", {}).get(month.strftime("%Y-%m"))
-        if isinstance(cfg.get("periods", {}), dict)
+        if isinstance(cfg, dict) and isinstance(cfg.get("periods", {}), dict)
         else None
     )
-    if (
-        not isinstance(entry, dict)
-        or not entry.get("source_ref")
-        or entry.get("cost_basis") not in ("NET_PLUS_EMPLOYER", "TAXABLE_PLUS_EMPLOYER")
+    if raw_entry is not None and not isinstance(raw_entry, dict):
+        raise HttpError(409, "未核准本月主体切点与经营成本口径")
+    entry = dict(raw_entry) if isinstance(raw_entry, dict) else {}
+    cost_basis = entry.get("cost_basis", "TAXABLE_PLUS_EMPLOYER")
+    if cost_basis not in ("NET_PLUS_EMPLOYER", "TAXABLE_PLUS_EMPLOYER"):
+        raise HttpError(409, "未核准本月主体切点与经营成本口径")
+    if "source_ref" in entry and (
+        not isinstance(entry["source_ref"], str) or not entry["source_ref"].strip()
     ):
         raise HttpError(409, "未核准本月主体切点与经营成本口径")
-    return entry
+    return {
+        **entry,
+        "source_ref": entry.get("source_ref") or "default-latest-entity-2026-12-17",
+        "cost_basis": cost_basis,
+        "bank": entry["bank"] if "bank" in entry else dict(DEFAULT_SWITCH_POLICY),
+        "tax": entry["tax"] if "tax" in entry else dict(DEFAULT_SWITCH_POLICY),
+    }
 
 
 def prepare_entity_context(month, persons, *, lock=False):
@@ -90,6 +108,13 @@ def prepare_entity_context(month, persons, *, lock=False):
     _, raw_paid_dates = payroll_calendar_dates(month, end)
     assigns = hr.payroll_period_assignments(list(persons), month, end) if persons else {}
     exits = hr.payroll_confirmed_exits(list(persons)) if persons else {}
+    contracts = (
+        hr.payroll_latest_contract_companies(
+            list(persons), start=month, end=end, include_conflicts=True
+        )
+        if persons
+        else {}
+    )
     return (
         cfg,
         end,
@@ -100,6 +125,7 @@ def prepare_entity_context(month, persons, *, lock=False):
         raw_paid_dates,
         assigns,
         exits,
+        contracts,
     )
 
 
@@ -125,17 +151,48 @@ def _person_split_bounds(person, month, end, raw_paid_dates, assigns, exits):
 
 
 def allocations(row, person, month, context):
-    cfg, end, payday, versions, entities, working, raw_paid_dates, assigns, exits = context
+    if len(context) == 10:
+        cfg, end, payday, versions, entities, working, raw_paid_dates, assigns, exits, contracts = (
+            context
+        )
+    else:
+        cfg, end, payday, versions, entities, working, raw_paid_dates, assigns, exits = context
+        contracts = {}
     hire_start, ft_paid = _person_split_bounds(person, month, end, raw_paid_dates, assigns, exits)
+    person_versions = versions.get(person.pk, ())
+    exit_date = exits.get(person.pk)
+    # PAY_DATE 可能把另一侧的查询延长到次月。NEW_ENTITY 只比较本期在职区间内的档案与主合同。
+    cutoff = new_entity_cutoff(hire_start, end, exit_date)
+    month_versions = [
+        v
+        for v in person_versions
+        if v.effective_from <= cutoff and (not v.effective_to or v.effective_to >= hire_start)
+    ]
+    contract_entity_id = None
+    contract = contracts.get(person.pk)
+    if month_versions and contract and contract["starts_on"] <= cutoff:
+        entity_id_by_name = unique_entity_ids_by_name(entities)
+        contract_entity_id, _ = resolve_latest_profile_entity(
+            month_versions[-1], contract, entity_id_by_name
+        )
+        bank = cfg.get("bank")
+        if (
+            contract_entity_id is None
+            and isinstance(bank, dict)
+            and bank.get("basis") == "PAYROLL_PROFILE"
+            and bank.get("switch") == "NEW_ENTITY"
+        ):
+            raise HttpError(409, "最新主合同未匹配到唯一启用的发薪主体，请核对")
     out = {}
     for side in ("bank", "tax"):
         evidence = (
             {"approved_rate_days": row["approved_rate_days"]} if "approved_rate_days" in row else {}
         )
+        side_policy = cfg.get(side)
         weights = entity_weights(
             side,
-            cfg.get(side),
-            versions.get(person.pk, ()),
+            side_policy,
+            person_versions,
             person,
             month,
             end,
@@ -145,9 +202,41 @@ def allocations(row, person, month, context):
             row["columns"],
             paid_dates=ft_paid,
             hire_start=hire_start,
+            exit_date=exit_date,
+            contract_entity_id=contract_entity_id if side == "bank" else None,
             **evidence,
         )
         keys = list(weights)
+        cols = row["columns"]
+        if (
+            side == "tax"
+            and isinstance(side_policy, dict)
+            and side_policy.get("switch") == "NEW_ENTITY"
+            and side_policy.get("basis") == "PAYROLL_PROFILE"
+            and row.get("actual_tax_by_part")
+        ):
+            actual = row["actual_tax_by_part"]
+            in_month_parts = {
+                (v.payroll_entity_id, TAX_TYPES.get(v.tax_type))
+                for v in month_versions
+                if v.payroll_entity_id in entities and TAX_TYPES.get(v.tax_type)
+            }
+            if contract_entity_id is not None:
+                latest_tax = TAX_TYPES.get(month_versions[-1].tax_type)
+                if contract_entity_id in entities and latest_tax:
+                    in_month_parts.add((contract_entity_id, latest_tax))
+            if set(actual).issubset(in_month_parts) and sum(actual.values(), ZERO) == Decimal(
+                cols["AV"]
+            ):
+                keys = sorted(actual)
+                day_weights = defaultdict(Decimal)
+                for v in month_versions:
+                    part_key = (v.payroll_entity_id, TAX_TYPES.get(v.tax_type))
+                    if part_key in actual and working:
+                        left = max(hire_start, v.effective_from)
+                        right = min(cutoff, v.effective_to or cutoff)
+                        day_weights[part_key] += Decimal(sum(left <= dt <= right for dt in working))
+                weights = {k: (day_weights[k] if day_weights[k] > 0 else Decimal(1)) for k in keys}
         if (
             side == "tax"
             and row.get("source_refs", {}).get("tax")
@@ -155,7 +244,6 @@ def allocations(row, person, month, context):
         ):
             raise HttpError(409, "当前税单缺少已核的主体和实际申报税类")
         factors = [weights[k] for k in keys]
-        cols = row["columns"]
         records = [
             {"entity_id": k[0], "entity_name": entities[k[0]], "tax_type": k[1], "columns": {}}
             for k in keys

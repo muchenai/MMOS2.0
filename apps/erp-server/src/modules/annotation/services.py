@@ -569,10 +569,10 @@ def project_personnel_summary(actor, **query):
     return execute(actor, **query)
 
 
-def authorize_personnel_handoff(actor, project_id, trigger):
+def authorize_personnel_handoff(actor, project_id, trigger, *, previous_pm_id=None, new_pm_id=None):
     from .use_cases.project_personnel import authorize_personnel_handoff as execute
 
-    return execute(actor, project_id, trigger)
+    return execute(actor, project_id, trigger, previous_pm_id=previous_pm_id, new_pm_id=new_pm_id)
 
 
 def end_person_project_members(*, actor, person_id, effective_at, source_change_id):
