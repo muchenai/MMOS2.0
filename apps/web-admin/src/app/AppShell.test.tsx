@@ -279,4 +279,52 @@ describe("AppShell", () => {
     expect(within(actions).getByRole("button", { name: "待办" })).toBeInTheDocument();
     expect(container.querySelector(".erp-topbar-divider")).toHaveAttribute("aria-hidden", "true");
   });
+
+  it("isolates sidebar scrolling inside nav, pins footer collapse action, and updates scroll cues", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = render(
+        <AppShell
+          title="MMOS"
+          displayName="测试员工"
+          items={[{ key: "/", label: "工作台" }]}
+          activeKey="/"
+          onNavigate={vi.fn()}
+          onLogout={vi.fn()}
+        >
+          内容
+        </AppShell>,
+      );
+
+      const nav = screen.getByRole("navigation", { name: "主要导航" });
+      expect(nav).toHaveClass("erp-sidebar-nav");
+      const footer = container.querySelector(".erp-sidebar-footer") as HTMLElement;
+      expect(footer).not.toBeNull();
+      expect(within(footer).getByRole("button", { name: "折叠侧栏" })).toBeInTheDocument();
+
+      Object.defineProperty(nav, "clientHeight", { configurable: true, value: 300 });
+      Object.defineProperty(nav, "scrollHeight", { configurable: true, value: 700 });
+      Object.defineProperty(nav, "scrollTop", { configurable: true, writable: true, value: 0 });
+
+      fireEvent(window, new Event("resize"));
+      expect(nav.dataset.scrollTop).toBeUndefined();
+      expect(nav.dataset.scrollBottom).toBe("true");
+
+      nav.scrollTop = 120;
+      fireEvent.scroll(nav);
+      expect(nav.dataset.scrollTop).toBe("true");
+      expect(nav.dataset.scrollBottom).toBe("true");
+      expect(nav.dataset.scrolling).toBe("true");
+
+      vi.advanceTimersByTime(700);
+      expect(nav.dataset.scrolling).toBeUndefined();
+
+      nav.scrollTop = 400;
+      fireEvent.scroll(nav);
+      expect(nav.dataset.scrollTop).toBe("true");
+      expect(nav.dataset.scrollBottom).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

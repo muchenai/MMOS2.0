@@ -54,11 +54,21 @@ body {
   position: sticky !important;
   top: 0;
   height: 100vh;
-  overflow: auto;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--mmos-sidebar) !important;
   border-right: 1px solid var(--mmos-border);
 }
+.erp-sidebar > .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
 .erp-brand {
+  flex: 0 0 auto;
   min-height: var(--mmos-header-height);
   padding: 16px 20px;
   color: var(--mmos-heading);
@@ -86,12 +96,104 @@ body {
   justify-content: center;
   padding-inline: 0;
 }
+.erp-sidebar-footer {
+  flex: 0 0 auto;
+  padding: 10px 12px;
+  border-top: 1px solid var(--mmos-atmosphere-line, var(--mmos-divider));
+}
 .erp-collapse.ant-btn {
-  margin: 16px 12px;
+  width: 100%;
+  margin: 0;
   color: var(--mmos-muted);
 }
+.ant-layout-sider-collapsed .erp-sidebar-footer {
+  padding: 10px 8px;
+}
+.ant-layout-sider-collapsed .erp-collapse.ant-btn {
+  padding-inline: 4px;
+}
 .erp-sidebar .ant-menu { border-inline-end: 0; }
-.erp-sidebar nav { padding-block: 12px; }
+.erp-sidebar-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 8px 0 12px 4px;
+}
+.ant-layout-sider-collapsed .erp-sidebar-nav {
+  scrollbar-gutter: auto;
+  padding-inline-start: 0;
+}
+.erp-sidebar-nav[data-scroll-top="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 100%);
+}
+.erp-sidebar-nav[data-scroll-bottom="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 22px), transparent 100%);
+}
+.erp-sidebar-nav[data-scroll-top="true"][data-scroll-bottom="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 22px), transparent 100%);
+}
+.erp-sidebar-nav::-webkit-scrollbar,
+.erp-mobile-navigation .ant-drawer-body::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.erp-sidebar-nav::-webkit-scrollbar-button,
+.erp-mobile-navigation .ant-drawer-body::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.erp-sidebar-nav::-webkit-scrollbar-track,
+.erp-sidebar-nav::-webkit-scrollbar-corner,
+.erp-mobile-navigation .ant-drawer-body::-webkit-scrollbar-track,
+.erp-mobile-navigation .ant-drawer-body::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.erp-sidebar-nav::-webkit-scrollbar-thumb,
+.erp-mobile-navigation .ant-drawer-body::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  background-color: transparent;
+  min-height: 36px;
+}
+.erp-sidebar:hover .erp-sidebar-nav::-webkit-scrollbar-thumb,
+.erp-sidebar:has(:focus-visible) .erp-sidebar-nav::-webkit-scrollbar-thumb,
+.erp-sidebar-nav[data-scrolling="true"]::-webkit-scrollbar-thumb,
+.erp-mobile-navigation .ant-drawer-body:hover::-webkit-scrollbar-thumb,
+.erp-mobile-navigation .ant-drawer-body:has(:focus-visible)::-webkit-scrollbar-thumb {
+  background-color: rgba(89, 109, 139, 0.28);
+}
+.erp-sidebar-nav::-webkit-scrollbar-thumb:hover,
+.erp-mobile-navigation .ant-drawer-body::-webkit-scrollbar-thumb:hover {
+  border-width: 1px;
+  background-color: rgba(53, 121, 246, 0.48);
+}
+.erp-sidebar-nav::-webkit-scrollbar-thumb:active,
+.erp-mobile-navigation .ant-drawer-body::-webkit-scrollbar-thumb:active {
+  border-width: 1px;
+  background-color: rgba(34, 104, 232, 0.65);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .erp-sidebar-nav,
+  .erp-mobile-navigation .ant-drawer-body {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .erp-sidebar:hover .erp-sidebar-nav,
+  .erp-sidebar:has(:focus-visible) .erp-sidebar-nav,
+  .erp-sidebar-nav[data-scrolling="true"],
+  .erp-mobile-navigation .ant-drawer-body:hover,
+  .erp-mobile-navigation .ant-drawer-body:has(:focus-visible) {
+    scrollbar-color: rgba(89, 109, 139, 0.32) transparent;
+  }
+}
 .erp-mobile-navigation .ant-drawer-header { background: var(--mmos-sidebar); }
 .erp-mobile-navigation .ant-menu { border-inline-end: 0; }
 .erp-mobile-navigation .ant-drawer-body { padding-top: 12px; }
