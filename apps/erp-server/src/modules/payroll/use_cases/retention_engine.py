@@ -285,6 +285,7 @@ def _sync_profile_retention_safe(
         amount=amount,
         effective_month=effective_month,
         cancelled_month=cancelled_month,
+        clear_qualification=not active and cancelled_month is None,
         note=note,
         actor=actor,
     )
@@ -298,6 +299,7 @@ def _recalculate_tenure_totals(
     change_logs: list[PayrollSubsidyPolicyChangeLog],
     ref_month: date,
     actor,
+    opening_changed: bool = False,
 ) -> tuple[bool, bool]:
     """根据期初天数 + 按月已封口出勤日志重算累计天数、达标月与次月入档生效月。
 
@@ -313,6 +315,9 @@ def _recalculate_tenure_totals(
     logs_qs = tenure.monthly_logs.filter(
         source_kind=PayrollRetentionMonthlyLog.SourceKind.SEALED_FUSION
     )
+    # 旧版重放可能已把入职前的日志写入新段。保留原始记录，重算时仅计本段出勤。
+    if tenure.hire_date_snapshot:
+        logs_qs = logs_qs.filter(month__gte=tenure.hire_date_snapshot.replace(day=1))
     if tenure.opening_cutoff_month is not None:
         logs_qs = logs_qs.filter(month__gt=tenure.opening_cutoff_month)
     logs = list(logs_qs.order_by("month", "pk"))
@@ -322,9 +327,10 @@ def _recalculate_tenure_totals(
     prev_threshold_snapshot = tenure.threshold_days_snapshot
     prev_monthly_amount = tenure.monthly_standard_amount
 
-    # 锁定已在历史政策下达标的记录，防止后续调高门槛回溯撤销
+    # 调高门槛不撤销历史达标。期初事实更正时，按各月当时的门槛重新判定。
     locked_historical_qualification = bool(
-        prev_qualified_month is not None
+        not opening_changed
+        and prev_qualified_month is not None
         and policy.effective_from_month is not None
         and prev_qualified_month < policy.effective_from_month
     )
@@ -386,6 +392,7 @@ def _recalculate_tenure_totals(
 
     if first_qualified_month is not None:
         eff_month = next_month_start(first_qualified_month)
+        effective_month_changed = tenure.effective_month != eff_month
         if prev_qualified_month is None:
             newly_qualified = True
         tenure.qualified_month = first_qualified_month
@@ -397,7 +404,7 @@ def _recalculate_tenure_totals(
         amount_changed = prev_monthly_amount != eff_monthly_amount
 
         # 达标次月（M+1 月 1 日）自动写入闭环一个人薪资档案生效（M 月不享受）；标准额变更时联动同步
-        if tenure.synced_to_profile_at is None or newly_qualified or amount_changed:
+        if tenure.synced_to_profile_at is None or effective_month_changed or amount_changed:
             used_threshold = qualified_threshold or ref_threshold
             synced = _sync_profile_retention_safe(
                 person_id=tenure.person_id,
@@ -423,6 +430,17 @@ def _recalculate_tenure_totals(
             else PayrollRetentionTenure.Status.QUALIFIED_PENDING_NEXT_MONTH
         )
     else:
+        if tenure.synced_to_profile_at is not None:
+            synced_to_profile = _sync_profile_retention_safe(
+                person_id=tenure.person_id,
+                active=False,
+                amount=ref_monthly_amount,
+                effective_month=None,
+                cancelled_month=None,
+                note=f"{ref_month:%Y-%m} 重算累计 {fmt_days(running)} 天，未达标撤销稳岗资格",
+                actor=actor,
+            )
+            tenure.synced_to_profile_at = None
         tenure.qualified_month = None
         tenure.effective_month = None
         tenure.status = PayrollRetentionTenure.Status.ACCUMULATING
@@ -676,6 +694,9 @@ def import_retention_opening_days(
         tenure, _ = _get_or_create_current_tenure(
             person, threshold_days=threshold, monthly_amount=monthly_amt
         )
+        opening_changed = (
+            tenure.opening_days != item["days"] or tenure.opening_cutoff_month != cut_month
+        )
         tenure.opening_days = item["days"]
         tenure.opening_cutoff_month = cut_month
         tenure.opening_import_batch = batch
@@ -713,6 +734,7 @@ def import_retention_opening_days(
             change_logs=change_logs,
             ref_month=cut_month,
             actor=user,
+            opening_changed=opening_changed,
         )
 
     record_payroll_sensitive_audit(
@@ -843,6 +865,13 @@ def sync_retention_month(actor, *, month: str) -> dict:
             .filter(person=person, is_current=True)
             .first()
         )
+        latest_hire = person.hire_date or person.probation_start_date
+        snapshot_hire = current_tenure.hire_date_snapshot if current_tenure else None
+        prior_reset_boundary = prior_reset_boundary_by_person.get(pid)
+        # 封口数据只有月合计。重跑旧月不能触发新段的清零、建段或累加，同月复聘仍按当月处理。
+        start = max((d for d in (latest_hire, snapshot_hire) if d), default=prior_reset_boundary)
+        if start and start > m_end:
+            continue
         # 情况 1：员工已离职 → 归档当前稳岗段并清零（同步取消档案稳岗）
         if emp_status == Person.EmploymentStatus.LEFT:
             if current_tenure is not None and current_tenure.status not in {
@@ -875,13 +904,11 @@ def sync_retention_month(actor, *, month: str) -> dict:
             PayrollRetentionTenure.Status.RESIGNED_RESET,
             PayrollRetentionTenure.Status.CANCELLED_CONVERSION,
         }:
-            latest_hire = person.hire_date or person.probation_start_date
             hire_advanced = bool(
                 current_tenure.hire_date_snapshot is not None
                 and latest_hire is not None
                 and latest_hire > current_tenure.hire_date_snapshot
             )
-            prior_reset_boundary = prior_reset_boundary_by_person.get(pid)
             tenure_created_date = timezone.localtime(current_tenure.created_at, SHANGHAI).date()
             if current_tenure.hire_date_snapshot is not None:
                 resign_floor = (

@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import httpx
 import pytest
 from django.contrib.auth import get_user_model
@@ -5,9 +7,11 @@ from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
 
 from modules.audit.models import BusinessOperation
-from modules.hr.models import Person
+from modules.hr import services as hr
+from modules.hr.models import PendingOnboarding, Person
 from modules.iam.models import LoginGrant, UserPersonLink
 from modules.integration import services
+from modules.integration.direct_contract_types import DirectContractPreparation
 from modules.integration.feishu.contact_client import FeishuContactClient
 from modules.integration.feishu.oauth_client import FeishuError
 from modules.integration.models import FeishuPersonMapping, FeishuSyncConfig, FeishuTenant
@@ -124,6 +128,80 @@ def test_preview_apply_replay_and_frozen_are_distinct(roster, monkeypatch):
     )
     assert replay == result
     assert BusinessOperation.objects.count() == count
+
+
+@pytest.mark.django_db
+def test_activated_account_keeps_pending_person_eligible_for_first_contract(roster, monkeypatch):
+    actor, people = roster
+    person = people[0]
+    person.employment_status = "PENDING_ONBOARDING"
+    person.save(update_fields=["employment_status"])
+    case = PendingOnboarding.objects.create(
+        person=person,
+        details={
+            "formal_candidate_source": "feishu-candidate:test:one",
+            "employee_no": person.employee_no,
+            "feishu_account": {"activation_status": "activated"},
+        },
+    )
+    monkeypatch.setattr(
+        FeishuContactClient,
+        "fetch_employment_states",
+        lambda self, ids: {
+            "ou_0": {"employee_no": "E0", "status": flags()},
+            "ou_1": {"employee_no": "E1", "status": flags()},
+        },
+    )
+    preview = services.sync_feishu_employment(actor, batch_key="pending")
+    assert {"person_id": person.pk, "reason": "pending_onboarding"} in preview["issues"]
+    result = services.sync_feishu_employment(
+        actor, batch_key="pending", expected_digest=preview["digest"]
+    )
+    assert result["updated"] == 1
+    people[1].refresh_from_db()
+    assert people[1].employment_status == "EMPLOYED"
+    person.refresh_from_db()
+    assert person.employment_status == "PENDING_ONBOARDING"
+
+    provider = Mock()
+    provider.prepare.return_value = DirectContractPreparation(
+        person_id=person.pk,
+        account_activated=True,
+        materials_ready=True,
+        configuration_verified=True,
+        existing_task=False,
+        template_payload={"signTemplateId": "formal"},
+    )
+    provider.launch.return_value = "first-task"
+    monkeypatch.setattr(services, "get_direct_contract_provider", lambda: provider)
+    assert hr.process_direct_onboarding_contract(case.pk) == "launched"
+    provider.launch.assert_called_once()
+
+
+@pytest.mark.django_db
+def test_locked_employment_write_rejects_pending_onboarding(roster):
+    actor, people = roster
+    person = people[0]
+    person.employment_status = "PENDING_ONBOARDING"
+    person.save(update_fields=["employment_status"])
+    row = {
+        "person_id": person.pk,
+        "employee_no": person.employee_no,
+        "updated_at": person.updated_at.isoformat(),
+        "target": "EMPLOYED",
+    }
+    with pytest.raises(HttpError) as exc:
+        hr.apply_directory_employment_states(
+            actor,
+            [row],
+            batch_key="pending",
+            app_id="test-hr",
+            digest="test",
+            tenant_key="test-tenant",
+        )
+    assert exc.value.status_code == 409
+    person.refresh_from_db()
+    assert person.employment_status == "PENDING_ONBOARDING"
 
 
 @pytest.mark.django_db

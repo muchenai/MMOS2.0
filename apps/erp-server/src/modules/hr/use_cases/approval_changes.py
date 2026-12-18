@@ -361,7 +361,8 @@ def release_past_change(actor, change_id, *, effective_from=None, reason=""):
     if evidence is None:
         raise HttpError(409, "缺少可核验的审批证据，请重新核验审批结果")
     if (
-        change.source_key != evidence.event.correlation_key
+        change.source_event_id != evidence.event_id
+        or change.source_key != evidence.event.correlation_key
         or change.person_id != evidence.person_id
         or change.request_digest != evidence.detail_digest
         or evidence.approval_status != "APPROVED"
@@ -375,32 +376,37 @@ def release_past_change(actor, change_id, *, effective_from=None, reason=""):
         "PROBATION_CONVERSION",
     }:
         raise HttpError(409, "异动类型尚未完成映射")
-    person = Person.objects.select_for_update().get(pk=change.person_id)
-    if change.change_type == "POSITION_TRANSFER":
-        if not evidence.department_mapping_id or not evidence.position_mapping_id:
-            raise HttpError(409, "审批目标部门或职位映射缺失，请先核对映射")
-        if scope is not None:
-            if not scope.assignment_department_allowed(
-                person, evidence.department_mapping.department_id
-            ):
-                raise PermissionDenied
-            if not user.is_superuser:
-                from modules.iam.services import assignment_authorization_impact
-
-                assignment_authorization_impact(
-                    user,
-                    person.pk,
-                    company_id=person.company_id,
-                    department_id=evidence.department_mapping.department_id,
-                    position_id=evidence.position_mapping.position_id,
-                    manager_id=person.manager_id,
-                    check_manager=False,
-                )
-    elif change.change_type == "WORK_LOCATION_CHANGE" and not evidence.work_location_mapping_id:
-        raise HttpError(409, "审批目标工作地点映射缺失，请先核对映射")
     reason = (reason or "").strip()
     if not reason:
         raise HttpError(422, "请填写放行依据")
+    person = Person.objects.select_for_update().get(pk=change.person_id)
+    if change.change_type in {"POSITION_TRANSFER", "WORK_LOCATION_CHANGE"}:
+        from modules.integration.services import approval_targets_match_evidence
+
+        if change.change_type != evidence.change_type or change.company_id != person.company_id:
+            raise HttpError(409, "审批生效证据与原计划不一致")
+        if not approval_targets_match_evidence(evidence):
+            change.error_code = "approval_target_mapping_changed"
+            change.save(update_fields=["error_code", "updated_at"])
+            _audit(user, "lifecycle.review_required", change)
+            return change
+    if change.change_type == "POSITION_TRANSFER" and scope is not None:
+        if not scope.assignment_department_allowed(
+            person, evidence.department_mapping.department_id
+        ):
+            raise PermissionDenied
+        if not user.is_superuser:
+            from modules.iam.services import assignment_authorization_impact
+
+            assignment_authorization_impact(
+                user,
+                person.pk,
+                company_id=person.company_id,
+                department_id=evidence.department_mapping.department_id,
+                position_id=evidence.position_mapping.position_id,
+                manager_id=person.manager_id,
+                check_manager=False,
+            )
     now = timezone.now()
     previous_effective = change.effective_at
     if effective_from is not None and (
@@ -490,7 +496,7 @@ def reconcile_revoked_approval(evidence_id):
 
 
 @transaction.atomic
-def hold_unprocessable_approval_change(event_id):
+def hold_unprocessable_approval_change(event_id, *, execution_job_id=None):
     """终止自动重试的计划转人工核查；不改变人员、授权或已接受的访问截止。"""
     from modules.integration.models import IntegrationInboxEvent
 
@@ -509,20 +515,37 @@ def hold_unprocessable_approval_change(event_id):
     )
     if latest_id != event.pk:
         return
-    if event.worker_token and event.lease_until and event.lease_until > timezone.now():
-        return
-    terminal = (
-        event.status == "CONFLICT"
-        or (event.status == "FAILED" and event.next_attempt_at is None)
-        or event.round_attempt_count >= 4
+    waiting = PersonnelChange.objects.select_for_update(of=("self",)).filter(
+        source_key=event.correlation_key, status="WAITING"
     )
-    if not terminal:
-        return
-    change = (
-        PersonnelChange.objects.select_for_update()
-        .filter(source_key=event.correlation_key, status="WAITING")
-        .first()
-    )
+    if event.transport == "API_CONFIRMED":
+        # 执行任务可能在生成新回执前失败，前一次回执仍是成功的。只接受本任务的终态。
+        job = event.execution_job
+        if (
+            job.pk != execution_job_id
+            or job.confirmed_event_id != event.pk
+            or job.config_id != event.config_id
+            or job.instance_code != event.instance_code
+            or job.approval_code != event.approval_code
+            or job.state not in {"FAILED", "REVIEW_REQUIRED", "BEFORE_CUTOFF"}
+            or job.next_attempt_at is not None
+            or job.fence is not None
+            or job.lease_until is not None
+        ):
+            return
+        waiting = waiting.filter(source_event__execution_job_id=job.pk)
+    else:
+        if execution_job_id is not None:
+            return
+        if event.worker_token and event.lease_until and event.lease_until > timezone.now():
+            return
+        if not (
+            event.status == "CONFLICT"
+            or (event.status == "FAILED" and event.next_attempt_at is None)
+            or event.round_attempt_count >= 4
+        ):
+            return
+    change = waiting.first()
     if change is not None:
         change.status, change.error_code = "REVIEW_REQUIRED", "approval_processing_blocked"
         change.save(update_fields=["status", "error_code", "updated_at"])
@@ -603,6 +626,7 @@ def due_approval_event_ids(*, limit=100):
             effective_at__lte=timezone.now(),
             source_event__isnull=False,
         )
+        .exclude(source_event__transport="API_CONFIRMED")
         .order_by("effective_at", "pk")
         .values_list("source_event_id", flat=True)[:limit]
     )

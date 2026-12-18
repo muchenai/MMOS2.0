@@ -417,9 +417,8 @@ def _prefetch_onboarding_rows(rows):
         "person",
         "work_location",
         "account_request",
-        "signing_receipt",
         "training_account_exit",
-    )
+    ).prefetch_related("signing_receipts")
 
 
 def _onboarding_processing_status(row_dict):
@@ -932,7 +931,11 @@ def _signed_business_date(signed_at):
 
 
 def _collect_onboarding_contract_rows(actor, rows, candidates):
-    from .direct_onboarding_contract import UNCERTAIN_STATES, permits_direct_recovery
+    from .direct_onboarding_contract import (
+        UNCERTAIN_STATES,
+        may_retry_terminal_task,
+        permits_direct_recovery,
+    )
     from .historical_contracts import _may_read_original
 
     can_recover = permits_direct_recovery(actor)
@@ -978,14 +981,10 @@ def _collect_onboarding_contract_rows(actor, rows, candidates):
                     "can_verify_retry": (
                         can_recover
                         and launch_state == "needs_review"
+                        and not facts.get("task_id")
                         and not facts.get("retry_blocked_reason")
                     ),
-                    "can_relaunch": (
-                        can_recover
-                        and launch_state == "needs_review"
-                        and facts.get("provider_terminal") is True
-                        and bool(facts.get("task_id"))
-                    ),
+                    "can_relaunch": can_recover and may_retry_terminal_task(facts),
                     "execution": contract_execution(
                         direct["contract_status"],
                         facts.get("terms"),

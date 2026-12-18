@@ -297,8 +297,9 @@ def test_terminal_provider_status_is_written_as_review_and_stops_polling(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("terminal_status", ["task_terminated", "revoked"])
 def test_terminal_contract_can_be_relaunched_once_and_stays_idempotent(
-    onboarding, provider, django_user_model, django_capture_on_commit_callbacks
+    onboarding, provider, django_user_model, django_capture_on_commit_callbacks, terminal_status
 ):
     with django_capture_on_commit_callbacks(execute=True):
         services.request_direct_onboarding_contract(onboarding.pk)
@@ -308,7 +309,7 @@ def test_terminal_contract_can_be_relaunched_once_and_stays_idempotent(
         task_id="task-1",
         person_id=onboarding.person_id,
         reference=first_reference,
-        raw_status="task_terminated",
+        raw_status=terminal_status,
         task_completed=False,
     )
     assert services.process_direct_onboarding_contract(onboarding.pk) == "needs_review"
@@ -366,6 +367,78 @@ def test_terminal_contract_can_be_relaunched_once_and_stays_idempotent(
     )
     assert services.process_direct_onboarding_contract(onboarding.pk) == "launched"
     assert len(provider.payloads) == 2
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("legacy_state", [None, "needs_review", "retry_ready"])
+def test_abolishing_task_is_polled_and_never_reissued(
+    onboarding,
+    provider,
+    django_user_model,
+    django_capture_on_commit_callbacks,
+    settings,
+    legacy_state,
+):
+    settings.FADADA_ONBOARDING_PROVIDER_FACTORY = "synthetic"
+    actor = django_user_model.objects.create_superuser(username="abolishing-guard")
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "launched"
+    contract = EmploymentContract.objects.get()
+    reference = contract.details["reference"]
+    provider.result = DirectContractResult(
+        task_id="task-1",
+        person_id=onboarding.person_id,
+        reference=reference,
+        raw_status="abolishing",
+        task_completed=False,
+    )
+    if legacy_state == "needs_review":
+        contract.details.update(
+            state="needs_review", provider_status="abolishing", provider_terminal=True
+        )
+        onboarding.refresh_from_db()
+        onboarding.details.update(
+            direct_contract_status="failed",
+            direct_contract_provider_status="abolishing",
+            direct_contract_failure_reason="法大大签署任务正在作废",
+        )
+        onboarding.save(update_fields=["details"])
+    elif legacy_state == "retry_ready":
+        contract.details.update(
+            state="retry_ready",
+            task_id="",
+            terminal_retry={
+                "reference": reference,
+                "task_id": "task-1",
+                "provider_status": "abolishing",
+            },
+        )
+    contract.save(update_fields=["details"])
+    assert not services.list_local_onboarding_contracts(actor)[0]["can_relaunch"]
+    with pytest.raises(HttpError) as exc:
+        services.retry_terminal_direct_contract(actor, onboarding.pk, reason="作废未完成")
+    assert exc.value.status_code == 409
+    with django_capture_on_commit_callbacks(execute=True):
+        assert services.queue_direct_contract_followups() == 1
+    contract.refresh_from_db()
+    onboarding.refresh_from_db()
+    assert contract.details["state"] == "launched"
+    assert contract.details["provider_status"] == "abolishing"
+    assert not contract.details.get("provider_terminal")
+    assert "terminal_retry" not in contract.details
+    assert contract.details["task_id"] == "task-1"
+    assert contract.details["reference"] == reference
+    assert "direct_contract_failure_reason" not in onboarding.details
+    assert not OnboardingAnomaly.objects.filter(onboarding=onboarding).exists()
+    with pytest.raises(HttpError, match="明确终止"):
+        services.retry_terminal_direct_contract(actor, onboarding.pk, reason="继续重发")
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "launched"
+    assert len(provider.payloads) == 1
+
+    provider.result = replace(provider.result, raw_status="revoked")
+    assert services.process_direct_onboarding_contract(onboarding.pk, followup_only=True) == (
+        "needs_review"
+    )
+    assert services.list_local_onboarding_contracts(actor)[0]["can_relaunch"]
 
 
 @pytest.mark.django_db
@@ -535,6 +608,19 @@ def test_termination_changes_execution_on_the_effective_day():
     }
     assert contract_execution("signed", terms, today=date(2026, 11, 19))["state"] == "in_effect"
     assert contract_execution("signed", terms, today=date(2026, 11, 20))["state"] == "terminated"
+
+
+@pytest.mark.parametrize("replacement", ["2026-11-10", "2025-01-01", "0001-01-01"])
+def test_invalid_replacement_never_projects_a_negative_execution_period(replacement):
+    terms = {
+        "term_type": "fixed",
+        "starts_on": "2026-11-10",
+        "ends_on": "2026-12-31",
+        "replacement_effective_on": replacement,
+    }
+    result = contract_execution("signed", terms, today=date(2026, 11, 20))
+    assert (result["state"], result["issue"]) == ("needs_review", "term_conflict")
+    assert result["ends_on"] == date(2026, 12, 31)
 
 
 def test_replacement_changes_execution_on_the_effective_day():

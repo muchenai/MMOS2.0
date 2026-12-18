@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, DatePicker, Descriptions, Form, Input, Modal, Space, Table, Tag, Typography } from "antd";
 import type { Dayjs } from "dayjs";
 import { useMutation, useResource } from "../projects/useResource";
@@ -6,6 +6,7 @@ import {
   hrApi,
   type CandidateSyncInput,
   type CandidateSyncJob,
+  type CandidateSyncPreviewInput,
   type CandidateSyncPreviewPage,
 } from "./api";
 import { candidateIssue, formatSourceTime } from "./candidateSourceLabels";
@@ -63,19 +64,18 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
   close: () => void;
   refreshCandidates: () => void;
 }) {
-  const [form] = Form.useForm<SyncFormValues>();
-  const watchedName = Form.useWatch("name", form);
-  const watchedArrival = Form.useWatch("arrival", form);
+  const [{ name, arrival }, setFilters] = useState<SyncFormValues>({});
   const [jobId, setJobId] = useState<string>();
   const [resultPage, setResultPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
   const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState("");
-  const [preview, setPreview] = useState<{
-    loading: boolean;
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  const [previewResult, setPreviewResult] = useState<{
+    query: CandidateSyncPreviewInput;
     data?: CandidateSyncPreviewPage;
     error?: string;
-  }>({ loading: false });
+  }>();
   const keys = useRef(new Map<string, string>());
   const watchingJobRef = useRef<string | undefined>(undefined);
   const loadHistory = useCallback((signal: AbortSignal) => permissions.view
@@ -93,44 +93,45 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
   const mutation = useMutation();
   const { reload: reloadHistory } = history;
   const { reload: reloadJob } = job;
-  const normalizedName = permissions.supplement ? (watchedName?.trim() || undefined) : undefined;
-  const startDate = watchedArrival?.[0]?.format("YYYY-MM-DD");
-  const endDate = watchedArrival?.[1]?.format("YYYY-MM-DD");
-  const hasValidRange = Boolean(startDate && endDate && startDate <= endDate);
-  const hasPreviewQuery = (permissions.sync || permissions.supplement) && !jobId && (Boolean(normalizedName) || hasValidRange);
+  const normalizedName = permissions.supplement ? (name?.trim() || undefined) : undefined;
+  const startDate = arrival?.[0]?.format("YYYY-MM-DD");
+  const endDate = arrival?.[1]?.format("YYYY-MM-DD");
+  const invalidRange = Boolean((startDate || endDate) && (!startDate || !endDate || startDate > endDate));
+  const canPreview = !jobId && (permissions.sync || permissions.supplement) && !invalidRange;
+  // Each change gets its own query identity, including a return to an earlier name or range.
+  const previewQuery = useMemo<CandidateSyncPreviewInput | undefined>(() => {
+    if (!canPreview || (!normalizedName && !startDate)) return;
+    return {
+      ...(normalizedName ? { name: normalizedName } : {}),
+      ...(startDate && endDate ? { arrival_from: startDate, arrival_through: endDate } : {}),
+    };
+  }, [canPreview, normalizedName, startDate, endDate]);
+  const preview = previewResult?.query === previewQuery ? previewResult : undefined;
+  // Direct sync is available before the first preview. Once shown, both buttons use its query.
+  const awaitingMatch = Boolean(previewQuery && previewResult && !preview?.data);
 
   useEffect(() => {
+    if (!previewQuery) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      if (!hasPreviewQuery) {
-        setPreview({ loading: false });
-        return;
-      }
-      setPreview(current => ({ loading: true, data: current.data }));
-      void hrApi.previewCandidateSync(
-        {
-          ...(normalizedName ? { name: normalizedName } : {}),
-          ...(hasValidRange ? { arrival_from: startDate, arrival_through: endDate } : {}),
-        },
-        controller.signal,
-      ).then(
+      void hrApi.previewCandidateSync(previewQuery, controller.signal).then(
         data => {
-          if (!controller.signal.aborted) setPreview({ loading: false, data });
+          if (!controller.signal.aborted) setPreviewResult({ query: previewQuery, data });
         },
         (failure: unknown) => {
           if (controller.signal.aborted) return;
-          setPreview({
-            loading: false,
+          setPreviewResult({
+            query: previewQuery,
             error: failure instanceof Error ? failure.message : "暂时无法查询飞书候选人表",
           });
         },
       );
-    }, hasPreviewQuery ? 450 : 0);
+    }, 450);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [hasPreviewQuery, normalizedName, hasValidRange, startDate, endDate]);
+  }, [previewQuery, previewAttempt]);
   const state = job.data?.state;
   const completeJobId = job.data?.id;
   useEffect(() => {
@@ -178,48 +179,23 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
     });
   }
 
-  function submitUnified({ name, arrival }: SyncFormValues) {
-    const normalized = name?.trim();
-    const start = arrival?.[0];
-    const end = arrival?.[1];
-    if ((start && !end) || (!start && end)) {
+  function submitConditions(query: CandidateSyncPreviewInput) {
+    submit({ ...query, kind: query.name || !permissions.sync ? "supplement" : "arrival" });
+  }
+
+  function submitUnified() {
+    if (awaitingMatch) return;
+    if (invalidRange) {
       setError("请选择完整的人员到岗日期区间。");
       return;
     }
-    if (permissions.supplement && normalized) {
-      submit({
-        kind: "supplement",
-        name: normalized,
-        arrival_from: start?.format("YYYY-MM-DD"),
-        arrival_through: end?.format("YYYY-MM-DD"),
-      });
+    if (!normalizedName && !startDate) {
+      setError(permissions.supplement
+        ? "请填写姓名或选择完整的人员到岗日期区间。"
+        : "请选择完整的人员到岗日期区间。");
       return;
     }
-    if (permissions.sync) {
-      if (!start || !end) {
-        setError(
-          permissions.supplement
-            ? "请填写姓名或选择完整的人员到岗日期区间。"
-            : "请选择完整的人员到岗日期区间。",
-        );
-        return;
-      }
-      submit({
-        kind: "arrival",
-        arrival_from: start.format("YYYY-MM-DD"),
-        arrival_through: end.format("YYYY-MM-DD"),
-      });
-      return;
-    }
-    if (!start || !end) {
-      setError("请填写姓名或完整的人员到岗日期区间。");
-      return;
-    }
-    submit({
-      kind: "supplement",
-      arrival_from: start.format("YYYY-MM-DD"),
-      arrival_through: end.format("YYYY-MM-DD"),
-    });
+    submitConditions(preview?.query ?? { name: normalizedName, arrival_from: startDate, arrival_through: endDate });
   }
 
   function retry(current: CandidateSyncJob) {
@@ -241,33 +217,38 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           输入姓名关键字或选择人员到岗日期，系统会自动查询飞书候选人表并在下方预览匹配人员，核对后点「开始同步」即可拉取进系统；点「更新已有候选人」可刷新库内已有记录。
         </Typography.Text>
-        <Form<SyncFormValues> form={form} layout="inline" onFinish={submitUnified}>
+        <Form<SyncFormValues> layout="inline" onValuesChange={(_, values) => setFilters(values)} onFinish={submitUnified}>
           {permissions.supplement && <Form.Item name="name" label="姓名"><Input placeholder="姓名或关键字" maxLength={128} allowClear /></Form.Item>}
           <Form.Item name="arrival" label="人员到岗日期"><DatePicker.RangePicker allowEmpty={[true, true]} /></Form.Item>
           <Space wrap>
-            <Button type="primary" htmlType="submit" loading={mutation.pending}>
+            <Button type="primary" htmlType="submit" disabled={awaitingMatch} loading={mutation.pending}>
               {permissions.sync && permissions.supplement ? "开始同步" : permissions.sync ? "按到岗日期同步" : "按条件同步"}
             </Button>
             {permissions.sync && <Button disabled={mutation.pending} onClick={() => submit({ kind: "refresh" })}>更新已有候选人</Button>}
           </Space>
         </Form>
       </>}
-      {hasPreviewQuery && <div style={{ background: "#fafafa", border: "1px solid #f0f0f0", borderRadius: 8, padding: 12 }}>
+      {previewQuery && <div style={{ background: "#fafafa", border: "1px solid #f0f0f0", borderRadius: 8, padding: 12 }}>
         <Space orientation="vertical" size="small" style={{ width: "100%" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <Space wrap>
               <Typography.Text strong>飞书候选人匹配预览</Typography.Text>
-              {preview.data && <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {preview?.data && <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 共匹配 {preview.data.total} 人{preview.data.has_more ? `（当前仅预览前 ${preview.data.items.length} 人）` : ""}
               </Typography.Text>}
             </Space>
-            {preview.data && preview.data.total > 0 && <Button type="primary" size="small" loading={mutation.pending}
-              onClick={() => form.submit()}>确认同步进系统</Button>}
+            {preview?.data && preview.data.total > 0 && <Button type="primary" size="small" loading={mutation.pending}
+              onClick={() => submitConditions(preview.query)}>确认同步进系统</Button>}
           </div>
-          {preview.error && <Alert type="error" title={preview.error} />}
-          {!preview.error && <Table<PreviewItem> rowKey="record_id" size="small" loading={preview.loading}
-            dataSource={preview.data?.items ?? []} pagination={false}
-            locale={{ emptyText: preview.loading ? "正在查询飞书候选人表..." : "飞书候选人表中暂未找到匹配人员" }}
+          {preview?.error && <Alert type="error" title={preview.error} action={
+            <Button size="small" disabled={mutation.pending} onClick={() => {
+              setPreviewResult({ query: previewQuery });
+              setPreviewAttempt(attempt => attempt + 1);
+            }}>重新预览</Button>
+          } />}
+          {!preview?.error && <Table<PreviewItem> key={preview?.data ? "result" : "pending"} rowKey="record_id" size="small" loading={!preview?.data}
+            dataSource={preview?.data?.items ?? []} pagination={false}
+            locale={{ emptyText: !preview?.data ? "正在查询飞书候选人表..." : "飞书候选人表中暂未找到匹配人员" }}
             columns={[
               { title: "姓名", dataIndex: "name", width: 112, render: value => value || "—" },
               { title: "招聘编号", dataIndex: "recruitment_number", width: 132, render: value => value || "待填写" },

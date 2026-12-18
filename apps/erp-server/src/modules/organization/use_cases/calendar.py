@@ -10,7 +10,7 @@ from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 
-from ..models import CompanyCalendarDay, Organization
+from ..models import CompanyCalendarDay, HolidayCalendarDataset, Organization
 
 
 def _require_manager(actor):
@@ -77,6 +77,28 @@ def company_calendar_projection(company_id, date_from, date_to):
     }
 
 
+def holiday_day_values(day, overrides):
+    override = overrides.get(day.isoformat())
+    if override:
+        working = override["is_working_day"]
+        return working, "MAKEUP" if working else "HOLIDAY", override["name"]
+    working = day.weekday() < 5
+    return working, "WEEKDAY" if working else "WEEKEND", ""
+
+
+def _matches_applied_calendar(rows, year, digests):
+    # 增量导入保留未变化日期的原始来源。仅核对已有日期，不推测或补写缺失日。
+    datasets = HolidayCalendarDataset.objects.filter(year=year, digest__in=digests)
+    for days in datasets.values_list("days", flat=True):
+        overrides = {item["date"]: item for item in days}
+        if all(
+            day.year == year and holiday_day_values(day, overrides) == (working, category, name)
+            for day, working, _, category, _, name in rows
+        ):
+            return True
+    return False
+
+
 def payroll_calendar_dates(date_from, date_to):
     """二期试算的日历依据。连休安排不能推导出其中国家法定计薪日的个数。"""
     company_id = sole_calendar_company_id()
@@ -85,30 +107,38 @@ def payroll_calendar_dates(date_from, date_to):
     rows = list(
         CompanyCalendarDay.objects.filter(
             company_id=company_id, day__range=(date_from, date_to)
-        ).values_list("day", "is_working_day", "source", "category", "dataset__digest")
+        ).values_list(
+            "day", "is_working_day", "source", "category", "dataset__digest", "holiday_name"
+        )
     )
     if len(rows) != (date_to - date_from).days + 1:
         return None, None
     working = {day for day, is_work, *_ in rows if is_work}
-    digests = {digest for *_, digest in rows}
-    if len(digests) != 1 or not all(
+    digests = {digest for *_, digest, _ in rows}
+    if not all(
         source == "HOLIDAY_CN"
         and digest
         and category in {"WEEKDAY", "WEEKEND", "MAKEUP", "HOLIDAY"}
-        for _, _, source, category, digest in rows
+        for _, _, source, category, digest, _ in rows
     ):
         return working, None
-    closures = {day for day, _, _, category, _ in rows if category == "HOLIDAY"}
+    closures = {day for day, _, _, category, _, _ in rows if category == "HOLIDAY"}
     if not closures:
+        if len(digests) > 1 and not _matches_applied_calendar(rows, date_from.year, digests):
+            return working, None
         return working, set()
     # 法定日和调休日不能按名称猜。只消费与本月已应用的官方快照摘要一致的核准清单。
     authority = settings.PAYROLL_STATUTORY_PAID_CALENDAR.get(date_from.strftime("%Y-%m"))
     if (
         not isinstance(authority, dict)
         or not isinstance(authority.get("calendar_digest"), str)
-        or authority["calendar_digest"] != next(iter(digests))
+        or authority["calendar_digest"] not in digests
         or not isinstance(authority.get("source_ref"), str)
         or not authority["source_ref"].strip()
+    ):
+        return working, None
+    if len(digests) > 1 and not _matches_applied_calendar(
+        rows, date_from.year, [authority["calendar_digest"]]
     ):
         return working, None
     raw = authority.get("paid_dates")

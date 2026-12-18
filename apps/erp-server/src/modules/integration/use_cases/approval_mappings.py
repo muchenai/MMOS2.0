@@ -54,6 +54,37 @@ def _field(kind):
     return fields[kind]
 
 
+def approval_targets_match_evidence(evidence):
+    """人工放行持有结构锁，锁定审批所用的每个选项直到任职变更提交。"""
+    mapping = MAPPINGS["POSITION_TRANSFER"]
+    event = evidence.event
+    if event.approval_code != mapping.approval_code:
+        return False
+    fields = {
+        "POSITION_TRANSFER": ("department", "position"),
+        "WORK_LOCATION_CHANGE": ("work_location",),
+    }[evidence.change_type]
+    for field in fields:
+        mapping_id = getattr(evidence, field + "_mapping_id")
+        if mapping_id is None:
+            raise HttpError(409, "审批目标映射缺失，请先核对映射")
+        if (
+            not ApprovalTargetMapping.objects.select_for_update()
+            .filter(
+                pk=mapping_id,
+                version=getattr(evidence, field + "_mapping_version"),
+                config_id=event.config_id,
+                approval_code=event.approval_code,
+                widget_id=mapping.fields[field],
+                kind=field.upper(),
+                is_active=True,
+            )
+            .exists()
+        ):
+            return False
+    return True
+
+
 def _approval_targets(actor, context, config, kind, *, writing=False):
     if kind != "work-locations":
         return _targets(context, config, kind, writing=writing)

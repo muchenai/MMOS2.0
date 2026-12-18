@@ -1,4 +1,4 @@
-"""Read-only exclusion evidence for retained facts after rejected type observations."""
+"""Scope rejected source edits without changing retained output facts."""
 
 from collections import defaultdict
 
@@ -13,6 +13,39 @@ TYPE_REJECTION_STALE = "stale:rejected_person_type"
 
 def in_range(day, start, end):
     return day is not None and (start is None or day >= start) and (end is None or day <= end)
+
+
+def rejected_fact_days(error, matches, day, start, end, *, confirmation, trial_only):
+    """Use retained dates and filters even if the edit moved out of the query window."""
+    observed = (error.job.requested_at, error.job_id)
+    older = [fact for fact in matches if (fact.last_job.requested_at, fact.last_job_id) < observed]
+    if older:
+        scoped = defaultdict(list)
+        for fact in older:
+            if not in_range(fact.work_date, start, end):
+                continue
+            if confirmation and fact.confirmation_status != confirmation:
+                continue
+            if trial_only and not is_trial_work(fact.work_type):
+                continue
+            scoped[fact.work_date].append(fact.pk)
+        return scoped
+    if matches and all(
+        (fact.last_job.requested_at, fact.last_job_id) > observed for fact in matches
+    ):
+        return {}
+    # With no older fact, the rejected row itself determines where to show the issue.
+    if not in_range(day, start, end) or not in_range(day, error.job.date_from, error.job.date_to):
+        return {}
+    raw = error.raw_fields
+    try:
+        if confirmation and text(raw.get("确认状态")) != confirmation:
+            return {}
+        if trial_only and not is_trial_work(work_type_text(raw.get("工作类型"))):
+            return {}
+    except RowError:
+        return {}
+    return {day: []}
 
 
 def rejected_type_issues(errors, facts, start, end, *, confirmation="", trial_only=False, jobs=()):
@@ -66,42 +99,9 @@ def rejected_type_issues(errors, facts, start, end, *, confirmation="", trial_on
             )
         ):
             continue
-        older = [
-            fact for fact in matches if (fact.last_job.requested_at, fact.last_job_id) < observed
-        ]
-        if (
-            matches
-            and not older
-            and all((fact.last_job.requested_at, fact.last_job_id) > observed for fact in matches)
-        ):
-            continue
-        scoped = defaultdict(list)
-        if older:
-            # Source edits may change date, work or confirmation at the same key.
-            # Scope the exclusion by the retained operands, never the rejected edits.
-            for fact in older:
-                if not in_range(fact.work_date, start, end):
-                    continue
-                if confirmation and fact.confirmation_status != confirmation:
-                    continue
-                if trial_only and not is_trial_work(fact.work_type):
-                    continue
-                scoped[fact.work_date].append(fact.pk)
-        else:
-            try:
-                if (
-                    day is None
-                    or not in_range(day, start, end)
-                    or not in_range(day, error.job.date_from, error.job.date_to)
-                ):
-                    continue
-                if confirmation and text(raw.get("确认状态")) != confirmation:
-                    continue
-                if trial_only and not is_trial_work(work_type_text(raw.get("工作类型"))):
-                    continue
-            except RowError:
-                continue
-            scoped[day] = []
+        scoped = rejected_fact_days(
+            error, matches, day, start, end, confirmation=confirmation, trial_only=trial_only
+        )
         for issue_day, ids in scoped.items():
             issues.append(
                 {

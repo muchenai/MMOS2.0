@@ -116,6 +116,14 @@ def receive_callback(raw: bytes, content_type: str, headers) -> CallbackEvent:
         .first()
     )
     if contract is None:
+        # 旧版误放行的重发清空了 task_id，原任务仍需回查。
+        contract = EmploymentContract.objects.filter(
+            details__source="fadada_direct",
+            details__state="retry_ready",
+            details__terminal_retry__provider_status="abolishing",
+            details__terminal_retry__task_id=task_id,
+        ).first()
+    if contract is None:
         return CallbackEvent(event=event, task_id=task_id, ignored="unknown_task")
     details = contract.details if isinstance(contract.details, dict) else {}
     if details.get("source") == "fadada_renewal":

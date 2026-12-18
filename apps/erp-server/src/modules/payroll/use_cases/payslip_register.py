@@ -456,24 +456,19 @@ def register(actor, entry_id, *, expected_slip_id, action, note, idempotency_key
         if e.state != allowed:
             raise HttpError(409, "当前送达或异议状态不允许该操作")
         if action == "RESOLVE":
-            this_slip_logs = set(
+            # 全员重出会更换工资条 ID。同内容可继承送达，但导出仍须对应本份工资条。
+            delivery_actions = set(
                 PayslipDeliveryLog.objects.filter(
-                    slip_id=e.slip_id,
-                    eligibility__close_version__lte=e.close_version,
-                ).values_list("action", flat=True)
-            )
-            prior_delivered = (
-                not e.changed_groups
-                and PayslipDeliveryLog.objects.filter(
+                    Q(slip_id=e.slip_id)
+                    | Q(action="DELIVERED", eligibility__fingerprint=e.fingerprint),
                     eligibility__month=e.month,
                     eligibility__person_id=e.person_id,
                     eligibility__close_version__lte=e.close_version,
-                    action="DELIVERED",
-                ).exists()
+                ).values_list("action", flat=True)
             )
-            if "DELIVERED" in this_slip_logs or prior_delivered:
+            if "DELIVERED" in delivery_actions:
                 next_state = State.DELIVERED
-            elif "EXPORTED" in this_slip_logs:
+            elif "EXPORTED" in delivery_actions:
                 next_state = State.EXPORTED
             else:
                 next_state = State.GENERATED

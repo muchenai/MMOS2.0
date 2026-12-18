@@ -457,6 +457,9 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
         )
 
     # 1. 纯试算核对（prepare_salary）：绝不提前回写 TrainingSubsidyPayable.downstream_locked_at。
+    from modules.payroll.use_cases.payroll_profiles import set_retention_subsidy_status
+
+    set_retention_subsidy_status(person_id=p1.pk, active=True, effective_month=START, actor=user)
     rev0 = services.close_dashboard(user, month=MONTH)["revision"]
     services.prepare_salary(user, month=MONTH, expected_revision=rev0, idempotency_key=uuid4())
     pay.refresh_from_db()
@@ -492,6 +495,15 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
     assert bank_job["close_id"] == v1_close_id
     services.payslips.render_job(bank_job["id"])
     assert services.payslips.status(user, bank_job["id"], formal=True)["state"] == "READY"
+
+    # 资格更正必须立即停用本次试算及已准备的正式文件，不能等后续手工调整触发。
+    set_retention_subsidy_status(
+        person_id=p1.pk, active=False, clear_qualification=True, actor=user
+    )
+    assert services.close_dashboard(user, month=MONTH)["active_version"] is None
+    with pytest.raises(HttpError) as blocked:
+        services.payslips.download(user, bank_job["id"], formal=True)
+    assert blocked.value.status_code == 409
 
     # 3. 不点任何人工「反锁」按钮，直接调整 p1 工资并移除 p1 的培训补贴，重算推进至 V2。
     p1_adj = m.MonthlySalaryAdjustment.objects.filter(person=p1).order_by("-version").first()
@@ -558,6 +570,10 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
     dash_pending = services.close_dashboard(user, month=MONTH)
     assert dash_pending["state"] == "CALCULATED"
     assert dash_pending["linked_approval_ref"] == "FEISHU-PENDING-001"
+    assert dash_pending["history"] == dash_before_link["history"]
+    for item in dash_pending["history"]:
+        assert item["mode"] == "CALCULATED_SNAPSHOT"
+        assert item["approval_ref"].startswith(f"CALC-{MONTH}-V{item['version']}-")
 
     settings.FEISHU_FINANCE_APP_ID = "synthetic-finance"
     settings.FEISHU_FINANCE_APP_SECRET = "test-only"
@@ -577,13 +593,18 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
     def transport(req):
         if req.method == "POST":
             return httpx.Response(200, json={"code": 0, "tenant_access_token": "synthetic-token"})
+        ref = req.url.path.rsplit("/", 1)[-1]
+        template = {
+            "FEISHU-APPROVED-002": "salary-approved",
+            "FEISHU-CORRECTION-003": "correction-approved",
+        }[ref]
         return httpx.Response(
             200,
             json={
                 "code": 0,
                 "data": {
-                    "instance_code": "FEISHU-APPROVED-002",
-                    "approval_code": "salary-approved",
+                    "instance_code": ref,
+                    "approval_code": template,
                     "status": "APPROVED",
                     "reverted": False,
                     "serial_number": "SIM-217",
@@ -616,3 +637,37 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
     assert dash_archived["state"] == "LOCKED"
     assert dash_archived["active_version"] == 2
     assert [h["version"] for h in dash_archived["history"]] == [2, 1]
+    approved, previous = dash_archived["history"]
+    assert previous == dash_pending["history"][1]
+    assert approved == {
+        **dash_pending["history"][0],
+        "mode": "ARCHIVED",
+        "approval_ref": "FEISHU-APPROVED-002",
+    }
+    assert services.locked_salary_snapshot(MONTH)["approval_ref"] == approved["approval_ref"]
+    original = m.PayrollCloseVersion.objects.get(pk=approved["id"])
+    assert original.approval_ref == dash_pending["history"][0]["approval_ref"]
+    assert original.approval_evidence["mode"] == "CALCULATED_SNAPSHOT"
+
+    # 更正审批改变本月可编辑状态，保留旧版实际终审单号和未获批试算记录。
+    services.reopen_salary_month(
+        user,
+        month=MONTH,
+        expected_revision=dash_archived["revision"],
+        version=2,
+        reason="更正后重新核对",
+        approval_ref="FEISHU-CORRECTION-003",
+        idempotency_key=uuid4(),
+    )
+    reopened = services.close_dashboard(user, month=MONTH)
+    assert reopened["state"] == "CALCULATED"
+    assert reopened["history"] == dash_archived["history"]
+    assert not reopened["linked_approval_ref"]
+    services.prepare_salary(
+        user, month=MONTH, expected_revision=reopened["revision"], idempotency_key=uuid4()
+    )
+    services.payslips.generate(user, month=MONTH, idempotency_key=uuid4())
+    new = services.close_dashboard(user, month=MONTH)
+    assert new["history"][0]["approval_ref"].startswith(f"CALC-{MONTH}-V3-")
+    assert new["history"][1:] == dash_archived["history"]
+    assert not new["linked_approval_ref"]

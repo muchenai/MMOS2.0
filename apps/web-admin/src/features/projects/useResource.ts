@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "./api";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
 export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { preserveDataOnReload = false, preserveDataOnError = false, refreshOnPermissionsChanged = false }: { preserveDataOnReload?: boolean; preserveDataOnError?: boolean; refreshOnPermissionsChanged?: boolean } = {}) {
-  const [state, setState] = useState<{
+  // A → B → A starts a fresh query even when the original loader is reused.
+  const query = useMemo(() => ({ loader }), [loader]);
+  const [{ query: owner, ...state }, setState] = useState<{
+    query?: typeof query;
     data?: T;
     error?: Error;
     loading: boolean;
@@ -13,12 +16,12 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
   const generation = useRef(0);
   const denied = useRef(false);
   const activeController = useRef<AbortController | null>(null);
-  const previousLoader = useRef(loader);
   const reload = useCallback(() => {
     activeController.current?.abort();
     denied.current = false;
     generation.current++;
     setState((current) => ({
+      query: current.query,
       loading: true,
       data: preserveDataOnReload ? current.data : undefined,
       loadedAt: preserveDataOnReload ? current.loadedAt : undefined,
@@ -48,13 +51,11 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     if (denied.current) return;
     const controller = new AbortController();
     activeController.current = controller;
-    if (preserveDataOnReload && previousLoader.current !== loader) setState({ loading: true });
-    previousLoader.current = loader;
     const token = ++generation.current;
-    void loader(controller.signal).then(
+    void query.loader(controller.signal).then(
       (data) => {
         if (!controller.signal.aborted && token === generation.current)
-          setState({ loading: false, data, loadedAt: new Date() });
+          setState({ query, loading: false, data, loadedAt: new Date() });
       },
       (error: unknown) => {
         if (controller.signal.aborted || token !== generation.current) return;
@@ -65,9 +66,10 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
         const keep =
           preserveDataOnError && !(error instanceof ApiError && [401, 403, 404].includes(error.status));
         setState((current) => ({
+          query,
           loading: false,
-          data: keep ? current.data : undefined,
-          loadedAt: keep ? current.loadedAt : undefined,
+          data: keep && current.query === query ? current.data : undefined,
+          loadedAt: keep && current.query === query ? current.loadedAt : undefined,
           error: error instanceof Error ? error : new Error("加载失败"),
         }));
       },
@@ -75,8 +77,9 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     return () => {
       controller.abort();
     };
-  }, [loader, revision, refreshOnPermissionsChanged, preserveDataOnReload, preserveDataOnError, deny]);
-  return { ...state, reload, deny };
+  }, [query, revision, refreshOnPermissionsChanged, preserveDataOnError, deny]);
+  const visible: typeof state = owner && owner !== query ? { loading: true } : state;
+  return { ...visible, reload, deny };
 }
 export function useMutation(onDenied?: (error: Error) => void) {
   const [pending, setPending] = useState(false);

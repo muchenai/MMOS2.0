@@ -23,7 +23,7 @@ from ..models import (
     HolidayCalendarDataset,
     Organization,
 )
-from .calendar import _require_manager, require_calendar_company
+from .calendar import _require_manager, holiday_day_values, require_calendar_company
 
 PREVIEW_TTL = 900
 TOKEN_SALT = "organization.holiday-calendar.v1"
@@ -93,14 +93,7 @@ def _changes(rows, dataset, today):
         if old and old.source == "MANUAL":
             manual_count += 1
             continue
-        override = overrides.get(str(day))
-        working = override["is_working_day"] if override else day.weekday() < 5
-        name = override["name"] if override else ""
-        category = (
-            ("MAKEUP" if working else "HOLIDAY")
-            if override
-            else ("WEEKDAY" if working else "WEEKEND")
-        )
+        working, category, name = holiday_day_values(day, overrides)
         if old and (old.is_working_day, old.category, old.holiday_name) == (
             working,
             category,

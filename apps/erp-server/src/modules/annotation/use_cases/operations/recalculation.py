@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 def calculate_report(report):
     from .sources import calculate_report as calculate
 
-    return calculate(report)
+    return calculate(report, include_output_snapshot=True)
 
 
 def schedule_operating_report_recalculation(report_id):

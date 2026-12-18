@@ -31,6 +31,56 @@ it("refresh does not accept an older response over the current record", async ()
   expect(result.current.data).toBe("新的 PM");
 });
 
+it("clears the previous page immediately and ignores a late page response after searching", async () => {
+  const first = () => Promise.resolve("第一页");
+  let finishPage!: (value: string) => void;
+  const second = () => new Promise<string>((resolve) => { finishPage = resolve; });
+  let finishSearch!: (value: string) => void;
+  const search = () => new Promise<string>((resolve) => { finishSearch = resolve; });
+  const { result, rerender } = renderHook(({ load }) => useResource(load), { initialProps: { load: first } });
+  await waitFor(() => expect(result.current.data).toBe("第一页"));
+  rerender({ load: second });
+  expect(result.current.loading).toBe(true);
+  expect(result.current.data).toBeUndefined();
+  expect(result.current.loadedAt).toBeUndefined();
+  rerender({ load: search });
+  await act(async () => finishSearch("搜索结果"));
+  await act(async () => finishPage("第二页"));
+  expect(result.current.data).toBe("搜索结果");
+  expect(result.current.loading).toBe(false);
+});
+
+it("does not revive an earlier result when switching back before the next query settles", async () => {
+  let requests = 0;
+  const first = () => ++requests === 1 ? Promise.resolve("原始结果") : new Promise<string>(() => {});
+  const second = () => new Promise<string>(() => {});
+  const { result, rerender } = renderHook(({ load }) => useResource(load, { preserveDataOnReload: true }), {
+    initialProps: { load: first },
+  });
+  await waitFor(() => expect(result.current.data).toBe("原始结果"));
+  rerender({ load: second });
+  rerender({ load: first });
+  rerender({ load: first });
+  expect(result.current.loading).toBe(true);
+  expect(result.current.data).toBeUndefined();
+  expect(requests).toBe(2);
+});
+
+it("never restores another query's data or error when a replacement fails", async () => {
+  const first = () => Promise.resolve("旧结果");
+  const failure = () => Promise.reject<string>(new Error("加载中断"));
+  const { result, rerender } = renderHook(({ load }) => useResource(load, { preserveDataOnError: true }), {
+    initialProps: { load: first },
+  });
+  await waitFor(() => expect(result.current.data).toBe("旧结果"));
+  rerender({ load: failure });
+  await waitFor(() => expect(result.current.error?.message).toBe("加载中断"));
+  expect(result.current.data).toBeUndefined();
+  rerender({ load: () => new Promise<string>(() => {}) });
+  expect(result.current.error).toBeUndefined();
+  expect(result.current.loading).toBe(true);
+});
+
 it.each(["initial", "reload"])("permission change invalidates the %s in-flight response even when transport ignores abort", async (phase) => {
   const resolvers: ((value: { can_edit: boolean }) => void)[] = [];
   const loader = () => new Promise<{ can_edit: boolean }>((done) => resolvers.push(done));

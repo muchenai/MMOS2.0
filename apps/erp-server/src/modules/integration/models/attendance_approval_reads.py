@@ -74,3 +74,22 @@ class AttendanceApprovalHistory(models.Model):
 
     def __str__(self):
         return f"AttendanceApprovalHistory:{self.pk}"
+
+
+class AttendanceApprovalHistoryItem(models.Model):
+    """A batch needs one successful read at or after the generation it requested."""
+
+    history = models.ForeignKey(
+        AttendanceApprovalHistory, on_delete=models.CASCADE, related_name="items"
+    )
+    read = models.ForeignKey(AttendanceApprovalRead, on_delete=models.PROTECT)
+    generation = models.PositiveIntegerField()
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["history", "read"], name="attendance_history_read_uq")
+        ]
+
+    def __str__(self):
+        return f"AttendanceApprovalHistoryItem:{self.pk}"

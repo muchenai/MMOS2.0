@@ -31,13 +31,18 @@ export function PersonLinkPreview(props: Props) {
   return <PersonLinkBoundary>{invalid ? <Modal open title="身份关联预检" modalRender={renderDialog} footer={<Button onClick={props.onClose}>取消</Button>} onCancel={props.onClose}><Alert type="warning" title="请明确选择人员，每批最多 100 人，不能重复。" /></Modal> : <Preview {...props} />}</PersonLinkBoundary>;
 }
 function Preview({ personIds, people, capabilities = EMPTY_CAPABILITIES, onClose, onApplied }: Props) {
+  const supplied = people && personIds.every(id => people.some(row => row.person_id === id))
+    ? people.filter(row => personIds.includes(row.person_id)) : undefined;
+  const needsLookup = !supplied;
+  const singleId = personIds.length === 1 ? personIds[0] : undefined;
   const state = usePersonLinkResource(useCallback((signal: AbortSignal) => {
-    if (people && personIds.every(id => people.some(row => row.person_id === id))) return Promise.resolve(people.filter(row => personIds.includes(row.person_id)));
-    if (personIds.length === 1) return personLinksApi.person(personIds[0], signal).then(row => [row]);
+    if (!needsLookup) return Promise.resolve(undefined);
+    if (singleId !== undefined) return personLinksApi.person(singleId, signal).then(row => [row]);
     return Promise.reject(new Error('请从人员主库重新选择人员后预检。'));
-  }, [personIds, people]));
+  }, [needsLookup, singleId]));
+  const rows = supplied ?? state.data;
   return <Modal open title={`身份关联预检 · ${personIds.length} 人`} width={960} modalRender={renderDialog} footer={null} onCancel={onClose} destroyOnHidden><Alert type="info" showIcon title="仅关联身份，不开通登录" description="核对租户与工号；不替换已有绑定、不授予权限。预检有效期 10 分钟。" />
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <LoadedPreview people={state.data} capabilities={capabilities} onClose={onClose} onApplied={onApplied} />}
+    {!rows ? <ResourceState error={state.error} reload={state.reload} /> : <LoadedPreview key={personIds.join(",")} people={rows} capabilities={capabilities} onClose={onClose} onApplied={onApplied} />}
   </Modal>;
 }
 function LoadedPreview({ people, capabilities, onClose, onApplied }: { people: LinkPerson[]; capabilities: Capabilities; onClose: () => void; onApplied: () => void }) {

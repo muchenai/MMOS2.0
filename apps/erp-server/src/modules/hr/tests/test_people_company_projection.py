@@ -15,6 +15,7 @@ from modules.hr import services
 from modules.hr.models import (
     Candidate,
     EmploymentAssignment,
+    OnboardingSigningReceipt,
     PendingOnboarding,
     Person,
     PersonnelChange,
@@ -368,6 +369,37 @@ def test_people_unsigned_filter_matches_the_latest_displayed_status(_admin_clien
     assert response.json()["count"] == 1
     assert response.json()["items"][0]["person_id"] == unsigned.pk
     assert response.json()["items"][0]["onboarding_contract_status"] == "UNSIGNED"
+
+
+def test_people_filter_and_projection_ignore_superseded_receipt(_admin_client):
+    person = Person.objects.create(employee_no="ONBOARD-REISSUE", name="续办人员")
+    case = PendingOnboarding.objects.create(person=person)
+    facts = dict(
+        onboarding=case,
+        employee_no=person.employee_no,
+        candidate_source_key="formal-reissued",
+        recruitment_number="REC-TEST",
+        observed_at=timezone.now(),
+    )
+    OnboardingSigningReceipt.objects.create(
+        **facts,
+        task_id="old",
+        source_record_key="row-old",
+        state="unsigned",
+        superseded_at=timezone.now(),
+    )
+    filters = {"search": person.employee_no, "onboarding_contract_status": "UNSIGNED"}
+    assert _admin_client.get("/api/v1/hr/people", filters).json()["count"] == 0
+    receipt = OnboardingSigningReceipt.objects.create(
+        **facts, task_id="current", source_record_key="row-current", state="unsigned"
+    )
+    result = _admin_client.get("/api/v1/hr/people", filters).json()
+    assert result["count"] == 1
+    assert result["items"][0]["onboarding_contract_status"] == "UNSIGNED"
+    receipt.state = "signed"
+    receipt.save(update_fields=["state"])
+    assert _admin_client.get("/api/v1/hr/people", filters).json()["count"] == 0
+    assert directory_row(_admin_client, person)["onboarding_contract_status"] == "SIGNED"
 
 
 def test_people_filters_use_assignment_ids_and_keep_options_when_no_row_matches(

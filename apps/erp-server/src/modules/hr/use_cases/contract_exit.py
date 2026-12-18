@@ -97,22 +97,30 @@ def _write_link_failure(contract, *, change_id, error, effective_on):
     )
 
 
-def _apply_one(contract, *, effective_on, source, change_id, reason) -> str:
+def _apply_one(contract, *, effective_on, source, change_id, reason, ledger_terms=None) -> str:
     details = contract.details if isinstance(contract.details, dict) else {}
     link = details.get("exit_link") if isinstance(details.get("exit_link"), dict) else {}
-    if link.get("change_id") == change_id and link.get("state") == "applied":
+    target = effective_on.isoformat()
+    # 再次离职不能覆盖前一段任职已经生效的离职凭据。
+    if (
+        link.get("state") == "applied"
+        and link.get("effective_on")
+        and link["effective_on"] <= target
+    ):
         return "already_applied"
     if not _signed(contract):
         # 未取得签署事实的合同不构成正在执行的合同，交由退出异常待办处理。
         return "unsigned"
     terms = details.get("terms") if isinstance(details.get("terms"), dict) else {}
-    if terms.get("termination_effective_on"):
-        # 已有更早的终止或续签替代边界时保留原事实，不重复覆盖。
-        return "already_terminated"
-    target = effective_on.isoformat()
-    starts_on = terms.get("starts_on")
-    ends_on = terms.get("ends_on")
-    replacement = terms.get("replacement_effective_on")
+    previous_termination = terms.get("termination_effective_on")
+    keep_registration = (
+        previous_termination and date.fromisoformat(previous_termination) <= effective_on
+    )
+    # 台账更正的日期用于判断是否覆盖离职日，不能覆盖供应商的原始签署期限。
+    period = ledger_terms if ledger_terms is not None else terms
+    starts_on = period.get("starts_on")
+    ends_on = period.get("ends_on")
+    replacement = period.get("replacement_effective_on")
     if isinstance(starts_on, str) and starts_on > target:
         # 合同尚未进入执行期间，终止日早于起始日不构成有效终止。
         return "not_started"
@@ -122,34 +130,52 @@ def _apply_one(contract, *, effective_on, source, change_id, reason) -> str:
     if isinstance(ends_on, str) and ends_on < target:
         # 离职日已在合同到期之后，保留自然到期事实，不改成终止。
         return "already_expired"
-    new_terms = {
-        **terms,
-        "termination_effective_on": effective_on.isoformat(),
-        "termination_source": source,
-        "revision": terms.get("revision", 0) + 1,
+    new_terms = (
+        terms
+        if keep_registration
+        else {
+            **terms,
+            "termination_effective_on": target,
+            "termination_source": source,
+            "revision": terms.get("revision", 0) + 1,
+        }
+    )
+    exit_link = {
+        "state": "applied",
+        "change_id": change_id,
+        "source": source,
+        "effective_on": target,
+        "applied_at": timezone.now().isoformat(),
     }
+    if previous_termination:
+        # 执行、续签识别和薪资都读取 terms 中的实际终止日，原登记单独留痕。
+        exit_link["previous_termination"] = {
+            key: value for key, value in terms.items() if key.startswith("termination_")
+        }
     contract.details = {
         **details,
         "terms": new_terms,
-        "exit_link": {
-            "state": "applied",
-            "change_id": change_id,
-            "source": source,
-            "effective_on": effective_on.isoformat(),
-            "applied_at": timezone.now().isoformat(),
-        },
+        "exit_link": exit_link,
+        "historical_revision": details.get("historical_revision", 0) + 1,
     }
     contract.save(update_fields=["details", "updated_at"])
     record_business_operation(
         actor=None,
-        action="employment_contract.terminated_by_exit",
+        action="employment_contract.exit_link_recorded"
+        if keep_registration
+        else "employment_contract.terminated_by_exit",
         object_type="employment_contract",
         object_id=contract.pk,
-        before=terms,
-        after=new_terms,
+        before={"termination_effective_on": previous_termination},
+        after={
+            "change_id": change_id,
+            "effective_on": target,
+            "termination_effective_on": new_terms["termination_effective_on"],
+            "termination_source": new_terms.get("termination_source"),
+        },
         reason=reason,
     )
-    return "applied"
+    return "already_terminated" if keep_registration else "applied"
 
 
 def _person_contracts(person_id):
@@ -229,6 +255,36 @@ def terminate_main_contracts_for_exit(
             continue
         result[outcome] = result.get(outcome, 0) + 1
     return result
+
+
+def apply_historical_contract_exit(contract, facts) -> bool:
+    """在台账写入事务内复核已签主合同，返回是否已连同离职依据保存本次改动。"""
+    if not facts.get("signed_at") or is_main_contract(facts) is not True:
+        return False
+    terms = facts["terms"]
+    if not terms.get("starts_on"):
+        return False
+    # 起始日之后首次离职结束该段任职。复聘当日开始的新合同不沿用前一段离职。
+    resignation = (
+        Resignation.objects.filter(
+            person_id=facts["person_id"],
+            status="APPLIED",
+            last_working_date__gte=terms["starts_on"],
+        )
+        .order_by("last_working_date", "pk")
+        .first()
+    )
+    if resignation is None:
+        return False
+    outcome = _apply_one(
+        contract,
+        effective_on=resignation.last_working_date + timedelta(days=1),
+        source=EXIT_SOURCE_LATE_SIGNATURE,
+        change_id=resignation.change_id,
+        reason="补录或更正已签主合同，按对应任职的离职生效日核对执行期限",
+        ledger_terms=terms,
+    )
+    return outcome in {"applied", "already_terminated"}
 
 
 def apply_late_signature_exit(contract, *, person_id, reason: str) -> str | None:

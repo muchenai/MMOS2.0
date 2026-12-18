@@ -6,8 +6,12 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from tests.test_cash_journal import legacy
 from tests.test_finance_1030_cash import finance  # noqa: F401, F811
+from tests.test_granular_settlement import grant_cash
+from tests.test_settlement_ledger_summary import field_grants, pay, receivable
 
+from granular_settlement_helpers import create_settlement_context
 from modules.annotation import services
+from modules.annotation.models.settlement import ReceiptAllocation
 from modules.annotation.use_cases.operations import cash_queries
 
 pytestmark = pytest.mark.django_db
@@ -16,6 +20,32 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def finance_user(request):
     return request.getfixturevalue("finance")
+
+
+def test_income_targets_sum_posted_receipts_once_per_page(settings):
+    ctx = create_settlement_context(settings)
+    grant_cash(ctx)
+    field_grants(ctx, "cash", "invoice", "receivable")
+    dues = [receivable(ctx, "80.00", None, key=f"due-{i}") for i in range(50)]
+    pay(ctx, dues[0], "10.00", key="first")
+    pay(ctx, dues[0], "10.00", key="second")
+    pay(ctx, dues[0], "5.00", key="reversed-line", status="REVERSED")
+    pay(ctx, dues[0], "4.00", key="reversed-receipt", receipt_status="REVERSED")
+    pay(ctx, dues[-1], "12.75", key="last")
+    expected = ["60.00", *(["80.00"] * 48), "67.25"]
+    counts = []
+    for limit in (1, 10, 50):
+        with CaptureQueriesContext(connection) as queries:
+            result = services.cash_targets(ctx.actor, direction="income", limit=limit)
+        counts.append(len(queries))
+        assert result["total"] == 50
+        assert [row["available_amount"] for row in result["items"]] == expected[:limit]
+        sums = sum(
+            "SUM(" in query["sql"] and ReceiptAllocation._meta.db_table in query["sql"]
+            for query in queries
+        )
+        assert sums == 1
+    assert max(counts) == counts[0]
 
 
 def test_cash_journal_list_does_not_lock_cash_book(finance_user):

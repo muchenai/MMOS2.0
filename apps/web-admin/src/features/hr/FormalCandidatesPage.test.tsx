@@ -3,7 +3,7 @@ import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
-import { fireEvent, render as renderPage, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render as renderPage, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { FormalCandidatesPage } from "./FormalCandidatesPage";
 
@@ -585,6 +585,102 @@ it("auto-previews matching Feishu candidates on typing name and confirms sync", 
   await waitFor(() => expect(api.requestCandidateSync).toHaveBeenCalledWith(
     expect.objectContaining({ kind: "supplement", name: "蛋小黄" }),
   ));
+});
+
+it("invalidates the last preview immediately and ignores a late response even after returning to the same name", async () => {
+  const page = (name: string) => ({
+    total: 1, has_more: false, items: [{ record_id: name, name, sync_status: "new_internal" }],
+  });
+  let finishSecond!: (result: ReturnType<typeof page>) => void;
+  const second = new Promise<ReturnType<typeof page>>(resolve => { finishSecond = resolve; });
+  api.previewCandidateSync
+    .mockResolvedValueOnce(page("甲原记录"))
+    .mockReturnValueOnce(second)
+    .mockResolvedValueOnce(page("甲新记录"));
+  render(<FormalCandidatesPage syncPermissions={{ view: false, sync: true, supplement: true }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "从飞书同步" }));
+  const dialog = within(await dialogForTitle("从飞书同步候选人"));
+  const name = dialog.getByPlaceholderText("姓名或关键字");
+  const submit = dialog.getByRole("button", { name: "开始同步" });
+  fireEvent.change(name, { target: { value: "甲" } });
+  expect(await dialog.findByText("甲原记录", {}, { timeout: 3000 })).toBeVisible();
+  fireEvent.change(name, { target: { value: "乙" } });
+  expect(dialog.queryByText("甲原记录")).not.toBeInTheDocument();
+  expect(dialog.queryByRole("button", { name: "确认同步进系统" })).not.toBeInTheDocument();
+  expect(submit).toBeDisabled();
+  await waitFor(() => expect(api.previewCandidateSync).toHaveBeenLastCalledWith(
+    { name: "乙" }, expect.any(AbortSignal),
+  ), { timeout: 3000 });
+  fireEvent.click(submit);
+  expect(api.requestCandidateSync).not.toHaveBeenCalled();
+  fireEvent.change(name, { target: { value: "丙" } });
+  fireEvent.change(name, { target: { value: " 甲 " } });
+  expect(dialog.queryByText("甲原记录")).not.toBeInTheDocument();
+  expect(submit).toBeDisabled();
+  expect(await dialog.findByText("甲新记录", {}, { timeout: 3000 })).toBeVisible();
+  await act(async () => { finishSecond(page("乙迟到记录")); });
+  expect(dialog.queryByText("乙迟到记录")).not.toBeInTheDocument();
+  expect(dialog.getByText("甲新记录")).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "确认同步进系统" }));
+  await waitFor(() => expect(api.requestCandidateSync).toHaveBeenCalledExactlyOnceWith({
+    kind: "supplement", name: "甲", request_key: expect.any(String),
+  }));
+});
+
+it("retries a failed preview with the same conditions and blocks sync until it succeeds", async () => {
+  const result = { total: 1, has_more: false, items: [{ record_id: "one", name: "甲同事", sync_status: "existing" }] };
+  let finish!: (value: typeof result) => void;
+  api.previewCandidateSync.mockRejectedValueOnce(new Error("预览失败"))
+    .mockReturnValueOnce(new Promise<typeof result>(resolve => { finish = resolve; }));
+  render(<FormalCandidatesPage syncPermissions={{ view: false, sync: true, supplement: true }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "从飞书同步" }));
+  const dialog = within(await dialogForTitle("从飞书同步候选人"));
+  fireEvent.change(dialog.getByPlaceholderText("姓名或关键字"), { target: { value: " 甲 " } });
+  await dialog.findByText("预览失败");
+  const submit = dialog.getByRole("button", { name: "开始同步" });
+  expect(submit).toBeDisabled();
+  expect(dialog.queryByRole("button", { name: "确认同步进系统" })).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "重新预览" }));
+  await waitFor(() => expect(api.previewCandidateSync).toHaveBeenCalledTimes(2));
+  expect(api.previewCandidateSync).toHaveBeenLastCalledWith({ name: "甲" }, expect.any(AbortSignal));
+  expect(submit).toBeDisabled();
+  expect(dialog.queryByText("预览失败")).not.toBeInTheDocument();
+  fireEvent.click(submit);
+  expect(api.requestCandidateSync).not.toHaveBeenCalled();
+  await act(async () => { finish(result); });
+  expect(dialog.getByText("甲同事")).toBeVisible();
+  expect(submit).toBeEnabled();
+  fireEvent.click(dialog.getByRole("button", { name: "确认同步进系统" }));
+  await waitFor(() => expect(api.requestCandidateSync).toHaveBeenCalledExactlyOnceWith({
+    kind: "supplement", name: "甲", request_key: expect.any(String),
+  }));
+});
+
+it("requires a fresh preview after changing the arrival range and submits its exact conditions", async () => {
+  api.previewCandidateSync.mockResolvedValue({
+    total: 1, has_more: false, items: [{ record_id: "one", name: "新同事", sync_status: "existing" }],
+  });
+  render(<FormalCandidatesPage syncPermissions={{ view: false, sync: true, supplement: true }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "从飞书同步" }));
+  const dialog = within(await dialogForTitle("从飞书同步候选人"));
+  fireEvent.change(dialog.getByPlaceholderText("姓名或关键字"), { target: { value: "同事" } });
+  expect(await dialog.findByText("新同事", {}, { timeout: 3000 })).toBeVisible();
+  const start = dialog.getByPlaceholderText("开始日期");
+  const end = dialog.getByPlaceholderText("结束日期");
+  fireEvent.mouseDown(start);
+  fireEvent.change(start, { target: { value: "2026-12-04" } });
+  fireEvent.keyDown(start, { key: "Enter", code: "Enter" });
+  fireEvent.change(end, { target: { value: "2026-12-05" } });
+  fireEvent.keyDown(end, { key: "Enter", code: "Enter" });
+  expect(dialog.queryByText("新同事")).not.toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "开始同步" })).toBeDisabled();
+  const query = { name: "同事", arrival_from: "2026-12-04", arrival_through: "2026-12-05" };
+  const confirm = await dialog.findByRole("button", { name: "确认同步进系统" }, { timeout: 3000 });
+  expect(api.previewCandidateSync).toHaveBeenLastCalledWith(query, expect.any(AbortSignal));
+  fireEvent.click(confirm);
+  await waitFor(() => expect(api.requestCandidateSync).toHaveBeenCalledExactlyOnceWith({
+    ...query, kind: "supplement", request_key: expect.any(String),
+  }));
 });
 
 it("persists candidate filters, arrival range, tab and page per account and honors URL recruitment_number", async () => {

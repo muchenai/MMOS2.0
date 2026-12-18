@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -10,7 +11,7 @@ from modules.integration.feishu.approval_client import (
     ApprovalInstancePage,
     ApprovalReadError,
 )
-from modules.integration.feishu.attendance_forms import LEAVE_CODE
+from modules.integration.feishu.attendance_forms import LEAVE_CODE, OVERTIME_CODE
 from modules.integration.models import (
     ApprovalDisplayMetadata,
     AttendanceApprovalHistory,
@@ -95,8 +96,6 @@ def test_event_reader_uses_current_state_and_keeps_last_success_on_failure(sourc
 
 
 def test_late_approved_event_is_reread_as_revoked(source, monkeypatch):
-    from dataclasses import replace
-
     f = source
     revoked = replace(f.detail, status="REVERTED", reverted=True)
     _record(f.config, revoked)
@@ -121,6 +120,47 @@ def test_late_approved_event_is_reread_as_revoked(source, monkeypatch):
     assert projection.outing_fields["feishu_status"] == "REVERTED"
     assert projection.source_event.approval_status == "REVERTED"
     assert projection.source_event.event_version > late.event_version
+
+
+def test_failed_event_does_not_block_later_reads_or_a_new_event(source, monkeypatch):
+    first, _ = _record(source.config, source.detail)
+    pk = services.request_attendance_event_read(first.pk)
+    AttendanceApprovalRead.objects.filter(pk=pk).update(
+        state="failed", attempt_count=4, error_code="approval_read_unavailable"
+    )
+    queued = []
+    monkeypatch.setattr(reads, "_enqueue_read", lambda pk, **kwargs: queued.append(pk))
+    services.request_attendance_event_read(first.pk)
+    assert services.queue_approval_display_reads(limit=1) == 0
+    assert queued == []
+
+    _record(source.config, replace(source.detail, instance_code="later"))
+    for _ in range(2):
+        assert services.queue_approval_display_reads(limit=1) == 1
+    later = AttendanceApprovalRead.objects.get(instance_code="later")
+    assert queued == [later.pk, later.pk]
+
+    newer, _ = _record(source.config, replace(source.detail, status="REVERTED", reverted=True))
+    assert services.queue_approval_display_reads(limit=2) == 2
+    task = AttendanceApprovalRead.objects.get(pk=pk)
+    assert task.request_key == f"event:{newer.pk}"
+    assert task.state == "pending" and task.attempt_count == 0 and not task.error_code
+    assert queued.count(pk) == 1
+
+
+def test_config_version_change_allows_retry_of_failed_event(source, monkeypatch):
+    event, _ = _record(source.config, source.detail)
+    pk = services.request_attendance_event_read(event.pk)
+    AttendanceApprovalRead.objects.filter(pk=pk).update(state="failed", attempt_count=4)
+    source.config.version += 1
+    source.config.save(update_fields=["version"])
+    queued = []
+    monkeypatch.setattr(reads, "_enqueue_read", lambda pk, **kwargs: queued.append(pk))
+    assert services.queue_approval_display_reads(limit=1) == 1
+    assert queued == [pk]
+    task = AttendanceApprovalRead.objects.get(pk=pk)
+    assert task.config_version == source.config.version
+    assert task.state == "pending" and task.attempt_count == 0
 
 
 def test_history_scan_resumes_across_pages_and_more_than_seven_days(source, monkeypatch):
@@ -159,7 +199,164 @@ def test_history_scan_resumes_across_pages_and_more_than_seven_days(source, monk
     assert all(call[1]["end_time"] - call[1]["start_time"] <= timedelta(days=7) for call in calls)
     assert {row.approval_code for row in AttendanceApprovalRead.objects.all()} == {LEAVE_CODE}
     assert AttendanceApprovalRead.objects.count() == 2
+    assert job.discovered_count == job.items.count() == 2
+    assert reads.approval_history_progress(LEAVE_CODE)["pending_count"] == 2
     assert not any("status" in args for _, args in calls)
+
+
+@pytest.mark.parametrize("failures", [1, 4])
+def test_history_retry_budget_belongs_to_current_page(source, monkeypatch, failures):
+    start = source.detail.start_time
+    (pk,) = services.request_attendance_approval_history(
+        start_at=start,
+        through_at=start + timedelta(days=1),
+        request_key="page-retry",
+        approval_codes=[LEAVE_CODE],
+    )
+    job = AttendanceApprovalHistory.objects.get(pk=pk)
+    job.attempt_count = 3
+    job.save(update_fields=["attempt_count"])
+    tokens = []
+
+    def read_page(code, *, page_token, **kwargs):
+        tokens.append(page_token)
+        if page_token is None:
+            return ApprovalInstancePage(("one",), True, "next")
+        if len(tokens) <= failures + 1:
+            raise ApprovalReadError("approval_read_unavailable", retryable=True)
+        return ApprovalInstancePage(("one", "two"), False, None)
+
+    monkeypatch.setattr(
+        reads, "FeishuApprovalClient", lambda **kwargs: SimpleNamespace(list_instances=read_page)
+    )
+    now = reads.timezone.now()
+    monkeypatch.setattr(reads.timezone, "now", lambda: now)
+    for attempt in range(1, failures + 1):
+        services.read_attendance_approval_history(pk)
+        job.refresh_from_db()
+        assert job.state == ("failed" if attempt == 4 else "pending")
+        assert job.attempt_count == attempt and job.page_token == "next"
+        assert job.discovered_count == job.items.count() == 1
+        if attempt < 4:
+            assert job.next_attempt_at == now + timedelta(seconds=30 * 2 ** (attempt - 1))
+            now = job.next_attempt_at
+
+    services.read_attendance_approval_history(pk)
+    job.refresh_from_db()
+    if failures == 4:
+        assert job.state == "failed" and tokens == [None] + ["next"] * 4
+    else:
+        assert job.state == "succeeded" and job.attempt_count == 0
+        assert job.discovered_count == job.items.count() == 2
+        assert tokens == [None, "next", "next"]
+
+
+def test_history_survives_live_event_failure_retry_and_later_refresh(source, monkeypatch):
+    start = source.detail.start_time
+
+    class Reader:
+        def list_instances(self, code, **kwargs):
+            return ApprovalInstancePage((source.detail.instance_code,), False, None)
+
+        def fetch_display_metadata(self, *args):
+            raise ApprovalReadError("approval_read_unavailable")
+
+    reader = Reader()
+    monkeypatch.setattr(reads, "FeishuApprovalClient", lambda **kwargs: reader)
+    (backfill,) = services.request_attendance_approval_history(
+        start_at=start,
+        through_at=start + timedelta(days=1),
+        request_key="ui:backfill",
+        approval_codes=[LEAVE_CODE],
+    )
+    services.read_attendance_approval_history(backfill)
+    event, _ = _record(source.config, source.detail)
+    pk = services.request_attendance_event_read(event.pk)
+    progress = reads.approval_history_progress(LEAVE_CODE)
+    assert progress["state"] == "READING"
+    assert progress["discovered_count"] == progress["pending_count"] == 1
+    assert progress["completed_count"] == progress["failed_count"] == 0
+
+    AttendanceApprovalRead.objects.filter(pk=pk).update(attempt_count=3)
+    services.read_attendance_approval(pk)
+    failed = reads.approval_history_progress(LEAVE_CODE)
+    assert failed["state"] == "FAILED" and failed["failed_count"] == 1
+    assert failed["pending_count"] == failed["completed_count"] == 0
+
+    reads.request_attendance_read(source.config, source.detail.instance_code, LEAVE_CODE, "retry")
+    assert reads.approval_history_progress(LEAVE_CODE) == progress
+    payload = ApprovalDisplayDetail(instance=source.detail, serial_number="recovered")
+    monkeypatch.setattr(reader, "fetch_display_metadata", lambda *args: payload)
+    monkeypatch.setattr(
+        "modules.integration.feishu.approval_contact_client.FeishuApprovalContactClient"
+        ".fetch_contact_reference",
+        lambda *args, **kwargs: {},
+    )
+    services.read_attendance_approval(pk)
+    done = reads.approval_history_progress(LEAVE_CODE)
+    assert done["state"] == "COMPLETED" and done["completed_count"] == 1
+    assert done["failed_count"] == done["pending_count"] == 0
+    reads.request_attendance_read(source.config, source.detail.instance_code, LEAVE_CODE, "later")
+    assert reads.approval_history_progress(LEAVE_CODE) == done
+
+
+def test_overlapping_sync_keeps_backfill_membership_and_priority(source, monkeypatch):
+    start = source.detail.start_time
+    page = ApprovalInstancePage((source.detail.instance_code,), False, None)
+    reader = SimpleNamespace(list_instances=lambda *args, **kwargs: page)
+    monkeypatch.setattr(reads, "FeishuApprovalClient", lambda **kwargs: reader)
+    for key, days in [("ui:backfill", 7), ("sync:refresh", 1)]:
+        (job_id,) = services.request_attendance_approval_history(
+            start_at=start,
+            through_at=start + timedelta(days=days),
+            request_key=key,
+            approval_codes=[LEAVE_CODE],
+        )
+        services.read_attendance_approval_history(job_id)
+    read = AttendanceApprovalRead.objects.get()
+    assert AttendanceApprovalHistory.objects.filter(items__read=read).count() == 2
+    progress = reads.approval_history_progress(LEAVE_CODE)
+    assert progress["state"] == "READING" and progress["pending_count"] == 1
+    assert progress["through_date"] == (start + timedelta(days=7)).date()
+
+
+def test_missing_legacy_membership_cannot_imply_completion(source):
+    start = source.detail.start_time
+    AttendanceApprovalHistory.objects.create(
+        config=source.config,
+        config_version=source.config.version,
+        approval_code=LEAVE_CODE,
+        request_key="legacy",
+        start_at=start,
+        through_at=start + timedelta(days=1),
+        cursor_at=start + timedelta(days=1),
+        state="succeeded",
+        discovered_count=1,
+    )
+    progress = reads.approval_history_progress(LEAVE_CODE)
+    assert progress["state"] == "FAILED"
+    assert progress["discovered_count"] == progress["failed_count"] == 1
+    assert progress["completed_count"] == progress["pending_count"] == 0
+
+
+def test_history_page_conflict_rolls_back_membership_and_cursor(source, monkeypatch):
+    start = source.detail.start_time
+    reads.request_attendance_read(source.config, "conflict", OVERTIME_CODE, "event:existing")
+    page = ApprovalInstancePage(("another", "conflict"), False, None)
+    reader = SimpleNamespace(list_instances=lambda *args, **kwargs: page)
+    monkeypatch.setattr(reads, "FeishuApprovalClient", lambda **kwargs: reader)
+    (job_id,) = services.request_attendance_approval_history(
+        start_at=start,
+        through_at=start + timedelta(days=1),
+        request_key="ui:conflict",
+        approval_codes=[LEAVE_CODE],
+    )
+    services.read_attendance_approval_history(job_id)
+    job = AttendanceApprovalHistory.objects.get(pk=job_id)
+    assert job.error_code == "approval_read_identity_conflict" and job.state == "pending"
+    assert job.cursor_at == start and job.discovered_count == 0
+    assert not job.items.exists()
+    assert AttendanceApprovalRead.objects.get().request_key == "event:existing"
 
 
 def test_attendance_reads_and_display_ignore_non_hr_login_config(source, settings):

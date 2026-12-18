@@ -209,7 +209,8 @@ def _snapshot_state(report, retain_failed):
     from .numeric_policy import BASELINE, includes_legacy_payment_costs, needs_piecework_review
 
     if not report.pk:
-        # A failed unsubmitted preview has no publishable amounts.
+        if getattr(report, "preview_last_success", False):
+            return "failed", retain_failed
         if getattr(report, "preview_failed", False):
             return "failed", False
         return "success", True
@@ -237,19 +238,13 @@ def _snapshot_state(report, retain_failed):
     return "pending", False
 
 
-def _entry(report, period, *, retain_failed=False, last_success=False):
+def _entry(report, period, *, retain_failed=False):
     result = report.result
     state, usable = _snapshot_state(report, retain_failed)
     week_end = report.week_start + timedelta(days=6)
     start, end = max(period.start, report.week_start), min(period.end, week_end)
     cutoff = (result.get("source_snapshot") or {}).get("cutoff")
-    stale_cutoff = (
-        isinstance(cutoff, str)
-        and cutoff
-        and cutoff < min(end, _today()).isoformat()
-        # A shown last-success snapshot is already flagged; its old cutoff is expected.
-        and not (last_success or getattr(report, "preview_last_success", False))
-    )
+    stale_cutoff = isinstance(cutoff, str) and cutoff and cutoff < min(end, _today()).isoformat()
     if stale_cutoff and state == "success":
         state, usable = "pending", False
     computed_at = result.get("computed_at")
@@ -322,7 +317,10 @@ def _entry(report, period, *, retain_failed=False, last_success=False):
 
 def _covered_windows(report, windows):
     """Split only failed reads: daily zeros after the published cutoff are not facts."""
-    if not report.pk or report.calculation_status != "FAILED":
+    if not (
+        (report.pk and report.calculation_status == "FAILED")
+        or getattr(report, "preview_last_success", False)
+    ):
         for window in windows:
             yield window, True
         return

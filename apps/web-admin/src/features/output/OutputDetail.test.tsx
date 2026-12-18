@@ -19,6 +19,7 @@ import type { Schema } from "../projects/api";
 import { ApiError } from "../projects/api";
 const mocks = vi.hoisted(() => ({
   project: vi.fn(),
+  config: vi.fn(),
   records: vi.fn(),
   summary: vi.fn(),
   person: vi.fn(),
@@ -81,7 +82,7 @@ beforeEach(() => {
   sessionStorage.clear();
   vi.clearAllMocks();
   localStorage.clear();
-  mocks.project.mockResolvedValue(project);
+  mocks.project.mockReset().mockResolvedValue(project);
   mocks.workspace.mockResolvedValue({ items: [{ incomplete_metrics: [] }] });
   mocks.records.mockResolvedValue({
     count: 21,
@@ -111,6 +112,50 @@ beforeEach(() => {
   });
   mocks.jobs.mockResolvedValue({ count: 0, items: [] });
 });
+it("keeps the unsaved source link during same-project polling and clears it on denial", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const running = { ...project, active_job: { id: 13, status: "RUNNING" } };
+  let finishPoll!: (value: typeof running) => void;
+  mocks.project.mockResolvedValueOnce(running)
+    .mockReturnValueOnce(new Promise<typeof running>(resolve => { finishPoll = resolve; }))
+    .mockRejectedValueOnce(new Error("项目刷新失败"))
+    .mockRejectedValueOnce(new ApiError(403, "产出权限已撤销"));
+  mocks.config.mockResolvedValue({
+    kind: "FEISHU", status: "UNCONFIGURED", missing_columns: [], present_columns: [], validated_at: null,
+    file_id: null, file_name: "", sheet_name: "", project_id: 12, version: 3, table_url: "", can_edit: true,
+    collection_status: "NOT_CONNECTED", field_mapping: {},
+  });
+  const view = render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}>
+    <OutputDetail projectId={12} canConfigure navigate={vi.fn()} />
+  </ConfigProvider></AppProviders>);
+  try {
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("tab", { name: "来源配置" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "配置产出表" }));
+    await act(async () => {});
+    const link = screen.getByLabelText("飞书产出表格链接");
+    const draft = "https://tenant.feishu.cn/sheets/draft?sheet=s1";
+    fireEvent.change(link, { target: { value: draft } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    expect(screen.getByText("有未保存的修改")).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(mocks.project).toHaveBeenCalledTimes(2);
+    expect(screen.queryByLabelText("飞书产出表格链接")).toBe(link);
+    await act(async () => { finishPoll({ ...running }); });
+    expect(screen.getByLabelText("飞书产出表格链接")).toHaveValue(draft);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.getByText("项目刷新失败")).toBeInTheDocument();
+    expect(screen.getByLabelText("飞书产出表格链接")).toHaveValue(draft);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.queryByLabelText("飞书产出表格链接")).not.toBeInTheDocument();
+    expect(screen.getByText("当前无权访问或记录不存在，已清除页面资料。")).toBeInTheDocument();
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
+});
+
 it.each(["project", "person"])("exposes quality and external category source fields in the %s detail entry", async (entry) => {
   const sourceRow = { ...row, normalized_fields: { 质检通过量: "0", 外部人员类型: "供应商" } };
   mocks.records.mockResolvedValue({ count: 1, items: [sourceRow] });

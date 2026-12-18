@@ -29,7 +29,11 @@ from .use_cases.approval_instances import (
     apply_feishu_approval_instance,
     normalize_approval_instance,
 )
-from .use_cases.approval_mappings import approval_target_mappings, save_approval_target_mapping
+from .use_cases.approval_mappings import (
+    approval_target_mappings,
+    approval_targets_match_evidence,
+    save_approval_target_mapping,
+)
 from .use_cases.approval_observation import (
     check_approval_observation_config,
     observe_approval_event,
@@ -271,6 +275,7 @@ __all__ = [
     "sync_hr_approval_instances",
     "sync_hr_approvals",
     "approval_target_mappings",
+    "approval_targets_match_evidence",
     "save_approval_target_mapping",
     "recover_approval_events",
     "process_approval_inbox_event",

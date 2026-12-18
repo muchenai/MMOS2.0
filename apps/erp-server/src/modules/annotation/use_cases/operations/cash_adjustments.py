@@ -1,6 +1,7 @@
 """Audited cash commands; originals and source amounts are never overwritten."""
 
 import json
+from collections import defaultdict
 from decimal import Decimal
 
 from django.core import signing
@@ -62,26 +63,33 @@ def _original(actor, entry_id):
 def _source_permissions(actor, entry, *, correcting=False, lock=True):
     if entry.original_entry_id:
         _source_permissions(actor, entry.original_entry, lock=lock)
-    lines = list(entry.allocations.filter(is_active=True))
-    # Retained legacy free-text links cannot be promoted into typed source facts.
-    typed = [
-        {
-            "receivable_id" if x.receivable_id else "finance_approval_id": x.receivable_id
-            or x.finance_approval_id,
-            "amount": x.amount,
-        }
-        for x in lines
-        if x.receivable_id or x.finance_approval_id
-    ]
-    if typed:
+    # Separate appends may share a target. Reauthorize each typed source once,
+    # without changing the individual allocations or accepting legacy free text.
+    sources = defaultdict(Decimal)
+    returned = defaultdict(Decimal)
+    for line in entry.allocations.filter(is_active=True):
+        if line.receivable_id:
+            sources["receivable_id", line.receivable_id] += line.amount
+        elif line.finance_approval_id:
+            sources["finance_approval_id", line.finance_approval_id] += line.amount
+            if line.return_of_id and entry.income > ZERO:
+                returned[line.finance_approval_id] += line.amount
+    refunds = []
+    if sources:
+        typed = [{field: pk, "amount": amount} for (field, pk), amount in sources.items()]
         _authorize(actor, write=True, operation="allocate")
         require_payload(actor, "cash", dict(allocations=typed))
-        resolve_links(
+        targets = resolve_links(
             actor,
             typed,
             income=bool(entry.original_entry.income if entry.original_entry_id else entry.income),
             lock=lock,
         )
+        refunds = [
+            (target, returned[line["finance_approval_id"]])
+            for line, target in targets
+            if line.get("finance_approval_id") in returned
+        ]
     receipts_query = entry.receipt_projections.select_related("project")
     if lock:
         receipts_query = receipts_query.select_for_update()
@@ -108,7 +116,21 @@ def _source_permissions(actor, entry, *, correcting=False, lock=True):
                 dict(reason="correction", reversal_evidence_url="evidence"),
                 owners=(receipt.project.pm_id,),
             )
-    return receipts
+    return receipts, refunds
+
+
+def _check_refund_correction(refunds):
+    for target, amount in refunds:
+        # Repayment never frees disbursement quota. Other targets already deduct
+        # net cash and any active expense offsets from their approved amount.
+        if target["approval_type"] == "LOAN_REQUEST":
+            continue
+        remaining = target["unpaid_amount"]
+        if remaining is None or amount > Decimal(remaining):
+            message = "冲销退款将超过批准金额，请先更正占用额度的后续付款"
+            if target["approval_type"] == "EXPENSE_CLAIM":
+                message += "或撤销相关抵扣"
+            raise HttpError(409, message)
 
 
 def _returned(entry):
@@ -177,7 +199,7 @@ def cash_refund_entry(actor, entry_id, data):
     data = _validate(CashRefundInput, data)
     _evidence(actor, data)
     original = _original(actor, entry_id)
-    receipts = _source_permissions(actor, original)
+    receipts, _ = _source_permissions(actor, original)
     digest = command_hash(dict(operation="refund", entry_id=entry_id, **data))
     previous = command_replay(actor, data["idempotency_key"], digest)
     if previous:
@@ -271,7 +293,7 @@ def cash_correct_entry(actor, entry_id, data):
     data = _validate(CashCorrectionInput, data)
     _evidence(actor, data)
     entry = _original(actor, entry_id)
-    receipts = _source_permissions(actor, entry, correcting=True)
+    receipts, refunds = _source_permissions(actor, entry, correcting=True)
     digest = command_hash(dict(operation="correct", entry_id=entry_id, **data))
     previous = command_replay(actor, data["idempotency_key"], digest)
     if previous:
@@ -290,32 +312,7 @@ def cash_correct_entry(actor, entry_id, data):
         raise HttpError(
             409, "退款或归还不能替换为普通流水；请先冲销录错记录，再从原流水登记实际退款或归还"
         )
-    # Voiding an expense refund restores net cash paid. Reserve existing noncash settlement.
-    if entry.original_entry_id and entry.income > ZERO:
-        from modules.integration.services import finance_offset_source
-
-        from ...services import expense_loan_offset_totals, finance_approval_net_cash_totals
-
-        returned = (
-            entry.allocations.filter(
-                is_active=True,
-                return_of__isnull=False,
-                finance_approval__approval_type="EXPENSE_CLAIM",
-            )
-            .values("finance_approval_id")
-            .annotate(total=Sum("amount"))
-        )
-        ids = [row["finance_approval_id"] for row in returned]
-        reserved = expense_loan_offset_totals(ids)
-        paid = finance_approval_net_cash_totals(ids)
-        for row in returned:
-            pk = row["finance_approval_id"]
-            if not reserved.get(pk, ZERO):
-                continue
-            source = finance_offset_source(actor, pk, lock=True)
-            restored = paid.get(pk, ZERO) + row["total"] + reserved[pk]
-            if source["approved_amount"] is None or restored > source["approved_amount"]:
-                raise HttpError(409, "更正退款将超过报销结算额度，请先撤销抵扣")
+    _check_refund_correction(refunds)
     if _entry_offset_total(entry):
         raise HttpError(409, "原流水已有有效抵扣，请先撤销抵扣")
     if entry.returns.filter(status="ACTIVE").exists():
@@ -616,7 +613,8 @@ def entry_capabilities(actor, entry):
     # Capability checks do not acquire write locks; command rechecks sources under locks.
     try:
         require_action(actor, "correct_cash_entry")
-        receipts = _source_permissions(actor, entry, correcting=True, lock=False)
+        receipts, refunds = _source_permissions(actor, entry, correcting=True, lock=False)
+        _check_refund_correction(refunds)
         _receipt_dependencies(receipts)
         result["can_correct"] = (
             all(access[k]["editable"] for k in ("reason", "evidence_reference"))

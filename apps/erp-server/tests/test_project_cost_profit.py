@@ -29,7 +29,7 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def costs(settings):
+def costs(settings, request):
     actor, person = create_ready_actor(settings, suffix="cost-profit")
     actor.is_superuser = True
     actor.save(update_fields=["is_superuser"])
@@ -42,7 +42,7 @@ def costs(settings):
     person.save(update_fields=["company"])
     person.position.company = company
     person.position.save(update_fields=["company"])
-    start = date(2026, 10, 16)
+    start = getattr(request, "param", date(2026, 10, 16))
     # Projects now default to TRIAL (dd9adb77), whose non-trial output facts are
     # excluded from operating totals; keep the pre-change non-trial status.
     project = Project.objects.create(
@@ -519,6 +519,95 @@ def test_details_keep_output_value_while_dashboard_uses_submitted_report(costs):
     assert query(costs)["totals"] == result["totals"]
     report.refresh_from_db()
     assert report.result["output_value"] == "200"
+
+
+@pytest.mark.parametrize("costs", [date(2026, 11, 27), date(2026, 12, 4)], indirect=True)
+def test_failed_recalculation_preserves_output_week_and_daily_amounts(costs, monkeypatch):
+    from modules.annotation import services
+    from modules.annotation.use_cases.operations import recalculation
+    from modules.hr.models import PersonMonthlyCostLabel
+    from modules.payroll.models import MonthlyCostLabelRate
+
+    _, person, project, _, report = costs
+    month = date(2026, 12, 1)
+    PersonMonthlyCostLabel.objects.create(person=person, month=month, manual_label="L0")
+    MonthlyCostLabelRate.objects.update_or_create(
+        month=month, label="L0", defaults={"daily_rate": Decimal("200")}
+    )
+    # Split the two facts across working days, including the November/December boundary.
+    day = report.week_start + timedelta(days=4)
+    external = ProjectOutputFact.objects.get(project=project, source_record_key="out")
+    external.work_date = day
+    external.save()
+    report.checked_quantity = "20"
+    report.desired_version += 1
+    report.calculation_status = "PENDING"
+    report.save()
+    assert services.recalculate_operating_report(report.pk, report.desired_version) == "SUCCEEDED"
+    report.refresh_from_db()
+    assert report.result["output_value"] == "200"
+    before = query(costs)
+    assert before["totals"]["value"]["value"] == "160"
+    assert before["totals"]["profit"]["value"] == "-102"
+    assert [row["value"] for row in before["daily"]] == ["80", "0", "0", "0", "80", "0", "0"]
+
+    external.settlement_hours = 15
+    external.attendance_hours = 9
+    external.save()
+    report.checked_quantity = ""
+    report.desired_version += 1
+    report.calculation_status = "PENDING"
+    report.save()
+
+    def fail(_report):
+        raise ValueError("synthetic failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(recalculation, "calculate_report", fail)
+        assert services.recalculate_operating_report(report.pk, report.desired_version) == "FAILED"
+    failed = query(costs)
+    assert failed["value_basis"] == "output"
+    assert "calculation:last_success" in {item["code"] for item in failed["issues"]}
+    for key in ("value", "cost", "profit", "margin"):
+        assert failed["totals"][key]["value"] == before["totals"][key]["value"]
+    assert failed["daily"] == before["daily"]
+    assert failed["rows"] == json.loads(json.dumps(before["rows"], default=str))
+    partial = query(costs, date_from=day, date_to=day)
+    assert partial["totals"]["value"]["value"] == "80"
+    assert partial["totals"]["profit"]["value"] == "42"
+    assert partial["daily"] == [before["daily"][4]]
+
+    assert services.recalculate_operating_report(report.pk, report.desired_version) == "SUCCEEDED"
+    recovered = query(costs)
+    assert recovered["totals"]["value"]["value"] == "230"
+    assert recovered["totals"]["profit"]["value"] == "-36"
+    assert "calculation:last_success" not in {item["code"] for item in recovered["issues"]}
+
+
+@pytest.mark.parametrize("costs", [date(2026, 12, 4)], indirect=True)
+@pytest.mark.parametrize("archive", ["legacy", "short", "wrong_version"])
+def test_failed_report_without_trusted_output_snapshot_requires_reconciliation(costs, archive):
+    report = costs[4]
+    report.checked_quantity = "20"
+    report.result = calculate_report(report, include_output_snapshot=archive != "legacy")
+    assert report.result["output_value"] == "200"
+    if archive == "short":
+        report.result["source_snapshot"]["cutoff"] = report.week_start.isoformat()
+    if archive == "wrong_version":
+        report.result["input_version"] += 1
+    report.desired_version += 1
+    report.calculation_status = "FAILED"
+    report.save()
+
+    result = query(costs)
+    assert "calculation:output_unavailable" in {item["code"] for item in result["issues"]}
+    for key in ("value", "profit", "margin"):
+        assert result["totals"][key]["value"] is None
+        assert result["totals"][key]["subtotal"] is None
+    assert all(row["value"] is row["profit"] is None for row in result["daily"])
+    if archive == "short":
+        covered = query(costs, date_from=report.week_start, date_to=report.week_start)
+        assert covered["totals"]["value"]["value"] == "160"
 
 
 def test_unknown_value_basis_is_rejected(costs):

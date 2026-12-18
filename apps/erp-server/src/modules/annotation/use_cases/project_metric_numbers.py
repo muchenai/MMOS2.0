@@ -1,6 +1,6 @@
 """Project-detail numbers: observed blanks are zero, absent columns are not."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
 
@@ -8,11 +8,16 @@ from django.db.models import Q
 
 from ..models import ProjectOutputError, ProjectOutputFact, ProjectOutputSyncJob
 from .metric_output_people import quantity_unit
-from .output_normalization import NUMBERS, RowError, text, work_date, work_type_text
+from .output_normalization import NUMBERS, RowError, work_date
 from .output_person_types import source_field_value
 from .output_queries import summarize_output_rows
 from .output_trial_scope import is_trial_project, is_trial_work
-from .output_type_rejections import TYPE_REJECTION_CODES, rejected_type_issues
+from .output_type_rejections import (
+    TYPE_REJECTION_CODES,
+    in_range,
+    rejected_fact_days,
+    rejected_type_issues,
+)
 
 COLUMNS = {
     "output_quantity": "产出量",
@@ -140,6 +145,7 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
     """Keep latest rejected rows until a newer valid observation or verified deletion."""
     if not source:
         return []
+    trial_only = is_trial_project(project)
     facts = list(
         ProjectOutputFact.objects.filter(project=project, logical_source_id=source)
         .select_related("last_job")
@@ -155,31 +161,40 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
             "last_job__requested_at",
         )
     )
-    relevant_keys = {
-        key
-        for fact in facts
-        if (start is None or fact.work_date >= start) and (end is None or fact.work_date <= end)
-        for key in (fact.source_record_key, fact.business_key)
-        if key
-    }
     error_scope = Q()
     if start is not None:
         error_scope &= Q(job__date_to__gte=start)
     if end is not None:
         error_scope &= Q(job__date_from__lte=end)
+    # Without date bounds every error is in scope. Q() | other would keep only other.
+    if error_scope:
+        relevant_keys = {
+            key
+            for fact in facts
+            if in_range(fact.work_date, start, end)
+            and (not confirmation or fact.confirmation_status == confirmation)
+            and (not trial_only or is_trial_work(fact.work_type))
+            for key in (fact.source_record_key, fact.business_key)
+            if key
+        }
+        error_scope |= Q(
+            code__in=TYPE_REJECTION_CODES | {"invalid_number"}, source_record_key__in=relevant_keys
+        )
     errors = (
         ProjectOutputError.objects.filter(
+            error_scope,
             job__project=project,
             job__logical_source_id=source,
             job__status__in=["SUCCEEDED", "PARTIAL", "FAILED"],
         )
-        .filter(error_scope | Q(code__in=TYPE_REJECTION_CODES, source_record_key__in=relevant_keys))
         .select_related("job")
         .order_by("-job__requested_at", "-job_id", "-pk")
     )
-    observed = {
-        row.source_record_key: (row.last_job.requested_at, row.last_job_id) for row in facts
-    }
+    by_key = defaultdict(list)
+    for fact in facts:
+        for key in {fact.source_record_key, fact.business_key}:
+            if key:
+                by_key[key].append(fact)
     errors = list(errors)
     jobs = ProjectOutputSyncJob.objects.filter(
         project=project,
@@ -197,7 +212,7 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
         start,
         end,
         confirmation=confirmation,
-        trial_only=is_trial_project(project),
+        trial_only=trial_only,
         jobs=list(
             jobs.only(
                 "project_id",
@@ -218,40 +233,35 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
         seen.add(key)
         if error.code != "invalid_number":
             continue
-        if observed.get(key, (error.job.requested_at, 0)) >= (error.job.requested_at, error.job_id):
-            continue
         raw = error.raw_fields
         try:
             day = work_date(
                 raw.get("日期"),
                 source_kind=error.job.frozen_source.get("locator", {}).get("kind", ""),
             )
-            if (
-                (start is not None and day < start)
-                or (end is not None and day > end)
-                or not error.job.date_from <= day <= error.job.date_to
-            ):
-                continue
-            if confirmation and text(raw.get("确认状态")) != confirmation:
-                continue
-            if is_trial_project(project) and not is_trial_work(work_type_text(raw.get("工作类型"))):
-                continue
         except RowError:
+            day = None
+        matches = by_key.get(key, ())
+        scoped = rejected_fact_days(
+            error, matches, day, start, end, confirmation=confirmation, trial_only=trial_only
+        )
+        if not scoped:
             continue
         for column in (*NUMBERS, "质检通过量"):
             if column not in raw or not parse_number(raw[column])[1]:
                 continue
-            issues.append(
-                {
-                    "key": f"error:{error.pk}:{column}",
-                    "work_date": day,
-                    "employee_no": str(raw.get("工号") or "")[:64],
-                    "person_name": str(raw.get("姓名") or "")[:128],
-                    "column": column,
-                    "reason": "REJECTED_NUMBER",
-                    "source_value": str(raw[column])[:120],
-                    "job_id": error.job_id,
-                    "_record_key": key,
-                }
-            )
+            for issue_day, ids in scoped.items():
+                issues.append(
+                    {
+                        "key": f"error:{error.pk}:{column}",
+                        "work_date": issue_day,
+                        "employee_no": str(raw.get("工号") or "")[:64],
+                        "person_name": str(raw.get("姓名") or "")[:128],
+                        "column": column,
+                        "reason": "REJECTED_NUMBER",
+                        "source_value": str(raw[column])[:120],
+                        "job_id": error.job_id,
+                        "_fact_ids": ids,
+                    }
+                )
     return issues

@@ -251,7 +251,7 @@ it('separates pending financial settlement from operating cost and masks unautho
   const settlement = await screen.findByRole('region', { name: '项目付款' });
   expect(screen.getByRole('tab', { name: '财务结算成本' })).toBeVisible();
   expect(screen.getByText('理论成本（元）').parentElement).toHaveTextContent('600.00');
-  expect(within(settlement).getAllByText('1,234.56')[0]).toBeVisible();
+  expect(within(settlement).getByText('1,234.56').parentElement).toHaveTextContent('1,234.56 CNY');
   expect(within(settlement).getByText('归集处理中')).toBeVisible();
   expect(within(settlement).queryByText('日期缺失')).not.toBeInTheDocument();
   expect(screen.getByText('400.00')).toBeVisible();
@@ -263,6 +263,34 @@ it('separates pending financial settlement from operating cost and masks unautho
   expect(screen.queryByText('999')).not.toBeInTheDocument();
   expect(screen.queryByRole('tab', { name: '财务结算成本' })).not.toBeInTheDocument();
   expect(screen.getByRole('tab', { name: '人员产值明细' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('shows the settlement currency alongside each known amount without converting it', async () => {
+  get.mockResolvedValue(ok({ ...data, approved_settlement: {
+    ...data.approved_settlement, value: '1234.56', subtotal: '1234.56', currency: 'USD',
+    record_count: 2, undated_count: 1, undated_amount: '12.34', period_complete: false,
+  } }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openSettlement();
+  const payment = within(screen.getByRole('region', { name: '项目付款' }));
+  const totals = payment.getAllByText('1,234.56');
+  expect(totals).toHaveLength(2);
+  for (const total of totals) expect(total.parentElement).toHaveTextContent('1,234.56 USD');
+  expect(payment.getByText('12.34').parentElement).toHaveTextContent('12.34 USD');
+});
+
+it('keeps mixed currencies under review even with a pending record and presents no total', async () => {
+  get.mockResolvedValue(ok({ ...data, approved_settlement: {
+    ...data.approved_settlement, ...metric(null), issues: ['incompatible:approval_cost_currency'],
+    subtotal: null, currency: null, record_count: 2, pending_count: 1, period_complete: false, undated_amount: null,
+  } }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openSettlement();
+  const payment = within(screen.getByRole('region', { name: '项目付款' }));
+  expect(payment.getAllByText('待核对')).toHaveLength(2);
+  expect(payment.queryByText('归集处理中')).not.toBeInTheDocument();
+  expect(payment.getAllByText('—')).toHaveLength(3);
+  expect(payment.queryByText(/CNY|USD|0\.00/)).not.toBeInTheDocument();
 });
 
 it('shows an empty settlement period without claiming a completed payment', async () => {

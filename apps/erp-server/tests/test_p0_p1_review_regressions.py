@@ -400,6 +400,8 @@ def test_r5_past_release_same_dept_people_scope_blocks_self_inactive_and_ceiling
     release_setup,  # noqa: F811
     settings,
 ):
+    from modules.integration.feishu.approval_field_mapping import MAPPINGS
+
     activate_granular_permissions()
     actor = release_setup.actor
     company = release_setup.company
@@ -407,6 +409,9 @@ def test_r5_past_release_same_dept_people_scope_blocks_self_inactive_and_ceiling
     target_person = release_setup.person
     evidence = release_setup.evidence
     event = evidence.event
+    mapping = MAPPINGS["POSITION_TRANSFER"]
+    event.approval_code = mapping.approval_code
+    event.save(update_fields=["approval_code"])
     change = release_setup.change
     pos_old = Position.objects.create(
         position_code="R5-P1", position_name="旧岗", company=company, status="ACTIVE"
@@ -422,7 +427,7 @@ def test_r5_past_release_same_dept_people_scope_blocks_self_inactive_and_ceiling
     dept_map = ApprovalTargetMapping.objects.create(
         config=event.config,
         approval_code=event.approval_code,
-        widget_id="w-dept",
+        widget_id=mapping.fields["department"],
         external_value="dept-r5",
         kind="DEPARTMENT",
         department=dept,
@@ -431,7 +436,7 @@ def test_r5_past_release_same_dept_people_scope_blocks_self_inactive_and_ceiling
     pos_map = ApprovalTargetMapping.objects.create(
         config=event.config,
         approval_code=event.approval_code,
-        widget_id="w-pos",
+        widget_id=mapping.fields["position"],
         external_value="pos-r5",
         kind="POSITION",
         position=pos_new,
@@ -440,7 +445,9 @@ def test_r5_past_release_same_dept_people_scope_blocks_self_inactive_and_ceiling
     evidence.change_type = "POSITION_TRANSFER"
     evidence.department_mapping = dept_map
     evidence.position_mapping = pos_map
-    evidence.save(update_fields=["change_type", "department_mapping", "position_mapping"])
+    evidence.department_mapping_version = dept_map.version
+    evidence.position_mapping_version = pos_map.version
+    evidence.save()
     change.change_type = "POSITION_TRANSFER"
     change.save(update_fields=["change_type"])
 

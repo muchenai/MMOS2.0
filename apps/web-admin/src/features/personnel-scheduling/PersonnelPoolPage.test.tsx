@@ -91,6 +91,23 @@ it.each([
   expect(screen.queryByText(keyword)).not.toBeInTheDocument();
 });
 
+it('全职池保留来源项目和原经理，另列已确认的去向与生效日', async () => {
+  window.history.replaceState(null, '', '/project-intern-pool?view=fulltime');
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    total: 1,
+    items: [{
+      ...releaseRow, actions: [], confirmed_plan_kind: 'TRANSFER', confirmed_plan_status: 'CONFIRMED',
+      confirmed_plan_project_name: '接收项目', confirmed_plan_starts_on: '2026-12-19',
+    }],
+  });
+  render(<PersonnelPoolPage navigate={vi.fn()} />);
+  const row = await screen.findByRole('row', { name: /甲.*A0/ });
+  expect(row).toHaveTextContent('项目七');
+  expect(row).toHaveTextContent('经理甲');
+  expect(row).toHaveTextContent('已确认待生效');
+  expect(row).toHaveTextContent('已确认去向（长期使用）：接收项目 · 2026-12-19');
+});
+
 it('view=fulltime 直接打开已释放全职', async () => {
   window.history.replaceState(null, '', '/project-intern-pool?view=fulltime');
   render(<PersonnelPoolPage navigate={vi.fn()} />);

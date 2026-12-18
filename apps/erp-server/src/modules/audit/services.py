@@ -1,4 +1,4 @@
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
@@ -61,7 +61,7 @@ def security_event_page(
         query = query.filter(
             created_at__gte=datetime.combine(date_from, time.min, tzinfo=_SHANGHAI)
         )
-    if date_to is not None:
+    if date_to is not None and date_to < date.max:
         query = query.filter(
             created_at__lt=datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=_SHANGHAI)
         )
@@ -151,6 +151,10 @@ BUSINESS_FIELDS = {
         "provider_evidence_id",
         "provider_confirmed_at",
         "previous_task_id",
+        "superseded_receipt_id",
+        "change_id",
+        "effective_on",
+        "error",
         "relaunch_reason",
         "requested_at",
         "provider_status",
@@ -782,6 +786,7 @@ BUSINESS_ACTIONS = {
     "employment_contract.originals_exported",
     "employment_contract.termination_recorded",
     "employment_contract.terminated_by_exit",
+    "employment_contract.exit_link_recorded",
     "employment_contract.exit_link_failed",
     "contract_renewal.transferred_to_hr",
     "contract_renewal.manual_result_recorded",
@@ -1125,6 +1130,7 @@ def record_business_operation(
         ("feishu_personal_attendance.refreshed", "feishu_personal_attendance_read"),
         ("feishu_mapping.synced_from_sso", "feishu_person_mapping"),
         ("employment_contract.terminated_by_exit", "employment_contract"),
+        ("employment_contract.exit_link_recorded", "employment_contract"),
         ("employment_contract.exit_link_failed", "employment_contract"),
         ("employment_contract.direct_launch_claimed", "employment_contract"),
         ("feishu_mapping.saved", "feishu_person_mapping"),

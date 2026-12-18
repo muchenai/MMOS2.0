@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { displayActions, eligibleTarget } from './access';
+import { displayActions, eligibleTargets } from './access';
 import type { Project, Row } from './api';
 
 const target: Project = {
@@ -16,6 +16,19 @@ const member: Pick<Row, 'kind' | 'project_id' | 'manager_id'> = {
   project_id: 1,
   manager_id: 7,
 };
+function eligibleTarget(project: Project, action: string, rows: (typeof member)[]) {
+  return eligibleTargets([project], action, rows).length > 0;
+}
+
+it('修改调配时须有当前安排项目的修改权，且新目标归同一位现任经理', () => {
+  const row = { ...member, kind: 'TRANSFER' };
+  const current = { ...target, id: row.project_id };
+  const former = { ...target, id: 3, pm_id: row.manager_id };
+  expect(eligibleTargets([current, target, former], 'edit_transfer', [row])).toEqual([current, target]);
+  expect(eligibleTargets([former], 'edit_transfer', [row])).toEqual([]);
+  expect(eligibleTargets([{ ...current, actions: [] }, target, former], 'edit_transfer', [row])).toEqual([]);
+});
+
 it('按钮与拖动共用目标校验，同 PM 内部调配及跨 PM 公开资源分别校验', () => {
   expect(eligibleTarget(target, 'transfer', [member])).toBe(false);
   expect(eligibleTarget({ ...target, pm_id: 7 }, 'transfer', [member])).toBe(true);

@@ -7,7 +7,7 @@ import pytest
 from django.utils import timezone
 from tests.granular_helpers import grant_operation
 from tests.test_monthly_salary_trial import URL, _employee, _grant
-from tests.test_payroll_phase1_loop3 import _add_pm_attendance_row
+from tests.test_payroll_phase1_loop3 import _add_pm_attendance_row, _make_project
 from tests.test_payroll_rate_edges import approve, next_version, terms
 
 from modules.hr.models import EmploymentAssignment, PersonnelChange, Resignation
@@ -90,14 +90,15 @@ def fund_row(p):
 
 
 def project_attendance(user, company, p, days):
+    project = _make_project(company, p, f"PERIOD-{p.pk}", f"工资期测试项目-{p.pk}")
     _add_pm_attendance_row(
         actor_user=user,
         owner_pm=p,
         month_start=MONTH,
         ordinal=1,
-        department=company,
+        project=project,
         person=p,
-        raw_values={"employee_no": p.employee_no},
+        raw_values={"employee_no": p.employee_no, "name": p.name},
         values={"attendance_days": str(days)},
     )
 
@@ -628,7 +629,7 @@ def test_segmented_full_time_paid_holiday_capacity_allows_statutory_day_while_in
 
     # 日薪实习生无带薪法定节假日容量，同区间填 5 天仍须拒绝。
     intern, iv1 = _employee(company, no="EMP-INT-CAP", employment="STUDENT_INTERN", unit="DAILY")
-    terms(intern, hire_date=hire)
+    terms(intern, hire_date=hire, name="合成试算实习生")
     terms(intern.assignments.get(), effective_from=hire)
     terms(iv1, effective_from=hire, effective_to=date(2026, 12, 17))
     iv2 = next_version(iv1, cut.day, p_amount=150)

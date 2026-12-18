@@ -20,7 +20,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Exists, F, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -35,6 +35,8 @@ from modules.hr.services import (
 from modules.iam.services import attach_user_names
 
 from ..models import (
+    MonthlyPayrollDraft,
+    PayrollCalculation,
     PayrollCardChangeLog,
     PayrollCostGradeLog,
     PayrollEntity,
@@ -1340,6 +1342,7 @@ def set_retention_subsidy_status(
     note: str = "",
     actor=None,
     expected_version: int | None = None,
+    clear_qualification: bool = False,
 ) -> PayrollPersonProfile:
     """预留给闭环二的受控写入入口：达标次月自动入档、转全职当月取消、离职自动失效。"""
     profile = get_object_or_404(
@@ -1349,15 +1352,49 @@ def set_retention_subsidy_status(
         raise HttpError(409, "个人薪资档案已被他人更新，请刷新后重试")
     if amount < 0:
         raise HttpError(422, "稳岗补贴标准额不可为负数")
+    previous = (
+        profile.retention_subsidy_effective_month,
+        profile.retention_subsidy_cancelled_month,
+        profile.retention_subsidy_active,
+        profile.retention_subsidy_amount,
+    )
     profile.retention_subsidy_active = active
     profile.retention_subsidy_amount = amount
     if effective_month is not None:
         profile.retention_subsidy_effective_month = effective_month.replace(day=1)
+    elif clear_qualification:
+        # 累计更正后从未达标。转全职、离职则仍保留原生效月及取消前的资格。
+        profile.retention_subsidy_effective_month = None
     if cancelled_month is not None:
         profile.retention_subsidy_cancelled_month = cancelled_month.replace(day=1)
-    elif active:
+    elif active or clear_qualification:
         profile.retention_subsidy_cancelled_month = None
     profile.retention_subsidy_note = (note or "").strip()[:255]
+    current = (
+        profile.retention_subsidy_effective_month,
+        profile.retention_subsidy_cancelled_month,
+        profile.retention_subsidy_active,
+        profile.retention_subsidy_amount,
+    )
+    if current != previous:
+        # 只撤回包含此人的未终审试算。已归档的月份保留原凭据，须走更正流程。
+        affected = Q(pk__in=[])
+        for start, stop, enabled, _ in (previous, current):
+            if start and (enabled or stop):
+                period = Q(cycle__month__gte=start)
+                if stop:
+                    period &= Q(cycle__month__lt=stop)
+                affected |= period
+        captured = PayrollCalculation.objects.filter(
+            draft_id=OuterRef("pk"),
+            revision=OuterRef("revision"),
+            snapshot__rows__contains=[{"person_id": person_id}],
+        )
+        MonthlyPayrollDraft.objects.filter(
+            affected,
+            Exists(captured),
+            state=MonthlyPayrollDraft.State.CALCULATED,
+        ).update(state=MonthlyPayrollDraft.State.COLLECTING, revision=F("revision") + 1)
     profile.version += 1
     if getattr(actor, "pk", None):
         profile.updated_by = actor

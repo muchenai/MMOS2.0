@@ -1,5 +1,6 @@
 """月薪归档服务；任何对外文件、通知都不是锁账事务的先决写入。"""
 
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -19,6 +20,7 @@ from ..models import (
     PayrollCloseRow,
     PayrollCloseVersion,
     PayrollPersonIdentity,
+    PayrollSensitiveAuditLog,
     PayrollStatutoryPosting,
     PayrollTaxSegmentPosting,
     PayrollTaxWaiver,
@@ -152,7 +154,7 @@ def is_active_close(close):
 
 
 def _linked_approval_ref(draft):
-    if not draft:
+    if not draft or draft.state != "CALCULATED":
         return ""
     act = (
         PayrollCloseAction.objects.filter(draft=draft, action="APPROVAL_LINK")
@@ -160,7 +162,51 @@ def _linked_approval_ref(draft):
         .order_by("-pk")
         .first()
     )
-    return act.evidence_ref if act else ""
+    if (
+        not act
+        or not PayrollSensitiveAuditLog.objects.filter(
+            action="salary_close.approval_link",
+            object_type="salary_close_action",
+            object_id=str(act.pk),
+            detail_json__draft_id=draft.pk,
+            detail_json__revision=draft.revision,
+            detail_json__terminal__isnull=True,
+        ).exists()
+    ):
+        return ""
+    return act.evidence_ref
+
+
+def _terminal_approval_links(draft_id):
+    # 仅登记单号的 APPROVAL_LINK 没有 terminal，更正审批则属于 REOPEN。
+    return PayrollSensitiveAuditLog.objects.filter(
+        action="salary_close.approval_link",
+        object_type="salary_close_action",
+        detail_json__draft_id=draft_id,
+        detail_json__terminal__isnull=False,
+    )
+
+
+def _archived_approval_refs(closes: list[PayrollCloseVersion]) -> dict[int, str]:
+    """同一工资月的归档单号。试算快照固化后，终审凭据只追加在对应操作的审计中。"""
+    archived = {}
+    snapshots = set()
+    for close in closes:
+        evidence = close.approval_evidence
+        if isinstance(evidence, dict) and evidence.get("mode") == "CALCULATED_SNAPSHOT":
+            snapshots.add((close.pk, close.digest))
+        else:
+            archived[close.pk] = close.approval_ref
+    if snapshots:
+        links = _terminal_approval_links(closes[0].draft_id).values_list(
+            "detail_json__reference",
+            "detail_json__terminal__digest",
+            "detail_json__terminal__instance",
+        )
+        for close_id, digest, ref in links:
+            if (close_id, digest) in snapshots:
+                archived[close_id] = ref
+    return archived
 
 
 def calculated_salary_snapshot(month):
@@ -219,7 +265,7 @@ def locked_salary_snapshot(month, *, version=None, current_only=True):
         "digest": close.digest,
         "revision": close.calculation.revision,
         "reason": close.reason,
-        "approval_ref": close.approval_ref,
+        "approval_ref": _archived_approval_refs([close]).get(close.pk, close.approval_ref),
         "locked_at": close.locked_at,
         "totals": close.totals,
         "rows": list(close.salary_rows.order_by("person_id").values_list("snapshot", flat=True)),
@@ -273,11 +319,17 @@ def close_dashboard(actor, *, month):
             )
     from .close_notices import close_notice_status
 
-    linked_ref = _linked_approval_ref(d)
-    if not linked_ref and latest:
-        ev = latest[0].approval_evidence if isinstance(latest[0].approval_evidence, dict) else {}
+    archived_refs = _archived_approval_refs(latest)
+    active_ref = archived_refs.get(active_close.pk) if active_close else None
+    linked_ref = active_ref or _linked_approval_ref(d)
+    if not linked_ref and active_close:
+        ev = (
+            active_close.approval_evidence
+            if isinstance(active_close.approval_evidence, dict)
+            else {}
+        )
         if ev.get("mode") != "CALCULATED_SNAPSHOT":
-            linked_ref = latest[0].approval_ref
+            linked_ref = active_close.approval_ref
         elif isinstance(ev.get("linked_approval_ref"), str):
             linked_ref = ev["linked_approval_ref"]
     return {
@@ -297,14 +349,8 @@ def close_dashboard(actor, *, month):
                 "version": c.version,
                 "digest": c.digest,
                 "locked_at": c.locked_at,
-                "approval_ref": c.approval_ref,
-                "mode": (
-                    "CALCULATED_SNAPSHOT"
-                    if isinstance(c.approval_evidence, dict)
-                    and c.approval_evidence.get("mode") == "CALCULATED_SNAPSHOT"
-                    and c.draft.state != "LOCKED"
-                    else "ARCHIVED"
-                ),
+                "approval_ref": archived_refs.get(c.pk, c.approval_ref),
+                "mode": "ARCHIVED" if c.pk in archived_refs else "CALCULATED_SNAPSHOT",
             }
             for c in latest
         ],
@@ -536,6 +582,43 @@ def _verify(actor, month, calc, approval_ref, correction=False):
     )
 
 
+def _correction_cutoff(close):
+    evidence = close.approval_evidence
+    if not isinstance(evidence, dict) or evidence.get("mode") != "CALCULATED_SNAPSHOT":
+        # 直接锁账的历史版本在终审通过后才创建。
+        return close.locked_at
+
+    # 先出快照再绑定终审时，locked_at 只是出快照时间。以本版的飞书终审和 ERP 锁账操作为准。
+    action = (
+        PayrollCloseAction.objects.filter(
+            draft_id=close.draft_id, action="APPROVAL_LINK", reference=close.pk
+        )
+        .order_by("-pk")
+        .first()
+    )
+    if not action:
+        raise HttpError(409, "无法核对原版工资锁账依据")
+    terminal_time = (
+        _terminal_approval_links(close.draft_id)
+        .filter(
+            object_id=str(action.pk),
+            detail_json__reference=close.pk,
+            detail_json__terminal__instance=action.evidence_ref,
+            detail_json__terminal__digest=close.digest,
+            detail_json__terminal__month=close.month.strftime("%Y-%m"),
+        )
+        .values_list("detail_json__terminal__approved_at", flat=True)
+        .first()
+    )
+    try:
+        approved_at = datetime.fromisoformat(terminal_time)
+    except (TypeError, ValueError):
+        raise HttpError(409, "无法核对原版工资终审时间") from None
+    if approved_at.tzinfo is None:
+        raise HttpError(409, "无法核对原版工资终审时间")
+    return max(close.locked_at, approved_at, action.created_at)
+
+
 def _evidence(token, user, calc, ref, correction):
     from django.core import signing
 
@@ -553,8 +636,6 @@ def _evidence(token, user, calc, ref, correction):
         ev.get("month"),
     ) != (user.pk, calc.pk, correction, ref, calc.digest, calc.draft.cycle.month.strftime("%Y-%m")):
         raise HttpError(409, "终审证据与工资版本不一致")
-    from datetime import datetime
-
     if (ev.get("definition"), ev.get("app_id"), ev.get("tenant")) != (
         settings.PAYROLL_CLOSE_CONFIG["approval"].get(
             "correction_code" if correction else "definition_code"
@@ -564,7 +645,7 @@ def _evidence(token, user, calc, ref, correction):
     ):
         raise HttpError(409, "终审应用或模板的核准配置已经变化")
     approved_at = datetime.fromisoformat(ev["approved_at"])
-    earliest = calc.created_at if not correction else calc.payrollcloseversion.locked_at
+    earliest = _correction_cutoff(calc.payrollcloseversion) if correction else calc.created_at
     # 飞书时间精度是毫秒，与本地同一毫秒内固化视为相同时间。
     if int(approved_at.timestamp() * 1000) < int(earliest.timestamp() * 1000):
         raise HttpError(409, "审批早于所关联的固化或锁账版本")

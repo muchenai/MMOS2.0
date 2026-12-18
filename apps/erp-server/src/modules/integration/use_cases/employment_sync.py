@@ -79,6 +79,8 @@ def _plan(mappings, states, extras):
                 elif flags["is_activated"] and not flags["is_frozen"] and not flags["is_unjoin"]:
                     if person.status != "ACTIVE" or person.employment_status in {"LEFT", "LEAVING"}:
                         reason = "local_lifecycle_conflict"
+                    elif person.employment_status == "PENDING_ONBOARDING":
+                        reason = "pending_onboarding"
                     else:
                         target, reason = "EMPLOYED", "account_usable"
                 else:

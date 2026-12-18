@@ -67,13 +67,17 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
         "annotation": 366,
         "approval": 36,
         "organization": 30,
-        "payroll": 174,
+        "payroll": 175,
         "hr": 132,
         "integration": 95,
         "iam": 15,
         "audit": 1,
     }
-    assert len(cmds) == 849
+    assert len(cmds) == 850
+    approval_link = by_id["payroll.closing.approval-link"]
+    assert approval_link["http_reference"] == "POST /api/v1/payroll/closing/approval-link"
+    assert approval_link["risk"] == "write"
+    assert approval_link["availability"] == "available"
 
     # Every registered scope has an explicit Chinese label
     for scope_entry in manifest["scopes"]:

@@ -31,8 +31,10 @@ from .onboarding_registration_receipts import original_registered_person
 
 
 def _identity(row, source=None):
-    if _stopped(row):
-        return False
+    return not _stopped(row) and _original_identity(row, source)
+
+
+def _original_identity(row, source=None):
     candidate = _candidate(row)
     facts = getattr(candidate, "formal_source", None)
     if (
@@ -103,18 +105,27 @@ def _direct_task_agrees(row, task_id):
         details__onboarding_id=row.pk,
         details__person_id=row.person_id,
     ).first()
-    return bool(contract and contract.details.get("task_id") == task_id)
+    return bool(
+        contract
+        and contract.details.get("task_id") == task_id
+        and contract.details.get("provider_terminal") is not True
+    )
 
 
-def eligible_direct_result(row, task_id):
+def eligible_direct_result(row, task_id, *, archive_only=False):
     if not row.details.get("formal_candidate_source"):
         return True
-    receipt = OnboardingSigningReceipt.objects.filter(onboarding=row).first()
+    if archive_only:
+        # 已签任务补档仍须核实原建档人与任务，不再要求人员可以转在职。
+        if _stopped(row) != "exited" or not _original_identity(row):
+            return False
+    elif not _identity(row):
+        return False
+    receipt = row.signing_receipt
     return bool(
-        _identity(row)
-        and _direct_task_agrees(row, task_id)
+        _direct_task_agrees(row, task_id)
         and (receipt is None or receipt.task_id == task_id)
-        and not OnboardingSigningReceipt.objects.exclude(onboarding=row)
+        and not OnboardingSigningReceipt.objects.exclude(onboarding=row, superseded_at__isnull=True)
         .filter(task_id=task_id)
         .exists()
     )
@@ -145,7 +156,7 @@ def apply_verified_person_signature(row, *, action, proof):
 def consume_stored_signature(row):
     receipt = (
         OnboardingSigningReceipt.objects.select_for_update()
-        .filter(onboarding=row, state="signed", applied_at__isnull=True)
+        .filter(onboarding=row, state="signed", applied_at__isnull=True, superseded_at__isnull=True)
         .first()
     )
     if not receipt or not row.person_id:
@@ -223,7 +234,11 @@ def apply_signing_result(
     if (
         len(matches) > 1
         or existing
-        and (existing.source_record_key != source_record_key or existing.task_id != task_id)
+        and (
+            existing.superseded_at is not None
+            or existing.source_record_key != source_record_key
+            or existing.task_id != task_id
+        )
     ):
         return "review"
     case_id = _locate_case(existing, evidence)
@@ -238,7 +253,12 @@ def apply_signing_result(
         row.person = Person.objects.select_for_update().get(pk=row.person_id)
     if not row or not _identity(row, candidate_source) or not _direct_task_agrees(row, task_id):
         return "review"
-    if not existing and OnboardingSigningReceipt.objects.filter(onboarding=row).exists():
+    if (
+        not existing
+        and OnboardingSigningReceipt.objects.filter(
+            onboarding=row, superseded_at__isnull=True
+        ).exists()
+    ):
         return "review"
     mce = row.details["employee_no"]
     number = row.details["recruitment_number"]

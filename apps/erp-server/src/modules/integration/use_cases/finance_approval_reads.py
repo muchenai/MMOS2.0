@@ -33,6 +33,7 @@ from .finance_approval_records import finance_job_out
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 4
 LEASE_SECONDS = 120
+REVOCATIONS = {"REVERTED", "CANCELED"}
 
 
 def _digest(value):
@@ -64,6 +65,8 @@ def _reason(code):
         "finance_approval_fields_unconfirmed": "飞书审批单字段对应关系待确认，保留此前读取的内容",
         "finance_approval_queue_unavailable": "读取队列暂不可用，任务已保存等待恢复",
         "finance_approval_source_changed": "飞书审批读取配置已变更，请核对后重试",
+        "finance_approval_status_conflict": "撤销通知与审批详情不一致，已暂停待付，请核对",
+        "finance_approval_stale_detail": "本次读取未能确认最新审批，已保留此前核实的通过记录",
         "finance_approval_read_exhausted": "自动读取次数已用尽，请核对原因后重试",
     }.get(code, "飞书审批读取未完成，保留此前成功读取的内容及失败原因")
 
@@ -109,19 +112,61 @@ def _stale(job):
     job.save()
 
 
+def _ready_to_read(job, now):
+    if job.completed_at or job.state in {"SUCCEEDED", "STALE"}:
+        return False
+    if job.next_attempt_at and job.next_attempt_at > now:
+        return False
+    if job.state == "FAILED" and job.next_attempt_at is None:
+        return False
+    if job.state == "PROCESSING" or job.worker_token:
+        return job.lease_until is not None and job.lease_until <= now
+    return True
+
+
 def _enqueue(job_id):
     from ..tasks import process_finance_approval_read_task
 
-    try:
-        with transaction.atomic():
-            job = FinanceApprovalReadJob.objects.select_for_update().get(pk=job_id)
+    # Recovery's candidate list is only a hint. Reserve the delivery while
+    # holding the same locks as a worker, before consuming any retry budget.
+    with transaction.atomic():
+        locked = _locked_job(job_id)
+        if locked is None:
+            return
+        _, record, job = locked
+        now = timezone.now()
+        if not _ready_to_read(job, now) or (job.lease_until and job.lease_until > now):
+            return
+        if record.read_generation != job.generation:
+            _stale(job)
+            return
+        if job.attempt_count >= MAX_ATTEMPTS or job.enqueue_attempts >= MAX_ATTEMPTS:
+            # Older deliveries had no explicit claim deadline. Their publish
+            # updated the job timestamp, including on the last permitted send.
             if (
-                job.state not in {"PENDING", "FAILED", "PROCESSING"}
-                or job.enqueue_attempts >= MAX_ATTEMPTS
+                job.lease_until is None
+                and job.enqueue_attempts >= MAX_ATTEMPTS
+                and job.updated_at > now - timedelta(seconds=LEASE_SECONDS)
             ):
                 return
-            job.enqueue_attempts += 1
-            job.save(update_fields=["enqueue_attempts", "updated_at"])
+            _failed(record, job, "finance_approval_read_exhausted")
+            return
+        job.enqueue_attempts += 1
+        job.state, job.worker_token, job.next_attempt_at = "PENDING", None, None
+        # A tokenless lease reserves delivery for the queue. A worker can claim
+        # it immediately and replace it with its own token and lease.
+        job.lease_until = now + timedelta(seconds=LEASE_SECONDS)
+        job.save(
+            update_fields=[
+                "enqueue_attempts",
+                "state",
+                "worker_token",
+                "next_attempt_at",
+                "lease_until",
+                "updated_at",
+            ]
+        )
+    try:
         with process_finance_approval_read_task.app.connection_for_write(
             connect_timeout=0.5
         ) as broker:
@@ -140,9 +185,9 @@ def _enqueue(job_id):
             locked = _locked_job(job_id)
             if locked is None:
                 return
-            _, record, job = locked
-            if job.state in {"PENDING", "FAILED"} and not job.worker_token:
-                _failed(record, job, "finance_approval_queue_unavailable", retryable=True)
+            _, record, current = locked
+            if current.state == "PENDING" and current.enqueue_attempts == job.enqueue_attempts:
+                _failed(record, current, "finance_approval_queue_unavailable", retryable=True)
 
 
 def _create_job(record, config, *, key, request_hash, actor=None, event=None, stale=False):
@@ -173,13 +218,24 @@ def _create_job(record, config, *, key, request_hash, actor=None, event=None, st
     record.version += 1
     generation = record.version
     if not stale:
+        # Pause payment on receipt, even if the queue or detail endpoint is down.
+        # The last successful amount, attachments, digest and job remain evidence.
+        if event and event.status in REVOCATIONS and record.conclusion == "APPROVED":
+            record.conclusion = "UNKNOWN"
         record.read_generation, record.read_status, record.failure_reason = (
             generation,
             "PENDING",
             "",
         )
     record.save(
-        update_fields=["version", "read_generation", "read_status", "failure_reason", "updated_at"]
+        update_fields=[
+            "version",
+            "read_generation",
+            "read_status",
+            "failure_reason",
+            "conclusion",
+            "updated_at",
+        ]
     )
     from .finance_part_time_snapshot import source_config_hash
 
@@ -206,6 +262,27 @@ def _create_job(record, config, *, key, request_hash, actor=None, event=None, st
     if not stale:
         transaction.on_commit(lambda: _enqueue(job.pk), robust=True)
     return job
+
+
+def _last_success_approved_after(record, revoked):
+    # Project-payment archives retain their original dates. The last successful
+    # read, including its legacy nested timestamp, describes the current detail.
+    last = (
+        record.read_jobs.filter(state="SUCCEEDED")
+        .order_by("-generation")
+        .values_list(
+            "result_snapshot__conclusion",
+            "result_snapshot__source_end_time",
+            "result_snapshot__application__source_end_time",
+        )
+        .first()
+    )
+    if not last:
+        return False
+    conclusion, end_time, legacy_end_time = last
+    if end_time is None:
+        end_time = legacy_end_time
+    return conclusion == "APPROVED" and type(end_time) is int and end_time > revoked
 
 
 def observe_finance_approval_event(body: bytes):
@@ -255,13 +332,17 @@ def observe_finance_approval_event(body: bytes):
         ):
             raise VerificationError("finance_approval_event_conflict")
         latest = record.read_jobs.aggregate(latest=Max("event_version"))["latest"]
+        stale = latest is not None and event.operation_time < latest
+        if stale and event.status in REVOCATIONS and record.conclusion == "APPROVED":
+            # A later notification alone does not prove the detail was reapproved.
+            stale = _last_success_approved_after(record, event.operation_time)
         return _create_job(
             record,
             config,
             key=f"event:{event_key}",
             request_hash=event.payload_hash,
             event=event,
-            stale=latest is not None and event.operation_time < latest,
+            stale=stale,
         )
 
 
@@ -330,14 +411,7 @@ def _claim(job_id):
             return None
         config, record, job = locked
         now = timezone.now()
-        if (
-            job.state in {"SUCCEEDED", "STALE"}
-            or job.worker_token
-            and job.lease_until
-            and job.lease_until > now
-        ):
-            return None
-        if job.state == "FAILED" and (job.next_attempt_at is None or job.next_attempt_at > now):
+        if not _ready_to_read(job, now):
             return None
         if record.read_generation != job.generation:
             _stale(job)
@@ -449,22 +523,46 @@ def _match_project(record, values):
     return project, "MATCHED", ""
 
 
+def _conflicting_revocation(record, snapshot):
+    # Manual and history reads have no event of their own. A revocation wins
+    # ties and a newer approval must not revive a pre-revocation detail.
+    if snapshot["conclusion"] != "APPROVED":
+        return None
+    versions = record.read_jobs.aggregate(
+        revoked=Max("event_version", filter=Q(event_status__in=REVOCATIONS)),
+        approved=Max("event_version", filter=Q(event_status="APPROVED")),
+    )
+    revoked = versions["revoked"]
+    if revoked is not None and (
+        (versions["approved"] or 0) <= revoked or (snapshot["source_end_time"] or 0) <= revoked
+    ):
+        return revoked
+    return None
+
+
 def process_finance_approval_read_job(job_id):
     claim = _claim(job_id)
     if claim is None:
         return
     record, claimed = claim
-    error, retryable, values, snapshot = None, False, None, None
+    claimed_version = record.version
+    error, retryable = None, False
+    values = snapshot = revoked = None
     try:
         from .finance_approval_source import read_finance_approval_snapshot
 
-        values, snapshot = _validated_snapshot(
-            read_finance_approval_snapshot(
-                approval_type=record.approval_type, instance_code=record.source_instance_code
-            ),
-            allow_partial=record.approval_type == "PROJECT_PAYMENT",
+        detail = read_finance_approval_snapshot(
+            approval_type=record.approval_type, instance_code=record.source_instance_code
         )
-        if record.approval_type == "PROJECT_PAYMENT":
+        values, snapshot = _validated_snapshot(
+            detail, allow_partial=record.approval_type == "PROJECT_PAYMENT"
+        )
+        # Keep the official timestamp in the private job evidence only.
+        snapshot["source_end_time"] = detail.get(
+            "source_end_time", values["application"].get("source_end_time")
+        )
+        revoked = _conflicting_revocation(record, snapshot)
+        if revoked is None and record.approval_type == "PROJECT_PAYMENT":
             from .finance_approval_archive import verify_part_time_attachment_content
 
             verify_part_time_attachment_content(record, snapshot)
@@ -491,6 +589,21 @@ def process_finance_approval_read_job(job_id):
             or not _source_settings_match(record, job)
         ):
             _failed(record, job, "finance_approval_source_changed")
+            return
+        # Even a STALE notification advances version without replacing the active
+        # generation. Recheck under the record lock if one arrived during the read.
+        if record.version != claimed_version and snapshot is not None and revoked is None:
+            revoked = _conflicting_revocation(record, snapshot)
+        if revoked is not None:
+            job.before_digest = record.source_digest
+            job.result_snapshot = {**job.result_snapshot, **snapshot}
+            if record.conclusion == "APPROVED":
+                if _last_success_approved_after(record, revoked):
+                    _failed(record, job, "finance_approval_stale_detail", retryable=True)
+                    return
+                record.conclusion = "UNKNOWN"
+                record.save(update_fields=["conclusion"])
+            _failed(record, job, "finance_approval_status_conflict", retryable=True)
             return
         if error:
             if error == "part_time_attachment_changed" and values is not None:
@@ -553,23 +666,14 @@ def recover_finance_approval_reads(*, limit=100):
         FinanceApprovalReadJob.objects.filter(
             Q(state="PENDING")
             | Q(state="FAILED", next_attempt_at__lte=now)
-            | Q(state="PROCESSING", lease_until__lte=now)
+            | Q(state="PROCESSING", lease_until__lte=now),
+            Q(lease_until__isnull=True) | Q(lease_until__lte=now),
+            completed_at__isnull=True,
         )
+        .exclude(next_attempt_at__gt=now)
         .order_by("created_at", "pk")
         .values_list("pk", flat=True)[:limit]
     )
     for job_id in ids:
-        with transaction.atomic():
-            config, record, job = _locked_job(job_id)
-            if record.read_generation != job.generation:
-                _stale(job)
-                continue
-            if job.attempt_count >= MAX_ATTEMPTS or job.enqueue_attempts >= MAX_ATTEMPTS:
-                _failed(record, job, "finance_approval_read_exhausted")
-                continue
-            if job.worker_token and job.lease_until and job.lease_until <= now:
-                job.worker_token = job.lease_until = None
-                job.state = "PENDING"
-                job.save()
         _enqueue(job_id)
     return len(ids)

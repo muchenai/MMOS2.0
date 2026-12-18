@@ -52,7 +52,8 @@ def finance_payment_projection(record, paid, *, net_paid=None, offset=None):
             "payment_difference": None,
             "payment_status": None,
         }
-    amount = record.approved_amount
+    # A retained historical amount is evidence, not a current payable balance.
+    amount = record.approved_amount if record.conclusion == "APPROVED" else None
     effective_offset = ZERO
     effective_net_paid = paid
     if record.approval_type in REFUNDABLE_PAYMENT_TYPES:
@@ -415,11 +416,12 @@ def finance_settlement_projection(record, paid, *, actor=None):
     loan = record.approval_type == "LOAN_REQUEST"
     offsets = finance_approval_loan_offset_totals if loan else expense_loan_offset_totals
     offset = offsets([record.pk]).get(record.pk, ZERO)
-    remaining = (
-        net - offset
-        if loan
-        else (record.approved_amount - net - offset if record.approved_amount is not None else None)
-    )
+    if loan:
+        remaining = net - offset
+    elif record.conclusion == "APPROVED" and record.approved_amount is not None:
+        remaining = record.approved_amount - net - offset
+    else:
+        remaining = None
     conflict = False
     if offset and actor is not None:
         from django.core.exceptions import PermissionDenied

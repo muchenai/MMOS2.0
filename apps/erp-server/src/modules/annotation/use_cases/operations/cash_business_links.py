@@ -19,6 +19,7 @@ from ..finance_projection import FinanceProjection, require_search
 from ..group_invoices import group_invoice_rows
 from ..project_read_authorization import ProjectReadAuthorization
 from ..settlement_access import operation_rows, require_operation
+from ..settlements import with_paid_amount
 from .cash_queries import _authorize, money
 
 ZERO = Decimal("0.00")
@@ -127,7 +128,7 @@ def cash_targets(actor, *, direction, search="", offset=0, limit=50):
             | Q(batch__title__icontains=search)
         )
     items = []
-    for row in rows[offset : offset + limit]:
+    for row in with_paid_amount(rows)[offset : offset + limit]:
         source = projection.access("receivable", (row.project.pm_id,))
         invoice = projection.access("invoice", (row.project.pm_id,))
         cash = projection.access("cash")
@@ -159,7 +160,7 @@ def cash_targets(actor, *, direction, search="", offset=0, limit=50):
                     if invoice["invoice_no"]["read"] == "full"
                     else None,
                     "currency": "CNY" if source["currency"]["read"] == "full" else None,
-                    "available_amount": money(row.amount - _received(row))
+                    "available_amount": money(row.amount - row.paid_amount)
                     if source["outstanding_amount"]["read"] == "full"
                     else None,
                 },

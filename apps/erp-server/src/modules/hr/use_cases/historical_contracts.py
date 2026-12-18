@@ -27,7 +27,7 @@ from modules.integration.services import validate_direct_contract_pdf
 
 from ..contract_execution_policy import contract_execution
 from ..models import EmploymentContract, PendingOnboarding, RenewalSigningAttempt
-from .contract_exit import is_main_contract
+from .contract_exit import apply_historical_contract_exit, is_main_contract
 from .local_onboarding_account import _archived_contract_path, _visible_onboarding_people
 from .onboarding_access import permits_contract_action, permits_historical_contract_read
 
@@ -629,6 +629,7 @@ def add_historical_contract(actor, payload, upload):
                     raise HttpError(409, "合同原件存储位置发生冲突")
                 contract.details = {**contract.details, "pdf_path": saved_path}
                 contract.save(update_fields=["details", "updated_at"])
+            apply_historical_contract_exit(contract, contract.details)
             record_business_operation(
                 actor=actor,
                 action="employment_contract.historical_added",
@@ -688,7 +689,24 @@ def update_historical_contract(actor, contract_id, payload, upload):
             if isinstance(previous_terms, dict):
                 next_fields["terms"] = {**previous_terms, **next_fields["terms"]}
             terms = next_fields["terms"]
+            replacement = terms.get("replacement_effective_on")
+            if replacement and (
+                not payload.starts_on or payload.starts_on.isoformat() >= replacement
+            ):
+                raise HttpError(409, "原合同开始日须早于已登记的替代生效日")
+            if (
+                facts.get("replaces_contract_id")
+                and facts.get("replacement_effective_on")
+                and terms.get("starts_on") != facts["replacement_effective_on"]
+            ):
+                raise HttpError(409, "续签合同开始日须与已登记的替代生效日一致")
             if payload.termination_effective_on is not None and not provider_managed:
+                exit_link = facts.get("exit_link") or {}
+                if (
+                    exit_link.get("state") == "applied"
+                    and payload.termination_effective_on.isoformat() > exit_link["effective_on"]
+                ):
+                    raise HttpError(409, "终止日期不能晚于已生效的离职日期")
                 terms["termination_effective_on"] = payload.termination_effective_on.isoformat()
             if terms.get("termination_effective_on"):
                 execution = contract_execution(
@@ -734,12 +752,13 @@ def update_historical_contract(actor, contract_id, payload, upload):
                     current_path = path
                     changed.append("original")
             if changed:
-                before, after = _historical_delta(
-                    facts, {**facts, **next_fields}, previous_path, current_path
-                )
-                updated["historical_revision"] = revision + 1
                 contract.details = updated
-                contract.save(update_fields=["details", "updated_at"])
+                if not apply_historical_contract_exit(contract, _ledger_facts(contract)):
+                    updated["historical_revision"] = revision + 1
+                    contract.save(update_fields=["details", "updated_at"])
+                before, after = _historical_delta(
+                    facts, _ledger_facts(contract), previous_path, current_path
+                )
                 record_business_operation(
                     actor=actor,
                     action="employment_contract.historical_updated",

@@ -87,6 +87,10 @@ def approved_payday(period, end):
     return payday
 
 
+def new_entity_cutoff(start, end, exit_date):
+    return exit_date if exit_date and start <= exit_date < end else end
+
+
 def whole_tax_versions(versions, start, anchor):
     """从本期在职起点连续覆盖到切点；返回最后一版作为整月归属。"""
     selected = [
@@ -136,15 +140,11 @@ def entity_weights(
         if v.effective_from <= anchor and (not v.effective_to or v.effective_to >= month)
     ]
     effective_start = hire_start or max(month, person.hire_date or month)
-    effective_anchor = (
-        min(anchor, exit_date)
-        if mode == "NEW_ENTITY" and exit_date and effective_start <= exit_date < anchor
-        else anchor
-    )
     split = mode == "EFFECTIVE_DATE_SPLIT"
     if mode == "NEW_ENTITY":
         if any(v.status != "EFFECTIVE" for v in selected):
             raise HttpError(409, "薪资档案同日变更未决")
+        effective_anchor = new_entity_cutoff(effective_start, end, exit_date)
         selected = whole_tax_versions(selected, effective_start, effective_anchor)[-1:]
     elif not split and side == "tax":
         selected = whole_tax_versions(selected, effective_start, anchor)[-1:]

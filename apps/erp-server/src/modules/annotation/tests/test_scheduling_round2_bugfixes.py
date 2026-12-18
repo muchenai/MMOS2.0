@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -130,6 +130,31 @@ def test_hxfp120_cases_exposes_source_sync_status_on_failure(roster):
     assert sync["latest_failed_at"] is not None
     assert sync["latest_error_code"] == "upstream_timeout"
     assert sync["failed_project_names"] == [f.source.project_name]
+
+    # 多选框只有一个值时，来源提示应与原单项目查询一致。
+    def source_status(*projects):
+        response = client.get(
+            ROOT + "rows", {"view": "cases", "project_ids": [p.pk for p in projects]}
+        )
+        assert response.status_code == 200
+        return response.json()["source_sync"]
+
+    assert source_status(f.extra) is None
+    assert source_status(f.source) == sync
+    assert source_status(f.source, f.extra) == sync
+    for status, minutes in (("PARTIAL", 5), ("FAILED", 3), ("SUCCEEDED", 1)):
+        ProjectOutputSyncJob.objects.create(
+            project=f.source,
+            status=status,
+            date_from=TODAY,
+            date_to=TODAY,
+            source_version=1,
+            logical_source_id="src-120",
+            finished_at=now - timedelta(minutes=minutes),
+        )
+    recovered = source_status(f.source, f.extra)
+    assert recovered["failed_project_names"] is None
+    assert datetime.fromisoformat(recovered["last_success_at"]) == now - timedelta(minutes=1)
 
 
 def test_hxfp151_delivery_line_fields_do_not_fallback_to_unrelated_project_fields(output_fixture):

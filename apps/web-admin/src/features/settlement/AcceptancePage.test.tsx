@@ -102,7 +102,7 @@ it("restores search, status and page after the list really unmounts", async () =
   expect(screen.queryByRole("combobox", { name: "项目" })).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "验收状态" }));
   fireEvent.click(await screen.findByText("已退回"));
-  fireEvent.click(screen.getByTitle("2"));
+    fireEvent.click(await screen.findByTitle("2"));
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: { search: "批次", status: "NEEDS_CHANGES", stage: "ALL", offset: 20, limit: 20 } } })));
   fireEvent.click(screen.getByText("离开列表")); expect(screen.queryByText("待验收批次")).not.toBeInTheDocument();
   get.mockClear(); fireEvent.click(screen.getByText("返回验收列表"));

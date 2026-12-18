@@ -203,6 +203,41 @@ def test_invalid_cash_facts(finance, change):
     assert not CashJournalEntry.objects.exists()
 
 
+def test_split_receipt_correction_releases_every_allocation(finance, debts):
+    first, second = debts
+    duplicate = dict(receivable_id=second.pk, amount="1000.00")
+    with pytest.raises(HttpError, match="重复选择") as error:
+        services.cash_create_entry(finance, payload(first, allocations=[duplicate, duplicate]))
+    assert error.value.status_code == 422
+    assert not CashJournalEntry.objects.exists()
+
+    row = services.cash_create_entry(finance, payload(first))
+    for amount in ("3000.00", "1000.00"):
+        row = services.cash_append_allocations(
+            finance,
+            row["id"],
+            dict(
+                version=row["version"],
+                idempotency_key=f"append-{amount}",
+                allocations=[dict(receivable_id=second.pk, amount=amount)],
+            ),
+        )
+    assert row["version"] == 3 and row["can_correct"]
+    correction = dict(
+        version=3, reason="认款错误", evidence_reference="bank", idempotency_key="correct-split"
+    )
+    result = services.cash_correct_entry(finance, row["id"], correction)
+    assert result["status"] == "VOIDED"
+    assert result["allocations"] == row["allocations"]
+    assert SettlementReceipt.objects.filter(status="REVERSED").count() == 2
+    assert ReceiptAllocation.objects.filter(status="REVERSED").count() == 3
+    targets = services.cash_targets(finance, direction="income")["items"]
+    assert {item["id"]: item["available_amount"] for item in targets} == {
+        first.pk: "6000.00",
+        second.pk: "4000.00",
+    }
+
+
 def test_atomic_linked_correction_and_replacement(finance, debts):
     row = services.cash_create_entry(
         finance,
@@ -393,6 +428,105 @@ def test_project_actual_partial_payment_and_refund_split_no_duplicate_cost(confi
     )
     command.update(idempotency_key="new-return")
     assert services.cash_refund_entry(finance, row["id"], command)["income"] == "20.00"
+
+
+@pytest.mark.parametrize(
+    "kind,extra",
+    [("PROJECT_PAYMENT", "70.00"), ("CORPORATE_PAYMENT", "60.00"), ("EXPENSE_CLAIM", "70.00")],
+)
+def test_refund_correction_requires_releasing_reused_quota(config, finance, debts, kind, extra):
+    project = (
+        dict(project=debts[0].project, project_match="MATCHED") if kind == "PROJECT_PAYMENT" else {}
+    )
+    approval = record(config, kind, **project)
+    account = default_cash_account().pk
+
+    def pay(key, date, amount, allocated):
+        return services.cash_create_entry(
+            finance,
+            dict(
+                bank_account_id=account,
+                business_date=date,
+                payer="supplier",
+                summary="actual",
+                expense=amount,
+                idempotency_key=key,
+                allocations=[dict(finance_approval_id=approval.pk, amount=allocated)],
+            ),
+        )
+
+    # Two separate allocations for the same approval must be restored together.
+    split = kind == "CORPORATE_PAYMENT"
+    original = pay("original", "2026-01-02", "50.00", "30.00" if split else "50.00")
+    if split:
+        original = services.cash_append_allocations(
+            finance,
+            original["id"],
+            dict(
+                version=original["version"],
+                idempotency_key="append",
+                allocations=[dict(finance_approval_id=approval.pk, amount="20.00")],
+            ),
+        )
+    refund = services.cash_refund_entry(
+        finance,
+        original["id"],
+        dict(
+            version=original["version"],
+            bank_account_id=account,
+            kind="REFUND",
+            business_date="2026-01-03",
+            amount="20.00",
+            summary="returned",
+            reason="actual",
+            evidence_reference="bank",
+            idempotency_key="refund",
+            return_allocations=[
+                dict(original_allocation_id=line["id"], amount="10.00" if split else "20.00")
+                for line in original["allocations"]
+            ],
+        ),
+    )
+    assert refund["can_correct"]
+    assert (
+        integration_services.finance_payment_target(finance, approval.pk)["unpaid_amount"]
+        == "70.00"
+    )
+    later = pay("later", "2026-01-04", extra, extra)
+    before = integration_services.finance_payment_target(finance, approval.pk)
+    book_version = CashBook.objects.get().version
+    correction = dict(
+        version=refund["version"],
+        reason="误记退款",
+        evidence_reference="bank",
+        idempotency_key="fix",
+    )
+    with pytest.raises(HttpError, match="请先.*付款") as error:
+        services.cash_correct_entry(finance, refund["id"], correction)
+    assert error.value.status_code == 409
+    unchanged = services.cash_entry(finance, refund["id"])
+    assert unchanged["status"] == "ACTIVE" and not unchanged["can_correct"]
+    assert unchanged["version"] == refund["version"]
+    assert CashBook.objects.get().version == book_version
+    assert integration_services.finance_payment_target(finance, approval.pk) == before
+
+    services.cash_change_allocation(
+        finance,
+        later["id"],
+        later["allocations"][0]["id"],
+        dict(
+            version=later["version"],
+            idempotency_key="reduce",
+            finance_approval_id=approval.pk,
+            amount="50.00",
+            reason="更正后续付款",
+        ),
+    )
+    assert services.cash_entry(finance, refund["id"])["can_correct"]
+    for _ in range(2):
+        assert services.cash_correct_entry(finance, refund["id"], correction)["status"] == "VOIDED"
+    target = integration_services.finance_payment_target(finance, approval.pk)
+    assert target["payment_status"] == "PAID" and target["paid_amount"] == "100.00"
 
 
 def test_project_payment_rejects_unknown_or_excess(config, finance):
@@ -1092,6 +1226,15 @@ def test_split_return_replacement_rejected_on_retries(config, finance, approval_
     assert saved.status == "ACTIVE" and saved.original_entry_id == original["id"]
     assert CashJournalAllocation.objects.get(entry=saved).return_of_id == source_line.pk
     assert CashJournalEntry.objects.count() == 2
+    # Repayment reduces the loan balance without reopening its disbursement quota.
+    target = integration_services.finance_payment_target(finance, source.pk)
+    assert target["unpaid_amount"] == ("0.00" if approval_kind == "LOAN_REQUEST" else "20.00")
+    assert returned["can_correct"]
+    del correction["replacement"]
+    assert services.cash_correct_entry(finance, returned["id"], correction)["status"] == "VOIDED"
+    assert (
+        integration_services.finance_payment_target(finance, source.pk)["payment_status"] == "PAID"
+    )
 
 
 def test_loan_offset_reserves_return_capacity_and_blocks_correction(finance, monkeypatch):

@@ -179,6 +179,45 @@ def test_noop_refresh_does_not_change_versions_or_audit(data):
     assert BusinessOperation.objects.count() == audits
 
 
+def test_payroll_verifies_mixed_day_sources_against_the_approved_month(data, monkeypatch, settings):
+    actor, company = data
+    first, last = date(2026, 12, 1), date(2026, 12, 31)
+    initial = apply(data, preview(data))
+    original = CompanyCalendarDay.objects.get(company=company, day=first)
+    feed = annual_feed()
+    feed["days"].append({"name": "元旦", "date": last.isoformat(), "isOffDay": True})
+    install_transport(monkeypatch, feed)
+    applied = apply(data, preview(data))
+    assert applied["changed_count"] == 1 and preview(data)["changed_count"] == 0
+    unchanged = CompanyCalendarDay.objects.get(pk=original.pk)
+    assert unchanged.dataset_id == original.dataset_id and unchanged.version == original.version
+
+    approved = {"source_ref": "approval", "calendar_digest": initial["digest"], "paid_dates": []}
+    settings.PAYROLL_STATUTORY_PAID_CALENDAR = {"2026-12": approved}
+    assert services.payroll_calendar_dates(first, last)[1] is None
+    approved["calendar_digest"] = applied["digest"]
+    assert services.payroll_calendar_dates(first, last)[1] == set()
+    approved["paid_dates"] = [last.isoformat()]
+    assert services.payroll_calendar_dates(first, last)[1] == {last}
+
+    # A second revision changes a weekday. The first approval still names a real
+    # applied snapshot, but it no longer describes the complete month.
+    feed["days"].append({"name": "元旦", "date": "2026-12-30", "isOffDay": True})
+    install_transport(monkeypatch, feed)
+    updated = apply(data, preview(data))
+    assert services.payroll_calendar_dates(first, last)[1] is None
+    approved["calendar_digest"] = updated["digest"]
+    assert services.payroll_calendar_dates(first, last)[1] == {last}
+    services.save_calendar_day(
+        actor,
+        company_id=company.pk,
+        day=first,
+        is_working_day=original.is_working_day,
+        version=original.version,
+    )
+    assert services.payroll_calendar_dates(first, last)[1] is None
+
+
 def test_pinned_snapshot_and_post_fetch_permission_recheck(data, monkeypatch):
     actor, company = data
     result = preview(data)

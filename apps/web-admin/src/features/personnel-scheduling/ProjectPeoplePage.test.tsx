@@ -568,6 +568,39 @@ it('超期借入人员留在借入项目名单，标记待归还并由借入方�
   ]);
 });
 
+it('目标项目改派后，新经理可修改已确认调配，提交使用当前负责人', async () => {
+  const [first] = publishedRows();
+  const row = {
+    ...first, kind: 'TRANSFER', status: 'CONFIRMED', starts_on: '2099-01-01', actions: ['edit_transfer'],
+  };
+  vi.mocked(schedulingApi.workspace).mockResolvedValue({
+    ...readOnlyWorkspace,
+    projects: [
+      { id: 7, name: '项目七', pm_id: 10, pm_name: '新经理', actions: ['change'], eligible_target: true, current: true },
+    ],
+  });
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [row], total: 1 });
+  vi.mocked(schedulingApi.action).mockResolvedValue([
+    { person_id: 1, status: 'SUCCEEDED', version: 4, error_code: '' },
+  ]);
+  render(<ProjectPeoplePage {...schedulingProps} />);
+  fireEvent.click(await screen.findByRole('tab', { name: '申请记录' }));
+  fireEvent.click(within(await screen.findByRole('row', { name: /甲.*A0/ })).getByRole('checkbox'));
+  const edit = screen.getByRole('button', { name: '批量修改安排' });
+  expect(edit).toBeEnabled();
+  fireEvent.click(edit);
+  const modal = within(await screen.findByRole('dialog'));
+  fireEvent.click(modal.getByRole('button', { name: '确认办理' }));
+  await waitFor(() => expect(schedulingApi.action).toHaveBeenCalledWith(
+    'edit_transfer',
+    expect.objectContaining({
+      rows: [expect.objectContaining({
+        person_id: 1, project_id: 7, new_project_id: 7, represented_pm_id: 10, arrangement_id: 11, version: 3,
+      })],
+    }),
+  ));
+});
+
 it('批量修改安排需要所有选中人员共用一个符合条件的目标项目', async () => {
   const [first, second] = publishedRows();
   const rows = [

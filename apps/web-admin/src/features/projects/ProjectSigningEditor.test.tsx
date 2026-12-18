@@ -46,8 +46,10 @@ it("allows PMO to confirm before any quotation and refreshes the project and tod
 it("requires confirmation time and a real uploaded attachment", async () => {
   mount(); fireEvent.click(await screen.findByRole("button", { name: "填写签单" }));
   fireEvent.click(screen.getByRole("button", { name: "保存签单" }));
-  expect(await screen.findByText("请填写确认时间")).toBeVisible();
-  expect(screen.getByText("请上传签单凭证")).toBeVisible();
+  await waitFor(() => {
+    expect(screen.getByText("请填写确认时间")).toBeVisible();
+    expect(screen.getByText("请上传签单凭证")).toBeVisible();
+  });
   expect(put).not.toHaveBeenCalled();
 });
 it("lets PM read signing without quotation access and has no edit control", async () => {

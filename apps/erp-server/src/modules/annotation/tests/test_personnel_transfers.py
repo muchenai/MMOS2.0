@@ -28,7 +28,13 @@ from modules.annotation.models import (
 )
 from modules.annotation.use_cases import personnel_releases, personnel_transfers, projects
 from modules.audit.models import BusinessOperation
-from modules.hr.models import Person
+from modules.hr.models import (
+    Candidate,
+    PendingOnboarding,
+    Person,
+    ProjectTrainingEnrollment,
+    TrainingCheckout,
+)
 from modules.iam.models import PermissionScope
 
 pytestmark = pytest.mark.django_db
@@ -270,6 +276,66 @@ def test_cross_pm_release_preserves_memberships_and_pa_confirmation_ends_all_old
     assert (
         services.activate_personnel_transfer(pk, version=confirmed["version"])["status"] == "STALE"
     )
+
+
+def test_transfer_keeps_passed_training_only_in_original_project_history(roster, monkeypatch):
+    f = roster
+    grant_operation(f.original_person, "annotation.view_project", "all")
+    Project.objects.filter(pk__in=[f.source.pk, f.target.pk]).update(
+        is_legacy=False, project_origin="HISTORICAL_IMPORT"
+    )
+    candidate = Candidate.objects.create(training_project=f.source, source_key="transfer-training")
+    case = PendingOnboarding.objects.create(
+        person=f.worker, details={"local_training_candidate_id": str(candidate.pk)}
+    )
+    candidate.details = {
+        "training_flow": "project_v1",
+        "local_training": {"day_2": {"outcome": "passed", "onboarding_id": case.pk}},
+    }
+    candidate.save(update_fields=["details"])
+    day = TODAY - timedelta(days=14)
+    checkout = TrainingCheckout.objects.create(
+        candidate=candidate,
+        identity_key="transfer-training",
+        name=f.worker.name,
+        intention="participate",
+        business_date=day,
+        match_state="matched",
+    )
+    ProjectTrainingEnrollment.objects.create(
+        candidate=candidate,
+        project=f.source,
+        checkout=checkout,
+        state="passed",
+        started_on=day,
+        assessed_by=f.original,
+        assessed_at=timezone.now() - timedelta(days=12),
+    )
+
+    def summary(*projects):
+        return services.project_personnel_summary(
+            f.original, project_ids=[p.pk for p in projects], search=f.worker.employee_no
+        )
+
+    confirmed = decide(f, request(f, release(f)))
+    assert summary(f.source)["count"] == 1
+    set_date(monkeypatch, TOMORROW)
+    result = services.activate_personnel_transfer(
+        confirmed["result"]["arrangement_id"], version=confirmed["version"]
+    )
+    assert result["status"] == "ACTIVE"
+    assert summary(f.source)["count"] == 0
+    combined = summary(f.source, f.target)
+    assert (combined["people_count"], combined["count"]) == (1, 1)
+    assert combined["items"][0]["project_id"] == f.target.pk
+    [history] = [
+        row
+        for row in services.project_personnel(f.original, f.source.pk)
+        if row.get("person_id") == f.worker.pk
+    ]
+    assert history["current_member"] is False
+    assert history["training_stage"] == "passed"
+    assert {"项目成员", "候选人培训"} <= set(history["sources"])
 
 
 def test_same_pm_transfer_requires_withdrawing_own_release(roster):

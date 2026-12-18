@@ -5,7 +5,7 @@ import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { useMutation } from '../projects/useResource';
 import { schedulingApi, type Command, type Outcome, type Project, type Row } from './api';
 import { label } from './labels';
-import { eligibleTarget, targetActions, usageActions } from './access';
+import { eligibleTargets, targetActions, usageActions } from './access';
 
 export type Operation = { action: string; rows: Row[]; target?: number; onSuccess?: () => void };
 type DecisionValue = { approved?: boolean; reason?: string };
@@ -72,7 +72,7 @@ export function SchedulingActionModal({
     endRequired && watchedStarts && watchedEnds && !watchedEnds.isBefore(watchedStarts, 'day')
       ? watchedEnds.startOf('day').diff(watchedStarts.startOf('day'), 'day') + 1
       : null;
-  const targets = projects.filter((p) => eligibleTarget(p, action, rows));
+  const targets = eligibleTargets(projects, action, rows);
   const noValidTarget = targetRequired && targets.length === 0;
   const multiDecide = decide && rows.length > 1;
   const approved = Form.useWatch('approved', form);

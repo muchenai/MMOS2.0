@@ -545,6 +545,23 @@ def _read_settlement_receipt_detail(actor, receipt_id):
     return _receipt_read_out(actor, row, authorization)
 
 
+def with_paid_amount(rows):
+    """Sum posted allocations per receivable without multiplying the outer rows."""
+    paid = (
+        ReceiptAllocation.objects.filter(
+            receivable_id=OuterRef("pk"), status="POSTED", receipt__status="POSTED"
+        )
+        .order_by()
+        .values("receivable_id")
+        .annotate(total=Sum("amount"))
+        .values("total")
+    )
+    money = DecimalField(max_digits=18, decimal_places=2)
+    return rows.annotate(
+        paid_amount=Coalesce(Subquery(paid, output_field=money), Value(ZERO), output_field=money)
+    )
+
+
 def _read_settlement_receivables(
     actor,
     *,
@@ -570,20 +587,7 @@ def _read_settlement_receivables(
         .filter(invoice_allocation__invoice__status="ISSUED")
         .select_related("batch", "invoice_allocation__invoice")
     )
-    rows = _filter_project_keyword(rows, project_search)
-    paid = (
-        ReceiptAllocation.objects.filter(
-            receivable_id=OuterRef("pk"), status="POSTED", receipt__status="POSTED"
-        )
-        .order_by()
-        .values("receivable_id")
-        .annotate(total=Sum("amount"))
-        .values("total")
-    )
-    money = DecimalField(max_digits=18, decimal_places=2)
-    rows = rows.annotate(
-        paid_amount=Coalesce(Subquery(paid, output_field=money), Value(ZERO), output_field=money)
-    )
+    rows = with_paid_amount(_filter_project_keyword(rows, project_search))
     if outstanding_only or overdue_only:
         rows = rows.filter(amount__gt=F("paid_amount"))
     if overdue_only:
@@ -1330,7 +1334,8 @@ def settlement_billing_trend(actor):
     receipt_owners = set()
     if receipts is not None:
         receipt_owners = _visible_owners(receipts)
-        for owner, received_on, amount in (
+        # DISTINCT must retain separate receipts even when date, PM and amount match.
+        for _receipt_id, owner, received_on, amount in (
             receipts.filter(
                 status="POSTED",
                 source_kind="BANK_RECEIPT",
@@ -1338,7 +1343,7 @@ def settlement_billing_trend(actor):
                 received_on__lt=end,
             )
             .order_by()
-            .values_list("project__pm_id", "received_on", "amount")
+            .values_list("pk", "project__pm_id", "received_on", "amount")
         ):
             totals = received[received_on.replace(day=1)]
             totals[owner] = totals.get(owner, ZERO) + amount

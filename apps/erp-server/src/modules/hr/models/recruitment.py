@@ -253,13 +253,18 @@ class PendingOnboarding(models.Model):
     def __str__(self):
         return f"PendingOnboarding:{self.pk}"
 
+    @property
+    def signing_receipt(self):
+        return next((row for row in self.signing_receipts.all() if row.superseded_at is None), None)
+
 
 class OnboardingSigningReceipt(models.Model):
     """The verified signing-table task for one admission, including before person creation."""
 
-    onboarding = models.OneToOneField(
-        PendingOnboarding, on_delete=models.PROTECT, related_name="signing_receipt"
+    onboarding = models.ForeignKey(
+        PendingOnboarding, on_delete=models.PROTECT, related_name="signing_receipts"
     )
+    superseded_at = models.DateTimeField(null=True)
     source_record_key = models.CharField(max_length=192, unique=True)
     task_id = models.CharField(max_length=128, unique=True)
     candidate_source_key = models.CharField(max_length=255)
@@ -272,6 +277,13 @@ class OnboardingSigningReceipt(models.Model):
 
     class Meta:
         default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["onboarding"],
+                condition=models.Q(superseded_at__isnull=True),
+                name="hr_one_active_signing_receipt",
+            )
+        ]
 
     def __str__(self):
         return f"OnboardingSigningReceipt:{self.pk}"

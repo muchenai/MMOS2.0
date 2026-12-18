@@ -676,6 +676,98 @@ def test_loop2_internship_and_minor_language_commute_and_notification_push():
     assert resolved["is_resolved"] is True
 
 
+def test_retention_opening_corrections_revoke_restore_and_delay_profile_eligibility():
+    company, dept, entity, admin, _, _ = _setup_company_and_actors()
+    person = Person.objects.create(
+        employee_no="MCE00020303",
+        name="期初更正实习生",
+        company=company,
+        organization=dept,
+        employment_type="INTERN",
+        employment_status="EMPLOYED",
+        hire_date=date(2026, 7, 1),
+    )
+    payroll_services.create_payroll_profile(
+        admin,
+        person_id=person.pk,
+        payroll_entity_id=entity.pk,
+        salary_line="PROJECT",
+        p_amount=Decimal("100.00"),
+        p_unit="DAILY",
+        effective_from=person.hire_date,
+    )
+    profile = PayrollPersonProfile.objects.get(person=person)
+
+    def import_opening(days):
+        batch = payroll_services.import_retention_opening_days(
+            admin,
+            cutoff_month="2026-11",
+            filename="opening.xlsx",
+            raw_bytes=_make_xlsx(["员工编号", "期初累计出勤天数"], [[person.employee_no, days]]),
+        )
+        assert batch["status"] == "SUCCEEDED"
+        profile.refresh_from_db()
+        return PayrollRetentionTenure.objects.get(person=person, is_current=True)
+
+    tenure = import_opening(50)
+    assert tenure.effective_month == profile.retention_subsidy_effective_month == date(2026, 12, 1)
+    assert profile.retention_subsidy_active
+
+    corrected = import_opening(40)
+    assert corrected.pk == tenure.pk
+    assert corrected.status == PayrollRetentionTenure.Status.ACCUMULATING
+    assert corrected.qualified_month is None
+    assert corrected.effective_month is None
+    assert corrected.synced_to_profile_at is None
+    assert not profile.retention_subsidy_active
+    assert profile.retention_subsidy_effective_month is None
+    assert profile.retention_subsidy_cancelled_month is None
+    audit = PayrollSensitiveAuditLog.objects.filter(
+        person=person, action="payroll_profile.retention_subsidy_updated"
+    ).latest("pk")
+    assert audit.detail_json["active"] is False
+    assert audit.detail_json["effective_month"] is None
+    revoked_version = profile.version
+    import_opening(40)
+    assert profile.version == revoked_version
+
+    restored = import_opening(50)
+    assert restored.synced_to_profile_at is not None
+    assert profile.retention_subsidy_active
+    assert profile.retention_subsidy_effective_month == date(2026, 12, 1)
+
+    # 12 月上调门槛不影响 11 月的真实达标。更正期初后按 12 月门槛重新达标。
+    policy = payroll_services.get_subsidy_policy(admin, "RETENTION_SUBSIDY")
+    payroll_services.update_subsidy_policy(
+        admin,
+        policy_key="RETENTION_SUBSIDY",
+        monthly_amount="500.00",
+        threshold_days="60",
+        effective_from_month="2026-12",
+        reason="12 月调整门槛",
+        expected_version=policy["version"],
+    )
+    cycle = PayrollAttendanceCycle.objects.create(
+        month=date(2026, 12, 1), status=PayrollAttendanceCycle.Status.SEALED
+    )
+    PayrollAttendanceFusionRow.objects.create(
+        cycle=cycle,
+        person=person,
+        employee_no=person.employee_no,
+        person_name=person.name,
+        salary_line="PROJECT",
+        total_attendance_days=Decimal("20.0000"),
+    )
+    payroll_services.sync_retention_month(admin, month="2026-12")
+    profile.refresh_from_db()
+    assert profile.retention_subsidy_effective_month == date(2026, 12, 1)
+    delayed = import_opening(40)
+    assert delayed.qualified_month == date(2026, 12, 1)
+    assert delayed.effective_month == date(2027, 1, 1)
+    assert profile.retention_subsidy_active
+    assert profile.retention_subsidy_effective_month == delayed.effective_month
+
+
 def test_loop2_retention_50_days_next_month_profile_sync_conversion_and_resign_reset():
     company, dept, entity, admin, _plain_hr, _pm = _setup_company_and_actors()
     import uuid
@@ -829,6 +921,7 @@ def test_loop2_retention_50_days_next_month_profile_sync_conversion_and_resign_r
     assert tenure.terminated_month == date(2026, 12, 1)
     profile.refresh_from_db()
     assert profile.retention_subsidy_active is False
+    assert profile.retention_subsidy_effective_month == date(2026, 11, 1)
     assert profile.retention_subsidy_cancelled_month == date(2026, 12, 1)
 
     # 5. 另一名实习生离职清零 + 再次入职从 0 重新累计（不得继承离职前出勤）
@@ -886,6 +979,74 @@ def test_loop2_retention_50_days_next_month_profile_sync_conversion_and_resign_r
     assert detail["tenures"][0]["cumulative_days"] == "10"
     assert detail["tenures"][1]["tenure_seq"] == 1
     assert detail["tenures"][1]["status"] == "RESIGNED_RESET"
+
+
+def test_retention_replaying_pre_rehire_month_preserves_both_tenures():
+    company, dept, entity, admin, _, _ = _setup_company_and_actors()
+    person = Person.objects.create(
+        employee_no="MCE-REHIRE",
+        name="复聘实习生",
+        company=company,
+        organization=dept,
+        employment_type="INTERN",
+        employment_status="EMPLOYED",
+        hire_date=date(2026, 10, 1),
+    )
+    payroll_services.create_payroll_profile(
+        admin,
+        person_id=person.pk,
+        payroll_entity_id=entity.pk,
+        salary_line="PROJECT",
+        p_amount=Decimal("100.00"),
+        p_unit="DAILY",
+        effective_from=person.hire_date,
+    )
+
+    def seal_and_sync(month, days):
+        cycle = PayrollAttendanceCycle.objects.create(month=month, status="SEALED")
+        PayrollAttendanceFusionRow.objects.create(
+            cycle=cycle,
+            person=person,
+            employee_no=person.employee_no,
+            person_name=person.name,
+            salary_line="PROJECT",
+            total_attendance_days=Decimal(days),
+        )
+        return payroll_services.sync_retention_month(admin, month=month.strftime("%Y-%m"))
+
+    seal_and_sync(date(2026, 10, 1), 22)
+    person.employment_status = "LEFT"
+    person.save(update_fields=["employment_status"])
+    seal_and_sync(date(2026, 12, 1), 5)
+    archived = PayrollRetentionTenure.objects.get(person=person, is_current=False)
+    assert archived.cumulative_days == 22
+
+    person.employment_status = "EMPLOYED"
+    person.hire_date = date(2027, 1, 5)
+    person.save(update_fields=["employment_status", "hire_date"])
+    # 在新任职段尚未建立时，旧月重放也不能创建新段。
+    payroll_services.sync_retention_month(admin, month="2026-10")
+    assert not PayrollRetentionTenure.objects.filter(person=person, is_current=True).exists()
+    assert seal_and_sync(date(2027, 1, 1), 10)["rehire_new_tenure_count"] == 1
+    current = PayrollRetentionTenure.objects.get(person=person, is_current=True)
+    for month in ("2026-10", "2026-12", "2026-10"):
+        payroll_services.sync_retention_month(admin, month=month)
+    archived_version = archived.version
+    archived.refresh_from_db()
+    current.refresh_from_db()
+    assert (archived.version, archived.cumulative_days) == (archived_version, 22)
+    assert current.cumulative_days == 10
+    assert list(current.monthly_logs.values_list("month", flat=True)) == [date(2027, 1, 1)]
+    # 旧版曾误写入的记录保留供追溯，后续正常月份也不能拿它凑足 50 天。
+    misplaced = current.monthly_logs.create(month=date(2026, 10, 1), monthly_days=Decimal(22))
+    assert seal_and_sync(date(2027, 2, 1), 18)["newly_qualified_count"] == 0
+    assert seal_and_sync(date(2027, 3, 1), 22)["newly_qualified_count"] == 1
+    assert current.monthly_logs.filter(pk=misplaced.pk).exists()
+    current.refresh_from_db()
+    assert current.cumulative_days == 50
+    assert current.qualified_month == date(2027, 3, 1)
+    profile = PayrollPersonProfile.objects.get(person=person)
+    assert profile.retention_subsidy_effective_month == date(2027, 4, 1)
 
 
 def test_loop2_training_subsidies_readonly_and_cli_replay_schema_fidelity():
@@ -1735,6 +1896,8 @@ def test_loop2_no_hire_date_retention_idempotent_no_reset_loop():
     assert res2["rehire_new_tenure_count"] == 0
     res3 = payroll_services.sync_retention_month(admin, month="2026-11")
     assert res3["resigned_reset_count"] == 0
+    # 历史段没有入职日期，也能按已归档的离职月份隔离更早的出勤。
+    payroll_services.sync_retention_month(admin, month="2026-10")
     t_final = PayrollRetentionTenure.objects.get(person=p_no_hire, is_current=True)
     assert t_final.pk == t2.pk
     assert t_final.tenure_seq == 2
