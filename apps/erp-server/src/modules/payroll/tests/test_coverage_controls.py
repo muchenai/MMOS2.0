@@ -9,13 +9,13 @@ from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from ninja.errors import HttpError
-
-from granular_helpers import (
+from tests.granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
     create_ready_actor,
     grant_operation,
 )
+
 from modules.hr.models import PersonnelChange
 from modules.integration.models import FeishuPersonnelSourceSnapshot
 from modules.payroll import cli_coverage
