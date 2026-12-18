@@ -27,25 +27,25 @@ export default function CostEvidenceImport({ month, lines, onReady, knownDigest,
     if (!file || loading) return;
     setLoading(true); onBusy(true); setStatus('');
     try {
-      if (file.size > 1_048_576) throw new Error('核定成本文件不得超过 1 MiB');
+      if (file.size > 1_048_576) throw new Error('成本文件不能超过 1MB');
       const raw = await file.arrayBuffer();
       const sha = crypto.subtle ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', raw)), b => b.toString(16).padStart(2, '0')).join('') : knownDigest();
-      if (!sha) throw new Error('当前浏览器不能计算指纹，请先填写财务底表的 SHA-256，或在 HTTPS 环境办理。');
+      if (!sha) throw new Error('浏览器无法生成校验码，请手动填写成本文件校验码，或通过安全连接重新上传。');
       const bytes = new Uint8Array(raw); let binary = '';
       for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
       if (requestKey.current?.sha !== sha) requestKey.current = { sha, uuid: createUuid() };
       const receipt = await result(erpApi.POST('/api/v1/payroll/commissions/{month}/cost-evidence', {
         params: { path: { month } }, body: { sha256: sha, content_base64: btoa(binary), idempotency_key: requestKey.current.uuid },
       }));
-      onReady(receipt.sha256); setStatus(`已核验 ${receipt.row_count} 条来源，审计回执 #${receipt.audit_id}。保存试算后才会采用。`);
-    } catch (e) { setStatus(e instanceof Error ? e.message : '未能暂存，请核对文件后重试'); }
+      onReady(receipt.sha256); setStatus(`已核验 ${receipt.row_count} 条成本记录，记录号 #${receipt.audit_id}。保存试算后才会采用。`);
+    } catch (e) { setStatus(e instanceof Error ? e.message : '上传失败，请核对文件后重试'); }
     finally { setLoading(false); onBusy(false); }
   }
   return <Space orientation="vertical" style={{ marginBottom: 16 }}>
-    <Typography.Text>核定成本使用 UTF-8 JSON。按本次验收完整交付期填写，不是本次开票分摊后的小计；没有发生额也须有核对依据。</Typography.Text>
-    <Space wrap><Button onClick={() => downloadTemplate(month, lines)}>下载本期缺项模板</Button>
+    <Typography.Text>请用 UTF-8 编码的 JSON 文件填写本次验收的完整交付期成本，勿只填单张发票的分摊额。0 元项也需填写依据。</Typography.Text>
+    <Space wrap><Button onClick={() => downloadTemplate(month, lines)}>下载缺项成本模板</Button>
       <input type="file" aria-label="选择核定成本文件" accept=".json,application/json" onChange={e => { setFile(e.target.files?.[0] || null); setStatus(''); }} />
-      <Button disabled={!file} loading={loading} onClick={() => void stage()}>核验并暂存成本文件</Button></Space>
+      <Button disabled={!file} loading={loading} onClick={() => void stage()}>上传并校验成本文件</Button></Space>
     {status && <Alert title={status} type={status.startsWith('已核验') ? 'success' : 'warning'} />}
   </Space>;
 }

@@ -15,7 +15,7 @@ const caps = (allow: boolean, read = true) => ({ ...EMPTY_CAPABILITIES, operatio
 const trial = { month: '2026-12', state: 'EMPTY', items: [], cycle_version: 2, total: 0, sealed_at: null, missing_sources: [], can_lock: false };
 const receipt = { batch_id: 37, month: '2026-12', row_count: 2, source_sha256: 'a'.repeat(64) };
 const file = new File(['synthetic'], '不应出现在收据中的名字.xlsx');
-const button = '导入标准补发表';
+const button = '导入补发表';
 
 function page(allowed: boolean, read = true) {
   return <MonthlySalaryTrialPage capabilities={caps(allowed, read)} />;
@@ -28,14 +28,14 @@ async function open() {
   return within(dialog);
 }
 function choose(modal: ReturnType<typeof within>, selected = file) {
-  fireEvent.change(modal.getByLabelText('标准补发表文件'), { target: { files: [selected] } });
+  fireEvent.change(modal.getByLabelText('补发表文件'), { target: { files: [selected] } });
 }
 beforeEach(() => { vi.setSystemTime(new Date(2027, 0, 15)); get.mockReset().mockResolvedValue(ok(trial)); post.mockReset(); });
 afterEach(() => vi.useRealTimers());
 
 it('财务导入和手工调整都不开放补发表；独立授权失去试算前置条件时清除对话框', async () => {
   const view = render(page(false));
-  await screen.findByText('本月已封口，但考勤底表没有明细');
+  await screen.findByText('本月考勤已封口，暂无明细');
   expect(screen.queryByRole('button', { name: button })).not.toBeInTheDocument();
   view.rerender(page(true));
   fireEvent.click(await screen.findByRole('button', { name: button }));
@@ -48,8 +48,8 @@ it('财务导入和手工调整都不开放补发表；独立授权失去试算�
 it('网络结果未知时复用同一请求键，只发送 multipart 文件，成功显示安全回执并重新读取工资试算', async () => {
   post.mockResolvedValueOnce(fail(503, '暂时不能确认结果')).mockResolvedValueOnce(ok({ ...receipt, reason: '不应展示的原因' }));
   const modal = await open();
-  await waitFor(() => expect(modal.getByText(/原 Excel 公式只留档/)).toBeVisible());
-  const submit = modal.getByRole('button', { name: '确认整批导入' });
+  await waitFor(() => expect(modal.getByText(/原 Excel 公式仅留档/)).toBeVisible());
+  const submit = modal.getByRole('button', { name: '确认导入' });
   expect(submit).toBeDisabled();
   choose(modal, new File(['invalid'], 'other.csv'));
   expect(modal.getByText(/请选择非空且不超过/)).toBeVisible();
@@ -66,7 +66,7 @@ it('网络结果未知时复用同一请求键，只发送 multipart 文件，�
   expect((multipart.get('file') as File).size).toBe(file.size);
   fireEvent.click(submit);
   expect(await modal.findByText('批次 #37 已导入 2 行')).toBeVisible();
-  expect(modal.getByText(`SHA-256：${receipt.source_sha256}`)).toBeVisible();
+  expect(modal.getByText(`文件校验码：${receipt.source_sha256}`)).toBeVisible();
   expect(modal.queryByText(/不应出现在|不应展示的原因/)).not.toBeInTheDocument();
   expect(post.mock.calls[1][1].params).toEqual(init.params);
   await waitFor(() => expect(get.mock.calls.filter(([url]) => url === '/api/v1/payroll/monthly-trial')).toHaveLength(2));
@@ -76,7 +76,7 @@ it('过期状态不盲目重试；修订文件另取请求键', async () => {
   post.mockResolvedValueOnce(fail(409, '第 3 行：该员工调整已更新')).mockResolvedValueOnce(ok(receipt));
   const modal = await open();
   choose(modal);
-  const submit = modal.getByRole('button', { name: '确认整批导入' });
+  const submit = modal.getByRole('button', { name: '确认导入' });
   fireEvent.click(submit);
   await modal.findByText('第 3 行：该员工调整已更新');
   expect(submit).toBeDisabled();

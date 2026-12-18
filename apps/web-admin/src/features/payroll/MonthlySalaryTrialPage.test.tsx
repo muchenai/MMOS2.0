@@ -17,7 +17,7 @@ const caps = (enabled = true, extra: Record<string, boolean> = {}) => ({ ...EMPT
 });
 const adjustments = { 'payroll.manage_monthly_salary_adjustments': true };
 const row = { person_id: 1, employee_no: 'MCE_TEST_1', name: '试算测试人员', salary_line: 'PROJECT', profile_versions: [1],
-  adjustment_version: 0, adjustment: null, missing_columns: ['BB'], issues: ['缺少年假来源'], columns: { M: '0.0000', AF: '102.35', BB: null } };
+  adjustment_version: 0, adjustment: null, missing_columns: ['BB'], issues: ['缺少年假来源', 'AN 资格与档案不一致，待核对', 'BB 实发工资为负，请复核代扣归属'], columns: { M: '0.0000', AF: '102.35', BB: null } };
 const trial = { month: '2026-12', state: 'PREVIEW', cycle_version: 4, sealed_at: '2027-01-08T10:00:00+08:00', total: 1,
   items: [row], missing_sources: ['尚无五险实缴'], can_lock: false };
 const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
@@ -38,41 +38,45 @@ describe('月薪试算', () => {
   it('未封口不显示工资或正式动作', async () => {
     get.mockResolvedValue(reply({ ...trial, state: 'NOT_SEALED', total: 0, items: [] }));
     render(<MonthlySalaryTrialPage capabilities={caps()} />);
-    expect(await screen.findByText('2026-12 的双线考勤尚未封口')).toBeInTheDocument();
+    expect(await screen.findByText('2026-12 的月度考勤尚未封口')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /锁账|发薪|导出|调整薪资/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /锁账|归档|发薪|导出|调整薪资/ })).not.toBeInTheDocument();
   });
 
   it('显示服务端金额、零出勤与待补列，对只读人员隐藏财务页签和写操作，展开不泄露证件、卡号', async () => {
-    get.mockResolvedValue(reply({ ...trial, items: [{ ...row, columns: { ...row.columns, BC: '卡号测试标记', BE: '证件测试标记' } }] }));
+    get.mockResolvedValue(reply({ ...trial, items: [{ ...row, columns: { ...row.columns, G: 'FULL_TIME', BC: '卡号测试标记', BE: '证件测试标记' } }] }));
     render(<MonthlySalaryTrialPage capabilities={caps()} />);
     await screen.findByText('MCE_TEST_1');
     expect(screen.getByText('102.35')).toBeVisible();
     expect(screen.getByText('0.0000')).toBeVisible();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     expect(screen.getByText('尚无五险实缴')).toBeVisible();
-    expect(screen.queryByRole('tab', { name: '财务导入' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: '个税与公积金导入' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '调整薪资' })).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByText('MCE_TEST_1').closest('tr')!).getByRole('button'));
-    expect(await screen.findByText('待补列：BB 实发工资')).toBeVisible();
+    expect(await screen.findByText('待补充项：实发工资')).toBeVisible();
+    expect(screen.getByText('全职')).toBeVisible();
+    expect(screen.getByText('稳岗补贴资格与档案不一致，待核对')).toBeVisible();
+    expect(screen.getByText('实发工资为负，请复核代扣归属')).toBeVisible();
+    expect(screen.queryByText(/^(AU|BB|BA|AA|L|M|O|P) /)).not.toBeInTheDocument();
     expect(screen.queryByText(/卡号测试标记|证件测试标记/)).not.toBeInTheDocument();
     expect(get.mock.calls.every(([path]) => path === '/api/v1/payroll/monthly-trial')).toBe(true);
   });
 
-  it('整月对账按需请求，显示待补人数、可用小计和服务端分主体差额', async () => {
+  it('整月汇总核对按需请求，显示待补人数、可用小计和服务端分主体差额', async () => {
     get.mockResolvedValueOnce(reply(trial)).mockResolvedValueOnce(reply({ month: '2026-12', state: 'INCOMPLETE', can_lock: false,
       company: { name: '公司整体', entity_id: null, people: 8, ready_people: 3, totals: null, difference: null },
       entities: [{ name: '测试主体', entity_id: 9, people: 2, ready_people: 2, totals: { AU: '172.00', AS: '11.00', BA: '36.00', BB: '124.11' }, difference: '0.89' }] }));
     render(<MonthlySalaryTrialPage capabilities={caps()} />);
     await screen.findByText('MCE_TEST_1');
     expect(get).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: '整月对账' }));
+    fireEvent.click(screen.getByRole('button', { name: '整月汇总核对' }));
     const modal = within(await screen.findByRole('dialog'));
     const company = (await modal.findByText('公司整体')).closest('tr')!;
     await waitFor(() => expect(within(company).getByText('5')).toBeVisible());
     expect(within(modal.getByText('公司整体').closest('tr')!).getAllByText('—')).toHaveLength(5);
     expect(within(modal.getByText('测试主体').closest('tr')!).getByText('0.89')).toBeVisible();
-    expect(modal.queryByRole('button', { name: /锁账|发薪/ })).not.toBeInTheDocument();
+    expect(modal.queryByRole('button', { name: /锁账|归档|发薪/ })).not.toBeInTheDocument();
     expect(get).toHaveBeenLastCalledWith('/api/v1/payroll/monthly-trial/reconciliation', expect.objectContaining({ params: { query: { month: '2026-12' } } }));
   });
 
@@ -86,22 +90,22 @@ describe('月薪试算', () => {
     fireEvent.click(await screen.findByRole('button', { name: '调整薪资' }));
     const form = within(await screen.findByRole('dialog'));
     expect(form.getByLabelText('调整原因')).toHaveValue('上次核对');
-    fireEvent.change(form.getByLabelText('AR 补发'), { target: { value: '20.50' } });
-    fireEvent.change(form.getByLabelText('AT 扣款'), { target: { value: '3.25' } });
-    fireEvent.click(form.getByRole('button', { name: '保存并刷新试算' }));
+    fireEvent.change(form.getByLabelText('补发金额'), { target: { value: '20.50' } });
+    fireEvent.change(form.getByLabelText('扣款金额'), { target: { value: '3.25' } });
+    fireEvent.click(form.getByRole('button', { name: '保存并刷新' }));
     await waitFor(() => {
       expect(form.getByText('扣款请填写负数或 0，最多两位小数')).toBeVisible();
-      expect(form.getByText('非零补发须填写计算式')).toBeVisible();
+      expect(form.getByText('补发金额不为 0 时，请填写计算过程')).toBeVisible();
     });
     expect(post).not.toHaveBeenCalled();
-    fireEvent.change(form.getByLabelText('补发计算式'), { target: { value: '10+10.50' } });
-    fireEvent.change(form.getByLabelText('AT 扣款'), { target: { value: '-3.25' } });
-    fireEvent.click(form.getByRole('button', { name: '保存并刷新试算' }));
+    fireEvent.change(form.getByLabelText('补发计算过程'), { target: { value: '10+10.50' } });
+    fireEvent.change(form.getByLabelText('扣款金额'), { target: { value: '-3.25' } });
+    fireEvent.click(form.getByRole('button', { name: '保存并刷新' }));
     await form.findByText('暂时无法确认保存结果');
     const body = { month: '2026-12', expected_version: 3, idempotency_key: expect.stringMatching(uuid),
       amounts: { AM: null, AQ: '0.00', AR: '20.50', AS: '0.00', AT: '-3.25' }, reason: '上次核对', approval_ref: '', arrears_formula: '10+10.50', taxable_arrears_formula: '' };
     expect(post).toHaveBeenCalledWith('/api/v1/payroll/monthly-trial/adjustments/{person_id}', { params: { path: { person_id: 1 } }, body });
-    fireEvent.click(form.getByRole('button', { name: '保存并刷新试算' }));
+    fireEvent.click(form.getByRole('button', { name: '保存并刷新' }));
     await screen.findByText('246.80');
     expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
     expect(get).toHaveBeenCalledTimes(2);
@@ -114,7 +118,7 @@ describe('月薪试算', () => {
     await screen.findByText('MCE_TEST_1');
     fireEvent.change(screen.getByLabelText('员工编号'), { target: { value: '待查员工' } });
     fireEvent.click(screen.getByRole('button', { name: '调整薪资' }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '保存并刷新试算' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '保存并刷新' }));
     await screen.findByText(/已清除页面资料/);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText('MCE_TEST_1')).not.toBeInTheDocument();
@@ -128,7 +132,7 @@ describe('月薪试算', () => {
     render(<MonthlySalaryTrialPage capabilities={caps()} />);
     await screen.findByText('MCE_TEST_1');
     fireEvent.change(screen.getByLabelText('员工编号'), { target: { value: '旧月筛选' } });
-    fireEvent.click(screen.getByRole('button', { name: '刷新试算' }));
+    fireEvent.click(screen.getByRole('button', { name: /^刷\s*新$/ }));
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     fireEvent.mouseDown(screen.getByLabelText('工资归属月'));
     fireEvent.click(screen.getByLabelText('工资归属月'));

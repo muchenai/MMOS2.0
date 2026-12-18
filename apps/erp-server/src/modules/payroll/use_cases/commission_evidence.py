@@ -61,7 +61,7 @@ def parse_cost_evidence(raw, month, digest):
             for key, row in rows.items()
         }
     except (ValueError, ValidationError, RecursionError, UnicodeError):
-        raise HttpError(422, "核定成本发布件的内容、归属月、唯一行或指纹不符") from None
+        raise HttpError(422, "请核对成本文件的内容、所属月份、重复行和文件校验码") from None
 
 
 def load_cost_evidence(month, digest):
@@ -70,12 +70,12 @@ def load_cost_evidence(month, digest):
     path = f"payroll/commission-costs/{month}/{digest}.json"
     try:
         if not 0 < default_storage.size(path) <= MAX_BYTES:
-            raise HttpError(422, "核定成本发布件超出允许大小")
+            raise HttpError(422, "成本文件过大")
         with default_storage.open(path, "rb") as stream:
             raw = stream.read(MAX_BYTES + 1)
     except HttpError:
         raise
     except Exception:
         # 私有存储异常可能含签名或对象名，不向普通日志/调用方回显。
-        raise HttpError(409, "核定成本发布件不可读取，请核对私有存储及文件指纹") from None
+        raise HttpError(409, "成本文件无法读取，请核对文件和校验码") from None
     return parse_cost_evidence(raw, month, digest)

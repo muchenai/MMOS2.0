@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { legacyCapabilities } from '../../../apps/web-admin/src/test/fixtures';
 import { pearlBlueApi } from '../fixtures/pearl-blue';
 
-test('财务显式确认后刷新工资草稿，整月对账不把未齐人员的小计当总额', async ({ page }) => {
+test('财务显式确认后刷新工资草稿，整月汇总核对不把未齐人员的小计当总额', async ({ page }) => {
   await pearlBlueApi(page);
   await page.route('**/api/v1/annotation-projects/capabilities', route => route.fulfill({ json: { ...legacyCapabilities, permissions_mode: 'GRANULAR', operations: { 'payroll.view_monthly_salary_trial': true,'payroll.confirm_statutory_imports': true } } }));
   let confirmed=false;
@@ -16,16 +16,16 @@ test('财务显式确认后刷新工资草稿，整月对账不把未齐人员�
   await page.route('**/api/v1/payroll/monthly-trial/reconciliation?*',route=>route.fulfill({json:{month:'2026-12',state:'INCOMPLETE',can_lock:false,company:{entity_id:null,name:'全公司',people:2,ready_people:1,totals:null,difference:null},entities:[{entity_id:2,name:'合成主体',people:2,ready_people:1,totals:null,difference:null}]}}));
   await page.goto('/payroll/monthly-trial');
   await expect(page.getByRole('cell',{name:'MCE-EXAMPLE'})).toBeVisible();
-  await page.getByRole('tab',{name:'财务导入'}).click();
-  await expect(page.getByRole('button',{name:'新建导入预检'})).toHaveCount(0);
-  await page.getByRole('button',{name:'查看批次'}).click();
+  await page.getByRole('tab',{name:'个税与公积金导入'}).click();
+  await expect(page.getByRole('button',{name:'上传个税/公积金表'})).toHaveCount(0);
+  await page.getByRole('button',{name:'查看明细'}).click();
   await page.getByRole('button',{name:'确认导入',exact:true}).click();
   expect(confirms).toBe(0);
   await page.getByRole('button',{name:'确认导入并刷新试算'}).click();
   await expect(page.getByRole('cell',{name:'7601.24'})).toBeVisible();
   expect(confirms).toBe(1);
-  await page.getByRole('button',{name:'整月对账'}).click();
+  await page.getByRole('button',{name:'整月汇总核对'}).click();
   const modal=page.getByRole('dialog');
-  await expect(modal.getByText('尚有待补资料或差额')).toBeVisible();
+  await expect(modal.getByText('有资料待补充或金额不一致')).toBeVisible();
   await expect(modal.getByRole('row').filter({hasText:'全公司'}).getByText('—')).toHaveCount(5);
 });

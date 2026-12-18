@@ -95,7 +95,7 @@ def _select(close_id, kind, file_format, person_id, department):
     entries = PayslipEligibility.objects.filter(close_id=close_id)
     if kind in FORMAL:
         if file_format or person_id or department:
-            raise HttpError(422, "正式底表只接受当前整月锁账范围")
+            raise HttpError(422, "发薪与报税表只能按当前有效版本导出整月数据")
     else:
         if (kind == "EXCEL" and file_format != "XLSX") or (
             kind != "EXCEL" and file_format not in {"PNG", "PDF"}
@@ -112,7 +112,7 @@ def _select(close_id, kind, file_format, person_id, department):
         for pid, sid in entries.order_by("person_id").values_list("person_id", "slip_id")
     ]
     if not selection or (kind not in FORMAL and any(sid is None for _, sid in selection)):
-        raise HttpError(409, "范围为空或存在尚未生成的工资条，未部分导出")
+        raise HttpError(409, "没有可导出的员工或部分工资条尚未生成，本次未导出")
     return selection
 
 
@@ -148,7 +148,7 @@ def request_export(
     def perform():
         selection = _select(close_id, kind, file_format, person_id, department)
         if formal and {pid for pid, _ in selection} != {row["person_id"] for row in snap["rows"]}:
-            raise HttpError(409, "锁账资格不完整，拒绝部分导出")
+            raise HttpError(409, "可导出工资条的人员名单不完整，本次未导出")
         job = PayslipExport.objects.create(
             close_id=close_id,
             requested_by=user,
@@ -376,7 +376,7 @@ def download(actor, job_id, *, formal):
         # 远端 Storage 的异常可能携带签名地址；不把适配器错误回传到页面或普通日志。
         raise HttpError(503, "私有文件暂不可读或校验失败") from None
     if hashlib.sha256(content).hexdigest() != job.sha256:
-        raise HttpError(503, "文件指纹校验失败")
+        raise HttpError(503, "文件校验失败，请重新生成")
     with transaction.atomic():
         _valid_state(job)
         user = _permit(actor, formal)

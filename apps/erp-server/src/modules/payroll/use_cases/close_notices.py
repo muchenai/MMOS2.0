@@ -167,12 +167,12 @@ def _message(notice):
     if notice.kind == Kind.CORRECTION:
         period = notice.action.draft.cycle.month.strftime("%Y-%m")
         return (
-            f"{period} 工资已发起更正。请在归档管理台核对依据，并在重新锁账后办理工资条更正版送达。"
+            f"{period} 工资已发起更正。请在「月薪核对归档」核对依据，重新核对通过后送达更正工资条。"
         )
     period = notice.draft.cycle.month.strftime("%Y-%m")
     return (
-        f"{period} 工资草稿修订 {notice.revision} 前置预检提醒："
-        f"{notice.get_kind_display()}。请登录月薪归档核对。"
+        f"{period} 算薪前提醒（草稿版本 {notice.revision}）："
+        f"{notice.get_kind_display()}。请前往「月薪核对归档」查看。"
     )
 
 

@@ -219,7 +219,7 @@ def test_multiple_files_require_individual_merge_with_pre_clear_audit(
     configure(settings, entity, [a, b])
     batch = stage(setup_data, a, b)
     assert [r["allowed_decisions"] for r in batch["rows"]] == [["MERGE_TAX_SLIPS"]] * 2
-    with pytest.raises(HttpError, match="阻断"):
+    with pytest.raises(HttpError, match="导入前请先处理以下问题"):
         confirm(actor, batch)
     row0, row1 = batch["rows"]
     reason = "受控依据中含不应出现在日志的合成证件：" + DOC
@@ -231,9 +231,11 @@ def test_multiple_files_require_individual_merge_with_pre_clear_audit(
     last = review(actor, newer, row1, "MERGE_TAX_SLIPS", key="review-2")
     assert last["can_confirm"] and last["totals"]["tax"] == "9.25"
     logs = list(m.PayrollSensitiveAuditLog.objects.filter(action="STATUTORY_MERGE_TAX_SLIPS"))
-    assert len(logs) == 2 and logs[0].detail_json["before_issue"] == "multiple_tax_slips"
+    assert len(logs) == 2
+    first = next(log for log in logs if log.detail_json["row_id"] == row0["id"])
+    assert first.detail_json["before_issue"] == "multiple_tax_slips"
     assert all(DOC not in str(log.detail_json) + log.reason for log in logs)
-    op = m.PayrollStatutoryRequest.objects.get(pk=logs[0].detail_json["request_id"])
+    op = m.PayrollStatutoryRequest.objects.get(pk=first.detail_json["request_id"])
     assert DOC not in op.reason_ciphertext
     assert (
         Fernet(settings.PAYROLL_IDENTITY_ENCRYPTION_KEYS[op.reason_key_version])
@@ -264,7 +266,7 @@ def test_ambiguous_labor_only_live_original_candidate_with_equal_au(
         wrong.pk: False,
     }
     for invalid in (wrong, outside):
-        with pytest.raises(HttpError, match="原始预检"):
+        with pytest.raises(HttpError, match="首次检查时匹配到的劳务人员"):
             review(actor, batch, row, "SELECT_CANDIDATE", pid=invalid.pk)
     newer = review(actor, batch, row, "SELECT_CANDIDATE", pid=right.pk)
     assert newer["can_confirm"]
@@ -339,7 +341,7 @@ def test_confirmation_rechecks_identity_config_or_seal(setup_data, settings, mon
         )
     else:
         m.PayrollEntity.objects.filter(pk=entity.pk).update(is_enabled=False)
-    with pytest.raises(HttpError, match="重新预检"):
+    with pytest.raises(HttpError, match="请重新上传检查"):
         confirm(actor, batch)
     assert not service.get_statutory_batch(actor, batch["id"])["can_confirm"]
     assert service.confirmed_deductions_for_people(SALARY, [p.pk]) == {}
@@ -378,7 +380,7 @@ def test_reuploads_blocked_by_file_and_monthly_person_not_by_filename(
         == "deduction_already_confirmed"
     )
     for blocked in (duplicate, other):
-        with pytest.raises(HttpError, match="阻断"):
+        with pytest.raises(HttpError, match="导入前请先处理以下问题"):
             confirm(actor, blocked, key="not-posted")
     assert service.confirmed_deductions_for_people(SALARY, [p.pk]) == {p.pk: {"AV": D(8)}}
     assert m.MonthlyPayrollDraft.objects.get().revision == 1
@@ -406,9 +408,9 @@ def test_whole_transaction_rollback_on_audit_failure_and_locked_draft(
     assert m.MonthlyPayrollDraft.objects.get().revision == 0
     m.MonthlyPayrollDraft.objects.update(state="LOCKED")
     assert "salary_month_locked" in service.get_statutory_batch(actor, batch["id"])["issues"]
-    with pytest.raises(HttpError, match="锁账"):
+    with pytest.raises(HttpError, match="本月工资已归档"):
         confirm(actor, batch)
-    with pytest.raises(HttpError, match="锁账"):
+    with pytest.raises(HttpError, match="本月工资已归档"):
         stage(setup_data, f, key="after-lock")
 
 

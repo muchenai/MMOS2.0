@@ -186,7 +186,7 @@ def test_missing_inputs_employee_filter_and_month_boundary(identity, client):
     r = client.get(URL, {**MONTH, "employee_no": other.employee_no}).json()
     assert r["total"] == 1 and r["items"][0]["person_id"] == other.pk
     assert r["items"][0]["columns"]["M"] is None and any(
-        "缺行" in reason for reason in r["items"][0]["issues"]
+        "缺少该员工的考勤记录" in reason for reason in r["items"][0]["issues"]
     )
     assert client.get(URL, {**MONTH, "employee_no": "MCE_UNKNOWN"}).json()["items"] == []
 

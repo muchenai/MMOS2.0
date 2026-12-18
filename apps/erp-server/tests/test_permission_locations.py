@@ -168,6 +168,21 @@ def test_descriptions_moved_from_frontend_overlay_are_served():
     assert items["iam.fin_bank_account_number_view"]["description"]
 
 
+def test_payroll_permissions_use_the_same_plain_names_as_the_admin_pages():
+    items = items_by_code()
+    for code, title, action in (
+        ("view_monthly_salary_trial", "月薪试算", "查看月薪试算"),
+        ("correct_statutory_tax", "月薪试算", "更正并确认整月个税"),
+        ("prepare_monthly_salary", "月薪核对归档", "执行月薪试算核对"),
+        ("reopen_monthly_salary", "月薪核对归档", "重算并更正月薪"),
+        ("generate_funding_estimates", "发薪备资预估", "生成发薪备资预估"),
+        ("view_payslips", "每月工资条", "查看员工工资条"),
+    ):
+        item = items[f"payroll.{code}"]
+        assert PAGES[item["page_key"]].path == ("薪资管理", title)
+        assert item["name"] == action
+
+
 def test_catalogue_and_menu_pages_validate_against_the_contract():
     for item in catalog_items():
         AuthorizationCatalogItem.model_validate(item)

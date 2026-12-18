@@ -7,12 +7,13 @@ import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ApiError, type Capabilities } from '../projects/api';
 import { canOperate, PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
+import { employmentTypeLabel } from '../hr/employmentTypeLabels';
 import { canViewMonthlyTrial } from './access';
 import { ArrearsImport } from './ArrearsImport';
 import { MonthlyAdjustmentModal } from './MonthlyAdjustmentModal';
 import { MonthlyReconciliation } from './MonthlyReconciliation';
 import { monthlyTrialApi, type TrialRow } from './monthlyTrialApi';
-import { trialColumns } from './monthlyTrialColumns';
+import { salaryIssueLabel, trialColumns } from './monthlyTrialColumns';
 import { type OnPayrollDenied, usePayrollRead } from './monthlyTrialRequests';
 import { StatutoryBatches } from './StatutoryBatches';
 
@@ -22,21 +23,21 @@ type Access = { canAdjust: boolean; canImportArrears: boolean; canManageImports:
 
 function Cell({ row, code }: { row: TrialRow; code: string }) {
   const value = row.columns[code];
-  return value == null ? <Typography.Text type="secondary">—</Typography.Text> : <span>{value}</span>;
+  return value == null ? <Typography.Text type="secondary">—</Typography.Text> : <span>{code === 'G' ? employmentTypeLabel(value) : value}</span>;
 }
 
 function RowDetails({ row }: { row: TrialRow }) {
   const adjustment = row.adjustment;
   return <Space orientation="vertical" style={{ width: '100%' }}>
     <Typography.Text>薪资标准版本：{row.profile_versions.map(v => `V${v}`).join(' → ') || '无有效版本'}</Typography.Text>
-    {row.source_refs && Object.keys(row.source_refs).length > 0 && <Typography.Text>核对依据：{Object.entries(row.source_refs).map(([key, ref]) => `${({ attendance: '封口考勤', adjustment: '手工调整', benefits: '补贴', performance: '提成与绩效', training: '培训', insurance: '五险', social_fee_month: '五险费款月', tax: '个税批次', fund: '公积金批次' } as Record<string,string>)[key] ?? key} ${ref}`).join('；')}</Typography.Text>}
-    {row.missing_columns.length > 0 && <Typography.Text>待补列：{row.missing_columns.map(code => `${code} ${trialColumns[code] ?? ''}`.trim()).join('、')}</Typography.Text>}
-    {row.issues.length > 0 && <ul>{row.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>}
+    {row.source_refs && Object.keys(row.source_refs).length > 0 && <Typography.Text>数据来源：{Object.entries(row.source_refs).map(([key, ref]) => `${({ attendance: '已封口考勤', adjustment: '手工调整', benefits: '补贴', performance: '提成与绩效', training: '培训', insurance: '五险', social_fee_month: '五险费款月', tax: '个税批次', fund: '公积金批次' } as Record<string,string>)[key] ?? key} ${ref}`).join('；')}</Typography.Text>}
+    {row.missing_columns.length > 0 && <Typography.Text>待补充项：{row.missing_columns.map(code => trialColumns[code] ?? '其他工资项目').join('、')}</Typography.Text>}
+    {row.issues.length > 0 && <ul>{row.issues.map(issue => <li key={issue}>{salaryIssueLabel(issue)}</li>)}</ul>}
     {adjustment && <Descriptions bordered size="small" title={`已保存的薪资调整 V${row.adjustment_version}`} items={[
       { key: 'reason', label: '调整原因', children: adjustment.reason }, { key: 'approval', label: '审批依据或单号', children: adjustment.approval_ref || '—' },
       { key: 'arrears', label: '补发计算说明', children: adjustment.arrears_formula || '—' }, { key: 'taxable', label: '补发应报税计算说明', children: adjustment.taxable_arrears_formula || '—' },
     ]} />}
-    <Descriptions size="small" bordered items={Object.entries(trialColumns).map(([code, title]) => ({ key: code, label: `${code} ${title}`, children: <Cell row={row} code={code} /> }))} />
+    <Descriptions size="small" bordered items={Object.entries(trialColumns).map(([code, title]) => ({ key: code, label: title, children: <Cell row={row} code={code} /> }))} />
   </Space>;
 }
 
@@ -49,19 +50,19 @@ function TrialRows({ month, employeeNo, page, onPage, canAdjust, onDenied }: {
   const [editing, setEditing] = useState<number>();
   const data = state.data;
   if (state.error || !data) return <ResourceState error={state.error} reload={state.reload} />;
-  if (data.state === 'NOT_SEALED') return <Alert showIcon type="info" title={`${month} 的双线考勤尚未封口`} description="考勤封口后可查看本月试算明细。" />;
+  if (data.state === 'NOT_SEALED') return <Alert showIcon type="info" title={`${month} 的月度考勤尚未封口`} description="考勤封口后可查看本月试算明细。" />;
   const selected = data.items.find(row => row.person_id === editing);
   return <Space orientation="vertical" style={{ width: '100%' }}>
-    <Alert showIcon type="warning" title={data.state === 'EMPTY' ? '本月已封口，但考勤底表没有明细' : `核对草稿 · 考勤封口版本 V${data.cycle_version}`} description={<>
+    <Alert showIcon type="warning" title={data.state === 'EMPTY' ? '本月考勤已封口，暂无明细' : `本月试算草稿（考勤版本 V${data.cycle_version}）`} description={<>
       <div>封口时间：{formatDateTime(data.sealed_at)}。横线表示待补或不适用。</div>
       {data.missing_sources.map(text => <div key={text}>{text}</div>)}
     </>} />
     <Table<TrialRow> size="small" rowKey="person_id" dataSource={data.items} scroll={{ x: 1400 }}
-      locale={{ emptyText: '没有匹配的核对人员' }}
+      locale={{ emptyText: '未找到匹配人员' }}
       pagination={{ current: page, pageSize, total: data.total, showSizeChanger: false, onChange: onPage }}
       columns={[
         { title: '员工编号', dataIndex: 'employee_no' }, { title: '姓名', dataIndex: 'name' },
-        ...['L', 'M', 'O', 'P', 'AA', 'AD', 'AF', 'AG', 'AU', 'BA', 'BB'].map(code => ({ title: `${code} ${trialColumns[code]}`, key: code, render: (_: unknown, row: TrialRow) => <Cell row={row} code={code} /> })),
+        ...['L', 'M', 'O', 'P', 'AA', 'AD', 'AF', 'AG', 'AU', 'BA', 'BB'].map(code => ({ title: trialColumns[code], key: code, render: (_: unknown, row: TrialRow) => <Cell row={row} code={code} /> })),
         { title: '核对提示', render: (_: unknown, row: TrialRow) => `${row.issues.length} 项` },
         ...(canAdjust ? [{ title: '操作', key: 'adjust', render: (_: unknown, row: TrialRow) => <Button size="small" onClick={() => setEditing(row.person_id)}>调整薪资</Button> }] : []),
       ]} expandable={{ expandedRowRender: row => <RowDetails row={row} /> }} />
@@ -81,14 +82,14 @@ function TrialWorkspace({ month, onMonth, tab, onTab, canAdjust, canImportArrear
   const [showReconciliation, setShowReconciliation] = useState(false);
   const hasFinance = canManageImports || canConfirmImports;
   return <ScrollableListPage title="月薪试算" activeKey={tab}
-    tabs={hasFinance ? [{ key: 'trial', label: '月薪试算' }, { key: 'finance', label: '财务导入' }] : undefined}
+    tabs={hasFinance ? [{ key: 'trial', label: '月薪明细' }, { key: 'finance', label: '个税与公积金导入' }] : undefined}
     onTabChange={key => { setShowReconciliation(false); setConfirmedBatch(undefined); onTab(key === 'finance' ? 'finance' : 'trial'); }}
     actions={tab === 'trial' && <Space wrap>
       {canImportArrears && <ArrearsImport month={month} onDenied={onDenied} onImported={() => setRevision(n => n + 1)} />}
-      <Button onClick={() => setShowReconciliation(true)}>整月对账</Button><Button onClick={() => setRevision(n => n + 1)}>刷新试算</Button></Space>}
+      <Button onClick={() => setShowReconciliation(true)}>整月汇总核对</Button><Button onClick={() => setRevision(n => n + 1)}>刷新</Button></Space>}
     filters={<Space wrap>
       <DatePicker picker="month" aria-label="工资归属月" allowClear={false} value={dayjs(`${month}-01`)} onChange={value => { if (value) onMonth(value.format('YYYY-MM')); }} />
-      {tab === 'trial' && <Input.Search aria-label="员工编号" placeholder="精确查询员工编号" allowClear maxLength={64} value={input}
+      {tab === 'trial' && <Input.Search aria-label="员工编号" placeholder="请输入完整员工编号" allowClear maxLength={64} value={input}
         onChange={event => setInput(event.target.value)} onSearch={value => { setEmployeeNo(value.trim()); setPage(1); }} />}
     </Space>}>
     {tab === 'finance' ? <StatutoryBatches month={month} canManage={canManageImports} canConfirm={canConfirmImports} canCorrect={canCorrectTax} onDenied={onDenied}

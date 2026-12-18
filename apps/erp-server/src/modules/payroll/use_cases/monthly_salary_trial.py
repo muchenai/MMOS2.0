@@ -55,8 +55,8 @@ COLUMNS = (
     *(f"B{c}" for c in "ABCDEF"),
 )
 PENDING = (
-    "各行按来源列出缺数；未确认的补贴和税费不计为零。草稿对账不等于锁账。",
-    "核对范围合并封口考勤、有期内档案、权威发布件和已核手工记录；来源不全时不是最终发薪名单。",
+    "未确认的补贴和税费显示为待补充，不按 0 元计算。核对草稿不会归档。",
+    "名单来自已封口的考勤、本月薪资档案、已确认的数据和手工记录。资料不全时，发薪名单仍可能变化。",
 )
 
 
@@ -219,7 +219,7 @@ def _trial_row(
         if required > 0 and attendance >= 0:
             values["P"] = max(attendance - required, ZERO)
         else:
-            issues.append("封口应出勤或有效出勤不合法。")
+            issues.append("请核对已封口的应出勤和实际出勤天数。")
     supp_leaves = proof.get("leaves") if row is not None and proof and "leaves" in proof else None
     supp_digest = proof["digest"] if supp_leaves is not None else None
     try:
@@ -289,7 +289,7 @@ def _trial_row(
             after.profile, used, kind, start, spans[-1].last == end, values, issues
         )
         if values["J"] is None:
-            issues.append("不能从一期劳务报税标签推断连续或非连续劳务。")
+            issues.append("请确认劳务报税类型是连续劳务还是非连续劳务。")
         if special:
             rates.check_exception(
                 approval,
@@ -341,7 +341,7 @@ def _trial_row(
     if row is not None and values["Q"] is None:
         issues.append("带薪年假来源未确认，或跨月审批尚未分摊。")
     if row is None and "exception_kind" not in extra:
-        issues.append("本月核对名单有此人，但封口考勤缺行，未按零出勤计薪。")
+        issues.append("本月缺少该员工的考勤记录，未按零出勤计薪。")
     return {
         **extra,
         "person_id": person.pk,

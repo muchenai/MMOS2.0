@@ -111,9 +111,9 @@ def monthly_salary_reconciliation(actor, *, month):
                 company["people"] += count
                 groups[None]["people"] += count
                 names[None] = "人员或主体待核对"
-                notes.append(f"发布件中有 {count} 人无法关联人员主库，不纳入完整合计。")
+                notes.append(f"有 {count} 人未匹配到人员档案，未计入总额。")
             if not coverage:
-                notes.append("未取得本月全部权威发布件，当前名单不能作为正式发薪名单。")
+                notes.append("本月数据尚未收齐，当前名单不能用于正式发薪。")
     result = _out(company, None, "全公司")
     if notes:
         result.update(totals=None, difference=None)
