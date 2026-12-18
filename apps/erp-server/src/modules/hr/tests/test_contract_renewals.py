@@ -413,7 +413,6 @@ def test_contract_completion_closes_old_contract_on_effective_day_and_keeps_nda(
     grant_operation(person, "hr.change_employmentcontract")
     grant_operation(person, "hr.view_employmentcontract_original")
     old = EmploymentContract.objects.create(
-        pk=31,
         details={
             "source": "hr_historical_material",
             "person_id": person.pk,
@@ -441,7 +440,16 @@ def test_contract_completion_closes_old_contract_on_effective_day_and_keeps_nda(
             },
         },
     )
-    record = _renewal(person, stage="人事办理中")
+    record = _renewal(
+        person,
+        stage="人事办理中",
+        original_contract={
+            "id": old.pk,
+            "number": "OLD-31",
+            "starts_on": "2026-01-01",
+            "ends_on": "2026-12-31",
+        },
+    )
     new_contract = EmploymentContract.objects.create(
         details={
             "source": "hr_historical_material",
