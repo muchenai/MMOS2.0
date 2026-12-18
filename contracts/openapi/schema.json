@@ -81451,6 +81451,40 @@
         "title": "ScheduleProject",
         "type": "object"
       },
+      "ScheduleProjectOption": {
+        "properties": {
+          "current": {
+            "default": true,
+            "title": "Current",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ScheduleProjectOption",
+        "type": "object"
+      },
       "ScheduleRestSummary": {
         "properties": {
           "original_pm_name": {
@@ -82051,11 +82085,25 @@
             "title": "Items",
             "type": "array"
           },
+          "major_options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Major Options",
+            "type": "array"
+          },
           "managers": {
             "items": {
               "$ref": "#/components/schemas/ScheduleOption"
             },
             "title": "Managers",
+            "type": "array"
+          },
+          "project_options": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleProjectOption"
+            },
+            "title": "Project Options",
             "type": "array"
           },
           "scope_total": {
@@ -120375,6 +120423,26 @@
           },
           {
             "in": "query",
+            "name": "project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Ids"
+            }
+          },
+          {
+            "in": "query",
             "name": "search",
             "required": false,
             "schema": {
@@ -120395,12 +120463,50 @@
           },
           {
             "in": "query",
+            "name": "member_types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Member Types"
+            }
+          },
+          {
+            "in": "query",
             "name": "training_stage",
             "required": false,
             "schema": {
               "default": "",
               "title": "Training Stage",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "training_stages",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Training Stages"
             }
           },
           {
@@ -120415,6 +120521,25 @@
           },
           {
             "in": "query",
+            "name": "anomalies",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Anomalies"
+            }
+          },
+          {
+            "in": "query",
             "name": "special_plan",
             "required": false,
             "schema": {
@@ -120425,12 +120550,50 @@
           },
           {
             "in": "query",
+            "name": "special_plans",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Special Plans"
+            }
+          },
+          {
+            "in": "query",
             "name": "work_type",
             "required": false,
             "schema": {
               "default": "",
               "title": "Work Type",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "work_types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Work Types"
             }
           },
           {
@@ -131909,6 +132072,26 @@
           },
           {
             "in": "query",
+            "name": "project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Ids"
+            }
+          },
+          {
+            "in": "query",
             "name": "arrangement_id",
             "required": false,
             "schema": {
@@ -132007,12 +132190,51 @@
           },
           {
             "in": "query",
+            "name": "manager_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Manager Ids"
+            }
+          },
+          {
+            "in": "query",
             "name": "classification",
             "required": false,
             "schema": {
               "default": "",
               "title": "Classification",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "classifications",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Classifications"
             }
           },
           {
@@ -132027,12 +132249,50 @@
           },
           {
             "in": "query",
+            "name": "relations",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Relations"
+            }
+          },
+          {
+            "in": "query",
             "name": "status",
             "required": false,
             "schema": {
               "default": "",
               "title": "Status",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Statuses"
             }
           },
           {
@@ -132085,6 +132345,25 @@
           },
           {
             "in": "query",
+            "name": "majors",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Majors"
+            }
+          },
+          {
+            "in": "query",
             "name": "starts_from",
             "required": false,
             "schema": {
@@ -132125,6 +132404,25 @@
               "default": "",
               "title": "Availability",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "availabilities",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Availabilities"
             }
           },
           {

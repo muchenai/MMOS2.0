@@ -49,16 +49,19 @@ const releaseRow: Row = {
   overdue: false,
 };
 
-it('可用人员只有调休实习生和已释放全职两个人员池且不渲染左侧项目栏', async () => {
+it('可用人员只有调休实习生和已释放全职两个人员池，不渲染左侧项目栏与批量搜索按钮', async () => {
   render(<PersonnelPoolPage navigate={vi.fn()} />);
   expect(await screen.findByRole('tab', { name: '调休实习生' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['调休实习生', '已释放全职']);
   expect(screen.queryByRole('complementary')).toBeNull();
-  expect(screen.getByRole('textbox', { name: '搜索项目名称或项目编号' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '批量搜索' })).toBeNull();
+  expect(screen.queryByText('批量搜索姓名或员工编号')).toBeNull();
+  expect(screen.getByRole('combobox', { name: '项目筛选' })).toBeInTheDocument();
   expect(schedulingApi.rows).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'intern' }), expect.any(AbortSignal));
   fireEvent.click(screen.getByRole('tab', { name: '已释放全职' }));
   expect(screen.queryByRole('complementary')).toBeNull();
-  expect(screen.getByRole('textbox', { name: '搜索项目名称或项目编号' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '批量搜索' })).toBeNull();
+  expect(screen.getByRole('combobox', { name: '项目筛选' })).toBeInTheDocument();
   expect(schedulingApi.rows).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'fulltime' }), expect.any(AbortSignal));
 });
 
@@ -94,29 +97,56 @@ it('view=fulltime 直接打开已释放全职', async () => {
   expect(await screen.findByRole('tab', { name: '已释放全职' })).toHaveAttribute('aria-selected', 'true');
 });
 
-it.each(['intern', 'fulltime'] as const)('%s 支持按项目名称和项目编号搜索并可重置', async (view) => {
+it.each(['intern', 'fulltime'] as const)('%s 支持按项目名称和编号搜索并多选项目、状态、PM 后重置', async (view) => {
   vi.mocked(schedulingApi.rows).mockResolvedValue({
-    total: 1,
+    total: 2,
+    project_options: [
+      { id: 7, name: '项目七', project_code: 'PRJ-007', current: true },
+      { id: 8, name: '项目八', project_code: 'PRJ-008', current: true },
+    ],
+    managers: [
+      { id: 9, name: '经理甲' },
+      { id: 10, name: '经理乙' },
+    ],
     items: [{ ...releaseRow, project_code: 'PRJ-007' }],
   });
   window.history.replaceState(null, '', `/project-intern-pool?view=${view}`);
   render(<PersonnelPoolPage navigate={vi.fn()} />);
-  const projectSearch = await screen.findByRole('textbox', { name: '搜索项目名称或项目编号' });
+  const projectCombo = await screen.findByRole('combobox', { name: '项目筛选' });
   expect(screen.queryByRole('complementary')).toBeNull();
   expect(await screen.findByText('PRJ-007')).toBeVisible();
 
-  fireEvent.change(projectSearch, { target: { value: '项目七' } });
+  fireEvent.mouseDown(projectCombo);
+  fireEvent.change(projectCombo, { target: { value: 'PRJ-007' } });
+  fireEvent.click(
+    await screen.findByText('项目七 · PRJ-007', { selector: '.ant-select-item-option-content' }),
+  );
   expect(schedulingApi.rows).toHaveBeenLastCalledWith(
-    expect.objectContaining({ view, project_search: '项目七' }),
+    expect.objectContaining({ view, project_ids: [7] }),
     expect.any(AbortSignal),
   );
-  fireEvent.change(projectSearch, { target: { value: 'PRJ-007' } });
+
+  fireEvent.change(projectCombo, { target: { value: '项目八' } });
+  fireEvent.click(
+    await screen.findByText('项目八 · PRJ-008', { selector: '.ant-select-item-option-content' }),
+  );
   expect(schedulingApi.rows).toHaveBeenLastCalledWith(
-    expect.objectContaining({ view, project_search: 'PRJ-007' }),
+    expect.objectContaining({ view, project_ids: [7, 8] }),
     expect.any(AbortSignal),
   );
+
+  const pmCombo = screen.getByRole('combobox', {
+    name: view === 'intern' ? '筛选前任 PM' : '筛选所属 PM',
+  });
+  fireEvent.mouseDown(pmCombo);
+  fireEvent.click(await screen.findByText('经理甲', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(await screen.findByText('经理乙', { selector: '.ant-select-item-option-content' }));
+  expect(schedulingApi.rows).toHaveBeenLastCalledWith(
+    expect.objectContaining({ view, project_ids: [7, 8], manager_ids: [9, 10] }),
+    expect.any(AbortSignal),
+  );
+
   fireEvent.click(screen.getByRole('button', { name: '重置筛选' }));
-  expect(projectSearch).toHaveValue('');
   expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toEqual({ view, offset: 0, limit: 10 });
 });
 
@@ -164,7 +194,12 @@ it('从已释放全职详情成功取消预计释放后收起抽屉并保留当�
   expect(screen.queryByText('安排详情')).toBeNull();
 });
 
-it('persists fulltime pool tab and search across returning from person detail', async () => {
+it('persists fulltime pool tab and multi-select project filter across returning from person detail', async () => {
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    total: 1,
+    project_options: [{ id: 7, name: '项目七', project_code: 'PRJ-007', current: true }],
+    items: [{ ...releaseRow, project_code: 'PRJ-007' }],
+  });
   const renderPool = () => (
     <PilotNavigationProvider path="/project-intern-pool" userId={7}>
       <PersonnelPoolPage navigate={vi.fn()} canReadPerson />
@@ -174,31 +209,34 @@ it('persists fulltime pool tab and search across returning from person detail', 
   fireEvent.click(await screen.findByRole('tab', { name: '已释放全职' }));
   const search = screen.getByRole('textbox', { name: '搜索姓名、员工编号或工作经历' });
   fireEvent.change(search, { target: { value: '语音转写' } });
-  const projectSearch = screen.getByRole('textbox', { name: '搜索项目名称或项目编号' });
-  fireEvent.change(projectSearch, { target: { value: 'PRJ-007' } });
+  const projectCombo = screen.getByRole('combobox', { name: '项目筛选' });
+  fireEvent.mouseDown(projectCombo);
+  fireEvent.click(
+    await screen.findByText('项目七 · PRJ-007', { selector: '.ant-select-item-option-content' }),
+  );
   expect(await screen.findByRole('tab', { name: '已释放全职' })).toHaveAttribute('aria-selected', 'true');
   view.unmount();
 
-  // Bare URL return from /people/:id restores fulltime tab and its search & project_search queries.
+  // Bare URL return from /people/:id restores fulltime tab and its search & project_ids queries.
   window.history.replaceState(null, '', '/project-intern-pool');
   vi.mocked(schedulingApi.rows).mockClear();
   render(renderPool());
   expect(await screen.findByRole('tab', { name: '已释放全职' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('textbox', { name: '搜索姓名、员工编号或工作经历' })).toHaveValue('语音转写');
-  expect(screen.getByRole('textbox', { name: '搜索项目名称或项目编号' })).toHaveValue('PRJ-007');
   expect(schedulingApi.rows).toHaveBeenCalledWith(
-    expect.objectContaining({ view: 'fulltime', search: '语音转写', project_search: 'PRJ-007' }),
+    expect.objectContaining({ view: 'fulltime', search: '语音转写', project_ids: [7] }),
     expect.any(AbortSignal),
   );
 });
 
 it.each(['intern', 'fulltime'] as const)(
-  '可用人员 %s 默认展开全部筛选并支持能力标签、学历、专业筛选与列表展示',
+  '可用人员 %s 默认展开全部筛选并支持能力标签、学历、专业多选与列表展示',
   async (view) => {
     vi.mocked(schedulingApi.rows).mockResolvedValue({
       total: 1,
       education_options: ['大专', '成人本科', '本科', '硕士研究生', '博士研究生'],
       ability_tag_options: ['双语评测', '代码质检'],
+      major_options: ['软件工程', '计算机科学与技术'],
       items: [
         {
           ...releaseRow,
@@ -219,7 +257,7 @@ it.each(['intern', 'fulltime'] as const)(
     expect(screen.queryByText(/来源待接入/)).toBeNull();
     expect(screen.getByRole('combobox', { name: '能力标签筛选' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: '学历筛选' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: '专业筛选' })).toBeVisible();
+    expect(screen.getByRole('combobox', { name: '专业筛选' })).toBeInTheDocument();
 
     expect(screen.getByRole('columnheader', { name: '学历 / 专业' })).toBeVisible();
     expect(screen.getByRole('columnheader', { name: '能力标签' })).toBeVisible();
@@ -240,15 +278,21 @@ it.each(['intern', 'fulltime'] as const)(
     fireEvent.click(
       await screen.findByText('本科', { selector: '.ant-select-item-option-content' }),
     );
-    fireEvent.change(screen.getByRole('textbox', { name: '专业筛选' }), {
-      target: { value: '软件' },
-    });
+
+    const majorCombo = screen.getByRole('combobox', { name: '专业筛选' });
+    fireEvent.mouseDown(majorCombo);
+    fireEvent.click(
+      await screen.findByText('软件工程', { selector: '.ant-select-item-option-content' }),
+    );
+    fireEvent.change(majorCombo, { target: { value: '英语' } });
+    fireEvent.keyDown(majorCombo, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13 });
+
     expect(schedulingApi.rows).toHaveBeenLastCalledWith(
       expect.objectContaining({
         view,
         ability_tags: ['代码质检'],
         educations: ['本科'],
-        major: '软件',
+        majors: ['软件工程', '英语'],
       }),
       expect.any(AbortSignal),
     );

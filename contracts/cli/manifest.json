@@ -72494,6 +72494,22 @@
             "default": null,
             "title": "Arrangement Id"
           },
+          "availabilities": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Availabilities"
+          },
           "availability": {
             "default": "",
             "maxLength": 64,
@@ -72518,6 +72534,22 @@
             "maxLength": 64,
             "title": "Classification",
             "type": "string"
+          },
+          "classifications": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Classifications"
           },
           "digest_id": {
             "anyOf": [
@@ -72561,6 +72593,22 @@
             "title": "Major",
             "type": "string"
           },
+          "majors": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Majors"
+          },
           "manager_id": {
             "anyOf": [
               {
@@ -72573,6 +72621,22 @@
             ],
             "default": null,
             "title": "Manager Id"
+          },
+          "manager_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Manager Ids"
           },
           "offset": {
             "default": 0,
@@ -72594,6 +72658,22 @@
             "default": null,
             "title": "Project Id"
           },
+          "project_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Ids"
+          },
           "project_search": {
             "default": "",
             "maxLength": 200,
@@ -72605,6 +72685,22 @@
             "maxLength": 64,
             "title": "Relation",
             "type": "string"
+          },
+          "relations": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Relations"
           },
           "row_key": {
             "default": "",
@@ -72654,6 +72750,22 @@
             "maxLength": 64,
             "title": "Status",
             "type": "string"
+          },
+          "statuses": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Statuses"
           },
           "todo": {
             "anyOf": [
@@ -72956,6 +73068,41 @@
               "projects"
             ],
             "title": "ScheduleOutputCheck",
+            "type": "object"
+          },
+          "ScheduleProjectOption": {
+            "properties": {
+              "current": {
+                "default": true,
+                "title": "Current",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "project_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Code"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "title": "ScheduleProjectOption",
             "type": "object"
           },
           "ScheduleRestSummary": {
@@ -73652,6 +73799,13 @@
             "title": "Items",
             "type": "array"
           },
+          "major_options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Major Options",
+            "type": "array"
+          },
           "managers": {
             "items": {
               "$ref": "#/$defs/ScheduleOption"
@@ -73675,6 +73829,13 @@
             "default": 1,
             "title": "Pages Read",
             "type": "integer"
+          },
+          "project_options": {
+            "items": {
+              "$ref": "#/$defs/ScheduleProjectOption"
+            },
+            "title": "Project Options",
+            "type": "array"
           },
           "scope_total": {
             "anyOf": [
@@ -74818,6 +74979,22 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "anomalies": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Anomalies"
+          },
           "anomaly": {
             "default": "",
             "maxLength": 64,
@@ -74836,6 +75013,22 @@
             "maxLength": 64,
             "title": "Member Type",
             "type": "string"
+          },
+          "member_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Member Types"
           },
           "offset": {
             "default": 0,
@@ -74857,6 +75050,22 @@
             "default": null,
             "title": "Project Id"
           },
+          "project_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Ids"
+          },
           "search": {
             "default": "",
             "maxLength": 200,
@@ -74869,17 +75078,65 @@
             "title": "Special Plan",
             "type": "string"
           },
+          "special_plans": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Special Plans"
+          },
           "training_stage": {
             "default": "",
             "maxLength": 64,
             "title": "Training Stage",
             "type": "string"
           },
+          "training_stages": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Training Stages"
+          },
           "work_type": {
             "default": "",
             "maxLength": 64,
             "title": "Work Type",
             "type": "string"
+          },
+          "work_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Work Types"
           }
         },
         "title": "ProjectPersonnelSummaryInput",

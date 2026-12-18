@@ -231,10 +231,13 @@ it('调休深链打开调休记录页签，关闭详情回到该页签列表', a
   expect(navigate).toHaveBeenCalledWith('/project-people?view=rests');
 });
 
-it('在项人员移除左侧项目栏，筛选栏支持按项目名称和编号搜索并可重置', async () => {
+it('在项人员移除左侧项目栏与批量搜索按钮，筛选栏支持项目和状态等多选搜索并可重置', async () => {
   const [base] = publishedRows();
   vi.mocked(schedulingApi.workspace).mockResolvedValue({
-    projects: [{ id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', project_code: 'PRJ-007', actions: ['release'], eligible_target: true, current: true }],
+    projects: [
+      { id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', project_code: 'PRJ-007', actions: ['release'], eligible_target: true, current: true },
+      { id: 12, name: '项目十二', pm_id: 9, pm_name: '经理甲', project_code: 'PRJ-012', actions: ['release'], eligible_target: true, current: true },
+    ],
     fulltime: 2, can_handle_assigned: false, interns: 0, confirm: 0, reviews: 0,
   });
   vi.mocked(schedulingApi.rows).mockResolvedValue({
@@ -242,25 +245,33 @@ it('在项人员移除左侧项目栏，筛选栏支持按项目名称和编号�
     items: [{ ...base, project_code: 'PRJ-007' }],
   });
   render(<ProjectPeoplePage {...schedulingProps} />);
-  const projectSearch = await screen.findByRole('textbox', { name: '搜索项目名称或项目编号' });
+  const projectCombo = await screen.findByRole('combobox', { name: '项目筛选' });
   expect(screen.queryByRole('complementary', { name: '当前身份项目' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '批量搜索' })).toBeNull();
   expect(screen.queryByRole('button', { name: '已设预计释放' })).toBeNull();
   expect(await screen.findByText('PRJ-007')).toBeVisible();
 
   const lastQuery = () => vi.mocked(schedulingApi.rows).mock.lastCall?.[0];
-  fireEvent.change(projectSearch, { target: { value: '项目七' } });
-  await waitFor(() => expect(lastQuery()?.project_search).toBe('项目七'));
-  fireEvent.change(projectSearch, { target: { value: 'PRJ-007' } });
-  await waitFor(() => expect(lastQuery()?.project_search).toBe('PRJ-007'));
+  fireEvent.mouseDown(projectCombo);
+  fireEvent.change(projectCombo, { target: { value: 'PRJ-007' } });
+  fireEvent.click(await screen.findByText('项目七 · PRJ-007', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(lastQuery()?.project_ids).toEqual([7]));
+
+  fireEvent.change(projectCombo, { target: { value: '项目十二' } });
+  fireEvent.click(await screen.findByText('项目十二 · PRJ-012', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(lastQuery()?.project_ids).toEqual([7, 12]));
 
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '状态筛选' }));
   fireEvent.click(await screen.findByText('未发布', { selector: '.ant-select-item-option-content' }));
-  await waitFor(() => expect(lastQuery()).toMatchObject({ project_search: 'PRJ-007', status: 'UNPUBLISHED' }));
+  fireEvent.click(await screen.findByText('已发布', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() =>
+    expect(lastQuery()).toMatchObject({ project_ids: [7, 12], statuses: ['UNPUBLISHED', 'PUBLISHED'] }),
+  );
 
   fireEvent.click(screen.getByRole('button', { name: '重置筛选' }));
   await waitFor(() => {
-    expect(lastQuery()?.project_search).toBeUndefined();
-    expect(lastQuery()?.status).toBeUndefined();
+    expect(lastQuery()?.project_ids).toBeUndefined();
+    expect(lastQuery()?.statuses).toBeUndefined();
   });
   expect(screen.queryByText(/来源待接入/)).toBeNull();
   const toggleMore = screen.getByRole('button', { name: '更多筛选' });
@@ -271,18 +282,19 @@ it('在项人员移除左侧项目栏，筛选栏支持按项目名称和编号�
   expect(screen.getByLabelText('预计可用日期起始日期')).toBeVisible();
 
   fireEvent.click(screen.getByRole('tab', { name: '调休记录' }));
-  expect(screen.queryByRole('textbox', { name: '搜索项目名称或项目编号' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '批量搜索' })).toBeNull();
   expect(screen.queryByRole('button', { name: /更多筛选|收起筛选/ })).toBeNull();
   expect(screen.getByRole('combobox', { name: '项目筛选' })).toBeInTheDocument();
   expect(screen.getByLabelText('调休 / 提取开始日期起始日期')).toBeVisible();
 });
 
-it('在项人员默认收起高级筛选，支持能力标签、学历、专业筛选与收起态标签关闭，并渲染学历专业与能力标签列', async () => {
+it('在项人员默认收起高级筛选，支持能力标签、学历、专业、人员类型与归属多选及收起态标签关闭', async () => {
   const [base] = publishedRows();
   vi.mocked(schedulingApi.rows).mockResolvedValue({
     total: 1,
     education_options: ['大专', '成人本科', '本科', '硕士研究生', '博士研究生'],
     ability_tag_options: ['双语评测', '代码质检', 'RLHF标注'],
+    major_options: ['计算机科学与技术', '软件工程'],
     items: [
       {
         ...base,
@@ -325,23 +337,32 @@ it('在项人员默认收起高级筛选，支持能力标签、学历、专业�
   fireEvent.click(await screen.findByText('硕士研究生', { selector: '.ant-select-item-option-content' }));
   await waitFor(() => expect(lastQuery()?.educations).toEqual(['硕士研究生']));
 
-  fireEvent.change(screen.getByRole('textbox', { name: '专业筛选' }), { target: { value: '计算机' } });
+  const majorCombo = screen.getByRole('combobox', { name: '专业筛选' });
+  fireEvent.mouseDown(majorCombo);
+  fireEvent.click(await screen.findByText('计算机科学与技术', { selector: '.ant-select-item-option-content' }));
+  fireEvent.change(majorCombo, { target: { value: '软件' } });
+  fireEvent.keyDown(majorCombo, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13 });
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '人员类型' }));
+  fireEvent.click(await screen.findByText('全职', { selector: '.ant-select-item-option-content' }));
+
   await waitFor(() =>
     expect(lastQuery()).toMatchObject({
       ability_tags: ['RLHF标注'],
       educations: ['硕士研究生'],
-      major: '计算机',
+      majors: ['计算机科学与技术', '软件'],
+      classifications: ['FULL_TIME'],
     }),
   );
 
   // 收起筛选后展示激活计数及可单独移除的条件标签
-  fireEvent.click(screen.getByRole('button', { name: '收起筛选 (3)' }));
-  expect(screen.getByRole('button', { name: '更多筛选 (3)' })).toHaveAttribute('aria-expanded', 'false');
-  const majorChip = screen.getByText('专业：计算机');
+  fireEvent.click(screen.getByRole('button', { name: '收起筛选 (4)' }));
+  expect(screen.getByRole('button', { name: '更多筛选 (4)' })).toHaveAttribute('aria-expanded', 'false');
+  const majorChip = screen.getByText('专业：计算机科学与技术、软件');
   expect(majorChip).toBeVisible();
   fireEvent.click(majorChip.closest('.ant-tag')!.querySelector('.ant-tag-close-icon')!);
-  await waitFor(() => expect(lastQuery()?.major).toBeUndefined());
-  expect(screen.getByRole('button', { name: '更多筛选 (2)' })).toBeVisible();
+  await waitFor(() => expect(lastQuery()?.majors).toBeUndefined());
+  expect(screen.getByRole('button', { name: '更多筛选 (3)' })).toBeVisible();
 });
 
 function withEndedProject() {
@@ -370,7 +391,7 @@ it('无左侧项目栏时已结束项目上的遗留人员仍在全量列表中�
       <ProjectPeoplePage {...schedulingProps} />
     </ConfigProvider>,
   );
-  await screen.findByRole('textbox', { name: '搜索项目名称或项目编号' });
+  await screen.findByRole('combobox', { name: '项目筛选' });
   expect(screen.queryByRole('complementary')).toBeNull();
   fireEvent.click(within(await screen.findByRole('row', { name: /甲.*A0/ })).getByRole('checkbox'));
   fireEvent.click(screen.getByRole('button', { name: '批量取消预计释放' }));
@@ -398,26 +419,27 @@ it('链接选中的已结束项目展示可关闭的限定标签，关闭后恢�
   expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0].project_id).toBeUndefined();
 });
 
-it('列表视图忽略旧缓存的 projectScope，避免出现隐形项目限定', async () => {
+it('列表视图忽略旧缓存的 projectScope 并自动迁移旧单选缓存为多选数组', async () => {
   withEndedProject();
   sessionStorage.setItem(
     `${PAGE_STATE_PREFIX}7:scheduling.view.roster`,
-    JSON.stringify({ projectScope: 7, filters: { project_search: 'PRJ-007' }, page: 1, pageSize: 10 }),
+    JSON.stringify({ projectScope: 7, filters: { status: 'PUBLISHED', major: '计算机' }, page: 1, pageSize: 10 }),
   );
   render(
     <PilotNavigationProvider path="/project-people" userId={7}>
       <ProjectPeoplePage {...schedulingProps} />
     </PilotNavigationProvider>,
   );
-  expect(await screen.findByRole('textbox', { name: '搜索项目名称或项目编号' })).toHaveValue('PRJ-007');
+  await screen.findByRole('combobox', { name: '项目筛选' });
   await waitFor(() => {
     const query = vi.mocked(schedulingApi.rows).mock.lastCall?.[0];
-    expect(query).toMatchObject({ view: 'roster', project_search: 'PRJ-007' });
+    expect(query).toMatchObject({ view: 'roster', statuses: ['PUBLISHED'], majors: ['计算机'] });
     expect(query?.project_id).toBeUndefined();
+    expect(query?.project_ids).toBeUndefined();
   });
 });
 
-it('记录页项目筛选把已结束项目单独分组，展示编号并支持按编号搜索选中', async () => {
+it('记录页项目筛选把已结束项目单独分组，展示编号并支持按编号搜索多选', async () => {
   withEndedProject();
   render(<ProjectPeoplePage {...schedulingProps} />);
   fireEvent.click(await screen.findByRole('tab', { name: '申请记录' }));
@@ -434,7 +456,12 @@ it('记录页项目筛选把已结束项目单独分组，展示编号并支持�
   );
   fireEvent.click(screen.getByText('已结项目 · PRJ-008', { selector: '.ant-select-item-option-content' }));
   await waitFor(() =>
-    expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ view: 'requests', project_id: 8 }),
+    expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ view: 'requests', project_ids: [8] }),
+  );
+  fireEvent.change(combo, { target: { value: '' } });
+  fireEvent.click(await screen.findByText('项目七 · PRJ-007', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() =>
+    expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ view: 'requests', project_ids: [8, 7] }),
   );
 });
 

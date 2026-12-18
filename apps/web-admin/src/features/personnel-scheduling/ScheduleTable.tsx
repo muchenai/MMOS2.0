@@ -6,7 +6,7 @@ import { useClampPage } from '../../shared/navigation/usePersistedState';
 import { outputSyncErrorLabel } from '../output/presentation';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
-import { schedulingApi, type Project, type Query, type Row } from './api';
+import { schedulingApi, type Project, type ProjectOption, type Query, type Row } from './api';
 import { mergePageSelection } from './selection';
 import { label } from './labels';
 import type { Operation } from './SchedulingActionModal';
@@ -44,8 +44,10 @@ export type ScheduleTableProps = {
   canReadPerson: boolean;
   onDenied: (e: Error) => void;
   setManagers: (managers: { id: number; name: string }[]) => void;
+  setProjectOptions?: (options: ProjectOption[]) => void;
   setEducationOptions?: (options: string[]) => void;
   setAbilityTagOptions?: (options: string[]) => void;
+  setMajorOptions?: (options: string[]) => void;
 };
 
 /** 分页、每页条数与详情抽屉跨办理结果刷新保留；列表本身随 revision 保留旧数据原地重查。 */
@@ -79,8 +81,10 @@ function ListResults({
   onDenied,
   projects,
   setManagers,
+  setProjectOptions,
   setEducationOptions,
   setAbilityTagOptions,
+  setMajorOptions,
   page,
   setPage,
   pageSize,
@@ -139,10 +143,49 @@ function ListResults({
   useEffect(() => {
     if (state.data) {
       setManagers(state.data.managers ?? []);
+      if (setProjectOptions) {
+        if (state.data.project_options?.length) {
+          setProjectOptions(state.data.project_options);
+        } else {
+          const fallbackById = new Map<number, ProjectOption>();
+          for (const item of state.data.items) {
+            if (!fallbackById.has(item.project_id)) {
+              fallbackById.set(item.project_id, {
+                id: item.project_id,
+                name: item.project_name,
+                project_code: item.project_code ?? null,
+                current: true,
+              });
+            }
+          }
+          setProjectOptions([...fallbackById.values()]);
+        }
+      }
       setEducationOptions?.(state.data.education_options ?? []);
       setAbilityTagOptions?.(state.data.ability_tag_options ?? []);
+      if (setMajorOptions) {
+        if (state.data.major_options?.length) {
+          setMajorOptions(state.data.major_options);
+        } else {
+          const fallbackMajors = [
+            ...new Set(
+              state.data.items
+                .map((item) => item.major?.trim())
+                .filter((value): value is string => Boolean(value)),
+            ),
+          ].sort();
+          setMajorOptions(fallbackMajors);
+        }
+      }
     }
-  }, [state.data, setManagers, setEducationOptions, setAbilityTagOptions]);
+  }, [
+    state.data,
+    setManagers,
+    setProjectOptions,
+    setEducationOptions,
+    setAbilityTagOptions,
+    setMajorOptions,
+  ]);
   useClampPage(state.data?.total, page, pageSize, setPage);
   if (!workspaceReady) return null;
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
@@ -208,7 +251,9 @@ function ListResults({
     open({
       action,
       rows,
-      target: query.project_id ?? undefined,
+      target:
+        query.project_id ??
+        (query.project_ids?.length === 1 ? query.project_ids[0] : undefined),
       onSuccess: withdrawsDetail ? () => setDetail(null) : undefined,
     });
   };

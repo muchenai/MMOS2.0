@@ -155,13 +155,22 @@ class ScheduleSourceSyncStatus(Schema):
     failed_project_names: list[str] | None = None
 
 
+class ScheduleProjectOption(Schema):
+    id: int
+    name: str
+    project_code: str | None = None
+    current: bool = True
+
+
 class ScheduleRows(Schema):
     total: int
     scope_total: int | None = None
     items: list[ScheduleRow]
     managers: list[ScheduleOption] = Field(default_factory=list)
+    project_options: list[ScheduleProjectOption] = Field(default_factory=list)
     education_options: list[str] = Field(default_factory=list)
     ability_tag_options: list[str] = Field(default_factory=list)
+    major_options: list[str] = Field(default_factory=list)
     source_sync: ScheduleSourceSyncStatus | None = None
 
 

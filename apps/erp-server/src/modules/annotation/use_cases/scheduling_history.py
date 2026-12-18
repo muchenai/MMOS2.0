@@ -41,12 +41,15 @@ def history_rows(
     projects,
     *,
     project_id,
+    project_ids=None,
     arrangement_id,
     row_key,
     search,
     project_search="",
     manager_id,
+    manager_ids=None,
     status,
+    statuses=None,
     offset,
     limit,
     select_all,
@@ -69,6 +72,18 @@ def history_rows(
         .values_list("represented_pm_id", "represented_pm__name")
         .distinct()
     )
+    project_options = [
+        dict(
+            id=p["id"],
+            name=p["name"],
+            project_code=p.get("project_code") or None,
+            current=bool(p.get("current", True)),
+        )
+        for p in sorted(
+            projects.values(),
+            key=lambda p: (not p.get("current", True), p["name"], p["id"]),
+        )
+    ]
     # An event without a batch item can carry a known person id in its business payload.
     payload_person = Case(
         When(
@@ -86,6 +101,12 @@ def history_rows(
         for term in terms:
             term_filter |= Q(name__icontains=term) | Q(employee_no__icontains=term)
         events = events.filter(subject__in=Person.objects.filter(term_filter).values("pk"))
+    project_id_set = set(project_ids or ())
+    if project_id_set:
+        allowed_pids = [pid for pid in project_id_set if pid in projects]
+        events = events.filter(
+            related_projects(allowed_pids) | (private & related_projects(list(project_id_set)))
+        )
     project_term = project_search.strip()
     if project_term:
         matched_project_ids = list(
@@ -98,8 +119,9 @@ def history_rows(
             if matched_project_ids
             else events.none()
         )
-    if manager_id:
-        events = events.filter(represented_pm_id=manager_id)
+    manager_id_set = {*(manager_ids or ()), *([manager_id] if manager_id else ())}
+    if manager_id_set:
+        events = events.filter(represented_pm_id__in=manager_id_set)
     own_notice = notices.filter(event_id=OuterRef("pk"))
     events = events.annotate(
         visible_status=Coalesce(
@@ -125,8 +147,13 @@ def history_rows(
     if row_key:
         match = re.fullmatch(r"e:([1-9][0-9]{0,17})", row_key)
         events = events.filter(pk=match[1]) if match else events.none()
-    if status:
-        events = events.filter(visible_status=status)
+    status_set = {
+        token
+        for raw in [*(statuses or []), status]
+        if isinstance(raw, str) and (token := raw.strip())
+    }
+    if status_set:
+        events = events.filter(visible_status__in=status_set)
     total = 0 if select_all else events.count()
     if (row_key or arrangement_id) and not total:
         raise HttpError(404, "记录已失效")
@@ -140,10 +167,10 @@ def history_rows(
         else []
     )
     people = Person.objects.in_bulk({e.subject for e in page if e.subject})
-    project_ids = {e.payload.get("project_id") for e in page} - {None}
+    project_ids_in_page = {e.payload.get(key) for e in page for key in PROJECT_KEYS} - {None}
     project_meta = {
         pk: (name, code or None)
-        for pk, name, code in Project.objects.filter(pk__in=project_ids).values_list(
+        for pk, name, code in Project.objects.filter(pk__in=project_ids_in_page).values_list(
             "pk", "project_name", "project_code"
         )
     }
@@ -152,10 +179,26 @@ def history_rows(
     rows = []
     for e, formatted_title in zip(page, formatted_titles, strict=True):
         data = e.payload
-        pid = project_id or next(
-            (data[key] for key in PROJECT_KEYS if data.get(key) in projects),
-            data.get("project_id"),
-        )
+        if project_id:
+            pid = project_id
+        elif project_id_set:
+            pid = next(
+                (
+                    data[key]
+                    for key in PROJECT_KEYS
+                    if data.get(key) in project_id_set
+                    and (data.get(key) in projects or e.own_notice_id)
+                ),
+                None,
+            ) or next(
+                (data[key] for key in PROJECT_KEYS if data.get(key) in projects),
+                data.get("project_id"),
+            )
+        else:
+            pid = next(
+                (data[key] for key in PROJECT_KEYS if data.get(key) in projects),
+                data.get("project_id"),
+            )
         if not pid:
             continue
         person = people.get(e.subject)
@@ -196,4 +239,5 @@ def history_rows(
         scope_total=scope_total,
         items=rows,
         managers=[dict(id=pk, name=name) for pk, name in managers],
+        project_options=project_options,
     )
