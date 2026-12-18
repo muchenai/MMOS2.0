@@ -8,6 +8,8 @@ class BankImportBatch(models.Model):
     account = models.ForeignKey(
         "annotation.BankAccount", on_delete=models.PROTECT, related_name="bank_import_batches"
     )
+    PARSER_REVISION = 2
+    parser_revision = models.PositiveSmallIntegerField(default=PARSER_REVISION)
     file_hash = models.CharField(max_length=64)
     source_path = models.CharField(max_length=1000)
     original_name = models.CharField(max_length=255)

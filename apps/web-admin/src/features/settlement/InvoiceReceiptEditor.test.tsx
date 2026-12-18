@@ -84,13 +84,14 @@ it("links an existing bank income by id and version without creating a second re
 });
 
 
-it.each(["loading", "error", "partial"])("does not silently add income while existing credits are %s", async state => {
+it.each(["loading", "error", "partial", "split"])("does not silently add income while existing credits are %s", async state => {
   get.mockImplementation(async (path: string) => {
     if (path.endsWith("/cash-journal")) {
       if (state === "loading") return new Promise(() => {});
       if (state === "error") throw new Error("候选收入读取失败");
+      const amounts = state === "split" ? ["0.30", "0.50"] : ["1.00"];
       return {
-        data: { items: [{ id: 31, version: 3, income: "1.00", unallocated_amount: "1.00", payer: "银行付款", field_access: fullFinanceAccess("cash") }], total: 1 },
+        data: { items: amounts.map((amount, i) => ({ id: 31 + i, version: 3, income: amount, unallocated_amount: amount, payer: "银行付款", field_access: fullFinanceAccess("cash") })), total: amounts.length },
         response: new Response(),
       };
     }

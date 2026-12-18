@@ -119,10 +119,13 @@ def _transfer_conflicts(person_id, project_id, starts_on, period, *, existing=No
         raise SchedulingConflict(
             "TRANSFER_OCCUPIED", current_version=version, conflict=arrangement_conflict(confirmed)
         )
+    # Activation closes every other active membership; a later joining day on
+    # any project must block this plan, even if it has no WORK row yet.
     if (
-        active_memberships(person_id)
+        booking
+        and active_memberships(person_id)
         .alias(joined_on=TruncDate("joined_at", tzinfo=BUSINESS_ZONE))
-        .filter(project_id=project_id, joined_on__gt=starts_on)
+        .filter(joined_on__gt=starts_on)
         .exists()
     ):
         raise SchedulingConflict("FUTURE_PROJECT_MEMBERSHIP", current_version=version)
@@ -492,15 +495,20 @@ def _revalidate_activation(transfer, person, today):
             raise SchedulingVerificationRequired(
                 "HISTORICAL_PROJECT_WORK", current_version=transfer.version
             )
-    return period, plan_actor
+    members = list(active_memberships(person.pk).select_for_update().order_by("pk"))
+    if any(timezone.localdate(m.joined_at, BUSINESS_ZONE) > transfer.starts_on for m in members):
+        raise SchedulingConflict("FUTURE_PROJECT_MEMBERSHIP", current_version=transfer.version)
+    return period, plan_actor, members
 
 
-def _apply_project_relationships(transfer, person, actor, evidence_id):
+def _apply_project_relationships(transfer, person, actor, evidence_id, members):
     starts_on = transfer.starts_on
-    members = active_memberships(person.pk).select_for_update()
-    target_member = members.filter(project_id=transfer.project_id).first()
+    target_member = None
     closed_member_ids = []
-    for member in members.exclude(project_id=transfer.project_id).order_by("pk"):
+    for member in members:
+        if member.project_id == transfer.project_id:
+            target_member = member
+            continue
         member.exited_at = max(day_start(starts_on), member.joined_at)
         member.status = "EXITED"
         member.save(update_fields=["status", "exited_at", "updated_at"])
@@ -678,7 +686,7 @@ def activate_personnel_transfer(arrangement_id, *, version):
         # 上线前已存在的长期使用预订：使用中的借调归还前不生效。
         if unreturned_secondments(person.pk).filter(status="ACTIVE").exists():
             raise SchedulingConflict("AWAITING_RETURN", current_version=transfer.version)
-        period, actor = _revalidate_activation(transfer, person, today)
+        period, actor, members = _revalidate_activation(transfer, person, today)
     except (SchedulingConflict, SchedulingVerificationRequired) as exc:
         return {"status": "BLOCKED", "version": transfer.version, "error_code": exc.code}
     except (PermissionDenied, ObjectDoesNotExist):
@@ -708,7 +716,9 @@ def activate_personnel_transfer(arrangement_id, *, version):
             evidence = _transfer_evidence(
                 transfer, period, actor, classification_evidence=employment_type_evidence(person)
             )
-            relationships = _apply_project_relationships(transfer, person, actor, evidence.pk)
+            relationships = _apply_project_relationships(
+                transfer, person, actor, evidence.pk, members
+            )
             management_period = _apply_management_period(transfer, period, actor, evidence)
             transfer.status = "ACTIVE"
             transfer.version += 1

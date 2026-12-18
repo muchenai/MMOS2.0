@@ -514,3 +514,13 @@ def test_bank_account_number_rejects_invalid_format(actor, bad_number):
 def test_bank_account_number_preserves_leading_zeros_and_hyphens(actor):
     row = account(actor, number=" 0000-1234-ABCD ")
     assert row["account_number"] == "0000-1234-ABCD"
+
+
+def test_cannot_move_active_account_to_disabled_bank(actor):
+    row = account(actor)
+    disabled = services.bank_create(actor, dict(name="停用银行", is_active=False))
+    with pytest.raises(HttpError, match="银行未启用"):
+        services.bank_account_update(
+            actor, row["id"], dict(version=row["version"], bank_id=disabled["id"])
+        )
+    assert services.bank_account(actor, row["id"])["bank_id"] == row["bank_id"]

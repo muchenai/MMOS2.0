@@ -287,8 +287,16 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
     }
   }
 
+  function resetResignedImport() {
+    setImportOpen(false);
+    setImportFile(null);
+    setImportNote('');
+    setImportError(null);
+  }
+
   function handleMonthChange(val: Dayjs | null) {
-    if (!val) return;
+    if (!val || importSubmitting) return;
+    resetResignedImport();
     setActionError(null);
     setMonth(val.format('YYYY-MM'));
     setPage(1);
@@ -416,9 +424,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
       } else {
         message.success(`历史离职考勤补录成功（第 ${res.version} 版），共匹配 ${res.matched_count} 人`);
       }
-      setImportOpen(false);
-      setImportFile(null);
-      setImportNote('');
+      resetResignedImport();
       reloadAll();
     } catch (err) {
       setImportError(errorMessage(err, '导入历史离职考勤失败'));
@@ -653,6 +659,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                 picker="month"
                 allowClear={false}
                 value={dayjs(month, 'YYYY-MM')}
+                disabled={importSubmitting}
                 onChange={handleMonthChange}
               />
             </Space>
@@ -1614,10 +1621,9 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
         width={560}
         confirmLoading={importSubmitting}
         onOk={handleSubmitResignedImport}
-        onCancel={() => {
-          setImportOpen(false);
-          setImportError(null);
-        }}
+        okButtonProps={{ disabled: !importFile }}
+        cancelButtonProps={{ disabled: importSubmitting }}
+        onCancel={() => { if (!importSubmitting) resetResignedImport(); }}
         destroyOnHidden
       >
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
@@ -1630,6 +1636,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
           />
           <Upload
             maxCount={1}
+            disabled={importSubmitting}
             accept=".xlsx,.csv"
             beforeUpload={file => {
               setImportFile(file);
@@ -1643,6 +1650,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
           <Input.TextArea
             rows={2}
             placeholder="选填：导入说明（如 上线前 11 月离职职能人员飞书后台导出补录）"
+            disabled={importSubmitting}
             value={importNote}
             onChange={e => setImportNote(e.target.value)}
             maxLength={500}

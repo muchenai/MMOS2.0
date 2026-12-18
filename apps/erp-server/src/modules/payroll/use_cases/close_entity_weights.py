@@ -45,7 +45,8 @@ def resolve_latest_profile_entity(latest_version, contract_info, entity_id_by_na
     if (
         isinstance(contract_info, dict)
         and contract_info.get("starts_on")
-        and contract_info["starts_on"] > latest_version.effective_from
+        and contract_info["starts_on"]
+        > (latest_version.entity_effective_from or latest_version.effective_from)
     ):
         name = contract_info["company_name"]
         return entity_id_by_name.get(name), name

@@ -4,13 +4,14 @@ from collections import defaultdict
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import Exists, Max, OuterRef, Q, Value
+from django.db.models.functions import Concat
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
 
 from ...bank_schemas import BankReconciliationInput
-from ...models.bank_imports import BankImportBatch
+from ...models.bank_imports import BankImportBatch, BankImportIdentity, BankImportRow
 from ...models.banking import Bank, BankAccount, BankReconciliation
 from ...models.cash_journal import CashJournalEntry
 from ..operations.cash_balance import today
@@ -37,14 +38,38 @@ def ledger(account):
     return list(account.cash_entries.order_by("business_date", "pk").values(*LEDGER_FIELDS))
 
 
+def missing_duplicate_source():
+    """A skipped repeat is covered only while its exact bank fact is booked."""
+    booked = BankImportIdentity.objects.filter(
+        account_id=OuterRef("batch__account_id"),
+        reference=Concat(OuterRef("batch__format"), Value(":"), OuterRef("reliable_reference")),
+        fingerprint=OuterRef("fingerprint"),
+        row__entry__status="ACTIVE",
+        row__entry__inclusion_state="POSTED",
+    )
+    return Exists(
+        BankImportRow.objects.filter(
+            ~Exists(booked), batch_id=OuterRef("pk"), status="SKIPPED"
+        ).exclude(reliable_reference="")
+    )
+
+
+def _reconciliation_versions(account):
+    # Closing is irreversible and never changes the opening or the ledger. A later
+    # check for this closed account is also valid. Never span an opening correction.
+    if account.status == "CLOSED":
+        return (account.version, account.version - 1)
+    return (account.version,)
+
+
 def unreconciled_import_accounts(accounts, *, ledgers=None):
     """Find skipped/conflicted imports without a covering zero-difference reconciliation."""
-    account_versions = {account.pk: account.version for account in accounts}
+    account_versions = {account.pk: _reconciliation_versions(account) for account in accounts}
     batches = list(
         BankImportBatch.objects.filter(
+            Q(completeness_pending=True) | missing_duplicate_source(),
             account_id__in=account_versions,
             status="CONFIRMED",
-            completeness_pending=True,
         )
         .values("pk", "account_id", "confirmed_at")
         .annotate(latest=Max("rows__transaction_at"))
@@ -57,12 +82,21 @@ def unreconciled_import_accounts(accounts, *, ledgers=None):
     # Require the same account version that supplied the displayed opening amount.
     matching_versions = Q()
     for account_id in accounts_with_gaps:
-        matching_versions |= Q(account_id=account_id, account_version=account_versions[account_id])
+        matching_versions |= Q(
+            account_id=account_id, account_version__in=account_versions[account_id]
+        )
     checks = defaultdict(list)
-    for account_id, digest, created, as_of in BankReconciliation.objects.filter(
-        matching_versions, difference=0
-    ).values_list("account_id", "ledger_digest", "created_at", "as_of_date"):
-        checks[account_id].append((digest, created, as_of))
+    # Select the latest check before filtering zero differences, or a superseded
+    # zero can conceal a newly discovered discrepancy on the same cutoff date.
+    daily_checks = (
+        BankReconciliation.objects.filter(matching_versions)
+        .order_by("account_id", "as_of_date", "-created_at", "-pk")
+        .distinct("account_id", "as_of_date")
+        .values_list("account_id", "ledger_digest", "created_at", "as_of_date", "difference")
+    )
+    for account_id, digest, created, as_of, difference in daily_checks:
+        if difference == ZERO:
+            checks[account_id].append((digest, created, as_of))
     if not checks:
         return accounts_with_gaps
 
@@ -224,7 +258,7 @@ def _bank_balances_read(actor, *, date_from=None, date_to=None):
             )
         latest = (
             row.reconciliations.filter(as_of_date__lte=end or today())
-            .order_by("-as_of_date", "-created_at")
+            .order_by("-as_of_date", "-created_at", "-pk")
             .first()
         )
         if latest:
@@ -235,7 +269,7 @@ def _bank_balances_read(actor, *, date_from=None, date_to=None):
                         actual_balance=format(latest.actual_balance, ".2f"),
                         as_of_date=latest.as_of_date,
                         difference=format(latest.difference, ".2f"),
-                        is_stale=latest.account_version != row.version
+                        is_stale=latest.account_version not in _reconciliation_versions(row)
                         or latest.ledger_digest != command_hash(ledger(row)),
                     ),
                 )
@@ -316,7 +350,7 @@ def reconciliation_out(actor, row):
             reason=row.reason,
             evidence_reference=row.evidence_reference,
             created_at=row.created_at,
-            is_stale=row.account.version != row.account_version
+            is_stale=row.account_version not in _reconciliation_versions(row.account)
             or command_hash(ledger(row.account)) != row.ledger_digest,
         ),
     )

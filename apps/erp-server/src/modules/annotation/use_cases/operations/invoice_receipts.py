@@ -81,13 +81,15 @@ def receipt_income_source(actor, data, amount, *, lock):
     # An existing bank credit can cover several invoices. Match available cash,
     # not just the original gross amount, using the journal's return/transfer facts.
     candidates = _rows(include_source=False).filter(
-        pk__in=entries.filter(income__gte=amount).values("pk"),
+        pk__in=entries.values("pk"),
         cash_transfer_id__isnull=True,
         cash_transfer_intent=False,
     )
+    available = ZERO
     for entry in candidates:
         allocated = sum((line.amount for line in entry.allocations.all()), ZERO)
-        if entry.income - allocated - returned_unallocated_cash(entry) >= amount:
+        available += max(entry.income - allocated - returned_unallocated_cash(entry), ZERO)
+        if available >= amount:
             raise HttpError(409, "同账户同日已有可分配收入，请关联已有收入或确认新增一笔交易")
     return None
 

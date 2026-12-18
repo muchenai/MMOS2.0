@@ -199,8 +199,9 @@ def test_original_applied_migration_bytes_are_preserved():
 
 
 def test_one_definition_can_have_multiple_instances_and_event_replays_are_idempotent(config):
-    first = observe()
-    replay = observe()
+    # Replaying an event retains its operation time, even across a wall-clock second.
+    first = observe(version=1000)
+    replay = observe(version=1000)
     second = observe(instance="instance-2", event_id="event-2")
     assert first.pk == replay.pk and second.record_id != first.record_id
     assert FinanceApprovalRecord.objects.count() == FinanceApprovalReadJob.objects.count() == 2
@@ -1164,3 +1165,48 @@ def test_reversion_seen_in_detail_must_survive_stale_manual_retry(config, actor,
     assert row.conclusion == "REVERTED"
     refresh(facts(source_end_time=3000), "later-approval")
     assert row.conclusion == "APPROVED"
+
+
+def test_older_approval_detail_does_not_change_payment(config, actor, monkeypatch):
+    first = observe(version=3000)
+    source(monkeypatch, facts("120.00", source_end_time=3000))
+    services.process_finance_approval_read_job(first.pk)
+    record = first.record
+
+    def refresh(amount, end, key):
+        record.refresh_from_db()
+        job = services.retry_finance_approval_read(
+            actor, record.pk, {"version": record.version, "idempotency_key": key}
+        )
+        source(monkeypatch, facts(amount, source_end_time=end))
+        services.process_finance_approval_read_job(job["id"])
+        return record.read_jobs.get(pk=job["id"])
+
+    assert refresh("120.00", 900, "same-payment").state == "SUCCEEDED"
+    stale = refresh("1200.00", 1000, "older")
+    assert stale.error_code == "finance_approval_stale_detail" and stale.next_attempt_at
+    assert services.finance_approval_payment_summary(actor)["unpaid_amount"] == "120.00"
+    assert refresh("200.00", 4000, "newer").state == "SUCCEEDED"
+    assert services.finance_approval_payment_summary(actor)["unpaid_amount"] == "200.00"
+
+
+@pytest.mark.parametrize("timestamp", [0, None])
+def test_withdrawal_without_completion_time_blocks_stale_payment(
+    config, actor, monkeypatch, timestamp
+):
+    first = observe(version=1000)
+    source(monkeypatch, facts(source_end_time=1000))
+    services.process_finance_approval_read_job(first.pk)
+    record = first.record
+    for key, detail in [
+        ("cancel", facts(conclusion="REVERTED", approved_amount=None, source_end_time=timestamp)),
+        ("older", facts(source_end_time=1000)),
+    ]:
+        record.refresh_from_db()
+        job = services.retry_finance_approval_read(
+            actor, record.pk, {"version": record.version, "idempotency_key": key}
+        )
+        source(monkeypatch, detail)
+        services.process_finance_approval_read_job(job["id"])
+        assert services.finance_approval_payment_summary(actor)["unpaid_amount"] == "0.00"
+        assert services.list_finance_payment_targets(actor)["total"] == 0

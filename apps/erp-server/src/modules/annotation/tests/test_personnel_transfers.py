@@ -1019,6 +1019,29 @@ def test_transfer_preserves_finite_target_work_and_continues_after_it(roster, mo
     ).starts_on == end + timedelta(days=1)
 
 
+def test_late_activation_preserves_other_memberships_after_the_planned_day(roster, monkeypatch):
+    f = roster
+    confirmed = decide(f, request(f, release(f)))
+    set_date(monkeypatch, TOMORROW + timedelta(days=2))
+    later = ProjectMember.objects.create(
+        person=f.worker,
+        project=f.local,
+        member_type="INTERNAL",
+        project_role="ANNOTATOR",
+        work_type="OFFICIAL",
+        status="ACTIVE",
+        joined_at=timezone.now(),
+        name_snapshot=f.worker.name,
+    )
+    outcome = services.activate_personnel_transfer(
+        confirmed["result"]["arrangement_id"], version=confirmed["version"]
+    )
+    assert (outcome["status"], outcome["error_code"]) == ("BLOCKED", "FUTURE_PROJECT_MEMBERSHIP")
+    later.refresh_from_db()
+    assert later.status == "ACTIVE" and later.exited_at is None
+    assert not f.worker.project_members.filter(project=f.target).exists()
+
+
 def test_late_activation_keeps_verified_old_work_created_after_confirmation(roster, monkeypatch):
     f = roster
     confirmed = decide(f, request(f, release(f)))

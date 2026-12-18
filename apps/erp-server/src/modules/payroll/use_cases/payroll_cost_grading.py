@@ -14,6 +14,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -183,6 +184,16 @@ def effective_cost_grade_for_person(
     if profile is None:
         profile = PayrollPersonProfile.objects.filter(person_id=person_id).first()
     standard_label = profile.current_cost_label if profile else ""
+    if profile is not None:
+        standard_label = (
+            profile.versions.filter(
+                status=PayrollProfileVersion.Status.EFFECTIVE, effective_from__lte=day
+            )
+            .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=day))
+            .order_by("-effective_from", "-sort_order", "-pk")
+            .values_list("cost_label_snapshot", flat=True)
+            .first()
+        ) or standard_label
     special = active_special_cost_plan(person_id, as_of=day)
     if special is not None:
         return {

@@ -897,6 +897,7 @@ def test_review_regressions_security_cli_concurrency_and_cost_fallback(settings)
                 "change_type": "PROMOTION",
                 "expected_version": detail["version"],
                 "salary_line": "FUNCTIONAL",
+                "reason": "晋升定档",
                 "p_amount": "9000.00",
                 "p_unit": "MONTHLY",
                 "a_amount": "0.00",
@@ -1058,7 +1059,7 @@ def test_review_regressions_security_cli_concurrency_and_cost_fallback(settings)
         assert replayed_exp["content_csv"] == ""
         assert replayed_exp["export_sha256"] == exp_out["export_sha256"]
 
-        # 最小必填入参回归：省略选填 P/A/M 与 reason 均正常执行，不触发 500 TypeError
+        # 变动必须提供标准及单位，不能把省略的金额解释为零。
         min_ver = client.post(
             f"/api/v1/payroll/profiles/{emp.pk}/versions",
             data={
@@ -1068,12 +1069,10 @@ def test_review_regressions_security_cli_concurrency_and_cost_fallback(settings)
             },
             content_type="application/json",
         )
-        assert min_ver.status_code == 200, min_ver.content
-        detail = min_ver.json()
-        latest_v = next(v for v in detail["versions"] if v["effective_from"] == "2027-01-10")
-        assert latest_v["p_amount"] == "0.00" and latest_v["p_unit"] == "MONTHLY"
-        assert latest_v["a_amount"] == "0.00" and latest_v["a_unit"] == "MONTHLY"
-        assert latest_v["m_amount"] == "0.00" and latest_v["m_unit"] == "MONTHLY"
+        assert min_ver.status_code == 422
+        assert not PayrollProfileVersion.objects.filter(
+            profile__person=emp, effective_from=date(2027, 1, 10)
+        ).exists()
 
         seg_ref, seg_out = cli_write(
             admin_user,
@@ -1086,7 +1085,16 @@ def test_review_regressions_security_cli_concurrency_and_cost_fallback(settings)
             },
         )
         assert seg_ref == {"person_id": emp.pk}
-        assert seg_out["salary_line"] == "FUNCTIONAL"
+        assert seg_out["line_segments"][0]["salary_line"] == "FUNCTIONAL"
+        assert seg_out["line_segments"][0]["effective_from"] == "2027-02-01"
+        assert (
+            client.get(f"/api/v1/payroll/profiles/{emp.pk}?as_of=2027-01-31").json()["salary_line"]
+            == "PROJECT"
+        )
+        assert (
+            client.get(f"/api/v1/payroll/profiles/{emp.pk}?as_of=2027-02-01").json()["salary_line"]
+            == "FUNCTIONAL"
+        )
 
         id_ref, id_out = cli_write(
             admin_user,

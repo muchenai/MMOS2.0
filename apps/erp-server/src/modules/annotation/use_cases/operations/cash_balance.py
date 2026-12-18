@@ -405,7 +405,7 @@ def _account_running_balances(actor, items):
         for account in BankAccount.objects.filter(
             pk__in={item["bank_account_id"] for item in items if item["bank_account_id"]},
             opening_date__isnull=False,
-        ).only("opening_amount", "opening_date", "version")
+        ).only("opening_amount", "opening_date", "version", "status")
     }
     days = [
         date.fromisoformat(item["business_date"])

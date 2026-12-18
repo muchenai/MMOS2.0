@@ -160,12 +160,12 @@ export function BankBatchReview({ batch: source, onChanged, showCancellation = f
   </>;
 }
 /** One account's import batches, shown under 账户详情 → 导入记录. */
-export function BankImportHistory({ accountId }: { accountId: number }) {
+export function BankImportHistory({ accountId, onChanged }: { accountId: number; onChanged: () => void }) {
   const [page, setPage] = useState(1);
   const [id, setId] = useState<number>();
   const state = useResource(useCallback(signal => bankingApi.batches({ account_id: accountId, offset: (page - 1) * 20, limit: 20 }, signal), [page, accountId]), { refreshOnPermissionsChanged: true });
   return <>{state.error ? <ResourceState error={state.error} reload={state.reload} /> : <Table<BankBatch> rowKey="id" dataSource={state.data?.items ?? []} loading={state.loading} locale={{ emptyText: '暂无导入记录' }} pagination={{ current: page, pageSize: 20, total: state.data?.count, onChange: setPage, showSizeChanger: false }} columns={[{ title: '批次', dataIndex: 'id' }, { title: '原文件', dataIndex: 'original_name' }, { title: '来源条数', dataIndex: 'source_count', align: 'right' }, { title: '状态', dataIndex: 'status', render: value => states[value] ?? value }, { title: '操作', width: 90, render: (_, row) => <Button onClick={() => setId(row.id)}>查看</Button> }]} />}
-    {id != null && <BankImportDetail id={id} onClose={() => setId(undefined)} onChanged={state.reload} />}</>;
+    {id != null && <BankImportDetail id={id} onClose={() => setId(undefined)} onChanged={() => { state.reload(); onChanged(); }} />}</>;
 }
 export function BankImportDetail({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
   const state = useResource(useCallback(signal => bankingApi.batch(id, signal), [id]), { refreshOnPermissionsChanged: true });

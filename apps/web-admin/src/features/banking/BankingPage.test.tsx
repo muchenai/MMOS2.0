@@ -156,6 +156,7 @@ it('requires explicit import decisions and keeps original bank facts read-only',
   expect(post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '确认入账' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-imports/{batch_id}/confirm', expect.objectContaining({ body: expect.objectContaining({ decisions: [{ row_id: 9, action: 'MATCH', entry_id: 12, reason: '' }] }) })));
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/bank-balances'))).toHaveLength(2));
 });
 
 it('opens the source import batch from its URL', async () => {

@@ -128,7 +128,13 @@ def confirm(actor, preview_id, request_id):
             raise HttpError(409, "project_incentive_backfill_not_ready")
         for code in row.instance_codes:
             job = _queue(source, code)
-            transaction.on_commit(lambda job_id=job.pk: _enqueue(job_id))
+            # Confirmed backfills must recheck even a previously published approval.
+            # Preserve active leases and leave exhausted reads to the retry action.
+            if job.state == "SUCCEEDED":
+                job.state, job.attempt_count, job.next_attempt_at = "PENDING", 0, timezone.now()
+                job.save(update_fields=["state", "attempt_count", "next_attempt_at", "updated_at"])
+            if job.state == "PENDING":
+                transaction.on_commit(lambda job_id=job.pk: _enqueue(job_id))
         row.state, row.confirm_request_id, row.confirmed_at = (
             "CONFIRMED",
             request_id,

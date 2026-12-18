@@ -61,18 +61,28 @@ def _original(actor, entry_id):
     return get_object_or_404(CashJournalEntry.objects.select_for_update(), pk=entry_id)
 
 
-def _source_permissions(actor, entry, *, correcting=False, lock=True):
+def _source_permissions(actor, entry, *, correcting=False, lock=True, return_ids=None):
     if entry.original_entry_id:
-        _source_permissions(actor, entry.original_entry, lock=lock)
+        _source_permissions(
+            actor,
+            entry.original_entry,
+            lock=lock,
+            return_ids=set(
+                entry.allocations.filter(is_active=True).values_list("return_of_id", flat=True)
+            ),
+        )
     # Separate appends may share a target. Reauthorize each typed source once,
     # without changing the individual allocations or accepting legacy free text.
     sources = defaultdict(Decimal)
     returned = defaultdict(Decimal)
+    selected_approvals = set()
     for line in entry.allocations.filter(is_active=True):
         if line.receivable_id:
             sources["receivable_id", line.receivable_id] += line.amount
         elif line.finance_approval_id:
             sources["finance_approval_id", line.finance_approval_id] += line.amount
+            if return_ids is None or line.pk in return_ids:
+                selected_approvals.add(line.finance_approval_id)
             if line.return_of_id and entry.income > ZERO:
                 returned[line.finance_approval_id] += line.amount
     refunds = []
@@ -80,6 +90,21 @@ def _source_permissions(actor, entry, *, correcting=False, lock=True):
         typed = [{field: pk, "amount": amount} for (field, pk), amount in sources.items()]
         _authorize(actor, write=True, operation="allocate")
         require_payload(actor, "cash", dict(allocations=typed))
+        if return_ids is not None:
+            from modules.integration.services import require_cash_approval_release
+
+            # Keep the original read scope for every related approval. Only
+            # the selected splits must still be eligible for a new operation.
+            for item in typed:
+                approval_id = item.get("finance_approval_id")
+                if approval_id and approval_id not in selected_approvals:
+                    require_cash_approval_release(actor, approval_id, lock=lock)
+            typed = [
+                item
+                for item in typed
+                if item.get("receivable_id")
+                or item.get("finance_approval_id") in selected_approvals
+            ]
         targets = resolve_links(
             actor,
             typed,
@@ -200,7 +225,11 @@ def cash_refund_entry(actor, entry_id, data):
     data = _validate(CashRefundInput, data)
     _evidence(actor, data)
     original = _original(actor, entry_id)
-    receipts, _ = _source_permissions(actor, original)
+    receipts, _ = _source_permissions(
+        actor,
+        original,
+        return_ids={line["original_allocation_id"] for line in data["return_allocations"]},
+    )
     digest = command_hash(dict(operation="refund", entry_id=entry_id, **data))
     previous = command_replay(actor, data["idempotency_key"], digest)
     if previous:
@@ -584,7 +613,14 @@ def entry_capabilities(actor, entry):
     access = FinanceProjection(actor).access("cash")
     money_visible = all(access[k]["read"] == "full" for k in ("income", "expense"))
     try:
-        _source_permissions(actor, entry, lock=False)
+        _source_permissions(
+            actor,
+            entry,
+            lock=False,
+            return_ids=set()
+            if entry.expense and not entry.original_entry_id and entry.inclusion_state == "POSTED"
+            else None,
+        )
     except (PermissionDenied, Http404, HttpError):
         return result
     try:
@@ -633,9 +669,21 @@ def entry_capabilities(actor, entry):
         _authorize(actor, write=True, operation="create")
         safe = not entry.original_entry_id and not internal_transfer
         limits = defaultdict(Decimal)
-        for line, available in _approval_return_limits(entry).values():
-            limits[line.finance_approval.approval_type == "LOAN_REQUEST"] += available
-        if not limits:
+        approvals = _approval_return_limits(entry)
+        if approvals:
+            from modules.integration.services import finance_payment_target_for_cash_write
+
+            for line, available in approvals.values():
+                is_loan = line.finance_approval.approval_type == "LOAN_REQUEST"
+                if available <= ZERO:
+                    limits.setdefault(is_loan, ZERO)
+                    continue
+                try:
+                    finance_payment_target_for_cash_write(actor, line.finance_approval_id)
+                except (PermissionDenied, Http404, HttpError):
+                    continue
+                limits[is_loan] += available
+        else:
             amount = (
                 max(unprojected_income(entry), ZERO)
                 if entry.receipt_projections.exists()

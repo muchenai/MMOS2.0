@@ -640,6 +640,8 @@ class PayrollProfileVersion(models.Model):
     payroll_entity = models.ForeignKey(
         PayrollEntity, on_delete=models.PROTECT, related_name="profile_versions"
     )
+    # 仅显式换主体时更新，普通调薪沿用旧日期。存量版本沿用原有生效日口径。
+    entity_effective_from = models.DateField(null=True, blank=True)
     payroll_entity_name_snapshot = models.CharField(max_length=128, blank=True)
     tax_type = models.CharField(
         max_length=32,
@@ -655,6 +657,7 @@ class PayrollProfileVersion(models.Model):
     m_unit = models.CharField(max_length=16, choices=PayUnit.choices, default=PayUnit.MONTHLY)
     is_probation = models.BooleanField(default=False)
     probation_ratio = models.DecimalField(max_digits=5, decimal_places=4, default=Decimal("0.8000"))
+    probation_months = models.PositiveSmallIntegerField(null=True, blank=True)
     probation_end_date = models.DateField(null=True, blank=True)
     intern_probation_offset_days = models.PositiveSmallIntegerField(default=0)
     position_grade = models.CharField(max_length=64, blank=True)
@@ -2160,7 +2163,7 @@ class PayrollCommissionImportRow(models.Model):
     person_name_snapshot = models.CharField(max_length=128, blank=True, default="")
     person_category = models.CharField(max_length=24, choices=PersonCategory.choices)
     finance_commission = models.DecimalField(
-        max_digits=12, decimal_places=2, default=Decimal("0.00")
+        max_digits=18, decimal_places=8, default=Decimal("0.00")
     )
     has_unsettled_loss_alert = models.BooleanField(default=False)
     unsettled_loss_snapshot = models.DecimalField(
@@ -2331,7 +2334,7 @@ class PayrollCommissionFinalResult(models.Model):
         max_length=24, choices=PayrollCommissionImportRow.PersonCategory.choices
     )
     finance_commission = models.DecimalField(
-        max_digits=12, decimal_places=2, default=Decimal("0.00")
+        max_digits=18, decimal_places=8, default=Decimal("0.00")
     )
     offer_monthly_guarantee = models.DecimalField(
         max_digits=12, decimal_places=2, null=True, blank=True
@@ -2707,7 +2710,7 @@ class PayrollSocialPaymentDetail(models.Model):
         max_digits=12, decimal_places=2, default=Decimal("0.00")
     )
     rate = models.DecimalField(max_digits=8, decimal_places=6, default=Decimal("0.000000"))
-    payable_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    payable_amount = models.DecimalField(max_digits=18, decimal_places=8)
     dedup_hash = models.CharField(max_length=64, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -2801,13 +2804,13 @@ class PayrollSocialMonthlySummary(models.Model):
     id_number_masked = models.CharField(max_length=64, blank=True, default="")
     employee_no_snapshot = models.CharField(max_length=64, blank=True, default="")
     person_name_snapshot = models.CharField(max_length=128)
-    personal_pension = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
-    personal_medical = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    personal_pension = models.DecimalField(max_digits=18, decimal_places=8, default=Decimal("0.00"))
+    personal_medical = models.DecimalField(max_digits=18, decimal_places=8, default=Decimal("0.00"))
     personal_unemployment = models.DecimalField(
-        max_digits=12, decimal_places=2, default=Decimal("0.00")
+        max_digits=18, decimal_places=8, default=Decimal("0.00")
     )
-    personal_total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
-    company_total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    personal_total = models.DecimalField(max_digits=18, decimal_places=8, default=Decimal("0.00"))
+    company_total = models.DecimalField(max_digits=18, decimal_places=8, default=Decimal("0.00"))
     has_backpay = models.BooleanField(default=False)
     is_company_borne_overdue = models.BooleanField(default=False)
     reconciliation_status = models.CharField(

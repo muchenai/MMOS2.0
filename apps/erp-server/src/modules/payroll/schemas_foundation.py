@@ -234,6 +234,7 @@ class PayrollProfileVersionRow(Schema):
     m_unit: str
     is_probation: bool
     probation_ratio: str
+    probation_months: int | None = None
     probation_end_date: str | None = None
     intern_probation_offset_days: int
     position_grade: str
@@ -455,12 +456,12 @@ class PayrollProfileVersionCreateIn(StrictSchema):
     payroll_entity_id: int | None = Field(None, gt=0, lt=2**63)
     tax_type: TaxTypeLiteral | None = None
     salary_line: SalaryLineLiteral | None = None
-    p_amount: Decimal = Field(default=Decimal("0.00"))
-    p_unit: PayUnitLiteral = "MONTHLY"
-    a_amount: Decimal = Field(default=Decimal("0.00"))
-    a_unit: PayUnitLiteral = "MONTHLY"
-    m_amount: Decimal = Field(default=Decimal("0.00"))
-    m_unit: PayUnitLiteral = "MONTHLY"
+    p_amount: Decimal
+    p_unit: PayUnitLiteral
+    a_amount: Decimal
+    a_unit: PayUnitLiteral
+    m_amount: Decimal
+    m_unit: PayUnitLiteral
     is_probation: bool | None = None
     probation_ratio: Decimal | None = Field(None, gt=0, le=1)
     probation_months: int | None = Field(None, ge=1, le=24)

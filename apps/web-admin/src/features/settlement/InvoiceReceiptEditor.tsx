@@ -91,8 +91,8 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
           return;
         }
         if (next > current && !values.income_source) {
-          const hasCandidate = income.data?.some(row => (cashCents(row.unallocated_amount) ?? 0n) >= next - current);
-          if (income.loading || income.error || !income.data || hasCandidate) {
+          const available = income.data?.reduce((total, row) => total + (cashCents(row.unallocated_amount) ?? 0n), 0n);
+          if (income.loading || income.error || available === undefined || available >= next - current) {
             setValidation("请选择已有收入或确认新增一笔交易");
             return;
           }
