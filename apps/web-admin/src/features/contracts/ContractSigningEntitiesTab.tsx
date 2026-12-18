@@ -25,7 +25,10 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
     (signal: AbortSignal) => contractTemplatesApi.listSigningEntities(signal),
     [],
   );
-  const state = useResource(load, { preserveDataOnReload: true });
+  const state = useResource(load, {
+    preserveDataOnReload: true,
+    refreshOnPermissionsChanged: true,
+  });
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ContractSigningEntityItem | null>(null);
@@ -179,14 +182,14 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
             { title: '注册地址', dataIndex: 'registered_address', width: 220, render: v => v || '—' },
             {
               title: '启用状态',
-              width: 120,
+              width: 145,
               render: (_, row) => (
-                <Space size={4}>
+                <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
                   <Tag color={row.is_enabled ? 'green' : 'default'}>
                     {row.is_enabled ? '已启用' : '未启用'}
                   </Tag>
                   {row.dispatch_ready && <Tag color="blue">可发单</Tag>}
-                </Space>
+                </div>
               ),
             },
             {
@@ -211,9 +214,9 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
                     title: '操作',
                     key: 'actions',
                     fixed: 'right' as const,
-                    width: 170,
+                    width: 210,
                     render: (_: unknown, row: ContractSigningEntityItem) => (
-                      <Space size={4}>
+                      <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
                         <Button type="link" size="small" onClick={() => openEdit(row)}>
                           编辑
                         </Button>
@@ -225,7 +228,7 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
                         >
                           一键连通性校验
                         </Button>
-                      </Space>
+                      </div>
                     ),
                   },
                 ]

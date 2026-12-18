@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Tabs } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Card, Space, Tabs, Typography } from 'antd';
 import type { TabsProps } from 'antd';
 import { OnboardingContracts } from './ContractsPage';
 import { ContractDispatchRulesTab } from './ContractDispatchRulesTab';
@@ -15,6 +15,25 @@ export interface HrContractsWorkspaceProps {
   canManageTemplates: boolean;
 }
 
+function readTabFromUrl(): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get('tab');
+  } catch {
+    return null;
+  }
+}
+
+function syncTabToUrl(tabKey: string) {
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('tab') === tabKey) return;
+    url.searchParams.set('tab', tabKey);
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  } catch {
+    // ignore history error in non-standard environments
+  }
+}
+
 export function HrContractsWorkspace({
   navigate,
   canViewOnboarding,
@@ -22,6 +41,8 @@ export function HrContractsWorkspace({
   canViewTemplates,
   canManageTemplates,
 }: HrContractsWorkspaceProps) {
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
+
   const items = useMemo<NonNullable<TabsProps['items']>>(() => {
     const tabs: NonNullable<TabsProps['items']> = [];
     if (canViewOnboarding) {
@@ -29,12 +50,6 @@ export function HrContractsWorkspace({
         key: 'onboarding',
         label: '入职合同',
         children: <OnboardingContracts navigate={navigate} canReadHistory={canReadHistory} />,
-      });
-    } else if (canReadHistory) {
-      tabs.push({
-        key: 'history',
-        label: '历史合同',
-        children: <HistoricalContractsDrawer close={() => navigate('/')} />,
       });
     }
     if (canViewTemplates) {
@@ -56,13 +71,64 @@ export function HrContractsWorkspace({
         },
       );
     }
+    if (!canViewOnboarding && canReadHistory && canViewTemplates) {
+      tabs.push({
+        key: 'history',
+        label: '历史合同',
+        children: (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
+            <Card>
+              <Space orientation="horizontal" wrap style={{ width: '100%', justifyContent: 'space-between' }}>
+                <div>
+                  <Typography.Title level={5} style={{ margin: 0 }}>
+                    历史合同台账
+                  </Typography.Title>
+                  <Typography.Text type="secondary">
+                    点击下方按钮打开历史合同台账抽屉，查看、补录或导出已归档的历史人员合同；关闭抽屉后仍停留在当前页面。
+                  </Typography.Text>
+                </div>
+                <Button type="primary" onClick={() => setHistoryDrawerOpen(true)}>
+                  打开历史合同台账
+                </Button>
+              </Space>
+            </Card>
+            {historyDrawerOpen && (
+              <HistoricalContractsDrawer close={() => setHistoryDrawerOpen(false)} />
+            )}
+          </div>
+        ),
+      });
+    }
     return tabs;
-  }, [canViewOnboarding, canReadHistory, canViewTemplates, canManageTemplates, navigate]);
+  }, [
+    canViewOnboarding,
+    canReadHistory,
+    canViewTemplates,
+    canManageTemplates,
+    historyDrawerOpen,
+    navigate,
+  ]);
 
-  const [activeKey, setActiveKey] = useState<string>(() => items[0]?.key ?? 'templates');
-  const resolvedKey = items.some(item => item.key === activeKey)
-    ? activeKey
-    : (items[0]?.key ?? 'templates');
+  const defaultTabKey = useMemo(() => {
+    if (canViewOnboarding) return 'onboarding';
+    if (canViewTemplates) return 'templates';
+    return items[0]?.key ?? 'templates';
+  }, [canViewOnboarding, canViewTemplates, items]);
+
+  const [activeKey, setActiveKey] = useState<string>(() => {
+    const fromUrl = readTabFromUrl();
+    if (fromUrl && items.some(item => item.key === fromUrl)) {
+      return fromUrl;
+    }
+    return defaultTabKey;
+  });
+
+  const resolvedKey = items.some(item => item.key === activeKey) ? activeKey : defaultTabKey;
+
+  useEffect(() => {
+    if (!canViewTemplates) return;
+    syncTabToUrl(resolvedKey);
+  }, [canViewTemplates, resolvedKey]);
 
   if (!canViewTemplates) {
     if (canViewOnboarding) {
@@ -75,7 +141,10 @@ export function HrContractsWorkspace({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
       <Tabs
         activeKey={resolvedKey}
-        onChange={setActiveKey}
+        onChange={nextKey => {
+          setActiveKey(nextKey);
+          if (nextKey !== 'history') setHistoryDrawerOpen(false);
+        }}
         destroyOnHidden
         items={items}
       />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -11,6 +11,7 @@ import {
   Modal,
   Select,
   Space,
+  Spin,
   Switch,
   Table,
   Tag,
@@ -71,21 +72,28 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
       ),
     [page, statusFilter, typeFilter, keyword],
   );
-  const listState = useResource(loadList, { preserveDataOnReload: true });
+  const listState = useResource(loadList, {
+    preserveDataOnReload: true,
+    refreshOnPermissionsChanged: true,
+  });
 
   const loadVariables = useCallback(
     (signal: AbortSignal) => contractTemplatesApi.variables(signal),
     [],
   );
-  const varState = useResource(loadVariables);
+  const varState = useResource(loadVariables, { refreshOnPermissionsChanged: true });
+
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [createInputKey, setCreateInputKey] = useState(0);
   const [createFile, setCreateFile] = useState<File | null>(null);
   const [createResult, setCreateResult] = useState<ContractTemplateDetail | null>(null);
   const [createForm] = Form.useForm();
   const createMut = useMutation();
 
   const [uploadTarget, setUploadTarget] = useState<ContractTemplateItem | null>(null);
+  const [uploadInputKey, setUploadInputKey] = useState(0);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadResult, setUploadResult] = useState<ContractTemplateDetail | null>(null);
   const [uploadForm] = Form.useForm();
@@ -97,10 +105,14 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
       detailId ? contractTemplatesApi.getTemplate(detailId, signal) : Promise.resolve(null),
     [detailId],
   );
-  const detailState = useResource(loadDetail, { preserveDataOnReload: false });
+  const detailState = useResource(loadDetail, {
+    preserveDataOnReload: false,
+    refreshOnPermissionsChanged: true,
+  });
   const [configForm] = Form.useForm();
   const saveMut = useMutation();
 
+  const previewReqIdRef = useRef(0);
   const [previewState, setPreviewState] = useState<{
     templateId: number;
     version: ContractTemplateVersion;
@@ -110,6 +122,11 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
     overridesText: string;
   } | null>(null);
   const previewMut = useMutation();
+
+  const resetSaveError = saveMut.reset;
+  useEffect(() => {
+    resetSaveError();
+  }, [detailId, resetSaveError]);
 
   useEffect(() => {
     const d = detailState.data;
@@ -143,6 +160,22 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
   const contractTypes = listState.data?.contract_types?.length
     ? listState.data.contract_types
     : CONTRACT_TYPE_FALLBACK;
+
+  function closeCreateModal() {
+    setCreateOpen(false);
+    setCreateFile(null);
+    setCreateResult(null);
+    setCreateInputKey(k => k + 1);
+    createMut.reset();
+  }
+
+  function closeUploadModal() {
+    setUploadTarget(null);
+    setUploadFile(null);
+    setUploadResult(null);
+    setUploadInputKey(k => k + 1);
+    uploadMut.reset();
+  }
 
   async function handleCreateSubmit() {
     const values = await createForm.validateFields();
@@ -191,9 +224,7 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
       () => contractTemplatesApi.uploadVersion(uploadTarget.id, fd),
       updated => {
         setUploadResult(updated);
-        message.success(
-          `已上传新版本 v${updated.versions[0]?.version_no ?? ''}，体检通过`,
-        );
+        message.success(`已上传新版本 v${updated.versions[0]?.version_no ?? ''}，体检通过`);
         listState.reload();
         if (detailId === uploadTarget.id) detailState.reload();
       },
@@ -204,6 +235,7 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
     const d = detailState.data;
     if (!d) return;
     const values = await configForm.validateFields();
+    const existingAnchors = (d.sign_anchors ?? {}) as Record<string, Record<string, unknown>>;
     await saveMut.run(
       () =>
         contractTemplatesApi.updateTemplate(d.id, {
@@ -212,19 +244,36 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
           allow_manual_select: Boolean(values.allow_manual_select),
           enable_cross_page_seal: Boolean(values.enable_cross_page_seal),
           cross_page_seal_config: {
+            ...(d.cross_page_seal_config ?? {}),
             position_y_ratio: Number(values.position_y_ratio ?? 0.5),
-            page_range: 'all',
+            page_range:
+              typeof d.cross_page_seal_config?.page_range === 'string'
+                ? d.cross_page_seal_config.page_range
+                : 'all',
           },
           default_term_config: {
             term_type: values.term_type || 'fixed',
-            contract_years: values.term_type === 'open_ended' ? null : Number(values.contract_years ?? 3),
+            contract_years:
+              values.term_type === 'open_ended' ? null : Number(values.contract_years ?? 3),
             probation_months: Number(values.probation_months ?? 0),
           },
           sign_anchors: {
-            corp_seal: { keyword: (values.anchor_corp_seal || '甲方（公章）：').trim() },
-            person_sign: { keyword: (values.anchor_person_sign || '乙方（签字）：').trim() },
-            corp_date: { keyword: (values.anchor_corp_date || '甲方签署日期：').trim() },
-            person_date: { keyword: (values.anchor_person_date || '乙方签署日期：').trim() },
+            corp_seal: {
+              ...(existingAnchors.corp_seal ?? {}),
+              keyword: (values.anchor_corp_seal || '甲方（公章）：').trim(),
+            },
+            person_sign: {
+              ...(existingAnchors.person_sign ?? {}),
+              keyword: (values.anchor_person_sign || '乙方（签字）：').trim(),
+            },
+            corp_date: {
+              ...(existingAnchors.corp_date ?? {}),
+              keyword: (values.anchor_corp_date || '甲方签署日期：').trim(),
+            },
+            person_date: {
+              ...(existingAnchors.person_date ?? {}),
+              keyword: (values.anchor_person_date || '乙方签署日期：').trim(),
+            },
           },
           change_note: (values.change_note || '').trim(),
           ...(targetStatus ? { status: targetStatus } : {}),
@@ -271,6 +320,7 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
       message.error('覆盖字段必须是合法的 JSON 对象（如 {"员工姓名": "李四"}）');
       return;
     }
+    const reqId = ++previewReqIdRef.current;
     if (previewState?.blobUrl) URL.revokeObjectURL(previewState.blobUrl);
     setPreviewState({
       templateId,
@@ -284,6 +334,10 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
       () => contractTemplatesApi.previewPdf(templateId, version.id, { field_overrides: fieldOverrides }),
       res => {
         const url = URL.createObjectURL(res.blob);
+        if (previewReqIdRef.current !== reqId) {
+          URL.revokeObjectURL(url);
+          return;
+        }
         setPreviewState({
           templateId,
           version,
@@ -294,6 +348,13 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
         });
       },
     );
+  }
+
+  function closePreviewModal() {
+    previewReqIdRef.current += 1;
+    if (previewState?.blobUrl) URL.revokeObjectURL(previewState.blobUrl);
+    setPreviewState(null);
+    previewMut.reset();
   }
 
   function renderInspectionSummary(version?: ContractTemplateVersion | null) {
@@ -368,7 +429,13 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {catalog.deprecated_variables.map(dep => (
-          <Alert key={dep.name} type="warning" showIcon title={`禁止使用 {{${dep.name}}}`} description={dep.message} />
+          <Alert
+            key={dep.name}
+            type="warning"
+            showIcon
+            title={`禁止使用 {{${dep.name}}}`}
+            description={dep.message}
+          />
         ))}
         <Collapse size="small" items={items} />
       </div>
@@ -377,7 +444,15 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <Input
             aria-label="搜索模板编码或名称"
@@ -416,31 +491,37 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
           />
           <Button onClick={listState.reload}>刷新</Button>
         </div>
-        {canManage && (
-          <Button
-            type="primary"
-            onClick={() => {
-              createForm.resetFields();
-              createForm.setFieldsValue({
-                contract_type: '劳动合同',
-                allow_manual_select: true,
-                enable_cross_page_seal: false,
-                term_type: 'fixed',
-                contract_years: 3,
-                probation_months: 3,
-              });
-              setCreateFile(null);
-              setCreateResult(null);
-              createMut.reset();
-              setCreateOpen(true);
-            }}
-          >
-            新建合同模板
-          </Button>
-        )}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <Button onClick={() => setGuideOpen(true)}>变量速查指南</Button>
+          {canManage && (
+            <Button
+              type="primary"
+              onClick={() => {
+                createForm.resetFields();
+                createForm.setFieldsValue({
+                  contract_type: '劳动合同',
+                  allow_manual_select: true,
+                  enable_cross_page_seal: false,
+                  term_type: 'fixed',
+                  contract_years: 3,
+                  probation_months: 3,
+                });
+                setCreateFile(null);
+                setCreateResult(null);
+                setCreateInputKey(k => k + 1);
+                createMut.reset();
+                setCreateOpen(true);
+              }}
+            >
+              新建合同模板
+            </Button>
+          )}
+        </div>
       </div>
 
-      {saveMut.error && <Alert type="error" showIcon title={saveMut.error.message} closable onClose={saveMut.reset} />}
+      {saveMut.error && detailId === null && (
+        <Alert type="error" showIcon title={saveMut.error.message} closable onClose={saveMut.reset} />
+      )}
 
       {listState.error ? (
         <ResourceState error={listState.error} reload={listState.reload} />
@@ -484,7 +565,7 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
             },
             {
               title: '绑定规则',
-              width: 120,
+              width: 130,
               render: (_, row) => `${row.active_rule_count} 启用 / ${row.total_rule_count} 总计`,
             },
             { title: '最近更新人', dataIndex: 'updated_by_name', width: 110 },
@@ -497,10 +578,17 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
               title: '操作',
               key: 'actions',
               fixed: 'right',
-              width: canManage ? 240 : 100,
+              width: canManage ? 260 : 120,
               render: (_, row) => (
-                <Space size={4}>
-                  <Button type="link" size="small" onClick={() => setDetailId(row.id)}>
+                <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => {
+                      saveMut.reset();
+                      setDetailId(row.id);
+                    }}
+                  >
                     查看与配置
                   </Button>
                   {canManage && (
@@ -513,6 +601,7 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
                           uploadForm.setFieldsValue({ publish_immediately: false, change_note: '' });
                           setUploadFile(null);
                           setUploadResult(null);
+                          setUploadInputKey(k => k + 1);
                           uploadMut.reset();
                           setUploadTarget(row);
                         }}
@@ -542,45 +631,79 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
                       )}
                     </>
                   )}
-                </Space>
+                </div>
               ),
             },
           ]}
         />
       )}
 
+      {/* 变量速查指南抽屉（0 模板时也可查阅） */}
+      <Drawer
+        open={guideOpen}
+        title="合同模板标准化白名单变量速查指南"
+        size="large"
+        onClose={() => setGuideOpen(false)}
+      >
+        {varState.error ? (
+          <ResourceState error={varState.error} reload={varState.reload} />
+        ) : varState.data ? (
+          renderVariableReference(varState.data)
+        ) : (
+          <Spin />
+        )}
+      </Drawer>
+
       {/* 新建模板并上传 v1 弹窗 */}
       <Modal
         open={createOpen}
+        destroyOnHidden
         title="新建合同模板（上传 v1 Word 底稿）"
         width={680}
-        onCancel={() => setCreateOpen(false)}
+        onCancel={closeCreateModal}
         footer={
           <Space>
-            <Button onClick={() => setCreateOpen(false)}>关闭</Button>
-            <Button type="primary" loading={createMut.pending} onClick={() => void handleCreateSubmit()}>
-              上传并体检
-            </Button>
+            <Button onClick={closeCreateModal}>{createResult ? '完成并关闭' : '关闭'}</Button>
+            {!createResult && (
+              <Button
+                type="primary"
+                loading={createMut.pending}
+                onClick={() => void handleCreateSubmit()}
+              >
+                上传并体检
+              </Button>
+            )}
           </Space>
         }
       >
-        <Form form={createForm} layout="vertical">
+        <Form form={createForm} layout="vertical" disabled={Boolean(createResult)}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item
               label="模板编码"
               name="code"
               rules={[
                 { required: true, whitespace: true, message: '请输入模板编码' },
-                { pattern: /^[a-zA-Z0-9_-]{2,64}$/, message: '仅支持 2-64 位字母、数字、下划线或连字符' },
+                {
+                  pattern: /^[a-zA-Z0-9_-]{2,64}$/,
+                  message: '仅支持 2-64 位字母、数字、下划线或连字符',
+                },
               ]}
             >
               <Input placeholder="例如 labor_ft_2026" />
             </Form.Item>
-            <Form.Item label="合同类型" name="contract_type" rules={[{ required: true, message: '请选择合同类型' }]}>
+            <Form.Item
+              label="合同类型"
+              name="contract_type"
+              rules={[{ required: true, message: '请选择合同类型' }]}
+            >
               <Select options={contractTypes.map(v => ({ value: v, label: v }))} />
             </Form.Item>
           </div>
-          <Form.Item label="模板名称" name="name" rules={[{ required: true, whitespace: true, message: '请输入模板名称' }]}>
+          <Form.Item
+            label="模板名称"
+            name="name"
+            rules={[{ required: true, whitespace: true, message: '请输入模板名称' }]}
+          >
             <Input placeholder="例如 重庆沐晨-全职劳动合同（标准版）" />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
@@ -609,9 +732,11 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
           </div>
           <Form.Item label="Word 底稿（仅支持 .docx，最大 10MB）" required>
             <input
+              key={createInputKey}
               aria-label="选择新建模板Word文件"
               type="file"
               accept=".docx"
+              disabled={Boolean(createResult)}
               onChange={e => setCreateFile(e.target.files?.[0] ?? null)}
             />
           </Form.Item>
@@ -634,15 +759,22 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
       {/* 上传新版本弹窗 */}
       <Modal
         open={Boolean(uploadTarget)}
+        destroyOnHidden
         title={`上传新版本 Word 底稿：${uploadTarget?.name ?? ''}`}
         width={600}
-        onCancel={() => setUploadTarget(null)}
+        onCancel={closeUploadModal}
         footer={
           <Space>
-            <Button onClick={() => setUploadTarget(null)}>关闭</Button>
-            <Button type="primary" loading={uploadMut.pending} onClick={() => void handleUploadVersionSubmit()}>
-              上传并生成新版本
-            </Button>
+            <Button onClick={closeUploadModal}>{uploadResult ? '完成并关闭' : '关闭'}</Button>
+            {!uploadResult && (
+              <Button
+                type="primary"
+                loading={uploadMut.pending}
+                onClick={() => void handleUploadVersionSubmit()}
+              >
+                上传并生成新版本
+              </Button>
+            )}
           </Space>
         }
       >
@@ -653,19 +785,25 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
           title="不可变版本保护"
           description="上传新版将自动递增版本号（vN+1），旧版本及其已签/在途合同记录永久只读，不会被覆盖。"
         />
-        <Form form={uploadForm} layout="vertical">
+        <Form form={uploadForm} layout="vertical" disabled={Boolean(uploadResult)}>
           <Form.Item label="新版 Word 底稿（.docx）" required>
             <input
+              key={uploadInputKey}
               aria-label="选择新版Word文件"
               type="file"
               accept=".docx"
+              disabled={Boolean(uploadResult)}
               onChange={e => setUploadFile(e.target.files?.[0] ?? null)}
             />
           </Form.Item>
           <Form.Item label="本次修订说明" name="change_note">
             <Input placeholder="请简述本次条款调整要点" />
           </Form.Item>
-          <Form.Item label="体检并试渲染通过后立即发布生效" name="publish_immediately" valuePropName="checked">
+          <Form.Item
+            label="体检并试渲染通过后立即发布生效"
+            name="publish_immediately"
+            valuePropName="checked"
+          >
             <Switch />
           </Form.Item>
         </Form>
@@ -680,7 +818,10 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
         open={detailId !== null}
         title={detailState.data ? `合同模板详情：${detailState.data.name}` : '合同模板详情'}
         size="large"
-        onClose={() => setDetailId(null)}
+        onClose={() => {
+          saveMut.reset();
+          setDetailId(null);
+        }}
         extra={
           canManage && detailState.data ? (
             <Space>
@@ -688,12 +829,20 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
                 保存配置
               </Button>
               {detailState.data.status !== 'PUBLISHED' && (
-                <Button type="primary" loading={saveMut.pending} onClick={() => void handleSaveConfig('PUBLISHED')}>
+                <Button
+                  type="primary"
+                  loading={saveMut.pending}
+                  onClick={() => void handleSaveConfig('PUBLISHED')}
+                >
                   校验并发布
                 </Button>
               )}
               {detailState.data.status === 'PUBLISHED' && (
-                <Button danger loading={saveMut.pending} onClick={() => void handleSaveConfig('DISABLED')}>
+                <Button
+                  danger
+                  loading={saveMut.pending}
+                  onClick={() => void handleSaveConfig('DISABLED')}
+                >
                   停用模板
                 </Button>
               )}
@@ -701,6 +850,16 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
           ) : null
         }
       >
+        {saveMut.error && (
+          <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={saveMut.error.message}
+            closable
+            onClose={saveMut.reset}
+          />
+        )}
         {detailState.error ? (
           <ResourceState error={detailState.error} reload={detailState.reload} />
         ) : detailState.data ? (
@@ -719,6 +878,23 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
                 {detailState.data.active_rule_count} 启用 / {detailState.data.total_rule_count} 总计
               </Descriptions.Item>
             </Descriptions>
+
+            {detailState.data.current_version && (
+              <div>
+                <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
+                  当前版本已识别占位变量（{detailState.data.current_version.declared_variables.length} 个）
+                </Typography.Title>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {detailState.data.current_version.declared_variables.length ? (
+                    detailState.data.current_version.declared_variables.map(v => (
+                      <Tag key={v} color="blue">{`{{${v}}}`}</Tag>
+                    ))
+                  ) : (
+                    <Typography.Text type="secondary">未检测到占位变量</Typography.Text>
+                  )}
+                </div>
+              </div>
+            )}
 
             <Form form={configForm} layout="vertical" disabled={!canManage}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -771,7 +947,10 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
                 </Form.Item>
               </div>
               {canManage && (
-                <Form.Item label="本次配置修订说明（修改锚点/骑缝章/期限将在发布时冻结生成新版本）" name="change_note">
+                <Form.Item
+                  label="本次配置修订说明（修改锚点/骑缝章/期限将在发布时冻结生成新版本）"
+                  name="change_note"
+                >
                   <Input placeholder="可选填写修订原因" />
                 </Form.Item>
               )}
@@ -790,14 +969,18 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
                 columns={[
                   {
                     title: '版本',
-                    width: 85,
+                    width: 115,
                     render: (_, v) => (
-                      <Space size={4}>
-                        <Tag color={v.id === detailState.data?.current_version_id ? 'blue' : 'default'}>
+                      <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
+                        <Tag
+                          color={v.id === detailState.data?.current_version_id ? 'blue' : 'default'}
+                        >
                           {`v${v.version_no}`}
                         </Tag>
-                        {v.id === detailState.data?.current_version_id && <Tag color="green">当前</Tag>}
-                      </Space>
+                        {v.id === detailState.data?.current_version_id && (
+                          <Tag color="green">当前</Tag>
+                        )}
+                      </div>
                     ),
                   },
                   { title: '原文件名', dataIndex: 'file_name', width: 180 },
@@ -808,12 +991,12 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
                   },
                   {
                     title: '锚点命中',
-                    width: 220,
+                    width: 280,
                     render: (_, v) => (
                       <Space size={4} wrap>
                         {Object.entries(v.detected_anchors || {}).map(([k, count]) => (
                           <Tag key={k} color={count > 0 ? 'green' : 'red'}>
-                            {`${k}:${count}`}
+                            {`${ANCHOR_LABELS[k] || k}：${count}`}
                           </Tag>
                         ))}
                       </Space>
@@ -828,9 +1011,9 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
                   {
                     title: '操作',
                     fixed: 'right',
-                    width: 155,
+                    width: 190,
                     render: (_, v) => (
-                      <Space size={4}>
+                      <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
                         <Button
                           type="link"
                           size="small"
@@ -847,7 +1030,7 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
                         >
                           下载 Word
                         </Button>
-                      </Space>
+                      </div>
                     ),
                   },
                 ]}
@@ -869,13 +1052,10 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
       {/* PDF 模拟预览弹窗 */}
       <Modal
         open={Boolean(previewState)}
+        destroyOnHidden
         title={previewState ? `PDF 模拟预览（v${previewState.version.version_no}）` : 'PDF 模拟预览'}
         width={900}
-        onCancel={() => {
-          if (previewState?.blobUrl) URL.revokeObjectURL(previewState.blobUrl);
-          setPreviewState(null);
-          previewMut.reset();
-        }}
+        onCancel={closePreviewModal}
         footer={
           <Space>
             {previewState?.blobUrl && (
@@ -912,6 +1092,11 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
               placeholder='可选：输入 JSON 覆盖示例值，如 {"员工姓名": "李四", "转正基本工资": "9000"}'
             />
             {previewMut.error && <Alert type="error" showIcon title={previewMut.error.message} />}
+            {previewMut.pending && !previewState.blobUrl && (
+              <div style={{ padding: 48, textAlign: 'center' }}>
+                <Spin description="正在生成 PDF 预览，请稍候..." />
+              </div>
+            )}
             {previewState.blobUrl && (
               <>
                 <Alert

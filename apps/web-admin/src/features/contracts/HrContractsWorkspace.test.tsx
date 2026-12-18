@@ -145,6 +145,7 @@ const ENTITIES_LIST = {
 };
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/hr/contracts');
   get.mockReset();
   post.mockReset();
   patch.mockReset();
@@ -318,4 +319,147 @@ it('runs dispatch rule simulation inside drawer and displays matched template an
   );
   expect(await within(drawer).findByText('已命中规则：全职入职标准规则')).toBeInTheDocument();
   expect(within(drawer).getByText('最终命中')).toBeInTheDocument();
+});
+
+it('defaults to templates tab when user has history and template perms without locking page', async () => {
+  const navigate = vi.fn();
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/hr/contract-templates') {
+      return Promise.resolve({ data: TEMPLATE_LIST, response: new Response() });
+    }
+    if (path === '/api/v1/hr/contract-templates/variables') {
+      return Promise.resolve({ data: VARIABLES_CATALOG, response: new Response() });
+    }
+    if (path === '/api/v1/hr/historical-contracts') {
+      return Promise.resolve({
+        data: { count: 0, can_add: false, contract_types: [], items: [] },
+        response: new Response(),
+      });
+    }
+    return Promise.resolve({ data: {}, response: new Response() });
+  });
+
+  render(
+    <AppProviders>
+      <HrContractsWorkspace
+        navigate={navigate}
+        canViewOnboarding={false}
+        canReadHistory
+        canViewTemplates
+        canManageTemplates={false}
+      />
+    </AppProviders>,
+  );
+
+  // 默认进入合同模板库而非自动弹出历史合同抽屉，并同步 URL ?tab=templates
+  expect(await screen.findByText('全职劳动合同')).toBeInTheDocument();
+  expect(window.location.search).toContain('tab=templates');
+  expect(screen.getByRole('tab', { name: '历史合同' })).toBeInTheDocument();
+
+  // 切换到历史合同页签 -> 展示受控面板卡片而非锁死整页，且关闭抽屉不会 navigate('/')
+  fireEvent.click(screen.getByRole('tab', { name: '历史合同' }));
+  expect(window.location.search).toContain('tab=history');
+  const openBtn = await screen.findByRole('button', { name: '打开历史合同台账' });
+  fireEvent.click(openBtn);
+  const drawer = await screen.findByRole('dialog');
+  fireEvent.click(within(drawer).getByRole('button', { name: /Close|关闭/ }));
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it('displays 409 conflict alert inside template detail drawer when disabling fails', async () => {
+  const detailData = {
+    ...TEMPLATE_LIST.items[0],
+    current_version: {
+      id: 101,
+      template_id: 10,
+      version_no: 2,
+      source_file_path: 'hr/contract-templates/10/v2/abc.docx',
+      file_name: 'labor_v2.docx',
+      file_sha256: 'a'.repeat(64),
+      declared_variables: ['公司名称', '员工姓名'],
+      field_mappings: [],
+      detected_anchors: { corp_seal: 1, person_sign: 1, corp_date: 1, person_date: 1 },
+      sign_anchors_snapshot: {},
+      enable_cross_page_seal_snapshot: true,
+      cross_page_seal_config_snapshot: {},
+      default_term_config_snapshot: {},
+      inspection_ok: true,
+      inspection_errors: [],
+      change_note: 'v2',
+      created_by_id: 1,
+      created_by_name: '配置员',
+      created_at: '2026-12-18T09:00:00Z',
+    },
+    versions: [],
+  };
+  detailData.versions = [detailData.current_version];
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/hr/contract-templates') {
+      return Promise.resolve({ data: TEMPLATE_LIST, response: new Response() });
+    }
+    if (path === '/api/v1/hr/contract-templates/variables') {
+      return Promise.resolve({ data: VARIABLES_CATALOG, response: new Response() });
+    }
+    if (path === '/api/v1/hr/contract-templates/{template_id}') {
+      return Promise.resolve({ data: detailData, response: new Response() });
+    }
+    return Promise.resolve({ data: {}, response: new Response() });
+  });
+  patch.mockResolvedValueOnce({
+    data: undefined,
+    error: { detail: '模板仍被启用中的发送规则引用（全职入职标准规则），请先停用相关规则后再停用模板' },
+    response: new Response(null, { status: 409 }),
+  });
+
+  render(
+    <AppProviders>
+      <HrContractsWorkspace
+        navigate={vi.fn()}
+        canViewOnboarding={false}
+        canReadHistory={false}
+        canViewTemplates
+        canManageTemplates
+      />
+    </AppProviders>,
+  );
+
+  expect(await screen.findByText('全职劳动合同')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看与配置' }));
+  const drawer = await screen.findByRole('dialog');
+  expect(await within(drawer).findByText('{{员工姓名}}')).toBeInTheDocument();
+  expect(within(drawer).getByText('企业公章锚点：1')).toBeInTheDocument();
+  fireEvent.click(within(drawer).getByRole('button', { name: '停用模板' }));
+
+  expect(
+    await within(drawer).findByText(/模板仍被启用中的发送规则引用/),
+  ).toBeInTheDocument();
+});
+
+it('disables AUTO_DISPATCH in rule modal for non-intern configurations', async () => {
+  render(
+    <AppProviders>
+      <HrContractsWorkspace
+        navigate={vi.fn()}
+        canViewOnboarding={false}
+        canReadHistory={false}
+        canViewTemplates
+        canManageTemplates
+      />
+    </AppProviders>,
+  );
+
+  fireEvent.click(screen.getByRole('tab', { name: '合同发送规则' }));
+  expect(await screen.findByText('全职入职标准规则')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '新建发送规则' }));
+  const dialog = await screen.findByRole('dialog');
+
+  // 默认用工类型为空（不限）-> 提示仅实习生入职/续签可用，AUTO_DISPATCH 选项为禁用状态
+  expect(
+    within(dialog).getByText(/仅当场景为「入职\/续签」且用工类型全部限定为实习生时才可选自动发送/),
+  ).toBeInTheDocument();
+  fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: '触发方式' }));
+  const autoOpt = await screen.findByText('自动发送（仅允许实习生入职/续签）', {
+    selector: '.ant-select-item-option-content',
+  });
+  expect(autoOpt.closest('.ant-select-item-option')).toHaveClass('ant-select-item-option-disabled');
 });

@@ -205,6 +205,8 @@ def execute_upload(request, spec, arguments, canonical_params, key, upload):
     staged = spec.command_id in {
         "payroll.position-cost.import.upload",
         "payroll.social-security.tasks.complete",
+        "hr.contract-templates.create",
+        "hr.contract-templates.versions.upload",
     }
     with command_receipt(request, spec, key, digest, staged=staged) as row:
         if row.result_reference is not None:

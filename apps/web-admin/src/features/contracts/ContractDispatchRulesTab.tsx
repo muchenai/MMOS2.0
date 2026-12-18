@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Button,
@@ -48,6 +48,8 @@ const PAY_UNIT_OPTIONS = [
   { value: 'HOURLY', label: '时薪' },
 ];
 
+const INTERN_EMPLOYMENT_TYPES = new Set(['STUDENT_INTERN', 'FORMER_INTERN', 'INTERN']);
+
 export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) {
   const [sceneFilter, setSceneFilter] = useState<string | undefined>();
   const [enabledFilter, setEnabledFilter] = useState<boolean | undefined>();
@@ -65,13 +67,32 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
       ),
     [sceneFilter, enabledFilter, templateFilter],
   );
-  const state = useResource(loadRules, { preserveDataOnReload: true });
+  const state = useResource(loadRules, {
+    preserveDataOnReload: true,
+    refreshOnPermissionsChanged: true,
+  });
 
   const [editOpen, setEditOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<ContractDispatchRuleItem | null>(null);
   const [form] = Form.useForm();
   const saveMut = useMutation();
   const toggleMut = useMutation();
+
+  const watchedScene = Form.useWatch('scene', form) as string | undefined;
+  const watchedEmploymentTypes = Form.useWatch('employment_types', form) as string[] | undefined;
+  const watchedTriggerMode = Form.useWatch('trigger_mode', form) as string | undefined;
+
+  const canAutoDispatch =
+    (watchedScene === 'ONBOARDING' || watchedScene === 'RENEWAL') &&
+    Array.isArray(watchedEmploymentTypes) &&
+    watchedEmploymentTypes.length > 0 &&
+    watchedEmploymentTypes.every(t => INTERN_EMPLOYMENT_TYPES.has(t));
+
+  useEffect(() => {
+    if (editOpen && !canAutoDispatch && watchedTriggerMode === 'AUTO_DISPATCH') {
+      form.setFieldValue('trigger_mode', 'MANUAL_CONFIRM');
+    }
+  }, [editOpen, canAutoDispatch, watchedTriggerMode, form]);
 
   const [simOpen, setSimOpen] = useState(false);
   const [simForm] = Form.useForm();
@@ -101,6 +122,7 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
 
   function openEditModal(row: ContractDispatchRuleItem) {
     setEditingRule(row);
+    form.resetFields();
     form.setFieldsValue({
       name: row.name,
       scene: row.scene,
@@ -140,8 +162,14 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
       position_ids: (values.position_ids ?? []).map(Number),
       position_keywords: keywords,
       pay_unit: values.pay_unit || '',
-      salary_min: values.salary_min !== undefined && values.salary_min !== null ? String(values.salary_min) : null,
-      salary_max: values.salary_max !== undefined && values.salary_max !== null ? String(values.salary_max) : null,
+      salary_min:
+        values.salary_min !== undefined && values.salary_min !== null
+          ? String(values.salary_min)
+          : null,
+      salary_max:
+        values.salary_max !== undefined && values.salary_max !== null
+          ? String(values.salary_max)
+          : null,
     };
     if (editingRule) {
       await saveMut.run(
@@ -204,7 +232,15 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <Select
             aria-label="筛选规则场景"
@@ -271,7 +307,13 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
       )}
 
       {toggleMut.error && (
-        <Alert type="error" showIcon title={toggleMut.error.message} closable onClose={toggleMut.reset} />
+        <Alert
+          type="error"
+          showIcon
+          title={toggleMut.error.message}
+          closable
+          onClose={toggleMut.reset}
+        />
       )}
 
       {state.error ? (
@@ -297,7 +339,7 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
               width: 100,
               render: (_, row) => SCENE_LABELS[row.scene] ?? row.scene,
             },
-            { title: '匹配条件摘要', dataIndex: 'condition_summary', width: 280 },
+            { title: '匹配条件摘要', dataIndex: 'condition_summary', width: 280, ellipsis: true },
             {
               title: '绑定模板',
               width: 200,
@@ -344,9 +386,9 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
                     title: '操作',
                     key: 'actions',
                     fixed: 'right' as const,
-                    width: 130,
+                    width: 140,
                     render: (_: unknown, row: ContractDispatchRuleItem) => (
-                      <Space size={4}>
+                      <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
                         <Button type="link" size="small" onClick={() => openEditModal(row)}>
                           编辑
                         </Button>
@@ -359,7 +401,7 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
                         >
                           {row.is_enabled ? '停用' : '启用'}
                         </Button>
-                      </Space>
+                      </div>
                     ),
                   },
                 ]
@@ -371,6 +413,7 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
       {/* 新建 / 编辑发送规则弹窗 */}
       <Modal
         open={editOpen}
+        destroyOnHidden
         title={editingRule ? `编辑发送规则：${editingRule.name}` : '新建合同发送规则'}
         width={720}
         onCancel={() => setEditOpen(false)}
@@ -385,7 +428,11 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
       >
         <Form form={form} layout="vertical">
           <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 12 }}>
-            <Form.Item label="规则名称" name="name" rules={[{ required: true, whitespace: true, message: '请输入规则名称' }]}>
+            <Form.Item
+              label="规则名称"
+              name="name"
+              rules={[{ required: true, whitespace: true, message: '请输入规则名称' }]}
+            >
               <Input placeholder="例如 重庆沐晨-全职研发月薪劳动合同" />
             </Form.Item>
             <Form.Item label="适用场景" name="scene" rules={[{ required: true }]}>
@@ -396,7 +443,11 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item label="绑定合同模板" name="template_id" rules={[{ required: true, message: '请选择合同模板' }]}>
+            <Form.Item
+              label="绑定合同模板"
+              name="template_id"
+              rules={[{ required: true, message: '请选择合同模板' }]}
+            >
               <Select
                 placeholder="仅已发布模板可启用"
                 options={(data?.template_options ?? []).map(t => ({
@@ -405,11 +456,25 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
                 }))}
               />
             </Form.Item>
-            <Form.Item label="触发方式" name="trigger_mode" rules={[{ required: true }]}>
+            <Form.Item
+              label="触发方式"
+              name="trigger_mode"
+              rules={[{ required: true }]}
+              extra={
+                canAutoDispatch
+                  ? '当前为实习生入职/续签规则，可选择自动发送或人工预览确认。'
+                  : '仅当场景为「入职/续签」且用工类型全部限定为实习生时才可选自动发送，其余场景固定人工预览确认。'
+              }
+            >
               <Select
+                aria-label="触发方式"
                 options={[
                   { value: 'MANUAL_CONFIRM', label: '人工预览确认发送（推荐）' },
-                  { value: 'AUTO_DISPATCH', label: '自动发送（仅允许实习生入职/续签）' },
+                  {
+                    value: 'AUTO_DISPATCH',
+                    label: '自动发送（仅允许实习生入职/续签）',
+                    disabled: !canAutoDispatch,
+                  },
                 ]}
               />
             </Form.Item>
@@ -428,7 +493,10 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
                 mode="multiple"
                 allowClear
                 placeholder="不限用工类型"
-                options={(data?.employment_type_options ?? []).map(o => ({ value: o.value, label: o.label }))}
+                options={(data?.employment_type_options ?? []).map(o => ({
+                  value: o.value,
+                  label: o.label,
+                }))}
               />
             </Form.Item>
           </div>
@@ -464,7 +532,11 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
               <InputNumber min={0} style={{ width: '100%' }} placeholder="不限" />
             </Form.Item>
           </div>
-          <Form.Item label="保存后立即启用（须绑定已发布模板且无同优先级冲突）" name="is_enabled" valuePropName="checked">
+          <Form.Item
+            label="保存后立即启用（须绑定已发布模板且无同优先级冲突）"
+            name="is_enabled"
+            valuePropName="checked"
+          >
             <Switch />
           </Form.Item>
         </Form>
@@ -500,7 +572,10 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
                 <Select
                   allowClear
                   placeholder="可选"
-                  options={(data?.employment_type_options ?? []).map(o => ({ value: o.value, label: o.label }))}
+                  options={(data?.employment_type_options ?? []).map(o => ({
+                    value: o.value,
+                    label: o.label,
+                  }))}
                 />
               </Form.Item>
               <Form.Item label="所属部门" name="department_id">
@@ -574,7 +649,7 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
                     { title: '模板', dataIndex: 'template_name', width: 160 },
                     {
                       title: '结果',
-                      width: 100,
+                      width: 110,
                       render: (_, row) =>
                         row.selected ? (
                           <Tag color="green">最终命中</Tag>

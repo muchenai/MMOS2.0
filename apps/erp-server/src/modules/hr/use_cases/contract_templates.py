@@ -29,6 +29,7 @@ from ..models import (
 from .contract_docx_render import (
     DEFAULT_CROSS_PAGE_SEAL_CONFIG,
     DEFAULT_TERM_CONFIG,
+    MAX_DOCX_UPLOAD_BYTES,
     ContractRenderError,
     build_mock_render_context,
     convert_docx_to_pdf,
@@ -254,6 +255,17 @@ def _format_inspection_error(errors: list[str]) -> str:
     return "模板体检未通过：" + "；".join(errors)
 
 
+def _read_bounded_docx_bytes(uploaded_file) -> bytes:
+    """Read at most MAX_DOCX_UPLOAD_BYTES + 1 bytes to prevent unbounded memory consumption."""
+
+    if hasattr(uploaded_file, "seek"):
+        uploaded_file.seek(0)
+    raw = uploaded_file.read(MAX_DOCX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_DOCX_UPLOAD_BYTES:
+        raise HttpError(422, "Word 模板文件不能超过 10MB（FILE_TOO_LARGE）")
+    return raw
+
+
 def get_contract_template_variables(actor) -> dict[str, Any]:
     _require_view_templates(actor)
     return list_contract_variables_payload()
@@ -406,7 +418,7 @@ def create_contract_template(
     )
     field_mappings_in = _parse_json_field(field_mappings_raw, expected=list, label="字段映射配置")
 
-    raw_bytes = uploaded_file.read()
+    raw_bytes = _read_bounded_docx_bytes(uploaded_file)
     file_name = getattr(uploaded_file, "name", "template.docx") or "template.docx"
     try:
         inspection = inspect_contract_docx(
@@ -497,7 +509,7 @@ def upload_contract_template_version(
     converter=None,
 ) -> dict[str, Any]:
     _require_manage_templates(actor)
-    raw_bytes = uploaded_file.read()
+    raw_bytes = _read_bounded_docx_bytes(uploaded_file)
     file_name = getattr(uploaded_file, "name", "template.docx") or "template.docx"
 
     template = (
@@ -620,18 +632,11 @@ def update_contract_template(
         raise HttpError(404, "合同模板不存在")
 
     target_status = payload.get("status") or template.status
-    if target_status == ContractTemplate.Status.DISABLED and template.status != target_status:
-        active_rules = list(
-            ContractDispatchRule.objects.filter(
-                template_id=template.pk, is_enabled=True
-            ).values_list("name", flat=True)[:5]
-        )
-        if active_rules:
-            joined = "、".join(active_rules)
-            raise HttpError(
-                409,
-                f"模板仍被启用中的发送规则引用（{joined}），请先停用相关规则后再停用模板",
-            )
+    if (
+        template.status in {ContractTemplate.Status.PUBLISHED, ContractTemplate.Status.DISABLED}
+        and target_status == ContractTemplate.Status.DRAFT
+    ):
+        raise HttpError(422, "已发布或已停用的模板不可退回草稿状态")
 
     new_cross_cfg = (
         _normalize_cross_page_seal_config(payload["cross_page_seal_config"])
@@ -707,6 +712,23 @@ def update_contract_template(
 
     with transaction.atomic():
         locked = ContractTemplate.objects.select_for_update().get(pk=template.pk)
+        if (
+            locked.status in {ContractTemplate.Status.PUBLISHED, ContractTemplate.Status.DISABLED}
+            and target_status == ContractTemplate.Status.DRAFT
+        ):
+            raise HttpError(422, "已发布或已停用的模板不可退回草稿状态")
+        if target_status == ContractTemplate.Status.DISABLED and locked.status != target_status:
+            active_rules = list(
+                ContractDispatchRule.objects.filter(
+                    template_id=locked.pk, is_enabled=True
+                ).values_list("name", flat=True)[:5]
+            )
+            if active_rules:
+                joined = "、".join(active_rules)
+                raise HttpError(
+                    409,
+                    f"模板仍被启用中的发送规则引用（{joined}），请先停用相关规则后再停用模板",
+                )
         before_snapshot = {
             "name": locked.name,
             "contract_type": locked.contract_type,

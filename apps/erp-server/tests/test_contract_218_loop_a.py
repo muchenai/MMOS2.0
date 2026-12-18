@@ -263,6 +263,31 @@ def test_tc01_docx_security_and_inspection_blocks():
         validate_docx_archive(bomb_buf.getvalue(), "bomb.docx")
     assert exc_info.value.code == "ZIP_BOMB_RATIO_LIMIT"
 
+    # 拒绝条目数超 1000 的 ZIP 炸弹
+    many_entries_buf = io.BytesIO()
+    with zipfile.ZipFile(many_entries_buf, "w", compression=zipfile.ZIP_STORED) as zf:
+        zf.writestr("word/document.xml", "<w:document/>")
+        for idx in range(1001):
+            zf.writestr(f"extra/f{idx}.txt", "x")
+    with pytest.raises(ContractRenderError) as exc_info:
+        validate_docx_archive(many_entries_buf.getvalue(), "many.docx")
+    assert exc_info.value.code == "ZIP_BOMB_ENTRIES_LIMIT"
+
+    # 拦截 XML 实体编码绕过 SSTI（如 &#123;% if True %&#125;）
+    entity_ssti_docx = _make_docx_bytes(
+        [
+            "甲方：{{公司名称}}",
+            "甲方（公章）：",
+            "甲方签署日期：",
+            "乙方（签字）：",
+            "乙方签署日期：",
+        ],
+        extra_files={"word/header1.xml": b"<w:hdr><w:t>&#123;% if True %&#125;bad</w:t></w:hdr>"},
+    )
+    res_entity_ssti = inspect_contract_docx(entity_ssti_docx, "entity_ssti.docx")
+    assert not res_entity_ssti.ok
+    assert any("控制流" in err for err in res_entity_ssti.errors)
+
     # 拦截 {% if %} 控制流、未知变量 {{月新}}、显式废弃 {{签署日期}}、属性访问 {{员工.__class__}}
     bad_docx = _valid_contract_docx(
         extra_text="{% if True %}测试{% endif %} {{月新}} {{签署日期}} {{员工.__class__}}"
@@ -428,15 +453,17 @@ def test_tc02_immutable_versions_and_template_http_routes(monkeypatch, settings)
     assert p2.status_code == 200
     assert p2["X-MMOS-Pdf-Cache-Hit"] == "1"
 
+    # 已发布模板不可退回 DRAFT（422）
+    revert_draft = client.patch(
+        f"/api/v1/hr/contract-templates/{tpl_id}",
+        data=json.dumps({"status": "DRAFT"}),
+        content_type="application/json",
+    )
+    assert revert_draft.status_code == 422
+    assert "不可退回草稿" in revert_draft.json()["detail"]
+
     # 未安装 LibreOffice 时返回明确 503，不抛未捕获 500
     cache.clear()
-    monkeypatch.setattr(contract_docx_render, "_find_libreoffice_binary", lambda: None)
-    monkeypatch.setattr(
-        contract_docx_render,
-        "_run_libreoffice_convert",
-        contract_docx_render._run_libreoffice_convert,
-    )
-    # 恢复原始未 mock 的 _run_libreoffice_convert 函数测试缺失二进制分支
     monkeypatch.undo()
     monkeypatch.setattr(contract_docx_render, "_find_libreoffice_binary", lambda: None)
     p_missing = client.post(
@@ -631,6 +658,16 @@ def test_tc03_dispatch_rules_priority_conflict_shadow_and_auto_dispatch_guard(
     assert sim_data["matched_rule_id"] == r_pm_id
     assert sim_data["locked_template_id"] == tpl_pm_id
     assert sim_data["locked_template_version_no"] == 1
+
+    # 兼容历史中文用工类型（"在校实习生" 命中 STUDENT_INTERN 规则，"全职" 命中 FULL_TIME 规则）
+    sim_cn_intern = client.post(
+        "/api/v1/hr/contract-dispatch-rules/simulate",
+        data=json.dumps({"scene": "ONBOARDING", "employment_type": "在校实习生"}),
+        content_type="application/json",
+    )
+    assert sim_cn_intern.status_code == 200
+    assert sim_cn_intern.json()["matched"] is True
+    assert sim_cn_intern.json()["locked_template_id"] == tpl_intern_id
 
     # 未命中（公司 B）-> UNMATCHED
     sim_miss = client.post(

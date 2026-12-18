@@ -16,7 +16,11 @@ from modules.iam import services as iam
 from modules.organization.models import Organization, Position
 
 from ..models import ContractDispatchRule, ContractTemplate, Person
-from .employment_types import employment_type_display, scheduling_employment_category
+from .employment_types import (
+    employment_type_display,
+    normalize_onboarding_employment_type,
+    scheduling_employment_category,
+)
 from .onboarding_access import permits_contract_template_action
 
 EMPLOYMENT_TYPE_OPTIONS: tuple[dict[str, str], ...] = (
@@ -793,6 +797,13 @@ def _require_person_visible_for_simulate(actor, person_id: int) -> Person:
     return person
 
 
+def _canonical_employment_type(value: str | None) -> str:
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    return normalize_onboarding_employment_type(raw) or raw.upper()
+
+
 def _evaluate_rule(
     rule: ContractDispatchRule,
     *,
@@ -815,9 +826,9 @@ def _evaluate_rule(
             reasons.append("公司主体不匹配")
 
     if rule.employment_types:
-        et_upper = (employment_type or "").strip().upper()
-        rule_types = {str(x).upper() for x in rule.employment_types}
-        if et_upper and et_upper in rule_types:
+        et_canonical = _canonical_employment_type(employment_type)
+        rule_types = {_canonical_employment_type(str(x)) for x in rule.employment_types if x}
+        if et_canonical and et_canonical in rule_types:
             reasons.append("用工类型命中")
         else:
             ok = False
@@ -874,7 +885,7 @@ def simulate_contract_dispatch_rule(actor, payload: dict[str, Any]) -> dict[str,
     _require_view(actor)
     scene = payload["scene"]
     company_id = payload.get("company_id")
-    employment_type = (payload.get("employment_type") or "").strip().upper()
+    employment_type = _canonical_employment_type(payload.get("employment_type"))
     department_id = payload.get("department_id")
     position_id = payload.get("position_id")
     position_name = (payload.get("position_name") or "").strip()
@@ -887,7 +898,7 @@ def simulate_contract_dispatch_rule(actor, payload: dict[str, Any]) -> dict[str,
         if company_id is None:
             company_id = person.company_id
         if not employment_type:
-            employment_type = (person.employment_type or "").strip().upper()
+            employment_type = _canonical_employment_type(person.employment_type)
         if department_id is None:
             department_id = person.organization_id
         if position_id is None:

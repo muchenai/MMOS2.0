@@ -5,6 +5,7 @@ from __future__ import annotations
 import calendar
 import contextlib
 import hashlib
+import html
 import io
 import logging
 import os
@@ -34,6 +35,7 @@ logger = logging.getLogger("modules.hr.contract_render")
 MAX_DOCX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10MB
 MAX_DOCX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024  # 50MB
 MAX_DOCX_COMPRESSION_RATIO = 100.0
+MAX_DOCX_ENTRIES = 1000
 PREVIEW_CONCURRENCY_SLOTS = 2
 PREVIEW_SLOT_TTL_SECONDS = 60
 PREVIEW_CACHE_TTL_SECONDS = 600
@@ -722,6 +724,11 @@ def validate_docx_archive(raw_bytes: bytes, file_name: str) -> str:
     try:
         with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
             infos = zf.infolist()
+            if len(infos) > MAX_DOCX_ENTRIES:
+                raise ContractRenderError(
+                    "ZIP_BOMB_ENTRIES_LIMIT",
+                    f"文档压缩条目数超过 {MAX_DOCX_ENTRIES} 项安全上限，已拦截",
+                )
             names = {info.filename for info in infos}
             if "word/document.xml" not in names:
                 raise ContractRenderError(
@@ -813,7 +820,7 @@ def _extract_xml_texts(raw_bytes: bytes) -> list[str]:
 
 
 def _strip_xml_tags(xml_text: str) -> str:
-    return re.sub(r"<[^>]+>", "", xml_text)
+    return html.unescape(re.sub(r"<[^>]+>", "", xml_text))
 
 
 def _build_suggested_field_mappings(
