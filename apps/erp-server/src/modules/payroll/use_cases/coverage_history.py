@@ -64,8 +64,9 @@ def history(kind, month, *, entity_id=None, person_ids=None):
 
 def fund_requirements(fee_month, *, person_ids=None):
     """费款月内各主体、人员的应到类型。回执确认在缴或补缴时还需核对实际有额。"""
+    records = history("FUND", fee_month, person_ids=person_ids)
     required = defaultdict(dict)
-    for owner_person, row in history("FUND", fee_month, person_ids=person_ids).items():
+    for owner_person, row in records.items():
         kinds = required[owner_person]
         if row["active"]:
             kinds["NORMAL"] = True
@@ -75,7 +76,7 @@ def fund_requirements(fee_month, *, person_ids=None):
     # fund_owners 是经整份配置校验后的费款月名单，包含旧版显式核定人员。
     config = current_config(None, fee_month, fee_month)
     salary_by_owner = {}
-    if not config.issues:
+    if not config.issues and not config.self_service:
         for entry in settings.PAYROLL_STATUTORY_IMPORT_CONFIG["periods"]:
             if entry["kind"] == "FUND" and entry["fee_month"] == month_text(fee_month):
                 salary_by_owner[entry["entity_id"]] = month_start(entry["salary_month"])
@@ -94,12 +95,9 @@ def receipt_scope(config, owner, month, *, lock):
         lock_domain()
     records = history("FUND", month)
     issues, refs = set(), []
-    memberships = defaultdict(set)
     actual, inactive = set(), set()
     for (entity, pid), row in records.items():
         in_scope = row["active"] or row["backpay"]
-        if in_scope:
-            memberships[pid].add(entity)
         explicit = config.fund_owners.get(pid)
         # 两份发布不能并行认领同一实缴；已封存事实也不能被发布清单覆盖。
         if (
@@ -115,15 +113,17 @@ def receipt_scope(config, owner, month, *, lock):
         if entity == owner:
             (actual if in_scope else inactive).add(pid)
             refs.append([pid, row["refs"]])
-    if any(owner in owners and len(owners) > 1 for owners in memberships.values()):
-        issues.add("fund_receipt_entity_conflict")
     members = p.members | actual | inactive
     if len(members) > MAX_CANDIDATES:
         issues.add("fund_roster_limit")
     effective = replace(
         config,
         periods={**config.periods, "FUND": replace(p, members=frozenset(members))},
-        rules=replace(config.rules, fund_default_type="") if refs else config.rules,
+        rules=(
+            replace(config.rules, fund_default_type="")
+            if (refs and not p.allow_any_source)
+            else config.rules
+        ),
     )
     data = {pid: row for (ent, pid), row in records.items() if ent == owner}
     return (

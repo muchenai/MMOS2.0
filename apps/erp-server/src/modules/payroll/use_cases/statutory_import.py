@@ -51,6 +51,7 @@ class StatutoryRules:
     fund_types: dict[str, str] = field(default_factory=dict)
     # 纯解析器与旧的显式缴存名单保持 NORMAL；持久化入口从财务发布版本覆盖。
     fund_default_type: str = "NORMAL"
+    allow_any_entity_template: bool = False
 
     def __post_init__(self):
         declared = [*self.chongqing_entity_ids, self.weiming_entity_id, self.chengdu_entity_id]
@@ -321,10 +322,16 @@ def _allowed(template: Template, entity: int, rules: StatutoryRules) -> bool:
     if not _positive_id(entity):
         return False
     if template in {Template.TAX_A, Template.FUND_CHONGQING}:
-        return entity in rules.chongqing_entity_ids
+        return entity in rules.chongqing_entity_ids or (
+            rules.allow_any_entity_template and not rules.chongqing_entity_ids
+        )
     if template == Template.FUND_CHENGDU:
-        return entity == rules.chengdu_entity_id
-    return entity == rules.weiming_entity_id
+        return entity == rules.chengdu_entity_id or (
+            rules.allow_any_entity_template and rules.chengdu_entity_id is None
+        )
+    return entity == rules.weiming_entity_id or (
+        rules.allow_any_entity_template and rules.weiming_entity_id is None
+    )
 
 
 def _cell(row: tuple, index: int):

@@ -79,23 +79,26 @@ def blockers(batch, files, rows, *, evidence):
         existing_people.update(
             (pid, "TAX") for pid in occupied_segments(batch, tax_people, evidence)
         )
+        tax_plan_people = set(evidence.tax_plans) if evidence is not None else set()
         for pid, kind, entity, salary, fee in PayrollStatutoryPosting.objects.filter(
             window, person_id__in=pids
-        ).values_list("person_id", "kind", "batch__entity_id", "salary_month", "fee_month"):
-            if kind != "TAX" or pid not in replacements:
-                existing_people.add((pid, kind))
-            if kind == "FUND" and (entity, salary, fee) != (
-                batch.entity_id,
-                batch.salary_month,
-                batch.fee_month,
+        ).values_list("person_id", "kind", "entity_id", "salary_month", "fee_month"):
+            if (salary, fee) != (batch.salary_month, batch.fee_month):
+                if kind == "FUND":
+                    ownership_conflicts.add(pid)
+                else:
+                    existing_people.add((pid, kind))
+            elif (entity == batch.entity_id or (kind == "TAX" and pid in tax_plan_people)) and (
+                kind != "TAX" or pid not in replacements
             ):
-                ownership_conflicts.add(pid)
+                existing_people.add((pid, kind))
         for pid, entity, salary, fee in CoverageFundContribution.objects.filter(
             window, person_id__in=pids, contribution_type="BACKPAY"
         ).values_list("person_id", "entity_id", "salary_month", "fee_month"):
-            existing_people.add((pid, "FUND_BACKPAY"))
-            if (entity, salary, fee) != (batch.entity_id, batch.salary_month, batch.fee_month):
+            if (salary, fee) != (batch.salary_month, batch.fee_month):
                 ownership_conflicts.add(pid)
+            elif entity == batch.entity_id:
+                existing_people.add((pid, "FUND_BACKPAY"))
     file_errors, row_errors = {}, {}
     groups = defaultdict(list)
     for file in files:
@@ -111,7 +114,13 @@ def blockers(batch, files, rows, *, evidence):
             and evidence is not None
             and (
                 "correction_replacement_unconfirmed"
-                in file_issues(evidence.config, file.template, file.fingerprint, is_correction=True)
+                in file_issues(
+                    evidence.config,
+                    file.template,
+                    file.fingerprint,
+                    is_correction=True,
+                    fund_type=fund_source_types.get(file.pk),
+                )
             )
         ):
             file_errors[file.pk] = "correction_replacement_unconfirmed"
@@ -208,6 +217,8 @@ def review_context(batch, evidence, rows, groups, file_errors):
     occupied = set(
         PayrollStatutoryPosting.objects.filter(
             Q(fee_month=batch.fee_month) | Q(salary_month=batch.salary_month),
+            Q(entity_id=batch.entity_id)
+            | ~Q(salary_month=batch.salary_month, fee_month=batch.fee_month),
             kind="TAX",
             person_id__in=choices,
         ).values_list("person_id", flat=True)
@@ -463,7 +474,7 @@ def fund_payments(**filters):
     normal = _confirmed_postings(kind="FUND", **filters).values_list(
         "salary_month",
         "fee_month",
-        "batch__entity_id",
+        "entity_id",
         "person_id",
         "batch_id",
         "batch__version",
@@ -526,11 +537,7 @@ def reconciled_fund_payments(month, person_ids):
     for row in fund_payments(salary_month=month, person_id__in=target_ids):
         by_person[row.person_id].append(row)
         by_fee[row.fee_month][row.entity_id, row.person_id, row.kind] = row
-    incomplete = {
-        pid
-        for pid, rows in by_person.items()
-        if len({(r.entity_id, r.fee_month) for r in rows}) > 1
-    }
+    incomplete = {pid for pid, rows in by_person.items() if len({r.fee_month for r in rows}) > 1}
     if target_ids:
         # 查本工资月允许映射的两个费款月，防跨主体或相邻月份单据抵销，也拦住未入账在缴人员。
         candidate_fees = [month]
@@ -653,8 +660,11 @@ def confirmed_deduction_context(month, person_ids):
         else:
             ctx["values"]["AZ"] = sum(row.personal for row in rows)
             ctx["employer_fund"] = sum(row.employer for row in rows)
-        for row in rows:
-            ctx["refs"]["fund_backpay" if row.kind == "BACKPAY" else "fund"] = row.reference
+        by_ref_key = defaultdict(list)
+        for row in sorted(rows, key=lambda item: (item.entity_id, item.batch_id)):
+            by_ref_key["fund_backpay" if row.kind == "BACKPAY" else "fund"].append(row.reference)
+        for ref_key, ref_list in by_ref_key.items():
+            ctx["refs"][ref_key] = "+".join(ref_list)
     for pid in incomplete - payments.keys():
         out.setdefault(pid, {"values": {}, "refs": {}, "labor_wages": set()})["fund_incomplete"] = (
             True

@@ -1438,11 +1438,12 @@ class PayrollStatutoryRow(models.Model):
 
 
 class PayrollStatutoryPosting(models.Model):
-    """确认时一次认领同人本类扣款；纠错、跨主体和跨期拆分不得靠再传一批叠加。"""
+    """确认时按主体认领同人本类扣款；同主体防重，跨主体同归属月支持汇总抵扣。"""
 
     batch = models.ForeignKey(
         PayrollStatutoryBatch, on_delete=models.PROTECT, related_name="postings"
     )
+    entity = models.ForeignKey(PayrollEntity, on_delete=models.PROTECT, related_name="+")
     person = models.ForeignKey("hr.Person", on_delete=models.PROTECT, related_name="+")
     salary_month = models.DateField()
     fee_month = models.DateField()
@@ -1454,10 +1455,12 @@ class PayrollStatutoryPosting(models.Model):
         default_permissions = ()
         constraints = [
             models.UniqueConstraint(
-                fields=["salary_month", "person", "kind"], name="stat_once_per_salary_month"
+                fields=["entity", "salary_month", "person", "kind"],
+                name="stat_once_per_salary_month",
             ),
             models.UniqueConstraint(
-                fields=["fee_month", "person", "kind"], name="stat_once_per_fee_month"
+                fields=["entity", "fee_month", "person", "kind"],
+                name="stat_once_per_fee_month",
             ),
             models.CheckConstraint(
                 condition=models.Q(kind="TAX", employer__isnull=True)
@@ -1468,6 +1471,11 @@ class PayrollStatutoryPosting(models.Model):
 
     def __str__(self):
         return f"PayrollStatutoryPosting:{self.pk}"
+
+    def save(self, *args, **kwargs):
+        if self.entity_id is None and self.batch_id is not None:
+            self.entity_id = self.batch.entity_id
+        return super().save(*args, **kwargs)
 
 
 class PayrollStatutoryRequest(models.Model):

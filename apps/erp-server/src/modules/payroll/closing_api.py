@@ -7,6 +7,7 @@ from erp_server.business import ERRORS, Error
 
 from . import services
 from .schemas_closing import (
+    CloseApprovalLink,
     CloseCollect,
     CloseLock,
     CloseNoticeRetry,
@@ -49,6 +50,12 @@ def salary_close_calculate(request, response: HttpResponse, payload: ClosePrepar
 def salary_close_retry_notice(request, response: HttpResponse, payload: CloseNoticeRetry):
     response["Cache-Control"] = "private, no-store"
     return services.retry_close_notice(request.auth, **payload.model_dump())
+
+
+@router.post("approval-link", response={200: ClosingReceipt, 503: Error, **ERRORS})
+def salary_close_approval_link(request, response: HttpResponse, payload: CloseApprovalLink):
+    response["Cache-Control"] = "private, no-store"
+    return services.bind_salary_approval(request.auth, **payload.model_dump())
 
 
 @router.post("lock", response={200: ClosingReceipt, 503: Error, **ERRORS})

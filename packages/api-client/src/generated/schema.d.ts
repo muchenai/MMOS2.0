@@ -11263,6 +11263,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/closing/approval-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Salary Close Approval Link */
+        post: operations["modules_payroll_closing_api_salary_close_approval_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/closing/calculate": {
         parameters: {
             query?: never;
@@ -20695,6 +20712,22 @@ export interface components {
             /** Instance Id */
             instance_id: string;
         };
+        /** CloseApprovalLink */
+        CloseApprovalLink: {
+            /** Approval Ref */
+            approval_ref: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Month */
+            month: string;
+            /** Reason */
+            reason?: string | null;
+        };
         /** CloseCollect */
         CloseCollect: {
             /**
@@ -20822,6 +20855,11 @@ export interface components {
              * Format: date-time
              */
             locked_at: string;
+            /**
+             * Mode
+             * @default ARCHIVED
+             */
+            mode: string;
             /** Version */
             version: number;
         };
@@ -20838,12 +20876,21 @@ export interface components {
         };
         /** ClosingStatus */
         ClosingStatus: {
+            /** Active Close Id */
+            active_close_id?: number | null;
+            /** Active Version */
+            active_version?: number | null;
             /** Calculation Id */
             calculation_id: number | null;
             /** Digest */
             digest: string | null;
             /** History */
             history: components["schemas"]["ClosingHistory"][];
+            /**
+             * Linked Approval Ref
+             * @default
+             */
+            linked_approval_ref: string;
             /** Month */
             month: string;
             /** Next Version */
@@ -40313,7 +40360,7 @@ export interface components {
         /** SalarySettlementIn */
         SalarySettlementIn: {
             /** Close Id */
-            close_id: number;
+            close_id?: number | null;
             /**
              * Idempotency Key
              * Format: uuid
@@ -40324,6 +40371,10 @@ export interface components {
              * @enum {string}
              */
             kind: "BANK" | "TAX";
+            /** Month */
+            month?: string | null;
+            /** Reason */
+            reason?: string | null;
         };
         /** ScheduleAuditStep */
         ScheduleAuditStep: {
@@ -41860,7 +41911,7 @@ export interface components {
         /** SlipExportIn */
         SlipExportIn: {
             /** Close Id */
-            close_id: number;
+            close_id?: number | null;
             /**
              * Department
              * @default
@@ -41881,6 +41932,8 @@ export interface components {
              * @enum {string}
              */
             kind: "SINGLE" | "ZIP" | "EXCEL";
+            /** Month */
+            month?: string | null;
             /** Person Id */
             person_id?: number | null;
         };
@@ -41941,12 +41994,16 @@ export interface components {
              */
             all_staff: boolean;
             /** Close Id */
-            close_id: number;
+            close_id?: number | null;
             /**
              * Idempotency Key
              * Format: uuid
              */
             idempotency_key: string;
+            /** Month */
+            month?: string | null;
+            /** Reason */
+            reason?: string | null;
         };
         /** SlipGroupOut */
         SlipGroupOut: {
@@ -41981,10 +42038,22 @@ export interface components {
         };
         /** SlipPeriodOut */
         SlipPeriodOut: {
+            /** Calculation Id */
+            calculation_id?: number | null;
             /** Close Id */
             close_id: number | null;
             /** Month */
             month: string;
+            /**
+             * Ready
+             * @default false
+             */
+            ready: boolean;
+            /**
+             * State
+             * @default COLLECTING
+             */
+            state: string;
             /** Version */
             version: number | null;
         };
@@ -96925,6 +96994,84 @@ export interface operations {
             };
         };
     };
+    modules_payroll_closing_api_salary_close_approval_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseApprovalLink"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosingReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_payroll_closing_api_salary_close_calculate: {
         parameters: {
             query?: never;
@@ -106223,6 +106370,7 @@ export interface operations {
                 entity_id: number;
                 idempotency_key: string;
                 corrects_version?: number | null;
+                fund_contribution_type?: ("NORMAL" | "BACKPAY") | null;
             };
             header?: never;
             path?: never;

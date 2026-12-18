@@ -1,5 +1,7 @@
 """月薪草稿与财务导入的 CLI 契约，普通执行回执仅保存领域主键。"""
 
+from typing import Literal
+
 from ninja.errors import HttpError
 from pydantic import Field
 
@@ -75,6 +77,7 @@ class StageIn(StrictSchema):
     fee_month: MonthText
     entity_id: PositiveId
     corrects_version: int | None = Field(default=None, ge=0)
+    fund_contribution_type: Literal["NORMAL", "BACKPAY"] | None = None
     files: str = Field(min_length=1, max_length=500)
 
 

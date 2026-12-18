@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Button, DatePicker, Form, Modal, Select, Space, Table, Typography } from 'antd';
-import type { Dayjs } from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { ResourceState } from '../projects/ResourceState';
 import { monthlyTrialApi } from './monthlyTrialApi';
 import { type OnPayrollDenied, usePayrollAction, usePayrollRead } from './monthlyTrialRequests';
@@ -13,7 +13,8 @@ function StageBatch({ month, correctsVersion, onClose, onStaged, onDenied }: {
 }) {
   const entities = usePayrollRead(monthlyTrialApi.entities, onDenied);
   const [entityId, setEntityId] = useState<number>();
-  const [feeMonth, setFeeMonth] = useState<Dayjs | null>(null);
+  const [feeMonth, setFeeMonth] = useState<Dayjs | null>(() => dayjs(`${month}-01`));
+  const [fundType, setFundType] = useState<'NORMAL' | 'BACKPAY'>('NORMAL');
   const [files, setFiles] = useState<File[]>([]);
   const picker = useRef<HTMLInputElement>(null);
   const action = usePayrollAction(onDenied);
@@ -23,16 +24,19 @@ function StageBatch({ month, correctsVersion, onClose, onStaged, onDenied }: {
     void action.run(idempotency_key => monthlyTrialApi.stage({
       salary_month: month, fee_month: feeMonth.format('YYYY-MM'), entity_id: entityId, idempotency_key,
       ...(correctsVersion != null ? {corrects_version: correctsVersion} : {}),
+      ...(correctsVersion == null && fundType === 'BACKPAY' ? {fund_contribution_type: 'BACKPAY'} : {}),
     }, files), batch => onStaged(batch.id));
   }
-  return <Modal open title={correctsVersion != null ? (correctsVersion ? `预检更正税单 · 原锁账 V${correctsVersion}` : '预检首锁前更正税单') : '新建财务导入预检'} okText="开始预检" cancelText="取消" onOk={stage} okButtonProps={{ disabled: !ready }}
+  return <Modal open title={correctsVersion != null ? (correctsVersion ? `预检更正税单 · 原快照 V${correctsVersion}` : '预检首次归档前更正税单') : '新建财务导入预检'} okText="开始预检" cancelText="取消" onOk={stage} okButtonProps={{ disabled: !ready }}
     confirmLoading={action.pending} onCancel={() => { if (!action.pending) onClose(); }}>
     {entities.error || !entities.data ? <ResourceState error={entities.error} reload={entities.reload} /> : <Form layout="vertical" disabled={action.pending}>
-      <Typography.Paragraph>工资归属月 {month}{correctsVersion != null && (correctsVersion ? ` · 更正原锁账 V${correctsVersion}，请上传同主体、同费款月的整月个税新原件。` : ' · 首锁前更正税单，请上传同主体、同费款月的整月个税新原件。')}</Typography.Paragraph>
-      <Form.Item label="费款所属月" required extra="确认入账时，费款月只能取工资归属月或次月，并须符合财务核准的映射。"><DatePicker picker="month" aria-label="费款所属月" placeholder="请选择费款所属月" value={feeMonth}
+      <Typography.Paragraph>工资归属月 {month}{correctsVersion != null && (correctsVersion ? ` · 更正原快照 V${correctsVersion}，请上传同主体、同费款月的整月个税新原件。` : ' · 首次归档前更正税单，请上传同主体、同费款月的整月个税新原件。')}</Typography.Paragraph>
+      <Form.Item label="费款所属月" required extra="默认与工资归属月 M 一致（M 月薪资默认扣 M 月五险一金与个税）；若全局偏移配置为次月可切换。"><DatePicker picker="month" aria-label="费款所属月" placeholder="请选择费款所属月" value={feeMonth}
         onChange={value => { action.reset(); setFeeMonth(value); }} /></Form.Item>
       <Form.Item label="申报或缴存主体" required><Select aria-label="申报或缴存主体" value={entityId} placeholder="请选择实际申报或缴存主体"
         onChange={(id: number) => { action.reset(); setEntityId(id); }} options={entities.data.items.map(entity => ({ value: entity.id, label: entity.name }))} /></Form.Item>
+      {correctsVersion == null && <Form.Item label="公积金缴存分类" extra="上传个税申报表时自动忽略此项；上传独立公积金补缴表时请选择补缴。"><Select aria-label="公积金缴存分类" value={fundType}
+        onChange={(v: 'NORMAL' | 'BACKPAY') => { action.reset(); setFundType(v); }} options={[{ value: 'NORMAL', label: '正常缴存（默认）' }, { value: 'BACKPAY', label: '公积金补缴' }]} /></Form.Item>}
       {entities.data.items.length === 0 && <Alert showIcon type="warning" title="暂无可用主体，请先核实主体配置。" />}
       <Form.Item label="个税或公积金文件" required extra="同一主体、同一费款月的多份 .xls 或 .xlsx 可一起预检。">
         <input ref={picker} hidden type="file" aria-label="个税或公积金文件" accept=".xls,.xlsx" multiple disabled={action.pending}

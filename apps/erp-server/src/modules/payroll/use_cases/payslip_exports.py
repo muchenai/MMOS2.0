@@ -22,7 +22,15 @@ from erp_server.cli_helpers import facts_digest
 from ..models.payslips import PayslipDeliveryLog, PayslipEligibility, PayslipExport, PayslipVersion
 from .payroll_access import require_payroll_permission
 from .payslip_files import FILE_BYTE_LIMIT, FileUnavailable, employee_files
-from .payslip_register import EXPORT, SETTLE, State, audit, lock_current, receipt
+from .payslip_register import (
+    EXPORT,
+    SETTLE,
+    State,
+    audit,
+    lock_current,
+    receipt,
+    resolve_close_id,
+)
 from .payslip_settlement import configuration, settlement_file
 
 FORMAL = {"BANK", "TAX"}
@@ -110,11 +118,24 @@ def _select(close_id, kind, file_format, person_id, department):
 
 @transaction.atomic
 def request_export(
-    actor, *, close_id, kind, idempotency_key, formal, file_format="", person_id=None, department=""
+    actor,
+    *,
+    close_id=None,
+    month=None,
+    reason="",
+    kind,
+    idempotency_key,
+    formal,
+    file_format="",
+    person_id=None,
+    department="",
 ):
     user = _permit(actor, formal)
     if kind not in (FORMAL if formal else EMPLOYEE):
         raise HttpError(422, "导出类型不属于该入口")
+    close_id = resolve_close_id(
+        user, close_id=close_id, month=month, reason=reason, materialize=formal
+    )
     snap = lock_current(close_id)
     digest = facts_digest(configuration(kind)) if formal else ""
     params = {

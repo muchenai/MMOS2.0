@@ -21550,6 +21550,51 @@
         "title": "CliSession",
         "type": "object"
       },
+      "CloseApprovalLink": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_ref": {
+            "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "month",
+          "expected_revision",
+          "idempotency_key",
+          "approval_ref"
+        ],
+        "title": "CloseApprovalLink",
+        "type": "object"
+      },
       "CloseCollect": {
         "additionalProperties": false,
         "properties": {
@@ -21849,6 +21894,11 @@
             "title": "Locked At",
             "type": "string"
           },
+          "mode": {
+            "default": "ARCHIVED",
+            "title": "Mode",
+            "type": "string"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -21894,6 +21944,28 @@
       },
       "ClosingStatus": {
         "properties": {
+          "active_close_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Close Id"
+          },
+          "active_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Version"
+          },
           "calculation_id": {
             "anyOf": [
               {
@@ -21922,6 +21994,11 @@
             },
             "title": "History",
             "type": "array"
+          },
+          "linked_approval_ref": {
+            "default": "",
+            "title": "Linked Approval Ref",
+            "type": "string"
           },
           "month": {
             "title": "Month",
@@ -80779,9 +80856,16 @@
         "additionalProperties": false,
         "properties": {
           "close_id": {
-            "exclusiveMinimum": 0,
-            "title": "Close Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Id"
           },
           "idempotency_key": {
             "format": "uuid",
@@ -80795,11 +80879,34 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "required": [
           "idempotency_key",
-          "close_id",
           "kind"
         ],
         "title": "SalarySettlementIn",
@@ -86205,9 +86312,16 @@
         "additionalProperties": false,
         "properties": {
           "close_id": {
-            "exclusiveMinimum": 0,
-            "title": "Close Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Id"
           },
           "department": {
             "default": "",
@@ -86238,6 +86352,18 @@
             "title": "Kind",
             "type": "string"
           },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
           "person_id": {
             "anyOf": [
               {
@@ -86253,7 +86379,6 @@
         },
         "required": [
           "idempotency_key",
-          "close_id",
           "kind",
           "file_format"
         ],
@@ -86396,19 +86521,49 @@
             "type": "boolean"
           },
           "close_id": {
-            "exclusiveMinimum": 0,
-            "title": "Close Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Id"
           },
           "idempotency_key": {
             "format": "uuid",
             "title": "Idempotency Key",
             "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "required": [
-          "idempotency_key",
-          "close_id"
+          "idempotency_key"
         ],
         "title": "SlipGenerateIn",
         "type": "object"
@@ -86495,6 +86650,17 @@
       },
       "SlipPeriodOut": {
         "properties": {
+          "calculation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculation Id"
+          },
           "close_id": {
             "anyOf": [
               {
@@ -86508,6 +86674,16 @@
           },
           "month": {
             "title": "Month",
+            "type": "string"
+          },
+          "ready": {
+            "default": false,
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "state": {
+            "default": "COLLECTING",
+            "title": "State",
             "type": "string"
           },
           "version": {
@@ -173739,6 +173915,104 @@
         ]
       }
     },
+    "/api/v1/payroll/closing/approval-link": {
+      "post": {
+        "operationId": "modules_payroll_closing_api_salary_close_approval_link",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseApprovalLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosingReceipt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Salary Close Approval Link",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/closing/calculate": {
       "post": {
         "operationId": "modules_payroll_closing_api_salary_close_calculate",
@@ -187037,6 +187311,26 @@
                 }
               ],
               "title": "Corrects Version"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fund_contribution_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NORMAL",
+                    "BACKPAY"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fund Contribution Type"
             }
           }
         ],

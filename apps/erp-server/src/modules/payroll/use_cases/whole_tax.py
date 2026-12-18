@@ -71,7 +71,12 @@ def correction_reopen(month, version):
         .order_by("-pk")
         .first()
     )
-    return (close, action) if action else None
+    if action:
+        return (close, action)
+    ev = close.approval_evidence if isinstance(close.approval_evidence, dict) else {}
+    if ev.get("mode") == "CALCULATED_SNAPSHOT":
+        return (close, None)
+    return None
 
 
 def _valid_tax_rows(**filters):
@@ -157,9 +162,9 @@ def correctable_postings(batch, people):
             at_close = next(
                 (rv for rv in reversed(revs) if rv.salary_version <= close.version), None
             )
-            used_in_close = close_rows[root.person_id] == tax_reference(
-                at_close.batch if at_close else root.batch
-            )
+            expected_ref = tax_reference(at_close.batch if at_close else root.batch)
+            recorded_refs = (close_rows[root.person_id] or "").split("+")
+            used_in_close = expected_ref in recorded_refs
             if used_in_close and at_close is None:
                 fallback_batches.add(root.batch_id)
                 fallback_people.add(root.person_id)
@@ -211,8 +216,18 @@ def correctable_postings(batch, people):
 def inspect_tax_replacement(entry, group, basis, taxable_wage, batch, config):
     root, latest, active_rows = entry
     period = config.periods.get("TAX") if config else None
-    replaces = period.tax_replaces if period else {}
+    replaces = dict(period.tax_replaces) if period else {}
     active_by_fp = {ar.file.fingerprint: ar for ar in active_rows}
+    if (
+        period is not None
+        and period.allow_any_source
+        and not replaces
+        and len(group) == 1
+        and len(active_by_fp) == 1
+    ):
+        only_old_fp = next(iter(active_by_fp))
+        if group[0].file.fingerprint != only_old_fp:
+            replaces[group[0].file.fingerprint] = only_old_fp
     target_fps = []
     for r in group:
         old_fp = replaces.get(r.file.fingerprint)
@@ -306,26 +321,45 @@ def _current_sources(sources, batch, tax_type, config):
 
 @sensitive_variables()
 def confirmed_whole_taxes(month, roots):
-    """返回可用事实或保留占用的待核状态；旧批次无法从当前档案倒推历史证件。"""
-    roots = list(roots.filter(kind="TAX").select_related("batch"))
+    """返回可用事实或保留占用的待核状态；支持月中换主体跨主体个税自动汇总。"""
+    roots = list(
+        roots.filter(kind="TAX").select_related("batch").order_by("batch__entity_id", "pk")
+    )
     if not roots:
         return {}
     revisions = latest_revisions([r.pk for r in roots])
     by_period = defaultdict(list)
-    result = {}
+    roots_by_person = defaultdict(list)
     for root in roots:
+        roots_by_person[root.person_id].append(root)
         revision = revisions.get(root.pk)
-        batch = revision.batch if revision else root.batch
-        result[root.person_id] = {
+        if revision:
+            batch = revision.batch
+            by_period[batch.entity_id, batch.fee_month].append((root.person_id, root.pk, revision))
+
+    def _pending_entry(person_roots):
+        refs = []
+        by_entity = {}
+        first_wage = None
+        for rt in person_roots:
+            rv = revisions.get(rt.pk)
+            bt = rv.batch if rv else rt.batch
+            ref = tax_reference(bt)
+            refs.append(ref)
+            by_entity[str(bt.entity_id)] = ref
+            if first_wage is None and rv and rv.reported_wage is not None:
+                first_wage = rv.reported_wage
+        return {
             "av": None,
             "by_part": {},
+            "tax_by_entity": by_entity,
             "fee_month": None,
-            "source_ref": tax_reference(batch),
-            "reported_wage": revision.reported_wage if revision else None,
+            "source_ref": "+".join(refs),
+            "reported_wage": first_wage,
             "issue": "整月税单的原件、报税工资、证件或归属依据待核。",
         }
-        if revision:
-            by_period[batch.entity_id, batch.fee_month].append((root.person_id, revision))
+
+    result = {pid: _pending_entry(proots) for pid, proots in roots_by_person.items()}
     if not revisions:
         return result
     cycle = PayrollAttendanceCycle.objects.filter(
@@ -351,19 +385,20 @@ def confirmed_whole_taxes(month, roots):
         {r.pk: r for r in _valid_tax_rows(pk__in=all_lineage_ids)} if all_lineage_ids else {}
     )
     legacy_sources = _claimed_sources(legacy_batches, legacy_people) if legacy_batches else {}
+    verified_roots = {}
     for (owner, fee), entries in by_period.items():
         evidence = collect_evidence(
             cycle,
             owner,
             fee,
             lock=False,
-            whole_people={pid for pid, _ in entries},
-            wage_people={pid for pid, r in entries if r.reported_wage is not None},
+            whole_people={pid for pid, _, _ in entries},
+            wage_people={pid for pid, _, r in entries if r.reported_wage is not None},
         )
         if evidence.issues:
             continue
         wages = {c.person_id: c.taxable_wage for c in evidence.roster}
-        for pid, r in entries:
+        for pid, root_pk, r in entries:
             if r.pk in lineage_ids_by_rev:
                 lids = lineage_ids_by_rev[r.pk]
                 active = [
@@ -387,10 +422,34 @@ def confirmed_whole_taxes(month, roots):
                 and (r.reported_wage is None or r.reported_wage == wages.get(pid))
                 and _current_sources(rev_sources, r.batch, r.tax_type, evidence.config)
             ):
-                result[pid].update(
-                    av=r.personal,
-                    by_part={(owner, r.tax_type): r.personal},
-                    fee_month=month_text(fee),
-                    issue=None,
-                )
+                verified_roots[root_pk] = (owner, fee, r)
+    for pid, proots in roots_by_person.items():
+        if any(rt.pk not in verified_roots for rt in proots):
+            continue
+        fees = {verified_roots[rt.pk][1] for rt in proots}
+        if len(fees) != 1:
+            continue
+        only_fee = next(iter(fees))
+        by_part = {}
+        by_entity = {}
+        refs = []
+        total_av = None
+        for rt in proots:
+            owner, _, rev = verified_roots[rt.pk]
+            total_av = rev.personal if total_av is None else (total_av + rev.personal)
+            part_key = (owner, rev.tax_type)
+            by_part[part_key] = (
+                by_part[part_key] + rev.personal if part_key in by_part else rev.personal
+            )
+            ref = tax_reference(rev.batch)
+            refs.append(ref)
+            by_entity[str(owner)] = ref
+        result[pid].update(
+            av=total_av,
+            by_part=by_part,
+            tax_by_entity=by_entity,
+            fee_month=month_text(only_fee),
+            source_ref="+".join(refs),
+            issue=None,
+        )
     return result
