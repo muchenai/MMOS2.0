@@ -29,6 +29,7 @@ from ninja.errors import HttpError
 from modules.hr.models import EmploymentAssignment, EmploymentContract, Person
 from modules.hr.services import (
     auto_initialize_person_payroll_bank_card,
+    payroll_latest_contract_companies,
     person_payroll_bank_cards,
     reveal_person_payroll_bank_card_number,
 )
@@ -134,23 +135,33 @@ def _derive_default_salary_line(person: Person, assignment: EmploymentAssignment
     return PayrollPersonProfile.SalaryLine.PROJECT
 
 
-def _derive_default_entity(person: Person) -> PayrollEntity | None:
-    """默认继承人员当前合同归属主体（动态匹配启用的 PayrollEntity），兜底取首个启用主体。"""
+def _default_entities(person_ids: list[int], as_of: date) -> dict[int, PayrollEntity | None]:
+    """优先按生效日匹配已签主合同，保留旧版平铺合同与无合同的建档约定。"""
     enabled = list(PayrollEntity.objects.filter(is_enabled=True).order_by("pk"))
-    if not enabled:
-        return None
-    contract = (
-        EmploymentContract.objects.filter(details__person_id=person.pk)
-        .order_by("-created_at", "-pk")
-        .first()
+    if not enabled or not person_ids:
+        return {}
+    contracts = payroll_latest_contract_companies(
+        person_ids, start=as_of, end=as_of, include_conflicts=True
     )
-    details = contract.details if contract and isinstance(contract.details, dict) else {}
-    affiliation = str(details.get("affiliation") or details.get("company_name") or "").strip()
-    if affiliation:
-        for entity in enabled:
-            if entity.name in affiliation or affiliation in entity.name:
-                return entity
-    return enabled[0]
+    result = {}
+    for pid, contract in contracts.items():
+        matches = [item for item in enabled if item.name.strip() == contract["company_name"]]
+        result[pid] = matches[0] if len(matches) == 1 else None
+    legacy = EmploymentContract.objects.filter(
+        status="ACTIVE",
+        details__person_id__in=set(person_ids) - contracts.keys(),
+        details__terms__isnull=True,
+        details__starts_on__lte=as_of.isoformat(),
+    ).order_by("-created_at", "-pk")
+    for details in legacy.values_list("details", flat=True):
+        pid = details["person_id"]
+        if pid in result:
+            continue
+        affiliation = str(details.get("affiliation") or details.get("company_name") or "").strip()
+        if affiliation:
+            matches = [e for e in enabled if e.name in affiliation or affiliation in e.name]
+            result[pid] = matches[0] if len(matches) == 1 else None
+    return {pid: result.get(pid, enabled[0]) for pid in person_ids}
 
 
 def _default_pay_units(person: Person) -> tuple[str, str, str]:
@@ -745,10 +756,11 @@ def payroll_profile_person_options(actor, *, search: str = "", limit: int = 20) 
     if term:
         query = query.filter(Q(name__icontains=term) | Q(employee_no__icontains=term))
     people = list(query[:limit])
+    defaults = _default_entities([person.pk for person in people], _today_beijing())
     items = []
     for person in people:
         assign = _active_assignment_for(person.pk)
-        default_entity = _derive_default_entity(person)
+        default_entity = defaults.get(person.pk)
         p_unit, a_unit, m_unit = _default_pay_units(person)
         pos_name = (
             assign.position.position_name
@@ -820,9 +832,9 @@ def create_payroll_profile(
         if not entity.is_enabled:
             raise HttpError(422, f"发薪主体「{entity.name}」已停用，不可选为新业务主体")
     else:
-        entity = _derive_default_entity(person)
+        entity = _default_entities([person.pk], effective_from).get(person.pk)
         if entity is None:
-            raise HttpError(422, "当前无可用公司发薪主体，请先在发薪主体配置中启用至少一个主体")
+            raise HttpError(422, "未匹配到唯一启用的发薪主体，请核对合同及主体配置或明确选择")
 
     assign = _active_assignment_for(person.pk)
     resolved_line = salary_line or _derive_default_salary_line(person, assign)
@@ -952,6 +964,37 @@ def create_payroll_profile(
         },
     )
     return payroll_profile_detail(user, person.pk)
+
+
+def _withdraw_calculated_drafts(person_id: int, affected: Q) -> None:
+    """只撤回计算时包含该人员的未终审版本，保留已归档月份的原始凭据。"""
+    captured = PayrollCalculation.objects.filter(
+        draft_id=OuterRef("pk"),
+        revision=OuterRef("revision"),
+        snapshot__rows__contains=[{"person_id": person_id}],
+    )
+    MonthlyPayrollDraft.objects.filter(
+        affected,
+        Exists(captured),
+        state=MonthlyPayrollDraft.State.CALCULATED,
+    ).update(state=MonthlyPayrollDraft.State.COLLECTING, revision=F("revision") + 1)
+
+
+def _withdraw_changed_version_months(profile: PayrollPersonProfile, effective_from: date) -> None:
+    next_start = (
+        PayrollProfileVersion.objects.filter(
+            profile=profile,
+            status=PayrollProfileVersion.Status.EFFECTIVE,
+            effective_from__gt=effective_from,
+        )
+        .order_by("effective_from")
+        .values_list("effective_from", flat=True)
+        .first()
+    )
+    affected = Q(cycle__month__gte=effective_from.replace(day=1))
+    if next_start:
+        affected &= Q(cycle__month__lt=next_start)
+    _withdraw_calculated_drafts(profile.person_id, affected)
 
 
 @transaction.atomic
@@ -1120,6 +1163,7 @@ def create_payroll_profile_version(
             reason=(reason or "").strip() or f"薪资版本 v{version.version_no} 生效重算成本标签",
         )
 
+    _withdraw_changed_version_months(profile, effective_from)
     record_payroll_sensitive_audit(
         actor=user,
         action="payroll_profile.version_created",
@@ -1226,6 +1270,7 @@ def resolve_same_day_conflict(
         reason=f"同日冲突确认生效 v{winner.version_no}：{clean_reason}",
     )
 
+    _withdraw_changed_version_months(profile, conflict_date)
     record_payroll_sensitive_audit(
         actor=user,
         action="payroll_profile.conflict_resolved",
@@ -1385,16 +1430,7 @@ def set_retention_subsidy_status(
                 if stop:
                     period &= Q(cycle__month__lt=stop)
                 affected |= period
-        captured = PayrollCalculation.objects.filter(
-            draft_id=OuterRef("pk"),
-            revision=OuterRef("revision"),
-            snapshot__rows__contains=[{"person_id": person_id}],
-        )
-        MonthlyPayrollDraft.objects.filter(
-            affected,
-            Exists(captured),
-            state=MonthlyPayrollDraft.State.CALCULATED,
-        ).update(state=MonthlyPayrollDraft.State.COLLECTING, revision=F("revision") + 1)
+        _withdraw_calculated_drafts(person_id, affected)
     profile.version += 1
     if getattr(actor, "pk", None):
         profile.updated_by = actor

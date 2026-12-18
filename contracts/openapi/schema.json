@@ -10593,6 +10593,18 @@
             "title": "Branch Name",
             "type": "string"
           },
+          "company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
           "currency": {
             "const": "CNY",
             "default": "CNY",
@@ -10704,6 +10716,28 @@
             "default": false,
             "title": "Can Reconcile",
             "type": "boolean"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
           },
           "currency": {
             "anyOf": [
@@ -10902,6 +10936,13 @@
       },
       "BankAccountPage": {
         "properties": {
+          "company_options": {
+            "items": {
+              "$ref": "#/components/schemas/BankCompanyOption"
+            },
+            "title": "Company Options",
+            "type": "array"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -10967,6 +11008,18 @@
               }
             ],
             "title": "Branch Name"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
           },
           "currency": {
             "anyOf": [
@@ -11162,6 +11215,24 @@
         "title": "BankCancelInput",
         "type": "object"
       },
+      "BankCompanyOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BankCompanyOption",
+        "type": "object"
+      },
       "BankImportCancel": {
         "additionalProperties": false,
         "properties": {
@@ -11242,6 +11313,10 @@
             "title": "Idempotency Key",
             "type": "string"
           },
+          "review_only": {
+            "title": "Review Only",
+            "type": "boolean"
+          },
           "version": {
             "exclusiveMinimum": 0,
             "title": "Version",
@@ -11267,6 +11342,18 @@
             ],
             "title": "Action",
             "type": "string"
+          },
+          "confirmed_system_balance": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed System Balance"
           },
           "entry_id": {
             "anyOf": [
@@ -11483,6 +11570,17 @@
       },
       "BankImportRowOut": {
         "properties": {
+          "balance_difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Difference"
+          },
           "bank_balance": {
             "anyOf": [
               {
@@ -11567,6 +11665,17 @@
             ],
             "title": "Expense"
           },
+          "has_time": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Time"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -11604,6 +11713,17 @@
               }
             ],
             "title": "Summary"
+          },
+          "system_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Balance"
           },
           "transaction_at": {
             "anyOf": [
@@ -41097,6 +41217,35 @@
               }
             ],
             "title": "Bank Account Id"
+          },
+          "cash_entry_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Entry Id"
+          },
+          "cash_entry_version": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Entry Version"
+          },
+          "confirm_new_income": {
+            "default": false,
+            "title": "Confirm New Income",
+            "type": "boolean"
           },
           "cumulative_amount": {
             "anyOf": [

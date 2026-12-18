@@ -187,7 +187,11 @@ def test_cost_and_retained_success_facts_survive_cash_correction(finance, config
 def test_all_unlinked_history_no_longer_blocks_transfer_guard(finance, config, debts):
     from modules.annotation.use_cases.bank_imports.service import _linked_effects
     from modules.annotation.use_cases.banking.transfers import eligible
+    from modules.payroll.models import PayrollEntity
 
+    account = default_cash_account()
+    account.company = PayrollEntity.objects.create(code="CASH-UNLINK", name=account.holder_name)
+    account.save(update_fields=["company"])
     first, second, entry = setup_payment(finance, config, debts)
     assert not eligible(CashJournalEntry.objects.get(pk=entry["id"]))
     assert _linked_effects(CashJournalEntry.objects.get(pk=entry["id"]))
@@ -429,3 +433,89 @@ def test_existing_bank_payment_can_be_corrected_after_account_disabled(
         dict(version=reduced["version"], idempotency_key="closed-unlink", reason="合成解除"),
     )
     assert result["expense"] == "10000.00" and result["allocated_amount"] == "0.00"
+
+
+def test_mixed_payment_reports_only_supported_refunds(config, finance):
+    loan = record(config, "LOAN_REQUEST")
+    expense = record(config, "EXPENSE_CLAIM")
+    account_id = default_cash_account().pk
+    row = services.cash_create_entry(
+        finance,
+        dict(
+            bank_account_id=account_id,
+            business_date="2026-01-02",
+            payer="worker",
+            summary="mixed",
+            expense="100.00",
+            idempotency_key="mixed",
+            allocations=[
+                dict(finance_approval_id=loan.pk, amount="40.00"),
+                dict(finance_approval_id=expense.pk, amount="60.00"),
+            ],
+        ),
+    )
+    initial = (
+        row["can_repay"],
+        row["repayable_amount"],
+        row["can_refund"],
+        row["refundable_amount"],
+    )
+    line = CashJournalAllocation.objects.get(entry_id=row["id"], finance_approval_id=loan.pk)
+    data = dict(
+        version=1,
+        bank_account_id=account_id,
+        kind="LOAN_REPAYMENT",
+        business_date="2026-01-03",
+        amount="40.00",
+        summary="return",
+        reason="actual",
+        evidence_reference="bank",
+        idempotency_key="repay",
+        return_allocations=[dict(original_allocation_id=str(line.pk), amount="40.00")],
+    )
+    services.cash_refund_entry(finance, row["id"], data)
+    final = services.cash_entry(finance, row["id"])
+    with pytest.raises(HttpError) as err:
+        services.cash_refund_entry(
+            finance,
+            row["id"],
+            dict(
+                data,
+                idempotency_key="more",
+                amount="0.01",
+                return_allocations=[dict(original_allocation_id=str(line.pk), amount="0.01")],
+            ),
+        )
+    assert err.value.status_code == 409
+    after = (
+        final["can_repay"],
+        final["repayable_amount"],
+        final["can_refund"],
+        final["refundable_amount"],
+    )
+    assert (initial, after) == ((True, "40.00", True, "60.00"), (False, "0.00", True, "60.00"))
+
+
+def test_revoked_approval_can_release_payment_but_cannot_receive_more(finance, config, debts):
+    first, _, entry = setup_payment(finance, config, debts)
+    line = CashJournalAllocation.objects.get(entry_id=entry["id"])
+    first.conclusion = "REVERTED"
+    first.save(update_fields=["conclusion"])
+    result = services.cash_unlink_allocation(
+        finance,
+        entry["id"],
+        line.pk,
+        dict(version=entry["version"], reason="错误关联", idempotency_key="release"),
+    )
+    assert result["expense"] == result["unallocated_amount"] == "10000.00"
+    with pytest.raises(HttpError) as exc:
+        services.cash_append_allocations(
+            finance,
+            entry["id"],
+            dict(
+                version=result["version"],
+                idempotency_key="repay-revoked",
+                allocations=[dict(finance_approval_id=first.pk, amount="1.00")],
+            ),
+        )
+    assert exc.value.status_code == 409

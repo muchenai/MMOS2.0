@@ -335,17 +335,41 @@ def _parse_date_cell(value: object) -> date | None:
     text = _cell_to_exact_text(value)
     if not text:
         return None
+    # strptime 的 %m、%d 允许单个数字，直接按 %Y%m%d 会把 202611 读成 1 月 1 日。
     for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d", "%Y%m%d"):
+        if fmt == "%Y%m%d" and len(text) != 8:
+            continue
         try:
-            return datetime.strptime(text[:10], fmt).date()
+            return datetime.strptime(text, fmt).date()
         except ValueError:
             continue
+    if text[10:11] in {"T", " "}:
+        try:
+            return datetime.fromisoformat(text).date()
+        except ValueError:
+            return None
     m = re.fullmatch(r"(\d{4})[-/.]?(\d{2})", text)
     if m:
         year, mon = int(m.group(1)), int(m.group(2))
         if 1990 <= year <= 2100 and 1 <= mon <= 12:
             return date(year, mon, 1)
     return None
+
+
+def _payment_period(start_cell, end_cell, default_month):
+    start = _parse_date_cell(start_cell)
+    end = _parse_date_cell(end_cell)
+    for value, parsed, label in ((start_cell, start, "起"), (end_cell, end, "止")):
+        if parsed is None and value is not None and str(value).strip():
+            raise ValueError(f"费款所属日期{label}格式无效")
+    start = start or default_month
+    fee_month = start.replace(day=1)
+    end = end or _month_end(fee_month)
+    if end < start:
+        raise ValueError(
+            f"费款所属日期止（{end.isoformat()}）不可早于费款所属日期起（{start.isoformat()}）"
+        )
+    return start, end, fee_month
 
 
 @sensitive_variables()
@@ -1078,7 +1102,8 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
     entity_transfer_created = 0
 
     with transaction.atomic():
-        _acquire_advisory_xact_lock(f"sync-tasks:{month_label}")
+        # 下半月增员和次月上半月共用同一生效月，跨月同步与合并需串行判重。
+        _acquire_advisory_xact_lock("sync-tasks")
 
         salary_profiles = {
             row.person_id: row
@@ -1136,6 +1161,14 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                 )
                 | Q(person_id__in=list(conversion_dates.keys()))
             ).order_by("person_id")
+        )
+        existing_adds = set(
+            PayrollSocialChangeTask.objects.filter(
+                task_type=PayrollSocialChangeTask.TaskType.ADD,
+                effective_month__in=[month_start, next_m],
+            )
+            .exclude(batch_round=PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF)
+            .values_list("person_id", "payroll_entity_id", "effective_month")
         )
         for p in candidate_people:
             if p.employment_status in {"LEAVING", "LEFT"}:
@@ -1208,6 +1241,9 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                 batch_round = PayrollSocialChangeTask.BatchRound.FIRST_HALF
                 eff_m = month_start
 
+            if (p.pk, target_entity.pk, eff_m) in existing_adds:
+                existing_count += 1
+                continue
             task, created = PayrollSocialChangeTask.objects.get_or_create(
                 person=p,
                 month=month_start,
@@ -1429,6 +1465,7 @@ def merge_second_half_tasks_to_next_month(
     merged_ids: list[int] = []
     skipped = 0
     with transaction.atomic():
+        _acquire_advisory_xact_lock("sync-tasks")
         qs = PayrollSocialChangeTask.objects.select_for_update(of=("self",)).filter(
             month=month_start,
             task_type=PayrollSocialChangeTask.TaskType.ADD,
@@ -1439,7 +1476,7 @@ def merge_second_half_tasks_to_next_month(
             qs = qs.filter(pk__in=task_ids)
         rows = list(qs.select_related("person", "profile", "payroll_entity"))
         for row in rows:
-            next_task, created = PayrollSocialChangeTask.objects.get_or_create(
+            next_task, created = PayrollSocialChangeTask.objects.select_for_update().get_or_create(
                 person=row.person,
                 month=target_month,
                 task_type=PayrollSocialChangeTask.TaskType.ADD,
@@ -1454,7 +1491,11 @@ def merge_second_half_tasks_to_next_month(
                     "note": f"由 {month_label} 下半月批次任务#{row.pk} 合并转入",
                 },
             )
-            if created:
+            if created or (
+                next_task.payroll_entity_id == row.payroll_entity_id
+                and next_task.effective_month == target_month
+                and next_task.batch_round == PayrollSocialChangeTask.BatchRound.FIRST_HALF
+            ):
                 row.batch_round = PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF
                 row.merged_into_month = target_month
                 prefix = f"{row.note}；" if row.note else ""
@@ -1510,7 +1551,7 @@ def submit_social_change_task(actor, *, task_id: int, version: int, note: str = 
     user = require_payroll_permission(actor, PERM_MANAGE_SOCIAL_SECURITY)
     with transaction.atomic():
         task = get_object_or_404(
-            PayrollSocialChangeTask.objects.select_for_update(of=("self",)).select_related(
+            PayrollSocialChangeTask.objects.select_for_update(of=("self", "person")).select_related(
                 "person", "profile", "payroll_entity", "receipt_file"
             ),
             pk=task_id,
@@ -1521,6 +1562,20 @@ def submit_social_change_task(actor, *, task_id: int, version: int, note: str = 
             raise HttpError(409, "该增减员任务已回执办结并锁定，不可再次提交")
         if task.version != version:
             raise HttpError(409, "该增减员任务已被他人更新，请刷新后重试")
+        if task.task_type == PayrollSocialChangeTask.TaskType.ADD:
+            # 旧数据可能已有跨批次重复增员。锁定同一人员后确认没有另一条在办或已办记录。
+            duplicate = PayrollSocialChangeTask.objects.filter(
+                person_id=task.person_id,
+                payroll_entity_id=task.payroll_entity_id,
+                task_type=task.task_type,
+                effective_month=task.effective_month or task.month,
+                status__in=[
+                    PayrollSocialChangeTask.Status.SUBMITTED,
+                    PayrollSocialChangeTask.Status.SUCCEEDED,
+                ],
+            ).exclude(pk=task.pk)
+            if duplicate.exists():
+                raise HttpError(409, "同主体同生效月的增员已提交或办结，请核对并合并任务")
         task.status = PayrollSocialChangeTask.Status.SUBMITTED
         task.failure_reason = ""
         if note and note.strip():
@@ -1560,6 +1615,42 @@ def submit_social_change_task(actor, *, task_id: int, version: int, note: str = 
     return get_social_change_task(user, task_id)
 
 
+def _check_social_receipt(task, version):
+    if task.batch_round == PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF:
+        raise HttpError(409, "该任务已合并转入次月上半月批次，请前往次月对应任务上传回执")
+    if task.status != PayrollSocialChangeTask.Status.SUBMITTED:
+        raise HttpError(409, "仅已提交的任务可上传回执办结，办理失败后请重新提交")
+    if task.version != version:
+        raise HttpError(409, "该任务已被他人更新，请刷新后重试")
+
+
+def _check_social_task_period(task, effective_month, profile):
+    cutoff = min(task.effective_month or task.month, effective_month)
+    hire = task.person.hire_date
+    trigger = task.trigger_date
+    # 转主体按月同步，月初只标识该批次。入离职等真实事件仍按日核对。
+    if task.task_type == PayrollSocialChangeTask.TaskType.ENTITY_TRANSFER and trigger == task.month:
+        trigger = _month_end(task.month)
+    if hire and (hire > _month_end(cutoff) or (trigger and trigger < hire)):
+        raise HttpError(409, "该任务早于员工当前入职时间，请核对任职段")
+    if profile and (
+        (profile.start_month and profile.start_month > cutoff)
+        or (profile.stop_month and profile.stop_month >= cutoff)
+    ):
+        raise HttpError(409, "该任务与档案中的参保起止月份冲突，请先核对")
+    # 同月先增后减合法。已生效的同事项或更晚期间回执不能被较早任务覆盖。
+    succeeded = PayrollSocialChangeTask.objects.filter(
+        person_id=task.person_id, status=PayrollSocialChangeTask.Status.SUCCEEDED
+    )
+    conflicts = Q(effective_month__gt=cutoff) | Q(
+        effective_month=effective_month, task_type=task.task_type
+    )
+    if task.task_type != PayrollSocialChangeTask.TaskType.REMOVE:
+        conflicts |= Q(effective_month=cutoff, task_type=PayrollSocialChangeTask.TaskType.REMOVE)
+    if succeeded.filter(conflicts).exists():
+        raise HttpError(409, "该员工已有同月同事项或后续生效的五险回执，请先核对")
+
+
 def complete_social_change_task(
     actor,
     *,
@@ -1576,34 +1667,24 @@ def complete_social_change_task(
     eff_m = _parse_optional_month(effective_month)
 
     # 先在事务外做快速预检，再通过受控文件服务持久化回执（file_uploads 使用 durable=True）
-    snapshot = get_object_or_404(PayrollSocialChangeTask, pk=task_id)
-    if snapshot.batch_round == PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF:
-        raise HttpError(409, "该任务已合并转入次月上半月批次，请前往次月对应任务上传回执")
-    if snapshot.status == PayrollSocialChangeTask.Status.SUCCEEDED:
-        raise HttpError(409, "该任务已回执办结锁定，严禁重复办结")
-    if snapshot.status == PayrollSocialChangeTask.Status.FAILED:
-        raise HttpError(409, "办理失败的任务请先重新提交后再上传回执确认")
-    if snapshot.version != version:
-        raise HttpError(409, "该任务已被他人更新，请刷新后重试")
+    snapshot = get_object_or_404(
+        PayrollSocialChangeTask.objects.select_related("person", "profile"), pk=task_id
+    )
+    _check_social_receipt(snapshot, version)
+    _check_social_task_period(
+        snapshot, eff_m or snapshot.effective_month or snapshot.month, snapshot.profile
+    )
 
     receipt_file = upload_social_security_receipt(user, task_id, upload)
 
     with transaction.atomic():
         task = get_object_or_404(
-            PayrollSocialChangeTask.objects.select_for_update(of=("self",)).select_related(
+            PayrollSocialChangeTask.objects.select_for_update(of=("self", "person")).select_related(
                 "person", "profile", "payroll_entity"
             ),
             pk=task_id,
         )
-        if task.batch_round == PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF:
-            raise HttpError(409, "该任务已合并转入次月上半月批次，请前往次月对应任务上传回执")
-        if task.status == PayrollSocialChangeTask.Status.SUCCEEDED:
-            raise HttpError(409, "该任务已回执办结锁定，严禁重复办结")
-        if task.status == PayrollSocialChangeTask.Status.FAILED:
-            raise HttpError(409, "办理失败的任务请先重新提交后再上传回执确认")
-        if task.version != version:
-            raise HttpError(409, "该任务已被他人更新，请刷新后重试")
-
+        _check_social_receipt(task, version)
         now = timezone.now()
         target_eff = eff_m or task.effective_month or task.month
         profile = (
@@ -1620,6 +1701,7 @@ def complete_social_change_task(
                 updated_by=user,
             )
 
+        _check_social_task_period(task, target_eff, profile)
         if task.task_type == PayrollSocialChangeTask.TaskType.ADD:
             profile.payroll_entity = task.payroll_entity
             profile.status = PayrollSocialSecurityProfile.Status.INSURED
@@ -1688,7 +1770,7 @@ def fail_social_change_task(
 
     with transaction.atomic():
         task = get_object_or_404(
-            PayrollSocialChangeTask.objects.select_for_update(of=("self",)).select_related(
+            PayrollSocialChangeTask.objects.select_for_update(of=("self", "person")).select_related(
                 "person", "profile", "payroll_entity"
             ),
             pk=task_id,
@@ -1713,6 +1795,7 @@ def fail_social_change_task(
             profile = PayrollSocialSecurityProfile.objects.select_for_update().get(
                 pk=task.profile_id
             )
+            _check_social_task_period(task, task.effective_month or task.month, profile)
             profile.status = PayrollSocialSecurityProfile.Status.EXCEPTION
             profile.version += 1
             profile.updated_by = user
@@ -2451,12 +2534,6 @@ def _parse_import_files(
                 paid_amt = _parse_money_cell(
                     cells[c_amt] if c_amt is not None and c_amt < len(cells) else None
                 )
-                p_start = _parse_date_cell(
-                    cells[c_start] if c_start is not None and c_start < len(cells) else None
-                )
-                p_end = _parse_date_cell(
-                    cells[c_end] if c_end is not None and c_end < len(cells) else None
-                )
                 if not receipt_no or paid_amt is None:
                     file_entry["error_count"] += 1
                     errors.append(
@@ -2468,23 +2545,23 @@ def _parse_import_files(
                         }
                     )
                     continue
-                if p_start is not None and p_end is not None and p_end < p_start:
+                try:
+                    p_start, p_end, fee_m = _payment_period(
+                        cells[c_start] if c_start is not None and c_start < len(cells) else None,
+                        cells[c_end] if c_end is not None and c_end < len(cells) else None,
+                        default_month,
+                    )
+                except ValueError as exc:
                     file_entry["error_count"] += 1
                     errors.append(
                         {
                             "filename": safe_name,
                             "row_no": row_no,
                             "field": "period",
-                            "message": (
-                                f"费款所属日期止（{p_end.isoformat()}）"
-                                f"不可早于费款所属日期起（{p_start.isoformat()}）"
-                            ),
+                            "message": str(exc),
                         }
                     )
                     continue
-                fee_m = p_start.replace(day=1) if p_start else default_month
-                p_start = p_start or fee_m
-                p_end = p_end or _month_end(fee_m)
                 dedup_src = (
                     f"tax|{entity.pk}|{receipt_no}|{levy_item or levy_project}|"
                     f"{p_start.isoformat()}|{p_end.isoformat()}|{paid_amt:.2f}"
@@ -2668,29 +2745,23 @@ def _parse_import_files(
                         }
                     )
                     continue
-                p_start = _parse_date_cell(
-                    cells[c_start] if c_start is not None and c_start < len(cells) else None
-                )
-                p_end = _parse_date_cell(
-                    cells[c_end] if c_end is not None and c_end < len(cells) else None
-                )
-                if p_start is not None and p_end is not None and p_end < p_start:
+                try:
+                    p_start, p_end, fee_m = _payment_period(
+                        cells[c_start] if c_start is not None and c_start < len(cells) else None,
+                        cells[c_end] if c_end is not None and c_end < len(cells) else None,
+                        default_month,
+                    )
+                except ValueError as exc:
                     file_entry["error_count"] += 1
                     errors.append(
                         {
                             "filename": safe_name,
                             "row_no": row_no,
                             "field": "period",
-                            "message": (
-                                f"费款所属日期止（{p_end.isoformat()}）"
-                                f"不可早于费款所属日期起（{p_start.isoformat()}）"
-                            ),
+                            "message": str(exc),
                         }
                     )
                     continue
-                fee_m = p_start.replace(day=1) if p_start else default_month
-                p_start = p_start or fee_m
-                p_end = p_end or _month_end(fee_m)
                 is_backpay = (fee_m != default_month) or (
                     p_start.year != p_end.year or p_start.month != p_end.month
                 )

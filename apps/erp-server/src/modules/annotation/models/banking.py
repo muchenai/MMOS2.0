@@ -14,6 +14,10 @@ class Bank(models.Model):
 
 
 class BankAccount(models.Model):
+    # 历史账户在财务明确指定所属主体前，不参与内部转账。
+    company = models.ForeignKey(
+        "payroll.PayrollEntity", null=True, blank=True, on_delete=models.PROTECT
+    )
     bank = models.ForeignKey(Bank, on_delete=models.PROTECT, related_name="accounts")
     name = models.CharField(max_length=200)
     holder_name = models.CharField(max_length=200)

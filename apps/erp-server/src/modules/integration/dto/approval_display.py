@@ -159,6 +159,18 @@ class ApprovalSyncResult(StrictSchema):
     approval_type: BackfillApprovalType | None = None
 
 
+def validate_backfill_range(start: date, through: date) -> None:
+    if start > through:
+        raise ValueError("开始日期不能晚于结束日期")
+    # 北京时间的首日零点换算到 UTC 后早于 Python 可读取的最小日期。
+    if start == date.min:
+        raise ValueError("开始日期须晚于 0001-01-01")
+    if through == date.max:
+        raise ValueError("结束日期须早于 9999-12-31")
+    if (through - start).days >= 366:
+        raise ValueError("单次补读时间范围不能超过 366 天")
+
+
 class AttendanceApprovalBackfillIn(StrictSchema):
     start_date: date
     through_date: date
@@ -166,10 +178,7 @@ class AttendanceApprovalBackfillIn(StrictSchema):
 
     @model_validator(mode="after")
     def validate_range(self):
-        if self.start_date > self.through_date:
-            raise ValueError("开始日期不能晚于结束日期")
-        if (self.through_date - self.start_date).days > 366:
-            raise ValueError("单次补读时间范围不能超过 366 天")
+        validate_backfill_range(self.start_date, self.through_date)
         if self.approval_types is not None and len(self.approval_types) == 0:
             raise ValueError("请至少选择一种审批类型")
         return self

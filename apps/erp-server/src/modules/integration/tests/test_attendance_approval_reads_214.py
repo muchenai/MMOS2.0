@@ -500,3 +500,54 @@ def test_backfill_supports_all_ten_types_enforces_permission_and_tracks_progress
     # Historical backfill never creates HR execution jobs or triggers Person writes.
     assert not ApprovalExecutionJob.objects.exists()
     assert ApprovalDisplayMetadata.objects.filter(instance_code="resign-hist-1").exists()
+
+
+@pytest.mark.parametrize(
+    "first,last,accepted",
+    [
+        ("2024-01-01", "2024-12-31", True),
+        ("2024-01-01", "2025-01-01", False),
+        ("0001-01-01", "0001-01-01", False),
+        ("0001-01-02", "0001-01-02", True),
+        ("9999-12-30", "9999-12-30", True),
+        ("9999-12-31", "9999-12-31", False),
+    ],
+)
+def test_backfill_uses_inclusive_calendar_days_and_rejects_overflow(
+    source, settings, first, last, accepted
+):
+    from datetime import date
+
+    from ninja.errors import HttpError
+    from pydantic import ValidationError
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    from modules.integration.dto.approval_display import AttendanceApprovalBackfillIn
+
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="backfill-range")
+    grant_operation(person, "integration.view_approval_events")
+    grant_operation(person, "hr.view_people")
+    source.config.tenant, _ = FeishuTenant.objects.get_or_create(
+        tenant_key=settings.FEISHU_ALLOWED_TENANT_KEYS[0]
+    )
+    source.config.save(update_fields=["tenant"])
+    start, end = date.fromisoformat(first), date.fromisoformat(last)
+    params = dict(start_date=start, through_date=end, approval_types=["LEAVE"])
+    if accepted:
+        payload = AttendanceApprovalBackfillIn(**params)
+        result = services.backfill_attendance_approval_history(actor, **payload.model_dump())
+        assert result["queued_count"] == 1
+        job = AttendanceApprovalHistory.objects.get(pk=result["job_ids"][0])
+        assert job.start_at.astimezone(reads.BEIJING).date() == start
+        assert job.through_at.astimezone(reads.BEIJING).date() == end + timedelta(days=1)
+        return
+    with pytest.raises(ValidationError):
+        AttendanceApprovalBackfillIn(**params)
+    with pytest.raises(HttpError) as error:
+        services.backfill_attendance_approval_history(actor, **params)
+    assert error.value.status_code == 422

@@ -6,7 +6,7 @@ import { bankingApi, type BankAccount } from './api';
 
 function AccountOption({ account }: { account: BankAccount }) {
   const status = ACCOUNT_STATUS_TEXT[account.status ?? ''];
-  const detail = [account.name, maskAccountNumber(account.account_number)].filter(Boolean).join(' · ');
+  const detail = [account.name, account.company_name, maskAccountNumber(account.account_number)].filter(Boolean).join(' · ');
   return <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.5, paddingBlock: 2 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span>{account.bank_name || '未填写银行'}</span>{status && <Tag style={{ marginInlineEnd: 0 }}>{status}</Tag>}</div>
     {detail && <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{detail}</Typography.Text>}
@@ -21,7 +21,11 @@ export function BankAccountSelect({ value, onChange, disabled, includeClosed = f
 }) {
   const id = useId();
   const state = useResource(useCallback(signal => bankingApi.accountOptions({ include_inactive: includeClosed }, signal), [includeClosed]), { refreshOnPermissionsChanged: true });
-  const accounts = (state.data?.items ?? []).filter(account => account.id !== excludeAccountId && (includeClosed || account.status === 'ACTIVE'));
+  const options = state.data?.items ?? [];
+  const sourceCompany = excludeAccountId == null ? null : options.find(account => account.id === excludeAccountId)?.company_id;
+  const accounts = options.filter(account => account.id !== excludeAccountId
+    && (sourceCompany == null || sourceCompany === account.company_id)
+    && (includeClosed || account.status === 'ACTIVE'));
   return <><Select id={id} aria-label={label} placeholder={placeholder} value={value} onChange={onChange} loading={state.loading} disabled={disabled || state.loading || !!state.error} allowClear={allowClear} showSearch optionFilterProp="label" style={{ width: '100%' }}
     // The popup is at least as wide as the selector but may grow, so holder names and numbers stay readable.
     popupMatchSelectWidth={false}

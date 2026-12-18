@@ -329,6 +329,9 @@ def _allowed(template: Template, entity: int, rules: StatutoryRules) -> bool:
         return entity == rules.chengdu_entity_id or (
             rules.allow_any_entity_template and rules.chengdu_entity_id is None
         )
+    if template in _LABOR_TYPES:
+        # 无证件号劳务表不能靠姓名和金额跨主体猜测归属。
+        return entity == rules.weiming_entity_id
     return entity == rules.weiming_entity_id or (
         rules.allow_any_entity_template and rules.weiming_entity_id is None
     )

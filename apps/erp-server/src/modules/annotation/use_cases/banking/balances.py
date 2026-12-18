@@ -212,7 +212,7 @@ def _bank_balances_read(actor, *, date_from=None, date_to=None):
     require_bank_action(actor, "view")
     start, end = _filter_dates(date_from, date_to)
     items = []
-    for row in BankAccount.objects.select_related("bank").order_by("id"):
+    for row in BankAccount.objects.select_related("bank", "company").order_by("id"):
         item = account_out(actor, row)
         calculated = calculate_account(row, start, end)
         item.update(project(actor, calculated))

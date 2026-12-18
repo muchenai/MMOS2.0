@@ -109,7 +109,11 @@ def prepare_entity_context(month, persons, *, lock=False):
     assigns = hr.payroll_period_assignments(list(persons), month, end) if persons else {}
     exits = hr.payroll_confirmed_exits(list(persons)) if persons else {}
     contracts = (
-        hr.payroll_latest_contract_companies(list(persons), start=month, end=end) if persons else {}
+        hr.payroll_latest_contract_companies(
+            list(persons), start=month, end=end, include_conflicts=True
+        )
+        if persons
+        else {}
     )
     return (
         cfg,
@@ -171,6 +175,14 @@ def allocations(row, person, month, context):
         contract_entity_id, _ = resolve_latest_profile_entity(
             month_versions[-1], contract, entity_id_by_name
         )
+        bank = cfg.get("bank")
+        if (
+            contract_entity_id is None
+            and isinstance(bank, dict)
+            and bank.get("basis") == "PAYROLL_PROFILE"
+            and bank.get("switch") == "NEW_ENTITY"
+        ):
+            raise HttpError(409, "最新主合同未匹配到唯一启用的发薪主体，请核对")
     out = {}
     for side in ("bank", "tax"):
         evidence = (

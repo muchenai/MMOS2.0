@@ -250,7 +250,9 @@ def _change_allocation(actor, entry_id, allocation_id, supplied, *, unlink):
         raise HttpError(409, "仅原支出审批分配支持更正或解除")
     old_line = dict(finance_approval_id=allocation.finance_approval_id, amount=allocation.amount)
     require_payload(actor, "cash", {"allocations": [old_line]})
-    resolve_links(actor, [old_line], income=False)
+    from modules.integration.services import require_cash_approval_release
+
+    require_cash_approval_release(actor, allocation.finance_approval_id)
     lines = (
         []
         if unlink

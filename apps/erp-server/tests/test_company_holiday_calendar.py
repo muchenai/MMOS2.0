@@ -726,3 +726,34 @@ def test_changed_grant_cancels_running_refresh_without_replacement(
     )
     assert services.calendar_sync_policy(actor, company_id=company.pk) == cancelled["policy"]
     assert not CompanyCalendarDay.objects.exists()
+
+
+def test_annual_digest_after_december_only_correction(data, monkeypatch, settings):
+    _, company = data
+    start, end = date(2026, 1, 1), date(2026, 1, 31)
+    first = apply(data, preview(data))
+    january = {
+        "source_ref": "synthetic",
+        "calendar_digest": first["digest"],
+        "paid_dates": ["2026-01-01"],
+    }
+    settings.PAYROLL_STATUTORY_PAID_CALENDAR = {"2026-01": january}
+    assert services.payroll_calendar_dates(start, end)[1] == {start}
+    feed = annual_feed()
+    feed["days"].append({"name": "元旦", "date": "2026-12-31", "isOffDay": True})
+    install_transport(monkeypatch, feed)
+    next_preview = preview(data)
+    january["calendar_digest"] = next_preview["digest"]
+    assert services.payroll_calendar_dates(start, end)[1] is None
+    january["calendar_digest"] = first["digest"]
+    v2 = apply(data, next_preview)
+    assert v2["changed_count"] == 1
+    assert (
+        CompanyCalendarDay.objects.get(day=date(2026, 12, 31), company=company).dataset.digest
+        == v2["digest"]
+    )
+    assert preview(data)["changed_count"] == 0
+    assert services.payroll_calendar_dates(start, end)[1] == {start}
+    january["calendar_digest"] = v2["digest"]
+    result = services.payroll_calendar_dates(start, end)
+    assert result[1] == {start}

@@ -340,6 +340,8 @@ def verified_training_payroll_owners(candidates):
 
 
 def _contract_company_text(details: dict) -> str:
+    from .historical_contracts import HISTORICAL_SOURCE
+
     terms = details.get("terms") if isinstance(details.get("terms"), dict) else {}
     signing = details.get("signing") if isinstance(details.get("signing"), dict) else {}
     for candidate in (
@@ -349,14 +351,16 @@ def _contract_company_text(details: dict) -> str:
         terms.get("company_name"),
         signing.get("company"),
         signing.get("signing_company"),
+        # 手工补录合同单独保存合同归属。这里只提供薪资匹配依据，不改写实际签署单位。
+        details.get("affiliation") if details.get("source") == HISTORICAL_SOURCE else None,
     ):
         if isinstance(candidate, str) and candidate.strip():
             return candidate.strip()
     return ""
 
 
-def payroll_latest_contract_companies(person_ids, *, start, end):
-    """返回工资期内最新生效且已签署主合同的签约主体文本（同日多份不同主体时不强行猜测）。"""
+def payroll_latest_contract_companies(person_ids, *, start, end, include_conflicts=False):
+    """查询工资期内最新已签主合同。需核对时保留主体缺失或同日歧义的记录，主体置空。"""
     ids = set(person_ids)
     if not ids:
         return {}
@@ -389,7 +393,7 @@ def payroll_latest_contract_companies(person_ids, *, start, end):
         company_name = _contract_company_text(d)
         if (
             not starts_on
-            or not company_name
+            or (not company_name and not include_conflicts)
             or starts_on > end
             or (ends_on and ends_on < start)
             or (stop and stop < start)
@@ -402,7 +406,10 @@ def payroll_latest_contract_companies(person_ids, *, start, end):
         elif starts_on == current[0]:
             current[1].add(company_name)
     return {
-        pid: {"starts_on": starts_on, "company_name": next(iter(names))}
+        pid: {
+            "starts_on": starts_on,
+            "company_name": next(iter(names)) if len(names) == 1 and "" not in names else None,
+        }
         for pid, (starts_on, names) in by_person.items()
-        if len(names) == 1
+        if len(names) == 1 or include_conflicts
     }

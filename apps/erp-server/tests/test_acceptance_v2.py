@@ -683,3 +683,41 @@ def test_v2_accepts_positive_decimal_quantity(quantity):
     assert result.status_code == 200, result.content
     assert result.json()["quantity_description"] == quantity
     assert action(pm, result.json(), "submit").status_code == 200
+
+
+def test_acceptance_creation_same_tax_same_identity():
+    _, pm, _, _, payload = setup_v2()
+    intent = dict(payload, idempotency_key="tax-retry", tax_basis="INCLUSIVE", tax_amount="6")
+    first = post(pm, BASE, intent)
+    assert first.status_code == 200
+    exact = post(pm, BASE, intent)
+    assert (
+        exact.status_code == 200 and exact.json()["acceptance_id"] == first.json()["acceptance_id"]
+    )
+    difference = post(pm, BASE, dict(intent, tax_amount="6.01"))
+    assert difference.status_code == 409
+    same = post(pm, BASE, dict(intent, tax_amount="6.00"))
+    assert (
+        same.status_code == 200 and same.json()["acceptance_id"] == first.json()["acceptance_id"]
+    ), (same.status_code, same.json().get("detail"))
+
+
+def test_tax_correction_same_tax_same_identity():
+    pmo, pm, _, draft, _ = setup_v2()
+    submitted = action(pm, draft, "submit").json()
+    accepted = action(pmo, submitted, "review", approve=True).json()
+    correction = dict(
+        tax_basis="INCLUSIVE", tax_amount="6", reason="confirmed", idempotency_key="tax-replay"
+    )
+    first = action(pmo, accepted, "tax-corrections", **correction)
+    assert first.status_code == 200
+    assert action(pmo, accepted, "tax-corrections", **correction).status_code == 200
+    assert (
+        action(pmo, accepted, "tax-corrections", **dict(correction, tax_amount="6.01")).status_code
+        == 409
+    )
+    result = action(pmo, accepted, "tax-corrections", **dict(correction, tax_amount="6.00"))
+    assert result.status_code == 200 and result.json()["version"] == first.json()["version"], (
+        result.status_code,
+        result.json().get("detail"),
+    )

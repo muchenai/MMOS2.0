@@ -169,18 +169,21 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
     { normalize: normalizeDirectoryState },
   );
   const { query, selectedProjectOptions } = directoryState;
+  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/project-personnel', { params: { query }, signal })), [query]), { refreshOnPermissionsChanged: true });
+  // 用户主动修正失效筛选时允许重查，权限后台刷新本身不触发重试。
+  const retry = state.error ? state.reload : undefined;
   const setQuery = useCallback(
     (updater: (current: DirectoryQuery) => DirectoryQuery) => {
+      retry?.();
       setDirectoryState((current) => ({ ...current, query: updater(current.query) }));
     },
-    [setDirectoryState],
+    [retry, setDirectoryState],
   );
   const [projectSearch, setProjectSearch] = useState('');
   const [projectsOpen, setProjectsOpen] = useState(false);
   const projects = useResource(useCallback((signal: AbortSignal) => projectsOpen ? api.projects({ search: projectSearch, offset: 0, limit: 30 }, signal).then(page => page.items) : Promise.resolve([]), [projectSearch, projectsOpen]));
   const [candidateId, setCandidateId] = useState<number>();
   const [selected, setSelected] = useState<Row>();
-  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/project-personnel', { params: { query }, signal })), [query]), { refreshOnPermissionsChanged: true });
 
   const currentPage = Math.floor(query.offset / query.limit) + 1;
   const handleClampPage = useCallback(
@@ -267,6 +270,7 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
         const nextSelectedOptions = nextIds
           .map((id) => optionById.get(id))
           .filter((opt): opt is DirectoryProjectOption => opt !== undefined);
+        retry?.();
         setDirectoryState((current) => ({
           query: {
             ...current.query,
@@ -339,7 +343,7 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
         setQuery(previous => ({ ...previous, work_types: cleaned.length ? cleaned : undefined, offset: 0 }));
       }}
     />
-    {hasFilters && <Button onClick={resetDirectoryState}>清除条件</Button>}
+    {hasFilters && <Button onClick={() => { retry?.(); resetDirectoryState(); }}>清除条件</Button>}
     <Button onClick={state.reload}>刷新</Button>
   </FilterPanel>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>

@@ -165,7 +165,7 @@ def finance_payment_target_error(row, *, config_validity=None):
     return None
 
 
-def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
+def _cash_approval(actor, record_id, *, lock):
     actor = actor_for_finance(actor)
     from modules.iam.services import require_finance_workspace
 
@@ -174,9 +174,6 @@ def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
     if lock:
         rows = rows.select_for_update(of=("self",))
     row = get_object_or_404(rows, pk=record_id)
-    error = finance_payment_target_error(row)
-    if error:
-        raise HttpError(*error)
     from modules.iam.services import require_finance_fields
 
     require_finance_fields(
@@ -185,6 +182,19 @@ def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
         PAYMENT_TARGET_FIELDS,
         action="view",
     )
+    return actor, row
+
+
+def require_cash_approval_release(actor, record_id):
+    # Revoked approvals cannot receive money but previous links must remain reversible.
+    _cash_approval(actor, record_id, lock=True)
+
+
+def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
+    actor, row = _cash_approval(actor, record_id, lock=lock)
+    error = finance_payment_target_error(row)
+    if error:
+        raise HttpError(*error)
     paid = finance_payment_totals([row.pk]).get(row.pk, ZERO)
     result = _target_out(row, paid)
     if row.approval_type == "EXPENSE_CLAIM":

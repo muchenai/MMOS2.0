@@ -10,6 +10,7 @@ from django.db import connection, transaction
 from django.db.models import Count, F, Q
 from django.utils import timezone
 
+from ..dto.approval_display import validate_backfill_range
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
 from ..feishu.attendance_forms import attendance_codes
@@ -378,10 +379,10 @@ def backfill_attendance_approval_history(actor, *, start_date, through_date, app
     if any(kind not in code_map for kind in resolved_types):
         raise HttpError(422, "包含不支持的历史补读审批类型")
     _require_backfill_permission(actor, resolved_types)
-    if start_date > through_date:
-        raise HttpError(422, "开始日期不能晚于结束日期")
-    if (through_date - start_date).days > 366:
-        raise HttpError(422, "单次补读时间范围不能超过 366 天")
+    try:
+        validate_backfill_range(start_date, through_date)
+    except ValueError as exc:
+        raise HttpError(422, str(exc)) from None
     start_at = datetime.combine(start_date, time.min, tzinfo=BEIJING)
     through_at = datetime.combine(through_date + timedelta(days=1), time.min, tzinfo=BEIJING)
     target_codes = [code_map[kind] for kind in resolved_types]
@@ -439,7 +440,7 @@ def read_attendance_approval_history(pk):
         page_token = row.page_token
         seen_tokens = list(row.seen_tokens)
         while cursor_at < row.through_at:
-            end = min(cursor_at + WINDOW, row.through_at)
+            end = cursor_at + min(WINDOW, row.through_at - cursor_at)
             page = client.list_instances(
                 row.approval_code,
                 start_time=cursor_at,

@@ -607,3 +607,16 @@ it("persists cash journal filters across bare-path return, honors explicit URL o
   expect(new URLSearchParams(window.location.search).get("payer")).toBeNull();
   restored.unmount();
 });
+
+
+it.each(["REFUND", "LOAN_REPAYMENT"] as const)("only lists relevant approval lines for %s", async kind => {
+  const allocations: CashEntry["allocations"] = [
+    { id: "one", finance_approval_id: 1, amount: "40.00", business: { kind: "FINANCE_APPROVAL", approval_type: "LOAN_REQUEST", label: "借款单" } },
+    { id: "two", finance_approval_id: 2, amount: "60.00", business: { kind: "FINANCE_APPROVAL", approval_type: "EXPENSE_CLAIM", label: "报销单" } },
+  ];
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}>
+    <CashRefundDialog kind={kind} entry={{ ...entry, allocations, income: "0.00", expense: "100.00" }} onSaved={vi.fn()} onDenied={vi.fn()} onClose={vi.fn()} />
+  </ConfigProvider></AppProviders>);
+  await waitFor(() => expect(screen.getByText(kind === "REFUND" ? "报销单" : "借款单")).toBeVisible());
+  expect(screen.queryByText(kind === "REFUND" ? "借款单" : "报销单")).toBeNull();
+});

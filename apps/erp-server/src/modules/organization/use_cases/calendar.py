@@ -10,7 +10,13 @@ from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 
-from ..models import CompanyCalendarDay, HolidayCalendarDataset, Organization
+from ..models import (
+    CompanyCalendarDay,
+    CompanyCalendarPreview,
+    CompanyCalendarRefreshRun,
+    HolidayCalendarDataset,
+    Organization,
+)
 
 
 def _require_manager(actor):
@@ -132,14 +138,30 @@ def payroll_calendar_dates(date_from, date_to):
     if (
         not isinstance(authority, dict)
         or not isinstance(authority.get("calendar_digest"), str)
-        or authority["calendar_digest"] not in digests
         or not isinstance(authority.get("source_ref"), str)
         or not authority["source_ref"].strip()
     ):
         return working, None
-    if len(digests) > 1 and not _matches_applied_calendar(
-        rows, date_from.year, [authority["calendar_digest"]]
-    ):
+    digest = authority["calendar_digest"]
+    # 其他月份有改动时，本月所有行仍可能保留旧来源。只接受本公司已应用的版本。
+    if digest not in digests:
+        applied = (
+            CompanyCalendarPreview.objects.filter(
+                company_id=company_id,
+                applied_at__isnull=False,
+                dataset__digest=digest,
+                dataset__year=date_from.year,
+            ).exists()
+            or CompanyCalendarRefreshRun.objects.filter(
+                company_id=company_id,
+                year=date_from.year,
+                status="SUCCEEDED",
+                result__digest=digest,
+            ).exists()
+        )
+        if not applied:
+            return working, None
+    if digests != {digest} and not _matches_applied_calendar(rows, date_from.year, [digest]):
         return working, None
     raw = authority.get("paid_dates")
     if (

@@ -13,7 +13,7 @@ from tests.granular_helpers import (
     create_ready_actor,
     grant_operation,
 )
-from tests.test_operating_amount_permissions import snapshot
+from tests.test_operating_amount_permissions import metric, snapshot
 
 from modules.annotation import services
 from modules.annotation.models import Customer, OperatingWeeklyReport, Project
@@ -249,3 +249,51 @@ def test_failed_refresh_retains_rank_and_week_subtotals_only_within_visible_scop
         (member,) = group["members"]
         assert member["totals"]["value"]["value"] == "917.13"
         assert member["totals"]["value"]["stale_ranges"] == group["totals"]["value"]["stale_ranges"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("mode", ["default", "positive"])
+def test_break_even_excluded_from_profit_slots(tree, mode):
+    week = snapshot()
+    week.update(output_value="700.00", total_cost="700.00", profit="0.00", profit_margin="0")
+    week["details"].update(
+        value=metric("700.00"),
+        cost=metric("700.00"),
+        profit=metric("0.00"),
+        internal_cost=metric("700.00"),
+    )
+    for day in week["daily"]:
+        day.update(value="100", cost="100", profit="0")
+    OperatingWeeklyReport.objects.filter(project=tree.single).update(result=week)
+    query = {
+        "kind": "week",
+        "selected_date": WEEK.isoformat(),
+        "project_ids": str(tree.single.pk),
+        "mode": mode,
+    }
+    response = tree.client.get(BASE + "/comparison", query)
+    assert response.status_code == 200
+    result = response.json()
+    rows = [(r["project_id"], r["profit"]) for r in result["items"]]
+    assert rows == []
+    assert result["ranked_groups"] == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "kind,day",
+    [
+        ("day", "0001-01-01"),
+        ("day", "0001-01-07"),
+        ("custom", "0001-01-05"),
+        ("week", "9999-12-31"),
+        ("month", "9999-12-01"),
+        ("day", "9999-12-31"),
+    ],
+)
+def test_impossible_comparison_period_returns_validation_error(tree, kind, day):
+    query = dict(kind=kind, selected_date=day, project_ids=str(tree.single.pk))
+    if kind == "custom":
+        query["custom_end"] = day
+    response = tree.client.get(BASE + "/summary", query)
+    assert response.status_code == 422

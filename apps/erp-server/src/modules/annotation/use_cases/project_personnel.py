@@ -13,7 +13,12 @@ from django.views.decorators.debug import sensitive_variables
 from modules.hr import services as hr
 from modules.hr.models import Candidate, OnboardingAnomaly, PendingOnboarding, Person
 
-from ..models import ProjectMember, ProjectOutputParticipation, ProjectRoleAssignment
+from ..models import (
+    PersonnelArrangement,
+    ProjectMember,
+    ProjectOutputParticipation,
+    ProjectRoleAssignment,
+)
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from .access import project_for_actor, require_project_operation, visible_projects
 
@@ -269,6 +274,16 @@ def _personnel_rosters(projects, *, current_only, now, anomaly="", anomalies=Non
         .order_by("person_id", "pk")
     )
     training = hr.project_training_personnel_states(project_ids) if candidates else {}
+    # 初始名册可只建 WORK，不建 ProjectMember。调配结束的工作同样构成离项依据。
+    transferred_out = set(
+        PersonnelArrangement.objects.filter(
+            project_id__in=project_ids,
+            person_id__in={c.person_id for group in cases.values() for c in group if c.person_id},
+            kind="WORK",
+            status__in=["ENDED", "CANCELLED"],
+            source__has_key="ended_by_transfer_id",
+        ).values_list("project_id", "person_id")
+    )
     anomaly_set = {
         token
         for raw in [*(anomalies or ()), anomaly]
@@ -288,6 +303,7 @@ def _personnel_rosters(projects, *, current_only, now, anomaly="", anomalies=Non
             participation[project.pk],
             candidates[project.pk],
             training,
+            transferred_out,
             cases,
             now,
         )
@@ -303,7 +319,16 @@ def _personnel_rosters(projects, *, current_only, now, anomaly="", anomalies=Non
 
 
 def _merge_roster(
-    project, owners, people, members, participation, candidates, training, cases, now
+    project,
+    owners,
+    people,
+    members,
+    participation,
+    candidates,
+    training,
+    transferred_out,
+    cases,
+    now,
 ):
     rows = {}
 
@@ -447,7 +472,10 @@ def _merge_roster(
             target["candidate_id"] = candidate.pk
             target["_assessment"] = candidate_row.get("_assessment", False)
             # 已有项目成员记录时以实际在项期间为准，历史培训不能恢复已退出的关系。
-            if case.person_id not in member_person_ids:
+            if (
+                case.person_id not in member_person_ids
+                and (project.pk, case.person_id) not in transferred_out
+            ):
                 target["current_member"] |= (
                     candidate_row["current_member"]
                     and case.person.status == "ACTIVE"

@@ -1298,6 +1298,12 @@ __all__ += ["inspect_file_reference"]
 __all__ += ["system_runtime_status"]
 
 
+def require_cash_approval_release(actor, record_id):
+    from .use_cases.finance_payment_targets import require_cash_approval_release as execute
+
+    execute(actor, record_id)
+
+
 def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
     """Raw validated source facts for the cash command only; never return over HTTP."""
     from .use_cases.finance_payment_targets import finance_payment_target_for_cash_write as execute

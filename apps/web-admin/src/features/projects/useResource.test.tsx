@@ -262,3 +262,16 @@ it.each([401, 403, 404])("quiet refresh never retains protected data after %s", 
  await waitFor(() => expect(result.current.error).toBeInstanceOf(ApiError));
  expect(result.current.data).toBeUndefined();
 });
+
+it("a late mutation denial for the old filter cannot cancel the new query", async () => {
+  const first = () => Promise.resolve("previous");
+  let finish!: (data: string) => void;
+  const next = () => new Promise<string>((resolve) => { finish = resolve; });
+  const { result, rerender } = renderHook(({ load }) => useResource(load), { initialProps: { load: first } });
+  await waitFor(() => expect(result.current.data).toBe("previous"));
+  const rejectPrevious = result.current.deny;
+  rerender({ load: next });
+  act(() => rejectPrevious(new ApiError(404, "no longer available")));
+  await act(async () => finish("current"));
+  expect(result.current.data).toBe("current");
+});

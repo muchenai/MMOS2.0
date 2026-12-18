@@ -299,3 +299,33 @@ it('keeps the 8 directory column widths and scroll.x within 1120px so relation a
     .map(th => th.textContent?.trim());
   expect(headerTitles).toEqual(['项目', '姓名 / 人员编号', '类别', '岗位', '工作类型', '培训 / 入职 / 计划', '关系', '操作']);
 });
+
+it('re-queries after clearing a project that no longer exists', async () => {
+  get.mockImplementation((path: string, input) => {
+    if (path.endsWith('/projects'))
+      return Promise.resolve({
+        data: { count: 1, items: [{ project_id: 12, project_name: '待移除项目' }] },
+        response: new Response(),
+      });
+    if (input.params.query.project_ids?.length)
+      return Promise.resolve({ error: { detail: 'gone' }, response: new Response(null, { status: 404 }) });
+    return Promise.resolve({ data: { count: 0, people_count: 0, items: [] }, response: new Response() });
+  });
+  render(
+    <AppProviders>
+      <ProjectPersonnelSummary navigate={vi.fn()} />
+    </AppProviders>,
+  );
+  await screen.findByText(/共 0 人/);
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '项目筛选' }));
+  fireEvent.click(await screen.findByText('待移除项目', { selector: '.ant-select-item-option-content' }));
+  await screen.findByText(/当前无权访问或记录不存在/);
+  fireEvent.click(screen.getByRole('button', { name: '清除条件' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '清除条件' })).not.toBeInTheDocument());
+  const calls = () =>
+    get.mock.calls
+      .filter(([path]) => path.endsWith('/project-personnel'))
+      .map(([, input]) => input.params.query.project_ids ?? []);
+  await waitFor(() => expect(calls()).toEqual([[], [12], []]));
+  expect(await screen.findByText(/共 0 人/)).toBeInTheDocument();
+});

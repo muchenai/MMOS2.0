@@ -17381,6 +17381,8 @@ export interface components {
              * @default
              */
             branch_name: string;
+            /** Company Id */
+            company_id?: number | null;
             /**
              * Currency
              * @default CNY
@@ -17421,6 +17423,10 @@ export interface components {
              * @default false
              */
             can_reconcile: boolean;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Name */
+            company_name?: string | null;
             /** Currency */
             currency?: string | null;
             /** Current Balance */
@@ -17464,6 +17470,8 @@ export interface components {
         };
         /** BankAccountPage */
         BankAccountPage: {
+            /** Company Options */
+            company_options?: components["schemas"]["BankCompanyOption"][];
             /** Count */
             count: number;
             /** Field Access */
@@ -17481,6 +17489,8 @@ export interface components {
             bank_id?: number | null;
             /** Branch Name */
             branch_name?: string | null;
+            /** Company Id */
+            company_id?: number | null;
             /** Currency */
             currency?: "CNY" | null;
             /** Holder Name */
@@ -17529,6 +17539,13 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** BankCompanyOption */
+        BankCompanyOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** BankImportCancel */
         BankImportCancel: {
             /** Idempotency Key */
@@ -17557,6 +17574,8 @@ export interface components {
             decisions: components["schemas"]["BankImportDecision"][];
             /** Idempotency Key */
             idempotency_key: string;
+            /** Review Only */
+            review_only?: boolean;
             /** Version */
             version: number;
         };
@@ -17567,6 +17586,8 @@ export interface components {
              * @enum {string}
              */
             action: "POST" | "MATCH" | "SKIP";
+            /** Confirmed System Balance */
+            confirmed_system_balance?: string | null;
             /** Entry Id */
             entry_id?: number | null;
             /**
@@ -17636,6 +17657,8 @@ export interface components {
         };
         /** BankImportRowOut */
         BankImportRowOut: {
+            /** Balance Difference */
+            balance_difference?: string | null;
             /** Bank Balance */
             bank_balance: string | null;
             /** Bank Reference */
@@ -17652,6 +17675,8 @@ export interface components {
             entry_id: number | null;
             /** Expense */
             expense: string | null;
+            /** Has Time */
+            has_time?: boolean | null;
             /** Id */
             id: number;
             /** Income */
@@ -17664,6 +17689,8 @@ export interface components {
             status: string;
             /** Summary */
             summary: string | null;
+            /** System Balance */
+            system_balance?: string | null;
             /** Transaction At */
             transaction_at: string | null;
         };
@@ -27026,6 +27053,15 @@ export interface components {
             allocations?: components["schemas"]["SettlementReceiptLine"][];
             /** Bank Account Id */
             bank_account_id?: number | null;
+            /** Cash Entry Id */
+            cash_entry_id?: number | null;
+            /** Cash Entry Version */
+            cash_entry_version?: number | null;
+            /**
+             * Confirm New Income
+             * @default false
+             */
+            confirm_new_income: boolean;
             /** Cumulative Amount */
             cumulative_amount: number | string;
             /** Idempotency Key */

@@ -278,8 +278,27 @@ def test_cross_pm_release_preserves_memberships_and_pa_confirmation_ends_all_old
     )
 
 
-def test_transfer_keeps_passed_training_only_in_original_project_history(roster, monkeypatch):
+@pytest.mark.parametrize("work_only", [False, True])
+def test_transfer_keeps_passed_training_only_in_original_project_history(
+    roster, monkeypatch, settings, work_only
+):
     f = roster
+    if work_only:
+        pmo, manager = create_ready_actor(settings, suffix="roster-pmo")
+        grant_operation(manager, "annotation.view_project", scope="all")
+        grant_operation(manager, "annotation.confirm_personnel_schedule", scope="all")
+        f.worker = Person.objects.create(
+            employee_no="VERIFIED",
+            name="已确认",
+            employment_status="EMPLOYED",
+            manager=f.original_person,
+            employment_type="全职",
+        )
+        row = initial_roster_row(f, starts_on=TODAY - timedelta(days=3))
+        row["projects"][0]["manager_starts_on"] = row["starts_on"]
+        [result] = services.confirm_personnel_roster(pmo, request_key="initial", rows=[row])
+        assert result["status"] == "SUCCEEDED"
+        assert not ProjectMember.objects.filter(person=f.worker).exists()
     grant_operation(f.original_person, "annotation.view_project", "all")
     Project.objects.filter(pk__in=[f.source.pk, f.target.pk]).update(
         is_legacy=False, project_origin="HISTORICAL_IMPORT"
@@ -335,7 +354,8 @@ def test_transfer_keeps_passed_training_only_in_original_project_history(roster,
     ]
     assert history["current_member"] is False
     assert history["training_stage"] == "passed"
-    assert {"项目成员", "候选人培训"} <= set(history["sources"])
+    assert "候选人培训" in history["sources"]
+    assert ("项目成员" in history["sources"]) is not work_only
 
 
 def test_same_pm_transfer_requires_withdrawing_own_release(roster):

@@ -278,12 +278,14 @@ def serialize_entry(entry, *, history=False, actor=None):
         "source_kind": entry.source_kind,
         "created_at": entry.created_at,
         "updated_at": entry.updated_at,
-        "allocation_status": status,
+        "allocation_status": "not_applicable" if snapshot["transfer_status"] else status,
         "selected_category_amount": None,
         "history": [],
         "allocated_amount": money(allocated),
         "unallocated_amount": money(
-            max(amount - allocated - returned_unallocated_cash(entry), ZERO)
+            ZERO
+            if snapshot["transfer_status"]
+            else max(amount - allocated - returned_unallocated_cash(entry), ZERO)
         ),
         "balance": None,
         "balance_status": "OPENING_UNCONFIRMED",

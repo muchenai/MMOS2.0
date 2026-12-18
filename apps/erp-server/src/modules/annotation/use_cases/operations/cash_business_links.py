@@ -258,6 +258,18 @@ def validate_links(actor, targets):
         require_operation(actor, target.project, "annotation.allocate_settlement_receipt")
 
 
+def unprojected_income(entry):
+    # Reversing an invoice allocation frees the project receipt, not the bank income.
+    # Quotation outflows are already covered by that receipt's original amount.
+    projected = entry.receipt_projections.filter(status="POSTED").aggregate(
+        total=Sum("amount", default=ZERO)
+    )["total"]
+    returned = entry.returns.filter(
+        status="ACTIVE", inclusion_state="POSTED", source_kind="ACTUAL_RETURN"
+    ).aggregate(total=Sum("expense", default=ZERO))["total"]
+    return entry.income - projected - returned
+
+
 def write_links(actor, entry, targets):
     validate_links(actor, targets)
     invoices = set()
@@ -278,7 +290,9 @@ def write_links(actor, entry, targets):
             .first()
         )
         if receipt:
-            receipt.amount += amount
+            from ..settlements import _unallocated
+
+            receipt.amount += max(amount - _unallocated(receipt), ZERO)
             receipt.version += 1
             receipt.save(update_fields=["amount", "version"])
         else:
@@ -304,6 +318,8 @@ def write_links(actor, entry, targets):
             object_key=f"receivable/{target.pk}",
         )
         invoices.add(target.invoice_allocation.invoice_id)
+    if invoices and unprojected_income(entry) < ZERO:
+        raise HttpError(409, "资金已归属其他项目回款，请核对可重新分配金额")
     for invoice in SettlementInvoice.objects.filter(pk__in=invoices).order_by("pk"):
         invoice.version += 1
         invoice.save(update_fields=["version"])

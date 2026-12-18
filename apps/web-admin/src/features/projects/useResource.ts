@@ -14,6 +14,7 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
   }>({ loading: true });
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
+  const activeQuery = useRef(query);
   const denied = useRef(false);
   const activeController = useRef<AbortController | null>(null);
   const reload = useCallback(() => {
@@ -29,10 +30,11 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     setRevision((n) => n + 1);
   }, [preserveDataOnReload]);
   const deny = useCallback((error: Error) => {
+    if (activeQuery.current !== query) return;
     denied.current = true;
     generation.current++;
     setState({ loading: false, error });
-  }, []);
+  }, [query]);
   useEffect(() => {
     if (!refreshOnPermissionsChanged) return;
     const refresh = () => {
@@ -47,6 +49,7 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     };
   }, [refreshOnPermissionsChanged]);
   useEffect(() => {
+    activeQuery.current = query;
     // Automatic permission events cannot clear terminal denial; only explicit retry can.
     if (denied.current) return;
     const controller = new AbortController();

@@ -30,7 +30,7 @@ def post_bank_import_entry(
     require_bank_action(actor, "post")
     book = lock_banking()
     day = transaction_at.date() if isinstance(transaction_at, datetime) else transaction_at
-    account = bank_account_for_cash(actor, account.pk, day)
+    account = bank_account_for_cash(actor, account.pk, day, allow_before_opening=True)
     if (
         not isinstance(income, Decimal)
         or not isinstance(expense, Decimal)
@@ -101,6 +101,8 @@ def cancel_bank_import_entry(actor, entry):
         raise HttpError(409, "银行流水已有业务影响，不能撤销")
     if entry.status == "VOIDED":
         return entry
+    if entry.bank_account.status == "CLOSED":
+        raise HttpError(409, "账户已关闭，不能撤销入账")
     entry.status = "VOIDED"
     entry.version += 1
     entry.save(update_fields=["status", "version", "updated_at"])

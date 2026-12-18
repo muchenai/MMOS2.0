@@ -396,6 +396,8 @@ def test_running_balance_uses_transaction_times_across_reverse_imports(actor):
     )
     timed = services.cash_entry(actor, entries[1].pk)
     assert (timed["balance_status"], timed["balance"]) == ("TIME_UNCERTAIN", None)
+    undated = services.cash_entry(actor, manual.pk)
+    assert undated["balance_status"] == "TIME_UNCERTAIN" and undated["balance"] is None
     manual.business_date = "2026-01-05"
     manual.inclusion_state = "PENDING_REVIEW"
     manual.save()

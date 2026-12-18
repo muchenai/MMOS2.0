@@ -264,7 +264,7 @@ function MaterialReview({
           );
         }}
       >同步飞书 Offer</Button>
-      <Button onClick={() => { state.reload(); void message.success?.("入职资料列表已刷新"); }}>刷新</Button>
+      <Button loading={state.loading} onClick={state.reload}>刷新</Button>
       {state.data && !offerSyncAvailable && (
         <Typography.Text type="secondary">当前环境未配置飞书 Offer 源表</Typography.Text>
       )}

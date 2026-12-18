@@ -27,6 +27,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.hr.models import Person, PersonnelChange
+from modules.hr.services import payroll_confirmed_exits, payroll_period_assignments
 from modules.iam.services import attach_user_names
 
 from ..models import (
@@ -227,6 +228,7 @@ def _converted_to_full_time_month(
     person: Person,
     ref_month: date,
     profile_versions: list[PayrollProfileVersion],
+    employment_type: str,
 ) -> date | None:
     """判断原实习生是否在 ref_month 或之前办理了「实习留任转全职」。"""
     m_end = month_end_date(ref_month)
@@ -245,7 +247,7 @@ def _converted_to_full_time_month(
             return ver.effective_from.replace(day=1)
 
     # 2. 检查 HR 异动记录（已生效转正且人员类型变为全职）
-    emp_type_raw = (person.employment_type or "").strip()
+    emp_type_raw = (employment_type or "").strip()
     emp_type = emp_type_raw.upper()
     if emp_type == "FULL_TIME" or "全职" in emp_type_raw:
         pc = (
@@ -527,7 +529,7 @@ def import_retention_opening_days(
             id_digest_by_person_id[ident.person_id] = ident.id_number_digest
 
     all_pids = [p.person_id for p in all_people]
-    latest_vers = latest_effective_profile_versions(all_pids)
+    latest_vers = latest_effective_profile_versions(all_pids, as_of=month_end_date(cut_month))
     assignments_by_pid = active_assignments_by_person(all_pids)
 
     errors: list[dict] = []
@@ -808,7 +810,10 @@ def sync_retention_month(actor, *, month: str) -> dict:
         .distinct()
     )
     all_pids = [p.person_id for p in people]
-    latest_vers = latest_effective_profile_versions(all_pids)
+    m_end = month_end_date(ref_month)
+    latest_vers = latest_effective_profile_versions(all_pids, as_of=m_end)
+    period_assignments = payroll_period_assignments(all_pids, ref_month, m_end)
+    exits = payroll_confirmed_exits(all_pids)
     assignments_by_pid = active_assignments_by_person(all_pids)
     # 同时包含 EFFECTIVE 与 SUPERSEDED，防止同月转正后调薪导致原版本被替代而漏检
     versions_by_person: dict[int, list[PayrollProfileVersion]] = {}
@@ -821,7 +826,6 @@ def sync_retention_month(actor, *, month: str) -> dict:
     ).select_related("profile"):
         versions_by_person.setdefault(ver.profile.person_id, []).append(ver)
 
-    m_end = month_end_date(ref_month)
     resignations_by_person: dict[int, list[date]] = {}
     for pc in PersonnelChange.objects.filter(
         person_id__in=all_pids,
@@ -872,15 +876,23 @@ def sync_retention_month(actor, *, month: str) -> dict:
         start = max((d for d in (latest_hire, snapshot_hire) if d), default=prior_reset_boundary)
         if start and start > m_end:
             continue
-        # 情况 1：员工已离职 → 归档当前稳岗段并清零（同步取消档案稳岗）
+        assignments = period_assignments.get(pid)
+        employment_type = (
+            assignments[-1]["employment_type"] if assignments else None
+        ) or person.employment_type
+        # 有确切离职日时按最后工作月归档，历史重算不得把离职提前到所算月份。
+        exit_date = exits.get(pid)
         if emp_status == Person.EmploymentStatus.LEFT:
+            if exit_date and exit_date > m_end:
+                continue
+            exit_month = exit_date.replace(day=1) if exit_date else ref_month
             if current_tenure is not None and current_tenure.status not in {
                 PayrollRetentionTenure.Status.RESIGNED_RESET,
                 PayrollRetentionTenure.Status.CANCELLED_CONVERSION,
             }:
                 current_tenure.status = PayrollRetentionTenure.Status.RESIGNED_RESET
                 current_tenure.is_current = False
-                current_tenure.terminated_month = ref_month
+                current_tenure.terminated_month = exit_month
                 current_tenure.termination_reason = (
                     "员工已离职，归档本段累计并失效稳岗补贴（再入职须从 0 重算）"
                 )
@@ -891,8 +903,8 @@ def sync_retention_month(actor, *, month: str) -> dict:
                     active=False,
                     amount=monthly_amt,
                     effective_month=None,
-                    cancelled_month=ref_month,
-                    note=f"员工离职（{ref_month:%Y-%m}），稳岗补贴自动失效并清零归档",
+                    cancelled_month=exit_month,
+                    note=f"员工离职（{exit_month:%Y-%m}），稳岗补贴自动失效并清零归档",
                     actor=user,
                 )
                 resigned_reset_count += 1
@@ -959,7 +971,7 @@ def sync_retention_month(actor, *, month: str) -> dict:
             PayrollRetentionTenure.Status.RESIGNED_RESET,
         }:
             conv_month = _converted_to_full_time_month(
-                person, ref_month, versions_by_person.get(pid, [])
+                person, ref_month, versions_by_person.get(pid, []), employment_type
             )
             if conv_month is not None and conv_month <= ref_month:
                 current_tenure.status = PayrollRetentionTenure.Status.CANCELLED_CONVERSION
@@ -984,7 +996,9 @@ def sync_retention_month(actor, *, month: str) -> dict:
                 continue
 
         # 情况 3：在职日薪实习生（含离职后再入职的日薪实习生）
-        if not is_daily_intern_person(person, latest_vers, assignment):
+        if not is_daily_intern_person(
+            person, latest_vers, assignment, employment_type=employment_type
+        ):
             continue
 
         fusion_row = sealed_rows.get(pid)

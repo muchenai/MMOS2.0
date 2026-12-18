@@ -537,6 +537,26 @@ def _conflicting_revocation(record, snapshot):
         (versions["approved"] or 0) <= revoked or (snapshot["source_end_time"] or 0) <= revoked
     ):
         return revoked
+    # A manual scan can observe a withdrawal for which no event was delivered.
+    # Keep the successful detail as the lower bound, even across failed retries.
+    withdrawals = (
+        record.read_jobs.filter(state="SUCCEEDED", result_snapshot__conclusion__in=REVOCATIONS)
+        .order_by("-generation")
+        .values_list(
+            "result_snapshot__source_end_time", "result_snapshot__application__source_end_time"
+        )
+    )
+    latest = None
+    for current, legacy in withdrawals:
+        previous = current if current is not None else legacy
+        if type(previous) is int:
+            latest = max(latest or 0, previous)
+        elif latest is None:
+            return 0  # The latest confirmed withdrawal lacks a comparable timestamp.
+    if latest is not None and (
+        type(snapshot["source_end_time"]) is not int or snapshot["source_end_time"] <= latest
+    ):
+        return latest
     return None
 
 

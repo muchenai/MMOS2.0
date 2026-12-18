@@ -1117,3 +1117,50 @@ def test_attachment_download_sanitizes_filename_and_preserves_safe_extension(
     row.save(update_fields=["attachments"])
     unsafe = downloads.finance_approval_attachment(actor, row.pk, 0)
     assert f"approval-{row.pk}-attachment-1.bin" in unsafe["Content-Disposition"]
+
+
+def test_reversion_seen_in_detail_must_survive_stale_manual_retry(config, actor, monkeypatch):
+    def refresh(snapshot, key):
+        action = services.retry_finance_approval_read(
+            actor, row.pk, {"version": row.version, "idempotency_key": key}
+        )
+        source(monkeypatch, snapshot)
+        services.process_finance_approval_read_job(action["id"])
+        row.refresh_from_db()
+
+    job = observe(version=1000)
+    source(monkeypatch, facts(source_end_time=1000))
+    services.process_finance_approval_read_job(job.pk)
+    row = job.record
+    row.refresh_from_db()
+    assert services.finance_approval_payment_summary(actor)["unpaid_amount"] == "1200.00"
+    # No withdrawal notification was delivered. A subsequent manual read is the proof.
+    refresh(
+        facts(
+            conclusion="REVERTED",
+            approved_amount=None,
+            source_end_time=2000,
+            application={"source_status": "APPROVED", "reverted": True},
+        ),
+        "withdrawn",
+    )
+    assert row.conclusion == "REVERTED" and row.read_status == "READ"
+    assert services.finance_approval_payment_summary(actor)["unpaid_amount"] == "0.00"
+    refresh(facts(source_end_time=1000), "lagging-detail")
+    result = services.finance_approval_payment_summary(actor)
+    targets = services.list_finance_payment_targets(actor)["total"]
+    assert (result["unpaid_amount"], targets) == ("0.00", 0), (
+        row.conclusion,
+        row.read_status,
+        result["unpaid_amount"],
+        targets,
+    )
+    assert row.conclusion == "REVERTED"
+    # A lagging withdrawal must not lower the confirmed source time either.
+    refresh(
+        facts(conclusion="REVERTED", approved_amount=None, source_end_time=1200), "older-withdrawal"
+    )
+    refresh(facts(source_end_time=1500), "older-approval")
+    assert row.conclusion == "REVERTED"
+    refresh(facts(source_end_time=3000), "later-approval")
+    assert row.conclusion == "APPROVED"

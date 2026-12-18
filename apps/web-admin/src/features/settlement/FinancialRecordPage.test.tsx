@@ -116,3 +116,27 @@ it("includes the receipt list filters in the detail return address", async () =>
   expect(returnedList.searchParams.get("receipt_page")).toBe("2");
   expect(returnedList.searchParams.get("receipt_tab")).toBe("receipts");
 });
+
+
+it("reverses only the selected bank receipt allocation using its own version", async () => {
+  const row = {
+    ...receipt, cash_entry_id: 12,
+    allocations: [{ id: 84, version: 3, status: "POSTED", amount: "100.00", invoice_no: "INV-84", can_reverse: true }],
+  };
+  const response = { data: withFinanceFields(row, "receipt"), response: new Response() };
+  get.mockResolvedValue(response);
+  post.mockResolvedValue(response);
+  const canRelease = {
+    ...capabilities, finance_access: true,
+    operations: { ...capabilities.operations, "annotation.allocate_cash_entry": true, "annotation.reverse_settlement_allocation": true },
+  };
+  render(<AppProviders><ReceiptRecordPage id={3} capabilities={canRelease} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "冲 销" }));
+  fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "报价调减" } });
+  fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reversal" } });
+  fireEvent.click(screen.getByText("确认冲销"));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/settlement/allocations/{allocation_id}/reverse",
+    expect.objectContaining({ params: { path: { allocation_id: 84 } }, body: expect.objectContaining({ version: 3 }) }),
+  ));
+});

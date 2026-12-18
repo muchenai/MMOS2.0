@@ -61,6 +61,7 @@ class BankPage(Schema):
 
 
 class BankAccountInput(StrictSchema):
+    company_id: int | None = Field(default=None, gt=0)
     bank_id: int = Field(gt=0)
     name: str = Field(min_length=1, max_length=200)
     holder_name: str = Field(min_length=1, max_length=200)
@@ -75,6 +76,7 @@ class BankAccountInput(StrictSchema):
 
 
 class BankAccountPatch(StrictSchema):
+    company_id: int | None = Field(default=None, gt=0)
     version: int = Field(gt=0)
     bank_id: int | None = Field(default=None, gt=0)
     name: str | None = Field(default=None, min_length=1, max_length=200)
@@ -93,6 +95,8 @@ class BankAccountPatch(StrictSchema):
 
 
 class BankAccountOut(Schema):
+    company_id: int | None = None
+    company_name: str | None = None
     id: int
     bank_id: int | None = None
     bank_name: str | None = None
@@ -123,7 +127,13 @@ class BankAccountOut(Schema):
     can_reconcile: bool = False
 
 
+class BankCompanyOption(Schema):
+    id: int
+    name: str
+
+
 class BankAccountPage(Schema):
+    company_options: list[BankCompanyOption] = Field(default_factory=list)
     items: list[BankAccountOut]
     count: int
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)

@@ -84,6 +84,28 @@ def bank_out(actor, row):
     return out
 
 
+def _company_options(actor):
+    holder = access(actor)["holder_name"]
+    if not allowed(actor, "manage") or holder["read"] != "full" or not holder["editable"]:
+        return []
+    from modules.payroll.services import list_enabled_payroll_entities_internal
+
+    return [dict(id=row.pk, name=row.name) for row in list_enabled_payroll_entities_internal()]
+
+
+def _validate_account_fields(actor, data, row=None):
+    require_fields(actor, ("holder_name" if k == "company_id" else k for k in data))
+    company_id = data.get("company_id")
+    if not row and company_id is None and _company_options(actor):
+        raise HttpError(422, "请选择公司主体")
+    if company_id is None or (row and company_id == row.company_id):
+        return
+    if row and row.company_id is not None:
+        raise HttpError(409, "已绑定公司主体，不能变更")
+    if not any(c["id"] == company_id for c in _company_options(actor)):
+        raise HttpError(422, "公司主体不存在或已停用")
+
+
 def account_out(actor, row):
     result = project(
         actor,
@@ -105,6 +127,10 @@ def account_out(actor, row):
             opening_version=row.opening_version,
         ),
     )
+    if access(actor)["holder_name"]["read"] == "full":
+        result.update(
+            company_id=row.company_id, company_name=row.company.name if row.company_id else None
+        )
     result.update(
         can_manage=allowed(actor, "manage"),
         can_open=allowed(actor, "confirm_bank_opening")
@@ -175,7 +201,7 @@ def bank_update(actor, bank_id, data):
 def bank_accounts(actor, *, bank_id=None, status=None, search="", offset=0, limit=50):
     require_bank_action(actor, "view")
     page(offset, limit)
-    rows = BankAccount.objects.select_related("bank").order_by("id")
+    rows = BankAccount.objects.select_related("bank", "company").order_by("id")
     if bank_id is not None:
         require_fields(actor, ("bank_id",), action="view")
         rows = rows.filter(bank_id=bank_id)
@@ -189,6 +215,7 @@ def bank_accounts(actor, *, bank_id=None, status=None, search="", offset=0, limi
             | Q(bank__name__icontains=search)
         )
     return dict(
+        company_options=_company_options(actor),
         items=[account_out(actor, r) for r in rows[offset : offset + limit]],
         count=rows.count(),
         field_access=access(actor),
@@ -199,7 +226,8 @@ def bank_accounts(actor, *, bank_id=None, status=None, search="", offset=0, limi
 def bank_account(actor, account_id):
     require_bank_action(actor, "view")
     return account_out(
-        actor, get_object_or_404(BankAccount.objects.select_related("bank"), pk=account_id)
+        actor,
+        get_object_or_404(BankAccount.objects.select_related("bank", "company"), pk=account_id),
     )
 
 
@@ -208,7 +236,7 @@ def bank_account_create(actor, data):
     require_bank_action(actor, "manage")
     lock_banking()
     data = _validate(BankAccountInput, data)
-    require_fields(actor, data.keys())
+    _validate_account_fields(actor, data)
     data = {k: v.strip() if isinstance(v, str) else v for k, v in data.items()}
     bank = get_object_or_404(Bank, pk=data["bank_id"])
     if not bank.is_active:
@@ -236,7 +264,7 @@ def bank_account_update(actor, account_id, data):
     if row.version != data.pop("version"):
         raise HttpError(409, "账户已变更，请刷新")
     data = {k: v.strip() if isinstance(v, str) else v for k, v in data.items() if v is not None}
-    require_fields(actor, data.keys())
+    _validate_account_fields(actor, data, row)
     if row.status == "CLOSED":
         raise HttpError(409, "已关闭账户不能修改")
     if (
@@ -355,7 +383,9 @@ def bank_opening_history(actor, account_id, *, offset=0, limit=50):
 
 
 @transaction.atomic
-def bank_account_for_cash(actor, account_id, business_date, *, inherited_account_id=None):
+def bank_account_for_cash(
+    actor, account_id, business_date, *, inherited_account_id=None, allow_before_opening=False
+):
     from datetime import date
 
     if isinstance(business_date, str):
@@ -375,7 +405,7 @@ def bank_account_for_cash(actor, account_id, business_date, *, inherited_account
         raise HttpError(422, "实际收付日期不能晚于今天")
     if row.opening_date is None or row.opening_amount is None:
         raise HttpError(409, "请先确认账户期初")
-    if business_date < row.opening_date:
+    if business_date < row.opening_date and not allow_before_opening:
         raise HttpError(422, "实际收付日期早于账户期初")
     return row
 
@@ -456,7 +486,7 @@ def bank_account_options(actor, *, offset=0, limit=50, include_inactive=False):
                 pass
     if not permitted:
         raise PermissionDenied("无资金账户选择权限")
-    rows = BankAccount.objects.select_related("bank").order_by("id")
+    rows = BankAccount.objects.select_related("bank", "company").order_by("id")
     if not include_inactive:
         rows = rows.filter(status="ACTIVE", bank__is_active=True)
     items = []
@@ -475,6 +505,10 @@ def bank_account_options(actor, *, offset=0, limit=50, include_inactive=False):
                 opening_version=0,
             ),
         )
+        if access(actor)["holder_name"]["read"] == "full":
+            item.update(
+                company_id=row.company_id, company_name=row.company.name if row.company_id else None
+            )
         items.append(item)
     return dict(
         items=items,

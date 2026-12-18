@@ -11,14 +11,14 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.organization.services import lock_structure_mutation
 
-from ...models.cash_journal import CashJournalOperation
+from ...models.cash_journal import CashJournalEntry, CashJournalOperation
 from ...models.settlement import SettlementInvoice
 from ...settlement_schemas import InvoiceReceiptRegister
-from ..finance_projection import require_payload
+from ..finance_projection import require_payload, require_search
 from ..settlements import settlement_invoice_detail
 from .cash_business_links import _income_rows, _received
-from .cash_commands import cash_create_entry, command_hash, command_replay
-from .cash_queries import _authorize
+from .cash_commands import cash_append_allocations, cash_create_entry, command_hash, command_replay
+from .cash_queries import UNALLOCATED_FIELDS, _authorize, _rows, returned_unallocated_cash
 
 ZERO = Decimal("0.00")
 
@@ -52,6 +52,44 @@ def validate_cumulative_receipt(invoice, receivables, data):
         if requested > existing[row.pk]:
             delta_lines.append({"receivable_id": row.pk, "amount": requested - existing[row.pk]})
     return previous, delta_lines
+
+
+def receipt_income_source(actor, data, amount, *, lock):
+    entry_id = data["cash_entry_id"]
+    if (entry_id is None) != (data["cash_entry_version"] is None):
+        raise HttpError(422, "请选择已有收入及其版本")
+    if entry_id and (data["confirm_new_income"] or amount <= ZERO or not data["bank_account_id"]):
+        raise HttpError(422, "关联已有收入须指定银行账户和新增回款，不能同时新增流水")
+    if not amount or data["confirm_new_income"]:
+        return None
+    require_search(actor, "cash", ("bank_account_id", "business_date", *UNALLOCATED_FIELDS))
+    entries = CashJournalEntry.objects.filter(
+        bank_account_id=data["bank_account_id"],
+        business_date=data["received_on"],
+        income__gt=ZERO,
+        expense=ZERO,
+        status="ACTIVE",
+        inclusion_state="POSTED",
+        original_entry__isnull=True,
+        is_opening=False,
+    ).exclude(source_kind="LEGACY")
+    if entry_id:
+        _authorize(actor, write=True, operation="allocate")
+        if lock:
+            entries = entries.select_for_update()
+        return get_object_or_404(entries, pk=entry_id)
+    # An existing bank credit can cover several invoices. Match available cash,
+    # not just the original gross amount, using the journal's return/transfer facts.
+    candidates = _rows(include_source=False).filter(
+        pk__in=entries.filter(income__gte=amount).values("pk"),
+        cash_transfer_id__isnull=True,
+        cash_transfer_intent=False,
+    )
+    for entry in candidates:
+        allocated = sum((line.amount for line in entry.allocations.all()), ZERO)
+        if entry.income - allocated - returned_unallocated_cash(entry) >= amount:
+            raise HttpError(409, "同账户同日已有可分配收入，请关联已有收入或确认新增一笔交易")
+    return None
 
 
 @transaction.atomic
@@ -92,35 +130,52 @@ def register_invoice_receipt(actor, invoice_id, data):
     # A partly visible invoice must never be paid through a concealed project.
     if len(receivables) != invoice.allocations.count():
         raise HttpError(404, "未找到可登记回款的发票")
-    digest = command_hash({"operation": "invoice-receipt", "invoice_id": invoice_id, **data})
+    # Preserve fingerprints created before the optional income selection was introduced.
+    intent = data.copy()
+    for key in ("cash_entry_id", "cash_entry_version", "confirm_new_income"):
+        if not intent[key]:
+            del intent[key]
+    digest = command_hash({"operation": "invoice-receipt", "invoice_id": invoice_id, **intent})
     replay = command_replay(actor, data["idempotency_key"], digest)
     if replay:
         return settlement_invoice_detail(actor, invoice_id)
     previous, delta_lines = validate_cumulative_receipt(invoice, receivables, data)
     cumulative = data["cumulative_amount"]
     entry_id = None
+    source = receipt_income_source(actor, data, cumulative - previous, lock=True)
     if cumulative > previous:
         cash_key = (
             "invoice:"
             + hashlib.sha256(f"{invoice_id}:{data['idempotency_key']}".encode()).hexdigest()
         )
-        result = cash_create_entry(
-            actor,
-            {
-                "business_date": data["received_on"],
-                **(
-                    {"bank_account_id": data["bank_account_id"]}
-                    if data.get("bank_account_id")
-                    else {}
-                ),
-                "payer": data["payer"],
-                "summary": data["summary"],
-                "income": cumulative - previous,
-                "allocations": delta_lines,
-                "idempotency_key": cash_key,
-            },
-            source_kind="INVOICE_LEDGER",
-        )
+        if source:
+            result = cash_append_allocations(
+                actor,
+                source.pk,
+                {
+                    "version": data["cash_entry_version"],
+                    "allocations": delta_lines,
+                    "idempotency_key": cash_key,
+                },
+            )
+        else:
+            result = cash_create_entry(
+                actor,
+                {
+                    "business_date": data["received_on"],
+                    **(
+                        {"bank_account_id": data["bank_account_id"]}
+                        if data.get("bank_account_id")
+                        else {}
+                    ),
+                    "payer": data["payer"],
+                    "summary": data["summary"],
+                    "income": cumulative - previous,
+                    "allocations": delta_lines,
+                    "idempotency_key": cash_key,
+                },
+                source_kind="INVOICE_LEDGER",
+            )
         entry_id = result["id"]
     CashJournalOperation.objects.create(
         actor=actor,

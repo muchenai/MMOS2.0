@@ -104,6 +104,9 @@ INPUTS = {
         (
             "version",
             "cumulative_amount",
+            "cash_entry_id",
+            "cash_entry_version",
+            "confirm_new_income",
             "received_on",
             "payer",
             "summary",

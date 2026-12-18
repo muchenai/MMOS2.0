@@ -263,6 +263,8 @@ def _trial_row(
             entity_id, entity_name = resolve_latest_profile_entity(
                 after, contract_company, entity_id_by_name or {}
             )
+            if entity_id is None:
+                issues.append("最新主合同未匹配到唯一启用的发薪主体，请核对。")
         types = {v.tax_type for v in used}
         tax = None if (len(types) > 1 and tax_split) else TAX_TYPES.get(after.tax_type)
         values.update(
@@ -408,7 +410,9 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
         by_person[v.profile.person_id].append(v)
     working, paid_dates = payroll_calendar_dates(start, end)
     assignments = hr.payroll_period_assignments(ids, start, end)
-    contracts = hr.payroll_latest_contract_companies(ids, start=start, end=end)
+    contracts = hr.payroll_latest_contract_companies(
+        ids, start=start, end=end, include_conflicts=True
+    )
     entity_names = dict(
         PayrollEntity.objects.filter(is_enabled=True).order_by("pk").values_list("pk", "name")
     )
