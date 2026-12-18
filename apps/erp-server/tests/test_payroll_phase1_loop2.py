@@ -1739,3 +1739,106 @@ def test_loop2_no_hire_date_retention_idempotent_no_reset_loop():
     assert t_final.pk == t2.pk
     assert t_final.tenure_seq == 2
     assert t_final.cumulative_days == Decimal("8.0000")
+
+
+def test_loop2_retention_http_routes_not_shadowed_by_person_id(settings):
+    """BUG-1 回归：稳岗 3 个静态 POST 路由严禁被 GET retention/{int:person_id} 遮蔽报 405。"""
+    from django.test import Client
+
+    from modules.iam.models import FeishuIdentity, LoginGrant
+
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "loop2-http-tests"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["loop2-tenant"]
+
+    company, dept, _entity, admin, _plain_hr, _pm = _setup_company_and_actors()
+    pos_intern = Position.objects.create(
+        position_code="POS-RET-HTTP",
+        position_name="标注实习生（线上）",
+        company=company,
+        organization=dept,
+        status="ACTIVE",
+    )
+    intern = Person.objects.create(
+        employee_no="MCE00029901",
+        name="稳岗路由测试生",
+        company=company,
+        organization=dept,
+        position=pos_intern,
+        employment_type="INTERN",
+        employment_status="EMPLOYED",
+        hire_date=date(2026, 7, 1),
+    )
+    cyc_10 = PayrollAttendanceCycle.objects.create(
+        month=date(2026, 10, 1), status=PayrollAttendanceCycle.Status.SEALED
+    )
+    PayrollAttendanceFusionRow.objects.create(
+        cycle=cyc_10,
+        person=intern,
+        employee_no=intern.employee_no,
+        person_name=intern.name,
+        salary_line="PROJECT",
+        total_attendance_days=Decimal("15.0000"),
+    )
+
+    LoginGrant.objects.create(
+        user=admin,
+        tenant_key="loop2-tenant",
+        employee_no="MCE00029999",
+        display_name="管理员",
+    )
+    ident = FeishuIdentity.objects.create(
+        user=admin,
+        app_id="loop2-http-tests",
+        tenant_key="loop2-tenant",
+        employee_no="MCE00029999",
+        open_id="open-loop2-admin",
+    )
+
+    client = Client()
+    client.force_login(admin)
+    session = client.session
+    session["iam_identity_id"] = ident.pk
+    session["iam_auth_version"] = admin.auth_version
+    session.save()
+
+    # 1. POST /opening-import 不应被 {person_id} 抢占报 405
+    csv_bytes = f"员工编号,姓名,累计出勤天数\n{intern.employee_no},{intern.name},40\n".encode(
+        "utf-8-sig"
+    )
+    r_open = client.post(
+        "/api/v1/payroll/subsidies/retention/opening-import?cutoff_month=2026-09",
+        data={
+            "file": SimpleUploadedFile("opening.csv", csv_bytes, content_type="text/csv"),
+        },
+    )
+    assert r_open.status_code == 200, r_open.content
+    assert r_open.json()["imported_count"] == 1
+
+    # 2. POST /sync-month 不应报 405
+    r_sync = client.post(
+        "/api/v1/payroll/subsidies/retention/sync-month",
+        data=json.dumps({"month": "2026-10"}),
+        content_type="application/json",
+    )
+    assert r_sync.status_code == 200, r_sync.content
+    assert r_sync.json()["newly_qualified_count"] == 1
+
+    # 3. POST /export 不应报 405
+    r_export = client.post(
+        "/api/v1/payroll/subsidies/retention/export",
+        data=json.dumps({"month": "2026-11"}),
+        content_type="application/json",
+    )
+    assert r_export.status_code == 200, r_export.content
+    assert intern.employee_no in r_export.json()["content_csv"]
+
+    # 4. 原有 GET /retention/{int:person_id} 正常返回
+    r_detail = client.get(f"/api/v1/payroll/subsidies/retention/{intern.pk}")
+    assert r_detail.status_code == 200, r_detail.content
+    assert r_detail.json()["employee_no"] == intern.employee_no
+    assert Decimal(r_detail.json()["tenures"][0]["cumulative_days"]) == Decimal("55")
+
+    # 5. 非整数路径不再命中 {int:person_id}
+    r_bad = client.get("/api/v1/payroll/subsidies/retention/not-an-int")
+    assert r_bad.status_code == 404

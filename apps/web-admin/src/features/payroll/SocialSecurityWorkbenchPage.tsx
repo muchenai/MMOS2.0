@@ -1029,66 +1029,104 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
           </Row>
         }
       >
-        <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-          {overviewError && (
-            <Alert type="error" showIcon title="加载五险总览失败" description={overviewError} />
-          )}
+        <div
+          style={{
+            gridRow: '1 / -1',
+            minWidth: 0,
+            minHeight: 0,
+            width: '100%',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            padding: 12,
+            boxSizing: 'border-box',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              width: '100%',
+              minWidth: 0,
+            }}
+          >
+            {overviewError && (
+              <Alert type="error" showIcon title="加载五险总览失败" description={overviewError} />
+            )}
 
-          {overview && !overview.calendar_ready && (
-            <Alert
-              type="warning"
-              showIcon
-              title="当月企业工作日历未补齐，无法自动计算倒数第 3 个工作日停保提醒日"
-              description={overview.calendar_error}
-            />
-          )}
+            {overview && !overview.calendar_ready && (
+              <Alert
+                type="warning"
+                showIcon
+                title="当月企业工作日历未补齐，无法自动计算倒数第 3 个工作日停保提醒日"
+                description={overview.calendar_error}
+              />
+            )}
 
-          {activeTab === 'profiles' && (
-            <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-              <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
-                <Space wrap>
-                  <Input.Search
-                    allowClear
-                    placeholder="搜索员工姓名 / 工号 / 经办机构"
-                    style={{ width: 240 }}
-                    value={profileSearch}
-                    onChange={e => setProfileSearch(e.target.value)}
-                    onSearch={val => setDebouncedProfileSearch(val)}
-                  />
-                  <Input
-                    allowClear
-                    placeholder="参保城市（如 重庆 / 成都）"
-                    style={{ width: 170 }}
-                    value={profileCityFilter}
-                    onChange={e => setProfileCityFilter(e.target.value)}
-                  />
-                  <Select
-                    allowClear
-                    placeholder="参保状态"
-                    style={{ width: 170 }}
-                    value={profileStatusFilter}
-                    onChange={val => setProfileStatusFilter(val)}
-                    options={PROFILE_STATUS_OPTIONS}
-                  />
-                </Space>
-                {canManage && (
-                  <Button
-                    type="primary"
-                    icon={<PlusOutlined />}
-                    onClick={openCreateProfileModal}
-                  >
-                    新建五险档案
-                  </Button>
-                )}
-              </Space>
+            {activeTab === 'profiles' && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  width: '100%',
+                  minWidth: 0,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    width: '100%',
+                    minWidth: 0,
+                  }}
+                >
+                  <Space wrap>
+                    <Input.Search
+                      allowClear
+                      placeholder="搜索员工姓名 / 工号 / 经办机构"
+                      style={{ width: 240 }}
+                      value={profileSearch}
+                      onChange={e => setProfileSearch(e.target.value)}
+                      onSearch={val => setDebouncedProfileSearch(val)}
+                    />
+                    <Input
+                      allowClear
+                      placeholder="参保城市（如 重庆 / 成都）"
+                      style={{ width: 170 }}
+                      value={profileCityFilter}
+                      onChange={e => setProfileCityFilter(e.target.value)}
+                    />
+                    <Select
+                      allowClear
+                      placeholder="参保状态"
+                      style={{ width: 170 }}
+                      value={profileStatusFilter}
+                      onChange={val => setProfileStatusFilter(val)}
+                      options={PROFILE_STATUS_OPTIONS}
+                    />
+                  </Space>
+                  {canManage && (
+                    <Button
+                      type="primary"
+                      icon={<PlusOutlined />}
+                      onClick={openCreateProfileModal}
+                    >
+                      新建五险档案
+                    </Button>
+                  )}
+                </div>
 
-                  <Table
-                    size="small"
-                    rowKey="id"
-                    loading={profilesLoading}
-                    dataSource={profilesData?.items ?? []}
-                    scroll={{ x: 1200 }}
-                    pagination={{ pageSize: 20, showSizeChanger: false }}
+                <Table
+                  size="small"
+                  rowKey="id"
+                  loading={profilesLoading}
+                  dataSource={profilesData?.items ?? []}
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 20, showSizeChanger: false }}
                     columns={[
                       { title: '工号', dataIndex: 'employee_no', width: 115 },
                       {
@@ -1175,133 +1213,151 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       },
                     ]}
                   />
-            </Space>
-          )}
+              </div>
+            )}
 
-          {activeTab === 'tasks' && (
-            <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-                  {stopReminderData && (
-                    <Alert
-                      type={stopReminderData.pending_count > 0 ? 'warning' : 'success'}
-                      showIcon
-                      title={`${stopReminderData.month} 离职停保提醒节点（倒数第 3 个工作日）：${stopReminderData.third_last_working_day}`}
-                      description={
-                        stopReminderData.pending_count > 0
-                          ? `当前共有 ${stopReminderData.pending_count} 名当月离职员工尚未完成停保回执确认，请尽快办理防止产生公司承担的逾期费用。`
-                          : '当月全部离职员工均已完成停保回执确认。'
-                      }
-                      action={
-                        <Space>
-                          {stopReminderData.pending_count > 0 && (
-                            <Button
-                              size="small"
-                              onClick={() => setStopReminderModalOpen(true)}
-                            >
-                              查看未停保名单
-                            </Button>
-                          )}
-                          {canManage && stopReminderData.pending_count > 0 && (
-                            <Button
-                              size="small"
-                              type="primary"
-                              icon={<BellOutlined />}
-                              loading={actionBusy}
-                              onClick={() => void handlePushStopReminders()}
-                            >
-                              推送停保预警
-                            </Button>
-                          )}
-                        </Space>
-                      }
-                    />
-                  )}
-
+            {activeTab === 'tasks' && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  width: '100%',
+                  minWidth: 0,
+                }}
+              >
+                {stopReminderData && (
                   <Alert
-                    type="info"
+                    type={stopReminderData.pending_count > 0 ? 'warning' : 'success'}
                     showIcon
-                    title="回执驱动参保状态红线：15日前入职走当月上半月批次，15日后入职走下半月（可一键合并至次月上半月）；必须上传受控回执凭证确认办结后，员工档案才转为「在保」或「已停保」。"
-                  />
-
-                  <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
-                    <Space wrap>
-                      <Select
-                        allowClear
-                        placeholder="按批次筛选"
-                        style={{ width: 210 }}
-                        value={taskRoundFilter}
-                        onChange={val => setTaskRoundFilter(val)}
-                        options={[
-                          { value: 'FIRST_HALF', label: '上半月批次（当月15~20日）' },
-                          { value: 'SECOND_HALF_NEXT_MONTH', label: '下半月批次（次月月初）' },
-                          { value: 'MERGED_NEXT_FIRST_HALF', label: '已合并至次月上半月' },
-                          { value: 'MONTHLY_REMOVE', label: '当月减员批次' },
-                        ]}
-                      />
-                      <Select
-                        allowClear
-                        placeholder="按办理状态筛选"
-                        style={{ width: 150 }}
-                        value={taskStatusFilter}
-                        onChange={val => setTaskStatusFilter(val)}
-                        options={[
-                          { value: 'PENDING', label: '待办理' },
-                          { value: 'SUBMITTED', label: '已提交' },
-                          { value: 'SUCCEEDED', label: '办理成功' },
-                          { value: 'FAILED', label: '办理失败' },
-                        ]}
-                      />
-                    </Space>
-
-                    <Space wrap>
-                      {canManage && (
-                        <>
+                    title={`${stopReminderData.month} 离职停保提醒节点（倒数第 3 个工作日）：${stopReminderData.third_last_working_day}`}
+                    description={
+                      stopReminderData.pending_count > 0
+                        ? `当前共有 ${stopReminderData.pending_count} 名当月离职员工尚未完成停保回执确认，请尽快办理防止产生公司承担的逾期费用。`
+                        : '当月全部离职员工均已完成停保回执确认。'
+                    }
+                    action={
+                      <Space wrap>
+                        {stopReminderData.pending_count > 0 && (
                           <Button
+                            size="small"
+                            onClick={() => setStopReminderModalOpen(true)}
+                          >
+                            查看未停保名单
+                          </Button>
+                        )}
+                        {canManage && stopReminderData.pending_count > 0 && (
+                          <Button
+                            size="small"
                             type="primary"
-                            icon={<SyncOutlined />}
+                            icon={<BellOutlined />}
                             loading={actionBusy}
-                            onClick={() => void handleSyncTasks()}
+                            onClick={() => void handlePushStopReminders()}
                           >
-                            同步本月待办
+                            推送停保预警
                           </Button>
-                          <Button
-                            icon={<SendOutlined />}
-                            loading={actionBusy}
-                            onClick={() => void handleMergeNextMonth()}
-                          >
-                            下半月合并至次月
-                          </Button>
-                        </>
-                      )}
-                      <Button
-                        icon={<DownloadOutlined />}
-                        loading={actionBusy}
-                        onClick={() => void handleExportTasks(false)}
-                      >
-                        导出申报 CSV（脱敏）
-                      </Button>
-                      {canExportSensitive && (
-                        <Button
-                          danger
-                          icon={<DownloadOutlined />}
-                          loading={actionBusy}
-                          onClick={() => {
-                            setPlaintextExportReason('');
-                            setPlaintextExportOpen(true);
-                          }}
-                        >
-                          导出申报 CSV（明文证件）
-                        </Button>
-                      )}
-                    </Space>
+                        )}
+                      </Space>
+                    }
+                  />
+                )}
+
+                <Alert
+                  type="info"
+                  showIcon
+                  title="回执驱动参保状态红线：15日前入职走当月上半月批次，15日后入职走下半月（可一键合并至次月上半月）；必须上传受控回执凭证确认办结后，员工档案才转为「在保」或「已停保」。"
+                />
+
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    width: '100%',
+                    minWidth: 0,
+                  }}
+                >
+                  <Space wrap>
+                    <Select
+                      allowClear
+                      placeholder="按批次筛选"
+                      style={{ width: 210 }}
+                      value={taskRoundFilter}
+                      onChange={val => setTaskRoundFilter(val)}
+                      options={[
+                        { value: 'FIRST_HALF', label: '上半月批次（当月15~20日）' },
+                        { value: 'SECOND_HALF_NEXT_MONTH', label: '下半月批次（次月月初）' },
+                        { value: 'MERGED_NEXT_FIRST_HALF', label: '已合并至次月上半月' },
+                        { value: 'MONTHLY_REMOVE', label: '当月减员批次' },
+                      ]}
+                    />
+                    <Select
+                      allowClear
+                      placeholder="按办理状态筛选"
+                      style={{ width: 150 }}
+                      value={taskStatusFilter}
+                      onChange={val => setTaskStatusFilter(val)}
+                      options={[
+                        { value: 'PENDING', label: '待办理' },
+                        { value: 'SUBMITTED', label: '已提交' },
+                        { value: 'SUCCEEDED', label: '办理成功' },
+                        { value: 'FAILED', label: '办理失败' },
+                      ]}
+                    />
                   </Space>
 
-                  <Table
-                    size="small"
-                    rowKey="id"
-                    loading={tasksLoading}
-                    dataSource={tasksData?.items ?? []}
-                    scroll={{ x: 1320 }}
-                    pagination={{ pageSize: 20, showSizeChanger: false }}
+                  <Space wrap>
+                    {canManage && (
+                      <>
+                        <Button
+                          type="primary"
+                          icon={<SyncOutlined />}
+                          loading={actionBusy}
+                          onClick={() => void handleSyncTasks()}
+                        >
+                          同步本月待办
+                        </Button>
+                        <Button
+                          icon={<SendOutlined />}
+                          loading={actionBusy}
+                          onClick={() => void handleMergeNextMonth()}
+                        >
+                          下半月合并至次月
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      icon={<DownloadOutlined />}
+                      loading={actionBusy}
+                      onClick={() => void handleExportTasks(false)}
+                    >
+                      导出申报 CSV（脱敏）
+                    </Button>
+                    {canExportSensitive && (
+                      <Button
+                        danger
+                        icon={<DownloadOutlined />}
+                        loading={actionBusy}
+                        onClick={() => {
+                          setPlaintextExportReason('');
+                          setPlaintextExportOpen(true);
+                        }}
+                      >
+                        导出申报 CSV（明文证件）
+                      </Button>
+                    )}
+                  </Space>
+                </div>
+
+                <Table
+                  size="small"
+                  rowKey="id"
+                  loading={tasksLoading}
+                  dataSource={tasksData?.items ?? []}
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 20, showSizeChanger: false }}
                     columns={[
                       {
                         title: '批次',
@@ -1412,120 +1468,145 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       },
                     ]}
                   />
-            </Space>
-          )}
+              </div>
+            )}
 
-          {activeTab === 'payments' && (
-            <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-              {/* 混合多文件批量导入卡片 */}
-              {canManage && (
-                <Card
-                  size="small"
-                  title="重庆 16+10 列（.xls/.xlsx）与成都 7 列（.xlsx/.xls）多文件批量导入"
-                  extra={
-                    <Space>
-                      <Button
-                        loading={importBusy}
-                        onClick={() => void runPreviewImport(fileOverrides)}
-                      >
-                        校验并预览
-                      </Button>
-                      <Button
-                        type="primary"
-                        disabled={!importPreview?.can_confirm || previewDirty}
-                        loading={importBusy}
-                        onClick={() => void handleConfirmImport()}
-                      >
-                        确认导入并智能对账
-                      </Button>
-                    </Space>
-                  }
-                >
-                  <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-                    <Space wrap>
-                      <Select
-                        placeholder="选择导入归属主体"
-                        style={{ width: 220 }}
-                        value={importEntityId}
-                        onChange={val => {
-                          setImportEntityId(val);
-                          setImportPreview(null);
-                          setPreviewDirty(false);
-                        }}
-                        options={entities.map(e => ({
-                          value: e.id,
-                          label: e.is_enabled ? e.name : `${e.name}（已停用）`,
-                        }))}
-                      />
-                      <Input
-                        placeholder="批次备注（选填）"
-                        style={{ width: 280 }}
-                        value={importNote}
-                        onChange={e => setImportNote(e.target.value)}
-                      />
-                      <Typography.Text type="secondary">
-                        默认归属月：{month}（跨月补缴按所属期自动归集并标注）
-                      </Typography.Text>
-                    </Space>
-
-                    <Upload.Dragger
-                      multiple
-                      accept=".xls,.xlsx"
-                      fileList={importFiles}
-                      beforeUpload={() => false}
-                      onChange={info => {
-                        setImportFiles(info.fileList);
-                        setImportPreview(null);
-                        setPreviewDirty(false);
-                        setImportError(null);
-                      }}
-                      onRemove={file => {
-                        setImportError(null);
-                        setImportPreview(null);
-                        setPreviewDirty(false);
-                        setFileOverrides(prev => {
-                          const next = { ...prev };
-                          delete next[file.name];
-                          return next;
-                        });
+            {activeTab === 'payments' && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 16,
+                  width: '100%',
+                  minWidth: 0,
+                }}
+              >
+                {/* 混合多文件批量导入卡片 */}
+                {canManage && (
+                  <Card
+                    size="small"
+                    title="重庆 16+10 列（.xls/.xlsx）与成都 7 列（.xlsx/.xls）多文件批量导入"
+                    extra={
+                      <Space wrap>
+                        <Button
+                          loading={importBusy}
+                          onClick={() => void runPreviewImport(fileOverrides)}
+                        >
+                          校验并预览
+                        </Button>
+                        <Button
+                          type="primary"
+                          disabled={!importPreview?.can_confirm || previewDirty}
+                          loading={importBusy}
+                          onClick={() => void handleConfirmImport()}
+                        >
+                          确认导入并智能对账
+                        </Button>
+                      </Space>
+                    }
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 12,
+                        width: '100%',
+                        minWidth: 0,
                       }}
                     >
-                          <p className="ant-upload-drag-icon">
-                            <InboxOutlined />
-                          </p>
-                          <p className="ant-upload-text">
-                            点击或拖拽上传多个 .xls / .xlsx 文件（可一次混合上传重庆申报表、税票表及成都单险种表）
-                          </p>
-                          <p className="ant-upload-hint">
-                            系统自动识别模板、按全文本读取证件号防科学计数法、自动去重，并禁止导入公积金文件。
-                          </p>
-                        </Upload.Dragger>
+                      <Space wrap>
+                        <Select
+                          placeholder="选择导入归属主体"
+                          style={{ width: 220 }}
+                          value={importEntityId}
+                          onChange={val => {
+                            setImportEntityId(val);
+                            setImportPreview(null);
+                            setPreviewDirty(false);
+                          }}
+                          options={entities.map(e => ({
+                            value: e.id,
+                            label: e.is_enabled ? e.name : `${e.name}（已停用）`,
+                          }))}
+                        />
+                        <Input
+                          placeholder="批次备注（选填）"
+                          style={{ width: 280 }}
+                          value={importNote}
+                          onChange={e => setImportNote(e.target.value)}
+                        />
+                        <Typography.Text type="secondary">
+                          默认归属月：{month}（跨月补缴按所属期自动归集并标注）
+                        </Typography.Text>
+                      </Space>
 
-                        {importError && (
-                          <Alert type="error" showIcon title={importError} />
-                        )}
+                      <Upload.Dragger
+                        multiple
+                        accept=".xls,.xlsx"
+                        fileList={importFiles}
+                        beforeUpload={() => false}
+                        onChange={info => {
+                          setImportFiles(info.fileList);
+                          setImportPreview(null);
+                          setPreviewDirty(false);
+                          setImportError(null);
+                        }}
+                        onRemove={file => {
+                          setImportError(null);
+                          setImportPreview(null);
+                          setPreviewDirty(false);
+                          setFileOverrides(prev => {
+                            const next = { ...prev };
+                            delete next[file.name];
+                            return next;
+                          });
+                        }}
+                      >
+                        <p className="ant-upload-drag-icon">
+                          <InboxOutlined />
+                        </p>
+                        <p className="ant-upload-text">
+                          点击或拖拽上传多个 .xls / .xlsx 文件（可一次混合上传重庆申报表、税票表及成都单险种表）
+                        </p>
+                        <p className="ant-upload-hint">
+                          系统自动识别模板、按全文本读取证件号防科学计数法、自动去重，并禁止导入公积金文件。
+                        </p>
+                      </Upload.Dragger>
 
-                        {importPreview && (
-                          <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-                            {previewDirty && (
-                              <Alert
-                                type="warning"
-                                showIcon
-                                title="成都文件标签已修改，请重新点击「校验并预览」后再确认导入"
-                              />
-                            )}
+                      {importError && (
+                        <Alert type="error" showIcon title={importError} />
+                      )}
+
+                      {importPreview && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8,
+                            width: '100%',
+                            minWidth: 0,
+                          }}
+                        >
+                          {previewDirty && (
                             <Alert
-                              type={importPreview.can_confirm && !previewDirty ? 'success' : 'warning'}
+                              type="warning"
                               showIcon
-                              title={`预检汇总（${importPreview.payroll_entity_name} · ${importPreview.default_month}）：共 ${importPreview.file_count} 个文件，新增明细 ${importPreview.new_detail_rows} 条，跳过重复 ${importPreview.skipped_duplicate_rows} 条，补缴 ${importPreview.backpay_row_count} 条，税票 ${importPreview.tax_receipt_count} 条`}
-                              description={`本次新增个人扣款合计 ¥${importPreview.personal_total}，公司承担合计 ¥${importPreview.company_total}，税票汇总 ¥${importPreview.tax_receipt_total}。`}
+                              title="成都文件标签已修改，请重新点击「校验并预览」后再确认导入"
                             />
+                          )}
+                          <Alert
+                            type={importPreview.can_confirm && !previewDirty ? 'success' : 'warning'}
+                            showIcon
+                            title={`预检汇总（${importPreview.payroll_entity_name} · ${importPreview.default_month}）：共 ${importPreview.file_count} 个文件，新增明细 ${importPreview.new_detail_rows} 条，跳过重复 ${importPreview.skipped_duplicate_rows} 条，补缴 ${importPreview.backpay_row_count} 条，税票 ${importPreview.tax_receipt_count} 条`}
+                            description={`本次新增个人扣款合计 ¥${importPreview.personal_total}，公司承担合计 ¥${importPreview.company_total}，税票汇总 ¥${importPreview.tax_receipt_total}。`}
+                          />
 
-                            <Table
-                              size="small"
-                              rowKey="filename"
-                              pagination={false}
-                              dataSource={importPreview.files}
+                          <Table
+                            size="small"
+                            rowKey="filename"
+                            pagination={false}
+                            scroll={{ x: 'max-content' }}
+                            dataSource={importPreview.files}
                               columns={[
                                 { title: '文件名', dataIndex: 'filename', width: 220 },
                                 { title: '识别模板', dataIndex: 'template_label', width: 190 },
@@ -1614,9 +1695,9 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                                 }
                               />
                             )}
-                          </Space>
+                          </div>
                         )}
-                      </Space>
+                      </div>
                     </Card>
                   )}
 
@@ -1636,7 +1717,17 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                   )}
 
                   {/* 子视图切换与操作按钮 */}
-                  <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      width: '100%',
+                      minWidth: 0,
+                    }}
+                  >
                     <Segmented
                       value={paymentSubTab}
                       onChange={v => setPaymentSubTab(v as PaymentSubTab)}
@@ -1699,7 +1790,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                         </Button>
                       )}
                     </Space>
-                  </Space>
+                  </div>
 
                   {/* Sub-tab 1: 按人五险权威月度台账 */}
                   {paymentSubTab === 'summaries' && (
@@ -1708,7 +1799,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       rowKey="id"
                       loading={ledgerLoading}
                       dataSource={ledgerData?.summaries ?? []}
-                      scroll={{ x: 1200 }}
+                      scroll={{ x: 'max-content' }}
                       pagination={{ pageSize: 20, showSizeChanger: false }}
                       columns={[
                         { title: '主体', dataIndex: 'payroll_entity_name', width: 150 },
@@ -1780,7 +1871,15 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
 
                   {/* Sub-tab 2: 5类智能对账预警 */}
                   {paymentSubTab === 'alerts' && (
-                    <Space orientation="vertical" size={10} style={{ width: '100%' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                        width: '100%',
+                        minWidth: 0,
+                      }}
+                    >
                       <Space wrap>
                         <Tag.CheckableTag
                           checked={!alertKindFilter}
@@ -1803,7 +1902,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                         rowKey="id"
                         loading={ledgerLoading}
                         dataSource={ledgerData?.alerts ?? []}
-                        scroll={{ x: 1100 }}
+                        scroll={{ x: 'max-content' }}
                         pagination={{ pageSize: 20, showSizeChanger: false }}
                         columns={[
                           {
@@ -1838,6 +1937,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                           {
                             title: '处理说明 / 操作',
                             key: 'action',
+                            fixed: 'right',
                             width: 180,
                             render: (_, row) =>
                               row.is_resolved ? (
@@ -1862,12 +1962,20 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                           },
                         ]}
                       />
-                    </Space>
+                    </div>
                   )}
 
                   {/* Sub-tab 3: 公司承担离职逾期社保费用台账 */}
                   {paymentSubTab === 'overdue' && (
-                    <Space orientation="vertical" size={10} style={{ width: '100%' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                        width: '100%',
+                        minWidth: 0,
+                      }}
+                    >
                       <Alert
                         type="warning"
                         showIcon
@@ -1879,6 +1987,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                         rowKey="id"
                         loading={ledgerLoading}
                         dataSource={ledgerData?.overdue_expenses ?? []}
+                        scroll={{ x: 'max-content' }}
                         pagination={{ pageSize: 20, showSizeChanger: false }}
                         columns={[
                           { title: '参保主体', dataIndex: 'payroll_entity_name', width: 150 },
@@ -1928,7 +2037,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                           },
                         ]}
                       />
-                    </Space>
+                    </div>
                   )}
 
                   {/* Sub-tab 4: 重庆10列税票汇总核验 */}
@@ -1938,7 +2047,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       rowKey="id"
                       loading={ledgerLoading}
                       dataSource={ledgerData?.tax_receipts ?? []}
-                      scroll={{ x: 1050 }}
+                      scroll={{ x: 'max-content' }}
                       pagination={{ pageSize: 20, showSizeChanger: false }}
                       columns={[
                         { title: '参保主体', dataIndex: 'payroll_entity_name', width: 150 },
@@ -1963,9 +2072,10 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       ]}
                     />
                   )}
-                </Space>
-              )}
-        </Space>
+              </div>
+            )}
+          </div>
+        </div>
       </ScrollableListPage>
 
       {/* 新建 / 编辑五险参保档案弹窗 */}

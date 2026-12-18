@@ -34,7 +34,6 @@ from pathlib import PurePath
 from zipfile import BadZipFile, ZipFile
 
 import xlrd
-from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
 from django.db.models import Q
@@ -46,7 +45,7 @@ from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
 from modules.hr.models import Person, ProbationConversion, Resignation
-from modules.iam.services import attach_user_names, authorization_read_scope
+from modules.iam.services import user_display_names
 from modules.integration.services import upload_social_security_receipt
 from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 
@@ -73,6 +72,7 @@ from .payroll_access import (
     PERM_VIEW_SOCIAL_SECURITY,
     can_manage_social_security,
     has_payroll_permission,
+    payroll_permission_recipient_user_ids,
     require_payroll_permission,
 )
 from .payroll_audit import SHANGHAI, record_payroll_sensitive_audit
@@ -191,12 +191,6 @@ def _iso_dt(value: datetime | None) -> str | None:
     if value is None:
         return None
     return timezone.localtime(value, SHANGHAI).isoformat()
-
-
-def _user_label(user) -> str:
-    if not user:
-        return ""
-    return (getattr(user, "display_name", "") or getattr(user, "username", "") or "").strip()
 
 
 def _csv_cell(value: object) -> str:
@@ -377,22 +371,12 @@ def _compute_id_digest(raw_id: str) -> tuple[str, str, bool]:
     return lookup_digest, masked, valid
 
 
-@authorization_read_scope
 def _resolve_social_notice_recipients(actor) -> list[int]:
     """仅向具备五险权限的在职用户发送站内通知（严格权限隔离，严禁扩散给无关角色）。"""
-    User = get_user_model()
-    candidates = list(
-        User.objects.filter(is_active=True, is_integration_principal=False).only(
-            "id", "is_superuser", "is_active", "is_integration_principal"
-        )
-    )
-    recipient_ids: list[int] = []
-    for u in candidates:
-        if has_payroll_permission(u, PERM_MANAGE_SOCIAL_SECURITY):
-            recipient_ids.append(u.pk)
+    recipient_ids = payroll_permission_recipient_user_ids(PERM_MANAGE_SOCIAL_SECURITY)
     if not recipient_ids and getattr(actor, "pk", None):
-        recipient_ids.append(actor.pk)
-    return sorted(set(recipient_ids))
+        recipient_ids = [actor.pk]
+    return recipient_ids
 
 
 # ---------------------------------------------------------------------------
@@ -533,10 +517,7 @@ def _collect_user_names(user_ids: set[int]) -> dict[int, str]:
     clean_ids = {uid for uid in user_ids if uid}
     if not clean_ids:
         return {}
-    User = get_user_model()
-    rows = list(User.objects.filter(pk__in=clean_ids).only("id", "username"))
-    attach_user_names(rows, id_field="id", name_field="display_name")
-    return {row.pk: (getattr(row, "display_name", "") or row.username or "") for row in rows}
+    return user_display_names(clean_ids)
 
 
 def _serialize_task(
