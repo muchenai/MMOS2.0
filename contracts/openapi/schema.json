@@ -25703,6 +25703,1009 @@
         "title": "ContractDiagnostic",
         "type": "object"
       },
+      "ContractDispatchRuleCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "company_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Company Ids",
+            "type": "array"
+          },
+          "department_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Department Ids",
+            "type": "array"
+          },
+          "employment_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Employment Types",
+            "type": "array"
+          },
+          "is_enabled": {
+            "default": false,
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pay_unit": {
+            "default": "",
+            "enum": [
+              "",
+              "MONTHLY",
+              "DAILY",
+              "HOURLY"
+            ],
+            "title": "Pay Unit",
+            "type": "string"
+          },
+          "position_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Position Ids",
+            "type": "array"
+          },
+          "position_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Position Keywords",
+            "type": "array"
+          },
+          "priority": {
+            "default": 100,
+            "maximum": 999999,
+            "minimum": 1,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "salary_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Max"
+          },
+          "salary_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Min"
+          },
+          "scene": {
+            "enum": [
+              "ONBOARDING",
+              "RENEWAL",
+              "CONVERSION"
+            ],
+            "title": "Scene",
+            "type": "string"
+          },
+          "template_id": {
+            "exclusiveMinimum": 0,
+            "title": "Template Id",
+            "type": "integer"
+          },
+          "trigger_mode": {
+            "default": "MANUAL_CONFIRM",
+            "enum": [
+              "MANUAL_CONFIRM",
+              "AUTO_DISPATCH"
+            ],
+            "title": "Trigger Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "scene",
+          "template_id"
+        ],
+        "title": "ContractDispatchRuleCreateIn",
+        "type": "object"
+      },
+      "ContractDispatchRuleListOut": {
+        "properties": {
+          "company_options": {
+            "items": {
+              "$ref": "#/components/schemas/ContractOptionItemOut"
+            },
+            "title": "Company Options",
+            "type": "array"
+          },
+          "department_options": {
+            "items": {
+              "$ref": "#/components/schemas/ContractOptionItemOut"
+            },
+            "title": "Department Options",
+            "type": "array"
+          },
+          "employment_type_options": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Employment Type Options",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractDispatchRuleOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "position_options": {
+            "items": {
+              "$ref": "#/components/schemas/ContractOptionItemOut"
+            },
+            "title": "Position Options",
+            "type": "array"
+          },
+          "shadow_warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ContractDispatchRuleShadowWarningOut"
+            },
+            "title": "Shadow Warnings",
+            "type": "array"
+          },
+          "template_options": {
+            "items": {
+              "$ref": "#/components/schemas/ContractOptionItemOut"
+            },
+            "title": "Template Options",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items",
+          "shadow_warnings",
+          "company_options",
+          "department_options",
+          "position_options",
+          "template_options",
+          "employment_type_options"
+        ],
+        "title": "ContractDispatchRuleListOut",
+        "type": "object"
+      },
+      "ContractDispatchRuleOut": {
+        "properties": {
+          "company_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Company Ids",
+            "type": "array"
+          },
+          "company_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Company Names",
+            "type": "array"
+          },
+          "condition_fingerprint": {
+            "title": "Condition Fingerprint",
+            "type": "string"
+          },
+          "condition_summary": {
+            "title": "Condition Summary",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "department_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Department Ids",
+            "type": "array"
+          },
+          "department_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Department Names",
+            "type": "array"
+          },
+          "employment_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Employment Types",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_enabled": {
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pay_unit": {
+            "title": "Pay Unit",
+            "type": "string"
+          },
+          "position_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Position Ids",
+            "type": "array"
+          },
+          "position_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Position Keywords",
+            "type": "array"
+          },
+          "position_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Position Names",
+            "type": "array"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "salary_max": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Max"
+          },
+          "salary_min": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Min"
+          },
+          "scene": {
+            "title": "Scene",
+            "type": "string"
+          },
+          "shadow_warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ContractDispatchRuleShadowWarningOut"
+            },
+            "title": "Shadow Warnings",
+            "type": "array"
+          },
+          "template_code": {
+            "title": "Template Code",
+            "type": "string"
+          },
+          "template_current_version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Current Version No"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "integer"
+          },
+          "template_ids_reserved": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Template Ids Reserved",
+            "type": "array"
+          },
+          "template_name": {
+            "title": "Template Name",
+            "type": "string"
+          },
+          "template_status": {
+            "title": "Template Status",
+            "type": "string"
+          },
+          "trigger_mode": {
+            "title": "Trigger Mode",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_name": {
+            "title": "Updated By Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scene",
+          "trigger_mode",
+          "priority",
+          "is_enabled",
+          "template_id",
+          "template_code",
+          "template_name",
+          "template_status",
+          "template_current_version_no",
+          "template_ids_reserved",
+          "company_ids",
+          "company_names",
+          "employment_types",
+          "department_ids",
+          "department_names",
+          "position_ids",
+          "position_names",
+          "position_keywords",
+          "pay_unit",
+          "salary_min",
+          "salary_max",
+          "condition_fingerprint",
+          "condition_summary",
+          "shadow_warnings",
+          "updated_by_name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ContractDispatchRuleOut",
+        "type": "object"
+      },
+      "ContractDispatchRuleShadowWarningOut": {
+        "properties": {
+          "by_priority": {
+            "title": "By Priority",
+            "type": "integer"
+          },
+          "by_rule_id": {
+            "title": "By Rule Id",
+            "type": "integer"
+          },
+          "by_rule_name": {
+            "title": "By Rule Name",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "shadowed_priority": {
+            "title": "Shadowed Priority",
+            "type": "integer"
+          },
+          "shadowed_rule_id": {
+            "title": "Shadowed Rule Id",
+            "type": "integer"
+          },
+          "shadowed_rule_name": {
+            "title": "Shadowed Rule Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "shadowed_rule_id",
+          "shadowed_rule_name",
+          "shadowed_priority",
+          "by_rule_id",
+          "by_rule_name",
+          "by_priority",
+          "message"
+        ],
+        "title": "ContractDispatchRuleShadowWarningOut",
+        "type": "object"
+      },
+      "ContractDispatchRuleSimulateCandidateOut": {
+        "properties": {
+          "matched": {
+            "title": "Matched",
+            "type": "boolean"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "integer"
+          },
+          "rule_name": {
+            "title": "Rule Name",
+            "type": "string"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "integer"
+          },
+          "template_name": {
+            "title": "Template Name",
+            "type": "string"
+          },
+          "template_version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version No"
+          },
+          "trigger_mode": {
+            "title": "Trigger Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "rule_name",
+          "priority",
+          "trigger_mode",
+          "template_id",
+          "template_name",
+          "template_version_no",
+          "matched",
+          "selected",
+          "reasons"
+        ],
+        "title": "ContractDispatchRuleSimulateCandidateOut",
+        "type": "object"
+      },
+      "ContractDispatchRuleSimulateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "employment_type": {
+            "default": "",
+            "title": "Employment Type",
+            "type": "string"
+          },
+          "pay_unit": {
+            "default": "",
+            "enum": [
+              "",
+              "MONTHLY",
+              "DAILY",
+              "HOURLY"
+            ],
+            "title": "Pay Unit",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "position_name": {
+            "default": "",
+            "title": "Position Name",
+            "type": "string"
+          },
+          "salary_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Amount"
+          },
+          "scene": {
+            "enum": [
+              "ONBOARDING",
+              "RENEWAL",
+              "CONVERSION"
+            ],
+            "title": "Scene",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scene"
+        ],
+        "title": "ContractDispatchRuleSimulateIn",
+        "type": "object"
+      },
+      "ContractDispatchRuleSimulateOut": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ContractDispatchRuleSimulateCandidateOut"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "input_summary": {
+            "additionalProperties": true,
+            "title": "Input Summary",
+            "type": "object"
+          },
+          "locked_template_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked Template Code"
+          },
+          "locked_template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked Template Id"
+          },
+          "locked_template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked Template Name"
+          },
+          "locked_template_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked Template Version Id"
+          },
+          "locked_template_version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked Template Version No"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "boolean"
+          },
+          "matched_rule_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Rule Id"
+          },
+          "matched_rule_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Rule Name"
+          },
+          "scene": {
+            "title": "Scene",
+            "type": "string"
+          },
+          "shadow_warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ContractDispatchRuleShadowWarningOut"
+            },
+            "title": "Shadow Warnings",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "MATCHED",
+              "UNMATCHED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trigger_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Mode"
+          }
+        },
+        "required": [
+          "scene",
+          "status",
+          "matched",
+          "input_summary",
+          "matched_rule_id",
+          "matched_rule_name",
+          "trigger_mode",
+          "locked_template_id",
+          "locked_template_code",
+          "locked_template_name",
+          "locked_template_version_id",
+          "locked_template_version_no",
+          "candidates",
+          "shadow_warnings"
+        ],
+        "title": "ContractDispatchRuleSimulateOut",
+        "type": "object"
+      },
+      "ContractDispatchRuleToggleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "is_enabled": {
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_enabled"
+        ],
+        "title": "ContractDispatchRuleToggleIn",
+        "type": "object"
+      },
+      "ContractDispatchRuleUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "clear_salary_max": {
+            "default": false,
+            "title": "Clear Salary Max",
+            "type": "boolean"
+          },
+          "clear_salary_min": {
+            "default": false,
+            "title": "Clear Salary Min",
+            "type": "boolean"
+          },
+          "company_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Ids"
+          },
+          "department_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Ids"
+          },
+          "employment_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Types"
+          },
+          "is_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Enabled"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "pay_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "",
+                  "MONTHLY",
+                  "DAILY",
+                  "HOURLY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Unit"
+          },
+          "position_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Ids"
+          },
+          "position_keywords": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Keywords"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "maximum": 999999,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "salary_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Max"
+          },
+          "salary_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Min"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ONBOARDING",
+                  "RENEWAL",
+                  "CONVERSION"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "trigger_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MANUAL_CONFIRM",
+                  "AUTO_DISPATCH"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Mode"
+          }
+        },
+        "title": "ContractDispatchRuleUpdateIn",
+        "type": "object"
+      },
       "ContractFieldStatus": {
         "properties": {
           "source_field_id": {
@@ -26101,6 +27104,34 @@
           "url"
         ],
         "title": "ContractLink",
+        "type": "object"
+      },
+      "ContractOptionItemOut": {
+        "properties": {
+          "code": {
+            "default": "",
+            "title": "Code",
+            "type": "string"
+          },
+          "extra": {
+            "default": "",
+            "title": "Extra",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ContractOptionItemOut",
         "type": "object"
       },
       "ContractPage": {
@@ -28051,6 +29082,334 @@
         "title": "ContractRow",
         "type": "object"
       },
+      "ContractSigningEntityCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "exclusiveMinimum": 0,
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "contact_phone": {
+            "default": "",
+            "title": "Contact Phone",
+            "type": "string"
+          },
+          "cross_page_seal_id": {
+            "default": "",
+            "title": "Cross Page Seal Id",
+            "type": "string"
+          },
+          "default_seal_id": {
+            "minLength": 1,
+            "title": "Default Seal Id",
+            "type": "string"
+          },
+          "fadada_corp_open_id": {
+            "minLength": 1,
+            "title": "Fadada Corp Open Id",
+            "type": "string"
+          },
+          "is_enabled": {
+            "default": false,
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "legal_representative": {
+            "default": "",
+            "title": "Legal Representative",
+            "type": "string"
+          },
+          "registered_address": {
+            "default": "",
+            "title": "Registered Address",
+            "type": "string"
+          },
+          "silent_sign_enabled": {
+            "default": false,
+            "title": "Silent Sign Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "company_id",
+          "fadada_corp_open_id",
+          "default_seal_id"
+        ],
+        "title": "ContractSigningEntityCreateIn",
+        "type": "object"
+      },
+      "ContractSigningEntityListOut": {
+        "properties": {
+          "company_options": {
+            "items": {
+              "$ref": "#/components/schemas/ContractOptionItemOut"
+            },
+            "title": "Company Options",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractSigningEntityOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items",
+          "company_options"
+        ],
+        "title": "ContractSigningEntityListOut",
+        "type": "object"
+      },
+      "ContractSigningEntityOut": {
+        "properties": {
+          "company_code": {
+            "title": "Company Code",
+            "type": "string"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "company_name": {
+            "title": "Company Name",
+            "type": "string"
+          },
+          "contact_phone": {
+            "title": "Contact Phone",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "cross_page_seal_id": {
+            "title": "Cross Page Seal Id",
+            "type": "string"
+          },
+          "default_seal_id": {
+            "title": "Default Seal Id",
+            "type": "string"
+          },
+          "dispatch_ready": {
+            "title": "Dispatch Ready",
+            "type": "boolean"
+          },
+          "fadada_corp_open_id": {
+            "title": "Fadada Corp Open Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_enabled": {
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "last_verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Verified At"
+          },
+          "last_verify_result": {
+            "additionalProperties": true,
+            "title": "Last Verify Result",
+            "type": "object"
+          },
+          "legal_representative": {
+            "title": "Legal Representative",
+            "type": "string"
+          },
+          "registered_address": {
+            "title": "Registered Address",
+            "type": "string"
+          },
+          "silent_sign_enabled": {
+            "title": "Silent Sign Enabled",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_name": {
+            "title": "Updated By Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "company_id",
+          "company_name",
+          "company_code",
+          "fadada_corp_open_id",
+          "default_seal_id",
+          "cross_page_seal_id",
+          "silent_sign_enabled",
+          "legal_representative",
+          "registered_address",
+          "contact_phone",
+          "last_verified_at",
+          "last_verify_result",
+          "is_enabled",
+          "dispatch_ready",
+          "updated_by_name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ContractSigningEntityOut",
+        "type": "object"
+      },
+      "ContractSigningEntityUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "contact_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Phone"
+          },
+          "cross_page_seal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cross Page Seal Id"
+          },
+          "default_seal_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Seal Id"
+          },
+          "fadada_corp_open_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fadada Corp Open Id"
+          },
+          "is_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Enabled"
+          },
+          "legal_representative": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Representative"
+          },
+          "registered_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registered Address"
+          },
+          "silent_sign_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silent Sign Enabled"
+          }
+        },
+        "title": "ContractSigningEntityUpdateIn",
+        "type": "object"
+      },
+      "ContractSigningEntityVerifyOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/ContractSigningEntityOut"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entity",
+          "ok",
+          "code",
+          "message",
+          "steps"
+        ],
+        "title": "ContractSigningEntityVerifyOut",
+        "type": "object"
+      },
       "ContractSourceConfiguration": {
         "properties": {
           "app_id": {
@@ -28849,6 +30208,613 @@
         "title": "ContractSyncRequest",
         "type": "object"
       },
+      "ContractTemplateDetailOut": {
+        "properties": {
+          "active_rule_count": {
+            "title": "Active Rule Count",
+            "type": "integer"
+          },
+          "allow_manual_select": {
+            "title": "Allow Manual Select",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "contract_type": {
+            "title": "Contract Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "cross_page_seal_config": {
+            "additionalProperties": true,
+            "title": "Cross Page Seal Config",
+            "type": "object"
+          },
+          "current_version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractTemplateVersionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Id"
+          },
+          "current_version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version No"
+          },
+          "default_term_config": {
+            "additionalProperties": true,
+            "title": "Default Term Config",
+            "type": "object"
+          },
+          "enable_cross_page_seal": {
+            "title": "Enable Cross Page Seal",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sign_anchors": {
+            "additionalProperties": true,
+            "title": "Sign Anchors",
+            "type": "object"
+          },
+          "signing_order": {
+            "title": "Signing Order",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_rule_count": {
+            "title": "Total Rule Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_name": {
+            "title": "Updated By Name",
+            "type": "string"
+          },
+          "version_count": {
+            "title": "Version Count",
+            "type": "integer"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/ContractTemplateVersionOut"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "contract_type",
+          "status",
+          "current_version_id",
+          "current_version_no",
+          "signing_order",
+          "enable_cross_page_seal",
+          "cross_page_seal_config",
+          "sign_anchors",
+          "default_term_config",
+          "allow_manual_select",
+          "active_rule_count",
+          "total_rule_count",
+          "version_count",
+          "updated_by_name",
+          "created_at",
+          "updated_at",
+          "current_version",
+          "versions"
+        ],
+        "title": "ContractTemplateDetailOut",
+        "type": "object"
+      },
+      "ContractTemplateItemOut": {
+        "properties": {
+          "active_rule_count": {
+            "title": "Active Rule Count",
+            "type": "integer"
+          },
+          "allow_manual_select": {
+            "title": "Allow Manual Select",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "contract_type": {
+            "title": "Contract Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "cross_page_seal_config": {
+            "additionalProperties": true,
+            "title": "Cross Page Seal Config",
+            "type": "object"
+          },
+          "current_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Id"
+          },
+          "current_version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version No"
+          },
+          "default_term_config": {
+            "additionalProperties": true,
+            "title": "Default Term Config",
+            "type": "object"
+          },
+          "enable_cross_page_seal": {
+            "title": "Enable Cross Page Seal",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sign_anchors": {
+            "additionalProperties": true,
+            "title": "Sign Anchors",
+            "type": "object"
+          },
+          "signing_order": {
+            "title": "Signing Order",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_rule_count": {
+            "title": "Total Rule Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_name": {
+            "title": "Updated By Name",
+            "type": "string"
+          },
+          "version_count": {
+            "title": "Version Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "contract_type",
+          "status",
+          "current_version_id",
+          "current_version_no",
+          "signing_order",
+          "enable_cross_page_seal",
+          "cross_page_seal_config",
+          "sign_anchors",
+          "default_term_config",
+          "allow_manual_select",
+          "active_rule_count",
+          "total_rule_count",
+          "version_count",
+          "updated_by_name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ContractTemplateItemOut",
+        "type": "object"
+      },
+      "ContractTemplatePageOut": {
+        "properties": {
+          "contract_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Contract Types",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractTemplateItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "page_size",
+          "items",
+          "contract_types"
+        ],
+        "title": "ContractTemplatePageOut",
+        "type": "object"
+      },
+      "ContractTemplatePreviewIn": {
+        "additionalProperties": false,
+        "properties": {
+          "field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Overrides",
+            "type": "object"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          }
+        },
+        "title": "ContractTemplatePreviewIn",
+        "type": "object"
+      },
+      "ContractTemplateUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_manual_select": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Manual Select"
+          },
+          "change_note": {
+            "default": "",
+            "title": "Change Note",
+            "type": "string"
+          },
+          "contract_type": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Type"
+          },
+          "cross_page_seal_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cross Page Seal Config"
+          },
+          "current_version_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Id"
+          },
+          "default_term_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Term Config"
+          },
+          "enable_cross_page_seal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enable Cross Page Seal"
+          },
+          "field_mappings": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Mappings"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "sign_anchors": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sign Anchors"
+          },
+          "signing_order": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EMPLOYEE_FIRST",
+                  "COMPANY_FIRST"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Order"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DRAFT",
+                  "PUBLISHED",
+                  "DISABLED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "ContractTemplateUpdateIn",
+        "type": "object"
+      },
+      "ContractTemplateVersionOut": {
+        "properties": {
+          "change_note": {
+            "title": "Change Note",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Id"
+          },
+          "created_by_name": {
+            "title": "Created By Name",
+            "type": "string"
+          },
+          "cross_page_seal_config_snapshot": {
+            "additionalProperties": true,
+            "title": "Cross Page Seal Config Snapshot",
+            "type": "object"
+          },
+          "declared_variables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Declared Variables",
+            "type": "array"
+          },
+          "default_term_config_snapshot": {
+            "additionalProperties": true,
+            "title": "Default Term Config Snapshot",
+            "type": "object"
+          },
+          "detected_anchors": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Detected Anchors",
+            "type": "object"
+          },
+          "enable_cross_page_seal_snapshot": {
+            "title": "Enable Cross Page Seal Snapshot",
+            "type": "boolean"
+          },
+          "field_mappings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Field Mappings",
+            "type": "array"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "file_sha256": {
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "inspection_errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Inspection Errors",
+            "type": "array"
+          },
+          "inspection_ok": {
+            "title": "Inspection Ok",
+            "type": "boolean"
+          },
+          "sign_anchors_snapshot": {
+            "additionalProperties": true,
+            "title": "Sign Anchors Snapshot",
+            "type": "object"
+          },
+          "source_file_path": {
+            "title": "Source File Path",
+            "type": "string"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "integer"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "template_id",
+          "version_no",
+          "source_file_path",
+          "file_name",
+          "file_sha256",
+          "declared_variables",
+          "field_mappings",
+          "detected_anchors",
+          "sign_anchors_snapshot",
+          "enable_cross_page_seal_snapshot",
+          "cross_page_seal_config_snapshot",
+          "default_term_config_snapshot",
+          "inspection_ok",
+          "inspection_errors",
+          "change_note",
+          "created_by_id",
+          "created_by_name",
+          "created_at"
+        ],
+        "title": "ContractTemplateVersionOut",
+        "type": "object"
+      },
       "ContractValues": {
         "properties": {
           "AI提取结果": {
@@ -29458,6 +31424,128 @@
           "是否物资采购"
         ],
         "title": "ContractValues",
+        "type": "object"
+      },
+      "ContractVariableCatalogOut": {
+        "properties": {
+          "default_sign_anchors": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Default Sign Anchors",
+            "type": "object"
+          },
+          "deprecated_variables": {
+            "items": {
+              "$ref": "#/components/schemas/DeprecatedVariableOut"
+            },
+            "title": "Deprecated Variables",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ContractVariableGroupOut"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractVariableItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups",
+          "items",
+          "default_sign_anchors",
+          "deprecated_variables"
+        ],
+        "title": "ContractVariableCatalogOut",
+        "type": "object"
+      },
+      "ContractVariableGroupOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "ContractVariableGroupOut",
+        "type": "object"
+      },
+      "ContractVariableItemOut": {
+        "properties": {
+          "default_empty_display": {
+            "title": "Default Empty Display",
+            "type": "string"
+          },
+          "default_required": {
+            "title": "Default Required",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "format_rule": {
+            "title": "Format Rule",
+            "type": "string"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "group_label": {
+            "title": "Group Label",
+            "type": "string"
+          },
+          "mock_value": {
+            "title": "Mock Value",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "placeholder": {
+            "title": "Placeholder",
+            "type": "string"
+          },
+          "resolver_key": {
+            "title": "Resolver Key",
+            "type": "string"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "placeholder",
+          "group",
+          "group_label",
+          "source_type",
+          "resolver_key",
+          "description",
+          "format_rule",
+          "mock_value",
+          "default_required",
+          "default_empty_display"
+        ],
+        "title": "ContractVariableItemOut",
         "type": "object"
       },
       "CostGradeCatalogItem": {
@@ -33102,6 +35190,24 @@
           "action"
         ],
         "title": "DepartmentResolution",
+        "type": "object"
+      },
+      "DeprecatedVariableOut": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "message"
+        ],
+        "title": "DeprecatedVariableOut",
         "type": "object"
       },
       "DeviceCreated": {
@@ -142877,6 +144983,498 @@
         ]
       }
     },
+    "/api/v1/hr/contract-dispatch-rules": {
+      "get": {
+        "operationId": "listContractDispatchRules",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scene",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scene"
+            }
+          },
+          {
+            "in": "query",
+            "name": "is_enabled",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Enabled"
+            }
+          },
+          {
+            "in": "query",
+            "name": "template_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDispatchRuleListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Contract Dispatch Rules",
+        "tags": [
+          "hr"
+        ]
+      },
+      "post": {
+        "operationId": "createContractDispatchRule",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractDispatchRuleCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDispatchRuleOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Create Contract Dispatch Rule",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-dispatch-rules/simulate": {
+      "post": {
+        "operationId": "simulateContractDispatchRule",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractDispatchRuleSimulateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDispatchRuleSimulateOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Simulate Contract Dispatch Rule",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-dispatch-rules/{rule_id}": {
+      "patch": {
+        "operationId": "updateContractDispatchRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractDispatchRuleUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDispatchRuleOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Update Contract Dispatch Rule",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-dispatch-rules/{rule_id}/toggle": {
+      "post": {
+        "operationId": "toggleContractDispatchRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractDispatchRuleToggleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDispatchRuleOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Toggle Contract Dispatch Rule",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/contract-renewals": {
       "get": {
         "operationId": "listContractRenewals",
@@ -144074,6 +146672,1253 @@
           }
         ],
         "summary": "Transfer Contract Renewal To Hr",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-signing-entities": {
+      "get": {
+        "operationId": "listContractSigningEntities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSigningEntityListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Contract Signing Entities",
+        "tags": [
+          "hr"
+        ]
+      },
+      "post": {
+        "operationId": "createContractSigningEntity",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractSigningEntityCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSigningEntityOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Create Contract Signing Entity",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-signing-entities/{config_id}": {
+      "patch": {
+        "operationId": "updateContractSigningEntity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "config_id",
+            "required": true,
+            "schema": {
+              "title": "Config Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractSigningEntityUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSigningEntityOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Update Contract Signing Entity",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-signing-entities/{config_id}/verify": {
+      "post": {
+        "operationId": "verifyContractSigningEntity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "config_id",
+            "required": true,
+            "schema": {
+              "title": "Config Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSigningEntityVerifyOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Verify Contract Signing Entity",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-templates": {
+      "get": {
+        "operationId": "listContractTemplates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "contract_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contract Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractTemplatePageOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Contract Templates",
+        "tags": [
+          "hr"
+        ]
+      },
+      "post": {
+        "operationId": "createContractTemplate",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "allow_manual_select": {
+                    "default": true,
+                    "title": "Allow Manual Select",
+                    "type": "boolean"
+                  },
+                  "change_note": {
+                    "default": "",
+                    "title": "Change Note",
+                    "type": "string"
+                  },
+                  "code": {
+                    "title": "Code",
+                    "type": "string"
+                  },
+                  "contract_type": {
+                    "title": "Contract Type",
+                    "type": "string"
+                  },
+                  "cross_page_seal_config_json": {
+                    "default": "",
+                    "title": "Cross Page Seal Config Json",
+                    "type": "string"
+                  },
+                  "default_term_config_json": {
+                    "default": "",
+                    "title": "Default Term Config Json",
+                    "type": "string"
+                  },
+                  "enable_cross_page_seal": {
+                    "default": false,
+                    "title": "Enable Cross Page Seal",
+                    "type": "boolean"
+                  },
+                  "field_mappings_json": {
+                    "default": "",
+                    "title": "Field Mappings Json",
+                    "type": "string"
+                  },
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  },
+                  "name": {
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "sign_anchors_json": {
+                    "default": "",
+                    "title": "Sign Anchors Json",
+                    "type": "string"
+                  },
+                  "signing_order": {
+                    "default": "EMPLOYEE_FIRST",
+                    "title": "Signing Order",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "name",
+                  "contract_type",
+                  "file"
+                ],
+                "title": "MultiPartBodyParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractTemplateDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Create Contract Template",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-templates/variables": {
+      "get": {
+        "operationId": "listContractTemplateVariables",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractVariableCatalogOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Contract Template Variables",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-templates/{template_id}": {
+      "get": {
+        "operationId": "getContractTemplate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractTemplateDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Get Contract Template",
+        "tags": [
+          "hr"
+        ]
+      },
+      "patch": {
+        "operationId": "updateContractTemplate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractTemplateUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractTemplateDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Update Contract Template",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-templates/{template_id}/versions": {
+      "post": {
+        "operationId": "uploadContractTemplateVersion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "change_note": {
+                    "default": "",
+                    "title": "Change Note",
+                    "type": "string"
+                  },
+                  "field_mappings_json": {
+                    "default": "",
+                    "title": "Field Mappings Json",
+                    "type": "string"
+                  },
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  },
+                  "publish_immediately": {
+                    "default": false,
+                    "title": "Publish Immediately",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "title": "MultiPartBodyParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractTemplateDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Upload Contract Template Version",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-templates/{template_id}/versions/{version_id}/download": {
+      "get": {
+        "operationId": "downloadContractTemplateVersion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Download Contract Template Version",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-templates/{template_id}/versions/{version_id}/preview-pdf": {
+      "post": {
+        "operationId": "previewContractTemplateVersionPdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ContractTemplatePreviewIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview Contract Template Version Pdf",
         "tags": [
           "hr"
         ]

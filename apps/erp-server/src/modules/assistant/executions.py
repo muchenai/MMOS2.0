@@ -141,7 +141,12 @@ def execute(request, spec, arguments, canonical_params, key):
     output_save = spec.command_id == "output.config.save"
     staged = (
         output_save
-        or spec.command_id == "payroll.subsidies.special.sync"
+        or spec.command_id
+        in {
+            "payroll.subsidies.special.sync",
+            "hr.contract-templates.update",
+            "hr.contract-signing-entities.verify",
+        }
         or (
             spec.command_id == "project.startup.submit-documents"
             and arguments.get("output") is not None

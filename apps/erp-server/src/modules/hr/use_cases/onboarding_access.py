@@ -75,6 +75,15 @@ def onboarding_page_capabilities(actor):
     capabilities["hr.view_employmentcontract"] = permits_historical_contract_read(actor)
     capabilities["hr.issue_onboarding_material_links"] = permits_offer_material_issuance(actor)
     capabilities["hr.review_onboarding_materials"] = permits_material_review(actor)
+    capabilities["hr.view_contract_templates"] = permits_contract_template_action(
+        actor, "hr.view_contract_templates"
+    )
+    capabilities["hr.manage_contract_templates"] = permits_contract_template_action(
+        actor, "hr.manage_contract_templates"
+    )
+    capabilities["hr.dispatch_contracts"] = permits_contract_template_action(
+        actor, "hr.dispatch_contracts"
+    )
     return capabilities
 
 
@@ -208,6 +217,26 @@ def _permits_configured_action(actor, permission):
 
 def permits_contract_action(actor, permission):
     return actor.is_active and _permits_configured_action(actor, permission)
+
+
+def permits_contract_template_action(actor, permission: str) -> bool:
+    """Strict isolation check for contract template/rule/entity configuration permissions.
+
+    Never falls back to hr.manage_people and enforces permission dependencies in both modes.
+    """
+
+    if not actor or not getattr(actor, "is_active", False):
+        return False
+    if iam.business_permissions_enabled():
+        if iam.business_permission_scope(actor, permission) != "all":
+            return False
+        for dep in iam.business_permission_dependencies(permission):
+            if iam.business_permission_scope(actor, dep) != "all":
+                return False
+        return True
+    if not actor.has_perm(permission):
+        return False
+    return all(actor.has_perm(dep) for dep in iam.business_permission_dependencies(permission))
 
 
 def permits_historical_contract_read(actor):

@@ -130,6 +130,19 @@ __all__ = [
     "PersonBankAccount",
     "PersonBankAccountSource",
 ]
+from .contract_templates import (
+    ContractDispatchRule,
+    ContractSigningEntityConfig,
+    ContractTemplate,
+    ContractTemplateVersion,
+)
 from .renewal_execution import RenewalNotification, RenewalSigningAttempt
 
-__all__ += ["RenewalNotification", "RenewalSigningAttempt"]
+__all__ += [
+    "ContractDispatchRule",
+    "ContractSigningEntityConfig",
+    "ContractTemplate",
+    "ContractTemplateVersion",
+    "RenewalNotification",
+    "RenewalSigningAttempt",
+]

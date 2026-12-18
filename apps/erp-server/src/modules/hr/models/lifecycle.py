@@ -28,6 +28,21 @@ class EmploymentContract(models.Model):
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
     next_followup_at = models.DateTimeField(null=True, blank=True, editable=False)
+    render_mode = models.CharField(max_length=24, blank=True, default="")
+    template_version = models.ForeignKey(
+        "hr.ContractTemplateVersion",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="employment_contracts",
+    )
+    dispatch_rule = models.ForeignKey(
+        "hr.ContractDispatchRule",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="employment_contracts",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

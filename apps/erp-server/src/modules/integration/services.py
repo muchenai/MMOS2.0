@@ -1404,6 +1404,23 @@ def get_renewal_contract_provider():
     return FadadaRenewalProvider()
 
 
+def verify_fadada_signing_entity(
+    *,
+    corp_open_id: str,
+    default_seal_id: str,
+    cross_page_seal_id: str = "",
+    client=None,
+) -> dict:
+    from .use_cases.fadada_chain_check import verify_signing_entity_connectivity
+
+    return verify_signing_entity_connectivity(
+        corp_open_id=corp_open_id,
+        default_seal_id=default_seal_id,
+        cross_page_seal_id=cross_page_seal_id,
+        client=client,
+    )
+
+
 def send_renewal_notification(**payload):
     from .use_cases.renewal_notifications import send_renewal_notification as execute
 

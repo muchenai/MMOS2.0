@@ -104,7 +104,13 @@ export function buildNavigation({
   if (can("hr.issue_onboarding_material_links") || can("hr.review_onboarding_materials")) personnelChanges.push({ key: "/hr/onboarding-materials", label: "入职资料表" });
   if (canOpenRenewalManagement(capabilities)) personnelChanges.push({ key: "/hr/renewals", label: "续签管理" });
   if (personnelChanges.length) hrItems.push({ key: "hr-personnel-changes", label: "人事变动", children: personnelChanges });
-  if (can("hr.view_onboarding_cases") || can("hr.view_employmentcontract")) hrItems.push({ key: "/hr/contracts", label: "人员合同管理" });
+  if (
+    can("hr.view_onboarding_cases") ||
+    can("hr.view_employmentcontract") ||
+    can("hr.view_contract_templates")
+  ) {
+    hrItems.push({ key: "/hr/contracts", label: "人员合同管理" });
+  }
   if (can("hr.view_people")) hrItems.push({ key: "/people", label: "人员主库" });
   if (can("annotation.view_external_people") && can("annotation.view_project")) hrItems.push({ key: "/external-people", label: "外部人员库" });
   if (canReadApprovals(capabilities) && approvalDefinitions !== null) hrItems.push({
