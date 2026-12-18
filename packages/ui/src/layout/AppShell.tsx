@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Drawer,
@@ -59,6 +59,7 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const sidebarNavRef = useRef<HTMLElement | null>(null);
   const requiredOpenKeys = findAncestors(items, activeKey) ?? [];
   const menuContext = JSON.stringify([routePath ?? activeKey, activeKey, navigationKeys(items)]);
   const [menuState, setMenuState] = useState(() => ({
@@ -70,6 +71,53 @@ export function AppShell({
     openKeys = [...new Set([...openKeys, ...requiredOpenKeys])];
     setMenuState({ context: menuContext, openKeys });
   }
+  const openKeysKey = openKeys.join("\0");
+
+  useEffect(() => {
+    const nav = sidebarNavRef.current;
+    if (!nav) return;
+
+    let scrollTimer: number | undefined;
+    const syncScrollEdges = () => syncSidebarScrollEdges(nav);
+
+    const handleScroll = () => {
+      syncScrollEdges();
+      nav.dataset.scrolling = "true";
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        delete nav.dataset.scrolling;
+      }, 700);
+    };
+
+    syncScrollEdges();
+    nav.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", syncScrollEdges, { passive: true });
+
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver === "function") {
+      observer = new ResizeObserver(syncScrollEdges);
+      observer.observe(nav);
+      if (nav.firstElementChild) {
+        observer.observe(nav.firstElementChild);
+      }
+    }
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      delete nav.dataset.scrolling;
+      nav.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", syncScrollEdges);
+      observer?.disconnect();
+    };
+  }, [collapsed]);
+
+  useEffect(() => {
+    const nav = sidebarNavRef.current;
+    if (!nav) return;
+    syncSidebarScrollEdges(nav);
+    const frameId = window.requestAnimationFrame(() => syncSidebarScrollEdges(nav));
+    return () => window.cancelAnimationFrame(frameId);
+  }, [menuContext, openKeysKey]);
 
   const renderNavigation = () => (
     <Menu
@@ -113,15 +161,23 @@ export function AppShell({
               </>
             ) : title}
           </div>
-          <nav aria-label="主要导航">{renderNavigation()}</nav>
-          <Button
-            className="erp-collapse"
-            type="text"
-            onClick={() => setCollapsed(!collapsed)}
-            aria-label={collapsed ? "展开侧栏" : "折叠侧栏"}
+          <nav
+            ref={sidebarNavRef}
+            className="erp-sidebar-nav"
+            aria-label="主要导航"
           >
-            {collapsed ? "展开" : "折叠侧栏"}
-          </Button>
+            {renderNavigation()}
+          </nav>
+          <div className="erp-sidebar-footer">
+            <Button
+              className="erp-collapse"
+              type="text"
+              onClick={() => setCollapsed(!collapsed)}
+              aria-label={collapsed ? "展开侧栏" : "折叠侧栏"}
+            >
+              {collapsed ? "展开" : "折叠侧栏"}
+            </Button>
+          </div>
         </Layout.Sider>
         <Drawer
           title={wordmarkSrc ? (
@@ -246,4 +302,13 @@ function navigationKeys(items: NavigationItem[]): unknown[] {
     item.key,
     item.children ? navigationKeys(item.children) : null,
   ]);
+}
+
+function syncSidebarScrollEdges(nav: HTMLElement) {
+  const hasTop = nav.scrollTop > 2;
+  const hasBottom = nav.scrollHeight - nav.scrollTop - nav.clientHeight > 2;
+  if (hasTop) nav.dataset.scrollTop = "true";
+  else delete nav.dataset.scrollTop;
+  if (hasBottom) nav.dataset.scrollBottom = "true";
+  else delete nav.dataset.scrollBottom;
 }
