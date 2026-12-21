@@ -562,6 +562,11 @@ CODE_PLACEMENTS = {
     "annotation.link_project_incentive_plans": Placement(
         "project_settings", "专项激励同步", ("projects",)
     ),
+    "approval.view_project_team_history": Placement("todos", "团队已处理 · 项目"),
+    "approval.view_hr_team_history": Placement("todos", "团队已处理 · 人事"),
+    "approval.view_finance_team_history": Placement("todos", "团队已处理 · 财务"),
+    "audit.view_businessoperation": Placement("audit", "业务操作与代操作审计"),
+    "audit.export_businessoperation": Placement("audit", "业务操作与代操作审计"),
     "approval.reassign_project_approval": Placement(
         "applications", "审批任务转派", ("quotations", "todos")
     ),

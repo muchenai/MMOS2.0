@@ -30,7 +30,12 @@ from modules.iam.services import (
 from modules.organization.services import lock_structure_mutation
 
 from ..decisions import ActionDecision
-from ..flow_revision import editable_application_states, new_flow_revision, ordinary_review_required
+from ..flow_revision import (
+    editable_application_states,
+    new_flow_revision,
+    ordinary_review_required,
+    unified_initiation_enabled,
+)
 from ..models import Customer, ProjectInitiationRequest, ProjectRequirement
 from ..project_roles import MULTI_ROLES, role_ids, snapshot_projection
 from ..schemas import (
@@ -340,7 +345,7 @@ def _application_result(
     own = application.actor_id == actor.pk
     child = application.project_type == "SUBPROJECT"
     quote_read = (
-        not child
+        (not child and not application.initiation_source)
         or application.flow_revision < 7
         and not application.details.get("quotation_policy_flow")
         or authorization.has_permission(
@@ -349,10 +354,14 @@ def _application_result(
     )
     pmo_entry = application.details.get("initiation_entry") == "PMO"
     pmo_allowed = pmo_initiation_allowed(actor, authorization=authorization)
-    editable = own and (
-        application.status in editable_application_states(application)
-        or child
-        and application.status == "WITHDRAWN"
+    editable = (
+        own
+        and not (application.status == "WITHDRAWN" and application.details.get("force_withdrawn"))
+        and (
+            application.status in editable_application_states(application)
+            or child
+            and application.status == "WITHDRAWN"
+        )
     )
     if child:
         from ..subproject_queries import subproject_parent_allowed
@@ -414,6 +423,11 @@ def _application_result(
         if child or granular or pmo_entry or ordinary_review_required(application)
         else True
     )
+    # Unified submission validates the newly entered fields in the same transaction.
+    # The saved draft may still be incomplete when the form opens.
+    can_complete_on_submit = application.flow_revision == 7 and (
+        bool(application.initiation_source) or unified_initiation_enabled()
+    )
     can_submit = (
         not pmo_entry
         and (
@@ -424,7 +438,7 @@ def _application_result(
         )
         and editable
         and operation(actor, application, "submit_application")
-        and complete
+        and (complete or can_complete_on_submit)
     )
     if (granular or child or ordinary_review_required(application)) and can_submit:
         if authorization.routing_types is None:
@@ -455,7 +469,16 @@ def _application_result(
             and not policy.get("blocked_reason")
             and operation(actor, application, "submit_application")
         )
+    from .unified_initiation import initiation_projection
+
     return {
+        **initiation_projection(
+            application,
+            actor,
+            reviewable=approve or returnable,
+            quote_read=quote_read,
+            listing=tasks is not None,
+        ),
         "quotation_policy": {
             key: value
             for key, value in application.details["quotation_policy"].items()
@@ -507,8 +530,7 @@ def _application_result(
         "can_withdraw": own
         and application.status in {"EDITING", "RETURNED", "SUBMITTED"}
         and operation(actor, application, "withdraw_application"),
-        "can_force_withdraw": not child
-        and not own
+        "can_force_withdraw": not own
         and application.status in {"EDITING", "RETURNED", "SUBMITTED"}
         and (
             operation(actor, application, "force_withdraw_application")
@@ -521,7 +543,7 @@ def _application_result(
         "can_review": approve or returnable,
         "can_direct_initiate": direct
         and editable
-        and complete
+        and (complete or can_complete_on_submit)
         and operation(actor, application, "direct_create_project"),
         "can_convert_to_direct": direct
         and not application.details.get("quotation_composite")
@@ -560,7 +582,7 @@ def _application_result(
         "approval_event_id": application.details.get("approval_event_id"),
         "confirmed_quote_id": application.details.get("confirmed_quote_id"),
         "flow_revision": application.flow_revision,
-        "requirement_id": application.requirement_id,
+        "requirement_id": application.requirement_id or application.source_requirement_id,
         "responsible_pm_id": application.responsible_pm_id,
         "status": application.status,
         "version": application.version,
@@ -601,6 +623,7 @@ def create_pmo_application(actor, data):
     payload = validated(PmoApplicationCreate, data)
     if (
         new_flow_revision() >= 7
+        and not unified_initiation_enabled()
         and not ProjectInitiationRequest.objects.filter(
             actor=actor, idempotency_key=payload["idempotency_key"], flow_revision__lt=7
         ).exists()
@@ -613,9 +636,7 @@ def create_pmo_application(actor, data):
 
 
 def _requirement_application(actor, requirement_id, payload, person, *, pmo=False):
-    fingerprint = (
-        hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest() if pmo else ""
-    )
+    fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     existing = ProjectInitiationRequest.objects.filter(
         actor=actor, idempotency_key=payload["idempotency_key"]
     ).first()
@@ -625,7 +646,7 @@ def _requirement_application(actor, requirement_id, payload, person, *, pmo=Fals
         )
         if (existing.details.get("initiation_entry") == "PMO") != pmo:
             raise HttpError(409, "幂等键已用于不同立项入口")
-        if pmo and existing.request_hash != fingerprint:
+        if existing.request_hash and existing.request_hash != fingerprint:
             raise HttpError(409, "幂等键已用于不同立项内容")
         if existing.requirement_id != requirement_id:
             raise HttpError(409, "幂等键已用于其他承接申请")
@@ -683,9 +704,15 @@ def _requirement_application(actor, requirement_id, payload, person, *, pmo=Fals
     initiator = get_object_or_404(Person, pk=active_person_id(actor)) if pmo else person
     snapshot.update(role_snapshots({"pa_ids": [], "qa_lead_ids": []}))
     snapshot.update(initiator_name=initiator.name, initiator_employee_no=initiator.employee_no)
+    unified = unified_initiation_enabled()
+    if unified:
+        snapshot.update(
+            requires_trial=True, quotation_timing="BEFORE_START", auto_create_feishu_group=True
+        )
     try:
         application = ProjectInitiationRequest.objects.create(
             requirement=requirement,
+            initiation_source="REQUIREMENT_CLAIM" if unified else "",
             flow_revision=new_flow_revision(),
             responsible_pm=person,
             actor=actor,
@@ -700,6 +727,14 @@ def _requirement_application(actor, requirement_id, payload, person, *, pmo=Fals
     requirement.status = "CLAIMING"
     requirement.version += 1
     requirement.save(update_fields=["status", "version", "updated_at"])
+    if unified:
+        from .unified_initiation import _source_snapshot
+
+        application.details.update(
+            source_snapshot=_source_snapshot(requirement),
+            source_requirement_version=requirement.version,
+        )
+        application.save(update_fields=["details", "updated_at"])
     record_business_operation(
         actor=actor,
         action="application.pmo_created" if pmo else "requirement.claimed",
@@ -714,6 +749,8 @@ def validate_application_review(actor, application, data, *, task_id=None):
     if application.project_type == "SUBPROJECT":
         raise HttpError(409, "子项目须使用专用审核入口")
     payload = validated(ApplicationReview, data)
+    if payload["business_changes"] or payload["edit_reason"]:
+        raise HttpError(422, "旧版申请须退回原申请人修改")
     if not application_review_allowed(
         actor,
         application,
@@ -749,6 +786,10 @@ def review_application(actor, application_id, data, *, task_id=None):
     application = get_object_or_404(
         ProjectInitiationRequest.objects.select_for_update(), pk=application_id
     )
+    if application.initiation_source:
+        from .unified_initiation import review_unified
+
+        return review_unified(actor, application, data, task_id=task_id)
     payload, round_number = validate_application_review(actor, application, data, task_id=task_id)
     decision = "APPROVED" if payload["decision"] == "APPROVE" else "RETURNED"
     decided_at = timezone.now()
@@ -814,12 +855,17 @@ def review_application(actor, application_id, data, *, task_id=None):
     return _application_result(application, actor)
 
 
-def _application_for_actor(actor, application_id, *, lock=False, authorization=None):
+def _application_for_actor(
+    actor, application_id, *, lock=False, authorization=None, allow_subproject=False
+):
     query = ProjectInitiationRequest.objects.filter(responsible_pm__isnull=False).filter(
-        Q(project_type="ORDINARY", requirement__isnull=False) | Q(project_type="SUBPROJECT")
+        Q(project_type="ORDINARY", requirement__isnull=False)
+        | Q(project_type="SUBPROJECT")
+        | Q(initiation_source="DIRECT_INITIATION")
     )
     if lock:
-        query = query.filter(project_type="ORDINARY")
+        if not allow_subproject:
+            query = query.filter(project_type="ORDINARY")
         # Mutation paths evaluate their permissions after the structure lock.
         authorization = None
         query = query.select_for_update()
@@ -859,7 +905,9 @@ def visible_applications(actor, *, search="", stage=None, pm_id=None, authorizat
     query = (
         ProjectInitiationRequest.objects.filter(responsible_pm__isnull=False)
         .filter(
-            Q(project_type="ORDINARY", requirement__isnull=False) | Q(project_type="SUBPROJECT")
+            Q(project_type="ORDINARY", requirement__isnull=False)
+            | Q(project_type="SUBPROJECT")
+            | Q(initiation_source="DIRECT_INITIATION")
         )
         .select_related("project", "responsible_pm", "parent")
     )
@@ -906,7 +954,10 @@ def visible_applications(actor, *, search="", stage=None, pm_id=None, authorizat
     if stage == "ACTIONABLE":
         query = query.filter(
             Q(status__in=("EDITING", "RETURNED"))
-            | Q(project_type="SUBPROJECT", status="WITHDRAWN"),
+            | Q(project_type="SUBPROJECT", status="WITHDRAWN")
+            | Q(
+                initiation_source__in=["DIRECT_INITIATION", "REQUIREMENT_CLAIM"], status="WITHDRAWN"
+            ),
             actor=actor,
         )
     elif stage == "PENDING":
@@ -990,11 +1041,17 @@ def applications(actor, *, offset=0, limit=50, search="", stage=None, pm_id=None
 
 def application_people_options(actor, application_id, *, search="", offset=0, limit=20):
     application = _application_for_actor(actor, application_id)
-    if application.project_type == "SUBPROJECT":
+    if application.initiation_source and application.status == "SUBMITTED":
+        if not any(
+            application_review_allowed(actor, application, op)
+            for op in ("approve_application", "return_application")
+        ):
+            raise PermissionDenied
+    elif application.project_type == "SUBPROJECT" and not application.initiation_source:
         raise HttpError(409, "子项目人员资料继承自主项目")
-    if application.actor_id != actor.pk:
+    elif application.actor_id != actor.pk:
         raise PermissionDenied
-    if application.status not in editable_application_states(application):
+    elif application.status not in editable_application_states(application):
         raise HttpError(409, "当前申请不可编辑")
     query = (
         eligible_people()
@@ -1014,6 +1071,8 @@ def application_people_options(actor, application_id, *, search="", offset=0, li
 def save_application(actor, application_id, data):
     lock_structure_mutation()
     application = _application_for_actor(actor, application_id, lock=True)
+    if application.initiation_source:
+        raise HttpError(409, "请从统一立项表单保存")
     require_application_operation(actor, application, "edit_application")
     if application.status not in editable_application_states(application):
         raise HttpError(409, "当前申请不可编辑")
@@ -1074,6 +1133,8 @@ def save_application(actor, application_id, data):
 def submit_application(actor, application_id, data):
     lock_structure_mutation()
     application = _application_for_actor(actor, application_id, lock=True)
+    if application.initiation_source:
+        raise HttpError(409, "请从统一立项表单提交")
     if not ordinary_review_required(application) and (
         application.details.get("initiation_entry") == "PMO"
         or (
@@ -1173,11 +1234,11 @@ def submit_application(actor, application_id, data):
 @transaction.atomic
 def withdraw_application(actor, application_id, data):
     lock_structure_mutation()
-    application = _application_for_actor(actor, application_id, lock=True)
+    application = _application_for_actor(actor, application_id, lock=True, allow_subproject=True)
     require_application_operation(actor, application, "withdraw_application")
     if application.actor_id != actor.pk:
         raise PermissionDenied
-    return _withdraw_locked(actor, application, data)
+    return _withdraw_locked(actor, application, data, force=False)
 
 
 @transaction.atomic
@@ -1187,12 +1248,12 @@ def force_withdraw_application(actor, application_id, data):
         actor, "annotation.manage_all_projects"
     ):
         raise PermissionDenied
-    application = _application_for_actor(actor, application_id, lock=True)
+    application = _application_for_actor(actor, application_id, lock=True, allow_subproject=True)
     require_application_operation(actor, application, "force_withdraw_application")
-    return _withdraw_locked(actor, application, data)
+    return _withdraw_locked(actor, application, data, force=True)
 
 
-def _withdraw_locked(actor, application, data):
+def _withdraw_locked(actor, application, data, *, force=False):
     payload = validated(ApplicationWithdraw, data)
     if application.status not in {"EDITING", "RETURNED", "SUBMITTED"}:
         raise HttpError(409, "当前申请不可撤回")
@@ -1201,8 +1262,55 @@ def _withdraw_locked(actor, application, data):
     approval_services.finish_project_task(
         application_id=application.pk, actor_id=actor.pk, status="CANCELLED", at=timezone.now()
     )
+    if (
+        not force
+        and unified_initiation_enabled()
+        and application.flow_revision == 7
+        and not application.initiation_source
+        and application.details.get("submissions")
+    ):
+        application.initiation_source = (
+            "REQUIREMENT_CLAIM" if application.requirement_id else "DIRECT_INITIATION"
+        )
+    release_pool_claim = bool(
+        application.requirement_id
+        and application.project_type != "SUBPROJECT"
+        and (
+            not application.initiation_source
+            or (force and application.initiation_source == "REQUIREMENT_CLAIM")
+        )
+    )
+    if not release_pool_claim:
+        application.status = "WITHDRAWN"
+        if force:
+            application.details["force_withdrawn"] = True
+        application.details.setdefault("withdrawal_history", []).append(
+            {
+                "reason": payload["reason"],
+                "actor_id": actor.pk,
+                "at": timezone.now().isoformat(),
+                "round": len(application.details.get("submissions", [])),
+            }
+        )
+        application.version += 1
+        application.save(
+            update_fields=["status", "initiation_source", "details", "version", "updated_at"]
+        )
+        record_business_operation(
+            actor=actor,
+            action="subproject.withdrawn"
+            if application.project_type == "SUBPROJECT" and not application.initiation_source
+            else "application.withdrawn",
+            object_type="project_initiation_request",
+            object_id=application.pk,
+            after={"pm_id": application.responsible_pm_id, "version": application.version},
+            reason=payload["reason"],
+        )
+        return _application_result(application, actor)
     requirement = ProjectRequirement.objects.select_for_update().get(pk=application.requirement_id)
     application.status = "WITHDRAWN"
+    if force:
+        application.details = {**application.details, "force_withdrawn": True}
     if ordinary_review_required(application):
         application.details = {
             **application.details,
@@ -1237,6 +1345,8 @@ def _withdraw_locked(actor, application, data):
 
 
 def validate_direct_initiation(actor, application, data, *, lock=True):
+    if application.initiation_source:
+        raise HttpError(409, "请从统一立项表单确认")
     if ordinary_review_required(application):
         raise PermissionDenied
     if application.details.get("initiation_entry") == "PM" and not pmo_initiation_allowed(actor):

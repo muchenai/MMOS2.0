@@ -13,6 +13,7 @@ from .quotation_decisions import (
     quotation_responsibility_decision,
 )
 from .quotation_queries import source_for_project
+from .quotation_timing import PRICING_QUERY, deferred_completion
 
 QUOTATION_WORK_KIND = "PROJECT_QUOTATION"
 QUOTATION_WORK_TITLE = "提交项目报价"
@@ -53,9 +54,9 @@ def quotation_todo_projects(actor, *, authorization=None):
     if not owners:
         return Project.objects.none()
     rows = Project.objects.filter(
+        PRICING_QUERY,
         is_legacy=False,
         flow_revision__gte=7,
-        status="WAITING_QUOTE",
     )
     if "self" not in owners and auth.person_id:
         rows = rows.exclude(pm_id=auth.person_id)
@@ -77,7 +78,11 @@ def _active_quote(project):
 
 
 def _quotation_pending(project, *, active_quote=None):
-    if project.is_legacy or project.flow_revision < 7 or project.status != "WAITING_QUOTE":
+    if (
+        project.is_legacy
+        or project.flow_revision < 7
+        or (project.status != "WAITING_QUOTE" and not deferred_completion(project))
+    ):
         return False
     if active_quote is not None:
         return False
@@ -109,7 +114,11 @@ def sync_project_quotation_work(project):
         "project_type": project.project_type,
         "project_status": project.status,
     }
+    was_open = item.status == "OPEN"
     if pending:
+        item.is_deferred = deferred_completion(project)
+        item.title = "先启动待补报价" if item.is_deferred else QUOTATION_WORK_TITLE
+        evidence["trigger_stage"] = item.evidence.get("trigger_stage", project.status)
         item.status = "OPEN"
         item.completed_at = None
         item.assignee_id = None
@@ -125,11 +134,19 @@ def sync_project_quotation_work(project):
         evidence["close_reason"] = reason
         if active_quote is not None:
             evidence["quote_id"] = active_quote.pk
+            evidence["handled_by"] = active_quote.submitted_by_id
+            evidence["trigger_stage"] = item.evidence.get("trigger_stage", project.status)
         item.status = "DONE"
         item.completed_at = item.completed_at or timezone.now()
         item.assignee_id = None
         item.evidence = evidence
-    item.save(update_fields=["status", "completed_at", "assignee", "evidence"])
+    item.save(
+        update_fields=["is_deferred", "title", "status", "completed_at", "assignee", "evidence"]
+    )
+    if was_open and not pending:
+        from .project_work_items import record_shared_completion
+
+        record_shared_completion(item, active_quote.submitted_by if active_quote else None)
     return item
 
 
@@ -138,9 +155,9 @@ def quotation_todo_rows(actor, *, authorization=None):
     if not owners:
         return ProjectWorkItem.objects.none()
     projects = Project.objects.filter(
+        PRICING_QUERY,
         is_legacy=False,
         flow_revision__gte=7,
-        status="WAITING_QUOTE",
     )
     if "self" not in owners and auth.person_id:
         projects = projects.exclude(pm_id=auth.person_id)
@@ -185,7 +202,13 @@ def quotation_pending_inbox_items(actor, *, authorization=None):
             "period_summary": "",
             "hours_summary": "",
             "reason_label": (
-                "子项目立项待报价" if row.project.project_type == "SUBPROJECT" else "试标通过待报价"
+                "先启动待补报价"
+                if row.is_deferred
+                else "立项待报价"
+                if row.project.requires_trial is False
+                else "子项目立项待报价"
+                if row.project.project_type == "SUBPROJECT"
+                else "试标通过待报价"
             ),
         }
         for row in rows
@@ -208,7 +231,7 @@ def reconcile_quotation_work_items(*, apply=False):
     candidate_ids = sorted(
         set(
             Project.objects.filter(
-                is_legacy=False, flow_revision__gte=7, status="WAITING_QUOTE"
+                PRICING_QUERY, is_legacy=False, flow_revision__gte=7
             ).values_list("pk", flat=True)
         )
         | open_project_ids

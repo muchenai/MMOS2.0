@@ -200,6 +200,11 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
             key: value for key, value in policy.items() if key != "candidates"
         }
     apply_signing(actor, project, quote, signing or {})
+    from .quotation_timing import deferred_completion
+
+    quote.is_deferred_completion = deferred_completion(project)
+    if quote.is_deferred_completion:
+        quote.details["completion_stage"] = project.status
     quote.status = "SUCCEEDED" if direct else "SUBMITTED"
     quote.submitted_by = actor
     quote.submitted_at = timezone.now()
@@ -286,12 +291,15 @@ def quotation_create(actor, data):
 
     validate_draft_signing(actor, project, payload)
     fields["pricing_method"] = fields["pricing_method"] or ""
+    from .quotation_timing import needs_trial
+
+    trial_based = needs_trial(project)
     quote = ProjectQuote.objects.create(
         project=project,
-        source=project.project_type,
-        source_application_id=source["initiation_id"]
-        if project.project_type == "SUBPROJECT"
-        else None,
+        source="ORDINARY"
+        if trial_based
+        else ("SUBPROJECT" if project.project_type == "SUBPROJECT" else "INITIATION"),
+        source_application_id=None if trial_based else source["initiation_id"],
         trial_result_revision_id=source["trial_result_revision_id"],
         round=previous.round + 1 if previous else 1,
         previous_quote=previous,

@@ -41,11 +41,13 @@ export function ApplicationList({
   canClaim = true,
   canCreateSubproject = false,
   canPmoInitiate = false,
+  unified = false,
 }: {
   navigate: (path: string) => void;
   canClaim?: boolean;
   canCreateSubproject?: boolean;
   canPmoInitiate?: boolean;
+  unified?: boolean;
 }) {
   const [{ stage: activeStage, search }, setFilters] = usePilotFilters("applications");
   const [pages, setPages, resetPages] = usePersistedState<ApplicationPages>(
@@ -74,13 +76,13 @@ export function ApplicationList({
     setFilters((current) => ({ ...current, search: "" }));
     resetPages();
   };
-  const openCreation = () => setCreating(canPmoInitiate ? "PMO" : "PM");
+  const openCreation = () => unified ? navigate("/applications/new") : setCreating(canPmoInitiate ? "PMO" : "PM");
   const openSubproject = () => navigate(canPmoInitiate ? "/applications/pmo/subprojects/new" : "/applications/subprojects/new");
   const canCreateOrdinary = canPmoInitiate || canClaim;
   let createAction;
   if (canCreateOrdinary && canCreateSubproject) {
     createAction = <Dropdown trigger={["click"]} menu={{
-      items: [{ key: "ordinary", label: "普通立项" }, { key: "child", label: "子项目立项" }],
+      items: [{ key: "ordinary", label: "主项目立项" }, { key: "child", label: "子项目立项" }],
       onClick: ({ key }) => key === "child" ? openSubproject() : openCreation(),
     }}>
       <Button className="commercial-toolbar-action" type="primary" icon={<PlusOutlined aria-hidden />}>发起项目立项申请</Button>

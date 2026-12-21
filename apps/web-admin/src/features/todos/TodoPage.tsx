@@ -1,3 +1,4 @@
+import { InitiationReview } from "../projects/InitiationReview";
 import { AcceptanceReview, AcceptanceReviewContext } from "../settlement/AcceptanceReview";
 import { RecruitmentRequestDetail } from "../recruitment/RecruitmentRequestDetail";
 import { AttendanceMonthTodo } from "../attendance-month/AttendanceMonthTodo";
@@ -14,6 +15,8 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import type { Schema } from "../projects/api";
 import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { TodoList, type TodoListProps } from "./TodoList";
+import { ApprovalProgress, HandlerSummary } from "./ApprovalProgress";
+import { BusinessAudit } from "../audit/BusinessAudit";
 import "./todos.css";
 
 import { SubprojectInheritance } from "../projects/SubprojectInheritance";
@@ -38,6 +41,8 @@ const date = formatDateTime;
 function todoMetadata(task: TaskDetail) {
   return [
     { key: "initiator", label: "发起人", value: task.initiator_name },
+    ...(task.submitted_by_name ? [{key:"proxy",label:"代提人",value:task.submitted_by_name}] : []),
+    ...(task.current_node_name ? [{key:"node",label:task.current_node_name,value:<HandlerSummary task={task}/>}] : []),
     { key: "department", label: "发起部门", value: task.initiator_department_name || "—" },
     { key: "created", label: "提交时间", value: date(task.created_at) },
     ...(task.handled_at ? [{ key: "handled", label: "处理时间", value: date(task.handled_at) }] : []),
@@ -141,7 +146,8 @@ function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["Accept
 function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => todoApi.detail(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const mutation = useMutation(state.deny);
-  const [form] = Form.useForm<{ reason: string }>();
+  const [form] = Form.useForm<{ reason: string; edit_reason: string }>();
+  const [reviewEdits, setReviewEdits] = useState<{version: number; changes: Record<string, unknown>}>();
   const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
   const authorityRevision = useRef(0);
   useEffect(() => {
@@ -151,6 +157,12 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   }, []);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
+  if (task.history_only) return <ReviewWorkspace title={task.title} description={task.current_node_name || "处理记录"}
+    back={{label:"返回待办中心",onClick:()=>navigate("/todos")}}
+    status={<EnumTag domain="todo" value={task.status}/>} metadata={[]} history={null} decision={null}>
+    <ApprovalProgress task={task}/>
+    {task.type==="TRIAL_FAILURE_CONFIRM" && task.status==="PENDING" && task.project_id && <Button onClick={()=>navigate(`/trials/${task.project_id}`)}>查看试标</Button>}
+  </ReviewWorkspace>;
   if ("onboarding_id" in task && task.onboarding_id) return <ReviewWorkspace title={task.title} description="入职跟进"
     back={{ label: "返回待办中心", onClick: () => navigate("/todos") }}
     actions={<Button type="primary" onClick={() => navigate(`/hr/onboarding/${task.onboarding_id}`)}>查看入职清单</Button>}
@@ -175,6 +187,9 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   const canApprove = isQuotation(task) || task.application?.can_approve;
   const canReturn = isQuotation(task) || task.application?.can_return;
   const subjectVersion = isQuotation(task) ? task.quotation.version : task.application?.version ?? 0;
+  const unified = !quotationTask && task.application?.initiation_source ? task.application : undefined;
+  const changes = unified && reviewEdits?.version === subjectVersion ? reviewEdits.changes : {};
+  const modified = Object.keys(changes).length > 0;
   const records = isQuotation(task) ? task.quotation.events.filter(event => ["APPROVE", "RETURN"].includes(event.action)).map(event => ({ round: task.round, decided_at: event.recorded_at, decision: event.action === "APPROVE" ? "APPROVED" : "RETURNED", reviewer_id: event.actor_id, reviewer_name: event.actor_name, reason: event.reason })) : task.application?.review_history ?? task.review_history ?? [];
   const review = (decision: "APPROVE" | "RETURN") => {
     if (!task.can_review || !(decision === "APPROVE" ? canApprove : canReturn) || mutation.pending) return;
@@ -183,11 +198,21 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
       form.setFields([{ name: "reason", errors: ["请填写退回原因"] }]);
       return;
     }
-    const content = JSON.stringify({ id, subjectVersion, decision, reason });
+    if (Array.isArray(changes.append_attachment_file_ids) && changes.append_attachment_file_ids.includes(0)) {
+      form.setFields([{ name: "edit_reason", errors: ["请完成上传或移除失败附件"] }]);
+      return;
+    }
+    const editReason = (form.getFieldValue("edit_reason") ?? "").trim();
+    if (modified && !editReason) {
+      form.setFields([{ name: "edit_reason", errors: ["请填写修改说明"] }]);
+      return;
+    }
+    const edits = modified ? { business_changes: changes, edit_reason: editReason } : {};
+    const content = JSON.stringify({ id, subjectVersion, decision, reason, edits });
     if (attempt.current?.content !== content) attempt.current = { content, key: createIdempotencyKey() };
     const revision = authorityRevision.current;
     void mutation.run(
-      () => todoApi.review(id, subjectVersion, decision, reason, child ? { idempotency_key: attempt.current!.key } : {}),
+      () => todoApi.review(id, subjectVersion, decision, reason, child || unified ? { idempotency_key: attempt.current!.key, ...edits } : {}),
       () => { refreshTodos(); if (revision === authorityRevision.current) state.reload(); },
     );
   };
@@ -214,13 +239,15 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
         : task.can_review && (canApprove || canReturn) ? <>
           <h2>立项审核</h2>
           <Form form={form} layout="vertical" disabled={mutation.pending}>
+            {modified && <Form.Item name="edit_reason" label="修改说明" required><Input.TextArea rows={3} maxLength={1000} /></Form.Item>}
             <Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea showCount rows={4} maxLength={1000} /></Form.Item>
-            <Space wrap>{canApprove && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过并立项</Button>}{canReturn && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回申请</Button>}</Space>
+            <Space wrap>{canApprove && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>{modified ? "保存修改并通过" : "通过并立项"}</Button>}{canReturn && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>{modified ? "保存修改并退回" : "退回申请"}</Button>}</Space>
           </Form>
         </> : <ReadonlyDecision />}
     </>}>
     {task.can_review && task.status === "PENDING" && records.at(-1)?.decision === "RETURNED" && <Alert type="warning" showIcon title="最近一次退回意见" description={String(records.at(-1)?.reason || "未填写原因")} />}
     <RoutingAssignment assignment={task} taskId={id} onSaved={state.reload} onDenied={state.deny} />
+    {unified && <InitiationReview key={unified.version} application={unified} pending={mutation.pending} changes={changes} onChanges={next => setReviewEdits({ version: subjectVersion, changes: next })} />}
     {childSnapshot && <><Descriptions bordered column={{ xs: 1, sm: 2 }} items={[{ key: "name", label: "子项目名称", children: String(task.submitted_snapshot.project_name ?? "—") }, { key: "pm", label: "子项目 PM", children: String(task.submitted_snapshot.pm_name ?? "—") }, ...(Number(task.submitted_snapshot.flow_revision ?? 1) >= 7 ? [] : [{ key: "method", label: "计价方式", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.pricing_method ?? "—") }, { key: "price", label: "单价（CNY）", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.unit_price ?? "—") }])]} /><SubprojectInheritance compact snapshot={{ ...task.submitted_snapshot, pm_name: undefined }} /><Typography.Paragraph type="secondary">由具备当前权限和数据范围的候选审核人处理，发起人不能自审。</Typography.Paragraph></>}
 
     {!childSnapshot && <SubmissionDetails snapshot={task.submitted_snapshot} quotation={quotationTask} />}
@@ -228,6 +255,11 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
 }
 
 export default function TodoPage({ path, navigate, ...access }: TodoListProps & { path: string }) {
+  const batchKey = new URLSearchParams(window.location.search).get("operation_batch");
+  if (path === "/todos" && batchKey) return <Space orientation="vertical" style={{width:"100%"}}>
+    <Button onClick={()=>navigate("/todos")}>返回待办中心</Button>
+    <BusinessAudit source="MESSAGE" batchKey={batchKey}/>
+  </Space>;
   if (path === "/todos") return <TodoList navigate={navigate} {...access} />;
 
   const match = /^\/todos\/(\d+)$/.exec(path);

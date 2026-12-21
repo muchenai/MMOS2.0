@@ -721,3 +721,17 @@ def test_tax_correction_same_tax_same_identity():
         result.status_code,
         result.json().get("detail"),
     )
+
+
+def test_requires_effective_price_on_both_creating_and_submitting():
+    _, pm, project, row, body = setup_v2()
+    project.quotation_timing = "DEFERRED_BEFORE_ACCEPTANCE"
+    project.requires_trial = False
+    project.save(update_fields=["quotation_timing", "requires_trial"])
+    for response in (
+        post(pm, BASE, {**body, "idempotency_key": "second-batch"}),
+        action(pm, row, "submit"),
+    ):
+        assert response.status_code == 409, response.content
+        assert "QUOTATION_REQUIRED_BEFORE_ACCEPTANCE" in response.json()["detail"]
+    assert pm.get(f"{BASE}/{row['acceptance_id']}").json()["status"] == "DRAFT"

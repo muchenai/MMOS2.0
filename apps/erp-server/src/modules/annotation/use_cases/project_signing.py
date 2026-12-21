@@ -31,6 +31,16 @@ def project_quotation_summaries(actor, page, *, authorization):
         .order_by("project_id", "-round", "-pk")
         .distinct("project_id")
     }
+    deferred_ids = {p.pk for p in page if p.quotation_timing == "DEFERRED_BEFORE_ACCEPTANCE"}
+    if deferred_ids:
+        priced = set(
+            ProjectQuote.objects.filter(
+                project_id__in=deferred_ids, status="SUCCEEDED", unit_price__gt=0
+            ).values_list("project_id", flat=True)
+        )
+        for p in page:
+            if p.pk in deferred_ids:
+                p.pending_deferred_price = p.pk not in priced
     for project_id in quote_projects:
         source, current = approved.get(project_id), latest.get(project_id)
         result[project_id] = {

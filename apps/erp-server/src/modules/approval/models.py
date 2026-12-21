@@ -44,6 +44,7 @@ class ApprovalInstance(models.Model):
 
 
 class ApprovalTask(models.Model):
+    progress = models.JSONField(default=dict, blank=True)
     quotation_policy_version = models.ForeignKey(
         "QuotationApprovalPolicyVersion", null=True, blank=True, on_delete=models.PROTECT
     )
@@ -78,6 +79,11 @@ class ApprovalTask(models.Model):
 
     class Meta:
         db_table = "approval_task"
+        permissions = [
+            ("view_project_team_history", "查看项目团队已处理"),
+            ("view_hr_team_history", "查看人事团队已处理"),
+            ("view_finance_team_history", "查看财务团队已处理"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["instance", "round"],

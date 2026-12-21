@@ -12,7 +12,7 @@ import { refreshTodos } from "../todos/api";
 import { ApiError, type Schema } from "./api";
 import "./project-documents.css";
 import { ProjectIncentivePlans } from "../project-incentives/ProjectIncentivePlans";
-const conditions: Record<string, string> = { MANAGEMENT: "管理文档", OUTPUT: "产出表", QUOTATION: "报价" };
+const conditions: Record<string, string> = { MANAGEMENT: "管理表", OUTPUT: "产出表", QUOTATION: "报价" };
 
 function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { detail: Schema["ProjectStartupOut"]; onSaved: (detail: Schema["ProjectStartupOut"]) => void; onDenied: (error: Error) => void; onCancel: () => void; cancelRef: Ref<{ cancel: () => void }> }) {
   const [form] = Form.useForm<{ url: string }>();
@@ -57,6 +57,7 @@ function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { d
   return <>
     {modalContext}
     <div className="project-documents-body">
+      {detail.quotation_deferred && !detail.has_effective_quote && <Alert type="warning" title="待补报价 · 验收前补齐" />}
       {detail.project_status === "WAITING_START" && <Alert type="info" showIcon title="启动条件全部满足后自动启动" description={detail.missing_conditions.length ? `待完成：${detail.missing_conditions.map(key => conditions[key] ?? key).join("、")}` : undefined} />}
       {detail.progression_status === "FAILED" && <Alert type="warning" title="资料已保存，流程更新未完成" description={canSave ? "有待保存的资料，请先保存或取消，再重试流程更新。" : "无需重新填写资料，可单独重试流程更新。"} action={detail.can_retry ? <Button loading={repair.pending} disabled={canSave || mutation.pending} onClick={() => void repair.run(() => startupApi.retry(detail.project_id), onSaved)}>重试更新</Button> : undefined} />}
       {repair.error && <Alert type="error" title={repair.error.message} />}

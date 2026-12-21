@@ -202,8 +202,10 @@ def freeze_quotation_routing(task, decision):
     if decision["direct"]:
         raise HttpError(409, "免审决策不能创建人工审批任务")
     _task_owner(task, kind=decision["kind"])
+    from .progress import freeze
+
     if not decision["policy_version_id"]:
-        return task
+        return freeze(task)
     if task.routing_version_id or task.quotation_policy_version_id or task.assignment_version:
         raise HttpError(409, "任务已冻结审批分派")
     version = QuotationApprovalPolicyVersion.objects.select_related("policy").get(
@@ -223,7 +225,7 @@ def freeze_quotation_routing(task, decision):
         actor_id=task.initiator_id,
         reason="提交时冻结报价审批候选名单",
     )
-    return task
+    return freeze(task)
 
 
 def _quotation_task_kind(task):
@@ -753,6 +755,9 @@ def save_quotation_reassignment(actor, task_id, data):
         sources=payload["sources"],
         candidates=[row for row in payload["candidates"] if row["eligible"]],
     )
+    from .progress import freeze
+
+    freeze(task)
     record_business_operation(
         actor=actor,
         action="approval.task_reassigned",

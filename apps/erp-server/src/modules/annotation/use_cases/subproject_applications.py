@@ -120,6 +120,8 @@ def editable_inheritance(application, parent, data):
 
 @transaction.atomic
 def save_subproject_application(actor, data):
+    from ..flow_revision import unified_initiation_enabled
+
     lock_structure_mutation()
     payload = validated(SubprojectDraftInput, data)
     # exclude_unset preserves explicitly entered name/quote when parent changes.
@@ -137,6 +139,10 @@ def save_subproject_application(actor, data):
         application = rows.filter(actor=actor, idempotency_key=payload["idempotency_key"]).first()
         if application and application.project_type != "SUBPROJECT":
             raise HttpError(409, "幂等键已用于其他申请")
+    if not application and unified_initiation_enabled():
+        raise HttpError(409, "请从统一立项表单新建子项目")
+    if application and application.initiation_source:
+        raise HttpError(409, "请从统一立项表单保存")
     target = draft_target(actor, {key: payload[key] for key in data}, application, lock=True)
     parent, person, revision = target.parent, target.initiator, target.revision
     if application:

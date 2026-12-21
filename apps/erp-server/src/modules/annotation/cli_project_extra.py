@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from typing import Literal
 
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
@@ -86,6 +87,7 @@ from .schemas import (
     RequirementOut,
     RequirementSubmit,
     TrialCorrection,
+    TrialFailureDecision,
     TrialOut,
     TrialRetrospectiveComplete,
     TrialRetrospectiveStart,
@@ -138,6 +140,10 @@ class ProjectSigningTodosInput(OffsetPageInput):
 
 class RequirementCustomerOptionsInput(SearchPageInput):
     customer_id: PositiveId | None = None
+
+
+class ApplicationPmOptionsInput(SearchPageInput):
+    application_id: PositiveId | None = None
 
 
 class QuotationAdjustmentContextInput(SearchPageInput):
@@ -247,6 +253,12 @@ ApplicationForceWithdrawCliInput = strict_input_from(
     "CliApplicationForceWithdrawInput",
     ApplicationWithdraw,
     extra_fields={"id": (PositiveId, ...)},
+)
+TrialDecisionCliInput = strict_input_from(
+    "CliTrialDecisionInput",
+    TrialFailureDecision,
+    extra_fields={"trial_id": (PositiveId, ...)},
+    exclude=("idempotency_key",),
 )
 TrialCorrectionCliInput = strict_input_from(
     "CliTrialCorrectionInput",
@@ -447,7 +459,7 @@ READ_SPECS: tuple[OperationSpec, ...] = (
     read_spec(
         "application.pmo.pm-options",
         "application:read",
-        SearchPageInput,
+        ApplicationPmOptionsInput,
         paged_output(Options),
         f"GET {_PREFIX}applications/pmo/pm-options",
         group="project",
@@ -701,6 +713,18 @@ SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         confirmation_mode="session",
     ),
     write_spec(
+        "trial.failure-decision",
+        "trial:failure-decision",
+        TrialDecisionCliInput,
+        TrialOut,
+        f"POST {_PREFIX}trials/{{trial_id}}/failure-decision",
+        group="project",
+        title_zh="确认、驳回或撤回试标外因",
+        confirmation_mode="session",
+        domain_idempotency_parameter="idempotency_key",
+        domain_idempotency_mapping="sha256(command_id + ':' + outer_key)",
+    ),
+    write_spec(
         "trial.correction",
         "trial:correction",
         TrialCorrectionCliInput,
@@ -775,13 +799,12 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         reason_code="RETIRED_ENDPOINT",
         reason=(
-            "带 parent_id 的子项目先读取父项目继承信息，再用 parent_version 和 "
-            "inheritance_token 保存申请。新建时填写 project_name，PMO 还须指定合格的 pm_id。"
-            "已有草稿沿用 application_id 和当前 version。"
-            "按 can_submit 或 can_direct_initiate 办理。"
-            "提交后由审批人按子项目待办审批。"
-            "第 7 版起普通项目由 PM 承接需求、提交申请，再由审批人办理。"
-            "早期普通项目支持 PMO 代发起，已有申请按版本和可用操作提交或直接立项。"
+            "新建主项目或子项目请使用 application.unified。"
+            "可用 SAVE 保存草稿，PM 用 SUBMIT 送审，PMO 用 DIRECT 确认立项。"
+            "填写 project_name，PMO 指定 pm_id。子项目提供 parent_id 与 parent_version。"
+            "已有草稿带 application_id 和当前 version，核对 can_submit 或 can_direct_initiate。"
+            "旧版子项目沿用 subproject.inheritance 取得 inheritance_token，"
+            "再用 subproject.application.save。"
         ),
         replacement_commands=(
             "requirement.claim",
@@ -794,6 +817,7 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
             "subproject.application.submit",
             "approval.subproject.approve",
             "subproject.application.direct-initiate",
+            "application.unified",
         ),
         confirmation_mode="session",
     ),
@@ -832,7 +856,8 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
         reason_code="RETIRED_ENDPOINT",
         reason=(
             "从本人待办逐张办理，用待办 ID 查询 approval.get，读取 acceptance.version。"
-            "普通项目以 task_id 和该版本审批，子项目在 ERP 审批待办中办理。"
+            "主项目和第 7 版起的子项目使用 task_id 和该版本审批。"
+            "早期子项目请在 ERP 审批待办中办理。"
         ),
         replacement_commands=(
             "approval.pending-inbox",
@@ -1127,6 +1152,10 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
     if command_id == "application.force-withdraw":
         app_id = params["id"]
         current = services.application_detail(actor, app_id)
+        if not current.get("can_force_withdraw"):
+            if current["status"] not in {"EDITING", "RETURNED", "SUBMITTED"}:
+                raise HttpError(409, "当前申请不可撤回")
+            raise PermissionDenied
         if current["version"] != params["version"]:
             raise HttpError(409, "立项申请版本已过期")
         bindings = {
@@ -1143,11 +1172,12 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         }
         return SensitivePreview(canonical, bindings, impact)
 
-    if command_id == "trial.correction":
+    if command_id in {"trial.correction", "trial.failure-decision"}:
         trial_id = params["trial_id"]
         trial = get_object_or_404(ProjectTrial, pk=trial_id)
         detail = services.trial_detail(actor, trial.project_id)
         if lock:
+            project_for_actor(actor, trial.project_id, lock=True)
             get_object_or_404(ProjectTrial.objects.select_for_update(), pk=trial_id)
             detail = services.trial_detail(actor, trial.project_id)
         if detail["version"] != params["version"]:
@@ -1160,6 +1190,32 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             "status": detail["status"],
             "result": detail["result"],
         }
+        if command_id == "trial.failure-decision":
+            decision = params["decision"]
+            flag = "can_withdraw_failure" if decision == "WITHDRAW" else "can_confirm_failure"
+            if not detail.get(flag):
+                raise PermissionDenied
+            if decision == "RETURN" and not params.get("reason", "").strip():
+                raise HttpError(422, "驳回必须填写原因")
+            bindings["round"] = detail["confirmation_round"]
+            return SensitivePreview(
+                canonical,
+                bindings,
+                {
+                    "action": command_id,
+                    "trial_id": trial_id,
+                    "project_id": trial.project_id,
+                    "decision": decision,
+                    "reason": params.get("reason", ""),
+                    "from_status": detail["project_status"],
+                    "to_status": {
+                        "WITHDRAW": "TRIAL",
+                        "APPROVE": "ENDED",
+                        "RETURN": "RETROSPECTIVE",
+                    }[decision],
+                    "reverses_failure_cost": decision == "WITHDRAW",
+                },
+            )
         impact = {
             "action": command_id,
             "trial_id": trial_id,
@@ -1319,10 +1375,15 @@ def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepare
         app_id = data.pop("id")
         result = services.force_withdraw_application(actor, app_id, data)
         return {"id": app_id}, result
-    if command_id == "trial.correction":
+    if command_id in {"trial.correction", "trial.failure-decision"}:
         trial_id = data.pop("trial_id")
         data["idempotency_key"] = _derived_key(command_id, key)
-        result = services.correct_trial_result(actor, trial_id, data)
+        submit = (
+            services.trial_failure_decision
+            if command_id == "trial.failure-decision"
+            else services.correct_trial_result
+        )
+        result = submit(actor, trial_id, data)
         return {"project_id": result["project_id"], "trial_id": trial_id}, result
     if command_id == "quotation.signing.confirm":
         quote_id = data.pop("id")
@@ -1364,7 +1425,7 @@ def sensitive_result(actor, command_id: str, reference: dict):
         return services.project_signing(actor, reference["project_id"])
     if command_id == "application.force-withdraw":
         return services.application_detail(actor, reference["id"])
-    if command_id == "trial.correction":
+    if command_id in {"trial.correction", "trial.failure-decision"}:
         return services.trial_detail(actor, reference["project_id"])
     if command_id == "quotation.signing.confirm":
         return services.quotation_detail(actor, reference["id"])

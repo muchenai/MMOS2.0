@@ -154,6 +154,12 @@ def download_command(request, command_id, params, operation_revision=None):
             hint=format_validation_errors(exc.errors(include_url=False, include_input=False)),
         ) from None
     arguments = validated.model_dump()
+    if command_id == "file.download" and (
+        arguments.get("requirement_id") or arguments.get("application_id")
+    ):
+        scope = "application:read" if arguments.get("application_id") else "requirement:read"
+        if scope not in request.auth.scopes:
+            raise CliError("SCOPE_DENIED", 403)
     adapter = domain_adapter_for_spec(spec, required_method="cli_download_command")
     with cli_audit_context(
         request_id=request.request_id,
@@ -249,6 +255,11 @@ def _upload_spec(request, revision=None):
 
 def upload_file(request, **data):
     _upload_spec(request, data["operation_revision"])
+    if (
+        data["purpose"] == "REQUIREMENT_ATTACHMENT"
+        and "requirement:write" not in request.auth.scopes
+    ):
+        raise CliError("SCOPE_DENIED", 403)
     for key in ("purpose", "idempotency_key", "operation_revision"):
         if contains_nul(data.get(key)):
             raise CliError("INVALID_PARAMS", 422, hint=NUL_ERROR_DETAIL)

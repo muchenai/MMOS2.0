@@ -20,10 +20,12 @@ class ProjectQuote(models.Model):
         default="ORDINARY",
         choices=[
             ("ORDINARY", "普通报价"),
+            ("INITIATION", "主项目立项报价"),
             ("SUBPROJECT", "子项目立项报价"),
             ("HISTORICAL_IMPORT", "历史导入报价"),
         ],
     )
+    is_deferred_completion = models.BooleanField(default=False)
     source_application = models.OneToOneField(
         "annotation.ProjectInitiationRequest",
         null=True,
@@ -110,7 +112,7 @@ class ProjectQuote(models.Model):
                 condition=models.Q(source="ORDINARY", source_application__isnull=True)
                 & (models.Q(is_legacy=True) | models.Q(trial_result_revision__isnull=False))
                 | models.Q(
-                    source="SUBPROJECT",
+                    source__in=["SUBPROJECT", "INITIATION"],
                     is_legacy=False,
                     source_application__isnull=False,
                     trial_result_revision__isnull=True,

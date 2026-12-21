@@ -1,7 +1,9 @@
+import dayjs from "dayjs";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Empty, Segmented, Select, Space, Table, Tabs, Tag } from "antd";
+import { Alert, Button, DatePicker, Empty, Modal, Segmented, Select, Space, Table, Tabs, Tag } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { EntityListPage, clickableRow } from "@mmos/ui";
+import { HandlerSummary, ApprovalProgress } from "./ApprovalProgress";
 import { TODO_CHANGED, todoApi, type TodoTab } from "./api";
 import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
@@ -20,6 +22,7 @@ import { useTodoChoice, useTodoPageRange, useTodoPagination } from "./useTodoVie
 
 const types: Record<string, string> = {
   RECRUITMENT_REQUEST: "招聘提报审批",
+  TRIAL_FAILURE_CONFIRM: "外因确认",
   PROJECT_INITIATION: "立项审核", PROJECT_SUBPROJECT: "子项目立项审核",
   PROJECT_QUOTATION: "报价审核", PROJECT_QUOTATION_AMENDMENT: "报价修改审核",
   PROJECT_ACCEPTANCE: "验收审核",
@@ -36,7 +39,7 @@ const pendingExtraTypes: { value: string; label: string }[] = [
   { value: "PERSONNEL_RETURN", label: "短期使用待归还" },
 ];
 const descriptions: Record<TodoTab, string> = {
-  PENDING: "需要你审核或处理的事项", HANDLED: "查看处理结果与审核记录", INITIATED: "跟踪你提交的申请进度",
+  TEAM_HANDLED: "团队已处理", PENDING: "需要你审核或处理的事项", HANDLED: "查看处理结果与审核记录", INITIATED: "跟踪你提交的申请进度",
 };
 
 const DENIED_CATEGORY_MESSAGES: Record<"INVOICE" | "OPERATING" | "SIGNING", string> = {
@@ -58,15 +61,20 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
   const { offset, pageSize, pagination } = paging;
   const [search, setSearch] = useState("");
   const [taskType, setTaskType] = useState<string>("");
+  const [history,setHistory]=useState<{handler?:string;initiator?:string;result?:string;date_from?:string;date_to?:string}>({});
+  const [work,setWork]=useState<Schema["TodoOut"]>();
+  const handled = tab === "HANDLED" || tab === "TEAM_HANDLED";
+  const apply = (patch:typeof history) => {setHistory(current=>({...current,...patch}));pagination.onChange(1,pageSize);};
+  const open = (row:InboxItem) => row.approval?.work_item_id ? setWork(row.approval) : navigate(row.target_url);
   const state = useResource(useCallback(async (signal: AbortSignal): Promise<{ count: number; items: InboxItem[] }> => {
-    const filters = { search: search || undefined, task_type: taskType || undefined };
+    const filters = { ...history, search: search || undefined, task_type: taskType || undefined };
     if (tab === 'PENDING') return todoApi.pendingInbox(offset, pageSize, signal, filters);
     const page = await todoApi.list(tab, offset, signal, pageSize, filters);
     return { count: page.count, items: page.items.map(approval => ({
-      key: `APPROVAL:${approval.id}`, kind: 'APPROVAL', target_url: `/todos/${approval.id}`,
+      key: `${approval.work_item_id ? "WORK" : "APPROVAL"}:${approval.id}`, kind: 'APPROVAL', target_url: `/todos/${approval.id}`,
       title: approval.title, created_at: approval.created_at, approval, project_name: '', person_name: '',
     })) };
-  }, [tab, offset, pageSize, search, taskType]), { refreshOnPermissionsChanged: true });
+  }, [tab, offset, pageSize, search, taskType, history]), { refreshOnPermissionsChanged: true, preserveDataOnReload:true, preserveDataOnError:true });
   const { reload } = state;
   useEffect(() => {
     if (tab !== 'PENDING') return;
@@ -75,13 +83,15 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
   }, [tab, reload]);
   useTodoPageRange(state.data?.count, paging);
   const typeOptions = [
-    ...Object.entries(types).map(([value, label]) => ({ value, label })),
+    ...Object.entries(types).filter(([value])=>tab !== "TEAM_HANDLED" || value !== "HR_CONTRACT_RENEWAL").map(([value, label]) => ({ value, label })),
     ...(tab === 'PENDING' ? pendingExtraTypes : []),
+    ...(handled ? [{value:"PROJECT_SIGNING",label:"签单"},{value:"PENDING_QUOTATION",label:"待报价"},{value:"INVOICE_PENDING",label:"待开票"}] : []),
   ];
-  const hasFilters = search !== "" || taskType !== "";
+  const hasFilters = search !== "" || taskType !== "" || Object.values(history).some(Boolean);
   const resetFilters = () => {
     setSearch("");
     setTaskType("");
+    setHistory({});
     pagination.onChange(1, pageSize);
   };
   return <>
@@ -106,21 +116,31 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
           options={typeOptions}
           onChange={value => { setTaskType(value ?? ""); pagination.onChange(1, pageSize); }}
         />
+        {tab !== "PENDING" && <>
+          <ControlledSearchInput value={history.handler ?? ""} aria-label="实际处理人" placeholder="实际处理人" style={{width:142}} onSearch={handler=>apply({handler})}/>
+          <ControlledSearchInput value={history.initiator ?? ""} aria-label="发起人筛选" placeholder="发起人" style={{width:130}} onSearch={initiator=>apply({initiator})}/>
+          <Select aria-label="处理结果筛选" allowClear placeholder="处理结果" style={{width:120}} value={history.result} onChange={result=>apply({result})}
+            options={[["APPROVED","通过"],["RETURNED","退回"],["REJECTED","驳回"],["CANCELLED","撤回"],["DONE","已办结"],["COMPLETED","已完成"]].map(([value,label])=>({value,label}))}/>
+          <DatePicker.RangePicker value={history.date_from && history.date_to ? [dayjs(history.date_from),dayjs(history.date_to)] : null} onChange={(_,dates)=>apply({date_from:dates[0] || undefined,date_to:dates[1] || undefined})}/>
+        </>}
         {hasFilters && <Button onClick={resetFilters}>清除条件</Button>}
         <Button type="text" icon={<ReloadOutlined />} onClick={state.reload} disabled={state.loading}>刷新</Button>
       </Space>
     </div>
+    {state.data && state.error && <Alert type="warning" title={state.error.message}/>}
+    <Modal open={!!work} title={work?.title} footer={null} onCancel={()=>setWork(undefined)}>{work && <ApprovalProgress task={work}/>}</Modal>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table
       className="todo-table" rowKey="key" size="middle" tableLayout="fixed"
-      dataSource={state.data.items} onRow={row => clickableRow(() => navigate(row.target_url))}
-      scroll={{ x: tab === "PENDING" ? 660 : 780 }}
-      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={hasFilters ? "没有符合筛选条件的事项" : tab === "PENDING" ? "当前没有需要你处理的事项" : tab === "HANDLED" ? "暂无已处理记录" : "暂无发起记录"} /> }}
+      dataSource={state.data.items} onRow={row => clickableRow(() => open(row))}
+      scroll={{ x: tab === "PENDING" ? 835 : 955 }}
+      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={hasFilters ? "没有符合筛选条件的事项" : tab === "PENDING" ? "当前没有需要你处理的事项" : handled ? "暂无已处理记录" : "暂无发起记录"} /> }}
       pagination={{ ...pagination, total: state.data.count }}
       columns={[
         { title: "事项", key: "subject", render: (_, { title, approval, project_name, reason_label, period_summary, hours_summary }) => <div className="todo-subject">
           <span className="todo-subject-title" title={title}>{title}</span>
           <div className="todo-secondary">{approval ? <>
-            <span>{types[approval.type] ?? "业务审核"}</span>{approval.overdue && <Tag color="orange">逾期未评定</Tag>}
+            <span>{approval.work_item_id ? approval.current_node_name : types[approval.type] ?? "业务审核"}</span>
+            {approval.submitted_by_name && <span>代提人 {approval.submitted_by_name}</span>}{approval.overdue && <Tag color="orange">逾期未评定</Tag>}
             {approval.remaining_count != null && <span>剩余 {approval.remaining_count} 人</span>}
             {approval.customer_name && <span>{approval.customer_name}</span>}{approval.round > 1 && <span>第 {approval.round} 次提交</span>}
           </> : <>
@@ -133,9 +153,10 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
         { title: tab === "PENDING" ? "相关人员" : "发起人", key: "person", width: 160, render: (_, { approval, person_name }) => approval
           ? <div className="todo-person"><span>{personName(approval.initiator_name)}</span><span className="todo-muted">{approval.initiator_department_name || "—"}</span></div>
           : person_name || "—" },
-        ...(tab !== "PENDING" ? [{ title: tab === "HANDLED" ? "处理结果" : "当前状态", key: "status", width: 110, render: (_: unknown, row: InboxItem) => row.approval && <EnumTag domain="todo" value={row.approval.status} /> }] : []),
-        { title: tab === "PENDING" ? "待办时间" : tab === "HANDLED" ? "处理时间" : "提交时间", key: "time", width: 160, render: (_, row) => <time className="todo-date">{formatDateTime(tab === "HANDLED" ? row.approval?.handled_at : row.created_at)}</time> },
-        { title: "操作", key: "action", width: 90, render: (_, row) => <Button type="link" onClick={event => { event.stopPropagation(); navigate(row.target_url); }}>
+        {title:handled ? "实际处理人" : "审批进度",key:"progress",width:175,render:(_,row)=>row.approval && <HandlerSummary task={row.approval}/>},
+        ...(tab !== "PENDING" ? [{ title: handled ? "处理结果" : "当前状态", key: "status", width: 110, render: (_: unknown, row: InboxItem) => row.approval?.work_item_id ? (row.approval.status==="DONE" ? "已处理" : "已关闭") : row.approval && <EnumTag domain="todo" value={row.approval.status} /> }] : []),
+        { title: tab === "PENDING" ? "待办时间" : handled ? "处理时间" : "提交时间", key: "time", width: 160, render: (_, row) => <time className="todo-date">{formatDateTime(handled ? row.approval?.handled_at : row.created_at)}</time> },
+        { title: "操作", key: "action", width: 90, render: (_, row) => <Button type="link" onClick={event => { event.stopPropagation(); open(row); }}>
           {row.kind === 'APPROVAL' ? (row.approval?.can_review ? '处理' : '查看') : inboxAction[row.kind]}
         </Button> },
       ]}
@@ -172,7 +193,7 @@ export function TodoList({ navigate, canManageSigning, canViewInvoiceTasks, canS
   const [scope, setScope] = useTodoChoice('scope', 'mine', ['mine', 'managers'], undefined, { forceInitial: hasExplicitCategory });
   const [managerTab, setManagerTab] = useTodoChoice('supervision', 'operating', ['operating', 'business']);
   const [category, setCategory] = useTodoChoice<TodoCategory>('category', 'APPROVAL', TODO_CATEGORIES, 'todo_category');
-  const [tab, setTab] = useTodoChoice<TodoTab>('approval', 'PENDING', ['PENDING', 'HANDLED', 'INITIATED']);
+  const [tab, setTab] = useTodoChoice<TodoTab>('approval', 'PENDING', ['PENDING', 'HANDLED', 'TEAM_HANDLED', 'INITIATED']);
   const [work, setWork] = useTodoChoice<'PENDING' | 'ALL' | 'STARTUP'>('work', 'PENDING', ['PENDING', 'ALL', 'STARTUP']);
   const [deniedCategory, setDeniedCategory] = useState<'INVOICE' | 'OPERATING' | 'SIGNING' | null>(null);
   useEffect(() => {
@@ -281,7 +302,7 @@ export function TodoList({ navigate, canManageSigning, canViewInvoiceTasks, canS
         { key: 'PROJECT_WORK', label: '项目事项' }, ...(canManageSigning ? [{ key: 'SIGNING', label: '签单待办' }] : []),
       ]} />
     {supervising ? <ManagerTodos navigate={navigate} showBusiness={managerTab === 'business'} /> : <>
-      {active === 'APPROVAL' && <><Tabs className="todo-secondary-tabs" activeKey={tab} onChange={value => setTab(value as TodoTab)} items={[{ key: 'PENDING', label: '待我处理' }, { key: 'HANDLED', label: '我已处理' }, { key: 'INITIATED', label: '我发起的' }]} /><ApprovalList key={tab} tab={tab} navigate={navigate} /></>}
+      {active === 'APPROVAL' && <><Tabs className="todo-secondary-tabs" activeKey={tab} onChange={value => setTab(value as TodoTab)} items={[{ key: 'PENDING', label: '待我处理' }, { key: 'HANDLED', label: '我已处理' }, { key: 'TEAM_HANDLED', label: '团队已处理' }, { key: 'INITIATED', label: '我发起的' }]} /><ApprovalList key={tab} tab={tab} navigate={navigate} /></>}
       {active === 'INVOICE' && <InvoiceTodos key={canSearchInvoiceTasks ? 'search' : 'browse'} navigate={navigate} canSearch={canSearchInvoiceTasks} canProcess={canProcessInvoices} permissionsLoading={permissionsLoading} />}
       {active === 'OPERATING' && <OperatingIssues navigate={navigate} compact />}
       {active === 'PROJECT_WORK' && <><Tabs className="todo-secondary-tabs" activeKey={work} onChange={value => setWork(value as typeof work)} items={[{ key: 'PENDING', label: '待处理事项' }, { key: 'ALL', label: '全部事项' }, { key: 'STARTUP', label: '项目资料待办' }]} /><ProjectWorkItems key={work} mode={work} navigate={navigate} compact /></>}

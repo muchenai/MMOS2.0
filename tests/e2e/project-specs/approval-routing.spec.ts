@@ -38,7 +38,7 @@ test("published routing freezes ordinary and child tasks, isolates assigned revi
   expect((await (await pmo.request.get(`${routing}todos/${legacy.todo_id}`)).json()).routing_mode).toBe("LEGACY");
   const page = await config.newPage(); const configRequests: string[] = []; page.on("request", request => { if (request.url().includes("/api/v1/")) configRequests.push(new URL(request.url()).pathname); });
   await page.goto("/project-group-settings"); await expect(page.getByRole("heading", { name: "审批配置" })).toBeVisible(); await expect(page.getByRole("heading", { name: "自动建群设置" })).toHaveCount(0);
-  for (const [label, kind] of [["普通项目", "ORDINARY"], ["子项目", "SUBPROJECT"]]) {
+  for (const [label, kind] of [["主项目", "ORDINARY"], ["子项目", "SUBPROJECT"]]) {
    await page.getByRole("region", { name: "审批配置", exact: true }).getByText(label, { exact: true }).click(); await page.getByRole("switch", { name: "启用审批配置" }).check();
    await selectPerson(page, "合成任务审核甲"); await selectPerson(page, "合成PMO"); await page.getByLabel("变更原因", { exact: true }).fill(`配置${label}候选`);
    await clickWrite(page, "核对审批人", `/project-routing/${kind}/preview`); await expect(page.getByRole("region", { name: "审批人核对" })).toContainText("合成任务审核甲");

@@ -680,8 +680,9 @@ def test_scope_limited_fields_and_version_conflict(admin, setup_project):
     assert outsider.get(path + "/history").status_code == 404
     assert (
         patch(pm, path, {"version": 1, "project_name": "更新名称", "remarks": "进展"}).status_code
-        == 200
+        == 403
     )
+    assert patch(pm, path, {"version": 1, "remarks": "进展"}).status_code == 200
     assert patch(pm, path, {"version": 1, "remarks": "过期"}).status_code == 409
     assert patch(admin, path, {"version": 2, "customer_id": 1}).status_code == 422
 
@@ -713,7 +714,8 @@ def test_project_basics_roles_are_current_data_and_do_not_rewrite_application(ad
         "deputy_pm_id": person.pk,
         "mentor_pm_id": person.pk,
     }
-    response = patch(pm, path, values)
+    assert patch(pm, path, values).status_code == 403
+    response = patch(admin, path, values)
     assert response.status_code == 200, response.content
     row = response.json()
     assert row["pa_name"] == "负责人"
@@ -1073,6 +1075,8 @@ def test_options_and_catalogs_deny_pm_and_requirements_keep_snapshot(admin, setu
             "claim",
             "can_unpublish",
             "can_relist",
+            "attachments",
+            "attachment_count",
             "flow_revision",
             "unpublished_at",
             "unpublish_reason",

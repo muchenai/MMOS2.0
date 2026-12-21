@@ -7,7 +7,12 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
-def identity_settings(settings):
+def identity_settings(settings, monkeypatch):
+    # 复现字典切换前的历史申请及未完结复盘，验证旧单仍可续办。
+    monkeypatch.setattr("modules.annotation.use_cases.trials.current_failure_flow", lambda: "")
+    monkeypatch.setattr(
+        "modules.annotation.use_cases.trial_revision7.current_failure_flow", lambda: ""
+    )
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]

@@ -15,7 +15,15 @@ class ProjectPersonnelCostLabel(StrictSchema):
     pending: bool
 
 
+class RosterCost(StrictSchema):
+    month: date
+    daily_rate: str | None
+
+
 class ProjectPersonnelOut(Schema):
+    roster_employment_type: str = ""
+    roster_is_part_time: bool = False
+    roster_cost: RosterCost | None = None
     person_id: int | None = None
     candidate_id: int | None = None
     onboarding_id: int | None = None
@@ -87,6 +95,8 @@ class ProjectPersonnelBackgroundOut(StrictSchema):
 
 
 class ProjectPersonnelProfileOut(StrictSchema):
+    roster_employment_type: str = ""
+    roster_is_part_time: bool = False
     key: str
     person_id: int | None = None
     employee_no: str

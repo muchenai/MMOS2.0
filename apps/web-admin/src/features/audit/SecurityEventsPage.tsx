@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import dayjs from "dayjs";
-import { Button, Select, Space, Table, Tooltip, Typography } from "antd";
+import { Button, Select, Space, Table, Tabs, Tooltip, Typography } from "antd";
+import { BusinessAudit } from "./BusinessAudit";
 import { DateRangePicker, EntityListPage, FilterPanel, PageState, ValueTag } from "@mmos/ui";
 import type { components } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
@@ -85,6 +86,14 @@ function RequestIdCell({ value }: { value: string | null | undefined }) {
 }
 
 export function SecurityEventsPage() {
+  return <Tabs defaultActiveKey="security" destroyOnHidden items={[
+    {key:"security",label:"安全与登录审计",children:<SecurityEvents/>},
+    {key:"business",label:"业务操作与代操作审计",children:<BusinessAudit source="AUDIT"/>},
+    {key:"cli",label:"CLI 委托执行追踪",children:<BusinessAudit source="CLI"/>},
+  ]}/>;
+}
+
+function SecurityEvents() {
   const [items, setItems] = useState<Event[]>([]);
   const [page, setPage] = usePersistedState<number>("system.audit.page", 1, { normalize: normalizeAuditPage });
   const [filters, setFilters, resetFilters] = usePersistedState<AuditFilters>(
@@ -285,6 +294,9 @@ export function SecurityEventsPage() {
                 <OutcomeTag action={row.action} outcome={value} />
               ),
             },
+            { title:"客户端", dataIndex:"client_source", width:100, render:v=>v || "—" },
+            { title:"命令", dataIndex:"command_id", width:180, render:v=>v || "—" },
+            { title:"授权标识", dataIndex:"grant_id", width:220, render:(v:string|null)=><RequestIdCell value={v}/> },
             {
               title: "追踪编号",
               dataIndex: "request_id",

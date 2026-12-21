@@ -83,7 +83,7 @@ function QuotationList({ navigate, filters, onFilter }: { navigate: (path: strin
         { title: "PM", dataIndex: "pm_name", width: 100 },
         { title: "计价方式", dataIndex: "pricing_method", width: 100, render: (value: string | null) => value || "—" }, { title: "单价（CNY）", dataIndex: "unit_price", width: 120, render: (value: string | null) => formatUnitPrice(value) },
         { title: "报价次数", dataIndex: "submitted_round_count", width: 100 }, { title: "项目状态", dataIndex: "project_status", width: 110, render: (value: string) => <EnumTag domain="project" value={value} /> },
-        { title: "报价状态", dataIndex: "stage", width: 100, render: (value: string) => <EnumTag domain="quotation" value={value} /> }, { title: "更新时间", dataIndex: "updated_at", width: 160, render: formatDateTime },
+        { title: "报价状态", dataIndex: "stage", width: 132, render: (value: string, row) => row.is_deferred ? "先启动待补报价" : <EnumTag domain="quotation" value={value} /> }, { title: "更新时间", dataIndex: "updated_at", width: 160, render: formatDateTime },
         { title: "操作", fixed: "right", width: 150, render: (_, row) => <Button type="link" onClick={() => navigate(destination(row))}>{row.stage === "SUCCEEDED" ? "查看详情" : row.capabilities.can_create || row.capabilities.can_edit || row.capabilities.can_requote ? "提交项目报价" : row.capabilities.can_review ? "审核报价" : "查看详情"}</Button> },
       ]} />
     </div>}

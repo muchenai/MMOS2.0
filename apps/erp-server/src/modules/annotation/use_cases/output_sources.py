@@ -539,8 +539,18 @@ def save_output_source(
                 after_state=_state(row),
                 source_version=row.version,
             )
+            from modules.audit.services import record_business_operation
+
             from .output_binding import publish_output_binding
 
+            record_business_operation(
+                actor=actor,
+                action="project.output_configured",
+                object_type="project",
+                object_id=project_id,
+                before={"version": row.version - 1},
+                after={"version": row.version},
+            )
             if _before_publish:
                 _before_publish(project)
             publish_output_binding(actor, project, row)

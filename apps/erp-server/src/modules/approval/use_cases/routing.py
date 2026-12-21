@@ -511,6 +511,9 @@ def save_project_reassignment(actor, task_id, data):
         sources=payload["sources"],
         candidates=[row for row in payload["candidates"] if row["eligible"]],
     )
+    from .progress import freeze
+
+    freeze(task)
     record_business_operation(
         actor=actor,
         action="approval.task_reassigned",

@@ -56,7 +56,7 @@ export function ProjectStartup({ projectId, projectCode, projectName, onChanged,
   const denied = (error: Error) => { state.deny(error); onDenied(error); };
   return <Card title="启动资料" size="small" style={{ marginBottom: 16 }}>
     <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-      {detail.project_status === "WAITING_START" && <Typography.Text>报价与启动资料齐全后自动启动</Typography.Text>}
+      {detail.project_status === "WAITING_START" && <Typography.Text>{detail.quotation_deferred ? (detail.has_effective_quote ? "报价已生效" : "待补报价 · 验收前补齐") : "报价与启动资料齐全后自动启动"}</Typography.Text>}
       {detail.progression_status === "FAILED" && <Alert type="warning" showIcon title="资料已保存，流程更新未完成" description="无需重新填写资料，可重试更新。" />}
       {repair.error && <Alert type="error" title={repair.error.message} />}
       {detail.progression_status === "FAILED" && (detail.can_retry || detail.can_submit) && <Button loading={repair.pending} onClick={() => void repair.run(() => startupApi.retry(projectId), changed)}>重试更新</Button>}
@@ -71,7 +71,7 @@ export function ProjectStartup({ projectId, projectCode, projectName, onChanged,
         <Typography.Link href={detail.links.OUTPUT.url} target="_blank" rel="noreferrer">查看历史产出资料</Typography.Link>
         <Alert type="warning" title="历史产出资料尚未校验，请配置产出表完成来源校验。" />
       </div>}
-      {(focusKind === "OUTPUT" || detail.project_status !== "WAITING_START") && (detail.can_manage_output
+      {(focusKind === "OUTPUT" || detail.project_status !== "WAITING_START" || detail.missing_conditions.includes("OUTPUT")) && (detail.can_manage_output
         ? <ProjectOutputConfig projectId={projectId} projectCode={projectCode} projectName={projectName} initialUrl={detail.links.OUTPUT?.url} onDenied={denied} focusEditor={focusKind === "OUTPUT"} onSaved={() => { state.reload(); onChanged(); }} />
         : <>
           {detail.links.OUTPUT?.url && detail.links.OUTPUT.source_kind !== "HISTORICAL" && <Typography.Link href={detail.links.OUTPUT.url} target="_blank" rel="noreferrer">查看产出表</Typography.Link>}

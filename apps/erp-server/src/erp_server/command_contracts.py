@@ -62,9 +62,11 @@ SCOPE_LABELS: dict[str, str] = {
     "approval:acceptance:approve": "通过验收审批",
     "approval:acceptance:return": "退回验收审批",
     "file:write": "上传项目受控文件",
+    "requirement:ocr": "识别本人上传的需求原图",
     "requirement:write": "创建和修改需求、承接需求",
     "requirement:submit": "提交需求",
     "application:write": "修改和撤回立项申请",
+    "application:unified": "提交或确认统一立项申请",
     "application:submit": "提交立项申请",
     "quotation:write": "创建和修改报价",
     "quotation:submit": "提交报价",
@@ -87,6 +89,7 @@ SCOPE_LABELS: dict[str, str] = {
     "project:company:change": "变更项目开票客户主体",
     "project:signing:write": "维护项目签单状态",
     "application:force-withdraw": "强制撤回立项申请",
+    "trial:failure-decision": "确认、驳回或撤回试标外因",
     "trial:correction": "更正试标结果",
     "quotation:signing:confirm": "确认报价签单",
     "quotation:amendment:submit": "提交或直接生效报价变更",
@@ -352,6 +355,8 @@ SCOPE_LABELS: dict[str, str] = {
     "iam:authorization:write": "发布保存或删除细粒度业务权限配置",
     "iam:person-link:read": "查询系统登录账号与人员关联候选列表",
     "iam:person-link:write": "绑定系统登录账号与人员主档",
+    "audit:operations:read": "查询业务操作与委托记录",
+    "audit:operations:export": "导出脱敏业务操作记录",
     "audit:security-events:read": "查询安全审计事件日志",
 }
 

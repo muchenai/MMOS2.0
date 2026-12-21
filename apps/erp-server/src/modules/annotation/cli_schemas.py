@@ -15,6 +15,8 @@ from pydantic import Field, model_serializer
 
 from modules.iam.types import FinanceFieldAccessMap
 
+from .schemas import RequirementAttachment, TrialFailureOut
+
 
 class CliSparseProjection(Schema):
     """Project only reviewed keys while preserving sparse JSON and explicit nulls."""
@@ -85,6 +87,10 @@ class CliCompanySnapshot(Schema):
 
 
 class CliApplicationSnapshot(CliSparseProjection):
+    requires_trial: bool | None = None
+    quotation_timing: str | None = None
+    auto_create_feishu_group: bool | None = None
+    plan_end_date: date | None = None
     company_id: int | None = None
     company_snapshot: CliCompanySnapshot | None = None
     project_name: str | None = None
@@ -172,6 +178,7 @@ class CliApplicationQuotation(CliSparseProjection):
 
 
 class CliApplicationReview(CliSparseProjection):
+    edit_reason: str | None = None
     decision: str | None = None
     reason: str | None = None
     reviewer_id: int | None = None
@@ -425,6 +432,8 @@ class CliRequirementClaimSummary(Schema):
 
 
 class CliRequirementOut(Schema):
+    attachments: list[RequirementAttachment] = Field(default_factory=list)
+    attachment_count: int = 0
     name: str = Field(max_length=200)
     source_text: str = Field(default="", max_length=20000)
     customer_id: int
@@ -525,6 +534,13 @@ class CliApplicationInheritance(CliSparseProjection):
 
 
 class CliInitiationApplicationOut(Schema):
+    attachments: list[RequirementAttachment] = Field(default_factory=list)
+    attachment_round: int | None = None
+    initiation_source: str = ""
+    source_requirement_id: int | None = None
+    source_requirement_version: int | None = None
+    review_editable_fields: list[str] = Field(default_factory=list)
+    group_decision: str = ""
     routing_mode: str = "LEGACY"
     quotation_policy_kind: str | None = None
     quotation_policy_mode: str | None = None
@@ -583,7 +599,8 @@ class CliInitiationApplicationOut(Schema):
     effective_actions: list[str] = Field(default_factory=list)
 
 
-class CliTrialResultRevisionOut(Schema):
+class CliTrialResultRevisionOut(TrialFailureOut):
+    action: str = ""
     responsibility: str = ""
     recorded_by_name: str = "姓名未维护"
     revision: int
@@ -599,7 +616,11 @@ class CliTrialResultRevisionOut(Schema):
     effective_actions: list[str] = Field(default_factory=list)
 
 
-class CliTrialOut(Schema):
+class CliTrialOut(TrialFailureOut):
+    can_confirm_failure: bool = False
+    can_withdraw_failure: bool = False
+    can_resubmit_failure: bool = False
+    can_record_failure_review: bool = False
     output_binding_required: bool = False
     output_binding_valid: bool = False
     can_configure_output: bool = False
@@ -634,7 +655,7 @@ class CliTrialOut(Schema):
     effective_actions: list[str] = Field(default_factory=list)
 
 
-class CliTrialListItem(Schema):
+class CliTrialListItem(TrialFailureOut):
     output_binding_required: bool = False
     output_binding_valid: bool = False
     can_configure_output: bool = False
@@ -787,6 +808,8 @@ class CliQuotationHistoryOut(Schema):
 
 
 class CliQuotationOut(Schema):
+    is_deferred: bool = Field(default_factory=bool)
+    is_deferred_completion: bool = Field(default_factory=bool)
     flow_revision: int = 1
     project_type: str
     project_id: int
@@ -834,6 +857,7 @@ class CliQuotationOut(Schema):
 
 
 class CliQuotationListItem(Schema):
+    is_deferred: bool = Field(default_factory=bool)
     flow_revision: int = 1
     project_type: str
     project_id: int

@@ -4,7 +4,8 @@ from typing import Annotated, Literal
 
 from django.http import FileResponse, HttpResponse
 from django.views.decorators.debug import sensitive_variables
-from ninja import Query, Router
+from ninja import File, Query, Router
+from ninja.files import UploadedFile
 from pydantic import Field
 
 from erp_server.business import ERRORS, PositiveId
@@ -22,6 +23,7 @@ from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
 from .expense_loan_offset_api import router as expense_loan_offset_router
 from .external_people_api import router as external_people_router
+from .initiation_schemas import UnifiedApplicationInput
 from .maintenance_api import router as maintenance_router
 from .models import TrialStatus
 from .notification_api import router as notification_router
@@ -80,6 +82,7 @@ from .schemas import (
     ProjectPage,
     ProjectUpdate,
     ReassignInput,
+    RequirementAttachment,
     RequirementClaim,
     RequirementCreateInput,
     RequirementOut,
@@ -87,7 +90,9 @@ from .schemas import (
     RequirementSubmit,
     RequirementUnpublish,
     RequirementUpdate,
+    StagedRequirementFile,
     TrialCorrection,
+    TrialFailureDecision,
     TrialOut,
     TrialPage,
     TrialResultInput,
@@ -214,6 +219,79 @@ def requirement_customer_options(
     )
 
 
+@router.post("requirement-attachments", response={200: StagedRequirementFile, **ERRORS})
+def upload_requirement_attachment(
+    request,
+    file: File[UploadedFile],
+    initiation: bool = False,
+    application_id: PositiveId | None = None,
+):
+    return services.upload_requirement_attachment(
+        request.auth, file, initiation=initiation, application_id=application_id
+    )
+
+
+@router.get(
+    "requirements/{requirement_id}/attachments",
+    response={200: list[RequirementAttachment], **ERRORS},
+)
+def requirement_attachments(
+    request, requirement_id: int, response: HttpResponse, application_id: PositiveId | None = None
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.read_requirement_files(
+        request.auth, requirement_id, application_id=application_id
+    )
+
+
+@router.get("requirements/{requirement_id}/attachments/{file_id}", response={200: None, **ERRORS})
+def download_requirement_attachment(
+    request,
+    requirement_id: int,
+    file_id: int,
+    application_id: PositiveId | None = None,
+    preview: bool = False,
+):
+    return services.read_requirement_files(
+        request.auth,
+        requirement_id,
+        application_id=application_id,
+        file_id=file_id,
+        preview=preview,
+    )
+
+
+@router.get(
+    "applications/{application_id}/attachments",
+    response={200: list[RequirementAttachment], **ERRORS},
+)
+def application_attachments(
+    request, application_id: int, response: HttpResponse, submission_round: PositiveId | None = None
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.read_requirement_files(
+        request.auth, None, application_id=application_id, submission_round=submission_round
+    )
+
+
+@router.get("applications/{application_id}/attachments/{file_id}", response={200: None, **ERRORS})
+def download_application_attachment(
+    request,
+    application_id: int,
+    file_id: int,
+    submission_round: PositiveId | None = None,
+    preview: bool = False,
+):
+    return services.read_requirement_files(
+        request.auth,
+        None,
+        application_id=application_id,
+        submission_round=submission_round,
+        file_id=file_id,
+        preview=preview,
+    )
+
+
 @router.get("requirements/{requirement_id}", response={200: RequirementOut, **ERRORS})
 def requirement_detail(request, requirement_id: int):
     return services.requirement_detail(request.auth, requirement_id)
@@ -275,13 +353,31 @@ def pmo_requirements(request, search: str = "", offset: Offset = 0, limit: Limit
 
 
 @router.get("applications/pmo/pm-options", response={200: Options, **ERRORS})
-def pmo_pm_options(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
-    return services.pmo_pm_options(request.auth, search=search, offset=offset, limit=limit)
+def pmo_pm_options(
+    request,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
+    application_id: PositiveId | None = None,
+):
+    return services.pmo_pm_options(
+        request.auth, search=search, offset=offset, limit=limit, application_id=application_id
+    )
 
 
 @router.post("applications/pmo", response={200: InitiationApplicationOut, **ERRORS})
 def create_pmo_application(request, payload: PmoApplicationCreate):
     return services.create_pmo_application(request.auth, payload.model_dump())
+
+
+@router.get("applications/new/people-options", response={200: Options, **ERRORS})
+def new_initiation_people(request, search: str = "", offset: Offset = 0, limit: Limit = 20):
+    return services.new_initiation_people(request.auth, search=search, offset=offset, limit=limit)
+
+
+@router.post("applications/unified", response={200: InitiationApplicationOut, **ERRORS})
+def write_unified_application(request, payload: UnifiedApplicationInput):
+    return services.write_unified_application(request.auth, payload.model_dump(exclude_unset=True))
 
 
 @router.get("applications/{application_id}", response={200: InitiationApplicationOut, **ERRORS})
@@ -410,6 +506,11 @@ def start_trial_retrospective(request, trial_id: int, payload: TrialRetrospectiv
 )
 def complete_trial_retrospective(request, trial_id: int, payload: TrialRetrospectiveComplete):
     return services.complete_trial_retrospective(request.auth, trial_id, payload.model_dump())
+
+
+@router.post("trials/{trial_id}/failure-decision", response={200: TrialOut, **ERRORS})
+def trial_failure_decision(request, trial_id: PositiveId, payload: TrialFailureDecision):
+    return services.trial_failure_decision(request.auth, trial_id, payload.model_dump())
 
 
 @router.post("trials/{trial_id}/correction", response={200: TrialOut, **ERRORS})
@@ -567,7 +668,8 @@ def project_people_options(
 
 
 @router.get("projects/{project_id}/personnel", response={200: list[ProjectPersonnelOut], **ERRORS})
-def project_personnel(request, project_id: int):
+def project_personnel(request, project_id: int, response: HttpResponse):
+    response["Cache-Control"] = "private, no-store"
     return services.project_personnel(request.auth, project_id)
 
 

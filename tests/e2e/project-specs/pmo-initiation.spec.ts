@@ -58,7 +58,7 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
     } else {
       await page.getByRole("button", { name: entry === "applications" ? "发起项目立项申请" : "发起立项申请", exact: true }).click();
     }
-    if (entry === "applications") await page.getByRole("menuitem", { name: "普通立项", exact: true }).click();
+    if (entry === "applications") await page.getByRole("menuitem", { name: "主项目立项", exact: true }).click();
     await choosePm(page);
     const picker = page.getByRole("dialog", { name: "发起立项申请", exact: true });
     if (entry === "applications") {

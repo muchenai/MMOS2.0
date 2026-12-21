@@ -6,6 +6,7 @@ import { AccountBookOutlined, CalendarOutlined, CheckCircleOutlined, ClockCircle
 import dayjs from 'dayjs';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { operatingIssueLabel } from '../operations/issueLabels';
 import { operatingAmount } from '../operations/amountDisplay';
 import { usePeriodLoader } from './usePeriodLoader';
 import { readPersonCosts, readPersonValues } from './personMoneyApi';
@@ -222,6 +223,24 @@ function CostResults({ projectId, query, navigate, detailTab, onDetailTabChange,
       ]} /></section>,
     });
   }
+  const actual = data.actual;
+  if (actual && ['value', 'cost', 'profit'].every(key => metricPermitted(data.totals[key]))) {
+    const metrics = [
+      ['验收不含税金额', actual.acceptance_net], ['真实产值', actual.invoiced_net],
+      ['真实成本', actual.cost], ['公司承担成本', actual.company_borne_cost], ['真实利润', actual.profit],
+    ] as const;
+    const issues = [...new Set(metrics.flatMap(([, metric]) => metric.issues.map(operatingIssueLabel)))];
+    tabs.push({
+      key: 'actual', label: '期间真实利润',
+      children: <section aria-label="期间真实利润">
+        <Descriptions bordered size="small" items={metrics.map(([label, metric]) => ({
+          key: label, label, children: metric.complete ? operatingAmount(metric.value)
+            : metric.subtotal != null ? '已知小计 ' + operatingAmount(metric.subtotal) : '待核对',
+        }))} />
+        {issues.length > 0 && <Alert type="warning" showIcon title={issues.join('、')} />}
+      </section>,
+    });
+  }
   if (syncDates && amountAllowed(data, 'value') && metricPermitted(data.totals.value)) {
     tabs.push({
       key: 'person-value',
@@ -262,7 +281,8 @@ function CostResults({ projectId, query, navigate, detailTab, onDetailTabChange,
         const permitted = metricPermitted(metric) && (key !== 'value' || amountAllowed(data, 'value')) && (key !== 'margin' || marginAllowed(data));
         const isProfit = key === 'profit' || key === 'margin';
         const formatted = key === 'margin' ? percent(metric?.value) : operatingAmount(metric?.value);
-        const value = permitted ? formatted : '无权限';
+        const deferred = key !== 'cost' && !metric?.complete && metric?.issues.includes('missing:deferred_quote');
+        const value = permitted ? deferred ? '待补报价' : formatted : '无权限';
         const tone = !permitted || formatted === '—' ? 'muted' : isProfit && Number(metric?.value) !== 0
           ? Number(metric?.value) < 0 ? 'negative' : 'positive' : undefined;
         return <div key={key} className="project-cost-total" data-metric={key}>

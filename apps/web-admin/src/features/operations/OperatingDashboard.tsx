@@ -84,6 +84,31 @@ function normalizeDashboardView(raw: unknown, fallback: DashboardViewState): Das
   };
 }
 
+function ActualTotals({ actual }: { actual: Schema['OperatingActualSummaryOut'] }) {
+  const metrics = [
+    { label: '验收不含税金额', metric: actual.acceptance_net },
+    { label: '真实产值', metric: actual.invoiced_net },
+    { label: '项目真实成本', metric: actual.cost },
+    { label: '项目真实利润', metric: actual.profit },
+    ...(actual.cost_including_company && actual.profit_including_company ? [
+      { label: '公司承担成本', metric: actual.company_borne_cost },
+      { label: '真实成本合计', metric: actual.cost_including_company },
+      { label: '真实利润合计', metric: actual.profit_including_company },
+    ] : []),
+  ];
+  const issues = [...new Set(metrics.flatMap(({ metric }) => metric.issues.map(operatingIssueLabel)))];
+  return <section className="operating-quick" aria-label="期间真实核算">
+    <table aria-label="期间真实核算金额">
+      <thead><tr><th>期间真实核算（元）</th>{metrics.map(({ label }) => <th key={label}>{label}</th>)}</tr></thead>
+      <tbody><tr><th>{actual.partial ? '可见小计' : '当前期间'}</th>
+        {metrics.map(({ label, metric }) => <td key={label}>{metric.complete ? money(metric.value)
+          : metric.subtotal != null ? '已知小计 ' + money(metric.subtotal) : '待核对'}</td>)}
+      </tr></tbody>
+    </table>
+    {issues.length > 0 && <Typography.Text type="warning">{issues.join('、')}</Typography.Text>}
+  </section>;
+}
+
 function sameProjects(before: number[], after: number[]) {
   return before.length === after.length && before.every(id => after.includes(id));
 }
@@ -125,7 +150,7 @@ export function OperatingDashboard({ active = true, query, projects, isFinance, 
   const effectiveMargin = useMemo(() => inScope(margin, candidates), [margin, candidates]);
   const trendAdjusted = trendSelected !== undefined && effectiveTrendSelected !== trendSelected;
   const selectionAdjusted = (amount.mode === 'custom' && effectiveAmount !== amount) || (margin.mode === 'custom' && effectiveMargin !== margin);
-  const state = useDashboardPanels({ ...query, trend_project_ids: effectiveTrendSelected?.join(','), granularity: grain,
+  const state = useDashboardPanels({ ...query, include_actual: isFinance, trend_project_ids: effectiveTrendSelected?.join(','), granularity: grain,
     mode: amount.mode, selected_project_ids: amount.mode === 'custom' ? effectiveAmount.selected?.join(',') : undefined,
     margin_mode: margin.mode, margin_selected_project_ids: margin.mode === 'custom' ? effectiveMargin.selected?.join(',') : undefined }, active);
   const [drill, setDrill] = useState(false);
@@ -140,6 +165,8 @@ export function OperatingDashboard({ active = true, query, projects, isFinance, 
       <div className="operating-kpis">{metricKeys.map(key => {
         const total = data.summary.totals[key]; const comparison = data.periods?.metrics[key];
         return <Card key={key} size="small" className={`operating-kpi operating-kpi--${key}`}><Typography.Text type="secondary">{metricPermitted(total) ? total.scope_label ?? '合计' : ''}{labels[key]}（元）</Typography.Text><div className="operating-amount">{metricPermitted(total) ? money(displayedAmount(total)) : '无权限'}</div>
+          {key !== 'cost' && metricPermitted(total) && !total.complete && total.issues.includes('missing:deferred_quote') &&
+            <Typography.Text type="warning">待补报价（暂未核算产值）</Typography.Text>}
           <StaleAmountNotice metric={total} />
           {metricPermitted(total) && !total.complete && total.permission_scope !== 'PARTIAL' && <div className="operating-kpi-status"><ContextHint label={displayedAmount(total) == null ? '待核对' : '可计算小计'} title={`${labels[key]}待核对`} accessibleLabel={`${labels[key]}待核对`} tone="warning" icon={<ExclamationCircleOutlined />} description={`${displayedAmount(total) == null ? '暂无可计算金额' : '当前仅展示可计算小计'}；${missingLabel(total)}。`} action={{ label: '查看原因', onClick: () => setExplanation({ category: 'incomplete', metric: key }) }} /></div>}
           <div><Button type="link" disabled={!data.periods || !metricPermitted(total)} onClick={() => setDrill(true)} style={{ paddingInline: 0, color: comparison?.color === 'green' ? '#16815D' : comparison?.color === 'red' ? '#C13E4B' : undefined }}>{data.periods?.periods.is_fallback ? query.kind === 'month' ? '上月环比：' : '上周环比：' : '环比：'}{state.error ? '数据未更新' : !data.periods ? '正在读取' : comparison?.label ?? '暂无结果'}{!state.error && comparison?.percent != null ? ` ${comparison.percent}%` : ''}</Button></div>
@@ -147,6 +174,7 @@ export function OperatingDashboard({ active = true, query, projects, isFinance, 
         </Card>;
       })}</div>
       {data.summary.company_borne_cost && data.summary.cost_including_company && <Typography.Paragraph>公司承担理论成本：<MetricAmount metric={data.summary.company_borne_cost} suffix=" 元" />；含公司承担的理论成本：<MetricAmount metric={data.summary.cost_including_company} suffix=" 元" /></Typography.Paragraph>}
+      {isFinance && data.summary.actual && <ActualTotals actual={data.summary.actual} />}
       <div className="operating-quick"><table aria-label="当日当周当月经营概览"><thead><tr><th scope="col">快捷概览</th>{metricKeys.map(key => <th key={key} scope="col">{labels[key]}（元）</th>)}</tr></thead><tbody>{Object.entries(data.summary.quick).map(([period, totals]) => <tr key={period}><th scope="row">{({ day: '当日', week: '当周', month: '当月' } as Record<string, string>)[period] ?? period}</th>{metricKeys.map(key => <td key={key}><MetricAmount metric={totals[key]} /></td>)}</tr>)}</tbody></table></div>
 
       {data.periods && <Drawer title="环比计算明细" open={drill} onClose={() => setDrill(false)} size={760}>

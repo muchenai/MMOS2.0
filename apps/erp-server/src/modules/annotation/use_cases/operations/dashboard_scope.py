@@ -40,6 +40,7 @@ def dashboard_pool(actor, auth, periods, *, selection=None):
             "project_name",
             "project_code",
             "project_origin",
+            "quotation_timing",
             "is_legacy",
             "status",
             "created_at",

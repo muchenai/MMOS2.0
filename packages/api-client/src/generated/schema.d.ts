@@ -278,6 +278,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/applications/new/people-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** New Initiation People */
+        get: operations["modules_annotation_api_new_initiation_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/applications/pmo": {
         parameters: {
             query?: never;
@@ -346,6 +363,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/applications/unified": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write Unified Application */
+        post: operations["modules_annotation_api_write_unified_application"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/applications/{application_id}": {
         parameters: {
             query?: never;
@@ -362,6 +396,40 @@ export interface paths {
         head?: never;
         /** Update Application */
         patch: operations["modules_annotation_api_update_application"];
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/applications/{application_id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Application Attachments */
+        get: operations["modules_annotation_api_application_attachments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/applications/{application_id}/attachments/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Application Attachment */
+        get: operations["modules_annotation_api_download_application_attachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/annotation-projects/applications/{application_id}/direct-initiate": {
@@ -4855,6 +4923,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/requirement-attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Requirement Attachment */
+        post: operations["modules_annotation_api_upload_requirement_attachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/requirements": {
         parameters: {
             query?: never;
@@ -4923,6 +5008,40 @@ export interface paths {
         head?: never;
         /** Update Requirement */
         patch: operations["modules_annotation_api_update_requirement"];
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/requirements/{requirement_id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Requirement Attachments */
+        get: operations["modules_annotation_api_requirement_attachments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/requirements/{requirement_id}/attachments/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Requirement Attachment */
+        get: operations["modules_annotation_api_download_requirement_attachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/annotation-projects/requirements/{requirement_id}/claim": {
@@ -5590,6 +5709,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/trials/{trial_id}/failure-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trial Failure Decision */
+        post: operations["modules_annotation_api_trial_failure_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/trials/{trial_id}/resource-recommendations": {
         parameters: {
             query?: never;
@@ -5701,6 +5837,23 @@ export interface paths {
         };
         /** Pending Inbox */
         get: operations["modules_approval_api_pending_inbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Approval Progress */
+        get: operations["modules_approval_api_approval_progress"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6219,6 +6372,40 @@ export interface paths {
         put?: never;
         /** Execute Plan */
         post: operations["modules_assistant_api_execute_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operation History */
+        get: operations["modules_audit_api_operation_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit/operations/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Operations */
+        get: operations["modules_audit_api_export_operations"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -14653,6 +14840,8 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /** Assignee Scope Mode */
+            assignee_scope_mode?: string;
             /**
              * Assignment Version
              * @default 0
@@ -14674,10 +14863,24 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Node Name */
+            current_node_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Decision Reason */
+            decision_reason?: string;
             /** Handled At */
             handled_at: string | null;
+            /** Handled By */
+            handled_by?: number | null;
+            /** Handled By Department */
+            handled_by_department?: string;
+            /** Handled By Name */
+            handled_by_name?: string;
+            /** Handled Channel */
+            handled_channel?: string;
+            /** History Only */
+            history_only?: boolean;
             /** Id */
             id: number;
             /** Initiator Department Name */
@@ -14690,6 +14893,10 @@ export interface components {
             output_request_id?: number | null;
             /** Overdue */
             overdue?: boolean | null;
+            /** Pending Candidates */
+            pending_candidates?: string[];
+            /** Pending Departments */
+            pending_departments?: string[];
             /** Project Id */
             project_id?: number | null;
             /** Quotation Policy Kind */
@@ -14714,6 +14921,8 @@ export interface components {
             routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
+            /** Submitted By Name */
+            submitted_by_name?: string;
             /** Submitted Snapshot */
             submitted_snapshot: {
                 [key: string]: unknown;
@@ -14722,6 +14931,10 @@ export interface components {
             title: string;
             /** Type */
             type: string;
+            /** Work Item Id */
+            work_item_id?: number | null;
+            /** Work Source */
+            work_source?: string;
         };
         /** AcceptanceUpdate */
         AcceptanceUpdate: {
@@ -14779,6 +14992,14 @@ export interface components {
             display_name: string;
             /** Id */
             id: number;
+        };
+        /** ActualPeriodOut */
+        ActualPeriodOut: {
+            acceptance_net: components["schemas"]["ProjectCostMetric"];
+            company_borne_cost: components["schemas"]["ProjectCostMetric"];
+            cost: components["schemas"]["ProjectCostMetric"];
+            invoiced_net: components["schemas"]["ProjectCostMetric"];
+            profit: components["schemas"]["ProjectCostMetric"];
         };
         /** AdjustmentAmounts */
         AdjustmentAmounts: {
@@ -14929,11 +15150,22 @@ export interface components {
         };
         /** ApplicationReview */
         ApplicationReview: {
+            /** Business Changes */
+            business_changes?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Decision
              * @enum {string}
              */
             decision: "APPROVE" | "RETURN";
+            /**
+             * Edit Reason
+             * @default
+             */
+            edit_reason: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
             /**
              * Reason
              * @default
@@ -15053,6 +15285,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Has Application Files
+             * @default false
+             */
+            has_application_files: boolean;
             /** Id */
             id: number;
             /** Initiation */
@@ -15061,6 +15298,8 @@ export interface components {
             } | null;
             /** Initiation Method */
             initiation_method: string | null;
+            /** Initiation Source */
+            initiation_source?: string | null;
             /** Parent Id */
             parent_id: number | null;
             /** Project Code */
@@ -15085,12 +15324,20 @@ export interface components {
             quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Requirement Id */
             requirement_id: number | null;
+            /** Requirement Input */
+            requirement_input?: {
+                [key: string]: unknown;
+            } | null;
+            /** Requirement Supplement */
+            requirement_supplement?: string | null;
             /** Responsible Pm Id */
             responsible_pm_id: number;
             /** Review */
             review: {
                 [key: string]: unknown;
             } | null;
+            /** Review Editable Fields */
+            review_editable_fields?: string[];
             /** Review History */
             review_history: {
                 [key: string]: unknown;
@@ -15105,8 +15352,16 @@ export interface components {
             snapshot: {
                 [key: string]: unknown;
             };
+            /** Source Requirement Id */
+            source_requirement_id?: number | null;
+            /** Source Requirement Version */
+            source_requirement_version?: number | null;
             /** Status */
             status: string;
+            /** Submission History */
+            submission_history?: {
+                [key: string]: unknown;
+            }[];
             submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Todo Id */
             todo_id: number | null;
@@ -16715,6 +16970,8 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /** Assignee Scope Mode */
+            assignee_scope_mode?: string;
             /**
              * Assignment Version
              * @default 0
@@ -16737,10 +16994,24 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Node Name */
+            current_node_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Decision Reason */
+            decision_reason?: string;
             /** Handled At */
             handled_at: string | null;
+            /** Handled By */
+            handled_by?: number | null;
+            /** Handled By Department */
+            handled_by_department?: string;
+            /** Handled By Name */
+            handled_by_name?: string;
+            /** Handled Channel */
+            handled_channel?: string;
+            /** History Only */
+            history_only?: boolean;
             /** Id */
             id: number;
             /** Initiator Department Name */
@@ -16753,6 +17024,10 @@ export interface components {
             output_request_id?: number | null;
             /** Overdue */
             overdue?: boolean | null;
+            /** Pending Candidates */
+            pending_candidates?: string[];
+            /** Pending Departments */
+            pending_departments?: string[];
             /** Project Id */
             project_id?: number | null;
             /** Quotation Policy Kind */
@@ -16777,6 +17052,8 @@ export interface components {
             routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
+            /** Submitted By Name */
+            submitted_by_name?: string;
             /** Submitted Snapshot */
             submitted_snapshot: {
                 [key: string]: unknown;
@@ -16785,6 +17062,10 @@ export interface components {
             title: string;
             /** Type */
             type: string;
+            /** Work Item Id */
+            work_item_id?: number | null;
+            /** Work Source */
+            work_source?: string;
         };
         /** AttendanceMonthTotals */
         AttendanceMonthTotals: {
@@ -19130,6 +19411,64 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** BusinessAuditEntry */
+        BusinessAuditEntry: {
+            /** Acting Mode */
+            acting_mode: string;
+            /** Action */
+            action: string;
+            /** Actor Name */
+            actor_name: string;
+            /** Application Id */
+            application_id: number | null;
+            /** Basis */
+            basis: {
+                [key: string]: unknown;
+            };
+            /** Changes */
+            changes: components["schemas"]["OperationChange"][];
+            /** Channel */
+            channel: string;
+            /** Command Id */
+            command_id: string;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deliveries */
+            deliveries: components["schemas"]["DeliveryStatus"][];
+            /** Domain */
+            domain: string;
+            /** Event Id */
+            event_id: string | null;
+            /** Execution Id */
+            execution_id: string | null;
+            /** Grant Id */
+            grant_id: string | null;
+            /** Id */
+            id: number;
+            /** Job Id */
+            job_id: string;
+            /** Job Name */
+            job_name: string;
+            /** Label */
+            label: string;
+            /** Object Id */
+            object_id: number;
+            /** Object Type */
+            object_type: string;
+            /** Owner Name */
+            owner_name: string;
+            /** Project Id */
+            project_id: number | null;
+            /** Request Id */
+            request_id: string | null;
+            /** Round */
+            round: number | null;
+        };
         /** CalendarAnnualApplyInput */
         CalendarAnnualApplyInput: {
             /** Company Id */
@@ -20122,6 +20461,8 @@ export interface components {
             position_costs?: {
                 [key: string]: boolean;
             };
+            /** Unified Initiation Enabled */
+            unified_initiation_enabled?: boolean | null;
             /**
              * View Permission Management
              * @default false
@@ -23312,6 +23653,8 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /** Assignee Scope Mode */
+            assignee_scope_mode?: string;
             /**
              * Assignment Version
              * @default 0
@@ -23333,10 +23676,24 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Node Name */
+            current_node_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Decision Reason */
+            decision_reason?: string;
             /** Handled At */
             handled_at: string | null;
+            /** Handled By */
+            handled_by?: number | null;
+            /** Handled By Department */
+            handled_by_department?: string;
+            /** Handled By Name */
+            handled_by_name?: string;
+            /** Handled Channel */
+            handled_channel?: string;
+            /** History Only */
+            history_only?: boolean;
             /** Id */
             id: number;
             /** Initiator Department Name */
@@ -23349,6 +23706,10 @@ export interface components {
             output_request_id?: number | null;
             /** Overdue */
             overdue?: boolean | null;
+            /** Pending Candidates */
+            pending_candidates?: string[];
+            /** Pending Departments */
+            pending_departments?: string[];
             /** Project Id */
             project_id?: number | null;
             /** Quotation Policy Kind */
@@ -23374,6 +23735,8 @@ export interface components {
             routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
+            /** Submitted By Name */
+            submitted_by_name?: string;
             /** Submitted Snapshot */
             submitted_snapshot: {
                 [key: string]: unknown;
@@ -23382,6 +23745,10 @@ export interface components {
             title: string;
             /** Type */
             type: string;
+            /** Work Item Id */
+            work_item_id?: number | null;
+            /** Work Source */
+            work_source?: string;
         };
         /** ContractRenewalTransferInput */
         ContractRenewalTransferInput: {
@@ -25288,6 +25655,23 @@ export interface components {
             project_status: string;
             /** Project Version */
             project_version: number;
+        };
+        /** DeliveryStatus */
+        DeliveryStatus: {
+            /** Attempts */
+            attempts: number;
+            /** Channel */
+            channel: string;
+            /** Error Code */
+            error_code: string;
+            /** Read At */
+            read_at: string | null;
+            /** Receipt */
+            receipt: string;
+            /** Sent At */
+            sent_at: string | null;
+            /** Status */
+            status: string;
         };
         /** DepartmentInitializationInput */
         DepartmentInitializationInput: {
@@ -28153,6 +28537,13 @@ export interface components {
              * @default 1
              */
             flow_revision: number;
+            /** Group Decision */
+            group_decision?: string | null;
+            /**
+             * Has Application Files
+             * @default false
+             */
+            has_application_files: boolean;
             /** Id */
             id: number;
             /** Inheritance Snapshot */
@@ -28171,6 +28562,8 @@ export interface components {
             initiation_entry: "PM" | "PMO";
             /** Initiation Method */
             initiation_method: string | null;
+            /** Initiation Source */
+            initiation_source?: string | null;
             /** Initiator Id */
             initiator_id?: number | null;
             /**
@@ -28184,6 +28577,8 @@ export interface components {
             parent_name?: string | null;
             /** Parent Version */
             parent_version: number | null;
+            /** Pending Attachment File Ids */
+            pending_attachment_file_ids?: number[];
             /** Project Code */
             project_code: string | null;
             /** Project Id */
@@ -28208,6 +28603,12 @@ export interface components {
             quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Requirement Id */
             requirement_id: number | null;
+            /** Requirement Input */
+            requirement_input?: {
+                [key: string]: unknown;
+            } | null;
+            /** Requirement Supplement */
+            requirement_supplement?: string | null;
             /**
              * Requires Business Fields
              * @default false
@@ -28224,6 +28625,8 @@ export interface components {
             review: {
                 [key: string]: unknown;
             } | null;
+            /** Review Editable Fields */
+            review_editable_fields?: string[];
             /** Review History */
             review_history: {
                 [key: string]: unknown;
@@ -28238,8 +28641,16 @@ export interface components {
             snapshot: {
                 [key: string]: unknown;
             };
+            /** Source Requirement Id */
+            source_requirement_id?: number | null;
+            /** Source Requirement Version */
+            source_requirement_version?: number | null;
             /** Status */
             status: string;
+            /** Submission History */
+            submission_history?: {
+                [key: string]: unknown;
+            }[];
             submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Todo Id */
             todo_id: number | null;
@@ -28261,6 +28672,107 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["InitiationApplicationOut"][];
+        };
+        /** InlineRequirement */
+        InlineRequirement: {
+            /** Accepts Part Time */
+            accepts_part_time?: boolean | null;
+            /** Attachment File Ids */
+            attachment_file_ids?: number[];
+            /**
+             * Business Tags
+             * @default
+             */
+            business_tags: string;
+            /**
+             * Business Type
+             * @default
+             */
+            business_type: string;
+            /** Claim Deadline */
+            claim_deadline?: string | null;
+            /**
+             * Confidentiality Level
+             * @default
+             */
+            confidentiality_level: string;
+            /** Customer Id */
+            customer_id?: number | null;
+            /**
+             * Daily Hours
+             * @default
+             */
+            daily_hours: string;
+            /**
+             * Domain Knowledge
+             * @default
+             */
+            domain_knowledge: string;
+            /**
+             * Expected City
+             * @default
+             */
+            expected_city: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Headcount */
+            headcount?: number | null;
+            /**
+             * Languages
+             * @default
+             */
+            languages: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Personnel Level
+             * @default
+             */
+            personnel_level: string;
+            /**
+             * Personnel Profile
+             * @default
+             */
+            personnel_profile: string;
+            /**
+             * Pricing Method
+             * @default
+             */
+            pricing_method: components["schemas"]["PricingMethod"] | "";
+            /** Requirement Code */
+            requirement_code?: string | null;
+            /** Resource End Date */
+            resource_end_date?: string | null;
+            /** Resource Start Date */
+            resource_start_date?: string | null;
+            /**
+             * Rule Document Url
+             * @default
+             */
+            rule_document_url: string;
+            /**
+             * Source Text
+             * @default
+             */
+            source_text: string;
+            /**
+             * Target Accuracy
+             * @default
+             */
+            target_accuracy: string;
+            /**
+             * Target Efficiency
+             * @default
+             */
+            target_efficiency: string;
+            /**
+             * Tool Capabilities
+             * @default
+             */
+            tool_capabilities: string;
         };
         /** InternalSlipOut */
         InternalSlipOut: {
@@ -29416,7 +29928,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "project" | "output" | "operating" | "system";
+            category: "project" | "output" | "operating" | "system" | "delegated";
             /**
              * First Occurred At
              * Format: date-time
@@ -29794,6 +30306,18 @@ export interface components {
             version: number;
             /** Work Location Id */
             work_location_id: number | null;
+        };
+        /** OperatingActualSummaryOut */
+        OperatingActualSummaryOut: {
+            acceptance_net: components["schemas"]["ProjectCostMetric"];
+            company_borne_cost: components["schemas"]["ProjectCostMetric"];
+            cost: components["schemas"]["ProjectCostMetric"];
+            cost_including_company?: components["schemas"]["ProjectCostMetric"] | null;
+            invoiced_net: components["schemas"]["ProjectCostMetric"];
+            /** Partial */
+            partial: boolean;
+            profit: components["schemas"]["ProjectCostMetric"];
+            profit_including_company?: components["schemas"]["ProjectCostMetric"] | null;
         };
         /** OperatingAmountComparison */
         OperatingAmountComparison: {
@@ -30801,6 +31325,7 @@ export interface components {
         };
         /** OperatingSummaryOut */
         OperatingSummaryOut: {
+            actual?: components["schemas"]["OperatingActualSummaryOut"] | null;
             amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             company_borne_cost?: components["schemas"]["OperatingMetric"] | null;
             /** Computed At */
@@ -31044,6 +31569,15 @@ export interface components {
             /** Items */
             items: components["schemas"]["OperatingWorkItemOut"][];
         };
+        /** OperationChange */
+        OperationChange: {
+            /** After */
+            after: string | number | boolean | number[] | null;
+            /** Before */
+            before: string | number | boolean | number[] | null;
+            /** Field */
+            field: string;
+        };
         /** OperationEntry */
         OperationEntry: {
             /** Action */
@@ -31072,6 +31606,92 @@ export interface components {
             id: number;
             /** Reason */
             reason: string;
+        };
+        /** OperationFilters */
+        OperationFilters: {
+            /**
+             * Acting Mode
+             * @default
+             */
+            acting_mode: string;
+            /**
+             * Actor
+             * @default
+             */
+            actor: string;
+            /** Application Id */
+            application_id?: number | null;
+            /**
+             * Batch Key
+             * @default
+             */
+            batch_key: string;
+            /**
+             * Channel
+             * @default
+             */
+            channel: string;
+            /**
+             * Command Id
+             * @default
+             */
+            command_id: string;
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /**
+             * Delegated Only
+             * @default false
+             */
+            delegated_only: boolean;
+            /**
+             * Domain
+             * @default
+             */
+            domain: string;
+            /** Event Id */
+            event_id?: string | null;
+            /** Execution Id */
+            execution_id?: string | null;
+            /** Grant Id */
+            grant_id?: string | null;
+            /** Object Id */
+            object_id?: number | null;
+            /**
+             * Object Type
+             * @default
+             */
+            object_type: string;
+            /**
+             * Owner
+             * @default
+             */
+            owner: string;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /** Project Id */
+            project_id?: number | null;
+            /** Request Id */
+            request_id?: string | null;
+            /**
+             * Source
+             * @default AUDIT
+             * @enum {string}
+             */
+            source: "AUDIT" | "CLI" | "PROJECT" | "MESSAGE" | "OBJECT";
+        };
+        /** OperationPage */
+        OperationPage: {
+            /** Can Export */
+            can_export: boolean;
+            /** Items */
+            items: components["schemas"]["BusinessAuditEntry"][];
+            /** Total */
+            total: number;
         };
         /** Option */
         Option: {
@@ -31531,6 +32151,8 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /** Assignee Scope Mode */
+            assignee_scope_mode?: string;
             /**
              * Assignment Version
              * @default 0
@@ -31552,10 +32174,24 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Node Name */
+            current_node_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Decision Reason */
+            decision_reason?: string;
             /** Handled At */
             handled_at: string | null;
+            /** Handled By */
+            handled_by?: number | null;
+            /** Handled By Department */
+            handled_by_department?: string;
+            /** Handled By Name */
+            handled_by_name?: string;
+            /** Handled Channel */
+            handled_channel?: string;
+            /** History Only */
+            history_only?: boolean;
             /** Id */
             id: number;
             /** Initiator Department Name */
@@ -31569,6 +32205,10 @@ export interface components {
             output_request_id?: number | null;
             /** Overdue */
             overdue?: boolean | null;
+            /** Pending Candidates */
+            pending_candidates?: string[];
+            /** Pending Departments */
+            pending_departments?: string[];
             /** Project Id */
             project_id?: number | null;
             /** Quotation Policy Kind */
@@ -31593,6 +32233,8 @@ export interface components {
             routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
+            /** Submitted By Name */
+            submitted_by_name?: string;
             /** Submitted Snapshot */
             submitted_snapshot: {
                 [key: string]: unknown;
@@ -31601,6 +32243,10 @@ export interface components {
             title: string;
             /** Type */
             type: string;
+            /** Work Item Id */
+            work_item_id?: number | null;
+            /** Work Source */
+            work_source?: string;
         };
         /** OutputConfigurationInput */
         OutputConfigurationInput: {
@@ -36733,6 +37379,7 @@ export interface components {
         };
         /** ProjectCostProfitOut */
         ProjectCostProfitOut: {
+            actual?: components["schemas"]["ActualPeriodOut"] | null;
             amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             approved_settlement: components["schemas"]["ApprovedSettlementCostOut"];
             /** Can View Details */
@@ -37477,6 +38124,8 @@ export interface components {
              * @default
              */
             deputy_pm_name: string;
+            /** Editable Fields */
+            editable_fields?: string[];
             /** Ended On */
             ended_on: string | null;
             /**
@@ -37531,6 +38180,8 @@ export interface components {
             /** Pa People */
             pa_people?: components["schemas"]["ProjectRolePerson"][];
             parent: components["schemas"]["ParentSummary"] | null;
+            /** Pending Deferred Price */
+            pending_deferred_price?: boolean;
             /** Pm Id */
             pm_id: number;
             /** Pm Name */
@@ -37576,6 +38227,8 @@ export interface components {
             /** Qa Lead People */
             qa_lead_people?: components["schemas"]["ProjectRolePerson"][];
             quotation_summary?: components["schemas"]["ProjectQuotationSummary"] | null;
+            /** Quotation Timing */
+            quotation_timing?: string;
             /**
              * Receipt Status
              * @default HIDDEN
@@ -37589,6 +38242,8 @@ export interface components {
             requirement_id: number | null;
             /** Requirement Name */
             requirement_name: string;
+            /** Requires Trial */
+            requires_trial?: boolean | null;
             /** Resource Bp */
             resource_bp?: components["schemas"]["CustomerContactOption"][];
             /** Resource Bp Ids */
@@ -37904,6 +38559,17 @@ export interface components {
             relation_review_state: "NORMAL" | "HISTORICAL" | "PENDING_REVIEW";
             /** Roles */
             roles: string[];
+            roster_cost?: components["schemas"]["RosterCost"] | null;
+            /**
+             * Roster Employment Type
+             * @default
+             */
+            roster_employment_type: string;
+            /**
+             * Roster Is Part Time
+             * @default false
+             */
+            roster_is_part_time: boolean;
             /** Sources */
             sources?: string[];
             /** Special Plans */
@@ -37987,6 +38653,16 @@ export interface components {
             relation_review_state: "NORMAL" | "HISTORICAL" | "PENDING_REVIEW";
             /** Roles */
             roles?: string[];
+            /**
+             * Roster Employment Type
+             * @default
+             */
+            roster_employment_type: string;
+            /**
+             * Roster Is Part Time
+             * @default false
+             */
+            roster_is_part_time: boolean;
             /** Sources */
             sources?: string[];
             /** Special Plans */
@@ -38065,6 +38741,17 @@ export interface components {
             relation_review_state: "NORMAL" | "HISTORICAL" | "PENDING_REVIEW";
             /** Roles */
             roles: string[];
+            roster_cost?: components["schemas"]["RosterCost"] | null;
+            /**
+             * Roster Employment Type
+             * @default
+             */
+            roster_employment_type: string;
+            /**
+             * Roster Is Part Time
+             * @default false
+             */
+            roster_is_part_time: boolean;
             /** Sources */
             sources?: string[];
             /** Special Plans */
@@ -38428,6 +39115,11 @@ export interface components {
             /** Flow Revision */
             flow_revision: number;
             /**
+             * Has Effective Quote
+             * @default false
+             */
+            has_effective_quote: boolean;
+            /**
              * Latest Attendance Url
              * @default
              */
@@ -38451,12 +39143,17 @@ export interface components {
             project_status: string;
             /** Project Version */
             project_version: number;
+            /**
+             * Quotation Deferred
+             * @default false
+             */
+            quotation_deferred: boolean;
         };
         /**
          * ProjectStatus
          * @enum {string}
          */
-        ProjectStatus: "WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED";
+        ProjectStatus: "WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED";
         /** ProjectTrainingAssessment */
         ProjectTrainingAssessment: {
             /** Day */
@@ -38558,6 +39255,8 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /** Assignee Scope Mode */
+            assignee_scope_mode?: string;
             /**
              * Assignment Version
              * @default 0
@@ -38579,10 +39278,24 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Node Name */
+            current_node_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Decision Reason */
+            decision_reason?: string;
             /** Handled At */
             handled_at: string | null;
+            /** Handled By */
+            handled_by?: number | null;
+            /** Handled By Department */
+            handled_by_department?: string;
+            /** Handled By Name */
+            handled_by_name?: string;
+            /** Handled Channel */
+            handled_channel?: string;
+            /** History Only */
+            history_only?: boolean;
             /** Id */
             id: number;
             /** Initiator Department Name */
@@ -38595,6 +39308,10 @@ export interface components {
             output_request_id?: number | null;
             /** Overdue */
             overdue?: boolean | null;
+            /** Pending Candidates */
+            pending_candidates?: string[];
+            /** Pending Departments */
+            pending_departments?: string[];
             /** Project Id */
             project_id?: number | null;
             /** Quotation Policy Kind */
@@ -38619,6 +39336,8 @@ export interface components {
             routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
+            /** Submitted By Name */
+            submitted_by_name?: string;
             /** Submitted Snapshot */
             submitted_snapshot: {
                 [key: string]: unknown;
@@ -38628,6 +39347,10 @@ export interface components {
             training: components["schemas"]["TrainingReminderDetail"];
             /** Type */
             type: string;
+            /** Work Item Id */
+            work_item_id?: number | null;
+            /** Work Source */
+            work_source?: string;
         };
         /** ProjectUpdate */
         ProjectUpdate: {
@@ -39038,6 +39761,8 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /** Assignee Scope Mode */
+            assignee_scope_mode?: string;
             /**
              * Assignment Version
              * @default 0
@@ -39059,10 +39784,24 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Node Name */
+            current_node_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Decision Reason */
+            decision_reason?: string;
             /** Handled At */
             handled_at: string | null;
+            /** Handled By */
+            handled_by?: number | null;
+            /** Handled By Department */
+            handled_by_department?: string;
+            /** Handled By Name */
+            handled_by_name?: string;
+            /** Handled Channel */
+            handled_channel?: string;
+            /** History Only */
+            history_only?: boolean;
             /** Id */
             id: number;
             /** Initiator Department Name */
@@ -39075,6 +39814,10 @@ export interface components {
             output_request_id?: number | null;
             /** Overdue */
             overdue?: boolean | null;
+            /** Pending Candidates */
+            pending_candidates?: string[];
+            /** Pending Departments */
+            pending_departments?: string[];
             /** Project Id */
             project_id?: number | null;
             /** Quotation Policy Kind */
@@ -39099,6 +39842,8 @@ export interface components {
             routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
+            /** Submitted By Name */
+            submitted_by_name?: string;
             /** Submitted Snapshot */
             submitted_snapshot: {
                 [key: string]: unknown;
@@ -39107,6 +39852,10 @@ export interface components {
             title: string;
             /** Type */
             type: string;
+            /** Work Item Id */
+            work_item_id?: number | null;
+            /** Work Source */
+            work_source?: string;
         };
         /** QuotationAmendmentWithdraw */
         QuotationAmendmentWithdraw: {
@@ -39362,6 +40111,8 @@ export interface components {
              * @default 1
              */
             flow_revision: number;
+            /** Is Deferred */
+            is_deferred?: boolean;
             /** Pm Name */
             pm_name: string;
             /** Pricing Method */
@@ -39429,6 +40180,10 @@ export interface components {
             flow_revision: number;
             /** History */
             history: components["schemas"]["QuotationHistoryOut"][];
+            /** Is Deferred */
+            is_deferred?: boolean;
+            /** Is Deferred Completion */
+            is_deferred_completion?: boolean;
             /** Pm Name */
             pm_name: string;
             /** Previous Quote Id */
@@ -39492,7 +40247,7 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "ORDINARY" | "SUBPROJECT" | "HISTORICAL_IMPORT";
+            source_type: "INITIATION" | "ORDINARY" | "SUBPROJECT" | "HISTORICAL_IMPORT";
             /**
              * Stage
              * @enum {string}
@@ -39731,6 +40486,8 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /** Assignee Scope Mode */
+            assignee_scope_mode?: string;
             /**
              * Assignment Version
              * @default 0
@@ -39752,10 +40509,24 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Node Name */
+            current_node_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Decision Reason */
+            decision_reason?: string;
             /** Handled At */
             handled_at: string | null;
+            /** Handled By */
+            handled_by?: number | null;
+            /** Handled By Department */
+            handled_by_department?: string;
+            /** Handled By Name */
+            handled_by_name?: string;
+            /** Handled Channel */
+            handled_channel?: string;
+            /** History Only */
+            history_only?: boolean;
             /** Id */
             id: number;
             /** Initiator Department Name */
@@ -39768,6 +40539,10 @@ export interface components {
             output_request_id?: number | null;
             /** Overdue */
             overdue?: boolean | null;
+            /** Pending Candidates */
+            pending_candidates?: string[];
+            /** Pending Departments */
+            pending_departments?: string[];
             /** Project Id */
             project_id?: number | null;
             quotation: components["schemas"]["QuotationOut"];
@@ -39793,6 +40568,8 @@ export interface components {
             routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
+            /** Submitted By Name */
+            submitted_by_name?: string;
             /** Submitted Snapshot */
             submitted_snapshot: {
                 [key: string]: unknown;
@@ -39801,6 +40578,10 @@ export interface components {
             title: string;
             /** Type */
             type: string;
+            /** Work Item Id */
+            work_item_id?: number | null;
+            /** Work Source */
+            work_source?: string;
         };
         /** QuotationTransferProjectOption */
         QuotationTransferProjectOption: {
@@ -40634,6 +41415,32 @@ export interface components {
             /** Value */
             value: string | null;
         };
+        /** RequirementAttachment */
+        RequirementAttachment: {
+            /** Attachment Role */
+            attachment_role: string;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** File Id */
+            file_id: number;
+            /** Is Ocr Source */
+            is_ocr_source: boolean;
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+            /** Sort Order */
+            sort_order: number;
+            /** Source Channel */
+            source_channel: string;
+            /** Uploaded By */
+            uploaded_by: number;
+        };
         /** RequirementClaim */
         RequirementClaim: {
             /** Idempotency Key */
@@ -40659,6 +41466,8 @@ export interface components {
         RequirementCreateInput: {
             /** Accepts Part Time */
             accepts_part_time?: boolean | null;
+            /** Attachment File Ids */
+            attachment_file_ids?: number[];
             /**
              * Business Tags
              * @default
@@ -40703,6 +41512,13 @@ export interface components {
             languages: string;
             /** Name */
             name: string;
+            /**
+             * Ocr Receipt
+             * @default
+             */
+            ocr_receipt: string;
+            /** Ocr Source File Ids */
+            ocr_source_file_ids?: number[];
             /**
              * Personnel Level
              * @default
@@ -40794,6 +41610,10 @@ export interface components {
         RequirementOut: {
             /** Accepts Part Time */
             accepts_part_time?: boolean | null;
+            /** Attachment Count */
+            attachment_count?: number;
+            /** Attachments */
+            attachments?: components["schemas"]["RequirementAttachment"][];
             /**
              * Business Tags
              * @default
@@ -40962,6 +41782,8 @@ export interface components {
         RequirementUpdate: {
             /** Accepts Part Time */
             accepts_part_time?: boolean | null;
+            /** Append Attachment File Ids */
+            append_attachment_file_ids?: number[];
             /**
              * Business Tags
              * @default
@@ -41294,6 +42116,16 @@ export interface components {
         Revoked: {
             /** Revoked */
             revoked: boolean;
+        };
+        /** RosterCost */
+        RosterCost: {
+            /** Daily Rate */
+            daily_rate: string | null;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
         };
         /** RoutingAssignmentOut */
         RoutingAssignmentOut: {
@@ -42239,11 +43071,19 @@ export interface components {
              * @default 姓名未维护
              */
             actor_name: string;
+            /** Client Source */
+            client_source?: string | null;
+            /** Command Id */
+            command_id?: string | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Execution Id */
+            execution_id?: string | null;
+            /** Grant Id */
+            grant_id?: string | null;
             /** Id */
             id: number;
             /** Outcome */
@@ -44529,6 +45369,20 @@ export interface components {
             /** Unmatched Rows */
             unmatched_rows: number;
         };
+        /** StagedRequirementFile */
+        StagedRequirementFile: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** File Id */
+            file_id: number;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+        };
         /** StartupDocumentsInput */
         StartupDocumentsInput: {
             /** Idempotency Key */
@@ -45059,11 +45913,20 @@ export interface components {
         };
         /** SubprojectReview */
         SubprojectReview: {
+            /** Business Changes */
+            business_changes?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Decision
              * @enum {string}
              */
             decision: "APPROVE" | "RETURN";
+            /**
+             * Edit Reason
+             * @default
+             */
+            edit_reason: string;
             /**
              * Idempotency Key
              * Format: uuid
@@ -45594,6 +46457,8 @@ export interface components {
             application: components["schemas"]["ApprovalApplicationOut"] | null;
             /** Application Id */
             application_id: number;
+            /** Assignee Scope Mode */
+            assignee_scope_mode?: string;
             /**
              * Assignment Version
              * @default 0
@@ -45615,10 +46480,24 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Node Name */
+            current_node_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Decision Reason */
+            decision_reason?: string;
             /** Handled At */
             handled_at: string | null;
+            /** Handled By */
+            handled_by?: number | null;
+            /** Handled By Department */
+            handled_by_department?: string;
+            /** Handled By Name */
+            handled_by_name?: string;
+            /** Handled Channel */
+            handled_channel?: string;
+            /** History Only */
+            history_only?: boolean;
             /** Id */
             id: number;
             /** Initiator Department Name */
@@ -45633,6 +46512,10 @@ export interface components {
             output_request_id?: number | null;
             /** Overdue */
             overdue?: boolean | null;
+            /** Pending Candidates */
+            pending_candidates?: string[];
+            /** Pending Departments */
+            pending_departments?: string[];
             /** Project Id */
             project_id?: number | null;
             /** Quotation Policy Kind */
@@ -45663,6 +46546,8 @@ export interface components {
             routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
+            /** Submitted By Name */
+            submitted_by_name?: string;
             /** Submitted Snapshot */
             submitted_snapshot: {
                 [key: string]: unknown;
@@ -45671,6 +46556,10 @@ export interface components {
             title: string;
             /** Type */
             type: string;
+            /** Work Item Id */
+            work_item_id?: number | null;
+            /** Work Source */
+            work_source?: string;
         };
         /** TodoOut */
         TodoOut: {
@@ -45680,6 +46569,8 @@ export interface components {
             amendment_id?: number | null;
             /** Application Id */
             application_id: number;
+            /** Assignee Scope Mode */
+            assignee_scope_mode?: string;
             /**
              * Assignment Version
              * @default 0
@@ -45701,10 +46592,24 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Node Name */
+            current_node_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Decision Reason */
+            decision_reason?: string;
             /** Handled At */
             handled_at: string | null;
+            /** Handled By */
+            handled_by?: number | null;
+            /** Handled By Department */
+            handled_by_department?: string;
+            /** Handled By Name */
+            handled_by_name?: string;
+            /** Handled Channel */
+            handled_channel?: string;
+            /** History Only */
+            history_only?: boolean;
             /** Id */
             id: number;
             /** Initiator Department Name */
@@ -45717,6 +46622,10 @@ export interface components {
             output_request_id?: number | null;
             /** Overdue */
             overdue?: boolean | null;
+            /** Pending Candidates */
+            pending_candidates?: string[];
+            /** Pending Departments */
+            pending_departments?: string[];
             /** Project Id */
             project_id?: number | null;
             /** Quotation Policy Kind */
@@ -45741,10 +46650,16 @@ export interface components {
             routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
+            /** Submitted By Name */
+            submitted_by_name?: string;
             /** Title */
             title: string;
             /** Type */
             type: string;
+            /** Work Item Id */
+            work_item_id?: number | null;
+            /** Work Source */
+            work_source?: string;
         };
         /** TodoPage */
         TodoPage: {
@@ -45759,11 +46674,17 @@ export interface components {
             aidp_project_id?: string | null;
             /** Aidp Subproject Id */
             aidp_subproject_id?: string | null;
+            /** Business Changes */
+            business_changes?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Decision
              * @enum {string}
              */
             decision: "APPROVE" | "RETURN";
+            /** Edit Reason */
+            edit_reason?: string;
             /** Idempotency Key */
             idempotency_key?: string | null;
             /** Period End */
@@ -46139,10 +47060,30 @@ export interface components {
         /** TrialCorrection */
         TrialCorrection: {
             /**
+             * Evidence Text
+             * @default
+             */
+            evidence_text: string;
+            /**
+             * Evidence Url
+             * @default
+             */
+            evidence_url: string;
+            /**
+             * Failure Description
+             * @default
+             */
+            failure_description: string;
+            /**
              * Failure Reason
              * @default
              */
             failure_reason: string;
+            /**
+             * Failure Reason Code
+             * @default
+             */
+            failure_reason_code: string;
             /** Idempotency Key */
             idempotency_key?: string | null;
             /**
@@ -46165,6 +47106,11 @@ export interface components {
             /** Responsibility */
             responsibility?: string | null;
             /**
+             * Responsibility Code
+             * @default
+             */
+            responsibility_code: string;
+            /**
              * Result
              * @enum {string}
              */
@@ -46174,6 +47120,23 @@ export interface components {
              * @default
              */
             retrospective_content: string;
+            /** Version */
+            version: number;
+        };
+        /** TrialFailureDecision */
+        TrialFailureDecision: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPROVE" | "RETURN" | "WITHDRAW";
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
             /** Version */
             version: number;
         };
@@ -46198,8 +47161,45 @@ export interface components {
             can_record_failure_review: boolean;
             /** Can Record Result */
             can_record_result: boolean;
+            /**
+             * Confirmation Round
+             * @default 0
+             */
+            confirmation_round: number;
+            /**
+             * Evidence Text
+             * @default
+             */
+            evidence_text: string;
+            /**
+             * Evidence Url
+             * @default
+             */
+            evidence_url: string;
+            /**
+             * Failure Category
+             * @default
+             */
+            failure_category: string;
+            /**
+             * Failure Description
+             * @default
+             */
+            failure_description: string;
+            /**
+             * Failure Flow
+             * @default
+             */
+            failure_flow: string;
             /** Failure Reason */
             failure_reason: string;
+            /**
+             * Failure Reason Code
+             * @default
+             */
+            failure_reason_code: string;
+            /** Failure Revision */
+            failure_revision?: number | null;
             /**
              * Flow Revision
              * @default 1
@@ -46230,6 +47230,11 @@ export interface components {
              * @default
              */
             responsibility: string;
+            /**
+             * Responsibility Code
+             * @default
+             */
+            responsibility_code: string;
             /** Result */
             result: string;
             /** Retrospective Content */
@@ -46257,6 +47262,11 @@ export interface components {
              * @default false
              */
             can_configure_output: boolean;
+            /**
+             * Can Confirm Failure
+             * @default false
+             */
+            can_confirm_failure: boolean;
             /**
              * Can Correct Failure
              * @default false
@@ -46295,14 +47305,61 @@ export interface components {
              */
             can_request_secondment: boolean;
             /**
+             * Can Resubmit Failure
+             * @default false
+             */
+            can_resubmit_failure: boolean;
+            /**
              * Can Retry Work
              * @default false
              */
             can_retry_work: boolean;
             /** Can Start Retrospective */
             can_start_retrospective: boolean;
+            /**
+             * Can Withdraw Failure
+             * @default false
+             */
+            can_withdraw_failure: boolean;
+            /**
+             * Confirmation Round
+             * @default 0
+             */
+            confirmation_round: number;
+            /**
+             * Evidence Text
+             * @default
+             */
+            evidence_text: string;
+            /**
+             * Evidence Url
+             * @default
+             */
+            evidence_url: string;
+            /**
+             * Failure Category
+             * @default
+             */
+            failure_category: string;
+            /**
+             * Failure Description
+             * @default
+             */
+            failure_description: string;
+            /**
+             * Failure Flow
+             * @default
+             */
+            failure_flow: string;
             /** Failure Reason */
             failure_reason: string;
+            /**
+             * Failure Reason Code
+             * @default
+             */
+            failure_reason_code: string;
+            /** Failure Revision */
+            failure_revision?: number | null;
             /** First Result At */
             first_result_at: string | null;
             /**
@@ -46345,6 +47402,11 @@ export interface components {
              * @default
              */
             responsibility: string;
+            /**
+             * Responsibility Code
+             * @default
+             */
+            responsibility_code: string;
             /** Result */
             result: string;
             /** Retrospective Completed At */
@@ -46377,10 +47439,30 @@ export interface components {
         /** TrialResultInput */
         TrialResultInput: {
             /**
+             * Evidence Text
+             * @default
+             */
+            evidence_text: string;
+            /**
+             * Evidence Url
+             * @default
+             */
+            evidence_url: string;
+            /**
+             * Failure Description
+             * @default
+             */
+            failure_description: string;
+            /**
              * Failure Reason
              * @default
              */
             failure_reason: string;
+            /**
+             * Failure Reason Code
+             * @default
+             */
+            failure_reason_code: string;
             /** Idempotency Key */
             idempotency_key?: string | null;
             /**
@@ -46401,6 +47483,11 @@ export interface components {
             /** Responsibility */
             responsibility?: string | null;
             /**
+             * Responsibility Code
+             * @default
+             */
+            responsibility_code: string;
+            /**
              * Result
              * @enum {string}
              */
@@ -46415,8 +47502,50 @@ export interface components {
         };
         /** TrialResultRevisionOut */
         TrialResultRevisionOut: {
+            /**
+             * Action
+             * @default
+             */
+            action: string;
+            /**
+             * Confirmation Round
+             * @default 0
+             */
+            confirmation_round: number;
+            /**
+             * Evidence Text
+             * @default
+             */
+            evidence_text: string;
+            /**
+             * Evidence Url
+             * @default
+             */
+            evidence_url: string;
+            /**
+             * Failure Category
+             * @default
+             */
+            failure_category: string;
+            /**
+             * Failure Description
+             * @default
+             */
+            failure_description: string;
+            /**
+             * Failure Flow
+             * @default
+             */
+            failure_flow: string;
             /** Failure Reason */
             failure_reason: string;
+            /**
+             * Failure Reason Code
+             * @default
+             */
+            failure_reason_code: string;
+            /** Failure Revision */
+            failure_revision?: number | null;
             /** Improvement Actions */
             improvement_actions: string;
             /** Is Correction */
@@ -46444,6 +47573,11 @@ export interface components {
              * @default
              */
             responsibility: string;
+            /**
+             * Responsibility Code
+             * @default
+             */
+            responsibility_code: string;
             /** Result */
             result: string;
             /** Revision */
@@ -46473,7 +47607,7 @@ export interface components {
          * TrialStatus
          * @enum {string}
          */
-        TrialStatus: "IN_PROGRESS" | "RETROSPECTIVE" | "SUCCEEDED" | "FAILED";
+        TrialStatus: "IN_PROGRESS" | "PENDING_PMO_CONFIRM" | "RETROSPECTIVE" | "SUCCEEDED" | "FAILED";
         /** TrialSummary */
         TrialSummary: {
             /** Failed */
@@ -46484,6 +47618,143 @@ export interface components {
             retrospective: number;
             /** Succeeded */
             succeeded: number;
+        };
+        /** UnifiedApplicationInput */
+        UnifiedApplicationInput: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "SAVE" | "SUBMIT" | "DIRECT";
+            /** Append Attachment File Ids */
+            append_attachment_file_ids?: number[];
+            /** Application Id */
+            application_id?: number | null;
+            /**
+             * Application Note
+             * @default
+             */
+            application_note: string;
+            /** Auto Create Feishu Group */
+            auto_create_feishu_group?: boolean | null;
+            /** Company Id */
+            company_id?: number | null;
+            /** Customer Id */
+            customer_id?: number | null;
+            /** Customer Pm Ids */
+            customer_pm_ids?: number[];
+            /** Customer Poc Ids */
+            customer_poc_ids?: number[];
+            /** Customer Type */
+            customer_type?: ("DIRECT" | "RESELL") | null;
+            /** Deputy Pm Id */
+            deputy_pm_id?: number | null;
+            /** Entry Parent Id */
+            entry_parent_id?: number | null;
+            /**
+             * Entry Source
+             * @default CREATE
+             * @enum {string}
+             */
+            entry_source: "CREATE" | "PROJECT_DETAIL";
+            /**
+             * Execution Plan
+             * @default
+             */
+            execution_plan: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /**
+             * Initiation Entry
+             * @default PM
+             * @enum {string}
+             */
+            initiation_entry: "PM" | "PMO";
+            /** Mentor Pm Id */
+            mentor_pm_id?: number | null;
+            /** Pa Ids */
+            pa_ids?: number[];
+            /** Parent Id */
+            parent_id?: number | null;
+            /** Parent Version */
+            parent_version?: number | null;
+            /** Plan End Date */
+            plan_end_date?: string | null;
+            /** Pm Id */
+            pm_id?: number | null;
+            /**
+             * Pricing Method
+             * @default
+             */
+            pricing_method: components["schemas"]["PricingMethod"] | "";
+            /**
+             * Project Name
+             * @default
+             */
+            project_name: string;
+            /** Project Tag */
+            project_tag?: string | null;
+            /**
+             * Project Type
+             * @default ORDINARY
+             * @enum {string}
+             */
+            project_type: "ORDINARY" | "SUBPROJECT";
+            /**
+             * Purpose
+             * @default
+             */
+            purpose: string;
+            /** Qa Lead Ids */
+            qa_lead_ids?: number[];
+            quotation?: components["schemas"]["SubprojectQuotation"] | null;
+            /**
+             * Quotation Reason
+             * @default
+             */
+            quotation_reason: string;
+            /** Quotation Timing */
+            quotation_timing?: ("BEFORE_START" | "DEFERRED_BEFORE_ACCEPTANCE") | null;
+            requirement_input?: components["schemas"]["InlineRequirement"] | null;
+            /**
+             * Requirement Supplement
+             * @default
+             */
+            requirement_supplement: string;
+            /** Requires Trial */
+            requires_trial?: boolean | null;
+            /** Resource Bp Ids */
+            resource_bp_ids?: number[];
+            /**
+             * Rule Document Url
+             * @default
+             */
+            rule_document_url: string;
+            /** Security Level */
+            security_level?: string | null;
+            /** Source Requirement Id */
+            source_requirement_id?: number | null;
+            /** Source Requirement Version */
+            source_requirement_version?: number | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Task Type */
+            task_type?: string | null;
+            /** Terminal */
+            terminal?: string | null;
+            /**
+             * Trial Reason
+             * @default
+             */
+            trial_reason: string;
+            /**
+             * Version
+             * @default 0
+             */
+            version: number;
         };
         /** UploadLookupInput */
         UploadLookupInput: {
@@ -47911,6 +49182,75 @@ export interface operations {
             };
         };
     };
+    modules_annotation_api_new_initiation_people: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Options"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_api_create_pmo_application: {
         parameters: {
             query?: never;
@@ -47986,6 +49326,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                application_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -48183,6 +49524,75 @@ export interface operations {
             };
         };
     };
+    modules_annotation_api_write_unified_application: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnifiedApplicationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_api_application_detail: {
         parameters: {
             query?: never;
@@ -48273,6 +49683,144 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["InitiationApplicationOut"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_application_attachments: {
+        parameters: {
+            query?: {
+                submission_round?: number | null;
+            };
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementAttachment"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_download_application_attachment: {
+        parameters: {
+            query?: {
+                submission_round?: number | null;
+                preview?: boolean;
+            };
+            header?: never;
+            path: {
+                application_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {
@@ -58713,7 +60261,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "all" | "unread" | "open" | "resolved";
-                category?: "all" | "project" | "output" | "operating" | "system";
+                category?: "all" | "project" | "output" | "operating" | "system" | "delegated";
                 offset?: number;
                 limit?: number;
             };
@@ -58782,7 +60330,7 @@ export interface operations {
     modules_annotation_notification_center_api_notification_read_all: {
         parameters: {
             query?: {
-                category?: "all" | "project" | "output" | "operating" | "system";
+                category?: "all" | "project" | "output" | "operating" | "system" | "delegated";
             };
             header?: never;
             path?: never;
@@ -59467,6 +61015,7 @@ export interface operations {
     modules_annotation_operating_dashboard_api_dashboard_read: {
         parameters: {
             query?: {
+                include_actual?: boolean;
                 kind?: string;
                 selected_date?: string | null;
                 custom_end?: string | null;
@@ -60322,6 +61871,7 @@ export interface operations {
     modules_annotation_operating_dashboard_api_summary: {
         parameters: {
             query?: {
+                include_actual?: boolean;
                 kind?: string;
                 selected_date?: string | null;
                 custom_end?: string | null;
@@ -62913,8 +64463,8 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 project_type?: ("ORDINARY" | "SUBPROJECT") | null;
-                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
-                statuses?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED")[] | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
+                statuses?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED")[] | null;
                 stage?: ("TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING") | null;
                 customer_id?: number | null;
                 customer_ids?: number[] | null;
@@ -63141,7 +64691,7 @@ export interface operations {
                 mine?: boolean;
                 search?: string;
                 stage?: ("applications" | "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING" | "SETTLING" | "CLOSED" | "ENDED" | "VOIDED" | "CANCELLED") | null;
-                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
                 offset?: number;
                 limit?: number;
             };
@@ -63212,7 +64762,7 @@ export interface operations {
             query?: {
                 mine?: boolean;
                 search?: string;
-                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
             };
             header?: never;
             path?: never;
@@ -68995,6 +70545,84 @@ export interface operations {
             };
         };
     };
+    modules_annotation_api_upload_requirement_attachment: {
+        parameters: {
+            query?: {
+                initiation?: boolean;
+                application_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagedRequirementFile"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_api_requirements: {
         parameters: {
             query?: {
@@ -69364,6 +70992,144 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RequirementOut"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_requirement_attachments: {
+        parameters: {
+            query?: {
+                application_id?: number | null;
+            };
+            header?: never;
+            path: {
+                requirement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementAttachment"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_download_requirement_attachment: {
+        parameters: {
+            query?: {
+                application_id?: number | null;
+                preview?: boolean;
+            };
+            header?: never;
+            path: {
+                requirement_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {
@@ -72074,7 +73840,7 @@ export interface operations {
                 search?: string;
                 customer_id?: number | null;
                 pm_id?: number | null;
-                project_status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
+                project_status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
                 started_from?: string | null;
                 started_to?: string | null;
                 updated_from?: string | null;
@@ -72219,6 +73985,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TrialCorrection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_trial_failure_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trial_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrialFailureDecision"];
             };
         };
         responses: {
@@ -72721,6 +74558,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PendingInboxPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_approval_progress: {
+        parameters: {
+            query: {
+                kind: "PROJECT_INITIATION" | "TRIAL_FAILURE_CONFIRM" | "PROJECT_QUOTATION" | "PROJECT_ACCEPTANCE" | "PM_MONTH_ATTENDANCE";
+                object_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoPage"];
                 };
             };
             /** @description Unauthorized */
@@ -73530,7 +75435,12 @@ export interface operations {
     modules_approval_api_todos: {
         parameters: {
             query?: {
-                tab?: "PENDING" | "HANDLED" | "INITIATED";
+                tab?: "PENDING" | "HANDLED" | "INITIATED" | "TEAM_HANDLED";
+                handler?: string;
+                initiator?: string;
+                result?: string;
+                date_from?: string | null;
+                date_to?: string | null;
                 offset?: number;
                 limit?: number;
                 search?: string;
@@ -74667,7 +76577,7 @@ export interface operations {
                     /** Operation Revision */
                     operation_revision: string;
                     /** Project Id */
-                    project_id: number;
+                    project_id?: number | null;
                     /** Purpose */
                     purpose: string;
                 };
@@ -75513,6 +77423,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+        };
+    };
+    modules_audit_api_operation_history: {
+        parameters: {
+            query?: {
+                source?: "AUDIT" | "CLI" | "PROJECT" | "MESSAGE" | "OBJECT";
+                page?: number;
+                actor?: string;
+                owner?: string;
+                acting_mode?: string;
+                domain?: string;
+                channel?: string;
+                project_id?: number | null;
+                application_id?: number | null;
+                object_type?: string;
+                object_id?: number | null;
+                batch_key?: string;
+                delegated_only?: boolean;
+                command_id?: string;
+                request_id?: string | null;
+                grant_id?: string | null;
+                event_id?: string | null;
+                execution_id?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationPage"];
+                };
+            };
+        };
+    };
+    modules_audit_api_export_operations: {
+        parameters: {
+            query?: {
+                source?: "AUDIT" | "CLI" | "PROJECT" | "MESSAGE" | "OBJECT";
+                page?: number;
+                actor?: string;
+                owner?: string;
+                acting_mode?: string;
+                domain?: string;
+                channel?: string;
+                project_id?: number | null;
+                application_id?: number | null;
+                object_type?: string;
+                object_id?: number | null;
+                batch_key?: string;
+                delegated_only?: boolean;
+                command_id?: string;
+                request_id?: string | null;
+                grant_id?: string | null;
+                event_id?: string | null;
+                execution_id?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
                 };
             };
         };

@@ -57,7 +57,7 @@ export function ApplicationStageTable({
         onChange: setPage,
       }}
       columns={[
-        { title: "立项类型", width: 110, dataIndex: "project_type", render: value => value === "SUBPROJECT" ? "子项目立项" : "普通立项" },
+        { title: "立项类型", width: 110, dataIndex: "project_type", render: value => value === "SUBPROJECT" ? "子项目立项" : "主项目立项" },
         { title: "项目编号", width: 220, key: "project_code", render: (_, row) => <CodeValue value={row.project_code} /> },
         {
           title: "项目名称",
