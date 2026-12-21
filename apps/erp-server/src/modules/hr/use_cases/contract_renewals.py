@@ -1158,16 +1158,21 @@ def complete_contract_renewal_from_contract(
         if not ends_on and term_type != "open_ended":
             raise HttpError(409, "合同缺少截止日期或无固定期限标记，暂不能登记完成")
         # 允许追溯登记，按新合同起始日核对执行依据，旧台账有截止日但可能未标记固定期限。
-        execution = contract_execution(
-            "signed", {**terms, "term_type": term_type or "fixed"}, today=starts_on
-        )
-        if term_issues or execution["state"] != "in_effect":
+        normalized_terms = {**terms, "term_type": term_type or "fixed"}
+        execution = contract_execution("signed", normalized_terms, today=starts_on)
+        execution_today = contract_execution("signed", normalized_terms, today=today)
+        if (
+            term_issues
+            or execution["state"] != "in_effect"
+            or execution_today["state"] in {"terminated", "superseded"}
+        ):
             raise HttpError(409, "请核对续签合同的有效期和终止依据")
         if not original_path or not default_storage.exists(original_path):
             raise HttpError(409, "合同原件尚未归档，暂不能登记完成")
         if (
             not original_contract_id
             or contract.pk == original_contract_id
+            or contract_details.get("ledger_deleted") is True
             or contract_details.get("state")
             in {
                 "terminated",

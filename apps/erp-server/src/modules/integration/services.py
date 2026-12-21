@@ -13,6 +13,7 @@ from .use_cases.approval_display import (
     approval_display_detail,
     approval_display_page,
     approval_display_references,
+    approved_attendance_display_records,
     rematch_approval_display,
 )
 from .use_cases.approval_display_metadata import (
@@ -270,6 +271,7 @@ __all__ = [
     "approval_display_detail",
     "approval_display_page",
     "approval_display_references",
+    "approved_attendance_display_records",
     "rematch_approval_display",
     "hr_approval_definitions",
     "outing_detail",
@@ -1324,11 +1326,11 @@ def require_cash_approval_release(actor, record_id, *, lock=True):
     execute(actor, record_id, lock=lock)
 
 
-def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
+def finance_payment_target_for_cash_write(actor, record_id, *, lock=False, allow_revoked=False):
     """Raw validated source facts for the cash command only; never return over HTTP."""
     from .use_cases.finance_payment_targets import finance_payment_target_for_cash_write as execute
 
-    return execute(actor, record_id, lock=lock)
+    return execute(actor, record_id, lock=lock, allow_revoked=allow_revoked)
 
 
 def prepare_recruitment_delivery(*args, **kwargs):

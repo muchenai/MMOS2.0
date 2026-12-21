@@ -2,20 +2,36 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "./api";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
-export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { preserveDataOnReload = false, preserveDataOnError = false, refreshOnPermissionsChanged = false }: { preserveDataOnReload?: boolean; preserveDataOnError?: boolean; refreshOnPermissionsChanged?: boolean } = {}) {
+export function useResource<T>(
+  loader: (signal: AbortSignal) => Promise<T>,
+  {
+    preserveDataOnReload = false,
+    preserveDataOnError = false,
+    refreshOnPermissionsChanged = false,
+    resetKey,
+  }: {
+    preserveDataOnReload?: boolean;
+    preserveDataOnError?: boolean;
+    refreshOnPermissionsChanged?: boolean;
+    resetKey?: unknown;
+  } = {},
+) {
   // A → B → A starts a fresh query even when the original loader is reused.
   const query = useMemo(() => ({ loader }), [loader]);
-  const [{ query: owner, ...state }, setState] = useState<{
+  const [{ query: owner, denied: deniedState, resetKey: deniedResetKey, ...state }, setState] = useState<{
     query?: typeof query;
     data?: T;
     error?: Error;
     loading: boolean;
     loadedAt?: Date;
+    denied?: boolean;
+    resetKey?: unknown;
   }>({ loading: true });
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
   const activeQuery = useRef(query);
   const denied = useRef(false);
+  const lastResetKey = useRef(resetKey);
   const activeController = useRef<AbortController | null>(null);
   const reload = useCallback(() => {
     activeController.current?.abort();
@@ -24,17 +40,19 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     setState((current) => ({
       query: current.query,
       loading: true,
+      denied: false,
+      resetKey,
       data: preserveDataOnReload ? current.data : undefined,
       loadedAt: preserveDataOnReload ? current.loadedAt : undefined,
     }));
     setRevision((n) => n + 1);
-  }, [preserveDataOnReload]);
+  }, [preserveDataOnReload, resetKey]);
   const deny = useCallback((error: Error) => {
     if (activeQuery.current !== query) return;
     denied.current = true;
     generation.current++;
-    setState({ loading: false, error });
-  }, [query]);
+    setState({ query, loading: false, error, denied: true, resetKey });
+  }, [query, resetKey]);
   useEffect(() => {
     if (!refreshOnPermissionsChanged) return;
     const refresh = () => {
@@ -50,7 +68,12 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
   }, [refreshOnPermissionsChanged]);
   useEffect(() => {
     activeQuery.current = query;
-    // Automatic permission events cannot clear terminal denial; only explicit retry can.
+    if (!Object.is(lastResetKey.current, resetKey)) {
+      lastResetKey.current = resetKey;
+      denied.current = false;
+    }
+    // Automatic permission events or same-scope filter/loading changes cannot clear terminal denial;
+    // only an explicit retry or switching to a different resetKey target can.
     if (denied.current) return;
     const controller = new AbortController();
     activeController.current = controller;
@@ -58,7 +81,7 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     void query.loader(controller.signal).then(
       (data) => {
         if (!controller.signal.aborted && token === generation.current)
-          setState({ query, loading: false, data, loadedAt: new Date() });
+          setState({ query, loading: false, data, loadedAt: new Date(), denied: false, resetKey });
       },
       (error: unknown) => {
         if (controller.signal.aborted || token !== generation.current) return;
@@ -71,6 +94,8 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
         setState((current) => ({
           query,
           loading: false,
+          denied: false,
+          resetKey,
           data: keep && current.query === query ? current.data : undefined,
           loadedAt: keep && current.query === query ? current.loadedAt : undefined,
           error: error instanceof Error ? error : new Error("加载失败"),
@@ -80,8 +105,10 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     return () => {
       controller.abort();
     };
-  }, [query, revision, refreshOnPermissionsChanged, preserveDataOnError, deny]);
-  const visible: typeof state = owner && owner !== query ? { loading: true } : state;
+  }, [query, revision, refreshOnPermissionsChanged, preserveDataOnError, deny, resetKey]);
+  const isDenied = Boolean(deniedState) && Object.is(deniedResetKey, resetKey);
+  const visible: typeof state =
+    !isDenied && owner && owner !== query ? { loading: true } : state;
   return { ...visible, reload, deny };
 }
 export function useMutation(onDenied?: (error: Error) => void) {

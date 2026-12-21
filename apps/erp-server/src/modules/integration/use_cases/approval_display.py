@@ -43,6 +43,8 @@ EXECUTION_ERRORS = {
     "superseded_by_later_assignment": "已有更晚的生效任职记录，该迟到审批已保留待人工核实",
     "assignment_version_changed": "人员任职已变更，需要人工核实",
     "approval_authority_denied": "执行授权已失效，请检查权限后重新核验",
+    "approval_policy_expired": "人事审批执行授权已到期或停用，请续期授权后重新核验",
+    "approval_type_disabled": "该审批类型已移出自动执行范围，请检查配置后重新核验",
     "approval_processing_blocked": "核验重试已停止，请检查配置后重新核验",
     "approval_target_mapping_changed": "审批目标映射已变更或停用，需要重新核验",
     "approval_retry_exhausted": "核验重试次数已用尽，请检查配置后重新核验",
@@ -852,3 +854,51 @@ def rematch_approval_display(actor, instance_code, *, client=None, contact_clien
         },
     )
     return detail
+
+
+def approved_attendance_display_records(*, person_ids, approval_codes):
+    """返回配置版本、人员映射版本均有效且未被后续事件撤销的已通过考勤审批投影。"""
+    from django.conf import settings
+
+    from ..models import IntegrationInboxEvent
+
+    if not person_ids or not approval_codes:
+        return ApprovalDisplayMetadata.objects.none()
+    newer_non_approved = (
+        IntegrationInboxEvent.objects.filter(
+            config_id=OuterRef("config_id"),
+            instance_code=OuterRef("instance_code"),
+        )
+        .annotate(_ev_ver=Coalesce(F("event_version"), Value(0)))
+        .filter(
+            Q(_ev_ver__gt=Coalesce(OuterRef("source_event__event_version"), Value(0)))
+            | Q(
+                _ev_ver=Coalesce(OuterRef("source_event__event_version"), Value(0)),
+                pk__gt=OuterRef("source_event_id"),
+            )
+        )
+        .exclude(approval_status__iexact="APPROVED")
+    )
+    qs = (
+        ApprovalDisplayMetadata.objects.filter(
+            approval_code__in=list(approval_codes),
+            status="READ",
+            config_version=F("config__version"),
+            config__tenant__status="ACTIVE",
+            config__company__status="ACTIVE",
+            person_mapping__person_id__in=list(person_ids),
+            person_mapping__app_id=F("config__app_id"),
+            person_mapping__tenant_id=F("config__tenant_id"),
+            person_mapping__employee_no_snapshot=F("person_mapping__person__employee_no"),
+            source_event__approval_status__iexact="APPROVED",
+        )
+        .filter(
+            Q(mapping_version__isnull=True)
+            | Q(mapping_version=0)
+            | Q(mapping_version=F("person_mapping__version"))
+        )
+        .filter(~Exists(newer_non_approved))
+    )
+    if getattr(settings, "FEISHU_APPROVAL_APP_PROFILE", "legacy") == "hr":
+        qs = qs.filter(config__in=outing_configs())
+    return qs.select_related("person_mapping", "source_event").order_by("pk")

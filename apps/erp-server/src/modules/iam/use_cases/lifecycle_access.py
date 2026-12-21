@@ -1,25 +1,53 @@
 """访问边界按 HR 接受的离职计划即时判断，Worker 延迟不延长 Session 权限。"""
 
+from zoneinfo import ZoneInfo
+
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Q
+from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from modules.audit.services import record_security_event
-from modules.hr.models import PersonnelChange
+from modules.hr.models import EmploymentAssignment, PersonnelChange
 from modules.organization.services import lock_structure_mutation
 
 from ..models import LoginGrant, User, UserPersonLink
 
+BJ = ZoneInfo("Asia/Shanghai")
+SUPERSEDED_ERROR = "superseded_by_later_assignment"
+
 
 def _accepted_resignations():
-    """Verified, uncanceled plans: their accepted cutoff is the single access boundary."""
-    return PersonnelChange.objects.filter(
-        change_type="RESIGNATION",
-        source_event__provider="FEISHU_APPROVAL_V1",
-        source_event__verified_at__isnull=False,
-        approval_evidence__isnull=False,
-    ).exclude(status="CANCELED")
+    """Verified, uncanceled plans for the current tenure: their cutoff is the access boundary."""
+    active_primary_assignments = EmploymentAssignment.objects.filter(
+        person_id=OuterRef("person_id"),
+        is_primary=True,
+        status="ACTIVE",
+        effective_to__isnull=True,
+        person__employment_status__in=("EMPLOYED", "LEAVING"),
+    )
+    later_active_assignment = active_primary_assignments.filter(
+        effective_from__gt=OuterRef("_effective_date_bj")
+    )
+    rehire_after_applied = active_primary_assignments.filter(
+        effective_from__gte=OuterRef("_effective_date_bj")
+    )
+    return (
+        PersonnelChange.objects.annotate(
+            _effective_date_bj=TruncDate("effective_at", tzinfo=BJ),
+        )
+        .filter(
+            change_type="RESIGNATION",
+            source_event__provider="FEISHU_APPROVAL_V1",
+            source_event__verified_at__isnull=False,
+            approval_evidence__isnull=False,
+        )
+        .exclude(status="CANCELED")
+        .exclude(error_code=SUPERSEDED_ERROR)
+        .exclude(Exists(later_active_assignment))
+        .exclude(Q(status="APPLIED") & Exists(rehire_after_applied))
+    )
 
 
 def _access_ended_changes(now):

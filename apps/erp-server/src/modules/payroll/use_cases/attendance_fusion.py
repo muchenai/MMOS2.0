@@ -46,10 +46,10 @@ from modules.annotation.models import (
 from modules.hr.models import Person
 from modules.iam.services import attach_user_names
 from modules.integration.models import (
-    ApprovalDisplayMetadata,
     FeishuPersonalAttendanceRead,
 )
 from modules.integration.services import (
+    approved_attendance_display_records,
     hr_approval_codes_snapshot,
     refresh_personal_attendance_for_payroll,
 )
@@ -712,14 +712,9 @@ def _collect_approved_overtime_and_leaves(
     if not target_codes:
         return {}, {}
 
-    metas = (
-        ApprovalDisplayMetadata.objects.filter(
-            approval_code__in=target_codes,
-            person_mapping__person_id__in=person_ids,
-            status="READ",
-        )
-        .select_related("person_mapping", "source_event")
-        .order_by("pk")
+    metas = approved_attendance_display_records(
+        person_ids=person_ids,
+        approval_codes=target_codes,
     )
 
     overtimes: dict[int, list[dict]] = defaultdict(list)
@@ -1212,6 +1207,13 @@ def reread_functional_attendance(
         prev_ver = cycle.functional_imports.filter(
             source_kind=PayrollFunctionalAttendanceImport.SourceKind.FEISHU_MANUAL_REREAD
         ).count()
+        if matched > 0:
+            cycle.version += 1
+            cycle.fusion_generated_at = None
+            cycle.fusion_row_count = 0
+            cycle.save(
+                update_fields=["version", "fusion_generated_at", "fusion_row_count", "updated_at"]
+            )
         batch = PayrollFunctionalAttendanceImport.objects.create(
             cycle=cycle,
             source_kind=PayrollFunctionalAttendanceImport.SourceKind.FEISHU_MANUAL_REREAD,
@@ -1603,6 +1605,13 @@ def import_resigned_functional_attendance(
                     "leave_breakdown": data["leave_breakdown"],
                     "raw_snapshot": data["raw_snapshot"],
                 },
+            )
+        if valid_payloads:
+            cycle.version += 1
+            cycle.fusion_generated_at = None
+            cycle.fusion_row_count = 0
+            cycle.save(
+                update_fields=["version", "fusion_generated_at", "fusion_row_count", "updated_at"]
             )
 
         # 补导改变封口依据。保留上次计算的行供重新生成时替换，不再作为有效预览。

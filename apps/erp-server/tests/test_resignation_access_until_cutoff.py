@@ -398,3 +398,82 @@ def test_manager_options_still_exclude_a_staged_leaving_person(resignation, monk
     at(monkeypatch, change.access_cutoff_at - timedelta(seconds=1))
     # Choosing a manager for new work is a new selection: a resigning person is not offered.
     assert manager.pk not in managers()
+
+
+def test_rehired_employee_is_not_blocked_by_previous_tenure_resignation(resignation, monkeypatch):
+    user, person = resignation["user"], resignation["person"]
+    department_role(person.organization, CODE)
+    change = stage_resignation(resignation)
+    at(monkeypatch, change.access_cutoff_at + timedelta(hours=2))
+    integration.process_due_approval_changes()
+    change.refresh_from_db()
+    person.refresh_from_db()
+    assert change.status == "APPLIED" and person.employment_status == "LEFT"
+    assert iam.active_user(user.pk, exclude_access_ended=True) is None
+
+    # Rehire in Tenure 2 (even starting on the same day Tenure 1 closed):
+    rehire_date = change.effective_at.astimezone(
+        __import__("zoneinfo").ZoneInfo("Asia/Shanghai")
+    ).date()
+    EmploymentAssignment.objects.create(
+        person=person,
+        company=person.company,
+        organization=person.organization,
+        position=person.position,
+        employment_type=person.employment_type,
+        job_level=person.job_level,
+        effective_from=rehire_date,
+        is_primary=True,
+        status="ACTIVE",
+    )
+    Person.objects.filter(pk=person.pk).update(
+        employment_status="EMPLOYED",
+        hire_date=rehire_date,
+        assignment_version=person.assignment_version + 1,
+    )
+    User.objects.filter(pk=user.pk).update(is_active=True)
+    LoginGrant.objects.filter(user_id=user.pk).update(is_active=True)
+
+    assert iam.active_user(user.pk, exclude_access_ended=True) is not None
+    assert not iam.person_access_ended(user.pk)
+    assert iam.business_permission_scope(user, CODE) == "all"
+    assert iam.company_assignment_qualification(person.pk) == "VALID"
+
+
+def test_superseded_late_resignation_does_not_revoke_active_employee_access(
+    resignation, monkeypatch
+):
+    from modules.hr.use_cases import approval_changes as changes
+
+    user, person = resignation["user"], resignation["person"]
+    department_role(person.organization, CODE)
+    change = stage_resignation(resignation)
+    later_date = change.effective_at.astimezone(changes.BJ).date() + timedelta(days=5)
+    EmploymentAssignment.objects.filter(person=person, is_primary=True, status="ACTIVE").update(
+        status="CLOSED", effective_to=later_date - timedelta(days=1)
+    )
+    EmploymentAssignment.objects.create(
+        person=person,
+        company=person.company,
+        organization=person.organization,
+        position=person.position,
+        employment_type=person.employment_type,
+        job_level=person.job_level,
+        effective_from=later_date,
+        is_primary=True,
+        status="ACTIVE",
+    )
+    Person.objects.filter(pk=person.pk).update(employment_status="EMPLOYED")
+    at(monkeypatch, change.access_cutoff_at + timedelta(days=10))
+    # Newer active primary assignment protects access even before _apply_change clears cutoff.
+    assert iam.active_user(user.pk, exclude_access_ended=True) is not None
+    assert iam.business_permission_scope(user, CODE) == "all"
+
+    person.refresh_from_db()
+    change.expected_version = person.assignment_version
+    change.save(update_fields=["expected_version"])
+    result = changes._apply_change(change, change.approval_evidence, user)
+    assert (result.status, result.error_code) == ("REVIEW_REQUIRED", changes.SUPERSEDED_ERROR)
+    assert result.access_cutoff_at is None
+    assert iam.active_user(user.pk, exclude_access_ended=True) is not None
+    assert iam.business_permission_scope(user, CODE) == "all"

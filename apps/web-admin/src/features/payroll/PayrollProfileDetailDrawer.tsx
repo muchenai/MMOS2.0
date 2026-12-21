@@ -123,6 +123,12 @@ export function PayrollProfileDetailDrawer({
       setDetail(data);
     } catch (err) {
       if (signal?.aborted || activePersonIdRef.current !== pid) return;
+      revealReqSeqRef.current += 1;
+      setDetail(null);
+      setRevealedState(null);
+      setRevealModalOpen(false);
+      setRevealReason('');
+      setAuditLogsState(null);
       setError(err instanceof Error ? err.message : '加载个人薪资档案失败');
     } finally {
       if (!signal?.aborted && activePersonIdRef.current === pid) setLoading(false);
@@ -168,11 +174,28 @@ export function PayrollProfileDetailDrawer({
 
   const entitySelectOptions = useMemo(() => {
     const base = entities.map(e => ({ value: e.id, label: e.name }));
-    if (detail && !base.some(item => item.value === detail.payroll_entity_id)) {
-      base.unshift({
-        value: detail.payroll_entity_id,
-        label: `${detail.payroll_entity_name}${detail.payroll_entity_enabled ? '' : '（已停用）'}`,
+    const extras: Array<{ id: number; name: string; enabled: boolean }> = [];
+    if (detail) {
+      extras.push({
+        id: detail.payroll_entity_id,
+        name: detail.payroll_entity_name,
+        enabled: detail.payroll_entity_enabled,
       });
+      if (detail.as_of_version) {
+        extras.push({
+          id: detail.as_of_version.payroll_entity_id,
+          name: detail.as_of_version.payroll_entity_name,
+          enabled: detail.as_of_version.payroll_entity_enabled,
+        });
+      }
+    }
+    for (const item of extras) {
+      if (!base.some(opt => opt.value === item.id)) {
+        base.unshift({
+          value: item.id,
+          label: `${item.name}${item.enabled ? '' : '（已停用）'}`,
+        });
+      }
     }
     return base;
   }, [entities, detail]);
@@ -458,7 +481,13 @@ export function PayrollProfileDetailDrawer({
                   新增薪资变动
                 </Button>
               )}
-              <Button onClick={() => loadDetail(detail.person_id, asOf)} loading={loading}>
+              <Button
+                onClick={() => {
+                  setRevealedState(null);
+                  loadDetail(detail.person_id, asOf);
+                }}
+                loading={loading}
+              >
                 刷新
               </Button>
             </Space>

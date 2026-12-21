@@ -1,6 +1,7 @@
 """Personnel lifecycle effects on project relationships."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.db.models import Q
@@ -8,7 +9,29 @@ from django.utils import timezone
 
 from modules.audit.services import record_business_operation
 
-from ..models import ProjectMember
+from ..models import PersonnelArrangement, ProjectMember
+
+BJ = ZoneInfo("Asia/Shanghai")
+
+
+def _close_active_arrangements(*, query, effective_at: datetime, kinds=("WORK",)) -> None:
+    effective_day = effective_at.astimezone(BJ).date()
+    last_day = effective_day - timedelta(days=1)
+    for arr in (
+        query.select_for_update()
+        .filter(kind__in=kinds, status="ACTIVE")
+        .filter(Q(ends_on__isnull=True) | Q(ends_on__gt=last_day) | Q(kind="SECONDMENT"))
+        .order_by("pk")
+    ):
+        if arr.starts_on <= last_day:
+            arr.status = "ENDED"
+            arr.ends_on = min(arr.ends_on, last_day) if arr.ends_on is not None else last_day
+            arr.version += 1
+            arr.save(update_fields=["status", "ends_on", "version"])
+        else:
+            arr.status = "CANCELED"
+            arr.version += 1
+            arr.save(update_fields=["status", "version"])
 
 
 @transaction.atomic
@@ -61,6 +84,23 @@ def end_person_project_members(
                 "exited_at": exited_at,
             }
         )
+    _close_active_arrangements(
+        query=PersonnelArrangement.objects.filter(person_id=person_id),
+        effective_at=effective_at,
+        kinds=("WORK", "SECONDMENT"),
+    )
+    for plan in (
+        PersonnelArrangement.objects.select_for_update()
+        .filter(person_id=person_id)
+        .filter(
+            Q(kind="RELEASE", status="PUBLISHED")
+            | Q(kind__in=["TRANSFER", "SECONDMENT"], status__in=["PENDING", "CONFIRMED"])
+        )
+        .order_by("pk")
+    ):
+        plan.status = "CANCELED"
+        plan.version += 1
+        plan.save(update_fields=["status", "version"])
     return ended
 
 
@@ -103,4 +143,17 @@ def end_project_members(*, actor, project_id: int, effective_at: datetime, sourc
                 "exited_at": exited_at,
             }
         )
+    _close_active_arrangements(
+        query=PersonnelArrangement.objects.filter(project_id=project_id),
+        effective_at=effective_at,
+        kinds=("WORK",),
+    )
+    for release in (
+        PersonnelArrangement.objects.select_for_update()
+        .filter(project_id=project_id, kind="RELEASE", status="PUBLISHED")
+        .order_by("pk")
+    ):
+        release.status = "WITHDRAWN"
+        release.version += 1
+        release.save(update_fields=["status", "version"])
     return ended

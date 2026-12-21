@@ -99,26 +99,42 @@ def _release_withdrawn_snapshot_holds(months) -> None:
     month_list = [m for m in months if isinstance(m, date)]
     if not month_list:
         return
-    from ..models import PayrollCloseVersion, PayrollTrainingReservation, TrainingSubsidyPayable
+    from ..models import PayrollTrainingReservation, TrainingSubsidyPayable
+    from .salary_source_claims import _promoted_snapshot_close_ids
 
-    locked_months = set(
-        PayrollCloseVersion.objects.filter(month__in=month_list)
-        .exclude(approval_evidence__contains={"mode": "CALCULATED_SNAPSHOT"})
-        .values_list("month", flat=True)
+    reservations = list(
+        PayrollTrainingReservation.objects.filter(
+            row__close__month__in=month_list,
+            row__close__approval_evidence__contains={"mode": "CALCULATED_SNAPSHOT"},
+        )
+        .exclude(row__close__draft__state="LOCKED")
+        .values_list(
+            "pk",
+            "payable_id",
+            "row__close_id",
+            "row__close__draft_id",
+            "row__close__digest",
+        )
     )
-    snapshot_only_months = [m for m in month_list if m not in locked_months]
-    if not snapshot_only_months:
+    if not reservations:
         return
-    payable_ids = list(
-        PayrollTrainingReservation.objects.filter(
-            row__close__month__in=snapshot_only_months
-        ).values_list("payable_id", flat=True)
+    promoted = _promoted_snapshot_close_ids(
+        [(cid, did, dig) for _, _, cid, did, dig in reservations]
     )
-    if payable_ids:
-        PayrollTrainingReservation.objects.filter(
-            row__close__month__in=snapshot_only_months
-        ).delete()
-        TrainingSubsidyPayable.objects.filter(pk__in=payable_ids).update(downstream_locked_at=None)
+    releasable_pks = [pk for pk, _, cid, _, _ in reservations if cid not in promoted]
+    payable_ids = sorted({pid for _, pid, cid, _, _ in reservations if cid not in promoted})
+    if releasable_pks:
+        PayrollTrainingReservation.objects.filter(pk__in=releasable_pks).delete()
+        still_reserved = set(
+            PayrollTrainingReservation.objects.filter(payable_id__in=payable_ids).values_list(
+                "payable_id", flat=True
+            )
+        )
+        free_payables = [pid for pid in payable_ids if pid not in still_reserved]
+        if free_payables:
+            TrainingSubsidyPayable.objects.filter(pk__in=free_payables).update(
+                downstream_locked_at=None
+            )
 
 
 def touch_draft(draft):

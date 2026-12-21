@@ -57,19 +57,22 @@ def _source(person, today, *, lock=True):
     contract = source["contract"]
     original = None
     if contract is not None:
+        from .historical_contracts import _ledger_facts
+
+        projected = _ledger_facts(contract)
         execution = source["execution"]
         terms = source["terms"]
         original = {
             "id": contract.pk,
-            "number": contract.details.get("contract_number"),
+            "number": projected.get("contract_number"),
             "starts_on": execution["starts_on"].isoformat() if execution["starts_on"] else None,
             "ends_on": terms.get("ends_on"),
             "term_type": terms.get("term_type"),
-            "contract_type": contract.details.get("contract_type"),
-            "affiliation": contract.details.get("affiliation"),
+            "contract_type": projected.get("contract_type"),
+            "affiliation": projected.get("affiliation"),
             "revision": terms.get("revision", 0),
-            "source": contract.details.get("source"),
-            "onboarding_id": contract.details.get("onboarding_id"),
+            "source": projected.get("source"),
+            "onboarding_id": projected.get("onboarding_id"),
         }
     values = {
         "person_id": person.pk,

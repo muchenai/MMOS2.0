@@ -84,14 +84,18 @@ def stage_approval_change(evidence_id):
             raise HttpError(409, "同一审批的员工或生效内容已经变化，需要人工核查")
         return existing
     today = timezone.now().astimezone(BJ).date()
-    current_for_change(person, today)
+    current = current_for_change(person, today)
     if person.assignment_version != evidence.assignment_version:
         raise HttpError(409, "人员任职在审批核验期间发生变化")
-    past = evidence.effective_at.astimezone(BJ).date() < today
+    effective_date = evidence.effective_at.astimezone(BJ).date()
+    past = effective_date < today
     # 2.8.1 §2：获批结果晚到按当前时间重判；启用前的历史存量仍交人工核对。
     late_kind = classify_late_arrival(evidence) if past else ""
     runtime_late = late_kind == "runtime_late"
     hold = past and not runtime_late
+    superseded = runtime_late and late_change_superseded(
+        evidence.change_type, effective_date, current, today
+    )
     details = {}
     if past:
         details = {
@@ -104,7 +108,7 @@ def stage_approval_change(evidence_id):
             "late_rejudged_at": timezone.now().isoformat() if runtime_late else None,
         }
     # 运行期迟到按获批日重判并立即生效；历史存量不倒改，保持待核对。
-    # 离职的访问截止仍取获批生效日，与数据库约束及即时撤权口径一致。
+    # 离职访问截止取获批生效日；已被新任职取代的迟到单不设撤权截止。
     change = PersonnelChange.objects.create(
         person=person,
         company_id=person.company_id,
@@ -116,7 +120,7 @@ def stage_approval_change(evidence_id):
         change_type=evidence.change_type,
         effective_at=evidence.effective_at,
         access_cutoff_at=evidence.effective_at
-        if evidence.change_type == "RESIGNATION" and (not past or runtime_late)
+        if evidence.change_type == "RESIGNATION" and (not past or (runtime_late and not superseded))
         else None,
         status="REVIEW_REQUIRED" if hold else "WAITING",
         error_code=PAST_EFFECTIVE_ERROR if hold else "",
@@ -175,6 +179,7 @@ def _apply_change(change, evidence, actor):
     # 迟到重判倒改不了已被后续任职取代的历史：保留核对依据，不硬插旧段。
     if late_change_superseded(change.change_type, effective_date, assignment, today):
         change.status, change.error_code = "REVIEW_REQUIRED", SUPERSEDED_ERROR
+        change.access_cutoff_at = None
         change.details = {
             **(change.details or {}),
             "superseded": {
@@ -183,7 +188,9 @@ def _apply_change(change, evidence, actor):
                 "checked_at": timezone.now().isoformat(),
             },
         }
-        change.save(update_fields=["status", "error_code", "details", "updated_at"])
+        change.save(
+            update_fields=["status", "error_code", "access_cutoff_at", "details", "updated_at"]
+        )
         _audit(actor, "lifecycle.review_required", change)
         return change
     if change.change_type == "RESIGNATION":
@@ -458,6 +465,13 @@ def reconcile_revoked_approval(evidence_id):
     evidence, actor = verified_evidence(evidence_id)
     if evidence.approval_status == "APPROVED" and not evidence.reverted:
         raise HttpError(409, "审批仍为有效通过状态")
+    if not evidence.reverted and evidence.approval_status not in {
+        "REVERTED",
+        "CANCELED",
+        "DELETED",
+        "REJECTED",
+    }:
+        raise HttpError(409, "审批未处于明确撤销或驳回终态，不得取消已接收计划")
     change = (
         PersonnelChange.objects.select_for_update()
         .filter(source_key=evidence.event.correlation_key)

@@ -84,7 +84,7 @@ function AssignmentHistory({ personId, navigate }: { personId: number; navigate:
   ]} />;
 }
 export function PersonDetailPage({ id, capabilities, navigate }: { id: number; capabilities: Capabilities; navigate: (path: string) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => hrApi.person(id, signal), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const state = useResource(useCallback((signal: AbortSignal) => hrApi.person(id, signal), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, resetKey: id });
   const [identityRevision, setIdentityRevision] = useState(0);
   // Keep independent tabs mounted during a reload, but render only fresh detail fields.
   const hasCurrentPerson = state.data?.person_id === id;

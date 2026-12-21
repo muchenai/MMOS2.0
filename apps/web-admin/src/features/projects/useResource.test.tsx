@@ -275,3 +275,35 @@ it("a late mutation denial for the old filter cannot cancel the new query", asyn
   await act(async () => finish("current"));
   expect(result.current.data).toBe("current");
 });
+
+it("switching resetKey after a 403 denial clears terminal denial while same-key loader changes stay closed", async () => {
+  let calls = 0;
+  const forbidden = () => {
+    calls += 1;
+    return apiResult<string>(
+      Promise.resolve({ error: { detail: "无权查看" }, response: new Response(null, { status: 403 }) }),
+    );
+  };
+  const sameScopeNewLoader = () => {
+    calls += 1;
+    return Promise.resolve("不应自动重发");
+  };
+  const authorized = () => {
+    calls += 1;
+    return Promise.resolve("有权限的新项目资料");
+  };
+  const { result, rerender } = renderHook(
+    ({ load, resetKey }) => useResource(load, { refreshOnPermissionsChanged: true, resetKey }),
+    { initialProps: { load: forbidden, resetKey: "target-A" } },
+  );
+  await waitFor(() => expect(result.current.error).toBeInstanceOf(ApiError));
+  rerender({ load: sameScopeNewLoader, resetKey: "target-A" });
+  await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
+  expect(calls).toBe(1);
+  expect(result.current.error).toBeInstanceOf(ApiError);
+  rerender({ load: authorized, resetKey: "target-B" });
+  await waitFor(() => expect(result.current.data).toBe("有权限的新项目资料"));
+  expect(result.current.error).toBeUndefined();
+  expect(result.current.loading).toBe(false);
+  expect(calls).toBe(2);
+});

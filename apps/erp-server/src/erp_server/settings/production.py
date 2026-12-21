@@ -15,5 +15,12 @@ SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_SECURE_HSTS_SECONDS", "0"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
 SECURE_HSTS_PRELOAD = SECURE_HSTS_SECONDS > 0
 
-if SECRET_KEY == "unsafe-development-key-change-before-production":  # noqa: F405
+_FORBIDDEN_PRODUCTION_SECRET_KEYS = {
+    "",
+    "change-me",
+    "unsafe-development-key-change-before-production",
+    "development-only-secret-key-change-before-production-123456",
+}
+
+if not SECRET_KEY or SECRET_KEY.strip() in _FORBIDDEN_PRODUCTION_SECRET_KEYS:  # noqa: F405
     raise ImproperlyConfigured("DJANGO_SECRET_KEY must be configured in production")
