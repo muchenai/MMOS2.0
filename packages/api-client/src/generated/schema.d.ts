@@ -6634,6 +6634,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/contract-batches/template-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Contract Batch Template Options */
+        get: operations["listContractBatchTemplateOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/contract-batches/{batch_id}": {
         parameters: {
             query?: never;
@@ -22736,6 +22753,38 @@ export interface components {
              * @default false
              */
             skip_blocked: boolean;
+        };
+        /** ContractBatchTemplateOptionOut */
+        ContractBatchTemplateOptionOut: {
+            /**
+             * Allow Manual Select
+             * @default true
+             */
+            allow_manual_select: boolean;
+            /** Code */
+            code: string;
+            /** Contract Type */
+            contract_type: string;
+            /** Current Version Id */
+            current_version_id: number;
+            /** Current Version No */
+            current_version_no: number;
+            /**
+             * Enable Cross Page Seal
+             * @default false
+             */
+            enable_cross_page_seal: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** ContractBatchTemplateOptionsOut */
+        ContractBatchTemplateOptionsOut: {
+            /** Items */
+            items?: components["schemas"]["ContractBatchTemplateOptionOut"][];
+            /** Total */
+            total: number;
         };
         /** ContractCapabilities */
         ContractCapabilities: {
@@ -41745,6 +41794,13 @@ export interface components {
              */
             limit: number;
             /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /** Page Size */
+            page_size?: number | null;
+            /**
              * Query
              * @default
              */
@@ -41763,6 +41819,21 @@ export interface components {
             duplicate_count: number;
             /** Matched */
             matched?: components["schemas"]["ResolvedBatchPersonOut"][];
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Page Size
+             * @default 50
+             */
+            page_size: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
             /** Unmatched */
             unmatched?: string[];
         };
@@ -77861,6 +77932,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResolveBatchPeopleOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listContractBatchTemplateOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractBatchTemplateOptionsOut"];
                 };
             };
             /** @description Unauthorized */

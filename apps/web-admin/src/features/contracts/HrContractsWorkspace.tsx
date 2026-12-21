@@ -52,7 +52,7 @@ export function HrContractsWorkspace({
   const [claimModalOpen, setClaimModalOpen] = useState(false);
   const [batchesVersion, setBatchesVersion] = useState(0);
 
-  const showWorkspaceTabs = canViewTemplates || canDispatchContracts;
+  const showWorkspaceTabs = canViewTemplates || canDispatchContracts || canReadHistory;
 
   const items = useMemo<NonNullable<TabsProps['items']>>(() => {
     const tabs: NonNullable<TabsProps['items']> = [];

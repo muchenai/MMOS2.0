@@ -30,6 +30,8 @@ export function parseSingleColumnPaste(
   return { ok: true, values: lines.map(line => line.trim()) };
 }
 
+export type ContractBatchTemplateOption = Schema['ContractBatchTemplateOptionOut'];
+export type ContractBatchTemplateOptionsOut = Schema['ContractBatchTemplateOptionsOut'];
 export type ContractBatchItemInput = Schema['ContractBatchItemIn'];
 export type ContractBatchPreflightBody = Schema['ContractBatchPreflightIn'];
 export type ContractBatchPreflightOut = Schema['ContractBatchPreflightOut'];
@@ -77,6 +79,9 @@ async function parseErrorDetail(response: Response): Promise<string> {
 }
 
 export const contractDispatchApi = {
+  listTemplateOptions: (signal?: AbortSignal) =>
+    result(erpApi.GET('/api/v1/hr/contract-batches/template-options', { signal })),
+
   preflight: (body: ContractBatchPreflightBody, signal?: AbortSignal) =>
     result(erpApi.POST('/api/v1/hr/contract-batches/preflight', { body, signal })),
 

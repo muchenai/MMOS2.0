@@ -278029,6 +278029,107 @@
       "cli_path": [
         "hr",
         "contract-batches",
+        "template-options"
+      ],
+      "command_id": "hr.contract-batches.template-options",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "GET /api/v1/hr/contract-batches/template-options",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "ContractBatchTemplateOptionsInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ContractBatchTemplateOptionOut": {
+            "properties": {
+              "allow_manual_select": {
+                "default": true,
+                "title": "Allow Manual Select",
+                "type": "boolean"
+              },
+              "code": {
+                "title": "Code",
+                "type": "string"
+              },
+              "contract_type": {
+                "title": "Contract Type",
+                "type": "string"
+              },
+              "current_version_id": {
+                "title": "Current Version Id",
+                "type": "integer"
+              },
+              "current_version_no": {
+                "title": "Current Version No",
+                "type": "integer"
+              },
+              "enable_cross_page_seal": {
+                "default": false,
+                "title": "Enable Cross Page Seal",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "code",
+              "name",
+              "contract_type",
+              "current_version_id",
+              "current_version_no"
+            ],
+            "title": "ContractBatchTemplateOptionOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ContractBatchTemplateOptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total"
+        ],
+        "title": "ContractBatchTemplateOptionsOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "hr:contract-batch:read",
+      "title_zh": "查询可用于批量发合同的已发布模板选项"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "hr",
+        "contract-batches",
         "preflight"
       ],
       "command_id": "hr.contract-batches.preflight",
@@ -280184,6 +280285,26 @@
             "title": "Limit",
             "type": "integer"
           },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Page Size"
+          },
           "query": {
             "default": "",
             "title": "Query",
@@ -280304,6 +280425,21 @@
             },
             "title": "Matched",
             "type": "array"
+          },
+          "page": {
+            "default": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "default": 50,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
           },
           "unmatched": {
             "items": {
@@ -304615,8 +304751,8 @@
       "order": 40
     },
     {
-      "available_count": 152,
-      "command_count": 157,
+      "available_count": 153,
+      "command_count": 158,
       "domain": "hr",
       "label": "人事管理",
       "not_enabled_count": 5,
@@ -308389,14 +308525,15 @@
         "hr.contract-batches.list",
         "hr.contract-batches.preflight",
         "hr.contract-batches.preview-pdf",
-        "hr.contract-batches.resolve-people"
+        "hr.contract-batches.resolve-people",
+        "hr.contract-batches.template-options"
       ],
       "confirmation_mode": "none",
       "domain": "hr",
       "domain_label": "人事管理",
       "group": "hr",
       "group_label": "人事管理",
-      "label": "查询批量发合同批次列表与逐人发送明细",
+      "label": "查询批量发合同批次、逐人明细、已发布模板选项、发单预检、样例预览与名单解析",
       "risk": "read",
       "scope": "hr:contract-batch:read"
     },
@@ -308650,7 +308787,7 @@
       "domain_label": "人事管理",
       "group": "hr",
       "group_label": "人事管理",
-      "label": "批量发合同预检、样例预览、确认发送、人员名单解析、外部法大大认领与获取催签链接",
+      "label": "确认并异步批量发送法大大电子合同、外部法大大认领与获取催签链接",
       "risk": "write",
       "scope": "hr:contract-batch:dispatch"
     },

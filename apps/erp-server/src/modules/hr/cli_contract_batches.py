@@ -1,4 +1,4 @@
-"""MMOS 2.18.0 闭环 B CLI 适配器（8 条命令）：批量发合同、预览、台账、外部认领与催签链接。"""
+"""MMOS 2.18.0 闭环 B CLI 适配器（9 条命令）：模板选项、批量发合同、预览、台账与认领。"""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from .contract_dispatch_schemas import (
     ContractBatchPreflightIn,
     ContractBatchPreflightOut,
     ContractBatchPreviewPdfIn,
+    ContractBatchTemplateOptionsOut,
     ContractDispatchBatchDetailOut,
     ContractDispatchBatchListOut,
     ContractSigningUrlOut,
@@ -37,6 +38,10 @@ class BinaryPreviewOut(Schema):
     content_type: str = "application/pdf"
     filename: str = ""
     size: int = 0
+
+
+class ContractBatchTemplateOptionsInput(StrictSchema):
+    pass
 
 
 class ContractBatchListInput(StrictSchema):
@@ -88,6 +93,17 @@ ResolveBatchPeopleCliInput = strict_input_from(
 
 
 SPECS: tuple[OperationSpec, ...] = (
+    read_spec(
+        "hr.contract-batches.template-options",
+        "hr:contract-batch:read",
+        ContractBatchTemplateOptionsInput,
+        ContractBatchTemplateOptionsOut,
+        f"GET {_PREFIX}contract-batches/template-options",
+        domain="hr",
+        group="hr",
+        title_zh="查询可用于批量发合同的已发布模板选项",
+        pagination_mode="none",
+    ),
     read_spec(
         "hr.contract-batches.preflight",
         "hr:contract-batch:read",
@@ -180,6 +196,8 @@ COMMAND_IDS = frozenset(spec.command_id for spec in SPECS)
 def handle_read(actor, command_id: str, params: dict):
     from . import services
 
+    if command_id == "hr.contract-batches.template-options":
+        return services.list_dispatchable_contract_template_options(actor)
     if command_id == "hr.contract-batches.preflight":
         return services.preflight_contract_batch(actor, params)
     if command_id == "hr.contract-batches.list":

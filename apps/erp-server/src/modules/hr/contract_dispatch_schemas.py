@@ -202,10 +202,28 @@ class ContractSigningUrlOut(Schema):
     signing_url: str
 
 
+class ContractBatchTemplateOptionOut(Schema):
+    id: int
+    code: str
+    name: str
+    contract_type: str
+    current_version_id: int
+    current_version_no: int
+    enable_cross_page_seal: bool = False
+    allow_manual_select: bool = True
+
+
+class ContractBatchTemplateOptionsOut(Schema):
+    total: int
+    items: list[ContractBatchTemplateOptionOut] = Field(default_factory=list)
+
+
 class ResolveBatchPeopleIn(Schema):
     query: str = ""
     raw_lines: list[str] = Field(default_factory=list)
     limit: int = Field(default=50, ge=1, le=200)
+    page: int = Field(default=1, ge=1)
+    page_size: int | None = Field(default=None, ge=1, le=100)
 
 
 class ResolvedBatchPersonOut(Schema):
@@ -230,3 +248,6 @@ class ResolveBatchPeopleOut(Schema):
     ambiguous: list[AmbiguousBatchPersonOut] = Field(default_factory=list)
     unmatched: list[str] = Field(default_factory=list)
     duplicate_count: int = 0
+    total: int = 0
+    page: int = 1
+    page_size: int = 50

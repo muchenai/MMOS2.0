@@ -183,14 +183,28 @@ _STAGE_A_RETRY_COUNTDOWNS = (10, 30, 90)
     max_retries=3,
 )
 def process_contract_dispatch_item_task(self, item_id):
-    from .services import StageARetryableError, process_contract_dispatch_item
+    from celery.exceptions import MaxRetriesExceededError
+
+    from .services import (
+        StageARetryableError,
+        mark_contract_dispatch_item_stage_a_failed,
+        process_contract_dispatch_item,
+    )
 
     try:
         return process_contract_dispatch_item(item_id)
     except StageARetryableError as exc:
         retry_idx = min(int(self.request.retries), len(_STAGE_A_RETRY_COUNTDOWNS) - 1)
         countdown = _STAGE_A_RETRY_COUNTDOWNS[retry_idx]
-        raise self.retry(exc=exc, countdown=countdown) from None
+        try:
+            raise self.retry(exc=exc, countdown=countdown) from None
+        except MaxRetriesExceededError:
+            mark_contract_dispatch_item_stage_a_failed(
+                item_id,
+                error_code="STAGE_A_MAX_RETRIES_EXCEEDED",
+                error_message=f"合同准备阶段多次重试仍未成功：{exc}",
+            )
+            return {"status": "failed", "error_code": "STAGE_A_MAX_RETRIES_EXCEEDED"}
 
 
 @shared_task(ignore_result=True, acks_late=True, reject_on_worker_lost=True)

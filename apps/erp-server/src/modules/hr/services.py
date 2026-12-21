@@ -1779,6 +1779,12 @@ from .use_cases.contract_batch_dispatch import (  # noqa: E402
     list_contract_batches as list_contract_batches,
 )
 from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    list_dispatchable_contract_template_options as list_dispatchable_contract_template_options,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    mark_contract_dispatch_item_stage_a_failed as mark_contract_dispatch_item_stage_a_failed,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
     preflight_contract_batch as preflight_contract_batch,
 )
 from .use_cases.contract_batch_dispatch import (  # noqa: E402
@@ -1807,6 +1813,8 @@ __all__ += [
     "preview_contract_batch_pdf",
     "dispatch_contract_batch",
     "list_contract_batches",
+    "list_dispatchable_contract_template_options",
+    "mark_contract_dispatch_item_stage_a_failed",
     "get_contract_batch_detail",
     "claim_external_fadada_contract",
     "get_contract_signing_url",

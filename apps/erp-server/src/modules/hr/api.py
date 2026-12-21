@@ -72,6 +72,7 @@ from .contract_dispatch_schemas import (
     ContractBatchPreflightIn,
     ContractBatchPreflightOut,
     ContractBatchPreviewPdfIn,
+    ContractBatchTemplateOptionsOut,
     ContractDispatchBatchDetailOut,
     ContractDispatchBatchListOut,
     ContractSigningUrlOut,
@@ -1934,6 +1935,15 @@ def verify_contract_signing_entity(request, config_id: int):
 # MMOS 2.18.0 闭环 B：批量发合同、样例预览、批次台账、外部认领、催签链接与人员解析
 # （所有静态路径严格排在 {int:batch_id} / {int:contract_id} 之前）
 # ---------------------------------------------------------------------------
+
+
+@router.get(
+    "contract-batches/template-options",
+    response={200: ContractBatchTemplateOptionsOut, **ERRORS},
+    operation_id="listContractBatchTemplateOptions",
+)
+def list_contract_batch_template_options(request):
+    return services.list_dispatchable_contract_template_options(request.auth)
 
 
 @router.post(

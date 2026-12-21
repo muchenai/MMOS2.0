@@ -80,9 +80,10 @@ def _make_pdf_bytes(page_count: int = 2) -> bytes:
     return buf.getvalue()
 
 
-def _login_client(client, user, *, feishu_uid: str):
+def _login_client(client, user, *, feishu_uid: str, employee_no: str | None = None):
+    eff_emp_no = employee_no or f"EMP-{user.pk}"
     grant, _ = LoginGrant.objects.get_or_create(
-        employee_no=f"EMP-{user.pk}",
+        employee_no=eff_emp_no,
         defaults={
             "user": user,
             "tenant_key": "tenant-test",
@@ -931,7 +932,10 @@ def test_tc07_two_stage_signing_cross_page_seal_and_idempotent_archival(
     corp_actor = next(a for a in sent_payload["actors"] if a["actor"]["actorType"] == "corp")
     assert corp_actor["signConfigInfo"]["orderNo"] == 2
     assert corp_actor["signConfigInfo"]["freeLogin"] is True
-    assert any(f["fieldType"] == "corp_seal_cross_page" for f in corp_actor["signFields"])
+    cross_page_field = next(
+        f for f in corp_actor["signFields"] if f["fieldType"] == "corp_seal_cross_page"
+    )
+    assert cross_page_field["position"]["positionPageNo"] == 1
 
     # Case 3: Single-page PDF -> cross-page seal SKIPPED cleanly
     contract_1p = EmploymentContract.objects.create(
@@ -1257,3 +1261,549 @@ def test_tc09_isolated_celery_queue_and_resolve_people(loop_b_env, client):
     assert len(body["ambiguous"]) == 1
     assert len(body["ambiguous"][0]["candidates"]) == 2
     assert body["unmatched"] == ["不存在的人"]
+
+
+# ---------------------------------------------------------------------------
+# 一轮深度审计回归测试（P0 权限范围 / P0 防双发 / P1 批内去重 / P1 Stage A 清理 /
+# P1 灰度方向 / P2 preview skip_blocked / 手填薪资校验 / 外部 actorId / 幂等冲突 / 分页）
+# ---------------------------------------------------------------------------
+
+
+def test_audit_p0_people_scope_isolation_and_dispatch_template_options(
+    loop_b_env, client, settings, monkeypatch
+):
+    dept_b = Organization.objects.create(
+        organization_code="DEPT-OTHER",
+        organization_name="外部门",
+        organization_type="DEPARTMENT",
+        parent=loop_b_env["company"],
+        company=loop_b_env["company"],
+        status="ACTIVE",
+    )
+    p_a, onb_a, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE60001",
+        name="本部门员工A",
+        recruitment_number="RN-SCOPE-A",
+        mobile="13800060001",
+    )
+    p_b, onb_b, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE60002",
+        name="外部门员工B",
+        recruitment_number="RN-SCOPE-B",
+        mobile="13800060002",
+    )
+    p_b.organization = dept_b
+    p_b.save(update_fields=["organization"])
+
+    # Create a non-manual-select published template & a draft template to verify filtering
+    tpl_hidden = ContractTemplate.objects.create(
+        code="tpl_no_manual",
+        name="仅规则自动匹配模板",
+        contract_type="劳动合同",
+        status=ContractTemplate.Status.PUBLISHED,
+        allow_manual_select=False,
+    )
+    v_hidden = ContractTemplateVersion.objects.create(
+        template=tpl_hidden,
+        version_no=1,
+        source_file_path=loop_b_env["version"].source_file_path,
+        file_name="hidden.docx",
+        file_sha256="b" * 64,
+        inspection_ok=True,
+    )
+    tpl_hidden.current_version = v_hidden
+    tpl_hidden.save(update_fields=["current_version"])
+
+    # 1) Legacy mode: ONLY hr.dispatch_contracts (no hr.view_people) -> 403 on people/preflight
+    settings.IAM_BUSINESS_PERMISSIONS_ENABLED = False
+    only_dispatch_user = User.objects.create_user(username="only_dispatcher", password="pw")
+    only_dispatch_user.user_permissions.add(
+        Permission.objects.get(content_type__app_label="hr", codename="dispatch_contracts")
+    )
+    _login_client(client, only_dispatch_user, feishu_uid="only_disp")
+
+    # Can read template-options (PUBLISHED + allow_manual_select=True) without template view perm
+    tpl_opt_resp = client.get("/api/v1/hr/contract-batches/template-options")
+    assert tpl_opt_resp.status_code == 200
+    opt_codes = [t["code"] for t in tpl_opt_resp.json()["items"]]
+    assert "labor_ft_std" in opt_codes
+    assert "tpl_no_manual" not in opt_codes
+
+    # Cannot enumerate people or leak PII via preflight without hr.view_people
+    assert (
+        client.post(
+            "/api/v1/hr/contract-batches/resolve-people",
+            data=json.dumps({"query": ""}),
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/v1/hr/contract-batches/preflight",
+            data=json.dumps(
+                {
+                    "entry_source": "ONBOARDING_LIST",
+                    "selection_mode": "RULE_MATCHED",
+                    "items": [{"item_key": "x1", "person_id": p_a.pk, "onboarding_id": onb_a.pk}],
+                }
+            ),
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+
+    # 2) Granular mode: user scoped strictly to dept_a (loop_b_env["dept"]) cannot read dept_b PII
+    from modules.hr.models import EmploymentAssignment
+    from modules.iam.models import BusinessPermissionCutover
+
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+    pos_global = Position.objects.create(
+        position_code="POS-HR-GLOBAL",
+        position_name="人事专员",
+        company=loop_b_env["company"],
+        organization=None,
+        status="ACTIVE",
+    )
+    scoped_user = User.objects.create_user(username="scoped_hr_a", password="pw")
+    scoped_person = Person.objects.create(
+        employee_no="MCE-HR-A",
+        name="部门A人事",
+        company=loop_b_env["company"],
+        organization=loop_b_env["dept"],
+        position=pos_global,
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    EmploymentAssignment.objects.create(
+        person=scoped_person,
+        company=loop_b_env["company"],
+        organization=loop_b_env["dept"],
+        position=pos_global,
+        is_primary=True,
+        status="ACTIVE",
+        effective_from=date(2026, 1, 1),
+    )
+    UserPersonLink.objects.create(user=scoped_user, person=scoped_person, created_by=scoped_user)
+    grant_operation(scoped_person, "hr.dispatch_contracts", scope="all")
+    grant_operation(scoped_person, "hr.view_people", scope="department")
+
+    # Create a batch and in-flight contract for out-of-scope person B
+    batch_b = ContractDispatchBatch.objects.create(
+        idempotency_key="idem-scope-b",
+        entry_source="ONBOARDING_LIST",
+        selection_mode="RULE_MATCHED",
+        total_count=1,
+        queued_count=1,
+        created_by=loop_b_env["hr_user"],
+    )
+    contract_b = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        template_version=loop_b_env["version"],
+        dispatch_batch=batch_b,
+        details={
+            "source": "fadada_word_pdf",
+            "state": "launched",
+            "task_id": "TASK-B-001",
+            "person_id": p_b.pk,
+        },
+    )
+    ContractDispatchBatchItem.objects.create(
+        batch=batch_b,
+        person=p_b,
+        onboarding_id=onb_b.pk,
+        scene="ONBOARDING",
+        company=loop_b_env["company"],
+        signing_entity_config_id=loop_b_env["entity_cfg"].pk,
+        template_version=loop_b_env["version"],
+        contract=contract_b,
+        item_status=ContractDispatchBatchItem.ItemStatus.SENT_TO_FADADA,
+    )
+
+    _login_client(client, scoped_user, feishu_uid="scoped_a", employee_no=scoped_person.employee_no)
+
+    # Allowed for dept_a person
+    ok_pf = client.post(
+        "/api/v1/hr/contract-batches/preflight",
+        data=json.dumps(
+            {
+                "entry_source": "ONBOARDING_LIST",
+                "selection_mode": "RULE_MATCHED",
+                "items": [{"item_key": "a1", "person_id": p_a.pk, "onboarding_id": onb_a.pk}],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert ok_pf.status_code == 200
+
+    # Forbidden (403) for dept_b person across preflight, preview, claim, signing-url, batch detail
+    for url, body in (
+        (
+            "/api/v1/hr/contract-batches/preflight",
+            {
+                "entry_source": "ONBOARDING_LIST",
+                "selection_mode": "RULE_MATCHED",
+                "items": [{"item_key": "b1", "person_id": p_b.pk, "onboarding_id": onb_b.pk}],
+            },
+        ),
+        (
+            "/api/v1/hr/contract-batches/preview-pdf",
+            {
+                "entry_source": "ONBOARDING_LIST",
+                "selection_mode": "RULE_MATCHED",
+                "items": [{"item_key": "b1", "person_id": p_b.pk, "onboarding_id": onb_b.pk}],
+            },
+        ),
+        (
+            "/api/v1/hr/contracts/claim-external-fadada",
+            {"person_id": p_b.pk, "sign_task_id": "EXT-B-1", "reason": "越权测试"},
+        ),
+    ):
+        resp = client.post(url, data=json.dumps(body), content_type="application/json")
+        assert resp.status_code == 403, f"expected 403 for {url}, got {resp.status_code}"
+
+    assert client.post(f"/api/v1/hr/contracts/{contract_b.pk}/signing-url").status_code == 403
+    assert client.get(f"/api/v1/hr/contract-batches/{batch_b.pk}").status_code == 403
+    list_resp = client.get("/api/v1/hr/contract-batches")
+    assert list_resp.status_code == 200
+    assert all(b["id"] != batch_b.pk for b in list_resp.json()["items"])
+
+
+def test_audit_p0_stage_b_redelivery_when_launching_goes_needs_review_without_double_send(
+    loop_b_env, monkeypatch
+):
+    p1, onb1, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE61001",
+        name="防双发员工",
+        recruitment_number="RN-NODBL",
+        mobile="13800061001",
+    )
+    batch = ContractDispatchBatch.objects.create(
+        idempotency_key="idem-launching-redeliver",
+        entry_source="ONBOARDING_LIST",
+        selection_mode="RULE_MATCHED",
+        total_count=1,
+        queued_count=1,
+    )
+    contract = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        template_version=loop_b_env["version"],
+        dispatch_batch=batch,
+        details={
+            "source": "fadada_word_pdf",
+            "state": "launching",
+            "launch_reference": "ref-prev-crash",
+            "launch_attempted_at": timezone.now().isoformat(),
+            "person_id": p1.pk,
+            "onboarding_id": onb1.pk,
+            "company_id": loop_b_env["company"].pk,
+            "signing_entity_config_id": loop_b_env["entity_cfg"].pk,
+        },
+    )
+    item = ContractDispatchBatchItem.objects.create(
+        batch=batch,
+        person=p1,
+        onboarding_id=onb1.pk,
+        scene="ONBOARDING",
+        company=loop_b_env["company"],
+        signing_entity_config_id=loop_b_env["entity_cfg"].pk,
+        template_version=loop_b_env["version"],
+        contract=contract,
+        resolved_fields={"员工姓名": "防双发员工", "手机号": "13800061001"},
+        item_status=ContractDispatchBatchItem.ItemStatus.RENDERING,
+    )
+
+    create_calls: list[dict] = []
+    monkeypatch.setattr(
+        "modules.integration.services.fadada_create_word_pdf_sign_task",
+        lambda payload, **kw: create_calls.append(payload) or {"sign_task_id": "SHOULD-NOT-RUN"},
+    )
+    alerts: list[dict] = []
+    monkeypatch.setattr(
+        "modules.integration.services.notify_contract_needs_review",
+        lambda **kw: alerts.append(kw) or True,
+    )
+
+    res = process_contract_dispatch_item(item.pk, converter=lambda b, **kw: _make_pdf_bytes(1))
+    assert res["status"] == "needs_review"
+    assert res["error_code"] == "FADADA_LAUNCH_REDELIVERED"
+    assert len(create_calls) == 0
+    assert len(alerts) == 1
+    item.refresh_from_db()
+    contract.refresh_from_db()
+    assert item.item_status == ContractDispatchBatchItem.ItemStatus.NEEDS_REVIEW
+    assert contract.details["state"] == "needs_review"
+
+
+def test_audit_p1_intrabatch_dedup_and_stage_a_max_retries_cleanup(loop_b_env, client, monkeypatch):
+    from celery.exceptions import MaxRetriesExceededError
+
+    from modules.hr.services import StageARetryableError
+
+    p1, onb1, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE62001",
+        name="去重员工",
+        recruitment_number="RN-DEDUP-1",
+        mobile="13800062001",
+    )
+    _login_client(client, loop_b_env["hr_user"], feishu_uid="hr_dedup")
+
+    # 1) Intra-batch duplicate onboarding_id & (person_id, contract_type) blocked
+    pf = client.post(
+        "/api/v1/hr/contract-batches/preflight",
+        data=json.dumps(
+            {
+                "entry_source": "ONBOARDING_LIST",
+                "selection_mode": "RULE_MATCHED",
+                "items": [
+                    {"item_key": "d1", "person_id": p1.pk, "onboarding_id": onb1.pk},
+                    {"item_key": "d2", "person_id": p1.pk, "onboarding_id": onb1.pk},
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert pf.status_code == 200
+    pf_body = pf.json()
+    assert pf_body["blocked_count"] >= 1
+    assert any("同批次存在重复" in b for b in pf_body["items"][1]["blockers"])
+
+    # 2) Stage A MaxRetriesExceededError cleans up RENDERING -> FAILED (no zombie row)
+    batch = ContractDispatchBatch.objects.create(
+        idempotency_key="idem-stage-a-exhaust",
+        entry_source="ONBOARDING_LIST",
+        selection_mode="RULE_MATCHED",
+        total_count=1,
+        queued_count=1,
+    )
+    contract = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        template_version=loop_b_env["version"],
+        dispatch_batch=batch,
+        details={"source": "fadada_word_pdf", "state": "launch_pending", "person_id": p1.pk},
+    )
+    item = ContractDispatchBatchItem.objects.create(
+        batch=batch,
+        person=p1,
+        scene="ONBOARDING",
+        company=loop_b_env["company"],
+        signing_entity_config_id=loop_b_env["entity_cfg"].pk,
+        template_version=loop_b_env["version"],
+        contract=contract,
+        resolved_fields={"员工姓名": "去重员工", "手机号": "13800062001"},
+        item_status=ContractDispatchBatchItem.ItemStatus.RENDERING,
+    )
+    monkeypatch.setattr(
+        "modules.hr.services.process_contract_dispatch_item",
+        lambda iid: (_ for _ in ()).throw(StageARetryableError("libreoffice busy")),
+    )
+    monkeypatch.setattr(
+        process_contract_dispatch_item_task,
+        "retry",
+        lambda *a, **kw: (_ for _ in ()).throw(MaxRetriesExceededError()),
+    )
+
+    out = process_contract_dispatch_item_task.run(item.pk)
+    assert out["status"] == "failed"
+    assert out["error_code"] == "STAGE_A_MAX_RETRIES_EXCEEDED"
+    item.refresh_from_db()
+    contract.refresh_from_db()
+    batch.refresh_from_db()
+    assert item.item_status == ContractDispatchBatchItem.ItemStatus.FAILED
+    assert contract.details["state"] == "failed"
+    assert batch.failed_count == 1
+    assert batch.queued_count == 0
+
+
+def test_audit_p1_p2_signing_mode_gating_preview_skip_blocked_salary_validation_and_actor_id(
+    loop_b_env, client, settings, monkeypatch
+):
+    p1, onb1, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE63001",
+        name="校验员工A",
+        recruitment_number="RN-VAL-1",
+        mobile="13800063001",
+    )
+    OfferCompensationSnapshot.objects.create(
+        recruitment_number="RN-VAL-1",
+        approval_status="通过",
+        regular_p=Decimal("8000"),
+        regular_a=Decimal("0"),
+        regular_m=Decimal("0"),
+        regular_base_salary=Decimal("8000"),
+        probation_p=Decimal("6400"),
+        probation_a=Decimal("0"),
+        probation_m=Decimal("0"),
+        probation_base_salary=Decimal("6400"),
+    )
+    p2, onb2, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE63002",
+        name="校验员工B",
+        recruitment_number="RN-VAL-2",
+        mobile="13800063002",
+        training_day_one=None,  # missing 合同开始日期 -> blocked
+    )
+    _login_client(client, loop_b_env["hr_user"], feishu_uid="hr_val")
+
+    # 1) CONTRACT_SIGNING_MODE=legacy_template blocks NEW preflight/dispatch (409)
+    #    but STILL polls existing in-flight word_pdf contracts!
+    inflight_contract = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        template_version=loop_b_env["version"],
+        next_followup_at=timezone.now() - timezone.timedelta(minutes=2),
+        details={
+            "source": "fadada_word_pdf",
+            "state": "launched",
+            "task_id": "INFLIGHT-LEGACY-MODE-1",
+            "person_id": p1.pk,
+        },
+    )
+    settings.CONTRACT_SIGNING_MODE = "legacy_template"
+    blocked_new = client.post(
+        "/api/v1/hr/contract-batches/preflight",
+        data=json.dumps(
+            {
+                "entry_source": "ONBOARDING_LIST",
+                "selection_mode": "RULE_MATCHED",
+                "items": [{"item_key": "m1", "person_id": p1.pk, "onboarding_id": onb1.pk}],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert blocked_new.status_code == 409
+
+    monkeypatch.setattr(
+        "modules.hr.use_cases.contract_batch_dispatch.request_word_pdf_contract_followup",
+        lambda cid: True,
+    )
+    assert queue_word_pdf_contract_followups() >= 1
+    inflight_contract.delete()
+
+    settings.CONTRACT_SIGNING_MODE = "hybrid"
+
+    # 2) preview-pdf strictly checks blocked_count when skip_blocked=False -> 422 (TC-31)
+    monkeypatch.setattr(
+        "modules.hr.use_cases.contract_batch_dispatch.convert_docx_to_pdf",
+        lambda b, **kw: (_make_pdf_bytes(1), 1, (595.0, 842.0)),
+    )
+    prev_blocked = client.post(
+        "/api/v1/hr/contract-batches/preview-pdf",
+        data=json.dumps(
+            {
+                "entry_source": "ONBOARDING_LIST",
+                "selection_mode": "RULE_MATCHED",
+                "skip_blocked": False,
+                "items": [
+                    {"item_key": "v1", "person_id": p1.pk, "onboarding_id": onb1.pk},
+                    {"item_key": "v2", "person_id": p2.pk, "onboarding_id": onb2.pk},
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert prev_blocked.status_code == 422
+
+    prev_ok = client.post(
+        "/api/v1/hr/contract-batches/preview-pdf",
+        data=json.dumps(
+            {
+                "entry_source": "ONBOARDING_LIST",
+                "selection_mode": "RULE_MATCHED",
+                "skip_blocked": True,
+                "items": [
+                    {"item_key": "v1", "person_id": p1.pk, "onboarding_id": onb1.pk},
+                    {"item_key": "v2", "person_id": p2.pk, "onboarding_id": onb2.pk},
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert prev_ok.status_code == 200
+
+    # 3) Manual salary <= 0 or non-numeric is blocked
+    bad_sal = client.post(
+        "/api/v1/hr/contract-batches/preflight",
+        data=json.dumps(
+            {
+                "entry_source": "ONBOARDING_LIST",
+                "selection_mode": "RULE_MATCHED",
+                "items": [
+                    {
+                        "item_key": "s1",
+                        "person_id": p1.pk,
+                        "onboarding_id": onb1.pk,
+                        "field_overrides": {"转正基本工资": "0", "试用期基本工资": "-500"},
+                    }
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert bad_sal.status_code == 200
+    s1_blockers = bad_sal.json()["items"][0]["blockers"]
+    assert any("转正基本工资" in b and "大于 0" in b for b in s1_blockers)
+    assert any("试用期基本工资" in b and "大于 0" in b for b in s1_blockers)
+
+    # 4) External claim persists actual employee actorId and signing-url uses it
+    monkeypatch.setattr(
+        "modules.integration.services.fadada_get_task_detail",
+        lambda tid, **kw: {
+            "ownerId": {"openId": "corp_mc_001"},
+            "signTaskStatus": "sign_progress",
+            "actors": [
+                {
+                    "actor": {
+                        "actorId": "external_signer_42",
+                        "actorType": "person",
+                        "actorName": "校验员工A",
+                        "accountName": "13800063001",
+                    }
+                }
+            ],
+        },
+    )
+    claimed = client.post(
+        "/api/v1/hr/contracts/claim-external-fadada",
+        data=json.dumps(
+            {"person_id": p1.pk, "sign_task_id": "EXT-ACTOR-42", "reason": "验证真实 actorId"}
+        ),
+        content_type="application/json",
+    )
+    assert claimed.status_code == 200
+    cid = claimed.json()["contract_id"]
+    seen_actor_ids: list[str] = []
+    monkeypatch.setattr(
+        "modules.integration.services.fadada_get_signing_url",
+        lambda **kw: seen_actor_ids.append(kw["actor_id"]) or "https://sign.fadada.com/h5/a42",
+    )
+    url_r = client.post(f"/api/v1/hr/contracts/{cid}/signing-url")
+    assert url_r.status_code == 200
+    assert seen_actor_ids == ["external_signer_42"]
+
+    # 5) resolve-people supports pagination (page + page_size + total)
+    page1 = client.post(
+        "/api/v1/hr/contract-batches/resolve-people",
+        data=json.dumps({"query": "校验员工", "page": 1, "page_size": 1}),
+        content_type="application/json",
+    )
+    assert page1.status_code == 200
+    assert page1.json()["total"] == 2
+    assert len(page1.json()["matched"]) == 1
+    page2 = client.post(
+        "/api/v1/hr/contract-batches/resolve-people",
+        data=json.dumps({"query": "校验员工", "page": 2, "page_size": 1}),
+        content_type="application/json",
+    )
+    assert page2.status_code == 200
+    assert page2.json()["total"] == 2
+    assert len(page2.json()["matched"]) == 1
+    assert page1.json()["matched"][0]["person_id"] != page2.json()["matched"][0]["person_id"]

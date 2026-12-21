@@ -599,7 +599,10 @@ export function ContractTemplatesTab({
                   >
                     查看与配置
                   </Button>
-                  {canDispatch && row.status === 'PUBLISHED' && onBatchDispatchTemplate && (
+                  {canDispatch &&
+                    row.status === 'PUBLISHED' &&
+                    row.allow_manual_select &&
+                    onBatchDispatchTemplate && (
                     <Button
                       type="link"
                       size="small"

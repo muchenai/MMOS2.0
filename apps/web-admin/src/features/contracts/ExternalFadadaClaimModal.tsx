@@ -83,6 +83,9 @@ function ExternalFadadaClaimModalBody({
           title="严格三要素实时核验"
           description="系统将实时查询法大大签署任务详情，核验：① 任务归属企业与已启用签约主体一致；② 任务编号全局未重复绑定；③ 签署人姓名与手机号匹配目标员工。"
         />
+        {peopleState.error && (
+          <Alert type="error" showIcon title={peopleState.error.message} />
+        )}
         {claimMut.error && <Alert type="error" showIcon title={claimMut.error.message} />}
         <Form
           form={form}

@@ -68,12 +68,12 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
         "approval": 36,
         "organization": 30,
         "payroll": 181,
-        "hr": 132,
+        "hr": 158,
         "integration": 95,
         "iam": 15,
         "audit": 1,
     }
-    assert len(cmds) == 856
+    assert len(cmds) == 882
     approval_link = by_id["payroll.closing.approval-link"]
     assert approval_link["http_reference"] == "POST /api/v1/payroll/closing/approval-link"
     assert approval_link["risk"] == "write"

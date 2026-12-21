@@ -349,7 +349,7 @@ def read_offer_compensation_snapshots(
         deduped: dict[str, tuple[datetime, int, dict[str, Any]]] = {}
         duplicate_counts: dict[str, int] = {}
         seq = 0
-        for page in reader.record_pages(query_names):
+        for page in reader.record_pages(query_names, automatic_fields=True):
             for item in page:
                 if not isinstance(item, dict):
                     continue

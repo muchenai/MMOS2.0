@@ -28,7 +28,6 @@ import {
   type ContractDispatchBatchItem,
   type ResolvedBatchPerson,
 } from './contractDispatchApi';
-import { contractTemplatesApi } from './contractTemplatesApi';
 
 export interface BatchDispatchSeedPerson {
   itemKey: string;
@@ -76,14 +75,16 @@ function ContractBatchDispatchModalBody({
 }: Omit<ContractBatchDispatchModalProps, 'open'>) {
   const [step, setStep] = useState(0);
 
-  // Step 1: template selection
+  // Step 1: template selection (uses hr.dispatch_contracts read-only published options endpoint)
   const loadTemplates = useCallback(
-    (signal: AbortSignal) =>
-      contractTemplatesApi.listTemplates({ status: 'PUBLISHED', page: 1, page_size: 100 }, signal),
+    (signal: AbortSignal) => contractDispatchApi.listTemplateOptions(signal),
     [],
   );
   const templatesState = useResource(loadTemplates, { refreshOnPermissionsChanged: true });
-  const templates = templatesState.data?.items ?? [];
+  const templates = useMemo(
+    () => (templatesState.data?.items ?? []).filter(t => t.allow_manual_select !== false),
+    [templatesState.data?.items],
+  );
   const templatesLoading = templatesState.loading;
   const [selectionMode, setSelectionMode] = useState<'RULE_MATCHED' | 'UNIFIED_TEMPLATE'>(
     initialTemplateId ? 'UNIFIED_TEMPLATE' : 'RULE_MATCHED',
@@ -92,22 +93,41 @@ function ContractBatchDispatchModalBody({
     initialTemplateId ?? null,
   );
 
-  // Step 2: people selection
+  // Step 2: people selection (with real server-side pagination & cross-page selection)
   const [selectedPeople, setSelectedPeople] = useState<BatchDispatchSeedPerson[]>(initialPeople);
   const [searchQuery, setSearchQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
+  const [searchPage, setSearchPage] = useState(1);
+  const [searchPageSize, setSearchPageSize] = useState(20);
   const loadSearchPeople = useCallback(
     (signal: AbortSignal) =>
       entrySource === 'CONTRACT_MANAGEMENT'
-        ? contractDispatchApi.resolvePeople({ query: submittedQuery, limit: 50 }, signal)
-        : Promise.resolve({ matched: [], ambiguous: [], unmatched: [], duplicate_count: 0 }),
-    [entrySource, submittedQuery],
+        ? contractDispatchApi.resolvePeople(
+            {
+              query: submittedQuery,
+              page: searchPage,
+              page_size: searchPageSize,
+              limit: searchPageSize,
+            },
+            signal,
+          )
+        : Promise.resolve({
+            matched: [],
+            ambiguous: [],
+            unmatched: [],
+            duplicate_count: 0,
+            total: 0,
+            page: 1,
+            page_size: 20,
+          }),
+    [entrySource, submittedQuery, searchPage, searchPageSize],
   );
   const searchState = useResource(loadSearchPeople, {
     preserveDataOnReload: true,
     refreshOnPermissionsChanged: true,
   });
   const searchResults = searchState.data?.matched ?? [];
+  const searchTotal = searchState.data?.total ?? searchResults.length;
   const searchLoading = searchState.loading;
   const [pasteListOpen, setPasteListOpen] = useState(false);
   const [pasteListText, setPasteListText] = useState('');
@@ -122,10 +142,10 @@ function ContractBatchDispatchModalBody({
 
   // Step 3: preflight & per-row overrides
   const [overridesByKey, setOverridesByKey] = useState<Record<string, Record<string, string>>>({});
+  const [overridesDirty, setOverridesDirty] = useState(false);
   const [templateOverrideByKey, setTemplateOverrideByKey] = useState<
     Record<string, { templateId: number; reason: string }>
   >({});
-  const [manualSkipByKey] = useState<Record<string, string>>({});
   const [onlyEditable, setOnlyEditable] = useState(false);
   const [skipBlocked, setSkipBlocked] = useState(false);
   const [checkedRowKeys, setCheckedRowKeys] = useState<string[]>([]);
@@ -148,15 +168,17 @@ function ContractBatchDispatchModalBody({
   const [switchTemplateId, setSwitchTemplateId] = useState<number | null>(null);
   const [switchReason, setSwitchReason] = useState('');
 
-  // Step 4: sample PDF preview
+  // Step 4: sample PDF preview (AbortController + monotonic reqId avoids useMutation drop deadlock)
   const previewReqIdRef = useRef(0);
+  const previewAbortRef = useRef<AbortController | null>(null);
   const [sampleItemKey, setSampleItemKey] = useState<string>('');
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [previewPages, setPreviewPages] = useState<number>(0);
   const [previewFingerprint, setPreviewFingerprint] = useState<string>('');
   const [previewSamplePersonId, setPreviewSamplePersonId] = useState<number | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<Error | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(makeIdempotencyKey);
-  const previewMut = useMutation();
   const dispatchMut = useMutation();
 
   // Step 5: result
@@ -166,12 +188,22 @@ function ContractBatchDispatchModalBody({
   const signingUrlMut = useMutation();
 
   const clearPreviewBlob = useCallback(() => {
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+    setPreviewLoading(false);
+    setPreviewError(null);
     setPreviewBlobUrl(prev => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
     });
     setPreviewFingerprint('');
     setPreviewPages(0);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      previewAbortRef.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -184,11 +216,9 @@ function ContractBatchDispatchModalBody({
     (
       nextOverrides = overridesByKey,
       nextTplOverrides = templateOverrideByKey,
-      nextManualSkips = manualSkipByKey,
     ): ContractBatchItemInput[] =>
       selectedPeople.map(p => {
         const tplOv = nextTplOverrides[p.itemKey];
-        const skipReason = nextManualSkips[p.itemKey];
         return {
           item_key: p.itemKey,
           person_id: p.personId ?? null,
@@ -199,18 +229,17 @@ function ContractBatchDispatchModalBody({
           template_id: tplOv?.templateId ?? null,
           template_switch_reason: tplOv?.reason ?? '',
           field_overrides: nextOverrides[p.itemKey] ?? {},
-          skip: skipReason !== undefined,
-          skip_reason: skipReason ?? '',
+          skip: false,
+          skip_reason: '',
         };
       }),
-    [selectedPeople, overridesByKey, templateOverrideByKey, manualSkipByKey],
+    [selectedPeople, overridesByKey, templateOverrideByKey],
   );
 
   const runPreflight = useCallback(
     async (
       nextOverrides = overridesByKey,
       nextTplOverrides = templateOverrideByKey,
-      nextManualSkips = manualSkipByKey,
       onDone?: (res: ContractBatchPreflightOut) => void,
     ) => {
       clearPreviewBlob();
@@ -221,10 +250,11 @@ function ContractBatchDispatchModalBody({
             entry_source: entrySource,
             selection_mode: selectionMode,
             default_template_id: selectionMode === 'UNIFIED_TEMPLATE' ? defaultTemplateId : null,
-            items: buildItemsPayload(nextOverrides, nextTplOverrides, nextManualSkips),
+            items: buildItemsPayload(nextOverrides, nextTplOverrides),
           }),
         res => {
           setPreflight(res);
+          setOverridesDirty(false);
           onDone?.(res);
         },
       );
@@ -236,54 +266,83 @@ function ContractBatchDispatchModalBody({
       buildItemsPayload,
       overridesByKey,
       templateOverrideByKey,
-      manualSkipByKey,
       clearPreviewBlob,
       preflightMut,
     ],
   );
 
   const runSamplePreview = useCallback(
-    async (targetItemKey?: string) => {
+    async (
+      targetItemKey?: string,
+      nextOverrides = overridesByKey,
+      nextTplOverrides = templateOverrideByKey,
+    ) => {
+      previewAbortRef.current?.abort();
+      const controller = new AbortController();
+      previewAbortRef.current = controller;
       const reqId = ++previewReqIdRef.current;
-      clearPreviewBlob();
-      await previewMut.run(
-        () =>
-          contractDispatchApi.previewPdf({
+
+      setPreviewBlobUrl(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      setPreviewFingerprint('');
+      setPreviewPages(0);
+      setPreviewError(null);
+      setPreviewLoading(true);
+
+      try {
+        const res = await contractDispatchApi.previewPdf(
+          {
             entry_source: entrySource,
             selection_mode: selectionMode,
             default_template_id: selectionMode === 'UNIFIED_TEMPLATE' ? defaultTemplateId : null,
-            items: buildItemsPayload(),
+            items: buildItemsPayload(nextOverrides, nextTplOverrides),
             sample_item_key: targetItemKey || undefined,
             skip_blocked: skipBlocked,
-          }),
-        res => {
-          const url = URL.createObjectURL(res.blob);
-          if (previewReqIdRef.current !== reqId) {
-            URL.revokeObjectURL(url);
-            return;
-          }
-          setPreviewBlobUrl(url);
-          setPreviewPages(res.pages);
-          setPreviewFingerprint(res.fingerprint);
-          setPreviewSamplePersonId(res.samplePersonId);
-          setSampleItemKey(res.sampleItemKey);
-        },
-      );
+          },
+          controller.signal,
+        );
+        const url = URL.createObjectURL(res.blob);
+        if (previewReqIdRef.current !== reqId || controller.signal.aborted) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        setPreviewBlobUrl(url);
+        setPreviewPages(res.pages);
+        setPreviewFingerprint(res.fingerprint);
+        setPreviewSamplePersonId(res.samplePersonId);
+        setSampleItemKey(res.sampleItemKey);
+        setPreviewLoading(false);
+      } catch (err) {
+        if (controller.signal.aborted || previewReqIdRef.current !== reqId) {
+          return;
+        }
+        setPreviewError(err instanceof Error ? err : new Error('样例 PDF 渲染失败'));
+        setPreviewLoading(false);
+      }
     },
     [
       entrySource,
       selectionMode,
       defaultTemplateId,
       buildItemsPayload,
+      overridesByKey,
+      templateOverrideByKey,
       skipBlocked,
-      clearPreviewBlob,
-      previewMut,
     ],
   );
 
   function handleSearchPeople(query: string) {
     setSearchQuery(query);
     setSubmittedQuery(query);
+    setSearchPage(1);
+  }
+
+  function updateSelectedPeople(nextPeople: BatchDispatchSeedPerson[]) {
+    setSelectedPeople(nextPeople);
+    const validKeys = new Set(nextPeople.map(p => p.itemKey));
+    setCheckedRowKeys(prev => prev.filter(k => validKeys.has(k)));
   }
 
   function addResolvedPeople(people: ResolvedBatchPerson[]) {
@@ -335,16 +394,31 @@ function ContractBatchDispatchModalBody({
   function handleApplyPasteList() {
     if (!pasteListResult) return;
     const toAdd: ResolvedBatchPerson[] = [...pasteListResult.matched];
+    const unresolvedTokens: string[] = [];
     for (const amb of pasteListResult.ambiguous) {
       const chosenId = disambiguateChoices[amb.token];
       const chosen = amb.candidates.find(c => c.person_id === chosenId);
-      if (chosen) toAdd.push(chosen);
+      if (chosen) {
+        toAdd.push(chosen);
+      } else {
+        unresolvedTokens.push(amb.token);
+      }
+    }
+    if (unresolvedTokens.length > 0 && toAdd.length === 0) {
+      message.warning(`请先为同名人员完成消歧选择：${unresolvedTokens.join('、')}`);
+      return;
     }
     addResolvedPeople(toAdd);
     setPasteListOpen(false);
     setPasteListText('');
     setPasteListResult(null);
-    message.success(`已加入 ${toAdd.length} 名待发合同人员`);
+    if (unresolvedTokens.length > 0) {
+      message.warning(
+        `已加入 ${toAdd.length} 人；以下同名记录未选择消歧员工已跳过：${unresolvedTokens.join('、')}`,
+      );
+    } else {
+      message.success(`已加入 ${toAdd.length} 名待发合同人员`);
+    }
   }
 
   // Step 3 cell edit & restore
@@ -353,18 +427,28 @@ function ContractBatchDispatchModalBody({
       ...prev,
       [itemKey]: { ...(prev[itemKey] ?? {}), [varName]: value },
     }));
+    setOverridesDirty(true);
     clearPreviewBlob();
   }
 
   function restoreCellOverride(itemKey: string, varName: string) {
-    setOverridesByKey(prev => {
-      const current = { ...(prev[itemKey] ?? {}) };
-      delete current[varName];
-      const next = { ...prev, [itemKey]: current };
-      void runPreflight(next, templateOverrideByKey, manualSkipByKey);
-      return next;
-    });
+    const current = { ...(overridesByKey[itemKey] ?? {}) };
+    delete current[varName];
+    const next = { ...overridesByKey, [itemKey]: current };
+    setOverridesByKey(next);
+    void runPreflight(next, templateOverrideByKey);
   }
+
+  const getLiveCellValue = useCallback(
+    (row: ContractBatchPreflightItem, varName: string): string => {
+      const localOverride = overridesByKey[row.item_key]?.[varName];
+      if (localOverride !== undefined) return localOverride;
+      const meta = (row.field_metas ?? []).find(m => m.var === varName);
+      if (meta) return meta.resolved_value;
+      return (row.resolved_fields ?? {})[varName] ?? '';
+    },
+    [overridesByKey],
+  );
 
   // Editable variables from preflight
   const allVariables = useMemo(
@@ -389,7 +473,7 @@ function ContractBatchDispatchModalBody({
     [onlyEditable, editableVariables, allVariables],
   );
 
-  // Target rows for bulk fill (checked rows, or all non-skipped rows if none checked for Excel paste)
+  // Target rows for bulk fill (checked rows, or all rows if none checked for Excel paste)
   const bulkSameTargets = useMemo(() => {
     const items = preflight?.items ?? [];
     if (!checkedRowKeys.length) return [];
@@ -402,10 +486,10 @@ function ContractBatchDispatchModalBody({
     return bulkSameTargets.filter(row => {
       const meta = (row.field_metas ?? []).find(m => m.var === bulkSameField);
       if (!meta || meta.readonly) return false;
-      if (bulkSameOnlyBlank) return !meta.resolved_value.trim();
+      if (bulkSameOnlyBlank) return !getLiveCellValue(row, bulkSameField).trim();
       return true;
     }).length;
-  }, [bulkSameTargets, bulkSameField, bulkSameOnlyBlank]);
+  }, [bulkSameTargets, bulkSameField, bulkSameOnlyBlank, getLiveCellValue]);
 
   function handleApplyBulkSame() {
     if (!bulkSameField) {
@@ -421,7 +505,7 @@ function ContractBatchDispatchModalBody({
     for (const row of bulkSameTargets) {
       const meta = (row.field_metas ?? []).find(m => m.var === bulkSameField);
       if (!meta || meta.readonly) continue;
-      if (bulkSameOnlyBlank && meta.resolved_value.trim()) continue;
+      if (bulkSameOnlyBlank && getLiveCellValue(row, bulkSameField).trim()) continue;
       nextOverrides[row.item_key] = {
         ...(nextOverrides[row.item_key] ?? {}),
         [bulkSameField]: bulkSameValue,
@@ -431,7 +515,7 @@ function ContractBatchDispatchModalBody({
     setOverridesByKey(nextOverrides);
     setBulkSameOpen(false);
     message.success(`已为 ${filled} 人填充「${bulkSameField}」`);
-    void runPreflight(nextOverrides, templateOverrideByKey, manualSkipByKey);
+    void runPreflight(nextOverrides, templateOverrideByKey);
   }
 
   const bulkPasteTargets = useMemo(() => {
@@ -476,7 +560,7 @@ function ContractBatchDispatchModalBody({
     setBulkPasteOpen(false);
     setBulkPasteText('');
     message.success(`已按行更新 ${changed} 人的「${bulkPasteField}」（空行已保留原值）`);
-    void runPreflight(nextOverrides, templateOverrideByKey, manualSkipByKey);
+    void runPreflight(nextOverrides, templateOverrideByKey);
   }
 
   function handleSaveRowTemplateSwitch() {
@@ -491,7 +575,7 @@ function ContractBatchDispatchModalBody({
     };
     setTemplateOverrideByKey(nextTplOverrides);
     setSwitchRowKey(null);
-    void runPreflight(overridesByKey, nextTplOverrides, manualSkipByKey);
+    void runPreflight(overridesByKey, nextTplOverrides);
   }
 
   const sendableItems = useMemo(
@@ -505,8 +589,8 @@ function ContractBatchDispatchModalBody({
 
   const canEnterStep4 =
     Boolean(preflight) &&
-    sendableItems.length > 0 &&
-    ((preflight?.blocked_count ?? 0) === 0 || skipBlocked);
+    (overridesDirty ||
+      (sendableItems.length > 0 && ((preflight?.blocked_count ?? 0) === 0 || skipBlocked)));
 
   async function handleConfirmDispatch() {
     if (!previewFingerprint) {
@@ -595,6 +679,12 @@ function ContractBatchDispatchModalBody({
           }
           return <Tag color="success">可发送</Tag>;
         },
+      },
+      {
+        title: '签约主体',
+        dataIndex: 'company_name',
+        width: 170,
+        render: (v: string) => v || '—',
       },
       {
         title: '匹配模板',
@@ -711,6 +801,9 @@ function ContractBatchDispatchModalBody({
         {/* Step 1: Template selection */}
         {step === 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {templatesState.error && (
+              <Alert type="error" showIcon title={templatesState.error.message} />
+            )}
             <Radio.Group
               value={selectionMode}
               onChange={e => setSelectionMode(e.target.value)}
@@ -792,11 +885,15 @@ function ContractBatchDispatchModalBody({
                 </Typography.Text>
               </div>
               {selectedPeople.length > 0 && (
-                <Button size="small" onClick={() => setSelectedPeople([])}>
+                <Button size="small" onClick={() => updateSelectedPeople([])}>
                   清空已选
                 </Button>
               )}
             </div>
+
+            {searchState.error && (
+              <Alert type="error" showIcon title={searchState.error.message} />
+            )}
 
             {overCap && (
               <Alert
@@ -815,24 +912,43 @@ function ContractBatchDispatchModalBody({
                 loading={searchLoading}
                 dataSource={searchResults}
                 scroll={{ x: 'max-content', y: 200 }}
-                pagination={false}
+                pagination={{
+                  current: searchPage,
+                  pageSize: searchPageSize,
+                  total: searchTotal,
+                  showSizeChanger: true,
+                  pageSizeOptions: ['10', '20', '50'],
+                  showTotal: t => `共 ${t} 人`,
+                  onChange: (nextPage, nextSize) => {
+                    setSearchPage(nextSize !== searchPageSize ? 1 : nextPage);
+                    setSearchPageSize(nextSize);
+                  },
+                }}
                 rowSelection={{
+                  preserveSelectedRowKeys: true,
                   selectedRowKeys: selectedPeople
                     .map(p => p.personId)
                     .filter((id): id is number => typeof id === 'number'),
-                  onChange: (_, rows) => {
+                  onChange: keys => {
+                    const nextKeySet = new Set(
+                      keys.map(Number).filter(id => Number.isFinite(id)),
+                    );
                     const visibleIds = new Set(searchResults.map(r => r.person_id));
                     const keepOther = selectedPeople.filter(
-                      p => !p.personId || !visibleIds.has(p.personId),
+                      p =>
+                        !p.personId ||
+                        (!visibleIds.has(p.personId) && nextKeySet.has(p.personId)),
                     );
-                    const added = rows.map(r => ({
-                      itemKey: `person-${r.person_id}`,
-                      personId: r.person_id,
-                      companyId: r.company_id ?? null,
-                      name: r.name,
-                      employeeNo: r.employee_no,
-                    }));
-                    setSelectedPeople([...keepOther, ...added]);
+                    const addedOnPage = searchResults
+                      .filter(r => nextKeySet.has(r.person_id))
+                      .map(r => ({
+                        itemKey: `person-${r.person_id}`,
+                        personId: r.person_id,
+                        companyId: r.company_id ?? null,
+                        name: r.name,
+                        employeeNo: r.employee_no,
+                      }));
+                    updateSelectedPeople([...keepOther, ...addedOnPage]);
                   },
                 }}
                 columns={[
@@ -855,7 +971,7 @@ function ContractBatchDispatchModalBody({
                     key={p.itemKey}
                     closable
                     onClose={() =>
-                      setSelectedPeople(prev => prev.filter(item => item.itemKey !== p.itemKey))
+                      updateSelectedPeople(selectedPeople.filter(item => item.itemKey !== p.itemKey))
                     }
                   >
                     {p.name}
@@ -875,12 +991,7 @@ function ContractBatchDispatchModalBody({
                 disabled={selectedPeople.length === 0 || overCap}
                 loading={preflightMut.pending}
                 onClick={() => {
-                  void runPreflight(
-                    overridesByKey,
-                    templateOverrideByKey,
-                    manualSkipByKey,
-                    () => setStep(2),
-                  );
+                  void runPreflight(overridesByKey, templateOverrideByKey, () => setStep(2));
                 }}
               >
                 下一步：预检与逐人核对
@@ -997,24 +1108,23 @@ function ContractBatchDispatchModalBody({
               <Button
                 type="primary"
                 disabled={!canEnterStep4}
-                loading={preflightMut.pending || previewMut.pending}
+                loading={preflightMut.pending || previewLoading}
                 onClick={() => {
-                  void runPreflight(
-                    overridesByKey,
-                    templateOverrideByKey,
-                    manualSkipByKey,
-                    latest => {
-                      const nextSendable = (latest.items ?? []).filter(r => !r.skip && !r.blocked);
-                      if (
-                        nextSendable.length === 0 ||
-                        (latest.blocked_count > 0 && !skipBlocked)
-                      ) {
-                        return;
-                      }
-                      setStep(3);
-                      void runSamplePreview(nextSendable[0].item_key);
-                    },
-                  );
+                  void runPreflight(overridesByKey, templateOverrideByKey, latest => {
+                    const nextSendable = (latest.items ?? []).filter(r => !r.skip && !r.blocked);
+                    if (
+                      nextSendable.length === 0 ||
+                      (latest.blocked_count > 0 && !skipBlocked)
+                    ) {
+                      return;
+                    }
+                    setStep(3);
+                    void runSamplePreview(
+                      nextSendable[0].item_key,
+                      overridesByKey,
+                      templateOverrideByKey,
+                    );
+                  });
                 }}
               >
                 下一步：首人样例预览
@@ -1044,6 +1154,7 @@ function ContractBatchDispatchModalBody({
               <Select
                 aria-label="切换样例预览人员"
                 style={{ width: 260 }}
+                loading={previewLoading}
                 value={sampleItemKey || sendableItems[0]?.item_key}
                 onChange={val => {
                   setSampleItemKey(val);
@@ -1057,8 +1168,8 @@ function ContractBatchDispatchModalBody({
               {previewPages > 0 && <Tag color="blue">共 {previewPages} 页</Tag>}
             </div>
 
-            {previewMut.error && (
-              <Alert type="error" showIcon title={previewMut.error.message} />
+            {previewError && (
+              <Alert type="error" showIcon title={previewError.message} />
             )}
             {dispatchMut.error && (
               <Alert type="error" showIcon title={dispatchMut.error.message} />
@@ -1076,8 +1187,8 @@ function ContractBatchDispatchModalBody({
                 background: '#fafafa',
               }}
             >
-              {previewMut.pending ? (
-                <Spin tip="正在实时渲染样例 PDF..." />
+              {previewLoading ? (
+                <Spin description="正在实时渲染样例 PDF..." />
               ) : previewBlobUrl ? (
                 <iframe
                   title="合同样例 PDF 预览"
@@ -1100,7 +1211,7 @@ function ContractBatchDispatchModalBody({
               </Button>
               <Button
                 type="primary"
-                disabled={!previewFingerprint || previewMut.pending}
+                disabled={!previewFingerprint || previewLoading}
                 loading={dispatchMut.pending}
                 onClick={() => void handleConfirmDispatch()}
               >
@@ -1203,6 +1314,7 @@ function ContractBatchDispatchModalBody({
           }
         }}
         width={620}
+        destroyOnHidden
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <Input.TextArea
@@ -1265,6 +1377,7 @@ function ContractBatchDispatchModalBody({
         okText="应用填充"
         onCancel={() => setBulkSameOpen(false)}
         onOk={handleApplyBulkSame}
+        destroyOnHidden
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Select
@@ -1307,6 +1420,7 @@ function ContractBatchDispatchModalBody({
         onCancel={() => setBulkPasteOpen(false)}
         onOk={handleApplyBulkPaste}
         width={640}
+        destroyOnHidden
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Select
@@ -1334,12 +1448,12 @@ function ContractBatchDispatchModalBody({
               bordered
               size="small"
               pagination={false}
-              scroll={{ y: 200 }}
+              scroll={{ x: 'max-content', y: 200 }}
               rowKey="key"
               dataSource={bulkPasteTargets.map((row, idx) => ({
                 key: row.item_key,
                 name: row.person_name || row.item_key,
-                before: (row.resolved_fields ?? {})[bulkPasteField] ?? '',
+                before: getLiveCellValue(row, bulkPasteField),
                 pasted: bulkPasteParsed.values[idx],
               }))}
               columns={[
@@ -1368,8 +1482,12 @@ function ContractBatchDispatchModalBody({
         okText="确认切换"
         onCancel={() => setSwitchRowKey(null)}
         onOk={handleSaveRowTemplateSwitch}
+        destroyOnHidden
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {templatesState.error && (
+            <Alert type="error" showIcon title={templatesState.error.message} />
+          )}
           <Select
             aria-label="选择新合同模板"
             placeholder="选择已发布模板"

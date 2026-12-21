@@ -19,32 +19,18 @@ vi.mock('../../shared/api/client', () => ({
   erpApi: { GET: get, POST: post, PATCH: vi.fn() },
 }));
 
-const PUBLISHED_TEMPLATES = {
+const TEMPLATE_OPTIONS = {
   total: 1,
-  page: 1,
-  page_size: 100,
-  contract_types: ['劳动合同'],
   items: [
     {
       id: 10,
       code: 'labor_ft_2026',
       name: '全职劳动合同',
       contract_type: '劳动合同',
-      status: 'PUBLISHED',
       current_version_id: 101,
       current_version_no: 1,
-      signing_order: 'EMPLOYEE_FIRST',
       enable_cross_page_seal: true,
-      cross_page_seal_config: {},
-      sign_anchors: {},
-      default_term_config: {},
       allow_manual_select: true,
-      active_rule_count: 1,
-      total_rule_count: 1,
-      version_count: 1,
-      updated_by_name: '配置员',
-      created_at: '2026-12-18T08:00:00Z',
-      updated_at: '2026-12-18T09:00:00Z',
     },
   ],
 };
@@ -214,8 +200,8 @@ beforeEach(() => {
   get.mockReset();
   post.mockReset();
   get.mockImplementation((path: string) => {
-    if (path === '/api/v1/hr/contract-templates') {
-      return Promise.resolve({ data: PUBLISHED_TEMPLATES, response: new Response() });
+    if (path === '/api/v1/hr/contract-batches/template-options') {
+      return Promise.resolve({ data: TEMPLATE_OPTIONS, response: new Response() });
     }
     return Promise.resolve({ data: {}, response: new Response() });
   });
@@ -340,17 +326,23 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
   // Controlled readonly field renders as non-input text
   expect(await screen.findByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
 
+  // Blocked row prevents Step 4 before edits or checking "跳过异常行"
+  const nextPreviewBtn = screen.getByRole('button', { name: '下一步：首人样例预览' });
+  expect(nextPreviewBtn).toBeDisabled();
+
   // Edit editable field & verify 还原 appears
   const locInput = screen.getByLabelText('张三-工作地点');
   fireEvent.change(locInput, { target: { value: '重庆-汉国中心' } });
   expect(await screen.findByRole('button', { name: '还原' })).toBeInTheDocument();
 
-  // Select both rows -> open bulk same-value fill -> verify 仅填空白 default checked & 手机号 disabled
+  // Select both rows -> open bulk same-value fill -> verify 仅填空白 respects live edited value & 手机号 disabled
   const checkboxes = screen.getAllByRole('checkbox');
   fireEvent.click(checkboxes[0]); // select all rows in table
   fireEvent.click(screen.getByRole('button', { name: /批量填相同内容/ }));
   expect(await screen.findByText('仅填空白（取消勾选将覆盖已选人员原有的可编辑值）')).toBeInTheDocument();
   expect(screen.getByRole('checkbox', { name: /仅填空白/ })).toBeChecked();
+  // 张三已手填工作地点、李四原有成都 -> 仅填空白实际填充 0 人（绝不覆盖刚手填值）
+  expect(screen.getByText('已勾选 2 人，本次实际将填充 0 人。')).toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '批量填充目标字段' }));
   const mobileOpt = await screen.findByText('手机号（个人唯一字段，禁止多人同值填充）', {
     selector: '.ant-select-item-option-content',
@@ -359,9 +351,6 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
   const cancelButtons = screen.getAllByRole('button', { name: /取\s*消/ });
   fireEvent.click(cancelButtons[cancelButtons.length - 1]);
 
-  // Blocked row prevents Step 4 until "跳过异常行" is checked
-  const nextPreviewBtn = screen.getByRole('button', { name: '下一步：首人样例预览' });
-  expect(nextPreviewBtn).toBeDisabled();
   fireEvent.click(screen.getByRole('checkbox', { name: /跳过异常行/ }));
   expect(nextPreviewBtn).not.toBeDisabled();
 
@@ -461,4 +450,137 @@ it('TC-08: ExternalFadadaClaimModal submits 3-factor claim payload cleanly', asy
     ),
   );
   expect(onClaimed).toHaveBeenCalled();
+});
+
+it('Audit P0/P1: uses dispatch template-options without 403, allows inline fix -> Step 4, sample switch without deadlock, and cross-page selection', async () => {
+  // 1) Verify modal fetches /contract-batches/template-options (NOT /contract-templates)
+  let preflightCalls = 0;
+  post.mockImplementation((path: string, opts?: { body?: Record<string, unknown> }) => {
+    if (path === '/api/v1/hr/contract-batches/resolve-people') {
+      const page = Number(opts?.body?.page ?? 1);
+      if (page === 1) {
+        return Promise.resolve({
+          data: {
+            matched: [
+              {
+                person_id: 1,
+                employee_no: 'MCE001',
+                name: '张三',
+                company_id: 1,
+                company_name: '重庆沐晨',
+                department_name: '数据交付部',
+                position_name: '标注师',
+                employment_type: 'FULL_TIME',
+                employment_status: 'EMPLOYED',
+              },
+            ],
+            ambiguous: [],
+            unmatched: [],
+            duplicate_count: 0,
+            total: 25,
+            page: 1,
+            page_size: 20,
+          },
+          response: new Response(),
+        });
+      }
+      return Promise.resolve({
+        data: {
+          matched: [
+            {
+              person_id: 2,
+              employee_no: 'MCE002',
+              name: '李四',
+              company_id: 1,
+              company_name: '重庆沐晨',
+              department_name: '数据交付部',
+              position_name: '标注师',
+              employment_type: 'FULL_TIME',
+              employment_status: 'EMPLOYED',
+            },
+          ],
+          ambiguous: [],
+          unmatched: [],
+          duplicate_count: 0,
+          total: 25,
+          page: 2,
+          page_size: 20,
+        },
+        response: new Response(),
+      });
+    }
+    if (path === '/api/v1/hr/contract-batches/preflight') {
+      preflightCalls += 1;
+      // 1st preflight has 1 blocked item; 2nd preflight (after inline edit) clears blocker
+      return Promise.resolve({
+        data: makePreflightResponse({ blockedSecond: preflightCalls === 1 }),
+        response: new Response(),
+      });
+    }
+    return Promise.resolve({ data: {}, response: new Response() });
+  });
+
+  const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { sample_item_key?: string };
+    const key = body.sample_item_key || 'p-1';
+    return new Response('%PDF-1.4', {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-MMOS-Pdf-Pages': key === 'p-2' ? '3' : '2',
+        'X-MMOS-Preview-Fingerprint': 'f'.repeat(64),
+        'X-MMOS-Sample-Person-Id': key === 'p-2' ? '2' : '1',
+        'X-MMOS-Sample-Item-Key': key,
+      },
+    });
+  });
+
+  render(
+    <AppProviders>
+      <ContractBatchDispatchModal open entrySource="CONTRACT_MANAGEMENT" onClose={vi.fn()} />
+    </AppProviders>,
+  );
+
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith(
+      '/api/v1/hr/contract-batches/template-options',
+      expect.anything(),
+    ),
+  );
+  expect(get).not.toHaveBeenCalledWith('/api/v1/hr/contract-templates', expect.anything());
+
+  // Step 1 -> Step 2: select person on page 1, switch to page 2 and select person 2 (cross-page!)
+  fireEvent.click(screen.getByRole('button', { name: '下一步：选择人员' }));
+  expect(await screen.findByText('张三')).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole('checkbox')[1]);
+  expect(screen.getByText(/当前已选 1 人/)).toBeInTheDocument();
+
+  const page2Btn = screen.getByTitle('2');
+  fireEvent.click(page2Btn);
+  expect(await screen.findByText('李四')).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole('checkbox')[1]);
+  expect(screen.getByText(/当前已选 2 人/)).toBeInTheDocument();
+
+  // Step 2 -> Step 3 (initial preflight has blockedSecond=true)
+  fireEvent.click(screen.getByRole('button', { name: '下一步：预检与逐人核对' }));
+  expect(await screen.findByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
+  const nextStep4Btn = screen.getByRole('button', { name: '下一步：首人样例预览' });
+  expect(nextStep4Btn).toBeDisabled();
+
+  // Inline edit unlocks Next button (overridesDirty=true) and clicking re-runs preflight -> enters Step 4!
+  fireEvent.change(screen.getByLabelText('张三-工作地点'), { target: { value: '重庆-汉国' } });
+  expect(nextStep4Btn).not.toBeDisabled();
+  fireEvent.click(nextStep4Btn);
+
+  expect(await screen.findByTitle('合同样例 PDF 预览')).toBeInTheDocument();
+  expect(await screen.findByText('共 2 页')).toBeInTheDocument();
+
+  // Switch sample person in Step 4 -> renders new preview without deadlocking
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '切换样例预览人员' }));
+  const optLi = await screen.findByText('李四 (MCE002)', {
+    selector: '.ant-select-item-option-content',
+  });
+  fireEvent.click(optLi);
+  expect(await screen.findByText('共 3 页')).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
