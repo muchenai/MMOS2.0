@@ -67,10 +67,15 @@ def payroll_closing_people(person_ids, *, as_of, lock=False):
             | Q(details__personId__in=[str(i) for i in ids])
         )
     ).order_by("pk")
+    from .historical_contracts import _ledger_facts
+
     starts = {}
     exits = {}
     for c in contracts:
-        d = c.details if isinstance(c.details, dict) else {}
+        raw_details = c.details if isinstance(c.details, dict) else {}
+        if raw_details.get("ledger_deleted") is True:
+            continue
+        d = _ledger_facts(c) if isinstance(c.details, dict) else {}
         terms = d.get("terms") or {}
         if not _signed(c) or is_main_contract(d) is not True or not isinstance(terms, dict):
             continue
@@ -88,7 +93,7 @@ def payroll_closing_people(person_ids, *, as_of, lock=False):
             start
             and start <= as_of
             and (not end or end >= as_of)
-            and (not stop or stop >= as_of)
+            and (not stop or stop > as_of)
             and (not replace or replace > as_of)
         ):
             starts.setdefault(pid, set()).add(start)
@@ -342,9 +347,15 @@ def verified_training_payroll_owners(candidates):
 def _contract_company_text(details: dict) -> str:
     from .historical_contracts import HISTORICAL_SOURCE
 
+    overrides = (
+        details.get("ledger_correction")
+        if isinstance(details.get("ledger_correction"), dict)
+        else {}
+    )
     terms = details.get("terms") if isinstance(details.get("terms"), dict) else {}
     signing = details.get("signing") if isinstance(details.get("signing"), dict) else {}
     for candidate in (
+        overrides.get("affiliation"),
         details.get("signing_company"),
         details.get("signed_company"),
         terms.get("signing_company"),
@@ -361,6 +372,8 @@ def _contract_company_text(details: dict) -> str:
 
 def payroll_latest_contract_companies(person_ids, *, start, end, include_conflicts=False):
     """查询工资期内最新已签主合同。需核对时保留主体缺失或同日歧义的记录，主体置空。"""
+    from .historical_contracts import _ledger_facts
+
     ids = set(person_ids)
     if not ids:
         return {}
@@ -376,7 +389,10 @@ def payroll_latest_contract_companies(person_ids, *, start, end, include_conflic
     )
     by_person: dict[int, tuple[date, set[str]]] = {}
     for c in contracts:
-        d = c.details if isinstance(c.details, dict) else {}
+        raw_details = c.details if isinstance(c.details, dict) else {}
+        if raw_details.get("ledger_deleted") is True:
+            continue
+        d = _ledger_facts(c) if isinstance(c.details, dict) else {}
         terms = d.get("terms") or {}
         if not _signed(c) or is_main_contract(d) is not True or not isinstance(terms, dict):
             continue
@@ -396,7 +412,7 @@ def payroll_latest_contract_companies(person_ids, *, start, end, include_conflic
             or (not company_name and not include_conflicts)
             or starts_on > end
             or (ends_on and ends_on < start)
-            or (stop and stop < start)
+            or (stop and stop <= start)
             or (replace and replace <= start)
         ):
             continue

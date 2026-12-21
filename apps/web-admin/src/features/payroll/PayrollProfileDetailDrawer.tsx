@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClampedCellText } from '@mmos/ui';
 import {
   Alert,
@@ -94,23 +94,43 @@ export function PayrollProfileDetailDrawer({
   const [revealModalOpen, setRevealModalOpen] = useState(false);
   const [revealReason, setRevealReason] = useState('');
   const [revealSubmitting, setRevealSubmitting] = useState(false);
-  const [revealed, setRevealed] = useState<PayrollSensitiveRevealOut | null>(null);
+  const [revealedState, setRevealedState] = useState<{
+    personId: number;
+    data: PayrollSensitiveRevealOut;
+  } | null>(null);
+  const revealed =
+    personId !== null && revealedState?.personId === personId ? revealedState.data : null;
 
   // Sensitive audit logs
-  const [auditLogs, setAuditLogs] = useState<PayrollSensitiveAuditLogPageOut['items']>([]);
+  const [auditLogsState, setAuditLogsState] = useState<{
+    personId: number;
+    items: PayrollSensitiveAuditLogPageOut['items'];
+  } | null>(null);
+  const auditLogs =
+    personId !== null && auditLogsState?.personId === personId ? auditLogsState.items : [];
   const [auditLoading, setAuditLoading] = useState(false);
+
+  const activePersonIdRef = useRef<number | null>(null);
+  const revealReqSeqRef = useRef(0);
 
   const loadDetail = useCallback(async (pid: number, queryAsOf?: string, signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
       const data = await payrollApi.profileDetail(pid, queryAsOf, signal);
+      if (signal?.aborted || activePersonIdRef.current !== pid) return;
       setDetail(data);
     } catch (err) {
-      if (signal?.aborted) return;
+      if (signal?.aborted || activePersonIdRef.current !== pid) return;
+      revealReqSeqRef.current += 1;
+      setDetail(null);
+      setRevealedState(null);
+      setRevealModalOpen(false);
+      setRevealReason('');
+      setAuditLogsState(null);
       setError(err instanceof Error ? err.message : '加载个人薪资档案失败');
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (!signal?.aborted && activePersonIdRef.current === pid) setLoading(false);
     }
   }, []);
 
@@ -118,20 +138,26 @@ export function PayrollProfileDetailDrawer({
     setAuditLoading(true);
     try {
       const res = await payrollApi.sensitiveAuditLogs({ person_id: pid, offset: 0, limit: 30 }, signal);
-      setAuditLogs(res.items);
+      if (signal?.aborted || activePersonIdRef.current !== pid) return;
+      setAuditLogsState({ personId: pid, items: res.items });
     } catch {
-      if (!signal?.aborted) setAuditLogs([]);
+      if (!signal?.aborted && activePersonIdRef.current === pid) {
+        setAuditLogsState({ personId: pid, items: [] });
+      }
     } finally {
-      if (!signal?.aborted) setAuditLoading(false);
+      if (!signal?.aborted && activePersonIdRef.current === pid) setAuditLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    activePersonIdRef.current = personId;
+    revealReqSeqRef.current += 1;
     if (personId === null) return;
     const controller = new AbortController();
     Promise.resolve().then(() => {
       if (controller.signal.aborted) return;
-      setRevealed(null);
+      setRevealedState(null);
+      setRevealSubmitting(false);
       loadDetail(personId, asOf, controller.signal);
       loadAuditLogs(personId, controller.signal);
     });
@@ -147,39 +173,63 @@ export function PayrollProfileDetailDrawer({
 
   const entitySelectOptions = useMemo(() => {
     const base = entities.map(e => ({ value: e.id, label: e.name }));
-    if (detail && !base.some(item => item.value === detail.payroll_entity_id)) {
-      base.unshift({
-        value: detail.payroll_entity_id,
-        label: `${detail.payroll_entity_name}${detail.payroll_entity_enabled ? '' : '（已停用）'}`,
+    const extras: Array<{ id: number; name: string; enabled: boolean }> = [];
+    if (detail) {
+      extras.push({
+        id: detail.payroll_entity_id,
+        name: detail.payroll_entity_name,
+        enabled: detail.payroll_entity_enabled,
       });
+      if (detail.as_of_version) {
+        extras.push({
+          id: detail.as_of_version.payroll_entity_id,
+          name: detail.as_of_version.payroll_entity_name,
+          enabled: detail.as_of_version.payroll_entity_enabled,
+        });
+      }
+    }
+    for (const item of extras) {
+      if (!base.some(opt => opt.value === item.id)) {
+        base.unshift({
+          value: item.id,
+          label: `${item.name}${item.enabled ? '' : '（已停用）'}`,
+        });
+      }
     }
     return base;
   }, [entities, detail]);
 
   function openVersionModal() {
     if (!detail) return;
-    const latest = detail.as_of_version ?? detail.versions[0];
+    const base = detail.as_of_version ?? detail.versions[0];
     versionForm.setFieldsValue({
       effective_from: dayjs(),
       change_type: 'PROMOTION',
-      payroll_entity_id: detail.payroll_entity_id,
-      tax_type: detail.tax_type,
-      salary_line: detail.salary_line,
-      p_amount: latest ? Number(latest.p_amount) : 0,
-      p_unit: latest?.p_unit ?? 'MONTHLY',
-      a_amount: latest ? Number(latest.a_amount) : 0,
-      a_unit: latest?.a_unit ?? 'MONTHLY',
-      m_amount: latest ? Number(latest.m_amount) : 0,
-      m_unit: latest?.m_unit ?? 'MONTHLY',
-      is_probation: detail.is_probation,
-      probation_ratio: Number(detail.probation_ratio || '0.8'),
+      payroll_entity_id: base?.payroll_entity_id ?? detail.payroll_entity_id,
+      tax_type: base?.tax_type ?? detail.tax_type,
+      salary_line: base?.salary_line ?? detail.salary_line,
+      p_amount: base ? Number(base.p_amount) : 0,
+      p_unit: base?.p_unit ?? 'MONTHLY',
+      a_amount: base ? Number(base.a_amount) : 0,
+      a_unit: base?.a_unit ?? 'MONTHLY',
+      m_amount: base ? Number(base.m_amount) : 0,
+      m_unit: base?.m_unit ?? 'MONTHLY',
+      is_probation: base?.is_probation ?? detail.is_probation,
+      probation_ratio: Number((base?.probation_ratio ?? detail.probation_ratio) || '0.8'),
       probation_months: detail.probation_months ?? undefined,
-      probation_end_date: detail.probation_end_date ? dayjs(detail.probation_end_date) : null,
-      intern_probation_offset_days: 0,
-      position_grade: detail.position_grade,
-      default_performance_plan: detail.default_performance_plan,
-      pm_guaranteed_performance: detail.pm_guaranteed_performance != null ? Number(detail.pm_guaranteed_performance) : undefined,
-      pm_guaranteed_until: detail.pm_guaranteed_until ? dayjs(detail.pm_guaranteed_until) : null,
+      probation_end_date: (base ? base.probation_end_date : detail.probation_end_date)
+        ? dayjs(base ? base.probation_end_date : detail.probation_end_date)
+        : null,
+      intern_probation_offset_days: base?.intern_probation_offset_days ?? 0,
+      position_grade: base?.position_grade ?? detail.position_grade,
+      default_performance_plan: base?.default_performance_plan ?? detail.default_performance_plan,
+      pm_guaranteed_performance:
+        (base ? base.pm_guaranteed_performance : detail.pm_guaranteed_performance) != null
+          ? Number(base ? base.pm_guaranteed_performance : detail.pm_guaranteed_performance)
+          : undefined,
+      pm_guaranteed_until: (base ? base.pm_guaranteed_until : detail.pm_guaranteed_until)
+        ? dayjs(base ? base.pm_guaranteed_until : detail.pm_guaranteed_until)
+        : null,
       approval_ref: '',
       reason: '',
     });
@@ -311,7 +361,7 @@ export function PayrollProfileDetailDrawer({
       });
       message.success('员工身份证号已加密落库并脱敏展示');
       setIdentityModalOpen(false);
-      setRevealed(null);
+      setRevealedState(null);
       loadDetail(detail.person_id, asOf);
       onChanged();
       loadAuditLogs(detail.person_id);
@@ -369,21 +419,31 @@ export function PayrollProfileDetailDrawer({
       message.error('查看明文必须填写查看原因');
       return;
     }
+    const targetPersonId = detail.person_id;
+    const reqSeq = ++revealReqSeqRef.current;
     setRevealSubmitting(true);
     try {
-      const res = await payrollApi.revealSensitive(detail.person_id, {
+      const res = await payrollApi.revealSensitive(targetPersonId, {
         fields: ['bank_card', 'id_number'],
         reason: revealReason.trim(),
       });
-      setRevealed(res);
+      if (activePersonIdRef.current !== targetPersonId || revealReqSeqRef.current !== reqSeq) {
+        return;
+      }
+      setRevealedState({ personId: targetPersonId, data: res });
       setRevealModalOpen(false);
       setRevealReason('');
       message.success(`敏感明文已受控展示（审计单号 #${res.audit_log_id}）`);
-      loadAuditLogs(detail.person_id);
+      loadAuditLogs(targetPersonId);
     } catch (err) {
+      if (activePersonIdRef.current !== targetPersonId || revealReqSeqRef.current !== reqSeq) {
+        return;
+      }
       message.error(err instanceof Error ? err.message : '查看明文失败');
     } finally {
-      setRevealSubmitting(false);
+      if (revealReqSeqRef.current === reqSeq) {
+        setRevealSubmitting(false);
+      }
     }
   }
 
@@ -395,8 +455,11 @@ export function PayrollProfileDetailDrawer({
         size="large"
         styles={{ wrapper: { width: 960, maxWidth: '95vw' } }}
         onClose={() => {
+          activePersonIdRef.current = null;
+          revealReqSeqRef.current += 1;
           setAsOf(undefined);
-          setRevealed(null);
+          setRevealedState(null);
+          setRevealSubmitting(false);
           onClose();
         }}
         extra={
@@ -407,7 +470,13 @@ export function PayrollProfileDetailDrawer({
                   新增薪资变动
                 </Button>
               )}
-              <Button onClick={() => loadDetail(detail.person_id, asOf)} loading={loading}>
+              <Button
+                onClick={() => {
+                  setRevealedState(null);
+                  loadDetail(detail.person_id, asOf);
+                }}
+                loading={loading}
+              >
                 刷新
               </Button>
             </Space>
@@ -650,7 +719,7 @@ export function PayrollProfileDetailDrawer({
                             </Space>
                           }
                           closable
-                          onClose={() => setRevealed(null)}
+                          onClose={() => setRevealedState(null)}
                         />
                       )}
 

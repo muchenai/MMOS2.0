@@ -407,6 +407,21 @@ def enrich_approval_display(
             client or FeishuApprovalClient(app_id=event.app_id)
         ).fetch_display_metadata(event.instance_code, event.approval_code)
         detail = payload.instance
+        observed_status = "REVERTED" if detail.reverted else detail.status
+        observed_occurred = (
+            (detail.end_time or detail.start_time)
+            if (detail.reverted or detail.status != "PENDING")
+            else detail.start_time
+        )
+        if (
+            (event.approval_status or "").upper() in {"REVERTED", "CANCELED", "DELETED"}
+            and observed_status == "APPROVED"
+            and (
+                observed_occurred is None
+                or int(observed_occurred.timestamp() * 1000) < (event.event_version or 0)
+            )
+        ):
+            raise ApprovalReadError("approval_display_stale", retryable=True)
         outing = event.approval_code in OUTING_CODES
         mapping = next(
             (m for m in DISPLAY_MAPPINGS.values() if m.approval_code == event.approval_code), None

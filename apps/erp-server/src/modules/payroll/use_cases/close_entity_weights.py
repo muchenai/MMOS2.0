@@ -41,14 +41,23 @@ def unique_entity_ids_by_name(entity_names: dict[int, str]) -> dict[str, int]:
 
 
 def resolve_latest_profile_entity(latest_version, contract_info, entity_id_by_name):
-    """取当月最新有效主合同主体；若薪资档案同周期有更新的显式生效版本则以档案为准。"""
-    if (
-        isinstance(contract_info, dict)
-        and contract_info.get("starts_on")
-        and contract_info["starts_on"] > latest_version.effective_from
-    ):
-        name = contract_info["company_name"]
-        return entity_id_by_name.get(name), name
+    """取当月最新有效主合同主体；仅当薪资档案显式指定发薪主体且满足生效覆盖条件时以档案为准。"""
+    explicit_entity = bool(getattr(latest_version, "entity_explicitly_set", False))
+    manual_override = (
+        explicit_entity
+        and getattr(latest_version, "version_no", 1) > 1
+        and getattr(latest_version, "change_type", "") == "MANUAL_ADJUSTMENT"
+    )
+    if isinstance(contract_info, dict) and contract_info.get("starts_on"):
+        if not explicit_entity:
+            name = contract_info["company_name"]
+            return entity_id_by_name.get(name), name
+        if contract_info["starts_on"] > latest_version.effective_from and not (
+            manual_override
+            and latest_version.effective_from >= contract_info["starts_on"].replace(day=1)
+        ):
+            name = contract_info["company_name"]
+            return entity_id_by_name.get(name), name
     entity = getattr(latest_version, "payroll_entity", None)
     name = latest_version.payroll_entity_name_snapshot or getattr(entity, "name", None)
     return latest_version.payroll_entity_id, name
@@ -138,6 +147,15 @@ def entity_weights(
         if v.effective_from <= anchor and (not v.effective_to or v.effective_to >= month)
     ]
     effective_start = hire_start or max(month, person.hire_date or month)
+    effective_anchor = (
+        min(anchor, exit_date)
+        if exit_date
+        and effective_start <= exit_date < anchor
+        and selected
+        and selected[-1].effective_to
+        and selected[-1].effective_to < anchor
+        else anchor
+    )
     split = mode == "EFFECTIVE_DATE_SPLIT"
     if mode == "NEW_ENTITY":
         if any(v.status != "EFFECTIVE" for v in selected):
@@ -145,11 +163,11 @@ def entity_weights(
         effective_anchor = new_entity_cutoff(effective_start, end, exit_date)
         selected = whole_tax_versions(selected, effective_start, effective_anchor)[-1:]
     elif not split and side == "tax":
-        selected = whole_tax_versions(selected, effective_start, anchor)[-1:]
+        selected = whole_tax_versions(selected, effective_start, effective_anchor)[-1:]
     elif any(v.status != "EFFECTIVE" for v in selected):
         raise HttpError(409, "薪资档案同日变更未决")
     elif not split:
-        selected = [v for v in selected if not v.effective_to or anchor <= v.effective_to]
+        selected = [v for v in selected if not v.effective_to or effective_anchor <= v.effective_to]
     if not selected or (not split and len(selected) != 1):
         raise HttpError(409, "当前切点没有唯一有效的主体档案")
     if split:
@@ -184,7 +202,6 @@ def entity_weights(
         if (
             not split
             and mode == "NEW_ENTITY"
-            and side == "bank"
             and policy.get("basis") == "PAYROLL_PROFILE"
             and contract_entity_id is not None
         ):

@@ -24,12 +24,13 @@ SALT = "hr.renewal.employee-decision.v1"
 
 def current_manager_id(record, person):
     assigned = record.details.get("assigned_confirmer") or {}
-    return (
+    candidate = (
         assigned.get("person_id")
         if assigned.get("round_no") == renewal_round(record.details)
         and assigned.get("manager_id_at_assignment") == person.manager_id
         else person.manager_id
     )
+    return None if candidate == person.pk else candidate
 
 
 def usable_manager(record, person):

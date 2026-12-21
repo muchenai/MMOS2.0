@@ -287,9 +287,17 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
     }
   }
 
+  function resetImportModal() {
+    setImportOpen(false);
+    setImportFile(null);
+    setImportNote('');
+    setImportError(null);
+  }
+
   function handleMonthChange(val: Dayjs | null) {
     if (!val) return;
     setActionError(null);
+    resetImportModal();
     setMonth(val.format('YYYY-MM'));
     setPage(1);
   }
@@ -1613,11 +1621,9 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
         cancelText="取消"
         width={560}
         confirmLoading={importSubmitting}
+        okButtonProps={{ disabled: !importFile }}
         onOk={handleSubmitResignedImport}
-        onCancel={() => {
-          setImportOpen(false);
-          setImportError(null);
-        }}
+        onCancel={resetImportModal}
         destroyOnHidden
       >
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
@@ -1631,6 +1637,11 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
           <Upload
             maxCount={1}
             accept=".xlsx,.csv"
+            fileList={
+              importFile
+                ? [{ uid: `${month}-${importFile.name}`, name: importFile.name, status: 'done' }]
+                : []
+            }
             beforeUpload={file => {
               setImportFile(file);
               setImportError(null);

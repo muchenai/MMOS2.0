@@ -634,6 +634,21 @@ def _is_discontinued_special_type(application_type: str) -> bool:
     return ("PMO" in upper and "入库" in text) or "方案入库奖" in text or "公积金" in text
 
 
+def _is_person_left_for_month(
+    person: Person | None, ref_month: date, exits: dict[int, date] | None = None
+) -> bool:
+    if person is None or (person.employment_status or "").strip() != Person.EmploymentStatus.LEFT:
+        return False
+    m_end = month_end_date(ref_month)
+    if exits is not None:
+        exit_date = exits.get(person.person_id)
+    else:
+        from modules.hr.services import payroll_confirmed_exits
+
+        exit_date = payroll_confirmed_exits([person.person_id]).get(person.person_id)
+    return not (exit_date is not None and exit_date > m_end)
+
+
 def _compute_special_record_status(
     *,
     feishu_status: str,
@@ -643,6 +658,7 @@ def _compute_special_record_status(
     first_payout_month: date | None,
     last_payout_month: date | None,
     ref_month: date,
+    exits: dict[int, date] | None = None,
 ) -> tuple[str, str]:
     if _is_discontinued_special_type(application_type):
         return (
@@ -667,8 +683,7 @@ def _compute_special_record_status(
             PayrollSpecialSubsidyRecord.Status.UNMATCHED_PERSON,
             "飞书受益人未匹配到人员主库（请核对飞书账号映射或工号）",
         )
-    emp_status = (person.employment_status or "").strip()
-    if emp_status == Person.EmploymentStatus.LEFT:
+    if _is_person_left_for_month(person, ref_month, exits):
         return (
             PayrollSpecialSubsidyRecord.Status.RESIGNED_STOPPED,
             "员工已离职，补贴自动止付",
@@ -929,7 +944,10 @@ def sync_special_subsidy_approvals(
 
 
 def _evaluate_special_record_for_month(
-    rec: PayrollSpecialSubsidyRecord, ref_month: date | None
+    rec: PayrollSpecialSubsidyRecord,
+    ref_month: date | None,
+    *,
+    exits: dict[int, date] | None = None,
 ) -> tuple[str, str]:
     """按目标月份动态计算实时状态（如员工后来离职或已过最后一期发放月自动止付）。"""
     effective_month = ref_month or timezone.localtime(timezone.now(), SHANGHAI).date().replace(
@@ -943,6 +961,7 @@ def _evaluate_special_record_for_month(
         first_payout_month=rec.first_payout_month,
         last_payout_month=rec.last_payout_month,
         ref_month=effective_month,
+        exits=exits,
     )
 
 
@@ -995,8 +1014,20 @@ def list_special_subsidies(
     excluded_count = 0
     unmatched_count = 0
 
+    from modules.hr.services import payroll_confirmed_exits
+
+    left_rec_pids = {
+        rec.person_id
+        for rec in records
+        if rec.person_id
+        and (rec.person.employment_status or "").strip() == Person.EmploymentStatus.LEFT
+    }
+    special_exits = payroll_confirmed_exits(list(left_rec_pids)) if left_rec_pids else {}
+
     for rec in records:
-        eval_status, eval_note = _evaluate_special_record_for_month(rec, ref_month)
+        eval_status, eval_note = _evaluate_special_record_for_month(
+            rec, ref_month, exits=special_exits
+        )
         if status and eval_status != status:
             continue
         emp_status = (rec.person.employment_status or "") if rec.person_id else ""
@@ -1749,16 +1780,54 @@ def _scan_eligibility_and_sync_anomalies(
             "person", "person__organization", "person__position", "person__work_location_ref"
         )
     )
-    active_people = list(
+    from modules.hr.models import EmploymentAssignment
+    from modules.hr.services import payroll_confirmed_exits
+
+    m_end = month_end_date(ref_month)
+    all_internal_people = list(
         Person.objects.filter(person_type="INTERNAL")
-        .exclude(employment_status=Person.EmploymentStatus.LEFT)
         .select_related("organization", "position", "work_location_ref")
         .order_by("employee_no", "person_id")
     )
+    left_candidate_pids = {
+        p.person_id
+        for p in all_internal_people
+        if (p.employment_status or "").strip() == Person.EmploymentStatus.LEFT
+    } | {
+        snap.person_id
+        for snap in snapshots
+        if snap.person_id
+        and (snap.person.employment_status or "").strip() == Person.EmploymentStatus.LEFT
+    }
+    confirmed_exits = (
+        payroll_confirmed_exits(list(left_candidate_pids)) if left_candidate_pids else {}
+    )
+    active_people = [
+        p
+        for p in all_internal_people
+        if not _is_person_left_for_month(p, ref_month, confirmed_exits)
+        and (
+            not (p.hire_date or p.probation_start_date)
+            or (p.hire_date or p.probation_start_date) <= m_end
+        )
+    ]
     all_relevant_pids = {snap.person_id for snap in snapshots if snap.person_id} | {
         p.person_id for p in active_people
     }
     assignments_by_pid = active_assignments_by_person(all_relevant_pids)
+    missing_assign_pids = all_relevant_pids - set(assignments_by_pid)
+    if missing_assign_pids:
+        for row in (
+            EmploymentAssignment.objects.filter(
+                person_id__in=missing_assign_pids,
+                is_primary=True,
+                effective_from__lte=m_end,
+            )
+            .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=ref_month))
+            .select_related("organization", "position", "work_location")
+            .order_by("person_id", "-effective_from", "-pk")
+        ):
+            assignments_by_pid.setdefault(row.person_id, row)
 
     internship_expired = bool(
         internship_pol.valid_until_month and ref_month > internship_pol.valid_until_month
@@ -1774,7 +1843,7 @@ def _scan_eligibility_and_sync_anomalies(
         p = snap.person
         assignment = assignments_by_pid.get(p.person_id)
         emp_status = (p.employment_status or "").strip()
-        is_left = emp_status == Person.EmploymentStatus.LEFT
+        is_left = _is_person_left_for_month(p, ref_month, confirmed_exits)
         if is_left:
             eligible = False
             status_lbl = "已离职自动排除"

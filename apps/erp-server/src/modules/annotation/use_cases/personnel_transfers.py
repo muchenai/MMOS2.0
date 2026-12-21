@@ -492,6 +492,29 @@ def _revalidate_activation(transfer, person, today):
             raise SchedulingVerificationRequired(
                 "HISTORICAL_PROJECT_WORK", current_version=transfer.version
             )
+        later_membership = (
+            active_memberships(person.pk)
+            .exclude(project_id=transfer.project_id)
+            .filter(
+                Q(joined_at__gt=day_start(transfer.starts_on))
+                | (~Q(project_id=original.pk) & Q(joined_at__gte=day_start(transfer.starts_on)))
+            )
+            .exists()
+        )
+        later_work = (
+            PersonnelArrangement.objects.filter(
+                person=person,
+                kind="WORK",
+                status__in=["ACTIVE", "ENDED"],
+                starts_on__gt=transfer.starts_on,
+            )
+            .exclude(project=target)
+            .exists()
+        )
+        if later_membership or later_work:
+            raise SchedulingVerificationRequired(
+                "LATER_PROJECT_MEMBERSHIP", current_version=transfer.version
+            )
     return period, plan_actor
 
 

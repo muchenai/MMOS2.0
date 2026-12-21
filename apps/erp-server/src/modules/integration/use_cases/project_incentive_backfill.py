@@ -124,11 +124,27 @@ def confirm(actor, preview_id, request_id):
             return out(row)
         if row.generation != source.generation or not valid_source(source):
             raise HttpError(409, "project_incentive_source_changed")
-        if row.state != "READY" or row.expires_at <= timezone.now():
+        now = timezone.now()
+        if row.state != "READY" or row.expires_at <= now:
             raise HttpError(409, "project_incentive_backfill_not_ready")
+        from ..models import ProjectIncentiveJob
+
         for code in row.instance_codes:
             job = _queue(source, code)
-            transaction.on_commit(lambda job_id=job.pk: _enqueue(job_id))
+            locked_job = ProjectIncentiveJob.objects.select_for_update().get(pk=job.pk)
+            if (
+                locked_job.state != "PROCESSING"
+                or not locked_job.lease_until
+                or locked_job.lease_until <= now
+            ):
+                locked_job.state = "PENDING"
+                locked_job.attempt_count = 0
+                locked_job.error_code = ""
+                locked_job.worker_token = None
+                locked_job.lease_until = None
+                locked_job.next_attempt_at = now
+                locked_job.save()
+            transaction.on_commit(lambda job_id=locked_job.pk: _enqueue(job_id))
         row.state, row.confirm_request_id, row.confirmed_at = (
             "CONFIRMED",
             request_id,

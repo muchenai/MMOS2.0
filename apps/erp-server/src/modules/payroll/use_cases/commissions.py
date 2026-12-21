@@ -164,8 +164,11 @@ def _cell_to_exact_text(value: object) -> str:
     return str(value).strip()
 
 
+_STRICT_DECIMAL_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)$")
+
+
 def _parse_raw_decimal_cell(value: object) -> Decimal | None:
-    """解析单元格原始 Decimal（不提前舍入，便于先判负再量化）。"""
+    """解析单元格原始 Decimal（校验合法千分位格式，不提前舍入以便先判负再量化）。"""
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, Decimal):
@@ -179,11 +182,20 @@ def _parse_raw_decimal_cell(value: object) -> Decimal | None:
     raw = str(value).strip()
     if not raw:
         return None
-    cleaned = raw.replace(",", "").replace("，", "").replace("¥", "").replace("￥", "").strip()
-    if not cleaned:
+    sign = ""
+    if raw[0] in "+-":
+        sign, raw = raw[0], raw[1:].strip()
+    while raw.startswith(("¥", "￥")):
+        raw = raw[1:].strip()
+    if sign and raw and raw[0] in "+-":
+        return None
+    if not sign and raw and raw[0] in "+-":
+        sign, raw = raw[0], raw[1:].strip()
+    candidate = f"{sign}{raw}"
+    if not _STRICT_DECIMAL_RE.fullmatch(candidate):
         return None
     try:
-        dec = Decimal(cleaned)
+        dec = Decimal(candidate.replace(",", ""))
     except InvalidOperation:
         return None
     return dec if dec.is_finite() else None

@@ -114,7 +114,14 @@ def id_number_digest_for_lookup(value: str) -> str | None:
 
 @sensitive_variables()
 def save_person_identity(*, person_id: int, id_number: str, actor) -> PayrollPersonIdentity:
+    from .monthly_adjustments import withdraw_person_calculated_drafts
+
     ciphertext, key_version, digest, masked = encrypt_id_number(id_number)
+    previous_digest = (
+        PayrollPersonIdentity.objects.filter(person_id=person_id)
+        .values_list("id_number_digest", flat=True)
+        .first()
+    )
     identity, _ = PayrollPersonIdentity.objects.update_or_create(
         person_id=person_id,
         defaults={
@@ -125,4 +132,6 @@ def save_person_identity(*, person_id: int, id_number: str, actor) -> PayrollPer
             "updated_by": actor if getattr(actor, "pk", None) else None,
         },
     )
+    if previous_digest != digest:
+        withdraw_person_calculated_drafts(person_id)
     return identity

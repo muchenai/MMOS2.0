@@ -40,7 +40,13 @@ def _money(value):
         amount = Decimal(value)
     except InvalidOperation:
         return None
-    if not amount.is_finite() or amount < 0 or amount >= 10**14 or amount.as_tuple().exponent < -38:
+    if (
+        not amount.is_finite()
+        or amount < 0
+        or amount >= 10**14
+        or len(amount.as_tuple().digits) > 38
+        or amount.as_tuple().exponent < -48
+    ):
         return None
     return amount
 
@@ -137,6 +143,8 @@ def confirmed_source_inputs(month, person_ids):
                 if group == "insurance":
                     target.references["social_fee_month"] = fee.strftime("%Y-%m")
                     target.references["social_mapping"] = data["mapping_ref"]
+                    if isinstance(data.get("source_digest"), str):
+                        target.basis_digests["insurance"] = data["source_digest"]
     return result
 
 

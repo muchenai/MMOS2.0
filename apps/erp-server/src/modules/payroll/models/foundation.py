@@ -641,6 +641,7 @@ class PayrollProfileVersion(models.Model):
         PayrollEntity, on_delete=models.PROTECT, related_name="profile_versions"
     )
     payroll_entity_name_snapshot = models.CharField(max_length=128, blank=True)
+    entity_explicitly_set = models.BooleanField(default=False)
     tax_type = models.CharField(
         max_length=32,
         choices=PayrollPersonProfile.TaxType.choices,

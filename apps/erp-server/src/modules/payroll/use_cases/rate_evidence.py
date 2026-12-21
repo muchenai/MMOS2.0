@@ -503,10 +503,11 @@ def check_exception(
             fee_month = facts.references["social_fee_month"]
             manifests = settings.PAYROLL_MONTHLY_SOURCE_RELEASES.get(end.strftime("%Y-%m"), {})
             manifest = manifests.get("insurance") if isinstance(manifests, dict) else None
-            if isinstance(manifest, dict) and isinstance(manifest.get("sha256"), str):
-                refs.add(
-                    f"insurance:{facts.references['insurance']}:{fee_month}:{manifest['sha256']}"
-                )
+            digest = facts.basis_digests.get("insurance") or (
+                manifest.get("sha256") if isinstance(manifest, dict) else None
+            )
+            if isinstance(digest, str) and digest:
+                refs.add(f"insurance:{facts.references['insurance']}:{fee_month}:{digest}")
     if not isinstance(approval.get("fact_ref"), str) or approval["fact_ref"] not in refs:
         raise ValueError("特殊行未绑定本人的已核补发修订或实际非零费用行。")
 

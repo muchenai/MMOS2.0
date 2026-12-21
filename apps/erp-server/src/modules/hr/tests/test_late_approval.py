@@ -236,7 +236,8 @@ def test_late_change_superseded_keeps_review_and_history(release_setup):
     change = release_setup.change
     change.change_type = "RESIGNATION"
     change.status = "WAITING"
-    change.save(update_fields=["change_type", "status"])
+    change.access_cutoff_at = change.effective_at
+    change.save(update_fields=["change_type", "status", "access_cutoff_at"])
     EmploymentAssignment.objects.filter(person=release_setup.person).update(
         status="CLOSED", effective_to=date(2026, 11, 20)
     )
@@ -252,6 +253,7 @@ def test_late_change_superseded_keeps_review_and_history(release_setup):
     result = changes._apply_change(change, release_setup.evidence, release_setup.actor)
     assert result.status == "REVIEW_REQUIRED"
     assert result.error_code == changes.SUPERSEDED_ERROR
+    assert result.access_cutoff_at is None
     assert result.details["superseded"]["current_assignment_from"] == "2026-11-20"
     later.refresh_from_db()
     assert later.status == "ACTIVE" and later.effective_to is None

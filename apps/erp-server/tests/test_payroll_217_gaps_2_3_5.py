@@ -579,6 +579,7 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
     settings.FEISHU_FINANCE_APP_SECRET = "test-only"
     settings.FEISHU_FINANCE_APPROVAL_TENANT_KEY = "test-tenant"
     settings.PAYROLL_CLOSE_CONFIG = {
+        "lock_user_ids": [user.pk],
         "approval": {
             "application": "finance",
             "app_id": "synthetic-finance",
@@ -587,7 +588,7 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
             "correction_code": "correction-approved",
             "month_control": "month",
             "digest_control": "digest",
-        }
+        },
     }
 
     def transport(req):

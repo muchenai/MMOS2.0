@@ -696,7 +696,8 @@ def _create_close_version(
             )
         )
     PayrollCloseRow.objects.bulk_create(rows, batch_size=200)
-    reserve_source_details(close, rows)
+    if lock_draft:
+        reserve_source_details(close, rows)
     from ..models import PayrollCompanyBorneSocial
 
     for r in rows:
@@ -879,6 +880,8 @@ def bind_salary_approval(
         if fingerprint([start.isoformat(), calc.version, snap]) != calc.digest:
             raise HttpError(409, "来源或核算依据已变化，请先重新执行算薪核对")
         if proof:
+            require_payroll_permission(user, LOCK)
+            _allow_operator(user)
             ev = _evidence(proof, user, calc, approval_ref, False)
             if is_active_close(latest_close):
                 if (
@@ -887,6 +890,10 @@ def bind_salary_approval(
                     .exists()
                 ):
                     raise HttpError(409, "审批单已绑定其他归档版本")
+                reserve_source_details(
+                    latest_close,
+                    list(PayrollCloseRow.objects.filter(close=latest_close).order_by("pk")),
+                )
                 draft.state = "LOCKED"
                 draft.revision += 1
                 draft.save(update_fields=("state", "revision"))
@@ -1068,6 +1075,18 @@ def reopen_salary_month(
         ):
             raise HttpError(409, "仅可对当前锁账版使用新的更正审批")
         ev = _evidence(proof, user, close.calculation, approval_ref, True)
+        from ..models import PayrollTrainingReservation, TrainingSubsidyPayable
+
+        reopened_payables = list(
+            PayrollTrainingReservation.objects.select_for_update()
+            .filter(row__close__month=close.month)
+            .values_list("payable_id", flat=True)
+        )
+        if reopened_payables:
+            PayrollTrainingReservation.objects.filter(row__close__month=close.month).delete()
+            TrainingSubsidyPayable.objects.filter(pk__in=reopened_payables).update(
+                downstream_locked_at=None
+            )
         draft.state = "CALCULATED"
         draft.revision += 1
         draft.save(update_fields=("state", "revision"))

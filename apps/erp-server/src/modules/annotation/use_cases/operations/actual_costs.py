@@ -112,16 +112,24 @@ def actual_costs(projects, period):
     windows = _windows(ids)
     months_in_period = list(months(period))
     _add_approval_costs(costs, ids, windows, period, months_in_period)
+    from ..output_type_rejections import rejected_fact_ids_for_facts
+
     attendance = ProjectOutputFact.objects.filter(
         trial_output_filter(),
         record_kind="DETAIL",
         attendance_hours__gt=0,
         logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
     )
+    period_facts = list(
+        attendance.filter(
+            project_id__in=ids, work_date__range=(period.start, period.end)
+        ).select_related("person")
+    )
+    rejected_period_ids = rejected_fact_ids_for_facts(period_facts)
     internal = []
-    for fact in attendance.filter(
-        project_id__in=ids, work_date__range=(period.start, period.end)
-    ).select_related("person"):
+    for fact in period_facts:
+        if fact.pk in rejected_period_ids:
+            continue
         day = fact.work_date
         unit = costs[fact.project_id, day.replace(day=1)]
         unit.activity = True
@@ -140,9 +148,15 @@ def actual_costs(projects, period):
     if people and wages["status"] == "AVAILABLE":
         # 分母按人员取完整自然月，不能被当前项目或可见范围截短。
         last = period.end.replace(day=monthrange(period.end.year, period.end.month)[1])
-        for fact in attendance.filter(
-            person_id__in=people, work_date__range=(months_in_period[0], last)
-        ).select_related("person"):
+        month_facts = list(
+            attendance.filter(
+                person_id__in=people, work_date__range=(months_in_period[0], last)
+            ).select_related("person")
+        )
+        rejected_month_ids = rejected_fact_ids_for_facts(month_facts)
+        for fact in month_facts:
+            if fact.pk in rejected_month_ids:
+                continue
             if classify_output_person(fact, fact.person.person_type).kind == "internal":
                 daily_hours[fact.person_id, fact.work_date] += Fraction(fact.attendance_hours)
                 monthly_hours[fact.person_id, fact.work_date.replace(day=1)] += Fraction(

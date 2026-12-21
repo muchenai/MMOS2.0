@@ -19,7 +19,18 @@ class WholeTaxBasis:
     fingerprint: str
 
 
-def whole_tax_scope(period, versions, person, month, anchor, owner, members, enabled):
+def whole_tax_scope(
+    period,
+    versions,
+    person,
+    month,
+    anchor,
+    owner,
+    members,
+    enabled,
+    *,
+    contract_entity_id=None,
+):
     """核准切点取当日版本；未显式指定拆税时，支持月中换主体跨主体实际申报个税汇总。"""
     end = month.replace(day=calendar.monthrange(month.year, month.month)[1])
     hire_start = max(month, person.hire_date or month)
@@ -28,7 +39,13 @@ def whole_tax_scope(period, versions, person, month, anchor, owner, members, ena
         hire_start = period_hire_start(person, pa, month)
     policy = period.get("tax") if isinstance(period, dict) else None
     effective_anchor = anchor
-    if (policy is None or (isinstance(policy, dict) and policy.get("switch") == "NEW_ENTITY")) and (
+    if (
+        policy is None
+        or (
+            isinstance(policy, dict)
+            and policy.get("switch") in ("NEW_ENTITY", "MONTH_END", "PAY_DATE")
+        )
+    ) and (
         versions and versions[-1].effective_to and hire_start <= versions[-1].effective_to < anchor
     ):
         exit_date = hr.payroll_confirmed_exits([person.pk]).get(person.pk)
@@ -39,18 +56,27 @@ def whole_tax_scope(period, versions, person, month, anchor, owner, members, ena
     except HttpError:
         return None
     approval = None
+    contract_switches_to_owner = bool(
+        contract_entity_id is not None
+        and contract_entity_id == owner
+        and owner in members
+        and owner in enabled
+    )
     if policy is None:
-        distinct_entities = {v.payroll_entity_id for v in selected}
-        if len(distinct_entities) > 1:
-            relevant = [v for v in selected if v.payroll_entity_id == owner]
-            if not relevant:
-                return selected[-1].payroll_entity_id, None, None
-            if len({v.tax_type for v in relevant}) != 1:
-                return None
+        if contract_switches_to_owner:
+            relevant = selected[-1:]
         else:
-            if len({(v.payroll_entity_id, v.tax_type) for v in selected}) != 1:
-                return None
-            relevant = selected
+            distinct_entities = {v.payroll_entity_id for v in selected}
+            if len(distinct_entities) > 1:
+                relevant = [v for v in selected if v.payroll_entity_id == owner]
+                if not relevant:
+                    return selected[-1].payroll_entity_id, None, None
+                if len({v.tax_type for v in relevant}) != 1:
+                    return None
+            else:
+                if len({(v.payroll_entity_id, v.tax_type) for v in selected}) != 1:
+                    return None
+                relevant = selected
     else:
         if not isinstance(policy, dict) or policy.get("basis") not in BASES:
             return None
@@ -61,6 +87,12 @@ def whole_tax_scope(period, versions, person, month, anchor, owner, members, ena
             relevant = selected
             if len({v.tax_type for v in relevant}) != 1:
                 return None
+        elif (
+            policy.get("switch") == "NEW_ENTITY"
+            and policy.get("basis") == "PAYROLL_PROFILE"
+            and contract_switches_to_owner
+        ):
+            relevant = selected[-1:]
         elif (
             policy.get("switch") == "NEW_ENTITY"
             and len({version_entity(policy, v) for v in selected}) > 1
@@ -75,13 +107,22 @@ def whole_tax_scope(period, versions, person, month, anchor, owner, members, ena
             relevant = selected[-1:]
         else:
             return None
-        owners = [version_entity(policy, v) for v in relevant]
-        if any(type(e) is not int or e <= 0 for e in owners) or len(set(owners)) != 1:
-            return None
-        if owners[0] != owner:
-            return owners[0], None, None  # 已明确属于另一主体，不占用本主体的同名候选。
-    if owner not in enabled or any(
-        v.payroll_entity_id not in members or v.payroll_entity_id not in enabled for v in relevant
+        if not (
+            policy.get("switch") == "NEW_ENTITY"
+            and policy.get("basis") == "PAYROLL_PROFILE"
+            and contract_switches_to_owner
+        ):
+            owners = [version_entity(policy, v) for v in relevant]
+            if any(type(e) is not int or e <= 0 for e in owners) or len(set(owners)) != 1:
+                return None
+            if owners[0] != owner:
+                return owners[0], None, None  # 已明确属于另一主体，不占用本主体的同名候选。
+    if owner not in enabled or (
+        not contract_switches_to_owner
+        and any(
+            v.payroll_entity_id not in members or v.payroll_entity_id not in enabled
+            for v in relevant
+        )
     ):
         return None
     tax = TAX_TYPES.get(relevant[-1].tax_type)

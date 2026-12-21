@@ -310,20 +310,48 @@ def _apply_result(pk, lease, result):
         current and person and person.status == "ACTIVE" and person.employment_status != "LEFT"
     )
     signed = result.task_completed is True and result.completed_at is not None
+    archive_ready = False
     if signed:
         if attempt.state in {"REVOKED", "TERMINATED"}:
             attempt.issue = "terminal_result_conflict"
+            contract.details = {
+                **contract.details,
+                "terminal_result_conflict": True,
+                "conflicting_signed_evidence": {
+                    "completed_at": result.completed_at.isoformat(),
+                    "contract_number": result.contract_number,
+                    "signing_company": result.signing_company,
+                    "provider_status": result.raw_status,
+                    "observed_at": timezone.now().isoformat(),
+                },
+            }
         else:
             attempt.state = "COMPLETED"
-        contract.details = {
-            **contract.details,
-            "state": "signed",
-            "signature_status": "signed",
-            "signed_at": result.completed_at.isoformat(),
-            "contract_number": result.contract_number,
-            "formal_task_completed": True,
-            "signing_company": result.signing_company,
-        }
+            archive_ready = True
+            existing_number = contract.details.get("contract_number") or None
+            incoming_number = result.contract_number or None
+            if existing_number and incoming_number and existing_number != incoming_number:
+                attempt.issue = "signed_metadata_conflict"
+            effective_number = existing_number or incoming_number
+
+            existing_company = contract.details.get("signing_company") or None
+            incoming_company = result.signing_company or None
+            if existing_company and incoming_company and existing_company != incoming_company:
+                attempt.issue = "signed_metadata_conflict"
+            effective_company = existing_company or incoming_company
+
+            existing_signed_at = contract.details.get("signed_at") or None
+            effective_signed_at = existing_signed_at or result.completed_at.isoformat()
+
+            contract.details = {
+                **contract.details,
+                "state": "signed",
+                "signature_status": "signed",
+                "signed_at": effective_signed_at,
+                "contract_number": effective_number,
+                "formal_task_completed": True,
+                "signing_company": effective_company,
+            }
         if current and attempt.issue != "terminal_result_conflict":
             original_id = record.details.get("original_contract_id") or (
                 record.details.get("original_contract") or {}
@@ -358,10 +386,10 @@ def _apply_result(pk, lease, result):
                 "record_version": record_version(record.details)
                 + (record.details.get("stage") != "已完成"),
                 "new_contract_id": contract.pk,
-                "contract_number": result.contract_number,
-                "contract_completed_at": result.completed_at.isoformat(),
+                "contract_number": effective_number or record.details.get("contract_number"),
+                "contract_completed_at": effective_signed_at,
                 "signing_task_status": result.raw_status,
-                "signing_company": result.signing_company or record.details.get("signing_company"),
+                "signing_company": effective_company or record.details.get("signing_company"),
                 "file_state": "已归档" if contract.details.get("pdf_path") else "待归档",
                 "replacement": {
                     "original_contract_id": original_id,
@@ -397,12 +425,12 @@ def _apply_result(pk, lease, result):
     record.save(update_fields=["details", "updated_at"])
     contract.save(update_fields=["details", "updated_at"])
     attempt.save()
-    if signed and person is not None and person.employment_status == Person.EmploymentStatus.LEFT:
-        # 2.10.0 §4.7：离职生效后收到续签迟到签署结果，按离职生效日结束合同执行。
+    if archive_ready and person is not None:
+        # 2.10.0 §4.7：离职生效后（含同档复聘）收到旧任期迟到签署结果，按对应离职生效日结束执行。
         apply_late_signature_exit(
             contract,
             person_id=person.pk,
-            reason="离职生效后收到续签迟到签署结果，按离职生效日结束合同执行",
+            reason="离职生效后收到续签迟到签署结果，按对应任职离职生效日结束合同执行",
         )
     after = (
         attempt.state,
@@ -417,14 +445,15 @@ def _apply_result(pk, lease, result):
             "late_signature_requires_review",
             "terminal_result_conflict",
             "provider_terminal_requires_review",
+            "signed_metadata_conflict",
         }:
             event = "source_review"
-        elif signed and current:
+        elif archive_ready and current:
             event = "completed"
         elif record.details.get("stage") == "不续签":
             event = "not_renewed"
         _event(record, event, issue=attempt.issue)
-    return signed
+    return archive_ready
 
 
 def _archive(pk, lease, provider):

@@ -480,6 +480,14 @@ def confirm(actor, month, **kwargs):
         raise HttpError(409, "该月已确认，不重复计提")
     if end > timezone.localdate(timezone.now(), ZONE) or rev.snapshot["issues"]:
         raise HttpError(409, "开票周期尚未结束或仍有待处理的问题")
+    cycle = PayrollAttendanceCycle.objects.select_for_update().filter(month=first).first()
+    draft = (
+        MonthlyPayrollDraft.objects.select_for_update().filter(cycle=cycle).first()
+        if cycle
+        else None
+    )
+    if draft and draft.state == MonthlyPayrollDraft.State.LOCKED:
+        raise HttpError(409, "本月工资已归档，请联系有权限的人员发起更正后再确认提成")
     fresh = _compute(month, rev.inputs)
     if fresh["issues"] or digest([rev.inputs, fresh]) != rev.fingerprint:
         raise HttpError(409, "发票、成本、责任关系、保底或亏损依据已变更，须重新试算")
@@ -535,6 +543,8 @@ def confirm(actor, month, **kwargs):
         timezone.now(),
     )
     batch.save(update_fields=["confirm_key", "confirmed_by", "confirmed_at"])
+    if draft:
+        touch_draft(draft)
     rev.batch = batch
     _audit(user, "COMMISSION_CONFIRM", rev)
     return _view(month, rev)

@@ -61,6 +61,11 @@ def _header(value):
     return re.sub(r"[\s\n\r_（）()/：:.-]", "", label).lower()
 
 
+def _columns(headers, *aliases):
+    normalized_aliases = {_header(alias) for alias in aliases}
+    return [index for index, header in enumerate(headers) if header in normalized_aliases]
+
+
 def _column(headers, *aliases):
     for alias in aliases:
         normalized = _header(alias)
@@ -196,6 +201,28 @@ def _parse_row(kind, headers, values, number, account_number):
                 raise
             return None
 
+    def get_unique(*names, parse, label, required=True, default=None):
+        indices = _columns(headers, *names)
+        if not indices:
+            if required:
+                raise StatementError("银行模板缺少必要列")
+            return default
+        found = []
+        for idx in indices:
+            raw_cell = values[idx] if idx < len(values) else None
+            if raw_cell is None or _text(raw_cell) in {"", "-", "--"}:
+                continue
+            parsed_val = parse(raw_cell)
+            if parsed_val is not None and parsed_val != "":
+                found.append((idx + 1, parsed_val))
+        if not found:
+            return default
+        distinct = {val for _, val in found}
+        if len(distinct) > 1:
+            cols = "、".join(f"第{col}列" for col, _ in found)
+            raise StatementError(f"第{number}行{label}多列数值冲突（{cols}），请核对后重新导入")
+        return found[0][1]
+
     try:
         # Some exports repeat currency under different or identical headers.
         currencies = {
@@ -207,18 +234,44 @@ def _parse_row(kind, headers, values, number, account_number):
             raise StatementError("仅支持人民币币种")
         if kind == "ICBC":
             # Some exports omit our account entirely: the selected account is
-            # authoritative then. Explicit own-account columns must still match.
-            own = _account(
-                get("本方账号", "本方账户", "查询账号", "查询账户", "账号", required=False)
+            # authoritative then. Explicit own-account columns must agree and match.
+            own = get_unique(
+                "本方账号",
+                "本方账户",
+                "查询账号",
+                "查询账户",
+                "账号",
+                parse=_account,
+                label="本方账号",
+                required=False,
+                default="",
             )
             if own and own != account_number:
                 raise StatementError("文件本方账户与所选账户不一致")
             row.transaction_at, row.has_time = _date_time(get("交易时间"))
-            row.income, row.expense = (
-                _money(get("转入", "转入金额")),
-                _money(get("转出", "转出金额")),
+            row.income = get_unique(
+                "转入",
+                "转入金额",
+                parse=_money,
+                label="转入金额",
+                required=True,
+                default=Decimal("0.00"),
             )
-            row.bank_balance = _money(get("余额"), empty=False)
+            row.expense = get_unique(
+                "转出",
+                "转出金额",
+                parse=_money,
+                label="转出金额",
+                required=True,
+                default=Decimal("0.00"),
+            )
+            row.bank_balance = get_unique(
+                "余额",
+                parse=lambda cell: _money(cell, empty=False),
+                label="余额",
+                required=True,
+                default=None,
+            )
             row.counterparty_name = _text(get("对方单位"))
             row.counterparty_account = _account(get("对方账号"))
             row.bank_reference = _text(get("凭证号"))
@@ -229,9 +282,14 @@ def _parse_row(kind, headers, values, number, account_number):
             )
         else:
             if kind == "RURAL":
-                own = _account(get("交易账号"))
+                own = get_unique("交易账号", parse=_account, label="交易账号", default="")
                 row.transaction_at, row.has_time = _date_time(get("交易日期"))
-                row.income, row.expense = _money(get("收入金额")), _money(get("支出金额"))
+                row.income = get_unique(
+                    "收入金额", parse=_money, label="收入金额", default=Decimal("0.00")
+                )
+                row.expense = get_unique(
+                    "支出金额", parse=_money, label="支出金额", default=Decimal("0.00")
+                )
                 row.counterparty_name = _text(get("对方账户名"))
                 row.counterparty_account = _account(get("对方账号"))
                 row.bank_reference = _text(get("交易流水号"))
@@ -243,7 +301,8 @@ def _parse_row(kind, headers, values, number, account_number):
                     )
                 )
             elif kind == "BOC":
-                payer, payee = _account(get("付款人账号")), _account(get("收款人账号"))
+                payer = get_unique("付款人账号", parse=_account, label="付款人账号", default="")
+                payee = get_unique("收款人账号", parse=_account, label="收款人账号", default="")
                 direction = _text(get("交易类型"))
                 incoming = direction.startswith("来账")
                 outgoing = direction.startswith("往账")
@@ -256,7 +315,9 @@ def _parse_row(kind, headers, values, number, account_number):
                 row.counterparty_account = payer if incoming else payee
                 row.counterparty_name = _text(get("付款人名称" if incoming else "收款人名称"))
                 row.transaction_at, row.has_time = _date_time(get("交易日期"), get("交易时间"))
-                amount = _money(get("交易金额", "金额"))
+                amount = get_unique(
+                    "交易金额", "金额", parse=_money, label="交易金额", default=Decimal("0.00")
+                )
                 if incoming and amount < 0:
                     raise StatementError("来账金额方向不一致")
                 # BOC exports outgoing amounts signed; direction and own account
@@ -277,13 +338,15 @@ def _parse_row(kind, headers, values, number, account_number):
                     )
                 )
             else:
-                own = _account(get("账号"))
+                own = get_unique("账号", parse=_account, label="账号", default="")
                 row.transaction_at, row.has_time = _date_time(
                     get("交易日"), get("交易时间", "时间")
                 )
-                row.income, row.expense = (
-                    _money(get("贷方", "贷方金额")),
-                    _money(get("借方", "借方金额")),
+                row.income = get_unique(
+                    "贷方", "贷方金额", parse=_money, label="贷方金额", default=Decimal("0.00")
+                )
+                row.expense = get_unique(
+                    "借方", "借方金额", parse=_money, label="借方金额", default=Decimal("0.00")
                 )
                 row.counterparty_name = _text(get("收付方名称"))
                 row.counterparty_account = _account(get("收付方账号", "收付方帐号"))

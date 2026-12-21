@@ -4,10 +4,16 @@ from datetime import date, timedelta
 from itertools import batched
 
 from django.db import transaction
+from django.db.models import Exists, F, OuterRef, Q
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
-from ..models import PayrollCloseRow, PayrollSourceClaim
+from ..models import (
+    PayrollCloseRow,
+    PayrollCloseVersion,
+    PayrollSensitiveAuditLog,
+    PayrollSourceClaim,
+)
 from .salary_source_details import (
     DETAIL_FIELD,
     claim_modes,
@@ -17,14 +23,68 @@ from .salary_source_details import (
 )
 
 
+def _promoted_snapshot_close_ids(snapshot_closes: list[tuple[int, int, str]]) -> set[int]:
+    """返回已通过飞书终审关联归档（ARCHIVED）的试算快照版本主键集合。"""
+    if not snapshot_closes:
+        return set()
+    by_draft: dict[int, set[tuple[int, str]]] = {}
+    for close_id, draft_id, digest in snapshot_closes:
+        by_draft.setdefault(draft_id, set()).add((close_id, digest))
+    promoted: set[int] = set()
+    links = PayrollSensitiveAuditLog.objects.filter(
+        action="salary_close.approval_link",
+        detail_json__draft_id__in=list(by_draft),
+        detail_json__terminal__isnull=False,
+    ).values_list(
+        "detail_json__draft_id",
+        "detail_json__reference",
+        "detail_json__terminal__digest",
+    )
+    for draft_id, close_id, digest in links:
+        if (close_id, digest) in by_draft.get(draft_id, ()):
+            promoted.add(close_id)
+    return promoted
+
+
+def _stale_unpromoted_snapshot_claim_pks(group: str, keys) -> list[int]:
+    """找出历史上由未终审 CALCULATED_SNAPSHOT 残留且已过期的来源认领行主键。"""
+    newer_close = PayrollCloseVersion.objects.filter(
+        month=OuterRef("first_row__close__month"),
+        version__gt=OuterRef("first_row__close__version"),
+    )
+    stale_q = Q(first_row__close__approval_evidence__contains={"mode": "CALCULATED_SNAPSHOT"}) & (
+        Exists(newer_close)
+        | ~Q(first_row__close__draft__state="CALCULATED")
+        | ~Q(first_row__close__draft__revision=F("first_row__close__calculation__revision"))
+    )
+    candidates: list[tuple[int, int, int, str]] = []
+    for page in batched(keys, 4000, strict=False):
+        candidates.extend(
+            PayrollSourceClaim.objects.filter(group=group, detail_key__in=page)
+            .filter(stale_q)
+            .values_list(
+                "pk",
+                "first_row__close_id",
+                "first_row__close__draft_id",
+                "first_row__close__digest",
+            )
+        )
+    if not candidates:
+        return []
+    promoted = _promoted_snapshot_close_ids([(cid, did, dig) for _, cid, did, dig in candidates])
+    return [pk for pk, cid, _, _ in candidates if cid not in promoted]
+
+
 def _owners(group, keys):
     owners = {}
+    stale_pks = set(_stale_unpromoted_snapshot_claim_pks(group, keys))
     for page in batched(keys, 4000, strict=False):
+        qs = PayrollSourceClaim.objects.filter(group=group, detail_key__in=page)
+        if stale_pks:
+            qs = qs.exclude(pk__in=stale_pks)
         owners.update(
             (key, (pid, salary, source, recurring))
-            for key, pid, salary, source, recurring in PayrollSourceClaim.objects.filter(
-                group=group, detail_key__in=page
-            ).values_list(
+            for key, pid, salary, source, recurring in qs.values_list(
                 "detail_key",
                 "first_row__person_id",
                 "first_row__close__month",
@@ -96,6 +156,9 @@ def reserve_source_details(close, rows):
                 if key in wanted:
                     raise HttpError(409, "同一来源明细不能在工资表中出现两次")
                 wanted[key] = (row, source, recurring)
+        stale_pks = _stale_unpromoted_snapshot_claim_pks(group, wanted)
+        if stale_pks:
+            PayrollSourceClaim.objects.filter(pk__in=stale_pks).delete()
         # 锁键顺序一致。冲突时等待对方事务提交；同月更正及同人已核准的周期性领取可复用。
         PayrollSourceClaim.objects.bulk_create(
             [

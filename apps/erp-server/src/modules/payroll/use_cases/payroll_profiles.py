@@ -20,7 +20,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, F, OuterRef, Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -36,8 +36,6 @@ from modules.hr.services import (
 from modules.iam.services import attach_user_names
 
 from ..models import (
-    MonthlyPayrollDraft,
-    PayrollCalculation,
     PayrollCardChangeLog,
     PayrollCostGradeLog,
     PayrollEntity,
@@ -271,6 +269,43 @@ def _recompute_line_segments(profile: PayrollPersonProfile) -> None:
         if seg.effective_to != expected_to:
             seg.effective_to = expected_to
             seg.save(update_fields=["effective_to"])
+
+
+def _sync_line_segments_from_versions(profile: PayrollPersonProfile, *, user) -> None:
+    """按全部 EFFECTIVE 版本重建版本派生线路分段，保留独立手工分段且不覆盖后续版本。"""
+    manual_by_date: dict[date, PayrollLineSegment] = {
+        seg.effective_from: seg
+        for seg in PayrollLineSegment.objects.select_for_update()
+        .filter(profile=profile, source_version__isnull=True)
+        .order_by("effective_from", "pk")
+    }
+    effective_by_date: dict[date, PayrollProfileVersion] = {}
+    for ver in (
+        PayrollProfileVersion.objects.select_for_update()
+        .filter(profile=profile, status=PayrollProfileVersion.Status.EFFECTIVE)
+        .order_by("effective_from", "sort_order", "pk")
+    ):
+        effective_by_date[ver.effective_from] = ver
+
+    PayrollLineSegment.objects.filter(profile=profile, source_version__isnull=False).delete()
+
+    current_line: str | None = None
+    for eff_date in sorted(set(manual_by_date) | set(effective_by_date)):
+        if eff_date in manual_by_date:
+            current_line = manual_by_date[eff_date].salary_line
+            continue
+        ver = effective_by_date[eff_date]
+        if current_line != ver.salary_line:
+            PayrollLineSegment.objects.create(
+                profile=profile,
+                salary_line=ver.salary_line,
+                effective_from=eff_date,
+                source_version=ver,
+                reason=(ver.reason or f"薪资版本 v{ver.version_no} 同步线路")[:255],
+                created_by=ver.created_by or user,
+            )
+            current_line = ver.salary_line
+    _recompute_line_segments(profile)
 
 
 def _upsert_line_segment(
@@ -877,6 +912,7 @@ def create_payroll_profile(
         sort_order=1,
         payroll_entity=entity,
         payroll_entity_name_snapshot=entity.name,
+        entity_explicitly_set=payroll_entity_id is not None,
         tax_type=tax_type,
         salary_line=resolved_line,
         p_amount=p_amount,
@@ -931,6 +967,7 @@ def create_payroll_profile(
         actor=user,
         reason="个人薪资建档自动定级",
     )
+    _withdraw_changed_version_months(profile, effective_from)
 
     record_payroll_sensitive_audit(
         actor=user,
@@ -968,16 +1005,9 @@ def create_payroll_profile(
 
 def _withdraw_calculated_drafts(person_id: int, affected: Q) -> None:
     """只撤回计算时包含该人员的未终审版本，保留已归档月份的原始凭据。"""
-    captured = PayrollCalculation.objects.filter(
-        draft_id=OuterRef("pk"),
-        revision=OuterRef("revision"),
-        snapshot__rows__contains=[{"person_id": person_id}],
-    )
-    MonthlyPayrollDraft.objects.filter(
-        affected,
-        Exists(captured),
-        state=MonthlyPayrollDraft.State.CALCULATED,
-    ).update(state=MonthlyPayrollDraft.State.COLLECTING, revision=F("revision") + 1)
+    from .monthly_adjustments import withdraw_person_calculated_drafts
+
+    withdraw_person_calculated_drafts(person_id, affected)
 
 
 def _withdraw_changed_version_months(profile: PayrollPersonProfile, effective_from: date) -> None:
@@ -1008,12 +1038,12 @@ def create_payroll_profile_version(
     payroll_entity_id: int | None = None,
     tax_type: str | None = None,
     salary_line: str | None = None,
-    p_amount: Decimal = Decimal("0.00"),
-    p_unit: str = PayrollProfileVersion.PayUnit.MONTHLY,
-    a_amount: Decimal = Decimal("0.00"),
-    a_unit: str = PayrollProfileVersion.PayUnit.MONTHLY,
-    m_amount: Decimal = Decimal("0.00"),
-    m_unit: str = PayrollProfileVersion.PayUnit.MONTHLY,
+    p_amount: Decimal | object = _UNSET,
+    p_unit: str | object = _UNSET,
+    a_amount: Decimal | object = _UNSET,
+    a_unit: str | object = _UNSET,
+    m_amount: Decimal | object = _UNSET,
+    m_unit: str | object = _UNSET,
     is_probation: bool | None = None,
     probation_ratio: Decimal | None = None,
     probation_months: int | None | object = _UNSET,
@@ -1034,12 +1064,32 @@ def create_payroll_profile_version(
     if profile.version != expected_version:
         raise HttpError(409, "个人薪资档案已被他人更新，请刷新后重试")
 
+    baseline = (
+        PayrollProfileVersion.objects.select_related("payroll_entity")
+        .filter(
+            profile=profile,
+            status=PayrollProfileVersion.Status.EFFECTIVE,
+            effective_from__lte=effective_from,
+        )
+        .order_by("-effective_from", "-sort_order", "-pk")
+        .first()
+    )
+    if baseline is None:
+        baseline = (
+            PayrollProfileVersion.objects.select_related("payroll_entity")
+            .filter(profile=profile, status=PayrollProfileVersion.Status.EFFECTIVE)
+            .order_by("effective_from", "sort_order", "pk")
+            .first()
+        )
+    base_source = baseline if baseline is not None else profile
+
     if payroll_entity_id is not None:
         entity = get_object_or_404(PayrollEntity, pk=payroll_entity_id)
-        if not entity.is_enabled and entity.pk != profile.payroll_entity_id:
+        allowed_disabled_ids = {profile.payroll_entity_id, base_source.payroll_entity_id}
+        if not entity.is_enabled and entity.pk not in allowed_disabled_ids:
             raise HttpError(422, f"发薪主体「{entity.name}」已停用，不可选为新业务主体")
     else:
-        entity = profile.payroll_entity
+        entity = base_source.payroll_entity
 
     next_version_no = (
         PayrollProfileVersion.objects.filter(profile=profile)
@@ -1049,33 +1099,63 @@ def create_payroll_profile_version(
         or 0
     ) + 1
 
-    resolved_line = salary_line or profile.salary_line
-    resolved_tax = tax_type or profile.tax_type
-    resolved_probation = profile.is_probation if is_probation is None else is_probation
-    resolved_ratio = profile.probation_ratio if probation_ratio is None else probation_ratio
+    resolved_line = salary_line or base_source.salary_line
+    resolved_tax = tax_type or base_source.tax_type
+    resolved_p_amount = (
+        (baseline.p_amount if baseline is not None else Decimal("0.00"))
+        if p_amount is _UNSET
+        else p_amount
+    )
+    resolved_p_unit = (
+        (baseline.p_unit if baseline is not None else PayrollProfileVersion.PayUnit.MONTHLY)
+        if p_unit is _UNSET
+        else p_unit
+    )
+    resolved_a_amount = (
+        (baseline.a_amount if baseline is not None else Decimal("0.00"))
+        if a_amount is _UNSET
+        else a_amount
+    )
+    resolved_a_unit = (
+        (baseline.a_unit if baseline is not None else PayrollProfileVersion.PayUnit.MONTHLY)
+        if a_unit is _UNSET
+        else a_unit
+    )
+    resolved_m_amount = (
+        (baseline.m_amount if baseline is not None else Decimal("0.00"))
+        if m_amount is _UNSET
+        else m_amount
+    )
+    resolved_m_unit = (
+        (baseline.m_unit if baseline is not None else PayrollProfileVersion.PayUnit.MONTHLY)
+        if m_unit is _UNSET
+        else m_unit
+    )
+    resolved_probation = base_source.is_probation if is_probation is None else is_probation
+    resolved_ratio = base_source.probation_ratio if probation_ratio is None else probation_ratio
     resolved_prob_months = (
         profile.probation_months if probation_months is _UNSET else probation_months
     )
     resolved_prob_end = (
-        profile.probation_end_date if probation_end_date is _UNSET else probation_end_date
+        base_source.probation_end_date if probation_end_date is _UNSET else probation_end_date
     )
     resolved_grade = (
-        profile.position_grade
+        base_source.position_grade
         if position_grade is _UNSET or position_grade is None
         else str(position_grade).strip()
     )
     resolved_plan = (
-        profile.default_performance_plan
+        base_source.default_performance_plan
         if default_performance_plan is _UNSET or default_performance_plan is None
         else str(default_performance_plan).strip()
     )
     resolved_pm_perf = (
-        profile.pm_guaranteed_performance
+        base_source.pm_guaranteed_performance
         if pm_guaranteed_performance is _UNSET
         else pm_guaranteed_performance
     )
     resolved_pm_until = (
-        profile.pm_guaranteed_until if pm_guaranteed_until is _UNSET else pm_guaranteed_until
+        base_source.pm_guaranteed_until if pm_guaranteed_until is _UNSET else pm_guaranteed_until
     )
 
     same_day_existing = list(
@@ -1108,14 +1188,15 @@ def create_payroll_profile_version(
         sort_order=len(same_day_existing) + 1,
         payroll_entity=entity,
         payroll_entity_name_snapshot=entity.name,
+        entity_explicitly_set=payroll_entity_id is not None,
         tax_type=resolved_tax,
         salary_line=resolved_line,
-        p_amount=p_amount,
-        p_unit=p_unit,
-        a_amount=a_amount,
-        a_unit=a_unit,
-        m_amount=m_amount,
-        m_unit=m_unit,
+        p_amount=resolved_p_amount,
+        p_unit=resolved_p_unit,
+        a_amount=resolved_a_amount,
+        a_unit=resolved_a_unit,
+        m_amount=resolved_m_amount,
+        m_unit=resolved_m_unit,
         is_probation=resolved_probation,
         probation_ratio=resolved_ratio,
         probation_end_date=resolved_prob_end,
@@ -1147,14 +1228,7 @@ def create_payroll_profile_version(
                 profile.probation_months = resolved_prob_months
                 profile.save(update_fields=["probation_months"])
             _sync_profile_head_from_version(profile, latest, user=user)
-        _upsert_line_segment(
-            profile,
-            salary_line=resolved_line,
-            effective_from=effective_from,
-            source_version=version,
-            reason=(reason or "").strip() or f"薪资版本 v{version.version_no} 同步线路",
-            user=user,
-        )
+        _sync_line_segments_from_versions(profile, user=user)
         effective_cost = recalculate_cost_grade_for_version(
             profile=profile,
             version=version,
@@ -1177,9 +1251,9 @@ def create_payroll_profile_version(
             "change_type": change_type,
             "status": version.status,
             "effective_from": effective_from.isoformat(),
-            "p": f"{_fmt_money(p_amount)}/{p_unit}",
-            "a": f"{_fmt_money(a_amount)}/{a_unit}",
-            "m": f"{_fmt_money(m_amount)}/{m_unit}",
+            "p": f"{_fmt_money(resolved_p_amount)}/{resolved_p_unit}",
+            "a": f"{_fmt_money(resolved_a_amount)}/{resolved_a_unit}",
+            "m": f"{_fmt_money(resolved_m_amount)}/{resolved_m_unit}",
             "approval_ref": version.approval_ref,
             "cost_label": effective_cost,
         },
@@ -1253,14 +1327,7 @@ def resolve_same_day_conflict(
     if latest is not None:
         _sync_profile_head_from_version(profile, latest, user=user)
 
-    _upsert_line_segment(
-        profile,
-        salary_line=winner.salary_line,
-        effective_from=conflict_date,
-        source_version=winner,
-        reason=f"同日冲突人工排序确认：{clean_reason}",
-        user=user,
-    )
+    _sync_line_segments_from_versions(profile, user=user)
 
     effective_cost = recalculate_cost_grade_for_version(
         profile=profile,
@@ -1330,6 +1397,9 @@ def add_payroll_line_segment(
     profile.version += 1
     profile.updated_by = user
     profile.save(update_fields=["salary_line", "version", "updated_by", "updated_at"])
+    _withdraw_calculated_drafts(
+        profile.person_id, Q(cycle__month__gte=effective_from.replace(day=1))
+    )
     record_payroll_sensitive_audit(
         actor=user,
         action="payroll_profile.line_segment_added",

@@ -33,7 +33,7 @@ from .finance_approval_records import finance_job_out
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 4
 LEASE_SECONDS = 120
-REVOCATIONS = {"REVERTED", "CANCELED"}
+REVOCATIONS = {"REVERTED", "CANCELED", "DELETED"}
 
 
 def _digest(value):
@@ -549,15 +549,38 @@ def _conflicting_revocation(record, snapshot):
     latest = None
     for current, legacy in withdrawals:
         previous = current if current is not None else legacy
-        if type(previous) is int:
+        if type(previous) is int and previous > 0:
             latest = max(latest or 0, previous)
         elif latest is None:
             return 0  # The latest confirmed withdrawal lacks a comparable timestamp.
     if latest is not None and (
-        type(snapshot["source_end_time"]) is not int or snapshot["source_end_time"] <= latest
+        type(snapshot["source_end_time"]) is not int
+        or snapshot["source_end_time"] <= 0
+        or snapshot["source_end_time"] <= latest
     ):
         return latest
     return None
+
+
+def _latest_success_end_time(record):
+    times = record.read_jobs.filter(state="SUCCEEDED").values_list(
+        "result_snapshot__source_end_time",
+        "result_snapshot__application__source_end_time",
+    )
+    latest = None
+    for current, legacy in times:
+        ts = current if current is not None else legacy
+        if type(ts) is int and ts > 0:
+            latest = ts if latest is None else max(latest, ts)
+    return latest
+
+
+def _is_stale_detail(record, snapshot):
+    new_time = snapshot.get("source_end_time")
+    if type(new_time) is not int or new_time <= 0:
+        return False
+    latest = _latest_success_end_time(record)
+    return latest is not None and new_time < latest
 
 
 def process_finance_approval_read_job(job_id):
@@ -624,6 +647,11 @@ def process_finance_approval_read_job(job_id):
                 record.conclusion = "UNKNOWN"
                 record.save(update_fields=["conclusion"])
             _failed(record, job, "finance_approval_status_conflict", retryable=True)
+            return
+        if snapshot is not None and _is_stale_detail(record, snapshot):
+            job.before_digest = record.source_digest
+            job.result_snapshot = {**job.result_snapshot, **snapshot}
+            _failed(record, job, "finance_approval_stale_detail", retryable=True)
             return
         if error:
             if error == "part_time_attachment_changed" and values is not None:

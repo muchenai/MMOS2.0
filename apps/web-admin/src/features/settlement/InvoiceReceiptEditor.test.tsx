@@ -115,3 +115,39 @@ it.each(["loading", "error", "partial"])("does not silently add income while exi
   await waitFor(() => expect(post).toHaveBeenCalledOnce());
   expect(post.mock.calls[0][1].body).toMatchObject({ confirm_new_income: true, cumulative_amount: "0.90" });
 });
+
+it("blocks silent new income when multiple existing credits together cover the delta (F03)", async () => {
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/cash-journal")) {
+      return {
+        data: {
+          items: [
+            { id: 41, version: 1, income: "0.10", unallocated_amount: "0.10", payer: "客户甲", summary: "首笔", field_access: fullFinanceAccess("cash") },
+            { id: 42, version: 1, income: "0.10", unallocated_amount: "0.10", payer: "客户甲", summary: "次笔", field_access: fullFinanceAccess("cash") },
+          ],
+          total: 2,
+        },
+        response: new Response(),
+      };
+    }
+    return { data: { items: [{ id: 1, name: "测试账户", status: "ACTIVE", field_access: fullFinanceAccess("bank") }], count: 1 }, response: new Response() };
+  });
+  render(<AppProviders><InvoiceReceiptEditor invoice={invoice} allowed onChanged={vi.fn()} /></AppProviders>);
+  openEditor();
+  input("整票累计回款（元）", "0.30");
+  input("甲项目 · A-ONE", "0.20");
+  input("乙项目 · A-TWO", "0.10");
+  await waitFor(() => expect(screen.getByLabelText("银行账户")).toBeEnabled());
+  fireEvent.mouseDown(screen.getByLabelText("银行账户"));
+  fireEvent.click(await screen.findByText(/测试账户/, { selector: ".ant-select-item-option-content" }));
+  const source = await screen.findByLabelText("收入流水");
+  await screen.findByText(/同账户同日已有 2 笔未分配收入合计剩余 0.20 元/);
+  fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
+  await screen.findByText(/可组合分配收入/);
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.mouseDown(source);
+  fireEvent.click(await screen.findByText("确认新增一笔收入", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][1].body).toMatchObject({ confirm_new_income: true, cumulative_amount: "0.30" });
+});

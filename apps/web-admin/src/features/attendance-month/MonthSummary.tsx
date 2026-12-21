@@ -24,7 +24,7 @@ export function MonthSummary({
         monthApi.summary(month, (page - 1) * 20, signal, ownerId),
       [month, ownerId, page],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, resetKey: `${month}:${ownerId ?? ""}` },
   );
   useClampPage(state.data?.total, page, 20, setPage);
   return (

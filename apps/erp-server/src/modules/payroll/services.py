@@ -289,11 +289,16 @@ __all__ += [
     "reopen_salary_month",
     "set_tax_waiver",
     "close_receipt",
+    "withdraw_person_calculated_drafts",
 ]
 from .use_cases import arrears_import as arrears  # noqa: E402
 
 __all__ += ["arrears"]
-from .use_cases.monthly_adjustments import adjustment_receipt, save_monthly_adjustment  # noqa: E402
+from .use_cases.monthly_adjustments import (  # noqa: E402
+    adjustment_receipt,
+    save_monthly_adjustment,
+    withdraw_person_calculated_drafts,
+)
 from .use_cases.monthly_reconciliation import monthly_salary_reconciliation  # noqa: E402
 from .use_cases.monthly_salary_trial import monthly_salary_trial  # noqa: E402
 

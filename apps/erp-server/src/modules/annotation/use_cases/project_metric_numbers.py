@@ -13,7 +13,6 @@ from .output_person_types import source_field_value
 from .output_queries import summarize_output_rows
 from .output_trial_scope import is_trial_project, is_trial_work
 from .output_type_rejections import (
-    TYPE_REJECTION_CODES,
     in_range,
     rejected_fact_days,
     rejected_type_issues,
@@ -177,9 +176,7 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
             for key in (fact.source_record_key, fact.business_key)
             if key
         }
-        error_scope |= Q(
-            code__in=TYPE_REJECTION_CODES | {"invalid_number"}, source_record_key__in=relevant_keys
-        )
+        error_scope |= Q(source_record_key__in=relevant_keys)
     errors = (
         ProjectOutputError.objects.filter(
             error_scope,

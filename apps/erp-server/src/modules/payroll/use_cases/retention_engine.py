@@ -17,6 +17,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -224,17 +225,45 @@ def _evaluate_tenure_for_month(tenure: PayrollRetentionTenure, ref_month: date) 
     return ("累计中", False)
 
 
+_STRICT_DAYS_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)$")
+
+
+def _parse_strict_days_cell(raw_text: str) -> Decimal | None:
+    """严格校验期初累计天数数值格式（合法千分位）与小数精度（最多 4 位）。"""
+    text = (raw_text or "").strip()
+    if not text or not _STRICT_DAYS_RE.fullmatch(text):
+        return None
+    try:
+        raw_dec = Decimal(text.replace(",", ""))
+    except (InvalidOperation, ValueError):
+        return None
+    if not raw_dec.is_finite():
+        return None
+    norm = raw_dec.normalize()
+    exp = norm.as_tuple().exponent
+    if isinstance(exp, int) and exp < -4:
+        return None
+    if raw_dec > Decimal("99999.9999"):
+        return None
+    return raw_dec.quantize(Decimal("0.0001"))
+
+
 def _converted_to_full_time_month(
     person: Person,
     ref_month: date,
     profile_versions: list[PayrollProfileVersion],
     employment_type: str,
+    *,
+    tenure_start: date | None = None,
 ) -> date | None:
-    """判断原实习生是否在 ref_month 或之前办理了「实习留任转全职」。"""
+    """判断原实习生是否在本次任职区间内（tenure_start 至 ref_month 末）办理了「实习留任转全职」。"""
     m_end = month_end_date(ref_month)
+    lower_bound = tenure_start or person.hire_date or person.probation_start_date
     # 1. 优先检查闭环一薪资档案版本（INTERN_RETENTION / CONVERSION 变为月薪）
     for ver in sorted(profile_versions, key=lambda v: (v.effective_from, v.version_no)):
         if ver.effective_from > m_end:
+            continue
+        if lower_bound is not None and ver.effective_from < lower_bound:
             continue
         if (
             ver.change_type
@@ -250,19 +279,24 @@ def _converted_to_full_time_month(
     emp_type_raw = (employment_type or "").strip()
     emp_type = emp_type_raw.upper()
     if emp_type == "FULL_TIME" or "全职" in emp_type_raw:
-        pc = (
+        pcs = list(
             PersonnelChange.objects.filter(
                 person_id=person.person_id,
                 change_type="PROBATION_CONVERSION",
                 status="APPLIED",
-            )
-            .order_by("-effective_at")
-            .first()
+            ).order_by("-effective_at")
         )
-        if pc and pc.effective_at:
-            eff_date = timezone.localtime(pc.effective_at, SHANGHAI).date()
-            if eff_date <= m_end:
-                return eff_date.replace(day=1)
+        in_tenure_pcs: list[date] = []
+        for pc in pcs:
+            if pc.effective_at:
+                eff_date = timezone.localtime(pc.effective_at, SHANGHAI).date()
+                if lower_bound is not None and eff_date < lower_bound:
+                    continue
+                in_tenure_pcs.append(eff_date)
+                if eff_date <= m_end:
+                    return eff_date.replace(day=1)
+        if in_tenure_pcs:
+            return None
         return ref_month
 
     return None
@@ -318,13 +352,18 @@ def _recalculate_tenure_totals(
         source_kind=PayrollRetentionMonthlyLog.SourceKind.SEALED_FUSION
     )
     # 旧版重放可能已把入职前的日志写入新段。保留原始记录，重算时仅计本段出勤。
+    opening_before_hire = bool(
+        tenure.opening_cutoff_month is not None
+        and tenure.hire_date_snapshot is not None
+        and month_end_date(tenure.opening_cutoff_month) < tenure.hire_date_snapshot
+    )
     if tenure.hire_date_snapshot:
         logs_qs = logs_qs.filter(month__gte=tenure.hire_date_snapshot.replace(day=1))
-    if tenure.opening_cutoff_month is not None:
+    if tenure.opening_cutoff_month is not None and not opening_before_hire:
         logs_qs = logs_qs.filter(month__gt=tenure.opening_cutoff_month)
     logs = list(logs_qs.order_by("month", "pk"))
 
-    running = tenure.opening_days
+    running = Decimal("0.0000") if opening_before_hire else tenure.opening_days
     prev_qualified_month = tenure.qualified_month
     prev_threshold_snapshot = tenure.threshold_days_snapshot
     prev_monthly_amount = tenure.monthly_standard_amount
@@ -344,7 +383,11 @@ def _recalculate_tenure_totals(
     )
 
     # 若期初导入本身已达到期初截止月对应政策门槛，按期初截止月计达标月（次月 1 日生效）
-    if first_qualified_month is None and tenure.opening_cutoff_month is not None:
+    if (
+        first_qualified_month is None
+        and tenure.opening_cutoff_month is not None
+        and not opening_before_hire
+    ):
         opening_threshold, _ = _resolve_retention_policy_for_month(
             tenure.opening_cutoff_month, policy, change_logs
         )
@@ -545,7 +588,7 @@ def import_retention_opening_days(
         emp_no = _cell(row, emp_col).upper()
         id_raw = canonical_id_number(_cell(row, id_col))
         name_val = _cell(row, name_col)
-        days_raw = _cell(row, days_col).replace(",", "")
+        days_raw = _cell(row, days_col)
         row_note = _cell(row, note_col)
 
         if not emp_no and not id_raw:
@@ -611,9 +654,26 @@ def import_retention_opening_days(
             )
             continue
 
-        if not is_daily_intern_person(
-            person, latest_vers, assignments_by_pid.get(person.person_id)
-        ):
+        assignment = assignments_by_pid.get(person.person_id)
+        hire_d = (
+            person.hire_date
+            or person.probation_start_date
+            or (assignment.effective_from if assignment is not None else None)
+        )
+        if hire_d is not None and month_end_date(cut_month) < hire_d:
+            errors.append(
+                {
+                    "row": row_num,
+                    "reason": (
+                        f"员工 {person.employee_no or person.name} 本次入职日期"
+                        f"（{hire_d:%Y-%m-%d}）晚于期初截止月 {cut_month:%Y-%m}，"
+                        "不可将入职前期初天数计入本次任职"
+                    ),
+                }
+            )
+            continue
+
+        if not is_daily_intern_person(person, latest_vers, assignment):
             errors.append(
                 {
                     "row": row_num,
@@ -635,12 +695,11 @@ def import_retention_opening_days(
             continue
         seen_person_ids.add(person.person_id)
 
-        try:
-            days_dec = Decimal(days_raw).quantize(Decimal("0.0001"))
-        except (InvalidOperation, ValueError):
-            errors.append({"row": row_num, "reason": f"累计出勤天数格式无效：{days_raw}"})
+        days_dec = _parse_strict_days_cell(days_raw)
+        if days_dec is None:
+            errors.append({"row": row_num, "reason": f"累计出勤天数格式或精度无效：{days_raw}"})
             continue
-        if not days_dec.is_finite() or days_dec < 0:
+        if days_dec < 0:
             errors.append({"row": row_num, "reason": "期初累计出勤天数不能为负数"})
             continue
 
@@ -882,9 +941,7 @@ def sync_retention_month(actor, *, month: str) -> dict:
         ) or person.employment_type
         # 有确切离职日时按最后工作月归档，历史重算不得把离职提前到所算月份。
         exit_date = exits.get(pid)
-        if emp_status == Person.EmploymentStatus.LEFT:
-            if exit_date and exit_date > m_end:
-                continue
+        if emp_status == Person.EmploymentStatus.LEFT and not (exit_date and exit_date > m_end):
             exit_month = exit_date.replace(day=1) if exit_date else ref_month
             if current_tenure is not None and current_tenure.status not in {
                 PayrollRetentionTenure.Status.RESIGNED_RESET,
@@ -936,7 +993,7 @@ def sync_retention_month(actor, *, month: str) -> dict:
                     else tenure_created_date
                 )
             resign_dates = sorted(resignations_by_person.get(pid, []))
-            resign_after_tenure = [rd for rd in resign_dates if rd > resign_floor]
+            resign_after_tenure = [rd for rd in resign_dates if resign_floor < rd <= m_end]
             resigned_and_rehired = hire_advanced or bool(
                 resign_after_tenure
                 and (latest_hire is None or resign_after_tenure[-1] <= latest_hire)
@@ -970,8 +1027,13 @@ def sync_retention_month(actor, *, month: str) -> dict:
             PayrollRetentionTenure.Status.CANCELLED_CONVERSION,
             PayrollRetentionTenure.Status.RESIGNED_RESET,
         }:
+            conv_floor = current_tenure.hire_date_snapshot or latest_hire or prior_reset_boundary
             conv_month = _converted_to_full_time_month(
-                person, ref_month, versions_by_person.get(pid, []), employment_type
+                person,
+                ref_month,
+                versions_by_person.get(pid, []),
+                employment_type,
+                tenure_start=conv_floor,
             )
             if conv_month is not None and conv_month <= ref_month:
                 current_tenure.status = PayrollRetentionTenure.Status.CANCELLED_CONVERSION

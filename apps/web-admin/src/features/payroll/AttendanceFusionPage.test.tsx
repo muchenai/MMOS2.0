@@ -1,3 +1,4 @@
+import { ConfigProvider } from 'antd';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../app/AppRoutes';
@@ -424,5 +425,116 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     expect(exportBtn).toBeDisabled();
     fireEvent.click(exportBtn);
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it('clears cancelled resigned import file across reopen and month change (S17)', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/api/v1/payroll/attendance-fusion/overview') {
+        return Promise.resolve(
+          ok({
+            month: '2026-08',
+            cycle_id: null,
+            status: 'COLLECTING',
+            version: 0,
+            required_work_days: '21.00',
+            calendar_ready: true,
+            calendar_missing_days: [],
+            last_precheck_at: null,
+            blocking_issue_count: 0,
+            warning_issue_count: 0,
+            baseline_frozen_at: null,
+            baseline_mode: '',
+            pending_late_review_count: 0,
+            sealed_at: null,
+            fusion_generated_at: null,
+            fusion_row_count: 0,
+            latest_push: null,
+            latest_functional_import: null,
+            can_manage: true,
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/precheck/issues') {
+        return Promise.resolve(
+          ok({
+            month: '2026-08',
+            cycle_status: 'COLLECTING',
+            run_seq: 0,
+            last_precheck_at: null,
+            blocking_count: 0,
+            warning_count: 0,
+            normal_count: 0,
+            groups: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/baseline/diff') {
+        return Promise.resolve(
+          ok({
+            month: '2026-08',
+            baseline_frozen: false,
+            baseline_frozen_at: null,
+            added_count: 0,
+            modified_count: 0,
+            removed_count: 0,
+            unchanged_count: 0,
+            pending_late_changes: [],
+            items: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/functional/imports') {
+        return Promise.resolve(ok({ month: '2026-08', items: [] }));
+      }
+      return Promise.resolve(ok({ month: '2026-08', total: 0, items: [] }));
+    });
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <AttendanceFusionPage />
+      </ConfigProvider>,
+    );
+    await screen.findByText(/尚未核查本月考勤/);
+    fireEvent.click(screen.getByRole('tab', { name: '飞书打卡与离职补录' }));
+    fireEvent.click(await screen.findByRole('button', { name: '导入历史离职考勤表' }));
+    await screen.findByText('开始校验并导入');
+
+    const file = new File(['员工编号,工作日出勤天数\nMCE101,10\n'], 'cancelled.csv', {
+      type: 'text/csv',
+    });
+    const input = document.querySelector('input[type=file]')!;
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(await screen.findByText('cancelled.csv')).toBeInTheDocument();
+
+    // 取消后切换月份再重新打开，旧文件必须清空且确认按钮禁用，不得携带旧文件提交
+    fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const picker = document.querySelector('.ant-picker input') as HTMLInputElement;
+    const prevMonth = picker.value;
+    fireEvent.mouseDown(picker);
+    fireEvent.focus(picker);
+    fireEvent.click(picker);
+    await waitFor(() => expect(document.querySelector('.ant-picker-month-panel td[title]')).toBeTruthy());
+    const nextMonthCell = Array.from(
+      document.querySelectorAll('.ant-picker-month-panel td[title]'),
+    ).find(el => el.getAttribute('title') !== prevMonth)!;
+    fireEvent.click(nextMonthCell);
+    await waitFor(() => expect(picker.value).not.toEqual(prevMonth));
+
+    fireEvent.click(await screen.findByRole('button', { name: '导入历史离职考勤表' }));
+    const confirmBtn = (await screen.findByRole('button', { name: '开始校验并导入' })) as HTMLButtonElement;
+    expect(confirmBtn).toBeDisabled();
+    expect(screen.queryByText('cancelled.csv')).not.toBeInTheDocument();
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error_count: 0, matched_count: 1, version: 1 })),
+    );
+    try {
+      fireEvent.click(confirmBtn);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

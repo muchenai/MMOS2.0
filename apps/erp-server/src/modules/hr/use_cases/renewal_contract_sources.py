@@ -64,7 +64,9 @@ def _signature(contract, onboardings):
 
 
 def _fact(contract, person_id, onboardings, today):
-    details = contract.details
+    from .historical_contracts import _ledger_facts
+
+    details = _ledger_facts(contract)
     terms, issues = _terms(details)
     if record_person_id(details) != person_id:
         issues.append("contract_person_conflict")
@@ -101,14 +103,19 @@ def primary_contract_source(person_id, today, *, lock=True):
         if isinstance(contract.details, dict)
     } - {None}
     onboardings = PendingOnboarding.objects.in_bulk(onboarding_ids)
+    from .historical_contracts import _ledger_facts
+
     facts = []
     uncertain = False
     for contract in contracts:
         if not isinstance(contract.details, dict):
             continue
+        if contract.details.get("ledger_deleted") is True:
+            continue
         if contract.details.get("source") == "local_onboarding_simulation":
             continue
-        main = is_main_contract(contract.details)
+        projected = _ledger_facts(contract)
+        main = is_main_contract(projected)
         if main is False:
             continue
         fact = _fact(contract, person_id, onboardings, today)

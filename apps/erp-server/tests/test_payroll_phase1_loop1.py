@@ -1058,7 +1058,7 @@ def test_review_regressions_security_cli_concurrency_and_cost_fallback(settings)
         assert replayed_exp["content_csv"] == ""
         assert replayed_exp["export_sha256"] == exp_out["export_sha256"]
 
-        # 最小必填入参回归：省略选填 P/A/M 与 reason 均正常执行，不触发 500 TypeError
+        # 最小必填入参回归：省略选填 P/A/M 与 reason 均正常执行，且继承生效日前标准（S20）
         min_ver = client.post(
             f"/api/v1/payroll/profiles/{emp.pk}/versions",
             data={
@@ -1071,7 +1071,7 @@ def test_review_regressions_security_cli_concurrency_and_cost_fallback(settings)
         assert min_ver.status_code == 200, min_ver.content
         detail = min_ver.json()
         latest_v = next(v for v in detail["versions"] if v["effective_from"] == "2027-01-10")
-        assert latest_v["p_amount"] == "0.00" and latest_v["p_unit"] == "MONTHLY"
+        assert latest_v["p_amount"] == "9200.00" and latest_v["p_unit"] == "MONTHLY"
         assert latest_v["a_amount"] == "0.00" and latest_v["a_unit"] == "MONTHLY"
         assert latest_v["m_amount"] == "0.00" and latest_v["m_unit"] == "MONTHLY"
 

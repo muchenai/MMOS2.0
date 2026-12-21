@@ -49,6 +49,44 @@ def reconcile_multiline_records(job, snapshot, valid, errors, evidence):
         for row in all_existing
     ):
         raise integration.ProjectTableSourceError("row_reconciliation_unverified")
+
+    # 电子表格（非多维表 BASE 且非单日文件 FILE）中日期进入业务键：若来源整表已有记录消失
+    # 且同人同工作类型在目标窗口出现新日期记录，只有当旧日期也在本次同步窗口内且具备完整
+    # 删行证明时才允许发布；否则可能造成旧日与新日工时翻倍，必须转待核阻断发布。
+    if evidence.get("kind") != "FILE" and snapshot.scope == "SOURCE":
+        existing_keys = {row.source_record_key for row in all_existing}
+        vanished = [row for row in all_existing if row.source_record_key not in source_keys]
+        if vanished:
+            new_by_subject: dict[tuple, set] = defaultdict(set)
+            for _, _, key, fields in valid:
+                if key not in existing_keys and job.date_from <= fields["work_date"] <= job.date_to:
+                    subject = (
+                        fields["person_key"],
+                        fields["work_type"],
+                        fields["subproject_identifier"],
+                        fields["record_kind"],
+                    )
+                    new_by_subject[subject].add(fields["work_date"])
+            can_verify_in_window_deletions = bool(
+                not errors
+                and snapshot.deletion_verified
+                and snapshot.read_mode == "STANDARD"
+                and evidence.get("valid")
+                and evidence.get("complete")
+            )
+            for row in vanished:
+                subject = (
+                    row.person_key,
+                    row.work_type,
+                    row.subproject_identifier,
+                    row.record_kind,
+                )
+                moved_dates = new_by_subject.get(subject)
+                if not moved_dates or all(d == row.work_date for d in moved_dates):
+                    continue
+                in_window = job.date_from <= row.work_date <= job.date_to
+                if not in_window or not can_verify_in_window_deletions:
+                    raise integration.ProjectTableSourceError("row_reconciliation_unverified")
     existing = [row for row in all_existing if job.date_from <= row.work_date <= job.date_to]
     multiline.update(r.business_key for r in existing if r.source_record_key.startswith("m2:"))
     retired = [

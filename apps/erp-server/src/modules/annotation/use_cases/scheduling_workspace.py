@@ -301,6 +301,7 @@ def _public(actor, view, project_id, projects):
         confirmed_transfers = (
             PersonnelArrangement.objects.filter(kind="TRANSFER", status="CONFIRMED")
             .exclude(person_id__in=listed_people)
+            .exclude(person__employment_status="LEFT")
             .select_related("project")
         )
         # 申请后可能撤回并重新发布。生效前来源和可用日期取当前释放，去向取确认安排。
@@ -311,6 +312,7 @@ def _public(actor, view, project_id, projects):
                 ~Exists(unreturned_secondments(OuterRef("person_id"))),
                 person_id__in=confirmed_transfers.values("person_id"),
             )
+            .exclude(person__employment_status="LEFT")
             .select_related("person", "manager", "project")
         }
         for transfer in confirmed_transfers.filter(person_id__in=releases).order_by(
@@ -345,6 +347,7 @@ def _public(actor, view, project_id, projects):
                 occupies_leave=True,
                 leave_record__status="CLAIMED",
             )
+            .exclude(leave_record__person__employment_status="LEFT")
         )
         for claim in claims.order_by("pk"):
             row = _plan_row(claim.leave_record)
@@ -436,6 +439,8 @@ def _roster(projects, project_ids):
             projects_by_person[person_id].append(pid)
     for person in (
         Person.objects.filter(pk__in=ids)
+        .exclude(employment_status="LEFT")
+        .exclude(status="INACTIVE")
         .select_related("manager")
         .only(
             "name",

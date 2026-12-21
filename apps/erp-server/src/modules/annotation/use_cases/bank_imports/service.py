@@ -790,10 +790,13 @@ def bank_import_cancel(actor, batch_id, data):
     }
     if any(_linked_effects(entry) for entry in entries.values()):
         raise HttpError(409, "批次流水已有业务影响，请先处理关联")
+    cancelled_refs = []
     for row in rows:
         if row.status == "POSTED":
             services.cancel_bank_import_entry(actor, entries[row.entry_id])
         if row.status != "SKIPPED":
+            if row.reliable_reference:
+                cancelled_refs.append(row.reliable_reference)
             row.status = "CANCELLED"
             row.save(update_fields=["status"])
     batch.status = "CANCELLED"
@@ -804,6 +807,37 @@ def bank_import_cancel(actor, batch_id, data):
         data["reason"],
     )
     batch.save()
+    if cancelled_refs:
+        # 依赖原已入账银行标识而静默跳过重复行的其他已确认批次，原入账撤销后必须重算完整性。
+        still_booked = set(
+            BankImportRow.objects.filter(
+                batch__account_id=batch.account_id,
+                batch__format=batch.format,
+                batch__status="CONFIRMED",
+                status__in=["POSTED", "MATCHED"],
+                reliable_reference__in=cancelled_refs,
+                entry__status="ACTIVE",
+                entry__inclusion_state="POSTED",
+            ).values_list("reliable_reference", flat=True)
+        )
+        uncovered_refs = [ref for ref in set(cancelled_refs) if ref not in still_booked]
+        if uncovered_refs:
+            dependent_batch_ids = list(
+                BankImportRow.objects.filter(
+                    batch__account_id=batch.account_id,
+                    batch__format=batch.format,
+                    batch__status="CONFIRMED",
+                    status="SKIPPED",
+                    reliable_reference__in=uncovered_refs,
+                )
+                .exclude(batch_id=batch.pk)
+                .values_list("batch_id", flat=True)
+                .distinct()
+            )
+            if dependent_batch_ids:
+                BankImportBatch.objects.filter(pk__in=dependent_batch_ids).update(
+                    completeness_pending=True
+                )
     _remember(actor, data["idempotency_key"], digest, batch)
     _audit(actor, "cancelled", batch)
     return _serialize(actor, batch)
