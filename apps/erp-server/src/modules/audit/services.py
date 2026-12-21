@@ -175,6 +175,12 @@ BUSINESS_FIELDS = {
         "requested_at",
         "provider_status",
         "status",
+        "batch_id",
+        "error_code",
+        "cross_page_seal_applied",
+        "pdf_sha256",
+        "company_id",
+        "already_signed",
     },
     "contract_renewal": {
         "stage",
@@ -809,6 +815,7 @@ BUSINESS_ACTIONS = {
     "onboarding.local_materials_verified",
     "onboarding.local_contract_receipt",
     "onboarding.direct_signature_applied",
+    "onboarding.word_pdf_signature_applied",
     "onboarding.contract_terminated",
     "onboarding.signing_table_observed",
     "onboarding.signing_table_applied",
@@ -1147,6 +1154,14 @@ BUSINESS_FIELDS["contract_signing_entity_config"] = {
     "ok",
     "code",
 }
+BUSINESS_FIELDS["contract_dispatch_batch"] = {
+    "entry_source",
+    "selection_mode",
+    "total_count",
+    "queued_count",
+    "skipped_count",
+    "preview_fingerprint",
+}
 BUSINESS_ACTIONS.update(
     {
         "contract_template.created",
@@ -1160,6 +1175,13 @@ BUSINESS_ACTIONS.update(
         "contract_signing_entity.created",
         "contract_signing_entity.updated",
         "contract_signing_entity.verified",
+        "contract_dispatch_batch.created",
+        "employment_contract.word_pdf_launched",
+        "employment_contract.word_pdf_failed",
+        "employment_contract.word_pdf_needs_review",
+        "employment_contract.word_pdf_archived",
+        "employment_contract.external_fadada_claimed",
+        "employment_contract.signing_url_fetched",
     }
 )
 
@@ -1199,6 +1221,7 @@ def record_business_operation(
         ("onboarding.material_match_changed", "onboarding_material_receipt"),
         ("onboarding.material_submitted", "onboarding_material_intake"),
         ("onboarding.direct_signature_applied", "pending_onboarding"),
+        ("onboarding.word_pdf_signature_applied", "pending_onboarding"),
         ("onboarding.contract_terminated", "pending_onboarding"),
         ("onboarding.signing_table_observed", "pending_onboarding"),
         ("onboarding.signing_table_applied", "pending_onboarding"),
@@ -1234,6 +1257,10 @@ def record_business_operation(
         ("employment_contract.exit_link_recorded", "employment_contract"),
         ("employment_contract.exit_link_failed", "employment_contract"),
         ("employment_contract.direct_launch_claimed", "employment_contract"),
+        ("employment_contract.word_pdf_launched", "employment_contract"),
+        ("employment_contract.word_pdf_failed", "employment_contract"),
+        ("employment_contract.word_pdf_needs_review", "employment_contract"),
+        ("employment_contract.word_pdf_archived", "employment_contract"),
         ("feishu_mapping.saved", "feishu_person_mapping"),
         ("person_identity_link.previewed", "person_identity_link"),
         ("person_identity_link.confirmed", "person_identity_link"),

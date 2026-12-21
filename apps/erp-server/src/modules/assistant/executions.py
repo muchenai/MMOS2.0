@@ -146,6 +146,9 @@ def execute(request, spec, arguments, canonical_params, key):
             "payroll.subsidies.special.sync",
             "hr.contract-templates.update",
             "hr.contract-signing-entities.verify",
+            "hr.contract-batches.dispatch",
+            "hr.contracts.claim-external-fadada",
+            "hr.contracts.signing-url",
         }
         or (
             spec.command_id == "project.startup.submit-documents"

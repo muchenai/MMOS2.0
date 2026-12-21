@@ -43,6 +43,13 @@ class EmploymentContract(models.Model):
         on_delete=models.SET_NULL,
         related_name="employment_contracts",
     )
+    dispatch_batch = models.ForeignKey(
+        "hr.ContractDispatchBatch",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="contracts",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -6736,6 +6736,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/contract-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Contract Batches */
+        get: operations["listContractBatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-batches/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dispatch Contract Batch */
+        post: operations["dispatchContractBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-batches/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preflight Contract Batch */
+        post: operations["preflightContractBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-batches/preview-pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Contract Batch Pdf */
+        post: operations["previewContractBatchPdf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-batches/resolve-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Contract Batch People */
+        post: operations["resolveContractBatchPeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-batches/template-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Contract Batch Template Options */
+        get: operations["listContractBatchTemplateOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Contract Batch Detail */
+        get: operations["getContractBatchDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/contract-dispatch-rules": {
         parameters: {
             query?: never;
@@ -7159,6 +7278,40 @@ export interface paths {
         put?: never;
         /** Preview Contract Template Version Pdf */
         post: operations["previewContractTemplateVersionPdf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contracts/claim-external-fadada": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim External Fadada Contract */
+        post: operations["claimExternalFadadaContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contracts/{contract_id}/signing-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get Contract Signing Url */
+        post: operations["getContractSigningUrl"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15014,6 +15167,13 @@ export interface components {
             /** At */
             AT: string;
         };
+        /** AmbiguousBatchPersonOut */
+        AmbiguousBatchPersonOut: {
+            /** Candidates */
+            candidates?: components["schemas"]["ResolvedBatchPersonOut"][];
+            /** Token */
+            token: string;
+        };
         /** ApiRootSchema */
         ApiRootSchema: {
             /** Docs */
@@ -22661,6 +22821,312 @@ export interface components {
             /** Size */
             size?: number | null;
         };
+        /** ContractBatchDispatchIn */
+        ContractBatchDispatchIn: {
+            /** Default Template Id */
+            default_template_id?: number | null;
+            /** Entry Source */
+            entry_source: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Items */
+            items?: components["schemas"]["ContractBatchItemIn"][];
+            /** Preview Fingerprint */
+            preview_fingerprint: string;
+            /** Sample Person Id */
+            sample_person_id?: number | null;
+            /**
+             * Selection Mode
+             * @default RULE_MATCHED
+             */
+            selection_mode: string;
+            /**
+             * Skip Blocked
+             * @default false
+             */
+            skip_blocked: boolean;
+        };
+        /** ContractBatchFieldMetaOut */
+        ContractBatchFieldMetaOut: {
+            /**
+             * Empty Display
+             * @default
+             */
+            empty_display: string;
+            /** Missing */
+            missing: boolean;
+            /** Overridden */
+            overridden: boolean;
+            /** Personal Unique */
+            personal_unique: boolean;
+            /** Readonly */
+            readonly: boolean;
+            /** Required */
+            required: boolean;
+            /** Resolved Value */
+            resolved_value: string;
+            /** Source */
+            source: string;
+            /** System Value */
+            system_value: string;
+            /** Var */
+            var: string;
+        };
+        /** ContractBatchItemIn */
+        ContractBatchItemIn: {
+            /** Company Id */
+            company_id?: number | null;
+            /** Field Overrides */
+            field_overrides?: {
+                [key: string]: string;
+            };
+            /**
+             * Item Key
+             * @default
+             */
+            item_key: string;
+            /** Onboarding Id */
+            onboarding_id?: number | null;
+            /** Person Id */
+            person_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
+            /** Scene */
+            scene?: string | null;
+            /**
+             * Skip
+             * @default false
+             */
+            skip: boolean;
+            /**
+             * Skip Reason
+             * @default
+             */
+            skip_reason: string;
+            /** Template Id */
+            template_id?: number | null;
+            /**
+             * Template Switch Reason
+             * @default
+             */
+            template_switch_reason: string;
+        };
+        /** ContractBatchPreflightIn */
+        ContractBatchPreflightIn: {
+            /** Default Template Id */
+            default_template_id?: number | null;
+            /** Entry Source */
+            entry_source: string;
+            /** Items */
+            items?: components["schemas"]["ContractBatchItemIn"][];
+            /**
+             * Selection Mode
+             * @default RULE_MATCHED
+             */
+            selection_mode: string;
+        };
+        /** ContractBatchPreflightItemOut */
+        ContractBatchPreflightItemOut: {
+            /**
+             * Blocked
+             * @default false
+             */
+            blocked: boolean;
+            /** Blockers */
+            blockers?: string[];
+            /** Company Id */
+            company_id?: number | null;
+            /**
+             * Company Name
+             * @default
+             */
+            company_name: string;
+            /**
+             * Contract Type
+             * @default
+             */
+            contract_type: string;
+            /**
+             * Department Name
+             * @default
+             */
+            department_name: string;
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
+            /**
+             * Employment Type
+             * @default
+             */
+            employment_type: string;
+            /** Field Metas */
+            field_metas?: components["schemas"]["ContractBatchFieldMetaOut"][];
+            /** Field Overrides */
+            field_overrides?: {
+                [key: string]: string;
+            };
+            /** Item Key */
+            item_key: string;
+            /** Matched Rule Id */
+            matched_rule_id?: number | null;
+            /**
+             * Matched Rule Name
+             * @default
+             */
+            matched_rule_name: string;
+            /** Missing Fields */
+            missing_fields?: string[];
+            /** Onboarding Id */
+            onboarding_id?: number | null;
+            /** Person Id */
+            person_id?: number | null;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
+            /**
+             * Position Name
+             * @default
+             */
+            position_name: string;
+            /** Renewal Id */
+            renewal_id?: number | null;
+            /** Resolved Fields */
+            resolved_fields?: {
+                [key: string]: string;
+            };
+            /** Scene */
+            scene: string;
+            /** Signing Entity Config Id */
+            signing_entity_config_id?: number | null;
+            /**
+             * Skip
+             * @default false
+             */
+            skip: boolean;
+            /**
+             * Skip Reason
+             * @default
+             */
+            skip_reason: string;
+            /** System Fields */
+            system_fields?: {
+                [key: string]: string;
+            };
+            /**
+             * Template Code
+             * @default
+             */
+            template_code: string;
+            /** Template Id */
+            template_id?: number | null;
+            /**
+             * Template Name
+             * @default
+             */
+            template_name: string;
+            /**
+             * Template Switch Reason
+             * @default
+             */
+            template_switch_reason: string;
+            /**
+             * Template Switched
+             * @default false
+             */
+            template_switched: boolean;
+            /** Template Version Id */
+            template_version_id?: number | null;
+            /** Template Version No */
+            template_version_no?: number | null;
+        };
+        /** ContractBatchPreflightOut */
+        ContractBatchPreflightOut: {
+            /** All Variables */
+            all_variables?: string[];
+            /** Blocked Count */
+            blocked_count: number;
+            /** Default Template Id */
+            default_template_id?: number | null;
+            /** Editable Variables */
+            editable_variables?: string[];
+            /** Entry Source */
+            entry_source: string;
+            /** Items */
+            items?: components["schemas"]["ContractBatchPreflightItemOut"][];
+            /** Personal Unique Variables */
+            personal_unique_variables?: string[];
+            /** Preflight Fingerprint */
+            preflight_fingerprint: string;
+            /** Readonly Variables */
+            readonly_variables?: string[];
+            /** Selection Mode */
+            selection_mode: string;
+            /** Sendable Count */
+            sendable_count: number;
+            /** Skipped Count */
+            skipped_count: number;
+            /** Total Count */
+            total_count: number;
+        };
+        /** ContractBatchPreviewPdfIn */
+        ContractBatchPreviewPdfIn: {
+            /** Default Template Id */
+            default_template_id?: number | null;
+            /** Entry Source */
+            entry_source: string;
+            /** Items */
+            items?: components["schemas"]["ContractBatchItemIn"][];
+            /** Sample Item Key */
+            sample_item_key?: string | null;
+            /** Sample Person Id */
+            sample_person_id?: number | null;
+            /**
+             * Selection Mode
+             * @default RULE_MATCHED
+             */
+            selection_mode: string;
+            /**
+             * Skip Blocked
+             * @default false
+             */
+            skip_blocked: boolean;
+        };
+        /** ContractBatchTemplateOptionOut */
+        ContractBatchTemplateOptionOut: {
+            /**
+             * Allow Manual Select
+             * @default true
+             */
+            allow_manual_select: boolean;
+            /** Code */
+            code: string;
+            /** Contract Type */
+            contract_type: string;
+            /** Current Version Id */
+            current_version_id: number;
+            /** Current Version No */
+            current_version_no: number;
+            /**
+             * Enable Cross Page Seal
+             * @default false
+             */
+            enable_cross_page_seal: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** ContractBatchTemplateOptionsOut */
+        ContractBatchTemplateOptionsOut: {
+            /** Items */
+            items?: components["schemas"]["ContractBatchTemplateOptionOut"][];
+            /** Total */
+            total: number;
+        };
         /** ContractCapabilities */
         ContractCapabilities: {
             /** Configure */
@@ -22751,6 +23217,226 @@ export interface components {
             field: string | null;
             /** Source Record Id */
             source_record_id: string;
+        };
+        /** ContractDispatchBatchDetailOut */
+        ContractDispatchBatchDetailOut: {
+            /** Confirmed Scope Summary */
+            confirmed_scope_summary?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By Name
+             * @default —
+             */
+            created_by_name: string;
+            /** Default Template Id */
+            default_template_id?: number | null;
+            /**
+             * Default Template Name
+             * @default
+             */
+            default_template_name: string;
+            /** Dispatched Count */
+            dispatched_count: number;
+            /** Entry Source */
+            entry_source: string;
+            /** Failed Count */
+            failed_count: number;
+            /** Id */
+            id: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Items */
+            items?: components["schemas"]["ContractDispatchBatchItemOut"][];
+            /** Needs Review Count */
+            needs_review_count: number;
+            /**
+             * Preview Fingerprint
+             * @default
+             */
+            preview_fingerprint: string;
+            /** Queued Count */
+            queued_count: number;
+            /** Sample Person Id */
+            sample_person_id?: number | null;
+            /** Selection Mode */
+            selection_mode: string;
+            /**
+             * Signed Count
+             * @default 0
+             */
+            signed_count: number;
+            /** Skipped Count */
+            skipped_count: number;
+            /** Total Count */
+            total_count: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ContractDispatchBatchItemOut */
+        ContractDispatchBatchItemOut: {
+            /**
+             * Can Get Signing Url
+             * @default false
+             */
+            can_get_signing_url: boolean;
+            /** Company Id */
+            company_id?: number | null;
+            /**
+             * Company Name
+             * @default
+             */
+            company_name: string;
+            /** Contract Id */
+            contract_id?: number | null;
+            /**
+             * Contract State
+             * @default
+             */
+            contract_state: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
+            /**
+             * Error Code
+             * @default
+             */
+            error_code: string;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
+            /** Id */
+            id: number;
+            /** Item Status */
+            item_status: string;
+            /** Onboarding Id */
+            onboarding_id?: number | null;
+            /** Person Id */
+            person_id?: number | null;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
+            /** Renewal Id */
+            renewal_id?: number | null;
+            /** Scene */
+            scene: string;
+            /**
+             * Task Id
+             * @default
+             */
+            task_id: string;
+            /** Template Id */
+            template_id?: number | null;
+            /**
+             * Template Name
+             * @default
+             */
+            template_name: string;
+            /**
+             * Template Switch Reason
+             * @default
+             */
+            template_switch_reason: string;
+            /** Template Version Id */
+            template_version_id?: number | null;
+            /** Template Version No */
+            template_version_no?: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ContractDispatchBatchListOut */
+        ContractDispatchBatchListOut: {
+            /** Items */
+            items: components["schemas"]["ContractDispatchBatchSummaryOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** ContractDispatchBatchSummaryOut */
+        ContractDispatchBatchSummaryOut: {
+            /** Confirmed Scope Summary */
+            confirmed_scope_summary?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By Name
+             * @default —
+             */
+            created_by_name: string;
+            /** Default Template Id */
+            default_template_id?: number | null;
+            /**
+             * Default Template Name
+             * @default
+             */
+            default_template_name: string;
+            /** Dispatched Count */
+            dispatched_count: number;
+            /** Entry Source */
+            entry_source: string;
+            /** Failed Count */
+            failed_count: number;
+            /** Id */
+            id: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Needs Review Count */
+            needs_review_count: number;
+            /**
+             * Preview Fingerprint
+             * @default
+             */
+            preview_fingerprint: string;
+            /** Queued Count */
+            queued_count: number;
+            /** Sample Person Id */
+            sample_person_id?: number | null;
+            /** Selection Mode */
+            selection_mode: string;
+            /**
+             * Signed Count
+             * @default 0
+             */
+            signed_count: number;
+            /** Skipped Count */
+            skipped_count: number;
+            /** Total Count */
+            total_count: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** ContractDispatchRuleCreateIn */
         ContractDispatchRuleCreateIn: {
@@ -23941,6 +24627,15 @@ export interface components {
             steps: {
                 [key: string]: unknown;
             }[];
+        };
+        /** ContractSigningUrlOut */
+        ContractSigningUrlOut: {
+            /** Contract Id */
+            contract_id: number;
+            /** Signing Url */
+            signing_url: string;
+            /** Task Id */
+            task_id: string;
         };
         /** ContractSourceConfiguration */
         ContractSourceConfiguration: {
@@ -26444,6 +27139,47 @@ export interface components {
             idempotency_key: string;
             /** Reason */
             reason: string;
+        };
+        /** ExternalFadadaClaimIn */
+        ExternalFadadaClaimIn: {
+            /** Company Id */
+            company_id?: number | null;
+            /**
+             * Contract Type
+             * @default
+             */
+            contract_type: string;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Onboarding Id */
+            onboarding_id?: number | null;
+            /** Person Id */
+            person_id: number;
+            /** Reason */
+            reason: string;
+            /** Renewal Id */
+            renewal_id?: number | null;
+            /** Sign Task Id */
+            sign_task_id: string;
+            /** Starts On */
+            starts_on?: string | null;
+        };
+        /** ExternalFadadaClaimOut */
+        ExternalFadadaClaimOut: {
+            /** Archived */
+            archived: boolean;
+            /** Company Id */
+            company_id: number;
+            /** Contract Id */
+            contract_id: number;
+            /** Person Id */
+            person_id: number;
+            /** Render Mode */
+            render_mode: string;
+            /** Sign Task Id */
+            sign_task_id: string;
+            /** State */
+            state: string;
         };
         /** ExternalPeoplePage */
         ExternalPeoplePage: {
@@ -41871,6 +42607,96 @@ export interface components {
             tool_capabilities: string;
             /** Version */
             version: number;
+        };
+        /** ResolveBatchPeopleIn */
+        ResolveBatchPeopleIn: {
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /** Page Size */
+            page_size?: number | null;
+            /**
+             * Query
+             * @default
+             */
+            query: string;
+            /** Raw Lines */
+            raw_lines?: string[];
+        };
+        /** ResolveBatchPeopleOut */
+        ResolveBatchPeopleOut: {
+            /** Ambiguous */
+            ambiguous?: components["schemas"]["AmbiguousBatchPersonOut"][];
+            /**
+             * Duplicate Count
+             * @default 0
+             */
+            duplicate_count: number;
+            /** Matched */
+            matched?: components["schemas"]["ResolvedBatchPersonOut"][];
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Page Size
+             * @default 50
+             */
+            page_size: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /** Unmatched */
+            unmatched?: string[];
+        };
+        /** ResolvedBatchPersonOut */
+        ResolvedBatchPersonOut: {
+            /** Company Id */
+            company_id?: number | null;
+            /**
+             * Company Name
+             * @default
+             */
+            company_name: string;
+            /**
+             * Department Name
+             * @default
+             */
+            department_name: string;
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
+            /**
+             * Employment Status
+             * @default
+             */
+            employment_status: string;
+            /**
+             * Employment Type
+             * @default
+             */
+            employment_type: string;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+            /**
+             * Position Name
+             * @default
+             */
+            position_name: string;
         };
         /** RetentionListOut */
         RetentionListOut: {
@@ -78802,6 +79628,485 @@ export interface operations {
             };
         };
     };
+    listContractBatches: {
+        parameters: {
+            query?: {
+                entry_source?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractDispatchBatchListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    dispatchContractBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractBatchDispatchIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractDispatchBatchDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    preflightContractBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractBatchPreflightIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractBatchPreflightOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewContractBatchPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractBatchPreviewPdfIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resolveContractBatchPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveBatchPeopleIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolveBatchPeopleOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listContractBatchTemplateOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractBatchTemplateOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getContractBatchDetail: {
+        parameters: {
+            query?: {
+                item_status?: string | null;
+            };
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractDispatchBatchDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listContractDispatchRules: {
         parameters: {
             query?: {
@@ -80888,6 +82193,142 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    claimExternalFadadaContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalFadadaClaimIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalFadadaClaimOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getContractSigningUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contract_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractSigningUrlOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

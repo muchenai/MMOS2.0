@@ -181,7 +181,8 @@ export function AppRoutes({
     const canReadHistory = hasBusinessAccess(capabilities, "hr.view_employmentcontract");
     const canViewTemplates = hasBusinessAccess(capabilities, "hr.view_contract_templates");
     const canManageTemplates = hasBusinessAccess(capabilities, "hr.manage_contract_templates");
-    if (!canViewOnboarding && !canReadHistory && !canViewTemplates) {
+    const canDispatchContracts = hasBusinessAccess(capabilities, "hr.dispatch_contracts");
+    if (!canViewOnboarding && !canReadHistory && !canViewTemplates && !canDispatchContracts) {
       return <PageState state="forbidden" />;
     }
     return (
@@ -192,6 +193,7 @@ export function AppRoutes({
         canReadHistory={canReadHistory}
         canViewTemplates={canViewTemplates}
         canManageTemplates={canManageTemplates}
+        canDispatchContracts={canDispatchContracts}
       />
     );
   }
@@ -199,7 +201,8 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return canOpenRenewalManagement(capabilities) ? <ContractRenewalsPage key={user.id}
       canManage={hasBusinessAccess(capabilities, "hr.change_employmentcontract")}
-      canViewOriginal={hasBusinessAccess(capabilities, "hr.view_employmentcontract_original")} /> : <PageState state="forbidden" />;
+      canViewOriginal={hasBusinessAccess(capabilities, "hr.view_employmentcontract_original")}
+      canDispatchContracts={hasBusinessAccess(capabilities, "hr.dispatch_contracts")} /> : <PageState state="forbidden" />;
   }
   if (/^\/directory-sync(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;

@@ -67,6 +67,20 @@ from .candidate_sample_schemas import (
     SubmittedMaterial,
 )
 from .candidate_schemas import CandidateDetail, CandidatePage, CandidatePageQuery
+from .contract_dispatch_schemas import (
+    ContractBatchDispatchIn,
+    ContractBatchPreflightIn,
+    ContractBatchPreflightOut,
+    ContractBatchPreviewPdfIn,
+    ContractBatchTemplateOptionsOut,
+    ContractDispatchBatchDetailOut,
+    ContractDispatchBatchListOut,
+    ContractSigningUrlOut,
+    ExternalFadadaClaimIn,
+    ExternalFadadaClaimOut,
+    ResolveBatchPeopleIn,
+    ResolveBatchPeopleOut,
+)
 from .contract_template_schemas import (
     ContractDispatchRuleCreateIn,
     ContractDispatchRuleListOut,
@@ -1915,3 +1929,126 @@ def update_contract_signing_entity(
 )
 def verify_contract_signing_entity(request, config_id: int):
     return services.verify_contract_signing_entity(request.auth, config_id)
+
+
+# ---------------------------------------------------------------------------
+# MMOS 2.18.0 闭环 B：批量发合同、样例预览、批次台账、外部认领、催签链接与人员解析
+# （所有静态路径严格排在 {int:batch_id} / {int:contract_id} 之前）
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "contract-batches/template-options",
+    response={200: ContractBatchTemplateOptionsOut, **ERRORS},
+    operation_id="listContractBatchTemplateOptions",
+)
+def list_contract_batch_template_options(request):
+    return services.list_dispatchable_contract_template_options(request.auth)
+
+
+@router.post(
+    "contract-batches/preflight",
+    response={200: ContractBatchPreflightOut, **ERRORS},
+    operation_id="preflightContractBatch",
+)
+@sensitive_variables()
+def preflight_contract_batch(request, payload: ContractBatchPreflightIn):
+    return services.preflight_contract_batch(request.auth, payload.model_dump())
+
+
+@router.post(
+    "contract-batches/preview-pdf",
+    response={200: bytes, **ERRORS},
+    operation_id="previewContractBatchPdf",
+)
+@sensitive_variables()
+def preview_contract_batch_pdf(request, payload: ContractBatchPreviewPdfIn):
+    pdf_bytes, page_count, fingerprint, sample_person_id, sample_item_key = (
+        services.preview_contract_batch_pdf(request.auth, payload.model_dump())
+    )
+    response = HttpResponse(pdf_bytes, content_type="application/pdf")
+    response["Content-Disposition"] = 'inline; filename="contract-batch-sample-preview.pdf"'
+    response["X-MMOS-Pdf-Pages"] = str(page_count)
+    response["X-MMOS-Preview-Fingerprint"] = fingerprint
+    if sample_person_id is not None:
+        response["X-MMOS-Sample-Person-Id"] = str(sample_person_id)
+    if sample_item_key:
+        response["X-MMOS-Sample-Item-Key"] = sample_item_key
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@router.post(
+    "contract-batches/dispatch",
+    response={200: ContractDispatchBatchDetailOut, **ERRORS},
+    operation_id="dispatchContractBatch",
+)
+@sensitive_variables()
+def dispatch_contract_batch(request, payload: ContractBatchDispatchIn):
+    return services.dispatch_contract_batch(request.auth, payload.model_dump())
+
+
+@router.post(
+    "contract-batches/resolve-people",
+    response={200: ResolveBatchPeopleOut, **ERRORS},
+    operation_id="resolveContractBatchPeople",
+)
+def resolve_contract_batch_people(request, payload: ResolveBatchPeopleIn):
+    return services.resolve_contract_batch_people(request.auth, payload.model_dump())
+
+
+@router.get(
+    "contract-batches",
+    response={200: ContractDispatchBatchListOut, **ERRORS},
+    operation_id="listContractBatches",
+)
+def list_contract_batches(
+    request,
+    entry_source: str | None = None,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return services.list_contract_batches(
+        request.auth,
+        entry_source=entry_source,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.get(
+    "contract-batches/{int:batch_id}",
+    response={200: ContractDispatchBatchDetailOut, **ERRORS},
+    operation_id="getContractBatchDetail",
+)
+def get_contract_batch_detail(
+    request,
+    batch_id: int,
+    item_status: str | None = None,
+):
+    return services.get_contract_batch_detail(
+        request.auth,
+        batch_id,
+        item_status=item_status,
+    )
+
+
+@router.post(
+    "contracts/claim-external-fadada",
+    response={200: ExternalFadadaClaimOut, **ERRORS},
+    operation_id="claimExternalFadadaContract",
+)
+@sensitive_variables()
+def claim_external_fadada_contract(request, payload: ExternalFadadaClaimIn):
+    return services.claim_external_fadada_contract(request.auth, payload.model_dump())
+
+
+@router.post(
+    "contracts/{int:contract_id}/signing-url",
+    response={200: ContractSigningUrlOut, **ERRORS},
+    operation_id="getContractSigningUrl",
+)
+@sensitive_variables()
+def get_contract_signing_url(request, contract_id: int):
+    return services.get_contract_signing_url(request.auth, contract_id)

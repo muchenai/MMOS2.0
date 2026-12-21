@@ -2,7 +2,7 @@ import { canReadField } from "../../shared/finance/fieldAccess";
 const Table = financeTable("contract");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table as AntTable } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table as AntTable, message } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { EntityListPage, FilterPanel, PageState, ScrollableListPage, SummaryCards } from '@mmos/ui';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -18,6 +18,7 @@ import { ContractFilterSelect } from './ContractFilterSelect';
 import { ContractSyncPanel } from './ContractSyncPanel';
 import { hrApi, onboardingContractPdfPath, type LocalOnboardingContractRow } from '../hr/api';
 import { ContractTermsDialog } from './ContractTermsDialog';
+import { contractDispatchApi } from './contractDispatchApi';
 import { HistoricalContractsDrawer } from './HistoricalContractsDrawer';
 import { executionLabels } from './contractExecution';
 import './contracts.css';
@@ -84,7 +85,19 @@ function normalizeOnboardingContractViewState(
   };
 }
 
-export function OnboardingContracts({ navigate, canReadHistory = false }: { navigate: (path: string) => void; canReadHistory?: boolean }) {
+export function OnboardingContracts({
+  navigate,
+  canReadHistory = false,
+  canDispatchContracts = false,
+  onOpenBatchDispatch,
+  onOpenExternalClaim,
+}: {
+  navigate: (path: string) => void;
+  canReadHistory?: boolean;
+  canDispatchContracts?: boolean;
+  onOpenBatchDispatch?: () => void;
+  onOpenExternalClaim?: () => void;
+}) {
   const [view, setView, resetView] = usePersistedState<OnboardingContractViewState>(
     "hr.contracts",
     initialOnboardingContractViewState,
@@ -130,6 +143,8 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
   const [exportSelection, setExportSelection] = useState<number[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const exporting = useMutation();
+  const signingUrlMut = useMutation();
+  const [copyingUrlId, setCopyingUrlId] = useState<number | null>(null);
   const [recoveryAction, setRecoveryAction] = useState<"existing" | "retry" | "relaunch">();
   const [termAction, setTermAction] = useState<"terms" | "termination">();
   const rows = state.data?.items ?? [];
@@ -139,6 +154,24 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
     row.can_export_original && exportSelection.includes(row.onboarding_id),
   ).map(row => row.onboarding_id);
   const hasFilters = Boolean(search.trim() || status || executionStatus || contractType || signedFrom || signedTo);
+  async function copySigningUrl(contractId: number) {
+    setCopyingUrlId(contractId);
+    try {
+      await signingUrlMut.run(
+        () => contractDispatchApi.getSigningUrl(contractId),
+        async res => {
+          try {
+            await navigator.clipboard.writeText(res.signing_url);
+            message.success("已复制员工 H5 催签链接");
+          } catch {
+            message.info(`催签链接：${res.signing_url}`);
+          }
+        },
+      );
+    } finally {
+      setCopyingUrlId(null);
+    }
+  }
   function downloadExport(blob: Blob) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -169,6 +202,12 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
             : null,
           page: 1,
         }))} />
+      {canDispatchContracts && onOpenBatchDispatch && (
+        <Button type="primary" onClick={onOpenBatchDispatch}>批量发送合同</Button>
+      )}
+      {canDispatchContracts && onOpenExternalClaim && (
+        <Button onClick={onOpenExternalClaim}>认领法大大外部合同</Button>
+      )}
       {canReadHistory && <Button onClick={() => setHistoryOpen(true)}>历史合同</Button>}
       {canExport && <Button loading={exporting.pending}
         disabled={!selectedForExport.length || selectedForExport.length > 30 || state.loading}
@@ -178,6 +217,7 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
       <Button aria-label="刷新入职合同" onClick={state.reload}>刷新</Button>
     </FilterPanel>}>
     {exporting.error && <Alert type="error" title={exporting.error.message} />}
+    {signingUrlMut.error && <Alert type="error" title={signingUrlMut.error.message} />}
     {selectedForExport.length > 30 && <Alert type="warning" title="每次可导出最多 30 份合同。" />}
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> :
       <AntTable<LocalOnboardingContractRow> sticky scroll={{ x: 1080 }} rowKey="onboarding_id" loading={state.loading} dataSource={rows}
@@ -201,12 +241,33 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
           { title: "签署状态", width: 110, render: (_, row) => signingLabels[row.contract_status] },
           { title: "执行状态", width: 120, render: (_, row) => row.execution ? executionLabels[row.execution.state] : "—" },
           { title: "原件归档", width: 120, render: (_, row) => archiveLabel(row) },
-          { title: "操作", width: 112, render: (_, row) =>
-            <Button type="link" onClick={() => setDetailId(row.onboarding_id)}>查看详情</Button> },
+          { title: "操作", width: canDispatchContracts ? 196 : 112, fixed: "right", render: (_, row) => (
+            <div style={{ display: "inline-flex", gap: 4, whiteSpace: "nowrap" }}>
+              <Button type="link" size="small" onClick={() => setDetailId(row.onboarding_id)}>查看详情</Button>
+              {canDispatchContracts && row.id && row.task_id && row.contract_status !== "signed" && (
+                <Button
+                  type="link"
+                  size="small"
+                  loading={copyingUrlId === row.id}
+                  onClick={() => void copySigningUrl(row.id!)}
+                >
+                  复制催签链接
+                </Button>
+              )}
+            </div>
+          ) },
         ]} />}
     {detail && <Modal open title="入职合同详情" onCancel={() => { setTermAction(undefined); setRecoveryAction(undefined); setDetailId(undefined); }}
       footer={<Space wrap>
         <Button onClick={() => navigate(`/hr/onboarding/${detail.onboarding_id}`)}>查看入职办理</Button>
+        {canDispatchContracts && detail.id && detail.task_id && detail.contract_status !== "signed" && (
+          <Button
+            loading={copyingUrlId === detail.id}
+            onClick={() => void copySigningUrl(detail.id!)}
+          >
+            复制催签链接
+          </Button>
+        )}
         {detail.recovery_reference && <Button disabled={state.loading} onClick={() => setRecoveryAction("existing")}>核对已有签署任务</Button>}
         {detail.recovery_reference && detail.can_verify_retry &&
           <Button disabled={state.loading} onClick={() => setRecoveryAction("retry")}>核验未创建并续办</Button>}
