@@ -212,7 +212,12 @@ def allocations(row, person, month, context):
                 paid_dates=ft_paid,
                 hire_start=hire_start,
                 exit_date=exit_date,
-                contract_entity_id=contract_entity_id if side == "bank" else None,
+                contract_entity_id=(
+                    contract_entity_id
+                    if side == "bank"
+                    or (not row.get("actual_tax_by_part") and not row.get("actual_tax_by_entity"))
+                    else None
+                ),
                 **evidence,
             )
         keys = list(weights)

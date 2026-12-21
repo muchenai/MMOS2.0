@@ -2,7 +2,7 @@
 
 import calendar
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal
 
@@ -18,6 +18,7 @@ from ..models import (
     PayrollAttendanceCycle,
     PayrollAttendanceFusionRow,
     PayrollEntity,
+    PayrollRateApproval,
 )
 from ..schemas_monthly_trial import MonthlySalaryTrialRow
 from . import rate_evidence as rates
@@ -174,23 +175,29 @@ def _trial_row(
     exit_date,
     fund_refs,
     contract_company=None,
+    person_meta=None,
     entity_id_by_name=None,
     tax_split=False,
+    db_rate_version=0,
 ):
     values = dict.fromkeys(COLUMNS)
     extra = {}
     entity_id = None
     issues = []
+    rate_segments = []
     statutory = len(paid_dates) if paid_dates is not None else None
     employee_no = (row.employee_no if row else person.employee_no) or ""
     name = row.person_name if row else person.name
+    meta = person_meta or {}
     values.update(
         B=ordinal,
         C=employee_no,
+        D=meta.get("recruitment_number"),
         E=name,
         G=person.employment_type,
         H=person.organization.organization_name if person.organization else None,
         I=person.position.position_name if person.position else None,
+        K=meta.get("contract_start"),
     )
     if not employee_no:
         issues.append("缺少员工编号，不能以姓名代替。")
@@ -334,6 +341,34 @@ def _trial_row(
         issues.append("带薪年假来源未确认，或跨月审批尚未分摊。")
     if row is None and "exception_kind" not in extra:
         issues.append("本月缺少该员工的考勤记录，未按零出勤计薪。")
+    if versions and workdays is not None:
+        try:
+            preview_spans = employment_spans(assignments, start, end, person, exit_date)
+            if preview_spans:
+                preview_segments, preview_used = salary_segments(
+                    versions, preview_spans, workdays, paid_dates=paid_dates
+                )
+                if len(preview_segments) > 1:
+                    repeats = Counter(v.pk for v in preview_used)
+                    rate_segments = [
+                        {
+                            "segment_key": (
+                                str(v.pk)
+                                if repeats[v.pk] == 1
+                                else f"{v.pk}@{s['starts_on'].isoformat()}"
+                            ),
+                            "version_id": v.pk,
+                            "version_no": v.version_no,
+                            "kind": s["kind"],
+                            "starts_on": s["starts_on"].isoformat(),
+                            "ends_on": s["ends_on"].isoformat(),
+                            "working_capacity": _text(s["working_capacity"]),
+                            "paid_capacity": _text(s.get("paid_capacity", s["working_capacity"])),
+                        }
+                        for v, s in zip(preview_used, preview_segments, strict=True)
+                    ]
+        except ValueError:
+            rate_segments = []
     return {
         **extra,
         "person_id": person.pk,
@@ -342,6 +377,8 @@ def _trial_row(
         "salary_line": row.salary_line if row else "",
         "entity_id": entity_id,
         "profile_versions": [v.version_no for v in versions],
+        "rate_approval_version": db_rate_version,
+        "rate_segments": rate_segments,
         "columns": values,  # AU 与例外代扣结清后才投影为文本，保留折算分项的精确分数。
         "issues": issues,
     }
@@ -403,6 +440,12 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
     contracts = hr.payroll_latest_contract_companies(
         ids, start=start, end=end, include_conflicts=True
     )
+    trial_meta = hr.payroll_trial_person_meta(ids, as_of=end)
+    db_rate_versions = dict(
+        PayrollRateApproval.objects.filter(cycle=cycle, person_id__in=ids).values_list(
+            "person_id", "version"
+        )
+    )
     entity_names = dict(
         PayrollEntity.objects.filter(is_enabled=True).order_by("pk").values_list("pk", "name")
     )
@@ -447,8 +490,10 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
             exit_date=exits.get(pid),
             fund_refs=fund_refs.get(pid, ()),
             contract_company=contracts.get(pid),
+            person_meta=trial_meta.get(pid),
             entity_id_by_name=entity_id_by_name,
             tax_split=tax_split,
+            db_rate_version=db_rate_versions.get(pid, 0),
         )
         if "leave_coverage_ref" in item:
             facts[pid].references["leave_coverage"] = item["leave_coverage_ref"]

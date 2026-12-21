@@ -155,6 +155,8 @@ class CommissionTotalOut(Schema):
 
 class CommissionLossOut(Schema):
     person_id: int
+    employee_no: str = ""
+    name: str = ""
     opening: str | None
     profit: str
     offset: str | None
@@ -182,6 +184,8 @@ class CommissionAllocationOut(Schema):
     role: str
     project_id: int | None
     person_id: int
+    employee_no: str = ""
+    name: str = ""
     amount: str
     basis: str
 

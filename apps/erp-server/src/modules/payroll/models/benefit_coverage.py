@@ -233,3 +233,43 @@ class CoverageFundContribution(CoverageRecord):
                 name="cov_contrib_receipt_type",
             ),
         ]
+
+
+class CoverageRuleConfig(CoverageRecord):
+    """公积金与雇主责任险月度办理规则数据库配置（自动顺延至后续月份，支持环境变量显式覆写）。"""
+
+    kind = models.CharField(max_length=12, choices=(("FUND", "公积金"), ("LIABILITY", "责任险")))
+    effective_from_month = models.DateField()
+    version_label = models.CharField(max_length=64)
+    source_ref = models.CharField(max_length=128)
+    config_json = models.JSONField(default=dict)
+    is_active = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=1)
+    updated_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=("kind", "effective_from_month"), name="cov_rule_cfg_kind_month_uq"
+            )
+        ]
+
+
+class CoverageIncidentRecord(CoverageRecord):
+    """雇主责任险人员记录下的出险补充备注与加密附件留痕（不改写人事主库资料）。"""
+
+    profile = models.ForeignKey(CoverageProfile, on_delete=models.PROTECT, related_name="incidents")
+    note = models.CharField(max_length=500)
+    attachment_name = models.CharField(max_length=200, blank=True)
+    fingerprint = models.CharField(max_length=64, blank=True)
+    encrypted_stage = models.BinaryField(null=True)
+    key_version = models.CharField(max_length=64, blank=True)
+    storage_path = models.CharField(max_length=300, blank=True)
+    archive_state = models.CharField(max_length=12, default="NONE")
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()

@@ -92,4 +92,60 @@ describe('月薪核对与归档页（无人工锁账/反锁按钮）', () => {
       }),
     );
   });
+
+  it('已归档月份向具备更正重开权限的用户提供受控飞书更正审批入口（仍无随意人工解锁按钮）', async () => {
+    get.mockResolvedValue(
+      ok({
+        notices: [],
+        month: '2026-12',
+        state: 'LOCKED',
+        revision: 6,
+        next_version: 2,
+        active_close_id: 19,
+        active_version: 1,
+        linked_approval_ref: 'FEISHU-V1-APPROVED',
+        calculation_id: null,
+        digest: 'b'.repeat(64),
+        history: [
+          {
+            id: 19,
+            version: 1,
+            locked_at: '2026-12-18T10:00:00Z',
+            digest: 'b'.repeat(64),
+            approval_ref: 'FEISHU-V1-APPROVED',
+            mode: 'ARCHIVED',
+          },
+        ],
+      }),
+    );
+    post.mockResolvedValue(
+      ok({ month: '2026-12', action: 'REOPEN', receipt_id: 9, reference: 19 }),
+    );
+    renderClosing('prepare_monthly_salary', 'reopen_monthly_salary');
+    expect(await screen.findByText(/已归档 · 修改次数 6 · 当前生效版本 V1/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /核验飞书终审并锁账/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /反锁并建立更正版/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '关联飞书更正审批开启重算' }));
+    const modal = within(await screen.findByRole('dialog'));
+    fireEvent.change(modal.getByLabelText('飞书更正审批单号'), {
+      target: { value: 'FEISHU-CORR-202612-V2' },
+    });
+    fireEvent.change(modal.getByLabelText('更正原因'), {
+      target: { value: '补录个别员工漏报个税扣除后发起 V2 重算' },
+    });
+    fireEvent.click(modal.getByRole('button', { name: '确认提交' }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/v1/payroll/closing/reopen', {
+        body: {
+          month: expect.stringMatching(/^\d{4}-\d{2}$/),
+          expected_revision: 6,
+          version: 1,
+          approval_ref: 'FEISHU-CORR-202612-V2',
+          reason: '补录个别员工漏报个税扣除后发起 V2 重算',
+          idempotency_key: expect.any(String),
+        },
+      }),
+    );
+  });
 });

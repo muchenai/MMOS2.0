@@ -149,6 +149,9 @@ from .use_cases.payroll_closing import (
 )
 from .use_cases.payroll_closing import payroll_period_assignments as payroll_period_assignments
 from .use_cases.payroll_closing import (
+    payroll_trial_person_meta as payroll_trial_person_meta,
+)
+from .use_cases.payroll_closing import (
     verified_training_payroll_owners as verified_training_payroll_owners,
 )
 from .use_cases.people import import_directory_people, require_people_admin, save_person
@@ -1778,6 +1781,7 @@ __all__ += [
     "apply_payroll_monthly_cost_label",
     "auto_initialize_person_payroll_bank_card",
     "is_cmb_bank_name",
+    "payroll_trial_person_meta",
     "person_payroll_bank_cards",
     "reveal_person_payroll_bank_card_number",
     "switch_person_payroll_bank_card",

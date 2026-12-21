@@ -5,9 +5,11 @@ from .benefit_coverage import (
     CoverageBill,
     CoverageBillLine,
     CoverageEvidence,
+    CoverageIncidentRecord,
     CoverageNotice,
     CoverageOperation,
     CoverageProfile,
+    CoverageRuleConfig,
     CoverageTask,
 )
 from .benefit_coverage import (
@@ -19,6 +21,7 @@ from .benefit_coverage import (
 from .close_sources import (
     PayrollClosingNotice,
     PayrollNativeInputs,
+    PayrollRateApproval,
 )
 from .close_sources import (
     PayrollCompanyBorneSocial as PayrollCompanyBorneSocial,
@@ -137,6 +140,7 @@ __all__ = [
     "PayrollCompanyBorneSocial",
     "PayrollClosingNotice",
     "PayrollNativeInputs",
+    "PayrollRateApproval",
     "PayrollSourceClaim",
     "PayrollApprovedCost",
     "PayrollCalculation",
@@ -148,9 +152,11 @@ __all__ = [
     "CoverageBill",
     "CoverageBillLine",
     "CoverageEvidence",
+    "CoverageIncidentRecord",
     "CoverageNotice",
     "CoverageOperation",
     "CoverageProfile",
+    "CoverageRuleConfig",
     "CoverageTask",
     "ProfitCommissionAllocation",
     "ProfitCommissionBatch",

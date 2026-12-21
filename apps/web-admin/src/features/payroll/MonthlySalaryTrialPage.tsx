@@ -12,6 +12,7 @@ import { canOpenTaxFiling, canViewMonthlyTrial } from './access';
 import { TaxFiling } from './filing/TaxFiling';
 import { ArrearsImport } from './ArrearsImport';
 import { MonthlyAdjustmentModal } from './MonthlyAdjustmentModal';
+import { MonthlyRateApprovalModal } from './MonthlyRateApprovalModal';
 import { MonthlyReconciliation } from './MonthlyReconciliation';
 import { monthlyTrialApi, type TrialRow } from './monthlyTrialApi';
 import { salaryIssueLabel, trialColumns } from './monthlyTrialColumns';
@@ -55,10 +56,12 @@ function TrialRows({ month, employeeNo, page, onPage, canAdjust, onDenied }: {
     month, employee_no: employeeNo || undefined, offset: (page - 1) * pageSize, limit: pageSize,
   }, signal), [month, employeeNo, page]), onDenied);
   const [editing, setEditing] = useState<number>();
+  const [approvingRate, setApprovingRate] = useState<number>();
   const data = state.data;
   if (state.error || !data) return <ResourceState error={state.error} reload={state.reload} />;
   if (data.state === 'NOT_SEALED') return <Alert showIcon type="info" title={`${month} 的月度考勤尚未封口`} description="考勤封口后可查看本月试算明细。" />;
   const selected = data.items.find(row => row.person_id === editing);
+  const rateSelected = data.items.find(row => row.person_id === approvingRate);
   return <Space orientation="vertical" style={{ width: '100%' }}>
     <Alert showIcon type="warning" title={data.state === 'EMPTY' ? '本月考勤已封口，暂无明细' : `本月试算草稿（考勤版本 V${data.cycle_version}）`} description={<>
       <div>封口时间：{formatDateTime(data.sealed_at)}。横线表示待补或不适用。</div>
@@ -71,10 +74,12 @@ function TrialRows({ month, employeeNo, page, onPage, canAdjust, onDenied }: {
         { title: '员工编号', dataIndex: 'employee_no' }, { title: '姓名', dataIndex: 'name' },
         ...['L', 'M', 'O', 'P', 'AA', 'AD', 'AF', 'AG', 'AU', 'AV', 'BA', 'BB'].map(code => ({ title: trialColumns[code], key: code, render: (_: unknown, row: TrialRow) => <Cell row={row} code={code} /> })),
         { title: '核对提示', render: (_: unknown, row: TrialRow) => `${row.issues.length} 项` },
-        ...(canAdjust ? [{ title: '操作', key: 'adjust', render: (_: unknown, row: TrialRow) => <Button size="small" onClick={() => setEditing(row.person_id)}>调整薪资</Button> }] : []),
+        ...(canAdjust ? [{ title: '操作', key: 'adjust', render: (_: unknown, row: TrialRow) => <Space wrap><Button size="small" onClick={() => setEditing(row.person_id)}>调整薪资</Button>{(row.rate_segments?.length ?? 0) > 1 && <Button size="small" onClick={() => setApprovingRate(row.person_id)}>分段计薪核定</Button>}</Space> }] : []),
       ]} expandable={{ expandedRowRender: row => <RowDetails row={row} /> }} />
     {canAdjust && selected && <MonthlyAdjustmentModal key={`${selected.person_id}/${selected.adjustment_version}`} row={selected} month={month}
       onClose={() => setEditing(undefined)} onReload={() => { setEditing(undefined); state.reload(); }} onDenied={onDenied} />}
+    {canAdjust && rateSelected && <MonthlyRateApprovalModal key={`${rateSelected.person_id}/${rateSelected.rate_approval_version ?? 0}`} row={rateSelected} month={month}
+      onClose={() => setApprovingRate(undefined)} onReload={() => { setApprovingRate(undefined); state.reload(); }} onDenied={onDenied} />}
   </Space>;
 }
 

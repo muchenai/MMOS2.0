@@ -184,11 +184,11 @@ def _text(value: object) -> str:
 
 
 def _document(value: object) -> str:
-    # 数字单元格即使位数不长，也无法证明没丢前导零。文本不转数字、不做大小写替换。
+    # 数字单元格无法证明没丢前导零；纯文本统一全角括号与大写后缀（如 18 位 x、港澳台证及护照）。
     text = _text(value)
     if not text or _NUMERIC_ID.fullmatch(text) or any(c in "*•…" or c.isspace() for c in text):
         return ""
-    return text
+    return text.replace("（", "(").replace("）", ")").upper()
 
 
 def _money(value: object, *, dash_zero: bool = False) -> Decimal:
@@ -220,10 +220,15 @@ def _period(value: object) -> date | None:
 
 
 def _employee_no(value: object) -> str | None:
-    # 复核提示只接受员工编号，不回显疑似填错到工号栏的证件号。
-    return (
-        value if isinstance(value, str) and re.fullmatch(r"MCE[A-Za-z0-9_-]{1,40}", value) else None
-    )
+    # 复核提示接受合规员工编号（含非 MCE 前缀工号），不回显疑似填错到工号栏的证件号。
+    if not isinstance(value, str):
+        return None
+    code = value.strip()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{1,42}", code) or re.fullmatch(
+        r"[0-9]{15}|[0-9]{17}[0-9Xx]", code
+    ):
+        return None
+    return code
 
 
 def _positive_id(value: object) -> bool:

@@ -39,8 +39,6 @@ from modules.hr.services import (
 from modules.iam.services import attach_user_names
 
 from ..models import (
-    MonthlyPayrollDraft,
-    PayrollCalculation,
     PayrollCardChangeLog,
     PayrollCostGradeLog,
     PayrollEntity,
@@ -1037,6 +1035,7 @@ def create_payroll_profile(
         actor=user,
         reason="个人薪资建档自动定级",
     )
+    _withdraw_changed_version_months(profile, effective_from)
 
     record_payroll_sensitive_audit(
         actor=user,
@@ -1074,16 +1073,9 @@ def create_payroll_profile(
 
 def _withdraw_calculated_drafts(person_id: int, affected: Q) -> None:
     """只撤回计算时包含该人员的未终审版本，保留已归档月份的原始凭据。"""
-    captured = PayrollCalculation.objects.filter(
-        draft_id=OuterRef("pk"),
-        revision=OuterRef("revision"),
-        snapshot__rows__contains=[{"person_id": person_id}],
-    )
-    MonthlyPayrollDraft.objects.filter(
-        affected,
-        Exists(captured),
-        state=MonthlyPayrollDraft.State.CALCULATED,
-    ).update(state=MonthlyPayrollDraft.State.COLLECTING, revision=F("revision") + 1)
+    from .monthly_adjustments import withdraw_person_calculated_drafts
+
+    withdraw_person_calculated_drafts(person_id, affected)
 
 
 def _withdraw_changed_version_months(profile: PayrollPersonProfile, effective_from: date) -> None:
@@ -1462,6 +1454,9 @@ def add_payroll_line_segment(
     profile.version += 1
     profile.updated_by = user
     profile.save(update_fields=["salary_line", "version", "updated_by", "updated_at"])
+    _withdraw_calculated_drafts(
+        profile.person_id, Q(cycle__month__gte=effective_from.replace(day=1))
+    )
     record_payroll_sensitive_audit(
         actor=user,
         action="payroll_profile.line_segment_added",

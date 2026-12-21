@@ -104,6 +104,9 @@ def switch_payroll_card(
         account_number=account_number,
         source_reference=approval_ref,
     )
+    from .monthly_adjustments import withdraw_person_calculated_drafts
+
+    withdraw_person_calculated_drafts(person_id)
     before = result["before"] or {}
     after = result["after"]
     now = timezone.now()

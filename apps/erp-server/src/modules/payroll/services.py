@@ -296,6 +296,7 @@ __all__ += ["arrears"]
 from .use_cases.monthly_adjustments import adjustment_receipt, save_monthly_adjustment  # noqa: E402
 from .use_cases.monthly_reconciliation import monthly_salary_reconciliation  # noqa: E402
 from .use_cases.monthly_salary_trial import monthly_salary_trial  # noqa: E402
+from .use_cases.rate_evidence import rate_approval_receipt, save_monthly_rate_approval  # noqa: E402
 
 
 def confirmed_benefits_for_monthly_salary(*, month, person_ids):
@@ -397,6 +398,8 @@ __all__ += [
     "monthly_salary_trial",
     "save_monthly_adjustment",
     "adjustment_receipt",
+    "save_monthly_rate_approval",
+    "rate_approval_receipt",
     "inspect_statutory_template",
     "StatutoryTemplateError",
     "STATUTORY_MAX_FILES",

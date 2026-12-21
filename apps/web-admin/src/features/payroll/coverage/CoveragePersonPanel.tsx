@@ -13,7 +13,10 @@ export function CoveragePersonPanel({ personId }: { personId: number }) {
   return <section aria-label="公积金参保档案"><Typography.Title level={5}>公积金参保档案</Typography.Title>
     {state.data ? <Table size="small" rowKey="id" dataSource={state.data.profiles} pagination={false} locale={{ emptyText: '暂无公积金档案' }} columns={[
       { title: '缴存主体', dataIndex: 'entity_name' }, { title: '当前状态', dataIndex: 'state', render: (v: string) => labels[v] ?? v },
-      { title: '缴存基数', dataIndex: 'base' }, { title: '代缴说明', dataIndex: 'note' },
+      { title: '缴存基数', dataIndex: 'base' },
+      { title: '个人比例', dataIndex: 'personal_rate', render: (v: string | null) => (v ? `${v}%` : '—') },
+      { title: '单位比例', dataIndex: 'employer_rate', render: (v: string | null) => (v ? `${v}%` : '—') },
+      { title: '代缴说明', dataIndex: 'note' },
       { title: '缴存城市', dataIndex: 'city' }, { title: '账号尾号', dataIndex: 'account_tail' }, { title: '起缴月', dataIndex: 'start_month' }, { title: '封存月', dataIndex: 'stop_month' },
     ]} /> : <ResourceState error={state.error} reload={state.reload} />}
   </section>;

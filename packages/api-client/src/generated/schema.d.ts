@@ -10885,6 +10885,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organization/calendar-days/statutory-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Statutory Paid Holidays */
+        get: operations["modules_organization_calendar_api_get_statutory_paid_holidays"];
+        /** Save Statutory Paid Holidays */
+        put: operations["modules_organization_calendar_api_save_statutory_paid_holidays"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/calendar-days/sync-policy": {
         parameters: {
             query?: never;
@@ -12066,6 +12084,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/coverage/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Coverage Config */
+        post: operations["modules_payroll_coverage_api_coverage_config"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/coverage/evidence": {
         parameters: {
             query?: never;
@@ -12111,6 +12146,40 @@ export interface paths {
         put?: never;
         /** Coverage Generate */
         post: operations["modules_payroll_coverage_api_coverage_generate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/coverage/incident-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Coverage Incident File */
+        post: operations["modules_payroll_coverage_api_coverage_incident_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/coverage/incident-note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Coverage Incident Note */
+        post: operations["modules_payroll_coverage_api_coverage_incident_note"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12436,6 +12505,23 @@ export interface paths {
         put?: never;
         /** Save Adjustment */
         post: operations["modules_payroll_draft_api_save_adjustment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/monthly-trial/rate-approvals/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Rate Approval */
+        post: operations["modules_payroll_draft_api_save_rate_approval"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19272,6 +19358,11 @@ export interface components {
             holiday_name: string;
             /** Id */
             id: number;
+            /**
+             * Is Statutory Paid Holiday
+             * @default false
+             */
+            is_statutory_paid_holiday: boolean;
             /** Is Working Day */
             is_working_day: boolean;
             /** Source */
@@ -19304,6 +19395,45 @@ export interface components {
             items: components["schemas"]["CalendarDayOut"][];
             /** Missing Days */
             missing_days: string[];
+        };
+        /** CalendarStatutoryPaidInput */
+        CalendarStatutoryPaidInput: {
+            /** Company Id */
+            company_id: number;
+            /** Month */
+            month: string;
+            /** Paid Dates */
+            paid_dates?: string[];
+            /** Source Ref */
+            source_ref: string;
+        };
+        /** CalendarStatutoryPaidOut */
+        CalendarStatutoryPaidOut: {
+            /**
+             * Calendar Digest
+             * @default
+             */
+            calendar_digest: string;
+            /** Company Id */
+            company_id: number;
+            /** Configured */
+            configured: boolean;
+            /** Month */
+            month: string;
+            /** Paid Dates */
+            paid_dates?: string[];
+            /** Source */
+            source: string;
+            /**
+             * Source Ref
+             * @default
+             */
+            source_ref: string;
+            /**
+             * Version
+             * @default 0
+             */
+            version: number;
         };
         /** CalendarSyncPolicyInput */
         CalendarSyncPolicyInput: {
@@ -21307,8 +21437,18 @@ export interface components {
             amount: string;
             /** Basis */
             basis: string;
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
             /** Line */
             line: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
             /** Person Id */
             person_id: number;
             /** Project Id */
@@ -21753,8 +21893,18 @@ export interface components {
             closing: string | null;
             /** Commission */
             commission: string | null;
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
             /** Mpr */
             mpr: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
             /** Offset */
             offset: string | null;
             /** Opening */
@@ -24308,6 +24458,46 @@ export interface components {
             /** Preview Digest */
             preview_digest: string;
         };
+        /** CoverageIncidentIn */
+        CoverageIncidentIn: {
+            /**
+             * Kind
+             * @default LIABILITY
+             * @constant
+             */
+            kind: "LIABILITY";
+            /** Note */
+            note: string;
+            /** Profile Id */
+            profile_id: number;
+        };
+        /** CoverageIncidentOut */
+        CoverageIncidentOut: {
+            /**
+             * Archive
+             * @default NONE
+             */
+            archive: string;
+            /**
+             * Attachment Name
+             * @default
+             */
+            attachment_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Fingerprint
+             * @default
+             */
+            fingerprint: string;
+            /** Id */
+            id: number;
+            /** Note */
+            note: string;
+        };
         /** CoverageIssue */
         CoverageIssue: {
             /** Code */
@@ -24363,6 +24553,11 @@ export interface components {
              */
             department: string;
             /**
+             * Display State
+             * @default
+             */
+            display_state: string;
+            /**
              * Document Tail
              * @default
              */
@@ -24397,6 +24592,8 @@ export interface components {
             entity_name: string;
             /** Id */
             id: number;
+            /** Incidents */
+            incidents?: components["schemas"]["CoverageIncidentOut"][];
             /**
              * Location
              * @default
@@ -24597,6 +24794,48 @@ export interface components {
             /** Verified Not Delivered */
             verified_not_delivered: boolean;
         };
+        /** CoverageRuleConfigIn */
+        CoverageRuleConfigIn: {
+            /** Bill Columns */
+            bill_columns?: {
+                [key: string]: string;
+            } | null;
+            /** Billing Mode */
+            billing_mode?: ("FIXED" | "ITEMIZED_ACTUAL") | null;
+            /** Change Columns */
+            change_columns?: {
+                [key: string]: string;
+            } | null;
+            /** Cutoff Day */
+            cutoff_day?: number | null;
+            /** Effective From Month */
+            effective_from_month: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "FUND" | "LIABILITY";
+            /** Monthly Premium */
+            monthly_premium?: string | null;
+            /** Opt In Person Ids */
+            opt_in_person_ids?: number[];
+            /** Refund Mode */
+            refund_mode?: ("SAME_MONTH_ACTUAL" | "NEXT_MONTH_CREDIT" | "CALENDAR_PRORATA") | null;
+            /** Refund Starts */
+            refund_starts?: ("STOP_DAY" | "DAY_AFTER_STOP") | null;
+            /** Source Entities */
+            source_entities: {
+                [key: string]: number;
+            };
+            /** Source Ref */
+            source_ref: string;
+            /** Variance Threshold */
+            variance_threshold?: string | null;
+            /** Version Label */
+            version_label: string;
+            /** Warn Before Days */
+            warn_before_days?: number | null;
+        };
         /** CoverageSubmitIn */
         CoverageSubmitIn: {
             /** Expected Version */
@@ -24643,8 +24882,12 @@ export interface components {
         CoverageWorkspaceOut: {
             /** Alerts */
             alerts: components["schemas"]["CoverageIssue"][];
+            /** All Entities */
+            all_entities?: components["schemas"]["CoverageEntityOut"][];
             /** Bills */
             bills: components["schemas"]["CoverageBillOut"][];
+            /** Companies */
+            companies?: components["schemas"]["CoverageEntityOut"][];
             /** Count */
             count: number;
             /** Entities */
@@ -24655,6 +24898,10 @@ export interface components {
             notices: components["schemas"]["CoverageNoticeOut"][];
             /** Profiles */
             profiles: components["schemas"]["CoveragePersonOut"][];
+            /** Rule Config */
+            rule_config?: {
+                [key: string]: unknown;
+            } | null;
             /** Tasks */
             tasks: components["schemas"]["CoverageTaskOut"][];
             /** Version */
@@ -29396,6 +29643,13 @@ export interface components {
             person_id: number;
             /** Profile Versions */
             profile_versions: number[];
+            /**
+             * Rate Approval Version
+             * @default 0
+             */
+            rate_approval_version: number;
+            /** Rate Segments */
+            rate_segments?: components["schemas"]["RateSegmentOut"][];
             /** Salary Line */
             salary_line: string;
             /** Source Refs */
@@ -39837,6 +40091,92 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** RateApprovalIn */
+        RateApprovalIn: {
+            /** Annual Dates */
+            annual_dates?: {
+                [key: string]: string;
+            } | null;
+            /** Annual Policy */
+            annual_policy?: ("PRE_CHANGE" | "LEAVE_SEGMENTS") | null;
+            /** Exit Date */
+            exit_date?: string | null;
+            /** Expected Version */
+            expected_version: number;
+            /** Fact Ref */
+            fact_ref?: string | null;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /**
+             * Mode
+             * @default REGULAR
+             * @enum {string}
+             */
+            mode: "REGULAR" | "ARREARS_ONLY" | "FEES_ONLY";
+            /** Month */
+            month: string;
+            /** Monthly Equivalents */
+            monthly_equivalents?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            } | null;
+            /** Overtime Days */
+            overtime_days?: {
+                [key: string]: string;
+            } | null;
+            /** Paid Days */
+            paid_days?: {
+                [key: string]: string;
+            } | null;
+            /** Part Time Default Zero */
+            part_time_default_zero?: boolean | null;
+            /** Reason */
+            reason: string;
+            /** Source Ref */
+            source_ref: string;
+        };
+        /** RateApprovalOut */
+        RateApprovalOut: {
+            /** Basis Digest */
+            basis_digest: string;
+            /** Id */
+            id: number;
+            /** Mode */
+            mode: string;
+            /** Month */
+            month: string;
+            /** Person Id */
+            person_id: number;
+            /** Reason */
+            reason: string;
+            /** Source Ref */
+            source_ref: string;
+            /** Version */
+            version: number;
+        };
+        /** RateSegmentOut */
+        RateSegmentOut: {
+            /** Ends On */
+            ends_on: string;
+            /** Kind */
+            kind: string;
+            /** Paid Capacity */
+            paid_capacity: string;
+            /** Segment Key */
+            segment_key: string;
+            /** Starts On */
+            starts_on: string;
+            /** Version Id */
+            version_id: number;
+            /** Version No */
+            version_no: number;
+            /** Working Capacity */
+            working_capacity: string;
+        };
         /** ReadRequestAccepted */
         ReadRequestAccepted: {
             /**
@@ -43506,6 +43846,11 @@ export interface components {
         };
         /** SlipSummaryOut */
         SlipSummaryOut: {
+            /**
+             * As
+             * @default 0.00
+             */
+            AS: string;
             /** Au */
             AU: string;
             /** Ba */
@@ -96685,6 +97030,143 @@ export interface operations {
             };
         };
     };
+    modules_organization_calendar_api_get_statutory_paid_holidays: {
+        parameters: {
+            query: {
+                company_id: number;
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarStatutoryPaidOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_calendar_api_save_statutory_paid_holidays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarStatutoryPaidInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarStatutoryPaidOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_organization_calendar_api_calendar_sync_policy: {
         parameters: {
             query: {
@@ -102133,6 +102615,86 @@ export interface operations {
             };
         };
     };
+    modules_payroll_coverage_api_coverage_config: {
+        parameters: {
+            query: {
+                idempotency_key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoverageRuleConfigIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_payroll_coverage_api_coverage_evidence: {
         parameters: {
             query: {
@@ -102305,6 +102867,175 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CoverageGenerateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_coverage_api_coverage_incident_file: {
+        parameters: {
+            query: {
+                idempotency_key: string;
+                kind?: "LIABILITY";
+                profile_id: number;
+                note: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_coverage_api_coverage_incident_note: {
+        parameters: {
+            query: {
+                idempotency_key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoverageIncidentIn"];
             };
         };
         responses: {
@@ -103822,6 +104553,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalaryAdjustmentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_draft_api_save_rate_approval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RateApprovalIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateApprovalOut"];
                 };
             };
             /** @description Unauthorized */

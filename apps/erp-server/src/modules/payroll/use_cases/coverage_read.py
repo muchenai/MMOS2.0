@@ -1,6 +1,7 @@
 """按归属月查询实际费用、办理证据和风险；预检行永远不视为已入账。"""
 
 import csv
+from collections import defaultdict
 from datetime import timedelta
 from hashlib import sha256
 from io import StringIO
@@ -147,6 +148,33 @@ def liability_alerts(month, day, cfg):
     return result
 
 
+def _display_state(
+    kind: str, state: str, task_pair: tuple[str, str] | None, eligibility: str
+) -> str:
+    action = task_pair[0] if task_pair else ""
+    if kind == "LIABILITY":
+        if action == "ADD":
+            return "PENDING_INSURE"
+        if action == "STOP":
+            return "PENDING_CANCEL"
+        if state == "ACTIVE":
+            return "INSURED"
+        if state == "STOPPED":
+            return "CANCELLED"
+        if eligibility == "OFFLINE_INTERN":
+            return "SHOULD_INSURE"
+        return "NONE"
+    if action == "ADD":
+        return "PENDING_ADD"
+    if action == "STOP":
+        return "PENDING_STOP"
+    if action == "DEFER":
+        return "PENDING_DEFER"
+    if action == "BACKPAY":
+        return "PENDING_BACKPAY"
+    return state
+
+
 def profile_rows(profiles, facts):
     from .coverage_common import profile_note
 
@@ -156,9 +184,25 @@ def profile_rows(profiles, facts):
             profile__in=profiles, status__in=("PENDING", "SUBMITTED", "FAILED")
         ).values_list("profile_id", "action", "status")
     }
+    incidents_by_pid = defaultdict(list)
+    if profiles:
+        from ..models.benefit_coverage import CoverageIncidentRecord
+
+        for inc in CoverageIncidentRecord.objects.filter(profile__in=profiles).order_by("-pk"):
+            incidents_by_pid[inc.profile_id].append(
+                {
+                    "id": inc.pk,
+                    "note": inc.note,
+                    "attachment_name": inc.attachment_name,
+                    "fingerprint": inc.fingerprint,
+                    "archive": inc.archive_state,
+                    "created_at": inc.created_at,
+                }
+            )
     result = []
     for p in profiles:
         f = facts.get(p.person_id, {})
+        pair = outstanding.get(p.pk)
         result.append(
             {
                 **f,
@@ -167,8 +211,10 @@ def profile_rows(profiles, facts):
                 "entity_id": p.entity_id,
                 "entity_name": p.entity.name,
                 "entity_enabled": p.entity.is_enabled,
-                "workflow_state": "/".join(outstanding.get(p.pk, ())),
+                "workflow_state": "/".join(pair or ()),
+                "display_state": _display_state(p.kind, p.state, pair, f.get("eligibility", "")),
                 "note": profile_note(p),
+                "incidents": incidents_by_pid[p.pk],
                 "version": p.version,
                 "state": p.state,
                 "start_month": p.start_month,
@@ -272,8 +318,26 @@ def workspace(actor, *, kind, month, person_id=None, offset=0, limit=50):
         if not person_id
         else CoverageNotice.objects.none()
     )
+    from modules.organization.models import Organization
+
+    all_entities = (
+        list(PayrollEntity.objects.filter(is_enabled=True).order_by("pk").values("id", "name"))
+        if not person_id
+        else []
+    )
+    companies = (
+        [
+            {"id": c.pk, "name": c.organization_name}
+            for c in Organization.objects.filter(
+                organization_type="COMPANY", status="ACTIVE"
+            ).order_by("pk")
+        ]
+        if not person_id
+        else []
+    )
     return {
         "version": cfg.get("version"),
+        "rule_config": cfg if (cfg and not person_id) else None,
         "profiles": profiles,
         "tasks": tasks,
         "bills": bills,
@@ -294,6 +358,8 @@ def workspace(actor, *, kind, month, person_id=None, offset=0, limit=50):
         )
         if not person_id
         else [],
+        "all_entities": all_entities,
+        "companies": companies,
     }
 
 
@@ -308,6 +374,7 @@ EXPORT_FIELDS = {
     "department",
     "position",
     "document_tail",
+    "document_number",
     "work_no",
     "employment_type",
 }
@@ -355,6 +422,26 @@ def export_data(kind, month, entity_id, round):
                 raise HttpError(409, "增员人员或归属已变化，不能导出过期名单")
     else:
         facts = {}
+    plain_docs: dict[int, str] = {}
+    if "document_number" in cols and tasks:
+        from ..models import PayrollPersonIdentity
+        from .payroll_identity import decrypt_id_number, id_number_digest_for_lookup
+
+        target_pids = {t.profile.person_id for t in tasks}
+        ident_map = {
+            ident.person_id: ident
+            for ident in PayrollPersonIdentity.objects.filter(person_id__in=target_pids)
+        }
+        for pid in sorted(target_pids):
+            ident = ident_map.get(pid)
+            if ident is None:
+                raise HttpError(
+                    409, f"待导出人员 #{pid} 缺少已核验身份证件密文，无法导出完整证件号"
+                )
+            plain = decrypt_id_number(ident)
+            if id_number_digest_for_lookup(plain) != ident.id_number_digest:
+                raise HttpError(409, f"待导出人员 #{pid} 的身份证件密文校验异常")
+            plain_docs[pid] = plain
     f = StringIO(newline="")
     writer = csv.writer(f)
 
@@ -370,6 +457,7 @@ def export_data(kind, month, entity_id, round):
     for t in tasks:
         row = {
             **facts.get(t.profile.person_id, {}),
+            "document_number": plain_docs.get(t.profile.person_id, ""),
             "entity_name": t.profile.entity.name,
             "action": t.action,
             "event_on": t.event_on.isoformat(),
@@ -381,8 +469,27 @@ def export_data(kind, month, entity_id, round):
 
 
 def export_meta(user, kind, *, month, entity_id, round=None):
+    from .payroll_audit import record_payroll_sensitive_audit
+
     m = month_start(month)
+    cfg = policy(kind, m)
+    include_plain_doc = "document_number" in (cfg.get("change_columns") or {})
     _, fp, count = export_data(kind, m, entity_id, round)
+    record_payroll_sensitive_audit(
+        actor=user,
+        action="coverage.roster_exported",
+        object_type="coverage_export",
+        object_id=f"{kind}:{month_text(m)}:{entity_id}",
+        detail={
+            "kind": kind,
+            "month": month_text(m),
+            "entity_id": entity_id,
+            "round": round,
+            "row_count": count,
+            "include_plaintext_id": include_plain_doc,
+        },
+        export_sha256=fp,
+    )
     return outcome(
         status="EXPORTED",
         fingerprint=fp,

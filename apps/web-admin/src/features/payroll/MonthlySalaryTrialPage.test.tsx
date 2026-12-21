@@ -171,4 +171,38 @@ describe('月薪试算', () => {
     expect(screen.queryByText('MCE_TEST_1')).not.toBeInTheDocument();
     expect(get.mock.calls[1][1].signal.aborted).toBe(true);
   });
+
+  it('存在多段薪档时提供分段计薪核定弹窗并提交各段计薪天数', async () => {
+    const segmented = {
+      ...row,
+      columns: { ...row.columns, O: '13.5' },
+      rate_approval_version: 0,
+      rate_segments: [
+        { segment_key: '101', version_id: 101, version_no: 1, kind: 'FULL_TIME', starts_on: '2026-12-01', ends_on: '2026-12-10', working_capacity: '8', paid_capacity: '8' },
+        { segment_key: '102', version_id: 102, version_no: 2, kind: 'FULL_TIME', starts_on: '2026-12-11', ends_on: '2026-12-31', working_capacity: '13', paid_capacity: '13' },
+      ],
+    };
+    get.mockResolvedValueOnce(reply({ ...trial, items: [segmented] })).mockResolvedValue(reply(trial));
+    post.mockResolvedValue(reply({ id: 5, person_id: 1, month: '2026-12', version: 1, mode: 'REGULAR', source_ref: 'RATE-2026-12-1', basis_digest: 'd'.repeat(64), reason: '请假发生在前段' }));
+    render(<MonthlySalaryTrialPage capabilities={caps(true, adjustments)} />);
+    fireEvent.click(await screen.findByRole('button', { name: '分段计薪核定' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText(/V1（2026-12-01/), { target: { value: '4.5' } });
+    fireEvent.change(dialog.getByLabelText(/V2（2026-12-11/), { target: { value: '9' } });
+    fireEvent.change(dialog.getByLabelText('核定说明'), { target: { value: '请假发生在前段' } });
+    fireEvent.click(dialog.getByRole('button', { name: '保存分段核定' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(
+      '/api/v1/payroll/monthly-trial/rate-approvals/{person_id}',
+      expect.objectContaining({
+        params: { path: { person_id: 1 } },
+        body: expect.objectContaining({
+          month: '2026-12',
+          expected_version: 0,
+          mode: 'REGULAR',
+          paid_days: { '101': '4.5', '102': '9' },
+          reason: '请假发生在前段',
+        }),
+      }),
+    ));
+  });
 });

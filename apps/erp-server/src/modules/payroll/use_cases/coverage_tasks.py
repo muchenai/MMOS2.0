@@ -14,7 +14,12 @@ from PIL import Image
 from pypdf import PdfReader
 
 from ..models import PayrollEntity
-from ..models.benefit_coverage import CoverageEvidence, CoverageProfile, CoverageTask
+from ..models.benefit_coverage import (
+    CoverageEvidence,
+    CoverageIncidentRecord,
+    CoverageProfile,
+    CoverageTask,
+)
 from .coverage_common import (
     MAX_FILE,
     authorize,
@@ -414,3 +419,72 @@ def daily_generate(kind, day):
     with transaction.atomic():
         lock_domain()
         return generate(None, kind, preview_digest=None, day=day)
+
+
+def save_incident(
+    user,
+    kind,
+    *,
+    profile_id,
+    note,
+    body=None,
+    fingerprint="",
+    filename="",
+):
+    if kind != "LIABILITY":
+        raise HttpError(422, "出险备注与附件留痕仅适用于雇主责任险人员记录")
+    p = get_object_or_404(
+        CoverageProfile.objects.select_for_update(), pk=profile_id, kind="LIABILITY"
+    )
+    clean_note = (note or "").strip()
+    if not clean_note or len(clean_note) > 500:
+        raise HttpError(422, "出险补充备注不能为空且最多 500 字")
+    key_ver, encrypted, storage_path, archive_state, clean_name = "", None, "", "NONE", ""
+    if body is not None:
+        try:
+            if body.startswith(b"%PDF-"):
+                pdf = PdfReader(BytesIO(body), strict=True)
+                if pdf.is_encrypted or not 1 <= len(pdf.pages) <= 100:
+                    raise ValueError
+            else:
+                with Image.open(BytesIO(body), formats=("JPEG", "PNG")) as img:
+                    if img.width * img.height > 20_000_000:
+                        raise ValueError
+                    img.verify()
+        except Exception:
+            raise HttpError(422, "出险附件须为可读的 PDF、PNG 或 JPEG 文件") from None
+        key_ver, encrypted_bytes = crypt(body)
+        clean_name = (filename or "incident.bin").strip()[:200]
+        try:
+            path = f"payroll/coverage/incidents/{p.pk}/{sha256(encrypted_bytes).hexdigest()}.enc"
+            if not default_storage.exists(path):
+                path = default_storage.save(path, ContentFile(encrypted_bytes))
+            storage_path, archive_state = path, "READY"
+        except Exception:
+            encrypted, archive_state = encrypted_bytes, "STAGED"
+    rec = CoverageIncidentRecord.objects.create(
+        profile=p,
+        note=clean_note,
+        attachment_name=clean_name,
+        fingerprint=fingerprint,
+        encrypted_stage=encrypted,
+        key_version=key_ver,
+        storage_path=storage_path,
+        archive_state=archive_state,
+        actor=user,
+    )
+    record_payroll_sensitive_audit(
+        actor=user,
+        action="coverage.incident_recorded",
+        object_type="coverage_incident",
+        object_id=rec.pk,
+        person_id=p.person_id,
+        reason=clean_note,
+        detail={
+            "profile_id": p.pk,
+            "has_attachment": body is not None,
+            "archive_state": archive_state,
+            "fingerprint": fingerprint,
+        },
+    )
+    return outcome(rec, status="RECORDED", fingerprint=fingerprint or None)

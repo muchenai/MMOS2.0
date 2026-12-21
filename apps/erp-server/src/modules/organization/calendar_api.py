@@ -15,6 +15,8 @@ from .calendar_schemas import (
     CalendarDaysBatchInput,
     CalendarDaysBatchOut,
     CalendarDaysOut,
+    CalendarStatutoryPaidInput,
+    CalendarStatutoryPaidOut,
     CalendarSyncPolicyInput,
     CalendarSyncPolicyOut,
 )
@@ -57,3 +59,13 @@ def calendar_sync_policy(request, company_id: int):
 @router.put("/sync-policy", response={200: CalendarSyncPolicyOut, **ERRORS})
 def save_calendar_sync_policy(request, payload: CalendarSyncPolicyInput):
     return services.save_calendar_sync_policy(request.auth, **payload.model_dump())
+
+
+@router.get("/statutory-paid", response={200: CalendarStatutoryPaidOut, **ERRORS})
+def get_statutory_paid_holidays(request, company_id: int, month: str):
+    return services.get_statutory_paid_holidays(request.auth, company_id=company_id, month=month)
+
+
+@router.put("/statutory-paid", response={200: CalendarStatutoryPaidOut, **ERRORS})
+def save_statutory_paid_holidays(request, payload: CalendarStatutoryPaidInput):
+    return services.save_statutory_paid_holidays(request.auth, **payload.model_dump())

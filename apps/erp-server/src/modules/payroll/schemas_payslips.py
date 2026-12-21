@@ -114,6 +114,7 @@ class SlipSummaryOut(Schema):
     people: int
     states: dict[str, int]
     AU: str
+    AS: str = "0.00"
     BA: str
     BB: str
 

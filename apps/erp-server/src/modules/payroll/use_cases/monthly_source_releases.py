@@ -140,13 +140,21 @@ def _load(group, period, manifest):
 @sensitive_variables()
 def _competing_social_keys(month, fee):
     # 一个费款月只可能对应两个工资月。只比较可独立验真的已核发布件，直接读原件避免相互递归。
+    from .social_security import confirmed_social_security_release
+
     other = fee if month != fee else (fee - timedelta(days=1)).replace(day=1)
     period = other.strftime("%Y-%m")
     registry = settings.PAYROLL_MONTHLY_SOURCE_RELEASES.get(period)
-    if not isinstance(registry, dict) or "insurance" not in registry:
-        return set()
-    data = _load("insurance", period, registry["insurance"])
-    if data["state"] != "CONFIRMED":
+    data = None
+    try:
+        candidate = confirmed_social_security_release(month=other)
+    except ValueError:
+        candidate = None
+    if candidate is not None and candidate.get("state") == "CONFIRMED":
+        data = candidate
+    elif isinstance(registry, dict) and "insurance" in registry:
+        data = _load("insurance", period, registry["insurance"])
+    if not data or data["state"] != "CONFIRMED":
         return set()
     try:
         if social_fee_month(other, data.get("fee_month"), data.get("mapping_ref")) != fee:
@@ -179,6 +187,50 @@ def _release(group, month):
 
         candidate = commissions_services.confirmed_performance(month=month)
         if candidate["state"] == "CONFIRMED":
+            data = candidate
+        elif group not in registry:
+            from ..models import (
+                PayrollCommissionBatch,
+                PayrollCommissionFinalResult,
+                ProfitCommissionBatch,
+            )
+
+            if not ProfitCommissionBatch.objects.filter(month=month).exists():
+                p1_batch = (
+                    PayrollCommissionBatch.objects.filter(month=month, status="ACTIVE")
+                    .order_by("-batch_version", "-pk")
+                    .first()
+                )
+                p1_rows = (
+                    list(PayrollCommissionFinalResult.objects.filter(month=month))
+                    if p1_batch is not None
+                    else []
+                )
+                if p1_batch is not None and p1_rows:
+                    data = {
+                        "state": "CONFIRMED",
+                        "source_ref": f"phase1-commission:{p1_batch.pk}",
+                        "version": p1_batch.batch_version,
+                        "salary_month": period,
+                        "rows": {
+                            r.person_id: {"AH": format(r.final_commission, ".2f")} for r in p1_rows
+                        },
+                        "row_versions": {r.person_id: p1_batch.batch_version for r in p1_rows},
+                        "basis_digests": {
+                            r.person_id: hashlib.sha256(
+                                f"p1-comm:{p1_batch.pk}:{r.person_id}:{r.final_commission:.2f}".encode()
+                            ).hexdigest()
+                            for r in p1_rows
+                        },
+                    }
+    if group == "insurance" and group not in registry:
+        from .social_security import confirmed_social_security_release
+
+        try:
+            candidate = confirmed_social_security_release(month=month)
+        except ValueError:
+            candidate = {"state": "INVALID"}
+        if candidate is not None:
             data = candidate
     if data is None:
         data = (
@@ -220,7 +272,19 @@ def read_publication(group, *, month, person_ids):
     data = _release(group, month)
     if data["state"] != "CONFIRMED":
         return data.copy()
-    selected = {pid: dict(data["rows"][pid]) for pid in person_ids if pid in data["rows"]}
+    zero_fill = group == "insurance" and data.get("native_complete") is True
+    selected = {}
+    for pid in person_ids:
+        if pid in data["rows"]:
+            selected[pid] = dict(data["rows"][pid])
+        elif zero_fill:
+            selected[pid] = {
+                "AW": "0.00",
+                "AX": "0.00",
+                "AY": "0.00",
+                "employer_social": "0.00",
+                "payment_details": [],
+            }
     if group not in DETAIL_FIELD:
         return {**data, "rows": selected}
     field = DETAIL_FIELD[group]

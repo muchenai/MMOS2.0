@@ -98,6 +98,38 @@ class CoverageRetryIn(CoverageKindIn):
     verified_not_delivered: bool
 
 
+class CoverageRuleConfigIn(CoverageKindIn):
+    effective_from_month: MonthText
+    version_label: str = Field(min_length=1, max_length=64)
+    source_ref: str = Field(min_length=1, max_length=128)
+    source_entities: dict[str, PositiveId]
+    opt_in_person_ids: list[PositiveId] = Field(default_factory=list, max_length=1000)
+    billing_mode: Literal["FIXED", "ITEMIZED_ACTUAL"] | None = None
+    refund_mode: Literal["SAME_MONTH_ACTUAL", "NEXT_MONTH_CREDIT", "CALENDAR_PRORATA"] | None = None
+    refund_starts: Literal["STOP_DAY", "DAY_AFTER_STOP"] | None = None
+    cutoff_day: int | None = Field(default=None, ge=1, le=31)
+    warn_before_days: int | None = Field(default=None, ge=0, le=31)
+    monthly_premium: CentText | None = None
+    variance_threshold: CentText | None = None
+    change_columns: dict[str, str] | None = None
+    bill_columns: dict[str, str] | None = None
+
+
+class CoverageIncidentIn(CoverageKindIn):
+    kind: Literal["LIABILITY"] = "LIABILITY"
+    profile_id: PositiveId
+    note: str = Field(min_length=1, max_length=500)
+
+
+class CoverageIncidentOut(Schema):
+    id: int
+    note: str
+    attachment_name: str = ""
+    fingerprint: str = ""
+    archive: str = "NONE"
+    created_at: datetime
+
+
 class CoverageResult(Schema):
     id: int
     object_id: int | None
@@ -156,7 +188,9 @@ class CoveragePersonOut(Schema):
     entity_name: str
     entity_enabled: bool = True
     workflow_state: str = ""
+    display_state: str = ""
     note: str | None = None
+    incidents: list[CoverageIncidentOut] = Field(default_factory=list)
     state: str
     version: int
     created_at: datetime
@@ -243,3 +277,6 @@ class CoverageWorkspaceOut(Schema):
     notices: list[CoverageNoticeOut]
     entities: list[CoverageEntityOut]
     count: int
+    rule_config: dict | None = None
+    all_entities: list[CoverageEntityOut] = Field(default_factory=list)
+    companies: list[CoverageEntityOut] = Field(default_factory=list)
