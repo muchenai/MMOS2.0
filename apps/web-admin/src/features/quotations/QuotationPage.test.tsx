@@ -47,7 +47,7 @@ it("does not offer obsolete quote signing writes even with the old capability", 
 it("explains mandatory review using the server policy while independent bypass is unavailable", async () => {
   current = { ...context, capabilities: { ...caps, submission_policy: { kind: "ORDINARY_QUOTATION", mode: "REQUIRED", policy_version_id: 7, direct: false, blocked_reason: "" } } };
   mount("/quotations/12");
-  expect(await screen.findByText(/本次报价规则 · 普通项目首次报价 · 必须审批/)).toBeInTheDocument();
+  expect(await screen.findByText(/本次报价规则 · 主项目首次报价 · 必须审批/)).toBeInTheDocument();
   expect(screen.queryByText(/提交后报价自动通过/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "提交项目报价" })).toBeEnabled();
 });

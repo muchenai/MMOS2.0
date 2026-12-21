@@ -21,6 +21,7 @@ class TrialWindow:
     start: date | None
     end: date | None
     issue: str | None = None
+    failure_revision: int | None = None
 
     def intersection(self, report, period=None):
         if self.start is None or self.end is None:
@@ -39,7 +40,6 @@ def _windows(project_ids):
             project_id__in=project_ids,
             project__project_origin="NATIVE",
             project__is_legacy=False,
-            project__parent__isnull=True,
         )
         .order_by("project_id", "result_revisions__revision")
         .values_list(
@@ -51,22 +51,41 @@ def _windows(project_ids):
             "result_revisions__result",
             "result_revisions__failure_reason",
             "result_revisions__recorded_at",
+            "result_revisions__action",
+            "result_revisions__failure_revision",
         )
     )
     first, windows = {}, {}
-    for pk, start, trial_start, current_result, current_reason, result, reason, at in rows:
-        if result != "FAILURE":
+    for (
+        pk,
+        start,
+        trial_start,
+        current_result,
+        current_reason,
+        result,
+        reason,
+        at,
+        action,
+        revision,
+    ) in rows:
+        # 每个项目只有一条试标。撤回或更正取消本次窗口，后续重报重新取截止日。
+        if result != "FAILURE" or action == "WITHDRAWN":
+            first.pop(pk, None)
             windows.pop(pk, None)
             if result is None and current_result == "FAILURE" and not current_reason.strip():
                 windows[pk] = TrialWindow(None, None, REASON_MISSING)
+            continue
+        if action and action != "REGISTERED":
             continue
         if not reason.strip():
             windows[pk] = TrialWindow(None, None, REASON_MISSING)
             continue
         end = first.setdefault(pk, timezone.localdate(at, SHANGHAI))
-        if start is None and trial_start:
+        if trial_start:
             start = timezone.localdate(trial_start, SHANGHAI)
-        windows[pk] = TrialWindow(start, end, None if start else START_MISSING)
+        elif revision is not None:
+            start = None  # 2.19 只认实际试标时间，旧无时间记录维持原有项目起点。
+        windows[pk] = TrialWindow(start, end, None if start else START_MISSING, revision)
     return windows
 
 
@@ -90,9 +109,7 @@ def prepare_trial_costs(reports):
     project_ids = {
         r.project_id
         for r in reports
-        if r.project.project_origin == "NATIVE"
-        and not r.project.parent_id
-        and not r.project.is_legacy
+        if r.project.project_origin == "NATIVE" and not r.project.is_legacy
     }
     windows = _windows(project_ids) if project_ids else {}
     pending = []
@@ -101,6 +118,12 @@ def prepare_trial_costs(reports):
         report.trial_cost_window = window
         report.trial_daily_internal = None
         if not window or not window.intersection(report):
+            continue
+        if window.failure_revision is not None:
+            # 新登记按同一份逐日快照转出全部有效成本。旧记录仍按原口径只转内部成本。
+            report.trial_daily_cost = {
+                row["day"]: row.get("cost_exact") for row in report.result.get("daily", ())
+            }
             continue
         report.trial_daily_internal = _daily_internal(report.result)
         if (
@@ -120,7 +143,7 @@ def prepare_trial_costs(reports):
 
 
 def adjust_trial_entry(report, period, entry):
-    """只调整本次日期交集；内部成本转出一次，外部成本和附加费用保留。"""
+    """只调整本次日期交集，不回写快照，不叠加重提和复盘修订。"""
     result = {**entry, "company_borne_cost": Fraction(0), "company_borne_cost_complete": True}
     window = getattr(report, "trial_cost_window", None)
     if not window:
@@ -138,7 +161,11 @@ def adjust_trial_entry(report, period, entry):
         amount = None
     else:
         lo, hi = overlap
-        days = getattr(report, "trial_daily_internal", None) or {}
+        days = (
+            report.trial_daily_cost
+            if window.failure_revision is not None
+            else getattr(report, "trial_daily_internal", None) or {}
+        )
         parts = [days.get((lo + timedelta(days=i)).isoformat()) for i in range((hi - lo).days + 1)]
         amount = (
             sum((Fraction(int(n), int(d)) for n, d in parts), Fraction(0))

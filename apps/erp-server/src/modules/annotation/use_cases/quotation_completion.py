@@ -26,6 +26,8 @@ def establish_quoted_project(actor, project, quote, reason):
     if project.flow_revision >= 7:
         from .project_startup import mark_project_waiting_start
 
+        if quote.is_deferred_completion and project.status != "WAITING_START":
+            return
         mark_project_waiting_start(actor, project, quote, reason)
         return
     from .delivery import _transition

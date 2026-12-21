@@ -32,11 +32,13 @@ export function ProjectEdit({
       { value: "LOW", label: "低" }, { value: "MEDIUM", label: "中" }, { value: "HIGH", label: "高" },
     ] },
   ];
-  const fields = [...basics, ...(allowProgress ? progressFields : [])];
+  const originalValues = pickFields(basics, project);
+  const canEdit = (key: string) => !project.editable_fields || project.editable_fields.includes(key);
+  const fields = [...basics, ...(allowProgress ? progressFields : [])].filter(field => canEdit(field.name));
   const changesFor = (values: Record<string, unknown>) => {
     const submitted = pickFields(fields, values);
     const original = pickFields(fields, project);
-    return { ...Object.fromEntries(Object.entries(submitted).filter(([key, value]) => value !== original[key])), ...applicationRoleChanges(values, project) };
+    return { ...Object.fromEntries(Object.entries(submitted).filter(([key, value]) => value !== original[key])), ...(canEdit("pa_ids") ? applicationRoleChanges(values, project) : {}) };
   };
   const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) =>
     api.projectPeople(project.project_id, query, signal), [project.project_id]);
@@ -52,8 +54,11 @@ export function ProjectEdit({
       }}
     >
       <div className="requirement-fields-grid">
+      {basics.filter(field => !canEdit(field.name)).map(field => <Form.Item key={field.name} label={field.label}>
+        <Input readOnly value={field.options?.find(option => option.value === originalValues[field.name])?.label ?? String(originalValues[field.name] ?? "—")} />
+      </Form.Item>)}
       <FieldInputs fields={fields} compact />
-      {applicationRoleFields.map(({ name, snapshot: role, label, multiple }) => <Form.Item key={role} name={name} label={label}>
+      {canEdit("pa_ids") && applicationRoleFields.map(({ name, snapshot: role, label, multiple }) => <Form.Item key={role} name={name} label={label}>
         {multiple ? <RemoteMultiSelect initialPeople={project[`${role}_people`]} loadOptions={loadPeople} /> : <RemoteSelect kind="people" initialLabel={project[`${role}_name`]} loadOptions={loadPeople} />}
       </Form.Item>)}
       </div>

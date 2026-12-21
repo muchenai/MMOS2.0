@@ -20,7 +20,7 @@ const labels: Record<string, string> = {
   project_name: "项目名称",
   purpose: "用途",
   pm_id: "PM",
-  parent_id: "父项目编号",
+  parent_id: "所属主项目编号",
   status: "状态",
   project_code: "项目编号",
   requirement_id: "需求编号",
@@ -133,7 +133,7 @@ export function ProjectHistory({
         ]}
         values={application.snapshot}
       />
-      {application.snapshot.project_type === "SUBPROJECT" ? <Alert type="info" title="子项目立项无需来源需求或试标" description="名称和报价在子项目立项中一次审核确认。" /> : requirement ? (
+      {application.snapshot.requires_trial != null ? <Descriptions size="small" items={[{key:"type",label:"项目类型",children:application.snapshot.project_type === "SUBPROJECT" ? "子项目" : "主项目"},{key:"trial",label:"试标",children:application.snapshot.requires_trial ? "需要试标" : "跳过试标"},{key:"quote",label:"报价",children:application.snapshot.quotation_timing === "BEFORE_START" ? "启动前报价" : "验收前补价"}]}/> : application.snapshot.project_type === "SUBPROJECT" ? <Alert type="info" title="子项目立项无需来源需求或试标" /> : requirement ? (
         <>
           <Typography.Title level={4}>
             原始需求（版本 {requirement.version}）

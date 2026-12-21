@@ -1078,8 +1078,24 @@ def test_bitable_comment_isolates_records_and_skips_prior_known_ids():
     assert len(comments_store) == 3
 
 
-def test_ensure_field_options_sends_clean_property_options_only():
+def test_ensure_field_options_preserves_all_existing_ids_names_and_property_keys():
     put_payloads = []
+    field_meta = {
+        "field_id": "fldNKpXEOv",
+        "field_name": "归属项目/岗位",
+        "type": 3,
+        "property": {
+            "read_only_flag": True,
+            "options_type": 0,
+            "options": [
+                {"id": "opt1", "name": "视频caption标注项目", "color": 2, "extra_attr": "keep"},
+                {"id": "opt2", "name": "视频Caption标注项目", "color": 4},
+                {"id": "opt3", "name": "中文语音评测", "color": 1},
+                {"id": "opt4", "name": "中文语音评测 ", "color": 3},
+                {"id": "opt_empty", "name": "   ", "color": 1},
+            ],
+        },
+    }
 
     def handle(request):
         if "tenant_access_token" in str(request.url):
@@ -1087,6 +1103,10 @@ def test_ensure_field_options_sends_clean_property_options_only():
         if request.url.path.endswith("/tenant/query"):
             return httpx.Response(
                 200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/fields") and request.method == "GET":
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": [field_meta], "has_more": False}}
             )
         if request.url.path.endswith("/fields/fldNKpXEOv") and request.method == "PUT":
             body = json.loads(request.content)
@@ -1107,41 +1127,36 @@ def test_ensure_field_options_sends_clean_property_options_only():
             )
         raise AssertionError(f"Unexpected call {request.method} {request.url}")
 
-    field_meta = {
-        "field_id": "fldNKpXEOv",
-        "field_name": "归属项目/岗位",
-        "type": 3,
-        "property": {
-            "read_only_flag": True,
-            "options_type": 0,
-            "options": [
-                {"id": "opt1", "name": "AI项目", "color": 2, "extra_readonly": "drop_me"},
-                {"id": "opt_empty", "name": "   ", "color": 1},
-                {"id": "opt2", "name": "标注组", "color": True},
-                {"id": "opt3", "name": "研发部", "color": -1},
-                {"id": "opt_dup", "name": " ai项目 ", "color": 4},
-            ],
-        },
-    }
     updated = FeishuRecruitmentClient(httpx.MockTransport(handle)).ensure_field_options(
-        field_meta, ["  ai项目 ", "  新项目Alpha  ", "新项目alpha", "   "]
+        field_meta, ["  新项目Alpha  ", "新项目alpha", "   "]
     )
     assert len(put_payloads) == 1
     sent = put_payloads[0]
     assert sent["field_name"] == "归属项目/岗位"
     assert sent["type"] == 3
-    assert list(sent["property"].keys()) == ["options"]
+    # 完整保留 property 除 options 外的已有属性
+    assert sent["property"]["read_only_flag"] is True
+    assert sent["property"]["options_type"] == 0
+    # 100% 原样保留所有历史选项的 id/name/color 及自定义属性，仅追加新选项
     assert sent["property"]["options"] == [
-        {"id": "opt1", "name": "AI项目", "color": 2},
-        {"id": "opt2", "name": "标注组"},
-        {"id": "opt3", "name": "研发部"},
+        {"id": "opt1", "name": "视频caption标注项目", "color": 2, "extra_attr": "keep"},
+        {"id": "opt2", "name": "视频Caption标注项目", "color": 4},
+        {"id": "opt3", "name": "中文语音评测", "color": 1},
+        {"id": "opt4", "name": "中文语音评测 ", "color": 3},
+        {"id": "opt_empty", "name": "   ", "color": 1},
         {"name": "新项目Alpha"},
     ]
-    assert updated["property"]["options"] == sent["property"]["options"]
+    assert updated["property"] == sent["property"]
 
 
 def test_upstream_rejection_exposes_sanitized_feishu_msg_and_logs(caplog):
     long_tail = "x" * 220
+    field_meta = {
+        "field_id": "fldNKpXEOv",
+        "field_name": "归属项目/岗位",
+        "type": 3,
+        "property": {"options": [{"id": "opt1", "name": "既有项", "color": 0}]},
+    }
 
     def handle(request):
         if "tenant_access_token" in str(request.url):
@@ -1149,6 +1164,10 @@ def test_upstream_rejection_exposes_sanitized_feishu_msg_and_logs(caplog):
         if request.url.path.endswith("/tenant/query"):
             return httpx.Response(
                 200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/fields") and request.method == "GET":
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": [field_meta], "has_more": False}}
             )
         if request.url.path.endswith("/fields/fldNKpXEOv") and request.method == "PUT":
             return httpx.Response(
@@ -1162,12 +1181,6 @@ def test_upstream_rejection_exposes_sanitized_feishu_msg_and_logs(caplog):
             )
         raise AssertionError(f"Unexpected call {request.method} {request.url}")
 
-    field_meta = {
-        "field_id": "fldNKpXEOv",
-        "field_name": "归属项目/岗位",
-        "type": 3,
-        "property": {"options": [{"id": "opt1", "name": "既有项", "color": 0}]},
-    }
     with (
         caplog.at_level("WARNING", logger="modules.integration.feishu.recruitment_client"),
         pytest.raises(RecruitmentDeliveryError) as exc_info,
@@ -1294,3 +1307,176 @@ def test_prepare_reuses_unique_strip_casefold_option_without_syncing(monkeypatch
             snapshot_ambiguous, operation="CREATE", sync_options=False
         )
     assert exc_ambig.value.code == "option_mapping_missing"
+
+
+def test_append_only_guard_blocks_put_when_existing_option_id_dropped_or_renamed(monkeypatch):
+    from modules.integration.feishu import recruitment_client as rc_mod
+
+    existing = [
+        {"id": "opt1", "name": "视频caption标注项目", "color": 1},
+        {"id": "opt2", "name": "视频Caption标注项目", "color": 2},
+    ]
+
+    # 1) 直接校验：丢失旧 id（即使总长度变大）必须抛 option_sync_failed
+    with pytest.raises(RecruitmentDeliveryError) as missing_id_exc:
+        rc_mod._assert_select_options_append_only(
+            existing,
+            [
+                {"id": "opt1", "name": "视频caption标注项目", "color": 1},
+                {"name": "新项1"},
+                {"name": "新项2"},
+            ],
+            error_cls=RecruitmentDeliveryError,
+            field_label="测试字段",
+        )
+    assert missing_id_exc.value.code == "option_sync_failed"
+    assert "opt2" in missing_id_exc.value.message
+
+    # 2) 直接校验：旧 id 被改名必须抛 option_sync_failed
+    with pytest.raises(RecruitmentDeliveryError) as renamed_exc:
+        rc_mod._assert_select_options_append_only(
+            existing,
+            [
+                {"id": "opt1", "name": "视频caption标注项目", "color": 1},
+                {"id": "opt2", "name": "视频Caption标注项目_改名", "color": 2},
+                {"name": "新项1"},
+            ],
+            error_cls=RecruitmentDeliveryError,
+            field_label="测试字段",
+        )
+    assert renamed_exc.value.code == "option_sync_failed"
+
+    # 3) 端到端校验：ensure_field_options 构造异常缩水列表时直接阻断，发出 0 次 HTTP PUT
+    put_calls = []
+    field_meta = {
+        "field_id": "fld5jGsFex",
+        "field_name": "岗位名称",
+        "type": 4,
+        "property": {"options": list(existing)},
+    }
+
+    def handle(request):
+        if "tenant_access_token" in str(request.url):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/fields") and request.method == "GET":
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": [field_meta], "has_more": False}}
+            )
+        if request.method == "PUT":
+            put_calls.append(request)
+            pytest.fail("PUT must be blocked by fail-closed append-only guard")
+        raise AssertionError(f"Unexpected call {request.method} {request.url}")
+
+    # 模拟异常清洗逻辑丢弃 opt2
+    monkeypatch.setattr(
+        rc_mod,
+        "_clean_select_options",
+        lambda orig, missing: ([orig[0], {"name": "新项1"}, {"name": "新项2"}], 2),
+    )
+    with pytest.raises(RecruitmentDeliveryError) as guard_exc:
+        FeishuRecruitmentClient(httpx.MockTransport(handle)).ensure_field_options(
+            field_meta, ["新项1"]
+        )
+    assert guard_exc.value.code == "option_sync_failed"
+    assert put_calls == []
+
+
+def test_ensure_field_options_refetches_inside_lock_and_skips_put_if_already_added():
+    stale_meta = {
+        "field_id": "fld5jGsFex",
+        "field_name": "岗位名称",
+        "type": 4,
+        "property": {
+            "options_type": 0,
+            "options": [{"id": "opt_a", "name": "选项A", "color": 1}],
+        },
+    }
+    remote_state = {
+        "options": [
+            {"id": "opt_a", "name": "选项A", "color": 1},
+            {"id": "opt_b", "name": "选项B", "color": 2},
+        ]
+    }
+    put_payloads = []
+    get_fields_calls = 0
+
+    def handle(request):
+        nonlocal get_fields_calls
+        if "tenant_access_token" in str(request.url):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/fields") and request.method == "GET":
+            get_fields_calls += 1
+            return httpx.Response(
+                200,
+                json={
+                    "code": 0,
+                    "data": {
+                        "items": [
+                            {
+                                "field_id": "fld5jGsFex",
+                                "field_name": "岗位名称",
+                                "type": 4,
+                                "property": {
+                                    "options_type": 0,
+                                    "custom_flag": "keep_me",
+                                    "options": list(remote_state["options"]),
+                                },
+                            }
+                        ],
+                        "has_more": False,
+                    },
+                },
+            )
+        if request.url.path.endswith("/fields/fld5jGsFex") and request.method == "PUT":
+            body = json.loads(request.content)
+            put_payloads.append(body)
+            remote_state["options"] = list(body["property"]["options"])
+            return httpx.Response(
+                200,
+                json={
+                    "code": 0,
+                    "data": {
+                        "field": {
+                            "field_id": "fld5jGsFex",
+                            "field_name": "岗位名称",
+                            "type": 4,
+                            "property": body["property"],
+                        }
+                    },
+                },
+            )
+        raise AssertionError(f"Unexpected call {request.method} {request.url}")
+
+    client = FeishuRecruitmentClient(httpx.MockTransport(handle))
+
+    # 1) 快速路径：stale_meta 已包含「选项A」，不发 GET/PUT
+    fast_res = client.ensure_field_options(stale_meta, ["选项A"])
+    assert fast_res["property"]["options_type"] == 0
+    assert get_fields_calls == 0
+    assert put_payloads == []
+
+    # 2) 传入过期 stale_meta（缺 B）追加 C -> 锁内重拉拿到 B，PUT 同时保留 A、B 与新 C
+    updated = client.ensure_field_options(stale_meta, ["选项C"])
+    assert get_fields_calls == 1
+    assert len(put_payloads) == 1
+    assert put_payloads[0]["property"]["custom_flag"] == "keep_me"
+    assert put_payloads[0]["property"]["options"] == [
+        {"id": "opt_a", "name": "选项A", "color": 1},
+        {"id": "opt_b", "name": "选项B", "color": 2},
+        {"name": "选项C"},
+    ]
+    assert updated["property"]["options"] == put_payloads[0]["property"]["options"]
+
+    # 3) 再次传入过期 stale_meta（不含 C），锁内重拉发现 C 已存在 -> 跳过 PUT（0 新增写请求）
+    res_skip = client.ensure_field_options(stale_meta, ["选项C"])
+    assert get_fields_calls == 2
+    assert len(put_payloads) == 1
+    assert [opt["name"] for opt in res_skip["property"]["options"]] == ["选项A", "选项B", "选项C"]

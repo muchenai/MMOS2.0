@@ -69,6 +69,17 @@ it("does not present claiming or an unlinked-account warning in the PMO initiati
   expect(screen.queryByRole("button", { name: "查看并申请" })).not.toBeInTheDocument();
 });
 
+it.each([false, true])("uses the main-project label in both initiation menus (%s)", async (unified) => {
+  const navigate = vi.fn();
+  render(<ApplicationList navigate={navigate} canCreateSubproject unified={unified} />);
+  fireEvent.click(screen.getByRole("button", { name: "发起项目立项申请" }));
+  const main = await screen.findByRole("menuitem", { name: "主项目立项" });
+  expect(screen.getByRole("menuitem", { name: "子项目立项" })).toBeInTheDocument();
+  fireEvent.click(main);
+  if (unified) expect(navigate).toHaveBeenCalledWith("/applications/new");
+  else expect(await screen.findByRole("dialog", { name: "选择需求" })).toBeInTheDocument();
+});
+
 it("offers the three approved application stages", async () => {
   render(<ApplicationList navigate={vi.fn()} />);
 

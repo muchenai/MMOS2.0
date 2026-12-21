@@ -10,7 +10,7 @@ import { useNotificationFeed } from "./useNotificationFeed";
 import "./reminders.css";
 
 const filters = [{ key: "all", label: "全部通知" }, { key: "unread", label: "未读" }, { key: "open", label: "待处理" }, { key: "resolved", label: "已解决" }];
-const categories: { value: NotificationCategory; label: string }[] = [{ value: "all", label: "全部" }, { value: "project", label: "项目动态" }, { value: "output", label: "产出同步" }, { value: "operating", label: "经营数据" }, { value: "system", label: "系统运行" }];
+const categories: { value: NotificationCategory; label: string }[] = [{ value: "all", label: "全部" }, { value: "project", label: "项目动态" }, { value: "output", label: "产出同步" }, { value: "operating", label: "经营数据" }, { value: "system", label: "系统运行" }, { value: "delegated", label: "他人代我操作" }];
 const emptyText = { open: "暂无待处理通知", all: "暂无通知", unread: "暂无未读通知", resolved: "暂无已解决通知" };
 type Notification = Awaited<ReturnType<typeof reminderApi.list>>["items"][number];
 const validTarget = (url: string) => url.startsWith("/") && !url.startsWith("//") && !url.includes("\\");

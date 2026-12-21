@@ -3,6 +3,7 @@ from calendar import monthrange
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
+from uuid import UUID
 
 from django.utils import timezone
 from ninja import Schema
@@ -32,6 +33,7 @@ RoleIds = Annotated[
 
 
 class Capabilities(Schema):
+    unified_initiation_enabled: bool | None = None
     can_view_member_trials: bool | None = None
     finance_access: bool = False
     can_view_bank_accounts: bool = False
@@ -191,12 +193,16 @@ class RequirementInput(RequirementFields):
 
 
 class RequirementCreateInput(RequirementInput):
+    attachment_file_ids: list[PositiveId] = Field(default_factory=list, max_length=10)
+    ocr_source_file_ids: list[PositiveId] = Field(default_factory=list, max_length=10)
+    ocr_receipt: str = Field(default="", max_length=4096)
     idempotency_key: str | None = Field(
         default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9-]+$"
     )
 
 
 class RequirementUpdate(RequirementInput):
+    append_attachment_file_ids: list[PositiveId] = Field(default_factory=list, max_length=10)
     version: PositiveId
     source_text: str | None = Field(default=None, max_length=20000)
 
@@ -208,7 +214,29 @@ class RequirementClaimSummary(Schema):
     application_status: str
 
 
+class StagedRequirementFile(Schema):
+    file_id: int
+    name: str
+    status: str
+    expires_at: datetime
+
+
+class RequirementAttachment(Schema):
+    file_id: int
+    name: str
+    content_type: str
+    size: int
+    attachment_role: str
+    source_channel: str
+    is_ocr_source: bool
+    sort_order: int
+    uploaded_by: int
+    created_at: datetime
+
+
 class RequirementOut(RequirementFields):
+    attachments: list[RequirementAttachment] = Field(default_factory=list)
+    attachment_count: int = Field(default_factory=int)
     flow_revision: int = 1
     can_relist: bool = False
     can_edit: bool = False
@@ -280,6 +308,16 @@ class PmoRequirementPage(Schema):
 
 
 class InitiationApplicationOut(RoutingAssignmentOut):
+    has_application_files: bool = False
+    pending_attachment_file_ids: list[int] = Field(default_factory=list)
+    initiation_source: str | None = None
+    source_requirement_id: int | None = None
+    source_requirement_version: int | None = None
+    requirement_input: dict | None = None
+    requirement_supplement: str | None = None
+    submission_history: list[dict] = Field(default_factory=list)
+    review_editable_fields: list[str] = Field(default_factory=list)
+    group_decision: str | None = None
     flow_revision: int = 1
     can_view_quotation: bool = True
     quotation_policy: QuotationDecisionOut | None = None
@@ -404,12 +442,30 @@ class ApplicationWithdraw(StrictSchema):
 
 
 class ApplicationReview(StrictSchema):
+    idempotency_key: UUID | None = None
     version: PositiveId
     decision: Literal["APPROVE", "RETURN"]
     reason: str = Field(default="", max_length=1000)
+    business_changes: dict | None = None
+    edit_reason: str = Field(default="", max_length=2000)
 
 
-class TrialResultInput(StrictSchema):
+class TrialFailureFields(StrictSchema):
+    failure_reason_code: str = Field(default="", max_length=48)
+    responsibility_code: str = Field(default="", max_length=32)
+    failure_description: str = Field(default="", max_length=1000)
+    evidence_text: str = Field(default="", max_length=4000)
+    evidence_url: str = Field(default="", max_length=2000)
+
+
+class TrialFailureDecision(StrictSchema):
+    version: PositiveId
+    decision: Literal["APPROVE", "RETURN", "WITHDRAW"]
+    reason: str = Field(default="", max_length=1000)
+    idempotency_key: NonEmpty = Field(max_length=128)
+
+
+class TrialResultInput(TrialFailureFields):
     version: PositiveId
     result: Literal["SUCCESS", "FAILURE"]
     failure_reason: str = Field(default="", max_length=1000)
@@ -425,7 +481,7 @@ class TrialResultInput(StrictSchema):
         if self.result == "FAILURE":
             self.failure_reason = self.failure_reason.strip()
             self.retrospective_content = self.retrospective_content.strip()
-            if not self.failure_reason:
+            if not self.failure_reason and not self.failure_reason_code:
                 raise ValueError("试标失败必须填写失败原因")
         return self
 
@@ -447,7 +503,20 @@ class TrialCorrection(TrialResultInput):
     reason: NonEmpty = Field(max_length=1000)
 
 
-class TrialResultRevisionOut(Schema):
+class TrialFailureOut(Schema):
+    failure_flow: str = ""
+    failure_category: str = ""
+    failure_reason_code: str = ""
+    responsibility_code: str = ""
+    failure_description: str = ""
+    evidence_text: str = ""
+    evidence_url: str = ""
+    confirmation_round: int = 0
+    failure_revision: int | None = None
+
+
+class TrialResultRevisionOut(TrialFailureOut):
+    action: str = ""
     responsibility: str = ""
     recorded_by_name: str = "姓名未维护"
     revision: int
@@ -479,7 +548,10 @@ class MemberProgressPage(Schema):
     items: list[MemberOutputProgressItem | MemberProgressItem]
 
 
-class TrialOut(Schema):
+class TrialOut(TrialFailureOut):
+    can_confirm_failure: bool = False
+    can_withdraw_failure: bool = False
+    can_resubmit_failure: bool = False
     can_record_failure_review: bool = False
     output_binding_required: bool = False
     output_binding_valid: bool = False
@@ -516,7 +588,7 @@ class TrialOut(Schema):
     revisions: list[TrialResultRevisionOut]
 
 
-class TrialListItem(Schema):
+class TrialListItem(TrialFailureOut):
     can_record_failure_review: bool = False
     output_binding_required: bool = False
     output_binding_valid: bool = False
@@ -647,6 +719,10 @@ class ProjectRolePerson(Schema):
 
 
 class ProjectOut(Schema):
+    requires_trial: bool | None = None
+    quotation_timing: str = Field(default_factory=str)
+    pending_deferred_price: bool = Field(default_factory=bool)
+    editable_fields: list[str] = Field(default_factory=list)
     member_only_read: bool | None = None
     member_actions: list[str] = Field(default_factory=list)
     can_manage_member_permissions: bool = False

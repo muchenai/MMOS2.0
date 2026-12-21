@@ -1,3 +1,4 @@
+import { ApprovalHistory } from "../todos/ApprovalProgress";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useEffect, useState } from "react";
@@ -116,6 +117,7 @@ function Content({ projectId, onChanged, navigate }: { projectId: number; onChan
   const canWrite = context.capabilities.can_create || context.capabilities.can_edit || context.capabilities.can_requote;
   const source = context.source;
   const content = <>
+    {quote && <ApprovalHistory objectType="project_quote" objectId={quote.quote_id}/>}
     {canWrite && (!quote || editing || quote.status === "DRAFT")
       ? <section className="stage-detail-section"><h2>报价内容</h2><QuotationForm key={`${quote?.quote_id ?? "new"}-${quote?.version ?? 0}`} context={context} onChanged={changed} onDenied={state.deny} onCancel={quote && quote.status !== "DRAFT" ? () => setEditing(false) : undefined} /></section>
       : quote ? <div className={quote.capabilities.can_review ? "quotation-review-workspace" : undefined}><section className="stage-detail-section">

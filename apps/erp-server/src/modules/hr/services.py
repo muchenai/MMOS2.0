@@ -109,6 +109,7 @@ from .use_cases.employment_sync import (
 )
 from .use_cases.employment_types import (
     contract_template_blocker,
+    employment_type_display,
     normalize_onboarding_employment_type,
     resolve_contract_type,
     scheduling_employment_category,
@@ -481,6 +482,12 @@ def project_candidates(actor, project_id, *, q="", status="", page=1, page_size=
     from .use_cases.project_training import project_candidates as execute
 
     return execute(actor, project_id, q=q, status=status, page=page, page_size=page_size)
+
+
+def training_task_candidate(actor, project_id):
+    from .use_cases.project_training_periods import assessment_project_ids
+
+    return project_id in assessment_project_ids(actor)
 
 
 def training_task_ids(actor, *, tab):
@@ -1224,10 +1231,10 @@ def list_onboarding_handoffs(actor, *, project_id=None, onboarding_id=None):
     return execute(actor, project_id=project_id, onboarding_id=onboarding_id)
 
 
-def onboarding_followup_scope(actor):
+def onboarding_followup_scope(actor, *, history=False):
     from .use_cases.onboarding_anomalies import onboarding_followup_scope as execute
 
-    return execute(actor).values("pk")
+    return execute(actor, history=history).values("pk")
 
 
 def onboarding_followup_detail(actor, dispatch_id):
@@ -1840,6 +1847,7 @@ __all__ += [
     "cli_write_result",
     "contract_template_blocker",
     "is_person_in_training_on",
+    "employment_type_display",
     "normalize_onboarding_employment_type",
     "require_people_admin",
     "resolve_contract_type",

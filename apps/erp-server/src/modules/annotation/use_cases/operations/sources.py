@@ -39,6 +39,7 @@ from ..output_person_types import (
     source_field_value,
 )
 from ..output_trial_scope import is_trial_project, is_trial_work, trial_output_filter
+from ..quotation_timing import deferred_completion
 from .aggregation import (
     OutputInput,
     allocate_week,
@@ -690,6 +691,7 @@ def _calculate_from_sources(report, source):
     source["trial_only"] = trial_only
     cost_only = source.get("cost_only", False)
     zero_revenue = trial_only or cost_only or only_cost_work(source["inputs"])
+    deferred = cost_only and not trial_only and deferred_completion(report.project)
     quote, monthly = source["quote"], source["monthly"]
     if zero_revenue:
         source["price_issues"] = []
@@ -705,6 +707,10 @@ def _calculate_from_sources(report, source):
         cost_only=cost_only,
     )
     metrics = dict(result.metrics)
+    if deferred:
+        source["price_issues"] = ["missing:deferred_quote"]
+        for key in ("formula_price", "value", "profit", "margin"):
+            metrics[key] = FormulaResult(None, ("missing:deferred_quote",))
     mapping_issues = tuple(
         dict.fromkeys(
             issue
@@ -759,7 +765,7 @@ def _calculate_from_sources(report, source):
     )
     allocation = allocate_week(
         week_start=report.week_start,
-        value=metrics["value"].value,
+        value=Fraction(0) if deferred else metrics["value"].value,
         subsidy=Fraction(0),
         extra_cost=Fraction(0),
         calendar=source["calendar"]["days"],
@@ -813,6 +819,8 @@ def _calculate_from_sources(report, source):
             else None
         )
         allocated_value = (share.value if share else Fraction(0)) if not allocation.issues else None
+        if deferred:
+            allocated_value = None
         value = allocated_value
         internal_costs = internal_by_day.get(day, ())
         internal = (
@@ -897,6 +905,8 @@ def _calculate_from_sources(report, source):
         "mentor_pm_id": project.mentor_pm_id,
         "pricing_method": "试标"
         if trial_only
+        else "待补报价"
+        if deferred
         else "未报价，仅计成本"
         if cost_only
         else quote.pricing_method

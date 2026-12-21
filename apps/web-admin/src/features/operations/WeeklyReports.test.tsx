@@ -753,6 +753,16 @@ it('keeps trial value at zero regardless of manual billable quantity', async () 
   expect(screen.queryByText('本周产值采用：人工核定 99 小时')).not.toBeInTheDocument();
 });
 
+it('does not show zero revenue while a deferred quotation is missing', async () => {
+  const pending = { code: 'missing:deferred_quote', message: '待补报价（暂未核算产值）' };
+  mocks.detail.mockResolvedValue({ ...report, output_value: null, profit: null, calculation_detail: {
+    ...partialCalculation, trial_only: false, cost_only: true, pricing_method: null, metrics: [], issues: [pending],
+  } });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('本周产值采用：待补报价（暂未核算产值）')).toBeVisible();
+  expect(screen.queryByText(/尚未报价，产值为/)).not.toBeInTheDocument();
+});
+
 it('keeps unquoted revenue at zero while manual quantity changes and identifies attendance as reference', async () => {
   mocks.detail.mockResolvedValue({ ...report, checked_quantity: '99', automatic_quantity: '8', reference_unit: '小时', quantity_unit: '小时', calculation_detail: { ...partialCalculation, trial_only: false, cost_only: true, pricing_method: null, metrics: [] } });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);

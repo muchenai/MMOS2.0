@@ -77,7 +77,7 @@ def _pdf(data):
             pending.extend(value)
 
 
-def inspect_preview(stream, *, name, size):
+def inspect_preview(stream, *, name, size, pixel_limit=16000000):
     """Never trust names or stored MIME, including imported source attachments."""
     info = dict(
         name=name,
@@ -100,7 +100,7 @@ def inspect_preview(stream, *, name, size):
                 warnings.simplefilter("error", Image.DecompressionBombWarning)
                 with Image.open(BytesIO(data)) as image:
                     content_type = IMAGE_TYPES.get(image.format)
-                    if content_type is None or image.width * image.height > 16000000:
+                    if content_type is None or image.width * image.height > pixel_limit:
                         raise ValueError("Unsupported image")
                     image.verify()
                 with Image.open(BytesIO(data)) as image:

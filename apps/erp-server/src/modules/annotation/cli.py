@@ -28,6 +28,10 @@ class ProjectGetInput(StrictSchema):
     id: PositiveId
 
 
+class ApplicationGetInput(ProjectGetInput):
+    submission_round: PositiveId | None = None
+
+
 class QuotationContextInput(StrictSchema):
     project_id: PositiveId
 
@@ -38,7 +42,26 @@ class CliParent(Schema):
     project_name: str
 
 
+class RequirementOcrInput(StrictSchema):
+    ocr_source_file_ids: list[PositiveId] = Field(min_length=1, max_length=10)
+
+
+class OcrImageOut(Schema):
+    file_id: int
+    raw_text: str
+    suggestions: dict[str, str]
+
+
+class RequirementOcrOut(Schema):
+    images: list[OcrImageOut]
+    ocr_receipt: str
+
+
 class CliProjectOut(Schema):
+    pending_deferred_price: bool = Field(default_factory=bool)
+    editable_fields: list[str] = Field(default_factory=list)
+    requires_trial: bool | None = None
+    quotation_timing: str = ""
     project_id: int
     project_code: str
     project_name: str
@@ -307,7 +330,7 @@ _READS = (
     ),
     (
         "application.get",
-        ProjectGetInput,
+        ApplicationGetInput,
         dto.CliInitiationApplicationOut,
         "application_detail",
         "applications/{id}",
@@ -478,6 +501,14 @@ def cli_operations():
         )
         + (
             OperationSpec(
+                "requirement.attachment.ocr-extract",
+                ("requirement", "attachment", "ocr-extract"),
+                "requirement:ocr",
+                RequirementOcrInput,
+                RequirementOcrOut,
+                "POST /api/v1/assistant/commands/requirement.attachment.ocr-extract/invoke",
+            ),
+            OperationSpec(
                 "requirement.options",
                 ("requirement", "options"),
                 "requirement:read",
@@ -534,6 +565,10 @@ def cli_read(actor, command_id, params):
         if command_id in adapter.READ_IDS:
             return adapter.cli_read(actor, command_id, params)
 
+    if command_id == "requirement.attachment.ocr-extract":
+        from modules.integration.services import recognize_requirement_images
+
+        return recognize_requirement_images(actor, params["ocr_source_file_ids"])
     if command_id == "requirement.options":
         result = services.options(actor, "customers", **params)
         next_offset = params["offset"] + len(result["items"])
@@ -547,6 +582,16 @@ def cli_read(actor, command_id, params):
             continue
         query = getattr(services, service)
         result = query(actor, params[key]) if key else query(actor, **params)
+        if command == "application.get" and (
+            result.get("has_application_files") or params.get("submission_round")
+        ):
+            result["attachment_round"] = params.get("submission_round")
+            result["attachments"] = services.read_requirement_files(
+                actor,
+                None,
+                application_id=params["id"],
+                submission_round=params.get("submission_round"),
+            )
         result = with_effective_actions(command.split(".")[0], result)
         if "offset" in params:
             next_offset = params["offset"] + len(result["items"])
@@ -593,10 +638,15 @@ def with_effective_actions(kind, result):
         )
         if get("can_edit_basics") or get("can_update_progress"):
             candidates.append("project.update")
-        if get("can_create_acceptance"):
+        if get("can_create_acceptance") and not get("pending_deferred_price"):
             candidates.append("acceptance.create")
-    elif kind == "trial" and get("can_record_result"):
-        candidates.append("trial.result")
+    elif kind == "trial":
+        if get("can_record_result") or get("can_record_failure") or get("can_resubmit_failure"):
+            candidates.append("trial.result")
+        if get("can_confirm_failure") or get("can_withdraw_failure"):
+            candidates.append("trial.failure-decision")
+        if get("can_complete_retrospective"):
+            candidates.append("trial.retrospective.complete")
     elif kind == "settlement" and get("can_complete_zero") and get("batch_id"):
         candidates.append("settlement.billing-request.complete-zero")
     elif kind in {"requirement", "application", "acceptance", "quotation"}:
@@ -610,7 +660,9 @@ def with_effective_actions(kind, result):
         ):
             if get(flag, capabilities.get(flag, False)):
                 candidates.append(kind + "." + action)
-        if child and kind in {"application", "quotation"}:
+        if child and (
+            kind == "application" or (kind == "quotation" and get("flow_revision", 1) < 7)
+        ):
             candidates = []
         if kind == "quotation" and get("commercial_workflow_version", 2) != 2:
             candidates = []
@@ -630,6 +682,12 @@ def with_effective_actions(kind, result):
         spec.command_id for spec in sensitive_operations() if spec.availability == "available"
     }
     candidates = [candidate for candidate in candidates if candidate in enabled]
+    if kind == "application" and get("initiation_source"):
+        candidates = ["application.unified"] if get("can_edit") else []
+        if get("can_withdraw"):
+            candidates.append(
+                "subproject.application.withdraw" if child else "application.withdraw"
+            )
     if isinstance(result, dict):
         return {**result, "effective_actions": candidates}
     result.effective_actions = candidates

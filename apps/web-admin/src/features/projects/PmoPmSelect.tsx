@@ -3,13 +3,14 @@ import { Alert, Button, Pagination, Select, Space } from "antd";
 import { api } from "./api";
 import { useResource } from "./useResource";
 
-export function PmoPmSelect({ value, onChange, id, initialLabel, disabled }: {
+export function PmoPmSelect({ value, onChange, id, initialLabel, disabled, applicationId }: {
+  applicationId?: number;
   value?: number; onChange?: (value: number | undefined) => void; id?: string; initialLabel?: string; disabled?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<{ id: number; label: string }>();
-  const state = useResource(useCallback((signal: AbortSignal) => api.pmoPmOptions({ search, offset: (page - 1) * 20, limit: 20 }, signal), [search, page]), { refreshOnPermissionsChanged: true });
+  const state = useResource(useCallback((signal: AbortSignal) => api.pmoPmOptions({ search, offset: (page - 1) * 20, limit: 20, application_id: applicationId }, signal), [search, page, applicationId]), { refreshOnPermissionsChanged: true });
   const choices = (state.data?.items ?? []).map(row => ({ value: row.id, label: row.label }));
   if (value && !choices.some(row => row.value === value)) choices.unshift({ value, label: selected?.id === value ? selected.label : initialLabel || "已选 PM" });
   return <Space orientation="vertical" style={{ width: "100%" }}>

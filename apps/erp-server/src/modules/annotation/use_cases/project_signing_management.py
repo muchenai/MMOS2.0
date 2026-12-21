@@ -141,12 +141,17 @@ def _sync_work(project, row):
         if row.state == "CONFIRMED"
         else "NOT_REQUIRED"
     )
+    was_open = item.status == "OPEN"
     item.status = "OPEN" if pending else "DONE"
     item.completed_at = None if pending else item.completed_at or timezone.now()
     item.evidence = {"signing_id": row.pk, "version": row.version}
     if not pending:
         item.evidence["close_reason"] = reason
     item.save(update_fields=["status", "completed_at", "evidence"])
+    if was_open and not pending:
+        from .project_work_items import record_shared_completion
+
+        record_shared_completion(item, None if terminal else row.updated_by)
     return item
 
 

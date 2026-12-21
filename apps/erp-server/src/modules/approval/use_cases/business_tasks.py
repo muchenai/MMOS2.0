@@ -10,6 +10,7 @@ from ..models import ApprovalAction, ApprovalInstance, ApprovalTask
 FIXED_BUSINESS_OBJECTS = {
     "RECRUITMENT_REQUEST": "recruitment_request",
     "PROJECT_INITIATION": "project_initiation_request",
+    "TRIAL_FAILURE_CONFIRM": "project_trial",
     "PROJECT_QUOTATION": "project_quote",
     "PROJECT_QUOTATION_AMENDMENT": "quotation_amendment",
     "PROJECT_ACCEPTANCE": "acceptance_batch",
@@ -60,7 +61,9 @@ def open_business_task(*, approval_type, object_type, object_id, initiator_id, r
         if person
         else None
     )
-    return ApprovalTask.objects.create(
+    from .progress import freeze
+
+    task = ApprovalTask.objects.create(
         instance=instance,
         initiator_id=initiator_id,
         round=round,
@@ -79,6 +82,7 @@ def open_business_task(*, approval_type, object_type, object_id, initiator_id, r
             }
         },
     )
+    return freeze(task)
 
 
 def current_business_task(*, approval_type, object_id, lock=False):
@@ -134,10 +138,9 @@ def finish_business_task(*, approval_type, object_id, actor_id, status, at, roun
         rows = rows.filter(round=round)
     task = rows.first()
     if task:
-        task.status = status
-        task.handled_by_id = actor_id
-        task.handled_at = at
-        task.save(update_fields=["status", "handled_by", "handled_at", "updated_at"])
+        from modules.approval.use_cases.progress import finish
+
+        finish(task, actor_id, status, at)
         ApprovalInstance.objects.filter(pk=task.instance_id, current_round=task.round).update(
             status=status, decided_at=at
         )

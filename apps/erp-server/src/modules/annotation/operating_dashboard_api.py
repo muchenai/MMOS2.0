@@ -52,6 +52,7 @@ def explanations(
 @router.get("/summary", response={200: OperatingSummaryOut, **ERRORS})
 def summary(
     request,
+    include_actual: bool = False,
     kind: str = "week",
     selected_date: date | None = None,
     custom_end: date | None = None,
@@ -61,6 +62,7 @@ def summary(
 ):
     return services.operating_summary(
         request.auth,
+        include_actual=include_actual,
         kind=kind,
         selected_date=selected_date,
         custom_end=custom_end,
@@ -144,6 +146,7 @@ def comparison_periods(
 @router.get("/dashboard/read", response={200: OperatingDashboardOut, **ERRORS})
 def dashboard_read(
     request,
+    include_actual: bool = False,
     kind: str = "week",
     selected_date: date | None = None,
     custom_end: date | None = None,
@@ -160,6 +163,7 @@ def dashboard_read(
 ):
     return services.operating_dashboard_read(
         request.auth,
+        include_actual=include_actual,
         kind=kind,
         selected_date=selected_date,
         custom_end=custom_end,

@@ -69,6 +69,7 @@ VALUE_ONLY_SUBJECTS = frozenset(
         "daily_value",
         "value",
         "approved_quote",
+        "deferred_quote",
         "formula_unit_price",
         "unit_price",
         "pricing_method",

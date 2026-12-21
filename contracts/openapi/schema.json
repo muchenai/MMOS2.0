@@ -1575,6 +1575,10 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignee_scope_mode": {
+            "title": "Assignee Scope Mode",
+            "type": "string"
+          },
           "assignment_version": {
             "default": 0,
             "title": "Assignment Version",
@@ -1612,8 +1616,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "current_node_name": {
+            "title": "Current Node Name",
+            "type": "string"
+          },
           "customer_name": {
             "title": "Customer Name",
+            "type": "string"
+          },
+          "decision_reason": {
+            "title": "Decision Reason",
             "type": "string"
           },
           "handled_at": {
@@ -1627,6 +1639,33 @@
               }
             ],
             "title": "Handled At"
+          },
+          "handled_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled By"
+          },
+          "handled_by_department": {
+            "title": "Handled By Department",
+            "type": "string"
+          },
+          "handled_by_name": {
+            "title": "Handled By Name",
+            "type": "string"
+          },
+          "handled_channel": {
+            "title": "Handled Channel",
+            "type": "string"
+          },
+          "history_only": {
+            "title": "History Only",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -1672,6 +1711,20 @@
               }
             ],
             "title": "Overdue"
+          },
+          "pending_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Candidates",
+            "type": "array"
+          },
+          "pending_departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Departments",
+            "type": "array"
           },
           "project_id": {
             "anyOf": [
@@ -1777,6 +1830,10 @@
             "title": "Status",
             "type": "string"
           },
+          "submitted_by_name": {
+            "title": "Submitted By Name",
+            "type": "string"
+          },
           "submitted_snapshot": {
             "additionalProperties": true,
             "title": "Submitted Snapshot",
@@ -1788,6 +1845,21 @@
           },
           "type": {
             "title": "Type",
+            "type": "string"
+          },
+          "work_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Item Id"
+          },
+          "work_source": {
+            "title": "Work Source",
             "type": "string"
           }
         },
@@ -2019,6 +2091,34 @@
           "display_name"
         ],
         "title": "ActorInfo",
+        "type": "object"
+      },
+      "ActualPeriodOut": {
+        "properties": {
+          "acceptance_net": {
+            "$ref": "#/components/schemas/ProjectCostMetric"
+          },
+          "company_borne_cost": {
+            "$ref": "#/components/schemas/ProjectCostMetric"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/ProjectCostMetric"
+          },
+          "invoiced_net": {
+            "$ref": "#/components/schemas/ProjectCostMetric"
+          },
+          "profit": {
+            "$ref": "#/components/schemas/ProjectCostMetric"
+          }
+        },
+        "required": [
+          "acceptance_net",
+          "invoiced_net",
+          "cost",
+          "company_borne_cost",
+          "profit"
+        ],
+        "title": "ActualPeriodOut",
         "type": "object"
       },
       "AdjustmentAmounts": {
@@ -2420,6 +2520,18 @@
       "ApplicationReview": {
         "additionalProperties": false,
         "properties": {
+          "business_changes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Changes"
+          },
           "decision": {
             "enum": [
               "APPROVE",
@@ -2427,6 +2539,24 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "edit_reason": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Edit Reason",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
           },
           "reason": {
             "default": "",
@@ -2794,6 +2924,11 @@
             "title": "Created At",
             "type": "string"
           },
+          "has_application_files": {
+            "default": false,
+            "title": "Has Application Files",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -2820,6 +2955,17 @@
               }
             ],
             "title": "Initiation Method"
+          },
+          "initiation_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiation Source"
           },
           "parent_id": {
             "anyOf": [
@@ -2937,6 +3083,29 @@
             ],
             "title": "Requirement Id"
           },
+          "requirement_input": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Input"
+          },
+          "requirement_supplement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Supplement"
+          },
           "responsible_pm_id": {
             "title": "Responsible Pm Id",
             "type": "integer"
@@ -2952,6 +3121,13 @@
               }
             ],
             "title": "Review"
+          },
+          "review_editable_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Editable Fields",
+            "type": "array"
           },
           "review_history": {
             "items": {
@@ -2976,9 +3152,39 @@
             "title": "Snapshot",
             "type": "object"
           },
+          "source_requirement_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Requirement Id"
+          },
+          "source_requirement_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Requirement Version"
+          },
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "submission_history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Submission History",
+            "type": "array"
           },
           "submission_policy": {
             "anyOf": [
@@ -7752,6 +7958,10 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignee_scope_mode": {
+            "title": "Assignee Scope Mode",
+            "type": "string"
+          },
           "assignment_version": {
             "default": 0,
             "title": "Assignment Version",
@@ -7799,8 +8009,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "current_node_name": {
+            "title": "Current Node Name",
+            "type": "string"
+          },
           "customer_name": {
             "title": "Customer Name",
+            "type": "string"
+          },
+          "decision_reason": {
+            "title": "Decision Reason",
             "type": "string"
           },
           "handled_at": {
@@ -7814,6 +8032,33 @@
               }
             ],
             "title": "Handled At"
+          },
+          "handled_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled By"
+          },
+          "handled_by_department": {
+            "title": "Handled By Department",
+            "type": "string"
+          },
+          "handled_by_name": {
+            "title": "Handled By Name",
+            "type": "string"
+          },
+          "handled_channel": {
+            "title": "Handled Channel",
+            "type": "string"
+          },
+          "history_only": {
+            "title": "History Only",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -7859,6 +8104,20 @@
               }
             ],
             "title": "Overdue"
+          },
+          "pending_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Candidates",
+            "type": "array"
+          },
+          "pending_departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Departments",
+            "type": "array"
           },
           "project_id": {
             "anyOf": [
@@ -7964,6 +8223,10 @@
             "title": "Status",
             "type": "string"
           },
+          "submitted_by_name": {
+            "title": "Submitted By Name",
+            "type": "string"
+          },
           "submitted_snapshot": {
             "additionalProperties": true,
             "title": "Submitted Snapshot",
@@ -7975,6 +8238,21 @@
           },
           "type": {
             "title": "Type",
+            "type": "string"
+          },
+          "work_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Item Id"
+          },
+          "work_source": {
+            "title": "Work Source",
             "type": "string"
           }
         },
@@ -15281,6 +15559,208 @@
         "title": "BillingRequestPage",
         "type": "object"
       },
+      "BusinessAuditEntry": {
+        "properties": {
+          "acting_mode": {
+            "title": "Acting Mode",
+            "type": "string"
+          },
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "application_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Id"
+          },
+          "basis": {
+            "additionalProperties": true,
+            "title": "Basis",
+            "type": "object"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/OperationChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "command_id": {
+            "title": "Command Id",
+            "type": "string"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryStatus"
+            },
+            "title": "Deliveries",
+            "type": "array"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "execution_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Id"
+          },
+          "grant_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "job_name": {
+            "title": "Job Name",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "object_id": {
+            "title": "Object Id",
+            "type": "integer"
+          },
+          "object_type": {
+            "title": "Object Type",
+            "type": "string"
+          },
+          "owner_name": {
+            "title": "Owner Name",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round"
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "actor_name",
+          "owner_name",
+          "acting_mode",
+          "channel",
+          "domain",
+          "project_id",
+          "application_id",
+          "round",
+          "label",
+          "action",
+          "object_type",
+          "object_id",
+          "command_id",
+          "execution_id",
+          "grant_id",
+          "request_id",
+          "job_name",
+          "job_id",
+          "confirmed_at",
+          "changes",
+          "basis",
+          "deliveries",
+          "created_at"
+        ],
+        "title": "BusinessAuditEntry",
+        "type": "object"
+      },
       "CalendarAnnualApplyInput": {
         "properties": {
           "company_id": {
@@ -18291,6 +18771,17 @@
             },
             "title": "Position Costs",
             "type": "object"
+          },
+          "unified_initiation_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unified Initiation Enabled"
           },
           "view_permission_management": {
             "default": false,
@@ -29902,6 +30393,10 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignee_scope_mode": {
+            "title": "Assignee Scope Mode",
+            "type": "string"
+          },
           "assignment_version": {
             "default": 0,
             "title": "Assignment Version",
@@ -29939,8 +30434,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "current_node_name": {
+            "title": "Current Node Name",
+            "type": "string"
+          },
           "customer_name": {
             "title": "Customer Name",
+            "type": "string"
+          },
+          "decision_reason": {
+            "title": "Decision Reason",
             "type": "string"
           },
           "handled_at": {
@@ -29954,6 +30457,33 @@
               }
             ],
             "title": "Handled At"
+          },
+          "handled_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled By"
+          },
+          "handled_by_department": {
+            "title": "Handled By Department",
+            "type": "string"
+          },
+          "handled_by_name": {
+            "title": "Handled By Name",
+            "type": "string"
+          },
+          "handled_channel": {
+            "title": "Handled Channel",
+            "type": "string"
+          },
+          "history_only": {
+            "title": "History Only",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -29999,6 +30529,20 @@
               }
             ],
             "title": "Overdue"
+          },
+          "pending_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Candidates",
+            "type": "array"
+          },
+          "pending_departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Departments",
+            "type": "array"
           },
           "project_id": {
             "anyOf": [
@@ -30107,6 +30651,10 @@
             "title": "Status",
             "type": "string"
           },
+          "submitted_by_name": {
+            "title": "Submitted By Name",
+            "type": "string"
+          },
           "submitted_snapshot": {
             "additionalProperties": true,
             "title": "Submitted Snapshot",
@@ -30118,6 +30666,21 @@
           },
           "type": {
             "title": "Type",
+            "type": "string"
+          },
+          "work_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Item Id"
+          },
+          "work_source": {
+            "title": "Work Source",
             "type": "string"
           }
         },
@@ -36200,6 +36763,65 @@
           "lifecycle_actions"
         ],
         "title": "DeliveryActionResult",
+        "type": "object"
+      },
+      "DeliveryStatus": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "receipt": {
+            "title": "Receipt",
+            "type": "string"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "status",
+          "attempts",
+          "receipt",
+          "sent_at",
+          "read_at",
+          "error_code"
+        ],
+        "title": "DeliveryStatus",
         "type": "object"
       },
       "DepartmentInitializationInput": {
@@ -44728,6 +45350,22 @@
             "title": "Flow Revision",
             "type": "integer"
           },
+          "group_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Decision"
+          },
+          "has_application_files": {
+            "default": false,
+            "title": "Has Application Files",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -44768,6 +45406,17 @@
               }
             ],
             "title": "Initiation Method"
+          },
+          "initiation_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -44817,6 +45466,13 @@
               }
             ],
             "title": "Parent Version"
+          },
+          "pending_attachment_file_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Pending Attachment File Ids",
+            "type": "array"
           },
           "project_code": {
             "anyOf": [
@@ -44934,6 +45590,29 @@
             ],
             "title": "Requirement Id"
           },
+          "requirement_input": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Input"
+          },
+          "requirement_supplement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Supplement"
+          },
           "requires_business_fields": {
             "default": false,
             "title": "Requires Business Fields",
@@ -44960,6 +45639,13 @@
             ],
             "title": "Review"
           },
+          "review_editable_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Editable Fields",
+            "type": "array"
+          },
           "review_history": {
             "items": {
               "additionalProperties": true,
@@ -44983,9 +45669,39 @@
             "title": "Snapshot",
             "type": "object"
           },
+          "source_requirement_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Requirement Id"
+          },
+          "source_requirement_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Requirement Version"
+          },
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "submission_history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Submission History",
+            "type": "array"
           },
           "submission_policy": {
             "anyOf": [
@@ -45079,6 +45795,222 @@
           "items"
         ],
         "title": "InitiationApplicationPage",
+        "type": "object"
+      },
+      "InlineRequirement": {
+        "additionalProperties": false,
+        "properties": {
+          "accepts_part_time": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepts Part Time"
+          },
+          "attachment_file_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "title": "Attachment File Ids",
+            "type": "array"
+          },
+          "business_tags": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Business Tags",
+            "type": "string"
+          },
+          "business_type": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Business Type",
+            "type": "string"
+          },
+          "claim_deadline": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Deadline"
+          },
+          "confidentiality_level": {
+            "default": "",
+            "pattern": "^(L[1-4])?$",
+            "title": "Confidentiality Level",
+            "type": "string"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "daily_hours": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Daily Hours",
+            "type": "string"
+          },
+          "domain_knowledge": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Domain Knowledge",
+            "type": "string"
+          },
+          "expected_city": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Expected City",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "headcount": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headcount"
+          },
+          "languages": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Languages",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "personnel_level": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Personnel Level",
+            "type": "string"
+          },
+          "personnel_profile": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Personnel Profile",
+            "type": "string"
+          },
+          "pricing_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PricingMethod"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "default": "",
+            "title": "Pricing Method"
+          },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Code"
+          },
+          "resource_end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource End Date"
+          },
+          "resource_start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Start Date"
+          },
+          "rule_document_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Rule Document Url",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Source Text",
+            "type": "string"
+          },
+          "target_accuracy": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Target Accuracy",
+            "type": "string"
+          },
+          "target_efficiency": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Target Efficiency",
+            "type": "string"
+          },
+          "tool_capabilities": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Tool Capabilities",
+            "type": "string"
+          }
+        },
+        "title": "InlineRequirement",
         "type": "object"
       },
       "InternalSlipOut": {
@@ -49070,7 +50002,8 @@
               "project",
               "output",
               "operating",
-              "system"
+              "system",
+              "delegated"
             ],
             "title": "Category",
             "type": "string"
@@ -50126,6 +51059,59 @@
           "version"
         ],
         "title": "OnboardingWorkLocationOut",
+        "type": "object"
+      },
+      "OperatingActualSummaryOut": {
+        "properties": {
+          "acceptance_net": {
+            "$ref": "#/components/schemas/ProjectCostMetric"
+          },
+          "company_borne_cost": {
+            "$ref": "#/components/schemas/ProjectCostMetric"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/ProjectCostMetric"
+          },
+          "cost_including_company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectCostMetric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiced_net": {
+            "$ref": "#/components/schemas/ProjectCostMetric"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "profit": {
+            "$ref": "#/components/schemas/ProjectCostMetric"
+          },
+          "profit_including_company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectCostMetric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "acceptance_net",
+          "invoiced_net",
+          "cost",
+          "company_borne_cost",
+          "profit",
+          "partial"
+        ],
+        "title": "OperatingActualSummaryOut",
         "type": "object"
       },
       "OperatingAmountComparison": {
@@ -53235,6 +54221,16 @@
       },
       "OperatingSummaryOut": {
         "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatingActualSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "amount_permissions": {
             "allOf": [
               {
@@ -53974,6 +54970,73 @@
         "title": "OperatingWorkItemPage",
         "type": "object"
       },
+      "OperationChange": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "title": "OperationChange",
+        "type": "object"
+      },
       "OperationEntry": {
         "properties": {
           "action": {
@@ -54030,6 +55093,218 @@
           "created_at"
         ],
         "title": "OperationEntry",
+        "type": "object"
+      },
+      "OperationFilters": {
+        "properties": {
+          "acting_mode": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Acting Mode",
+            "type": "string"
+          },
+          "actor": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Actor",
+            "type": "string"
+          },
+          "application_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Id"
+          },
+          "batch_key": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Batch Key",
+            "type": "string"
+          },
+          "channel": {
+            "default": "",
+            "maxLength": 24,
+            "title": "Channel",
+            "type": "string"
+          },
+          "command_id": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Command Id",
+            "type": "string"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "delegated_only": {
+            "default": false,
+            "title": "Delegated Only",
+            "type": "boolean"
+          },
+          "domain": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Domain",
+            "type": "string"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "execution_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Id"
+          },
+          "grant_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Id"
+          },
+          "object_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Id"
+          },
+          "object_type": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Object Type",
+            "type": "string"
+          },
+          "owner": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Owner",
+            "type": "string"
+          },
+          "page": {
+            "default": 1,
+            "maximum": 10000,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "source": {
+            "default": "AUDIT",
+            "enum": [
+              "AUDIT",
+              "CLI",
+              "PROJECT",
+              "MESSAGE",
+              "OBJECT"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "title": "OperationFilters",
+        "type": "object"
+      },
+      "OperationPage": {
+        "properties": {
+          "can_export": {
+            "title": "Can Export",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessAuditEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "can_export",
+          "items"
+        ],
+        "title": "OperationPage",
         "type": "object"
       },
       "Option": {
@@ -55209,6 +56484,10 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignee_scope_mode": {
+            "title": "Assignee Scope Mode",
+            "type": "string"
+          },
           "assignment_version": {
             "default": 0,
             "title": "Assignment Version",
@@ -55246,8 +56525,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "current_node_name": {
+            "title": "Current Node Name",
+            "type": "string"
+          },
           "customer_name": {
             "title": "Customer Name",
+            "type": "string"
+          },
+          "decision_reason": {
+            "title": "Decision Reason",
             "type": "string"
           },
           "handled_at": {
@@ -55261,6 +56548,33 @@
               }
             ],
             "title": "Handled At"
+          },
+          "handled_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled By"
+          },
+          "handled_by_department": {
+            "title": "Handled By Department",
+            "type": "string"
+          },
+          "handled_by_name": {
+            "title": "Handled By Name",
+            "type": "string"
+          },
+          "handled_channel": {
+            "title": "Handled Channel",
+            "type": "string"
+          },
+          "history_only": {
+            "title": "History Only",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -55309,6 +56623,20 @@
               }
             ],
             "title": "Overdue"
+          },
+          "pending_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Candidates",
+            "type": "array"
+          },
+          "pending_departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Departments",
+            "type": "array"
           },
           "project_id": {
             "anyOf": [
@@ -55414,6 +56742,10 @@
             "title": "Status",
             "type": "string"
           },
+          "submitted_by_name": {
+            "title": "Submitted By Name",
+            "type": "string"
+          },
           "submitted_snapshot": {
             "additionalProperties": true,
             "title": "Submitted Snapshot",
@@ -55425,6 +56757,21 @@
           },
           "type": {
             "title": "Type",
+            "type": "string"
+          },
+          "work_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Item Id"
+          },
+          "work_source": {
+            "title": "Work Source",
             "type": "string"
           }
         },
@@ -71359,6 +72706,16 @@
       },
       "ProjectCostProfitOut": {
         "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActualPeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "amount_permissions": {
             "allOf": [
               {
@@ -73263,6 +74620,13 @@
             "title": "Deputy Pm Name",
             "type": "string"
           },
+          "editable_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Editable Fields",
+            "type": "array"
+          },
           "ended_on": {
             "anyOf": [
               {
@@ -73403,6 +74767,10 @@
               }
             ]
           },
+          "pending_deferred_price": {
+            "title": "Pending Deferred Price",
+            "type": "boolean"
+          },
           "pm_id": {
             "title": "Pm Id",
             "type": "integer"
@@ -73494,6 +74862,10 @@
               }
             ]
           },
+          "quotation_timing": {
+            "title": "Quotation Timing",
+            "type": "string"
+          },
           "receipt_status": {
             "default": "HIDDEN",
             "title": "Receipt Status",
@@ -73528,6 +74900,17 @@
           "requirement_name": {
             "title": "Requirement Name",
             "type": "string"
+          },
+          "requires_trial": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Trial"
           },
           "resource_bp": {
             "items": {
@@ -74528,6 +75911,26 @@
             "title": "Roles",
             "type": "array"
           },
+          "roster_cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RosterCost"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roster_employment_type": {
+            "default": "",
+            "title": "Roster Employment Type",
+            "type": "string"
+          },
+          "roster_is_part_time": {
+            "default": false,
+            "title": "Roster Is Part Time",
+            "type": "boolean"
+          },
           "sources": {
             "items": {
               "type": "string"
@@ -74849,6 +76252,16 @@
             "title": "Roles",
             "type": "array"
           },
+          "roster_employment_type": {
+            "default": "",
+            "title": "Roster Employment Type",
+            "type": "string"
+          },
+          "roster_is_part_time": {
+            "default": false,
+            "title": "Roster Is Part Time",
+            "type": "boolean"
+          },
           "sources": {
             "items": {
               "type": "string"
@@ -75096,6 +76509,26 @@
             },
             "title": "Roles",
             "type": "array"
+          },
+          "roster_cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RosterCost"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roster_employment_type": {
+            "default": "",
+            "title": "Roster Employment Type",
+            "type": "string"
+          },
+          "roster_is_part_time": {
+            "default": false,
+            "title": "Roster Is Part Time",
+            "type": "boolean"
           },
           "sources": {
             "items": {
@@ -76012,6 +77445,11 @@
             "title": "Flow Revision",
             "type": "integer"
           },
+          "has_effective_quote": {
+            "default": false,
+            "title": "Has Effective Quote",
+            "type": "boolean"
+          },
           "latest_attendance_url": {
             "default": "",
             "title": "Latest Attendance Url",
@@ -76051,6 +77489,11 @@
           "project_version": {
             "title": "Project Version",
             "type": "integer"
+          },
+          "quotation_deferred": {
+            "default": false,
+            "title": "Quotation Deferred",
+            "type": "boolean"
           }
         },
         "required": [
@@ -76071,6 +77514,7 @@
         "enum": [
           "WAITING_TRIAL",
           "TRIAL",
+          "TRIAL_FAILURE_REVIEW",
           "TRIAL_SUCCEEDED",
           "RETROSPECTIVE",
           "TRIAL_FAILED",
@@ -76443,6 +77887,10 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignee_scope_mode": {
+            "title": "Assignee Scope Mode",
+            "type": "string"
+          },
           "assignment_version": {
             "default": 0,
             "title": "Assignment Version",
@@ -76480,8 +77928,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "current_node_name": {
+            "title": "Current Node Name",
+            "type": "string"
+          },
           "customer_name": {
             "title": "Customer Name",
+            "type": "string"
+          },
+          "decision_reason": {
+            "title": "Decision Reason",
             "type": "string"
           },
           "handled_at": {
@@ -76495,6 +77951,33 @@
               }
             ],
             "title": "Handled At"
+          },
+          "handled_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled By"
+          },
+          "handled_by_department": {
+            "title": "Handled By Department",
+            "type": "string"
+          },
+          "handled_by_name": {
+            "title": "Handled By Name",
+            "type": "string"
+          },
+          "handled_channel": {
+            "title": "Handled Channel",
+            "type": "string"
+          },
+          "history_only": {
+            "title": "History Only",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -76540,6 +78023,20 @@
               }
             ],
             "title": "Overdue"
+          },
+          "pending_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Candidates",
+            "type": "array"
+          },
+          "pending_departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Departments",
+            "type": "array"
           },
           "project_id": {
             "anyOf": [
@@ -76645,6 +78142,10 @@
             "title": "Status",
             "type": "string"
           },
+          "submitted_by_name": {
+            "title": "Submitted By Name",
+            "type": "string"
+          },
           "submitted_snapshot": {
             "additionalProperties": true,
             "title": "Submitted Snapshot",
@@ -76659,6 +78160,21 @@
           },
           "type": {
             "title": "Type",
+            "type": "string"
+          },
+          "work_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Item Id"
+          },
+          "work_source": {
+            "title": "Work Source",
             "type": "string"
           }
         },
@@ -77935,6 +79451,10 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignee_scope_mode": {
+            "title": "Assignee Scope Mode",
+            "type": "string"
+          },
           "assignment_version": {
             "default": 0,
             "title": "Assignment Version",
@@ -77972,8 +79492,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "current_node_name": {
+            "title": "Current Node Name",
+            "type": "string"
+          },
           "customer_name": {
             "title": "Customer Name",
+            "type": "string"
+          },
+          "decision_reason": {
+            "title": "Decision Reason",
             "type": "string"
           },
           "handled_at": {
@@ -77987,6 +79515,33 @@
               }
             ],
             "title": "Handled At"
+          },
+          "handled_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled By"
+          },
+          "handled_by_department": {
+            "title": "Handled By Department",
+            "type": "string"
+          },
+          "handled_by_name": {
+            "title": "Handled By Name",
+            "type": "string"
+          },
+          "handled_channel": {
+            "title": "Handled Channel",
+            "type": "string"
+          },
+          "history_only": {
+            "title": "History Only",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -78032,6 +79587,20 @@
               }
             ],
             "title": "Overdue"
+          },
+          "pending_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Candidates",
+            "type": "array"
+          },
+          "pending_departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Departments",
+            "type": "array"
           },
           "project_id": {
             "anyOf": [
@@ -78137,6 +79706,10 @@
             "title": "Status",
             "type": "string"
           },
+          "submitted_by_name": {
+            "title": "Submitted By Name",
+            "type": "string"
+          },
           "submitted_snapshot": {
             "additionalProperties": true,
             "title": "Submitted Snapshot",
@@ -78148,6 +79721,21 @@
           },
           "type": {
             "title": "Type",
+            "type": "string"
+          },
+          "work_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Item Id"
+          },
+          "work_source": {
+            "title": "Work Source",
             "type": "string"
           }
         },
@@ -78871,6 +80459,10 @@
             "title": "Flow Revision",
             "type": "integer"
           },
+          "is_deferred": {
+            "title": "Is Deferred",
+            "type": "boolean"
+          },
           "pm_name": {
             "title": "Pm Name",
             "type": "string"
@@ -79024,6 +80616,14 @@
             },
             "title": "History",
             "type": "array"
+          },
+          "is_deferred": {
+            "title": "Is Deferred",
+            "type": "boolean"
+          },
+          "is_deferred_completion": {
+            "title": "Is Deferred Completion",
+            "type": "boolean"
           },
           "pm_name": {
             "title": "Pm Name",
@@ -79182,6 +80782,7 @@
           },
           "source_type": {
             "enum": [
+              "INITIATION",
               "ORDINARY",
               "SUBPROJECT",
               "HISTORICAL_IMPORT"
@@ -80012,6 +81613,10 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignee_scope_mode": {
+            "title": "Assignee Scope Mode",
+            "type": "string"
+          },
           "assignment_version": {
             "default": 0,
             "title": "Assignment Version",
@@ -80049,8 +81654,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "current_node_name": {
+            "title": "Current Node Name",
+            "type": "string"
+          },
           "customer_name": {
             "title": "Customer Name",
+            "type": "string"
+          },
+          "decision_reason": {
+            "title": "Decision Reason",
             "type": "string"
           },
           "handled_at": {
@@ -80064,6 +81677,33 @@
               }
             ],
             "title": "Handled At"
+          },
+          "handled_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled By"
+          },
+          "handled_by_department": {
+            "title": "Handled By Department",
+            "type": "string"
+          },
+          "handled_by_name": {
+            "title": "Handled By Name",
+            "type": "string"
+          },
+          "handled_channel": {
+            "title": "Handled Channel",
+            "type": "string"
+          },
+          "history_only": {
+            "title": "History Only",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -80109,6 +81749,20 @@
               }
             ],
             "title": "Overdue"
+          },
+          "pending_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Candidates",
+            "type": "array"
+          },
+          "pending_departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Departments",
+            "type": "array"
           },
           "project_id": {
             "anyOf": [
@@ -80217,6 +81871,10 @@
             "title": "Status",
             "type": "string"
           },
+          "submitted_by_name": {
+            "title": "Submitted By Name",
+            "type": "string"
+          },
           "submitted_snapshot": {
             "additionalProperties": true,
             "title": "Submitted Snapshot",
@@ -80228,6 +81886,21 @@
           },
           "type": {
             "title": "Type",
+            "type": "string"
+          },
+          "work_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Item Id"
+          },
+          "work_source": {
+            "title": "Work Source",
             "type": "string"
           }
         },
@@ -82501,6 +84174,65 @@
         "title": "RenewalSigningField",
         "type": "object"
       },
+      "RequirementAttachment": {
+        "properties": {
+          "attachment_role": {
+            "title": "Attachment Role",
+            "type": "string"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "file_id": {
+            "title": "File Id",
+            "type": "integer"
+          },
+          "is_ocr_source": {
+            "title": "Is Ocr Source",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "source_channel": {
+            "title": "Source Channel",
+            "type": "string"
+          },
+          "uploaded_by": {
+            "title": "Uploaded By",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_id",
+          "name",
+          "content_type",
+          "size",
+          "attachment_role",
+          "source_channel",
+          "is_ocr_source",
+          "sort_order",
+          "uploaded_by",
+          "created_at"
+        ],
+        "title": "RequirementAttachment",
+        "type": "object"
+      },
       "RequirementClaim": {
         "additionalProperties": false,
         "properties": {
@@ -82565,6 +84297,15 @@
               }
             ],
             "title": "Accepts Part Time"
+          },
+          "attachment_file_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "title": "Attachment File Ids",
+            "type": "array"
           },
           "business_tags": {
             "default": "",
@@ -82669,6 +84410,21 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "ocr_receipt": {
+            "default": "",
+            "maxLength": 4096,
+            "title": "Ocr Receipt",
+            "type": "string"
+          },
+          "ocr_source_file_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "title": "Ocr Source File Ids",
+            "type": "array"
           },
           "personnel_level": {
             "default": "",
@@ -82895,6 +84651,17 @@
               }
             ],
             "title": "Accepts Part Time"
+          },
+          "attachment_count": {
+            "title": "Attachment Count",
+            "type": "integer"
+          },
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementAttachment"
+            },
+            "title": "Attachments",
+            "type": "array"
           },
           "business_tags": {
             "default": "",
@@ -83248,6 +85015,15 @@
               }
             ],
             "title": "Accepts Part Time"
+          },
+          "append_attachment_file_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "title": "Append Attachment File Ids",
+            "type": "array"
           },
           "business_tags": {
             "default": "",
@@ -84323,6 +86099,33 @@
           "revoked"
         ],
         "title": "Revoked",
+        "type": "object"
+      },
+      "RosterCost": {
+        "additionalProperties": false,
+        "properties": {
+          "daily_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Rate"
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "daily_rate"
+        ],
+        "title": "RosterCost",
         "type": "object"
       },
       "RoutingAssignmentOut": {
@@ -87171,10 +88974,56 @@
             "title": "Actor Name",
             "type": "string"
           },
+          "client_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Source"
+          },
+          "command_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command Id"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "execution_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Id"
+          },
+          "grant_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Id"
           },
           "id": {
             "title": "Id",
@@ -94428,6 +96277,35 @@
         "title": "SpecialSubsidySyncOut",
         "type": "object"
       },
+      "StagedRequirementFile": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "file_id": {
+            "title": "File Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "name",
+          "status",
+          "expires_at"
+        ],
+        "title": "StagedRequirementFile",
+        "type": "object"
+      },
       "StartupDocumentsInput": {
         "additionalProperties": false,
         "properties": {
@@ -96167,12 +98045,30 @@
       "SubprojectReview": {
         "additionalProperties": false,
         "properties": {
+          "business_changes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Changes"
+          },
           "decision": {
             "enum": [
               "APPROVE",
               "RETURN"
             ],
             "title": "Decision",
+            "type": "string"
+          },
+          "edit_reason": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Edit Reason",
             "type": "string"
           },
           "idempotency_key": {
@@ -96193,9 +98089,9 @@
           }
         },
         "required": [
+          "idempotency_key",
           "version",
-          "decision",
-          "idempotency_key"
+          "decision"
         ],
         "title": "SubprojectReview",
         "type": "object"
@@ -97563,6 +99459,10 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignee_scope_mode": {
+            "title": "Assignee Scope Mode",
+            "type": "string"
+          },
           "assignment_version": {
             "default": 0,
             "title": "Assignment Version",
@@ -97600,8 +99500,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "current_node_name": {
+            "title": "Current Node Name",
+            "type": "string"
+          },
           "customer_name": {
             "title": "Customer Name",
+            "type": "string"
+          },
+          "decision_reason": {
+            "title": "Decision Reason",
             "type": "string"
           },
           "handled_at": {
@@ -97615,6 +99523,33 @@
               }
             ],
             "title": "Handled At"
+          },
+          "handled_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled By"
+          },
+          "handled_by_department": {
+            "title": "Handled By Department",
+            "type": "string"
+          },
+          "handled_by_name": {
+            "title": "Handled By Name",
+            "type": "string"
+          },
+          "handled_channel": {
+            "title": "Handled Channel",
+            "type": "string"
+          },
+          "history_only": {
+            "title": "History Only",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -97671,6 +99606,20 @@
               }
             ],
             "title": "Overdue"
+          },
+          "pending_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Candidates",
+            "type": "array"
+          },
+          "pending_departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Departments",
+            "type": "array"
           },
           "project_id": {
             "anyOf": [
@@ -97795,6 +99744,10 @@
             "title": "Status",
             "type": "string"
           },
+          "submitted_by_name": {
+            "title": "Submitted By Name",
+            "type": "string"
+          },
           "submitted_snapshot": {
             "additionalProperties": true,
             "title": "Submitted Snapshot",
@@ -97806,6 +99759,21 @@
           },
           "type": {
             "title": "Type",
+            "type": "string"
+          },
+          "work_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Item Id"
+          },
+          "work_source": {
+            "title": "Work Source",
             "type": "string"
           }
         },
@@ -97857,6 +99825,10 @@
             "title": "Application Id",
             "type": "integer"
           },
+          "assignee_scope_mode": {
+            "title": "Assignee Scope Mode",
+            "type": "string"
+          },
           "assignment_version": {
             "default": 0,
             "title": "Assignment Version",
@@ -97894,8 +99866,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "current_node_name": {
+            "title": "Current Node Name",
+            "type": "string"
+          },
           "customer_name": {
             "title": "Customer Name",
+            "type": "string"
+          },
+          "decision_reason": {
+            "title": "Decision Reason",
             "type": "string"
           },
           "handled_at": {
@@ -97909,6 +99889,33 @@
               }
             ],
             "title": "Handled At"
+          },
+          "handled_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled By"
+          },
+          "handled_by_department": {
+            "title": "Handled By Department",
+            "type": "string"
+          },
+          "handled_by_name": {
+            "title": "Handled By Name",
+            "type": "string"
+          },
+          "handled_channel": {
+            "title": "Handled Channel",
+            "type": "string"
+          },
+          "history_only": {
+            "title": "History Only",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -97954,6 +99961,20 @@
               }
             ],
             "title": "Overdue"
+          },
+          "pending_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Candidates",
+            "type": "array"
+          },
+          "pending_departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Departments",
+            "type": "array"
           },
           "project_id": {
             "anyOf": [
@@ -98059,12 +100080,31 @@
             "title": "Status",
             "type": "string"
           },
+          "submitted_by_name": {
+            "title": "Submitted By Name",
+            "type": "string"
+          },
           "title": {
             "title": "Title",
             "type": "string"
           },
           "type": {
             "title": "Type",
+            "type": "string"
+          },
+          "work_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Item Id"
+          },
+          "work_source": {
+            "title": "Work Source",
             "type": "string"
           }
         },
@@ -98134,12 +100174,29 @@
             ],
             "title": "Aidp Subproject Id"
           },
+          "business_changes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Changes"
+          },
           "decision": {
             "enum": [
               "APPROVE",
               "RETURN"
             ],
             "title": "Decision",
+            "type": "string"
+          },
+          "edit_reason": {
+            "maxLength": 1000,
+            "title": "Edit Reason",
             "type": "string"
           },
           "idempotency_key": {
@@ -99201,10 +101258,34 @@
       "TrialCorrection": {
         "additionalProperties": false,
         "properties": {
+          "evidence_text": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Evidence Text",
+            "type": "string"
+          },
+          "evidence_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "failure_description": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Failure Description",
+            "type": "string"
+          },
           "failure_reason": {
             "default": "",
             "maxLength": 1000,
             "title": "Failure Reason",
+            "type": "string"
+          },
+          "failure_reason_code": {
+            "default": "",
+            "maxLength": 48,
+            "title": "Failure Reason Code",
             "type": "string"
           },
           "idempotency_key": {
@@ -99255,6 +101336,12 @@
             ],
             "title": "Responsibility"
           },
+          "responsibility_code": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Responsibility Code",
+            "type": "string"
+          },
           "result": {
             "enum": [
               "SUCCESS",
@@ -99283,6 +101370,44 @@
         "title": "TrialCorrection",
         "type": "object"
       },
+      "TrialFailureDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "APPROVE",
+              "RETURN",
+              "WITHDRAW"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "decision",
+          "idempotency_key"
+        ],
+        "title": "TrialFailureDecision",
+        "type": "object"
+      },
       "TrialListItem": {
         "properties": {
           "can_complete_retrospective": {
@@ -99308,9 +101433,55 @@
             "title": "Can Record Result",
             "type": "boolean"
           },
+          "confirmation_round": {
+            "default": 0,
+            "title": "Confirmation Round",
+            "type": "integer"
+          },
+          "evidence_text": {
+            "default": "",
+            "title": "Evidence Text",
+            "type": "string"
+          },
+          "evidence_url": {
+            "default": "",
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "failure_category": {
+            "default": "",
+            "title": "Failure Category",
+            "type": "string"
+          },
+          "failure_description": {
+            "default": "",
+            "title": "Failure Description",
+            "type": "string"
+          },
+          "failure_flow": {
+            "default": "",
+            "title": "Failure Flow",
+            "type": "string"
+          },
           "failure_reason": {
             "title": "Failure Reason",
             "type": "string"
+          },
+          "failure_reason_code": {
+            "default": "",
+            "title": "Failure Reason Code",
+            "type": "string"
+          },
+          "failure_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Revision"
           },
           "flow_revision": {
             "default": 1,
@@ -99350,6 +101521,11 @@
           "responsibility": {
             "default": "",
             "title": "Responsibility",
+            "type": "string"
+          },
+          "responsibility_code": {
+            "default": "",
+            "title": "Responsibility Code",
             "type": "string"
           },
           "result": {
@@ -99421,6 +101597,11 @@
             "title": "Can Configure Output",
             "type": "boolean"
           },
+          "can_confirm_failure": {
+            "default": false,
+            "title": "Can Confirm Failure",
+            "type": "boolean"
+          },
           "can_correct_failure": {
             "default": false,
             "title": "Can Correct Failure",
@@ -99460,6 +101641,11 @@
             "title": "Can Request Secondment",
             "type": "boolean"
           },
+          "can_resubmit_failure": {
+            "default": false,
+            "title": "Can Resubmit Failure",
+            "type": "boolean"
+          },
           "can_retry_work": {
             "default": false,
             "title": "Can Retry Work",
@@ -99469,9 +101655,60 @@
             "title": "Can Start Retrospective",
             "type": "boolean"
           },
+          "can_withdraw_failure": {
+            "default": false,
+            "title": "Can Withdraw Failure",
+            "type": "boolean"
+          },
+          "confirmation_round": {
+            "default": 0,
+            "title": "Confirmation Round",
+            "type": "integer"
+          },
+          "evidence_text": {
+            "default": "",
+            "title": "Evidence Text",
+            "type": "string"
+          },
+          "evidence_url": {
+            "default": "",
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "failure_category": {
+            "default": "",
+            "title": "Failure Category",
+            "type": "string"
+          },
+          "failure_description": {
+            "default": "",
+            "title": "Failure Description",
+            "type": "string"
+          },
+          "failure_flow": {
+            "default": "",
+            "title": "Failure Flow",
+            "type": "string"
+          },
           "failure_reason": {
             "title": "Failure Reason",
             "type": "string"
+          },
+          "failure_reason_code": {
+            "default": "",
+            "title": "Failure Reason Code",
+            "type": "string"
+          },
+          "failure_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Revision"
           },
           "first_result_at": {
             "anyOf": [
@@ -99533,6 +101770,11 @@
           "responsibility": {
             "default": "",
             "title": "Responsibility",
+            "type": "string"
+          },
+          "responsibility_code": {
+            "default": "",
+            "title": "Responsibility Code",
             "type": "string"
           },
           "result": {
@@ -99639,10 +101881,34 @@
       "TrialResultInput": {
         "additionalProperties": false,
         "properties": {
+          "evidence_text": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Evidence Text",
+            "type": "string"
+          },
+          "evidence_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "failure_description": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Failure Description",
+            "type": "string"
+          },
           "failure_reason": {
             "default": "",
             "maxLength": 1000,
             "title": "Failure Reason",
+            "type": "string"
+          },
+          "failure_reason_code": {
+            "default": "",
+            "maxLength": 48,
+            "title": "Failure Reason Code",
             "type": "string"
           },
           "idempotency_key": {
@@ -99687,6 +101953,12 @@
             ],
             "title": "Responsibility"
           },
+          "responsibility_code": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Responsibility Code",
+            "type": "string"
+          },
           "result": {
             "enum": [
               "SUCCESS",
@@ -99716,9 +101988,60 @@
       },
       "TrialResultRevisionOut": {
         "properties": {
+          "action": {
+            "default": "",
+            "title": "Action",
+            "type": "string"
+          },
+          "confirmation_round": {
+            "default": 0,
+            "title": "Confirmation Round",
+            "type": "integer"
+          },
+          "evidence_text": {
+            "default": "",
+            "title": "Evidence Text",
+            "type": "string"
+          },
+          "evidence_url": {
+            "default": "",
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "failure_category": {
+            "default": "",
+            "title": "Failure Category",
+            "type": "string"
+          },
+          "failure_description": {
+            "default": "",
+            "title": "Failure Description",
+            "type": "string"
+          },
+          "failure_flow": {
+            "default": "",
+            "title": "Failure Flow",
+            "type": "string"
+          },
           "failure_reason": {
             "title": "Failure Reason",
             "type": "string"
+          },
+          "failure_reason_code": {
+            "default": "",
+            "title": "Failure Reason Code",
+            "type": "string"
+          },
+          "failure_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Revision"
           },
           "improvement_actions": {
             "title": "Improvement Actions",
@@ -99757,6 +102080,11 @@
           "responsibility": {
             "default": "",
             "title": "Responsibility",
+            "type": "string"
+          },
+          "responsibility_code": {
+            "default": "",
+            "title": "Responsibility Code",
             "type": "string"
           },
           "result": {
@@ -99876,6 +102204,7 @@
       "TrialStatus": {
         "enum": [
           "IN_PROGRESS",
+          "PENDING_PMO_CONFIRM",
           "RETROSPECTIVE",
           "SUCCEEDED",
           "FAILED"
@@ -99909,6 +102238,453 @@
           "failed"
         ],
         "title": "TrialSummary",
+        "type": "object"
+      },
+      "UnifiedApplicationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "SAVE",
+              "SUBMIT",
+              "DIRECT"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "append_attachment_file_ids": {
+            "items": {
+              "exclusiveMaximum": 9223372036854775808,
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "title": "Append Attachment File Ids",
+            "type": "array"
+          },
+          "application_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Id"
+          },
+          "application_note": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Application Note",
+            "type": "string"
+          },
+          "auto_create_feishu_group": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Create Feishu Group"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "customer_pm_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Customer Pm Ids",
+            "type": "array"
+          },
+          "customer_poc_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Customer Poc Ids",
+            "type": "array"
+          },
+          "customer_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DIRECT",
+                  "RESELL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Type"
+          },
+          "deputy_pm_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deputy Pm Id"
+          },
+          "entry_parent_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Parent Id"
+          },
+          "entry_source": {
+            "default": "CREATE",
+            "enum": [
+              "CREATE",
+              "PROJECT_DETAIL"
+            ],
+            "title": "Entry Source",
+            "type": "string"
+          },
+          "execution_plan": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Execution Plan",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "initiation_entry": {
+            "default": "PM",
+            "enum": [
+              "PM",
+              "PMO"
+            ],
+            "title": "Initiation Entry",
+            "type": "string"
+          },
+          "mentor_pm_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mentor Pm Id"
+          },
+          "pa_ids": {
+            "items": {
+              "exclusiveMaximum": 9223372036854775808,
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Pa Ids",
+            "type": "array"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "parent_version": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Version"
+          },
+          "plan_end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan End Date"
+          },
+          "pm_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Id"
+          },
+          "pricing_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PricingMethod"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "default": "",
+            "title": "Pricing Method"
+          },
+          "project_name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Project Name",
+            "type": "string"
+          },
+          "project_tag": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Tag"
+          },
+          "project_type": {
+            "default": "ORDINARY",
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
+          "purpose": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "qa_lead_ids": {
+            "items": {
+              "exclusiveMaximum": 9223372036854775808,
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Qa Lead Ids",
+            "type": "array"
+          },
+          "quotation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubprojectQuotation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quotation_reason": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Quotation Reason",
+            "type": "string"
+          },
+          "quotation_timing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "BEFORE_START",
+                  "DEFERRED_BEFORE_ACCEPTANCE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Timing"
+          },
+          "requirement_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InlineRequirement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requirement_supplement": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Requirement Supplement",
+            "type": "string"
+          },
+          "requires_trial": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Trial"
+          },
+          "resource_bp_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Resource Bp Ids",
+            "type": "array"
+          },
+          "rule_document_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Rule Document Url",
+            "type": "string"
+          },
+          "security_level": {
+            "anyOf": [
+              {
+                "pattern": "^(L[1-4])?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Security Level"
+          },
+          "source_requirement_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Requirement Id"
+          },
+          "source_requirement_version": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Requirement Version"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "task_type": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Type"
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal"
+          },
+          "trial_reason": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Trial Reason",
+            "type": "string"
+          },
+          "version": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "idempotency_key"
+        ],
+        "title": "UnifiedApplicationInput",
         "type": "object"
       },
       "UploadLookupInput": {
@@ -102350,6 +105126,117 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/applications/new/people-options": {
+      "get": {
+        "operationId": "modules_annotation_api_new_initiation_people",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Options"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "New Initiation People",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/applications/pmo": {
       "post": {
         "operationId": "modules_annotation_api_create_pmo_application",
@@ -102472,6 +105359,23 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "application_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Application Id"
             }
           }
         ],
@@ -102736,6 +105640,93 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/applications/unified": {
+      "post": {
+        "operationId": "modules_annotation_api_write_unified_application",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnifiedApplicationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiationApplicationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Write Unified Application",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/applications/{application_id}": {
       "get": {
         "operationId": "modules_annotation_api_application_detail",
@@ -102913,6 +105904,230 @@
           }
         ],
         "summary": "Update Application",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/applications/{application_id}/attachments": {
+      "get": {
+        "operationId": "modules_annotation_api_application_attachments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "title": "Application Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "submission_round",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Submission Round"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RequirementAttachment"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Application Attachments",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/applications/{application_id}/attachments/{file_id}": {
+      "get": {
+        "operationId": "modules_annotation_api_download_application_attachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "title": "Application Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "submission_round",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Submission Round"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preview",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Preview",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Download Application Attachment",
         "tags": [
           "annotation-projects"
         ]
@@ -118614,7 +121829,8 @@
                 "project",
                 "output",
                 "operating",
-                "system"
+                "system",
+                "delegated"
               ],
               "title": "Category",
               "type": "string"
@@ -118730,7 +121946,8 @@
                 "project",
                 "output",
                 "operating",
-                "system"
+                "system",
+                "delegated"
               ],
               "title": "Category",
               "type": "string"
@@ -119803,6 +123020,16 @@
       "get": {
         "operationId": "modules_annotation_operating_dashboard_api_dashboard_read",
         "parameters": [
+          {
+            "in": "query",
+            "name": "include_actual",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Actual",
+              "type": "boolean"
+            }
+          },
           {
             "in": "query",
             "name": "kind",
@@ -121502,6 +124729,16 @@
       "get": {
         "operationId": "modules_annotation_operating_dashboard_api_summary",
         "parameters": [
+          {
+            "in": "query",
+            "name": "include_actual",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Actual",
+              "type": "boolean"
+            }
+          },
           {
             "in": "query",
             "name": "kind",
@@ -125953,6 +129190,7 @@
                   "enum": [
                     "WAITING_TRIAL",
                     "TRIAL",
+                    "TRIAL_FAILURE_REVIEW",
                     "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
                     "TRIAL_FAILED",
@@ -125992,6 +129230,7 @@
                     "enum": [
                       "WAITING_TRIAL",
                       "TRIAL",
+                      "TRIAL_FAILURE_REVIEW",
                       "TRIAL_SUCCEEDED",
                       "RETROSPECTIVE",
                       "TRIAL_FAILED",
@@ -126679,6 +129918,7 @@
                   "enum": [
                     "WAITING_TRIAL",
                     "TRIAL",
+                    "TRIAL_FAILURE_REVIEW",
                     "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
                     "TRIAL_FAILED",
@@ -126842,6 +130082,7 @@
                   "enum": [
                     "WAITING_TRIAL",
                     "TRIAL",
+                    "TRIAL_FAILURE_REVIEW",
                     "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
                     "TRIAL_FAILED",
@@ -135707,6 +138948,132 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/requirement-attachments": {
+      "post": {
+        "operationId": "modules_annotation_api_upload_requirement_attachment",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "initiation",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Initiation",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "application_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Application Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "title": "FileParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagedRequirementFile"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Upload Requirement Attachment",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/requirements": {
       "get": {
         "operationId": "modules_annotation_api_requirements",
@@ -136360,6 +139727,230 @@
           }
         ],
         "summary": "Update Requirement",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/requirements/{requirement_id}/attachments": {
+      "get": {
+        "operationId": "modules_annotation_api_requirement_attachments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requirement_id",
+            "required": true,
+            "schema": {
+              "title": "Requirement Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "application_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RequirementAttachment"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Requirement Attachments",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/requirements/{requirement_id}/attachments/{file_id}": {
+      "get": {
+        "operationId": "modules_annotation_api_download_requirement_attachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requirement_id",
+            "required": true,
+            "schema": {
+              "title": "Requirement Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "application_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Application Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preview",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Preview",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Download Requirement Attachment",
         "tags": [
           "annotation-projects"
         ]
@@ -140635,6 +144226,7 @@
                   "enum": [
                     "WAITING_TRIAL",
                     "TRIAL",
+                    "TRIAL_FAILURE_REVIEW",
                     "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
                     "TRIAL_FAILED",
@@ -140974,6 +144566,104 @@
           }
         ],
         "summary": "Correct Trial Result",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/trials/{trial_id}/failure-decision": {
+      "post": {
+        "operationId": "modules_annotation_api_trial_failure_decision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trial_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Trial Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialFailureDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Trial Failure Decision",
         "tags": [
           "annotation-projects"
         ]
@@ -141670,6 +145360,110 @@
           }
         ],
         "summary": "Pending Inbox",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
+    "/api/v1/approvals/progress": {
+      "get": {
+        "operationId": "modules_approval_api_approval_progress",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "PROJECT_INITIATION",
+                "TRIAL_FAILURE_CONFIRM",
+                "PROJECT_QUOTATION",
+                "PROJECT_ACCEPTANCE",
+                "PM_MONTH_ATTENDANCE"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Object Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Approval Progress",
         "tags": [
           "approval"
         ]
@@ -142797,10 +146591,75 @@
               "enum": [
                 "PENDING",
                 "HANDLED",
-                "INITIATED"
+                "INITIATED",
+                "TEAM_HANDLED"
               ],
               "title": "Tab",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "handler",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Handler",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "initiator",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Initiator",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "result",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Result",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
             }
           },
           {
@@ -144351,9 +148210,16 @@
                     "type": "string"
                   },
                   "project_id": {
-                    "exclusiveMinimum": 0,
-                    "title": "Project Id",
-                    "type": "integer"
+                    "anyOf": [
+                      {
+                        "exclusiveMinimum": 0,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Project Id"
                   },
                   "purpose": {
                     "title": "Purpose",
@@ -144361,7 +148227,6 @@
                   }
                 },
                 "required": [
-                  "project_id",
                   "purpose",
                   "idempotency_key",
                   "operation_revision",
@@ -145413,6 +149278,623 @@
         "summary": "Execute Plan",
         "tags": [
           "assistant"
+        ]
+      }
+    },
+    "/api/v1/audit/operations": {
+      "get": {
+        "operationId": "modules_audit_api_operation_history",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "AUDIT",
+              "enum": [
+                "AUDIT",
+                "CLI",
+                "PROJECT",
+                "MESSAGE",
+                "OBJECT"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Actor",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "acting_mode",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 255,
+              "title": "Acting Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 32,
+              "title": "Domain",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 24,
+              "title": "Channel",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "application_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Application Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "object_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 32,
+              "title": "Object Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "object_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Object Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch_key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Batch Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "delegated_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Delegated Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "command_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Command Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Request Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "grant_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Grant Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "execution_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Execution Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Operation History",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
+    "/api/v1/audit/operations/export": {
+      "get": {
+        "operationId": "modules_audit_api_export_operations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "AUDIT",
+              "enum": [
+                "AUDIT",
+                "CLI",
+                "PROJECT",
+                "MESSAGE",
+                "OBJECT"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Actor",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "acting_mode",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 255,
+              "title": "Acting Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 32,
+              "title": "Domain",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 24,
+              "title": "Channel",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "application_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Application Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "object_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 32,
+              "title": "Object Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "object_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Object Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch_key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Batch Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "delegated_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Delegated Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "command_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Command Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Request Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "grant_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Grant Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "execution_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Execution Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Export Operations",
+        "tags": [
+          "audit"
         ]
       }
     },

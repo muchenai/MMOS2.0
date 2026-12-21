@@ -66,7 +66,10 @@ def _office(data, extension, *, allow_external_relationships=False):
                 raise ValueError("Active document")
             content = archive.read(entry)
             if name.endswith((".xml", ".rels")):
-                if b"<!DOCTYPE" in content.upper() or b"<!ENTITY" in content.upper():
+                if any(
+                    mark in content.replace(b"\0", b"").upper()
+                    for mark in (b"<!DOCTYPE", b"<!ENTITY")
+                ):
                     raise ValueError("Unsafe XML")
                 root = ElementTree.fromstring(content)
                 if (
@@ -108,11 +111,16 @@ def _office(data, extension, *, allow_external_relationships=False):
             raise ValueError("Invalid main document relationship")
 
 
-def validate_upload(upload):
+def validate_upload(upload, *, requirement=False):
     extension = Path(upload.name).suffix.lower()
-    if extension not in TYPES:
+    types = TYPES
+    if requirement:
+        types = {**TYPES, ".txt": ("text/plain", 20 * 1024 * 1024)}
+    if extension not in types:
         raise HttpError(422, "不支持的文件类型")
-    content_type, limit = TYPES[extension]
+    content_type, limit = types[extension]
+    if requirement and content_type.startswith("image/"):
+        limit = 10 * 1024 * 1024
     data = upload.read(limit + 1)
     if not data or len(data) > limit:
         raise HttpError(422, "文件为空或超过大小限制")
@@ -121,27 +129,37 @@ def validate_upload(upload):
             with warnings.catch_warnings():
                 warnings.simplefilter("error", Image.DecompressionBombWarning)
                 with Image.open(BytesIO(data)) as image:
-                    if (
-                        image.format
-                        != {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}[
-                            content_type
-                        ]
-                        or image.width * image.height > 16000000
+                    if image.format != {
+                        "image/png": "PNG",
+                        "image/jpeg": "JPEG",
+                        "image/webp": "WEBP",
+                    }[content_type] or image.width * image.height > (
+                        32000000 if requirement else 16000000
                     ):
                         raise ValueError("Wrong image type")
                     image.verify()
                 with Image.open(BytesIO(data)) as image:
                     image.load()
+        elif extension == ".txt":
+            if "\x00" in data.decode("utf-8-sig"):
+                raise ValueError("Invalid text")
         elif extension == ".csv":
             text = data.decode("utf-8-sig")
             if "\x00" in text:
                 raise ValueError("Invalid CSV")
             rows = list(csv.reader(StringIO(text), strict=True))
             if not rows or any(
-                value.lstrip().startswith(("=", "+", "@")) for row in rows for value in row
+                value.lstrip().startswith(("=", "+", "@", "-") if requirement else ("=", "+", "@"))
+                for row in rows
+                for value in row
             ):
                 raise ValueError("Active CSV")
         elif extension == ".pdf":
+            if requirement:
+                from .file_previews import _pdf
+
+                _pdf(data)
+                return data, content_type, extension
             reader = PdfReader(BytesIO(data), strict=True)
             if reader.is_encrypted or not reader.pages:
                 raise ValueError("Encrypted or empty PDF")

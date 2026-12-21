@@ -108,7 +108,7 @@ export default function WeeklySupplementDrawer({ projectId, projectName, weekSta
     {refreshError && <Alert showIcon type="error" title={refreshError} />}
     {report && mutation.error instanceof ApiError && mutation.error.status === 409 && <Button loading={refreshing} onClick={() => void refreshVersion()}>读取最新版本并保留输入</Button>}
     <Form id={formId} form={form} layout="vertical" initialValues={initial} onFinish={save} disabled={mutation.pending || refreshing}>
-      <Form.Item name="checked_quantity" label="核对有效量（选填）" extra={<><span>{quantity?.trial ? '本周仅有试标，产值固定为0，核对有效量不参与试标产值计算。' : quantity?.costOnly ? '尚未报价，产值为0，核对有效量不参与当前产值计算，不修改源记录及成本。' : '留空采用系统统计，0 按零计算。'}</span>{quantity?.monthly && <div>人工核定单位：人月；系统统计单位：小时。</div>}</>} rules={[decimalRule]}><Input inputMode="decimal" suffix={quantity?.checkedUnitLabel ?? '单位待确认'} /></Form.Item>
+      <Form.Item name="checked_quantity" label="核对有效量（选填）" extra={<><span>{quantity?.trial ? '本周仅有试标，产值固定为0，核对有效量不参与试标产值计算。' : quantity?.deferred ? '待补报价（暂未核算产值）' : quantity?.costOnly ? '尚未报价，产值为0，核对有效量不参与当前产值计算，不修改源记录及成本。' : '留空采用系统统计，0 按零计算。'}</span>{quantity?.monthly && <div>人工核定单位：人月；系统统计单位：小时。</div>}</>} rules={[decimalRule]}><Input inputMode="decimal" suffix={quantity?.checkedUnitLabel ?? '单位待确认'} /></Form.Item>
       {context && <WeeklyBillingBasis report={context} checkedQuantity={checkedInput === undefined ? initial.checked_quantity : checkedInput} />}
       {canReadCost ? <div className="weekly-form-grid">
         <Form.Item name="subsidy" label="项目补贴（元）" extra={<Button type="link" onClick={() => form.setFieldValue('subsidy', '0')}>确认无补贴</Button>} rules={[decimalRule]}><Input inputMode="decimal" /></Form.Item>

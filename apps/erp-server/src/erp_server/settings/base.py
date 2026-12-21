@@ -313,6 +313,10 @@ TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_DISPATCH_SCAN
 TRIAL_RESOURCE_INBOX_STALE_SECONDS = int(os.getenv("TRIAL_RESOURCE_INBOX_STALE_SECONDS", "300"))
 TRIAL_RESOURCE_INBOX_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_INBOX_SCAN_LIMIT", "100"))
 CELERY_BEAT_SCHEDULE = {
+    "recover-operation-cards": {
+        "task": "modules.audit.tasks.recover_operation_cards",
+        "schedule": 600,
+    },
     "payroll-coverage-daily": {
         "task": "payroll.coverage.daily",
         "schedule": crontab(hour=9, minute=10),
@@ -504,6 +508,8 @@ CELERY_BEAT_SCHEDULE["recover-project-groups"] = {
 
 # Persisted on new applications/requirements; existing records retain their revision.
 PROJECT_FLOW_REVISION = 7
+PROJECT_UNIFIED_INITIATION_ENABLED = env_bool("PROJECT_UNIFIED_INITIATION_ENABLED", True)
+TRIAL_FAILURE_FLOW = os.getenv("TRIAL_FAILURE_FLOW", "FULL")
 
 
 CELERY_BEAT_SCHEDULE.update(
