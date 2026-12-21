@@ -22224,7 +22224,7 @@ export interface components {
             person_id: number;
             /**
              * Source Channel
-             * @default APPROVAL_SYNC
+             * @default HR_MANUAL_EVIDENCE
              * @enum {string}
              */
             source_channel: "APPROVAL_SYNC" | "HR_MANUAL_EVIDENCE" | "RESIGNATION_AUTO";

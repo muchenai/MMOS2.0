@@ -91,7 +91,6 @@ export function CertificateRecordsTab({
   const [personOptions, setPersonOptions] = useState<ResolvedBatchPerson[]>([]);
   const [appForm] = Form.useForm();
   const appMut = useMutation();
-  const personSearchMut = useMutation();
   const personSearchSeqRef = useRef(0);
   const personSearchAbortRef = useRef<AbortController | null>(null);
   const selectedAppCertType = Form.useWatch('certificate_type', appForm);
@@ -110,6 +109,7 @@ export function CertificateRecordsTab({
 
   useEffect(() => {
     return () => {
+      personSearchSeqRef.current += 1;
       personSearchAbortRef.current?.abort();
     };
   }, []);
@@ -119,13 +119,23 @@ export function CertificateRecordsTab({
     const controller = new AbortController();
     personSearchAbortRef.current = controller;
     const seq = ++personSearchSeqRef.current;
-    await personSearchMut.run(
-      () => contractDispatchApi.resolvePeople({ query: q.trim(), page: 1, limit: 30 }, controller.signal),
-      res => {
-        if (personSearchSeqRef.current !== seq || controller.signal.aborted) return;
-        setPersonOptions(res.matched ?? []);
-      },
-    );
+    try {
+      const res = await contractDispatchApi.resolvePeople(
+        { query: q.trim(), page: 1, limit: 30 },
+        controller.signal,
+      );
+      if (personSearchSeqRef.current !== seq || controller.signal.aborted) return;
+      setPersonOptions(res.matched ?? []);
+    } catch (err) {
+      if (
+        controller.signal.aborted ||
+        (err instanceof Error && err.name === 'AbortError') ||
+        personSearchSeqRef.current !== seq
+      ) {
+        return;
+      }
+      message.error(err instanceof Error ? err.message : '搜索员工失败，请重试');
+    }
   }
 
   async function handleCreateApplication() {
@@ -301,7 +311,7 @@ export function CertificateRecordsTab({
             { title: '证明类型', dataIndex: 'certificate_type', width: 120 },
             { title: '归属主体', dataIndex: 'company_name', width: 190 },
             { title: '申请单号', dataIndex: 'application_no', width: 145, render: v => v || '—' },
-            { title: '开具日期', dataIndex: 'issue_date', width: 110 },
+            { title: '开具日期', dataIndex: 'issue_date', width: 110, render: v => v || '—' },
             {
               title: '投递渠道',
               width: 95,

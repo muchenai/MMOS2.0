@@ -198,7 +198,7 @@ class CertificateApplicationCreateIn(StrictSchema):
     person_id: PositiveId
     certificate_type: NonEmpty
     source_channel: Literal["APPROVAL_SYNC", "HR_MANUAL_EVIDENCE", "RESIGNATION_AUTO"] = (
-        "APPROVAL_SYNC"
+        "HR_MANUAL_EVIDENCE"
     )
     approval_status: Literal["PENDING", "APPROVED", "REJECTED"] = "APPROVED"
     application_no: str = ""

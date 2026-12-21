@@ -727,4 +727,89 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
       expect(screen.getByText('已用章归档')).toBeTruthy();
     });
   });
+
+  it('rapid consecutive search abort does not swallow the second request or show AbortError', async () => {
+    vi.spyOn(certificatesApi, 'dispatchOptions').mockResolvedValue({
+      total: 1,
+      items: [
+        {
+          id: 21,
+          code: 'mc_in_service',
+          name: '沐晨在职证明标准版',
+          company_id: 1,
+          company_name: '重庆沐晨人工智能科技有限公司',
+          certificate_type: '在职证明',
+          baseplate_id: 11,
+          baseplate_name: '红头底板',
+          current_version_id: 31,
+          current_version_no: 1,
+          declared_variables: ['员工姓名'],
+          field_mappings: [],
+        },
+      ],
+    });
+
+    const signals: (AbortSignal | undefined)[] = [];
+    const resolveSpy = vi
+      .spyOn(contractDispatchApi, 'resolvePeople')
+      .mockImplementation((body, signal) => {
+        signals.push(signal);
+        if (body.query === '张') {
+          return new Promise((_resolve, reject) => {
+            signal?.addEventListener('abort', () => {
+              const err = new Error('The user aborted a request.');
+              err.name = 'AbortError';
+              reject(err);
+            });
+          });
+        }
+        return Promise.resolve({
+          matched:
+            body.query === '李四'
+              ? [
+                  {
+                    person_id: 102,
+                    employee_no: 'MCE1002',
+                    name: '李四',
+                    department_name: '研发中心',
+                    position_name: '工程师',
+                    employment_status: 'EMPLOYED',
+                    employment_type: 'FULL_TIME',
+                    company_id: 1,
+                    company_name: '重庆沐晨人工智能科技有限公司',
+                  },
+                ]
+              : [],
+          ambiguous: [],
+          unmatched: [],
+          duplicate_count: 0,
+          total: body.query === '李四' ? 1 : 0,
+          page: 1,
+          page_size: 20,
+        });
+      });
+
+    render(
+      <CertificateBatchDispatchModal open initialTemplateId={21} onClose={vi.fn()} />,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '下一步：选人与粘贴名单' })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '下一步：选人与粘贴名单' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('搜索员工姓名或工号')).toBeTruthy();
+    });
+
+    // Trigger slow query '张', then immediately switch to '李四' before '张' settles
+    const input = screen.getByLabelText('搜索员工姓名或工号');
+    fireEvent.change(input, { target: { value: '张' } });
+    fireEvent.change(input, { target: { value: '李四' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('李四')).toBeTruthy();
+    });
+    expect(resolveSpy.mock.calls.some(c => c[0]?.query === '李四')).toBe(true);
+    expect(signals.some(s => s?.aborted === true)).toBe(true);
+    expect(screen.queryByText(/AbortError|aborted/i)).toBeNull();
+  });
 });

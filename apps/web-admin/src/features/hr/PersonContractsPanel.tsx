@@ -117,7 +117,7 @@ function PersonCertificates({ personId }: { personId: number }) {
         { title: "证明类型", dataIndex: "certificate_type", width: 120 },
         { title: "归属主体", dataIndex: "company_name", width: 180 },
         { title: "申请单号", dataIndex: "application_no", width: 130, render: v => v || "—" },
-        { title: "开具日期", dataIndex: "issue_date", width: 110 },
+        { title: "开具日期", dataIndex: "issue_date", width: 110, render: v => v || "—" },
         {
           title: "推送状态",
           width: 115,

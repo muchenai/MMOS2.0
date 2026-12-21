@@ -73,7 +73,6 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
   const [personOptions, setPersonOptions] = useState<ResolvedBatchPerson[]>([]);
   const [uploadForm] = Form.useForm();
   const uploadMut = useMutation();
-  const personMut = useMutation();
   const personSearchSeqRef = useRef(0);
   const personSearchAbortRef = useRef<AbortController | null>(null);
 
@@ -86,6 +85,7 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
 
   useEffect(() => {
     return () => {
+      personSearchSeqRef.current += 1;
       personSearchAbortRef.current?.abort();
     };
   }, []);
@@ -95,13 +95,23 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
     const controller = new AbortController();
     personSearchAbortRef.current = controller;
     const seq = ++personSearchSeqRef.current;
-    await personMut.run(
-      () => contractDispatchApi.resolvePeople({ query: q.trim(), page: 1, limit: 30 }, controller.signal),
-      res => {
-        if (personSearchSeqRef.current !== seq || controller.signal.aborted) return;
-        setPersonOptions(res.matched ?? []);
-      },
-    );
+    try {
+      const res = await contractDispatchApi.resolvePeople(
+        { query: q.trim(), page: 1, limit: 30 },
+        controller.signal,
+      );
+      if (personSearchSeqRef.current !== seq || controller.signal.aborted) return;
+      setPersonOptions(res.matched ?? []);
+    } catch (err) {
+      if (
+        controller.signal.aborted ||
+        (err instanceof Error && err.name === 'AbortError') ||
+        personSearchSeqRef.current !== seq
+      ) {
+        return;
+      }
+      message.error(err instanceof Error ? err.message : '搜索员工失败，请重试');
+    }
   }
 
   async function handleUploadSubmit() {

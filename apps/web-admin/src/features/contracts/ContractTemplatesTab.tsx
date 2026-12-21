@@ -114,6 +114,8 @@ export function ContractTemplatesTab({
   const [uploadResult, setUploadResult] = useState<ContractTemplateDetail | null>(null);
   const [uploadForm] = Form.useForm();
   const uploadMut = useMutation();
+  const uploadPrefillSeqRef = useRef(0);
+  const uploadPrefillAbortRef = useRef<AbortController | null>(null);
 
   const [detailId, setDetailId] = useState<number | null>(null);
   const loadDetail = useCallback(
@@ -198,6 +200,13 @@ export function ContractTemplatesTab({
 
   useEffect(() => {
     return () => {
+      uploadPrefillSeqRef.current += 1;
+      uploadPrefillAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
       if (previewState?.blobUrl) URL.revokeObjectURL(previewState.blobUrl);
     };
   }, [previewState?.blobUrl]);
@@ -216,12 +225,50 @@ export function ContractTemplatesTab({
   }
 
   function closeUploadModal() {
+    uploadPrefillSeqRef.current += 1;
+    uploadPrefillAbortRef.current?.abort();
+    uploadPrefillAbortRef.current = null;
     setUploadTarget(null);
     setUploadFile(null);
     setUploadCustomMappings([]);
     setUploadResult(null);
     setUploadInputKey(k => k + 1);
     uploadMut.reset();
+  }
+
+  function extractExistingManualMappings(detail: ContractTemplateDetail | null | undefined): TemplateFieldMappingItem[] {
+    const raw = detail?.current_version?.field_mappings ?? [];
+    return normalizeFieldMappings(raw).filter(
+      item => !CONTRACT_LOCKED_SYSTEM_VARS.has(item.var) && item.source === 'manual',
+    );
+  }
+
+  function openUploadModal(row: ContractTemplateItem) {
+    uploadPrefillAbortRef.current?.abort();
+    const seq = ++uploadPrefillSeqRef.current;
+    uploadForm.resetFields();
+    uploadForm.setFieldsValue({ publish_immediately: false, change_note: '' });
+    setUploadFile(null);
+    setUploadResult(null);
+    setUploadInputKey(k => k + 1);
+    uploadMut.reset();
+    setUploadTarget(row);
+    if (detailState.data?.id === row.id) {
+      setUploadCustomMappings(extractExistingManualMappings(detailState.data));
+      return;
+    }
+    setUploadCustomMappings([]);
+    const controller = new AbortController();
+    uploadPrefillAbortRef.current = controller;
+    void contractTemplatesApi
+      .getTemplate(row.id, controller.signal)
+      .then(detail => {
+        if (uploadPrefillSeqRef.current !== seq || controller.signal.aborted) return;
+        setUploadCustomMappings(extractExistingManualMappings(detail));
+      })
+      .catch(() => {
+        // Prefill is best-effort; user can still add custom variables manually
+      });
   }
 
   async function handleCreateSubmit() {
@@ -277,6 +324,7 @@ export function ContractTemplatesTab({
       () => contractTemplatesApi.uploadVersion(uploadTarget.id, fd),
       updated => {
         setUploadResult(updated);
+        setDetailMappingsDraft(null);
         message.success(`已上传新版本 v${updated.versions[0]?.version_no ?? ''}，体检通过`);
         listState.reload();
         if (detailId === uploadTarget.id) detailState.reload();
@@ -667,16 +715,7 @@ export function ContractTemplatesTab({
                       <Button
                         type="link"
                         size="small"
-                        onClick={() => {
-                          uploadForm.resetFields();
-                          uploadForm.setFieldsValue({ publish_immediately: false, change_note: '' });
-                          setUploadFile(null);
-                          setUploadCustomMappings([]);
-                          setUploadResult(null);
-                          setUploadInputKey(k => k + 1);
-                          uploadMut.reset();
-                          setUploadTarget(row);
-                        }}
+                        onClick={() => openUploadModal(row)}
                       >
                         上传新版
                       </Button>

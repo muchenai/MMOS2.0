@@ -1531,17 +1531,27 @@ def process_certificate_record_delivery(
     if rec is None:
         return {"status": "not_found"}
 
-    if retry_of_attempt_id is None and rec.status not in {
+    if rec.status not in {
         CertificateRecord.Status.QUEUED,
         CertificateRecord.Status.SENDING,
     }:
         return {"status": "skipped", "record_status": rec.status}
-    if retry_of_attempt_id is not None and rec.status not in {
-        CertificateRecord.Status.QUEUED,
-        CertificateRecord.Status.FAILED,
-        CertificateRecord.Status.SENDING,
-    }:
-        return {"status": "skipped", "record_status": rec.status}
+
+    def _mark_needs_review_if_mutable(reason_text: str, error_code: str) -> dict[str, Any]:
+        with transaction.atomic():
+            locked = CertificateRecord.objects.select_for_update().get(pk=record_id)
+            if locked.status in {
+                CertificateRecord.Status.SENT,
+                CertificateRecord.Status.SENDING,
+                CertificateRecord.Status.RESULT_PENDING,
+            }:
+                return {"status": "skipped", "record_status": locked.status}
+            locked.status = CertificateRecord.Status.NEEDS_REVIEW
+            locked.skip_or_block_reason = reason_text
+            locked.save(update_fields=["status", "skip_or_block_reason", "updated_at"])
+            if locked.batch_id:
+                _refresh_cert_batch_counts(locked.batch_id)
+        return {"status": "needs_review", "error_code": error_code}
 
     # 先快速检查是否因 acks_late Worker 宕机重投而已有 SENDING 尝试（绝不重复投递！）
     if (
@@ -1593,14 +1603,10 @@ def process_certificate_record_delivery(
         allow_left_person=is_resign_cert,
     )
     if not recipient["ok"]:
-        with transaction.atomic():
-            locked = CertificateRecord.objects.select_for_update().get(pk=record_id)
-            locked.status = CertificateRecord.Status.NEEDS_REVIEW
-            locked.skip_or_block_reason = f"飞书账号核验失败：{recipient['error_message']}"
-            locked.save(update_fields=["status", "skip_or_block_reason", "updated_at"])
-            if locked.batch_id:
-                _refresh_cert_batch_counts(locked.batch_id)
-        return {"status": "needs_review", "error_code": recipient["error_code"]}
+        return _mark_needs_review_if_mutable(
+            f"飞书账号核验失败：{recipient['error_message']}",
+            recipient["error_code"],
+        )
 
     # 重试执行前二次核验：原失败尝试对应的接收人四元组必须与当前账号完全一致
     orig_attempt: CertificateDeliveryAttempt | None = None
@@ -1617,16 +1623,10 @@ def process_certificate_record_delivery(
             or orig_attempt.verified_receive_id_type != recipient["receive_id_type"]
             or orig_attempt.verified_receive_id != recipient["receive_id"]
         ):
-            with transaction.atomic():
-                locked = CertificateRecord.objects.select_for_update().get(pk=record_id)
-                locked.status = CertificateRecord.Status.NEEDS_REVIEW
-                locked.skip_or_block_reason = (
-                    "重试执行前复核发现员工企业飞书账号已变更，已拦截推送，请人工核对后再办"
-                )
-                locked.save(update_fields=["status", "skip_or_block_reason", "updated_at"])
-                if locked.batch_id:
-                    _refresh_cert_batch_counts(locked.batch_id)
-            return {"status": "needs_review", "error_code": "RETRY_ACCOUNT_CHANGED"}
+            return _mark_needs_review_if_mutable(
+                "重试执行前复核发现员工企业飞书账号已变更，已拦截推送，请人工核对后再办",
+                "RETRY_ACCOUNT_CHANGED",
+            )
 
     # 校验预览确认后至异步投递期间员工企业飞书账号是否发生换绑
     if rec.batch_id and isinstance(rec.batch.confirmed_scope_summary, dict):
@@ -1636,16 +1636,10 @@ def process_certificate_record_delivery(
             f"{recipient['app_id']}:{recipient['receive_id_type']}:{recipient['receive_id']}".encode()
         ).hexdigest()[:24]
         if expected_hash and current_hash != expected_hash:
-            with transaction.atomic():
-                locked = CertificateRecord.objects.select_for_update().get(pk=record_id)
-                locked.status = CertificateRecord.Status.NEEDS_REVIEW
-                locked.skip_or_block_reason = (
-                    "预览确认后员工企业飞书账号发生变化，已拦截推送，请人工核对后再办"
-                )
-                locked.save(update_fields=["status", "skip_or_block_reason", "updated_at"])
-                if locked.batch_id:
-                    _refresh_cert_batch_counts(locked.batch_id)
-            return {"status": "needs_review", "error_code": "FEISHU_ACCOUNT_CHANGED"}
+            return _mark_needs_review_if_mutable(
+                "预览确认后员工企业飞书账号发生变化，已拦截推送，请人工核对后再办",
+                "FEISHU_ACCOUNT_CHANGED",
+            )
 
     # Step 2 (Outside TX): 生成或读取原 PDF 快照（重试必须沿用原 PDF 快照并核对 sha256！）
     pdf_bytes: bytes | None = None
@@ -1667,26 +1661,16 @@ def process_certificate_record_delivery(
             or orig_attempt is None
             or not orig_attempt.pdf_sha256
         ):
-            with transaction.atomic():
-                locked = CertificateRecord.objects.select_for_update().get(pk=record_id)
-                locked.status = CertificateRecord.Status.NEEDS_REVIEW
-                locked.skip_or_block_reason = "原证明成品 PDF 快照不可用，禁止重建覆盖重试"
-                locked.save(update_fields=["status", "skip_or_block_reason", "updated_at"])
-                if locked.batch_id:
-                    _refresh_cert_batch_counts(locked.batch_id)
-            return {"status": "needs_review", "error_code": "SNAPSHOT_MISSING"}
+            return _mark_needs_review_if_mutable(
+                "原证明成品 PDF 快照不可用，禁止重建覆盖重试",
+                "SNAPSHOT_MISSING",
+            )
         actual_sha = hashlib.sha256(pdf_bytes).hexdigest()
         if actual_sha != pdf_sha256 or actual_sha != orig_attempt.pdf_sha256:
-            with transaction.atomic():
-                locked = CertificateRecord.objects.select_for_update().get(pk=record_id)
-                locked.status = CertificateRecord.Status.NEEDS_REVIEW
-                locked.skip_or_block_reason = (
-                    "原证明成品 PDF 哈希校验不一致，已拦截重试，请人工核对"
-                )
-                locked.save(update_fields=["status", "skip_or_block_reason", "updated_at"])
-                if locked.batch_id:
-                    _refresh_cert_batch_counts(locked.batch_id)
-            return {"status": "needs_review", "error_code": "PDF_SHA256_MISMATCH"}
+            return _mark_needs_review_if_mutable(
+                "原证明成品 PDF 哈希校验不一致，已拦截重试，请人工核对",
+                "PDF_SHA256_MISMATCH",
+            )
 
     if pdf_bytes is None:
         fresh_bp = (
@@ -1700,16 +1684,10 @@ def process_certificate_record_delivery(
             or fresh_bp.status != CertificateBaseplate.Status.APPROVED
             or fresh_bp.company_id != rec.company_id
         ):
-            with transaction.atomic():
-                locked = CertificateRecord.objects.select_for_update().get(pk=record_id)
-                locked.status = CertificateRecord.Status.NEEDS_REVIEW
-                locked.skip_or_block_reason = (
-                    "关联预盖章底板已停用、未核准或与签发主体不一致，已拦截推送"
-                )
-                locked.save(update_fields=["status", "skip_or_block_reason", "updated_at"])
-                if locked.batch_id:
-                    _refresh_cert_batch_counts(locked.batch_id)
-            return {"status": "needs_review", "error_code": "BASEPLATE_NOT_APPROVED"}
+            return _mark_needs_review_if_mutable(
+                "关联预盖章底板已停用、未核准或与签发主体不一致，已拦截推送",
+                "BASEPLATE_NOT_APPROVED",
+            )
         try:
             with default_storage.open(rec.template_version.source_file_path, "rb") as fh:
                 tpl_bytes = fh.read()
@@ -1726,22 +1704,20 @@ def process_certificate_record_delivery(
             pdf_path = newly_saved_path
         except (ContractRenderError, OSError) as exc:
             err_msg = exc.message if isinstance(exc, ContractRenderError) else "读取模板或底板失败"
-            with transaction.atomic():
-                locked = CertificateRecord.objects.select_for_update().get(pk=record_id)
-                locked.status = CertificateRecord.Status.NEEDS_REVIEW
-                locked.skip_or_block_reason = f"证明 PDF 生成失败：{err_msg}"
-                locked.save(update_fields=["status", "skip_or_block_reason", "updated_at"])
-                if locked.batch_id:
-                    _refresh_cert_batch_counts(locked.batch_id)
-            return {"status": "needs_review", "error_code": "PDF_RENDER_FAILED"}
+            return _mark_needs_review_if_mutable(
+                f"证明 PDF 生成失败：{err_msg}",
+                "PDF_RENDER_FAILED",
+            )
 
-    def _cleanup_orphan() -> None:
-        if newly_saved_path:
+    def _delete_storage_quietly(path: str) -> None:
+        if path:
             with suppress(Exception):
-                default_storage.delete(newly_saved_path)
+                default_storage.delete(path)
 
     # Step 3 (Short Atomic TX): 持久化 PDF、切离 QUEUED->SENDING 并建唯一 Attempt(SENDING)
+    # 严禁在 transaction.atomic() 内执行任何存储 I/O（孤儿文件统一在退出事务后删除）
     early_result: dict[str, Any] | None = None
+    orphan_to_delete = ""
     try:
         with transaction.atomic():
             locked = CertificateRecord.objects.select_for_update().get(pk=record_id)
@@ -1791,14 +1767,12 @@ def process_certificate_record_delivery(
                     "status": "result_pending",
                     "error_code": "WORKER_REDELIVERED_UNCONFIRMED",
                 }
-            elif (
-                retry_of_attempt_id is None and locked.status != CertificateRecord.Status.QUEUED
-            ) or (
-                retry_of_attempt_id is not None
-                and locked.status
-                not in {CertificateRecord.Status.QUEUED, CertificateRecord.Status.FAILED}
-            ):
+            elif locked.status != CertificateRecord.Status.QUEUED:
                 early_result = {"status": "skipped", "record_status": locked.status}
+            elif retry_of_attempt_id is not None and any(
+                a.retry_of_attempt_id == retry_of_attempt_id for a in existing_atts
+            ):
+                early_result = {"status": "skipped", "error_code": "RETRY_ALREADY_EXECUTED"}
             else:
                 update_fields = ["status", "updated_at"]
                 if not locked.pdf_file_path and pdf_path:
@@ -1810,7 +1784,7 @@ def process_certificate_record_delivery(
                     and newly_saved_path
                     and locked.pdf_file_path != newly_saved_path
                 ):
-                    _cleanup_orphan()
+                    orphan_to_delete = newly_saved_path
                     newly_saved_path = ""
                 locked.status = CertificateRecord.Status.SENDING
                 locked.save(update_fields=update_fields)
@@ -1832,11 +1806,15 @@ def process_certificate_record_delivery(
                     created_by=actor,
                 )
     except Exception:
-        _cleanup_orphan()
+        _delete_storage_quietly(newly_saved_path)
+        _delete_storage_quietly(orphan_to_delete)
         raise
 
+    if orphan_to_delete:
+        _delete_storage_quietly(orphan_to_delete)
+
     if early_result is not None:
-        _cleanup_orphan()
+        _delete_storage_quietly(newly_saved_path)
         return early_result
 
     # Step 4 (Outside TX): 调飞书机器人上传 PDF 并本人单聊推送（绝不占数据库锁）

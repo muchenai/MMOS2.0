@@ -630,6 +630,8 @@ def handle_download(actor, command_id: str, params: dict):
         response["Content-Disposition"] = 'inline; filename="certificate-template-preview.pdf"'
         response["X-MMOS-Pdf-Pages"] = str(page_count)
         response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Content-Security-Policy"] = "sandbox; default-src 'none'"
         return response
     if command_id == "hr.certificate-batches.preview-pdf":
         (
@@ -649,6 +651,7 @@ def handle_download(actor, command_id: str, params: dict):
         if sample_item_key:
             response["X-MMOS-Sample-Item-Key"] = sample_item_key
         response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
         response["Content-Security-Policy"] = "sandbox; default-src 'none'"
         return response
     if command_id == "hr.certificate-records.pdf":
@@ -826,7 +829,9 @@ def handle_write_result(actor, command_id: str, reference: dict):
 
         from .models import CertificateApplication
         from .use_cases.certificate_dispatch import (
+            _can_access_salary_cert_for_person,
             _can_hr_view_certificates,
+            _is_application_salary_certificate,
             _serialize_application,
         )
         from .use_cases.contract_batch_dispatch import (
@@ -841,6 +846,10 @@ def handle_write_result(actor, command_id: str, reference: dict):
             pk=reference["application_id"]
         )
         _assert_person_visible(visible_people_qs, app.person_id)
+        if _is_application_salary_certificate(app) and not _can_access_salary_cert_for_person(
+            actor, app.person_id
+        ):
+            raise PermissionDenied("缺少查看人员薪资权限（hr.view_person_salary）")
         names = iam.user_display_names({app.created_by_id} if app.created_by_id else set())
         return _serialize_application(app, names)
     if command_id == "hr.certificate-batches.dispatch":

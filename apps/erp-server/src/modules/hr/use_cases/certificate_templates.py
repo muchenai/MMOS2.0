@@ -48,7 +48,7 @@ logger = logging.getLogger("modules.hr.certificate_templates")
 
 _CODE_RE = re.compile(r"^[a-zA-Z0-9_-]{2,64}$")
 _CERT_TPL_PATH_RE = re.compile(
-    r"^hr/certificate-templates/[A-Za-z0-9_.-]+/v\d*_[0-9a-f]+_[0-9a-f]+\.docx$"
+    r"^hr/certificate-templates/[A-Za-z0-9_-]+/v\d*_[0-9a-f]+_[0-9a-f]+\.docx$"
 )
 MAX_BASEPLATE_BYTES = 10 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"

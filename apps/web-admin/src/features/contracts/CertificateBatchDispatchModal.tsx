@@ -49,6 +49,11 @@ const APP_APPROVAL_LABEL: Record<string, string> = {
   REJECTED: '已驳回',
 };
 
+function isAbortError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  return err instanceof Error && err.name === 'AbortError';
+}
+
 function makeIdempotencyKey(): string {
   const rand =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -107,7 +112,9 @@ function CertificateBatchDispatchModalInner({
     unmatched: string[];
     ambiguous: { token: string; candidates: ResolvedBatchPerson[] }[];
   } | null>(null);
-  const searchMut = useMutation();
+  const [loadedSearchKey, setLoadedSearchKey] = useState<string | null>(null);
+  const currentSearchKey = `${searchPage}:${searchText.trim()}`;
+  const searchPending = open && step === 1 && loadedSearchKey !== currentSearchKey;
   const pasteMut = useMutation();
 
   // Step 3: 逐人预检与填报
@@ -137,6 +144,8 @@ function CertificateBatchDispatchModalInner({
   const [previewToken, setPreviewToken] = useState('');
   const [previewSampleKey, setPreviewSampleKey] = useState('');
   const [previewSamplePersonId, setPreviewSamplePersonId] = useState<number | null>(null);
+  const [previewPending, setPreviewPending] = useState(false);
+  const [previewError, setPreviewError] = useState<Error | null>(null);
   const previewReqRef = useRef(0);
   const previewAbortRef = useRef<AbortController | null>(null);
 
@@ -144,7 +153,6 @@ function CertificateBatchDispatchModalInner({
   const [batchResult, setBatchResult] = useState<CertificateBatchDetail | null>(null);
 
   const preflightMut = useMutation();
-  const previewMut = useMutation();
   const dispatchMut = useMutation();
   const refreshMut = useMutation();
 
@@ -168,6 +176,7 @@ function CertificateBatchDispatchModalInner({
     return () => {
       previewReqRef.current += 1;
       previewAbortRef.current?.abort();
+      searchSeqRef.current += 1;
       searchAbortRef.current?.abort();
     };
   }, []);
@@ -189,8 +198,9 @@ function CertificateBatchDispatchModalInner({
     setPreviewToken('');
     setPreviewSampleKey('');
     setPreviewSamplePersonId(null);
+    setPreviewPending(false);
+    setPreviewError(null);
     setIdempotencyKey(makeIdempotencyKey());
-    previewMut.reset();
     dispatchMut.reset();
   }
 
@@ -217,39 +227,40 @@ function CertificateBatchDispatchModalInner({
     invalidatePreviewState();
   }
 
-  const loadPeoplePage = useCallback(
-    async (pageNum: number, query: string) => {
-      searchAbortRef.current?.abort();
-      const controller = new AbortController();
-      searchAbortRef.current = controller;
-      const seq = ++searchSeqRef.current;
-      await searchMut.run(
-        () =>
-          contractDispatchApi.resolvePeople(
-            {
-              query,
-              page: pageNum,
-              page_size: 20,
-              limit: 20,
-            },
-            controller.signal,
-          ),
-        res => {
-          if (searchSeqRef.current !== seq || controller.signal.aborted) return;
-          setSearchResults(res.matched ?? []);
-          setSearchTotal(res.total ?? 0);
-        },
-      );
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
-
   useEffect(() => {
-    if (open && step === 1) {
-      void loadPeoplePage(searchPage, searchText.trim());
-    }
-  }, [open, step, searchPage, searchText, loadPeoplePage]);
+    if (!open || step !== 1) return;
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    const seq = ++searchSeqRef.current;
+    const query = searchText.trim();
+    const key = `${searchPage}:${query}`;
+    contractDispatchApi
+      .resolvePeople(
+        {
+          query,
+          page: searchPage,
+          page_size: 20,
+          limit: 20,
+        },
+        controller.signal,
+      )
+      .then(res => {
+        if (searchSeqRef.current !== seq || controller.signal.aborted) return;
+        setSearchResults(res.matched ?? []);
+        setSearchTotal(res.total ?? 0);
+        setLoadedSearchKey(key);
+      })
+      .catch(err => {
+        if (isAbortError(err, controller.signal) || searchSeqRef.current !== seq) return;
+        setLoadedSearchKey(key);
+        message.error(err instanceof Error ? err.message : '人员搜索失败，请重试');
+      });
+    return () => {
+      searchSeqRef.current += 1;
+      controller.abort();
+    };
+  }, [open, step, searchPage, searchText]);
 
   function addPeopleCapped(people: ResolvedBatchPerson[]) {
     const map = new Map(selectedPeopleRef.current.map(p => [p.person_id, p]));
@@ -443,32 +454,36 @@ function CertificateBatchDispatchModalInner({
     const reqId = ++previewReqRef.current;
     if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
     setPreviewBlobUrl(null);
-    await previewMut.run(
-      () =>
-        certificatesApi.previewBatchPdf(
-          {
-            template_id: selectedTemplateId,
-            items: buildBatchItemsPayload(),
-            skip_blocked: skipBlocked,
-            sample_item_key: sampleItemKey ?? '',
-          },
-          controller.signal,
-        ),
-      res => {
-        const url = URL.createObjectURL(res.blob);
-        if (previewReqRef.current !== reqId || controller.signal.aborted) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        setPreviewBlobUrl(url);
-        setPreviewPages(res.pages);
-        setPreviewFingerprint(res.fingerprint);
-        setPreviewToken(res.previewToken);
-        setPreviewSampleKey(res.sampleItemKey);
-        setPreviewSamplePersonId(res.samplePersonId);
-        setStep(3);
-      },
-    );
+    setPreviewPending(true);
+    setPreviewError(null);
+    try {
+      const res = await certificatesApi.previewBatchPdf(
+        {
+          template_id: selectedTemplateId,
+          items: buildBatchItemsPayload(),
+          skip_blocked: skipBlocked,
+          sample_item_key: sampleItemKey ?? '',
+        },
+        controller.signal,
+      );
+      const url = URL.createObjectURL(res.blob);
+      if (previewReqRef.current !== reqId || controller.signal.aborted) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      setPreviewBlobUrl(url);
+      setPreviewPages(res.pages);
+      setPreviewFingerprint(res.fingerprint);
+      setPreviewToken(res.previewToken);
+      setPreviewSampleKey(res.sampleItemKey);
+      setPreviewSamplePersonId(res.samplePersonId);
+      setStep(3);
+    } catch (err) {
+      if (isAbortError(err, controller.signal) || previewReqRef.current !== reqId) return;
+      setPreviewError(err instanceof Error ? err : new Error('成品样例预览失败'));
+    } finally {
+      if (previewReqRef.current === reqId) setPreviewPending(false);
+    }
   }
 
   async function handleConfirmDispatch() {
@@ -612,7 +627,7 @@ function CertificateBatchDispatchModalInner({
               <Table<ResolvedBatchPerson>
                 rowKey="person_id"
                 size="small"
-                loading={searchMut.pending}
+                loading={searchPending}
                 dataSource={searchResults}
                 pagination={{
                   current: searchPage,
@@ -812,7 +827,7 @@ function CertificateBatchDispatchModalInner({
           </div>
 
           {preflightMut.error && <Alert type="error" showIcon title={preflightMut.error.message} />}
-          {previewMut.error && <Alert type="error" showIcon title={previewMut.error.message} />}
+          {previewError && <Alert type="error" showIcon title={previewError.message} />}
 
           <Table<CertificateBatchPreflightItem>
             rowKey="item_key"
@@ -1033,7 +1048,7 @@ function CertificateBatchDispatchModalInner({
             </Space>
             <Button
               type="primary"
-              loading={preflightMut.pending || previewMut.pending}
+              loading={preflightMut.pending || previewPending}
               disabled={
                 (!overridesDirty && preflight.blocked_count > 0 && !skipBlocked) ||
                 (!overridesDirty && preflight.sendable_count === 0)
@@ -1073,9 +1088,9 @@ function CertificateBatchDispatchModalInner({
             />
             {previewPages > 0 && <Tag color="blue">{`共 ${previewPages} 页`}</Tag>}
           </Space>
-          {previewMut.error && <Alert type="error" showIcon title={previewMut.error.message} />}
+          {previewError && <Alert type="error" showIcon title={previewError.message} />}
           {dispatchMut.error && <Alert type="error" showIcon title={dispatchMut.error.message} />}
-          {previewMut.pending && !previewBlobUrl ? (
+          {previewPending && !previewBlobUrl ? (
             <div style={{ padding: 48, textAlign: 'center' }}>
               <Spin description="正在生成叠加预盖章底板的成品样例 PDF..." />
             </div>
@@ -1102,8 +1117,8 @@ function CertificateBatchDispatchModalInner({
               disabled={
                 !previewFingerprint ||
                 !previewToken ||
-                previewMut.pending ||
-                Boolean(previewMut.error)
+                previewPending ||
+                Boolean(previewError)
               }
               onClick={() => void handleConfirmDispatch()}
             >

@@ -47,6 +47,11 @@ const TEMPLATE_STATUS: Record<string, { label: string; color: string }> = {
   DISABLED: { label: '已停用', color: 'error' },
 };
 
+function isAbortError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  return err instanceof Error && err.name === 'AbortError';
+}
+
 const DEFAULT_CERT_TYPES = [
   '全职离职证明',
   '在职证明',
@@ -137,7 +142,8 @@ export function CertificateTemplatesTab({
   const [wizardPreviewPages, setWizardPreviewPages] = useState(0);
   const [wizardForm] = Form.useForm();
   const wizardMut = useMutation();
-  const wizardPreviewMut = useMutation();
+  const [wizardPreviewPending, setWizardPreviewPending] = useState(false);
+  const [wizardPreviewError, setWizardPreviewError] = useState<Error | null>(null);
   const wizardPreviewReqRef = useRef(0);
   const wizardPreviewAbortRef = useRef<AbortController | null>(null);
 
@@ -183,13 +189,14 @@ export function CertificateTemplatesTab({
   // 试填预览弹窗
   const previewReqRef = useRef(0);
   const previewAbortRef = useRef<AbortController | null>(null);
+  const [previewPending, setPreviewPending] = useState(false);
+  const [previewError, setPreviewError] = useState<Error | null>(null);
   const [previewModal, setPreviewModal] = useState<{
     templateId: number;
     version: CertificateTemplateVersion;
     blobUrl: string | null;
     pages: number;
   } | null>(null);
-  const previewMut = useMutation();
 
   const resetDetailSaveError = saveMut.reset;
   useEffect(() => {
@@ -210,7 +217,9 @@ export function CertificateTemplatesTab({
 
   useEffect(() => {
     return () => {
+      wizardPreviewReqRef.current += 1;
       wizardPreviewAbortRef.current?.abort();
+      previewReqRef.current += 1;
       previewAbortRef.current?.abort();
     };
   }, []);
@@ -234,7 +243,8 @@ export function CertificateTemplatesTab({
     if (wizardPreviewUrl) URL.revokeObjectURL(wizardPreviewUrl);
     setWizardPreviewUrl(null);
     setWizardPreviewPages(0);
-    wizardPreviewMut.reset();
+    setWizardPreviewPending(false);
+    setWizardPreviewError(null);
   }
 
   function closeWizard() {
@@ -329,6 +339,7 @@ export function CertificateTemplatesTab({
           change_note: '三步建库配置字段映射与预盖章底板',
         }),
       updated => {
+        clearWizardPreview();
         setWizardDetail(updated);
         setWizardStep(2);
         templateState.reload();
@@ -346,18 +357,28 @@ export function CertificateTemplatesTab({
     const reqId = ++wizardPreviewReqRef.current;
     if (wizardPreviewUrl) URL.revokeObjectURL(wizardPreviewUrl);
     setWizardPreviewUrl(null);
-    await wizardPreviewMut.run(
-      () => certificatesApi.previewTemplatePdf(wizardDetail.template.id, ver.id, {}, controller.signal),
-      res => {
-        const url = URL.createObjectURL(res.blob);
-        if (wizardPreviewReqRef.current !== reqId || controller.signal.aborted) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        setWizardPreviewUrl(url);
-        setWizardPreviewPages(res.pages);
-      },
-    );
+    setWizardPreviewPending(true);
+    setWizardPreviewError(null);
+    try {
+      const res = await certificatesApi.previewTemplatePdf(
+        wizardDetail.template.id,
+        ver.id,
+        {},
+        controller.signal,
+      );
+      const url = URL.createObjectURL(res.blob);
+      if (wizardPreviewReqRef.current !== reqId || controller.signal.aborted) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      setWizardPreviewUrl(url);
+      setWizardPreviewPages(res.pages);
+    } catch (err) {
+      if (isAbortError(err, controller.signal) || wizardPreviewReqRef.current !== reqId) return;
+      setWizardPreviewError(err instanceof Error ? err : new Error('试填预览生成失败'));
+    } finally {
+      if (wizardPreviewReqRef.current === reqId) setWizardPreviewPending(false);
+    }
   }
 
   async function handleWizardPublish() {
@@ -440,17 +461,27 @@ export function CertificateTemplatesTab({
     const reqId = ++previewReqRef.current;
     if (previewModal?.blobUrl) URL.revokeObjectURL(previewModal.blobUrl);
     setPreviewModal({ templateId, version, blobUrl: null, pages: 0 });
-    await previewMut.run(
-      () => certificatesApi.previewTemplatePdf(templateId, version.id, {}, controller.signal),
-      res => {
-        const url = URL.createObjectURL(res.blob);
-        if (previewReqRef.current !== reqId || controller.signal.aborted) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        setPreviewModal({ templateId, version, blobUrl: url, pages: res.pages });
-      },
-    );
+    setPreviewPending(true);
+    setPreviewError(null);
+    try {
+      const res = await certificatesApi.previewTemplatePdf(
+        templateId,
+        version.id,
+        {},
+        controller.signal,
+      );
+      const url = URL.createObjectURL(res.blob);
+      if (previewReqRef.current !== reqId || controller.signal.aborted) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      setPreviewModal({ templateId, version, blobUrl: url, pages: res.pages });
+    } catch (err) {
+      if (isAbortError(err, controller.signal) || previewReqRef.current !== reqId) return;
+      setPreviewError(err instanceof Error ? err : new Error('试填预览生成失败'));
+    } finally {
+      if (previewReqRef.current === reqId) setPreviewPending(false);
+    }
   }
 
   function closePreviewModal() {
@@ -459,7 +490,8 @@ export function CertificateTemplatesTab({
     previewAbortRef.current = null;
     if (previewModal?.blobUrl) URL.revokeObjectURL(previewModal.blobUrl);
     setPreviewModal(null);
-    previewMut.reset();
+    setPreviewPending(false);
+    setPreviewError(null);
   }
 
   const wizardCompanyBaseplates = useMemo(() => {
@@ -608,7 +640,7 @@ export function CertificateTemplatesTab({
                 setWizardBaseplateId(undefined);
                 setWizardInputKey(k => k + 1);
                 wizardMut.reset();
-                wizardPreviewMut.reset();
+                clearWizardPreview();
                 setWizardOpen(true);
               }}
             >
@@ -962,7 +994,7 @@ export function CertificateTemplatesTab({
             />
             <Space>
               <Button
-                loading={wizardPreviewMut.pending}
+                loading={wizardPreviewPending}
                 onClick={() => void handleWizardPreviewPdf()}
               >
                 生成试填预览 PDF（叠加预盖章底板）
@@ -971,8 +1003,8 @@ export function CertificateTemplatesTab({
                 <Tag color="green">{`预览已生成（共 ${wizardPreviewPages} 页）`}</Tag>
               )}
             </Space>
-            {wizardPreviewMut.error && (
-              <Alert type="error" showIcon title={wizardPreviewMut.error.message} />
+            {wizardPreviewError && (
+              <Alert type="error" showIcon title={wizardPreviewError.message} />
             )}
             {wizardPreviewUrl && (
               <iframe
@@ -1245,8 +1277,8 @@ export function CertificateTemplatesTab({
         onCancel={closePreviewModal}
         footer={null}
       >
-        {previewMut.error && <Alert type="error" showIcon title={previewMut.error.message} />}
-        {previewMut.pending && !previewModal?.blobUrl && (
+        {previewError && <Alert type="error" showIcon title={previewError.message} />}
+        {previewPending && !previewModal?.blobUrl && (
           <div style={{ padding: 48, textAlign: 'center' }}>
             <Spin description="正在合成预盖章证明预览 PDF..." />
           </div>

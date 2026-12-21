@@ -21885,7 +21885,7 @@
             "type": "integer"
           },
           "source_channel": {
-            "default": "APPROVAL_SYNC",
+            "default": "HR_MANUAL_EVIDENCE",
             "enum": [
               "APPROVAL_SYNC",
               "HR_MANUAL_EVIDENCE",

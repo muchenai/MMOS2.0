@@ -1897,3 +1897,64 @@ def test_worker_crash_redelivery_partial_text_rehire_and_p1_hardening(
     )
     assert rehire_eval["triggered"] is False
     assert rehire_eval["deduplicated"] is False
+
+    # R2 P2: Duplicate retry_of_attempt_id is skipped cleanly even if record is QUEUED
+    rec_dup_retry = CertificateRecord.objects.create(
+        person=emp1,
+        certificate_type="在职证明",
+        company=w["comp_a"],
+        template_version_id=v2_upd["versions"][0]["id"],
+        baseplate_id=bp_rgba["id"],
+        issue_date=date(2026, 12, 21),
+        pdf_file_path=rec_after["pdf_sha256"]
+        and CertificateRecord.objects.get(pk=rec_id).pdf_file_path,
+        pdf_sha256=rec_after["pdf_sha256"],
+        status=CertificateRecord.Status.QUEUED,
+        created_by=hr,
+    )
+    orig_failed_att = CertificateDeliveryAttempt.objects.create(
+        record=rec_dup_retry,
+        attempt_no=1,
+        recipient_person_id=emp1.pk,
+        verified_feishu_app_id="cli_hr_test",
+        verified_receive_id_type="user_id",
+        verified_receive_id="u_emp1_hr",
+        verified_receive_id_masked="u_em***hr",
+        pdf_sha256=rec_after["pdf_sha256"],
+        delivery_key="dup-retry-k1",
+        status=CertificateDeliveryAttempt.Status.FAILED,
+        created_by=hr,
+    )
+    CertificateDeliveryAttempt.objects.create(
+        record=rec_dup_retry,
+        attempt_no=2,
+        retry_of_attempt=orig_failed_att,
+        recipient_person_id=emp1.pk,
+        verified_feishu_app_id="cli_hr_test",
+        verified_receive_id_type="user_id",
+        verified_receive_id="u_emp1_hr",
+        verified_receive_id_masked="u_em***hr",
+        pdf_sha256=rec_after["pdf_sha256"],
+        delivery_key="dup-retry-k2",
+        status=CertificateDeliveryAttempt.Status.FAILED,
+        created_by=hr,
+    )
+    ok_transport2, calls2 = _make_feishu_transport(send_mode="ok")
+    dup_res = hr_services.process_certificate_record_delivery(
+        rec_dup_retry.pk,
+        actor=hr,
+        retry_of_attempt_id=orig_failed_att.pk,
+        transport=ok_transport2,
+    )
+    assert dup_res["status"] == "skipped"
+    assert dup_res["error_code"] == "RETRY_ALREADY_EXECUTED"
+    assert len(calls2) == 0
+
+    # R2 P2: CLI preview download carries CSP + X-Content-Type-Options: nosniff
+    cli_prev = hr_services.cli_download_command(
+        hr,
+        "hr.certificate-templates.versions.preview-pdf",
+        {"template_id": tpl_id, "version_id": v2_upd["versions"][0]["id"]},
+    )
+    assert cli_prev["Content-Security-Policy"] == "sandbox; default-src 'none'"
+    assert cli_prev["X-Content-Type-Options"] == "nosniff"
