@@ -12234,6 +12234,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/payslips/bank-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bank Options */
+        get: operations["modules_payroll_payslips_api_bank_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/payslips/entries": {
         parameters: {
             query?: never;
@@ -12371,23 +12388,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/payroll/payslips/generate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Payslip Generate */
-        post: operations["modules_payroll_payslips_api_payslip_generate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/payroll/payslips/period": {
         parameters: {
             query?: never;
@@ -12399,6 +12399,23 @@ export interface paths {
         get: operations["modules_payroll_payslips_api_payslip_period"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/payslips/retry-generation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payslip Retry Generation */
+        post: operations["modules_payroll_payslips_api_payslip_retry_generation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13830,6 +13847,91 @@ export interface paths {
         put?: never;
         /** Payroll Subsidies Training Export */
         post: operations["modules_payroll_api_payroll_subsidies_training_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/tax-filings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tax Filing Ledger */
+        get: operations["modules_payroll_filing_api_tax_filing_ledger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/tax-filings/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tax Filing Confirm */
+        post: operations["modules_payroll_filing_api_tax_filing_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/tax-filings/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tax Filing Export */
+        post: operations["modules_payroll_filing_api_tax_filing_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/tax-filings/exports/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tax Filing Status */
+        get: operations["modules_payroll_filing_api_tax_filing_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/tax-filings/exports/{job_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tax Filing Download */
+        get: operations["modules_payroll_filing_api_tax_filing_download"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -17753,6 +17855,36 @@ export interface components {
             /** Items */
             items: components["schemas"]["BankOpeningOut"][];
         };
+        /** BankOptionOut */
+        BankOptionOut: {
+            /** Calculation Id */
+            calculation_id: number | null;
+            /** Close Id */
+            close_id: number | null;
+            /** Entity Id */
+            entity_id: number;
+            /** Entity Name */
+            entity_name: string;
+            /** Historical */
+            historical: boolean;
+            /** Issues */
+            issues: string[];
+            /** Month */
+            month: string;
+            /** People */
+            people: number;
+            /** Rows */
+            rows: components["schemas"]["BankRowOut"][];
+            /** Total */
+            total: string;
+            /** Version */
+            version: number;
+        };
+        /** BankOptionsOut */
+        BankOptionsOut: {
+            /** Items */
+            items: components["schemas"]["BankOptionOut"][];
+        };
         /** BankOut */
         BankOut: {
             /** Field Access */
@@ -17842,6 +17974,21 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["BankReconciliationOut"][];
+        };
+        /** BankRowOut */
+        BankRowOut: {
+            /** Amount */
+            amount: string;
+            /** Bank Last4 */
+            bank_last4: string;
+            /** Bank Name */
+            bank_name: string;
+            /** Employee No */
+            employee_no: string;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
         };
         /** BankSummaryOut */
         BankSummaryOut: {
@@ -25316,6 +25463,222 @@ export interface components {
             preview_kind: "image" | "pdf" | "unsupported";
             /** Size */
             size: number;
+        };
+        /** FilingDecision */
+        FilingDecision: {
+            /** Compensation */
+            compensation: string | null;
+            /** Compensation Entity Id */
+            compensation_entity_id: number | null;
+            /**
+             * Compensation Project
+             * @default
+             */
+            compensation_project: string;
+            /** Compensation Tax Type */
+            compensation_tax_type?: string | null;
+            /** Document Type */
+            document_type: string;
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Month */
+            month: string;
+            /** Parts */
+            parts: components["schemas"]["FilingPart"][];
+            /** Person Id */
+            person_id: number;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Source Digest */
+            source_digest: string;
+        };
+        /** FilingEntity */
+        FilingEntity: {
+            /** Can Confirm Compensation */
+            can_confirm_compensation: boolean;
+            /** Can Export */
+            can_export: boolean;
+            /** Can Prepare */
+            can_prepare: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** FilingFile */
+        FilingFile: {
+            /** Digest */
+            digest: string;
+            /** Entity Id */
+            entity_id: number;
+            /** Issues */
+            issues: string[];
+            /** Job Id */
+            job_id: number | null;
+            /** People */
+            people: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "PENDING" | "READY" | "EXPORTED";
+            /**
+             * Tax Type
+             * @enum {string}
+             */
+            tax_type: "工资薪金" | "连续劳务" | "非连续劳务" | "一次性补偿";
+            /** Total */
+            total: string;
+        };
+        /** FilingHistory */
+        FilingHistory: {
+            /** Aq */
+            aq: string;
+            /** Au */
+            au: string;
+            /** Compensation */
+            compensation: string | null;
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+            /** Confirmed By Id */
+            confirmed_by_id: number;
+            /** Parts */
+            parts: components["schemas"]["FilingPart"][];
+            /** Reason */
+            reason: string;
+            /** Source Digest */
+            source_digest: string;
+            /** Version */
+            version: number;
+        };
+        /** FilingJob */
+        FilingJob: {
+            /** Error */
+            error: string;
+            /** Id */
+            id: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "QUEUED" | "RUNNING" | "READY" | "FAILED";
+        };
+        /** FilingLedger */
+        FilingLedger: {
+            /** Document Types */
+            document_types: string[];
+            /** Entities */
+            entities: components["schemas"]["FilingEntity"][];
+            /** Files */
+            files: components["schemas"]["FilingFile"][];
+            /** Items */
+            items: components["schemas"]["FilingRow"][];
+            /** Month */
+            month: string;
+            /** Projects */
+            projects: {
+                [key: string]: string[];
+            };
+        };
+        /** FilingPart */
+        FilingPart: {
+            /** Amount */
+            amount: string;
+            /** Entity Id */
+            entity_id: number;
+            /**
+             * Project
+             * @default
+             */
+            project: string;
+            /**
+             * Tax Type
+             * @enum {string}
+             */
+            tax_type: "工资薪金" | "连续劳务" | "非连续劳务";
+        };
+        /** FilingReceipt */
+        FilingReceipt: {
+            /** Version */
+            version: number;
+        };
+        /** FilingRequest */
+        FilingRequest: {
+            /** Digest */
+            digest: string;
+            /** Entity Id */
+            entity_id: number;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Month */
+            month: string;
+            /**
+             * Tax Type
+             * @enum {string}
+             */
+            tax_type: "工资薪金" | "连续劳务" | "非连续劳务" | "一次性补偿";
+        };
+        /** FilingRow */
+        FilingRow: {
+            /** Aq */
+            aq: string;
+            /** Au */
+            au: string | null;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Compensation */
+            compensation: string | null;
+            /** Compensation Entity Id */
+            compensation_entity_id: number | null;
+            /** Compensation Project */
+            compensation_project: string;
+            /** Compensation Tax Type */
+            compensation_tax_type: string | null;
+            /** Document Tail */
+            document_tail: string;
+            /** Document Type */
+            document_type: string;
+            /** Employee No */
+            employee_no: string;
+            /** Entity Id */
+            entity_id: number | null;
+            /** History */
+            history: components["schemas"]["FilingHistory"][];
+            /** Issues */
+            issues: string[];
+            /** Name */
+            name: string;
+            /** Parts */
+            parts: components["schemas"]["FilingPart"][];
+            /** Person Id */
+            person_id: number;
+            /** Reason */
+            reason: string;
+            /** Source Digest */
+            source_digest: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "PENDING" | "CONFIRMED" | "STALE";
+            /** Tax Type */
+            tax_type: string;
+            /** Version */
+            version: number;
         };
         /** FinanceApprovalApplication */
         FinanceApprovalApplication: {
@@ -39166,6 +39529,21 @@ export interface components {
             /** Refresh Token */
             refresh_token: string;
         };
+        /** RelatedTaxSlipOut */
+        RelatedTaxSlipOut: {
+            /** Amount */
+            amount: string;
+            /** Batch Id */
+            batch_id: number;
+            /** Entity Id */
+            entity_id: number;
+            /** Project */
+            project: string;
+            /** Tax */
+            tax: string;
+            /** Template */
+            template: string;
+        };
         /** ReminderOut */
         ReminderOut: {
             /** Action Label */
@@ -40385,8 +40763,22 @@ export interface components {
         };
         /** SalarySettlementIn */
         SalarySettlementIn: {
+            /**
+             * Approval Ref
+             * @default
+             */
+            approval_ref: string;
+            /** Calculation Id */
+            calculation_id?: number | null;
             /** Close Id */
             close_id?: number | null;
+            /** Entity Id */
+            entity_id: number;
+            /**
+             * Historical
+             * @default false
+             */
+            historical: boolean;
             /**
              * Idempotency Key
              * Format: uuid
@@ -40394,9 +40786,9 @@ export interface components {
             idempotency_key: string;
             /**
              * Kind
-             * @enum {string}
+             * @constant
              */
-            kind: "BANK" | "TAX";
+            kind: "BANK";
             /** Month */
             month?: string | null;
             /** Reason */
@@ -41901,22 +42293,39 @@ export interface components {
         SlipEntryOut: {
             /** Close Version */
             close_version: number;
+            /**
+             * Correction Reason
+             * @default
+             */
+            correction_reason: string;
             /** Department */
             department: string;
             /** Employee No */
             employee_no: string;
             /** Employment Status */
             employment_status: string;
+            /**
+             * Generation Error
+             * @default
+             */
+            generation_error: string;
             /** Id */
             id: number;
             /** Name */
             name: string;
             /** Person Id */
             person_id: number;
+            /**
+             * Redelivery
+             * @default false
+             */
+            redelivery: boolean;
             /** Slip Id */
             slip_id: number | null;
             /** State */
             state: string;
+            /** Trial Groups */
+            trial_groups?: components["schemas"]["SlipGroupOut"][];
             /** Version */
             version: number | null;
         };
@@ -41972,12 +42381,18 @@ export interface components {
         SlipExportOut: {
             /** Attempts */
             attempts: number;
+            /** Available */
+            available: boolean;
             /** Close Id */
             close_id: number;
+            /** Entity Id */
+            entity_id: number | null;
             /** Error Code */
             error_code: string;
             /** Filename */
             filename: string;
+            /** Historical */
+            historical: boolean;
             /** Id */
             id: number;
             /** Kind */
@@ -41988,17 +42403,27 @@ export interface components {
             sha256: string;
             /** State */
             state: string;
+            /** Total */
+            total: string;
+            /** Version */
+            version: number;
         };
         /** SlipExportReceiptOut */
         SlipExportReceiptOut: {
             /** Attempts */
             attempts: number;
+            /** Available */
+            available: boolean;
             /** Close Id */
             close_id: number;
+            /** Entity Id */
+            entity_id: number | null;
             /** Error Code */
             error_code: string;
             /** Filename */
             filename: string;
+            /** Historical */
+            historical: boolean;
             /** Id */
             id: number;
             /** Kind */
@@ -42011,25 +42436,10 @@ export interface components {
             sha256: string;
             /** State */
             state: string;
-        };
-        /** SlipGenerateIn */
-        SlipGenerateIn: {
-            /**
-             * All Staff
-             * @default false
-             */
-            all_staff: boolean;
-            /** Close Id */
-            close_id?: number | null;
-            /**
-             * Idempotency Key
-             * Format: uuid
-             */
-            idempotency_key: string;
-            /** Month */
-            month?: string | null;
-            /** Reason */
-            reason?: string | null;
+            /** Total */
+            total: string;
+            /** Version */
+            version: number;
         };
         /** SlipGroupOut */
         SlipGroupOut: {
@@ -42112,6 +42522,11 @@ export interface components {
              * @default
              */
             search: string;
+            /**
+             * Trial
+             * @default false
+             */
+            trial: boolean;
             /** Version */
             version?: number | null;
         };
@@ -42134,6 +42549,16 @@ export interface components {
              * @default
              */
             note: string;
+        };
+        /** SlipRetryGenerationIn */
+        SlipRetryGenerationIn: {
+            /** Close Id */
+            close_id: number;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
         };
         /** SlipSummaryOut */
         SlipSummaryOut: {
@@ -43331,6 +43756,8 @@ export interface components {
             document_tail: string | null;
             /** Employee No */
             employee_no: string | null;
+            /** Filing Amount */
+            filing_amount?: string | null;
             /** Person Id */
             person_id: number;
             /** Selectable */
@@ -43353,16 +43780,35 @@ export interface components {
             /** Template */
             template: string | null;
         };
+        /** StatutoryPartOut */
+        StatutoryPartOut: {
+            /** Amount */
+            amount: string;
+            /** Id */
+            id: string;
+            /** Project */
+            project: string;
+            /** Tax Type */
+            tax_type: string;
+        };
         /** StatutoryRowOut */
         StatutoryRowOut: {
             /** Allowed Decisions */
-            allowed_decisions: ("SELECT_CANDIDATE" | "MERGE_TAX_SLIPS")[];
+            allowed_decisions: ("SELECT_CANDIDATE" | "MERGE_TAX_SLIPS" | "VERIFY_TAX_SLIPS" | "SELECT_PART")[];
             /** Candidates */
             candidates: components["schemas"]["StatutoryCandidateOut"][];
             /** File Index */
             file_index: number;
+            /** Filing Difference */
+            filing_difference?: string | null;
+            /** Filing Part Id */
+            filing_part_id?: string | null;
+            /** Filing Parts */
+            filing_parts?: components["schemas"]["StatutoryPartOut"][];
             /** Id */
             id: number;
+            /** Income Project */
+            income_project?: string | null;
             /** Issue */
             issue: string | null;
             /** Number */
@@ -43371,6 +43817,8 @@ export interface components {
             original_issue: string | null;
             /** Person Id */
             person_id: number | null;
+            /** Related Slips */
+            related_slips?: components["schemas"]["RelatedTaxSlipOut"][];
             /** Reported Employer */
             reported_employer: string | null;
             /** Reported Personal */
@@ -43379,6 +43827,11 @@ export interface components {
             reported_tax: string | null;
             /** Reported Wage */
             reported_wage: string | null;
+            /**
+             * Retained
+             * @default false
+             */
+            retained: boolean;
             /** Sealed */
             sealed: boolean;
             /** Template */
@@ -43390,9 +43843,11 @@ export interface components {
              * Decision
              * @enum {string}
              */
-            decision: "SELECT_CANDIDATE" | "MERGE_TAX_SLIPS";
+            decision: "SELECT_CANDIDATE" | "MERGE_TAX_SLIPS" | "VERIFY_TAX_SLIPS" | "SELECT_PART";
             /** Expected Version */
             expected_version: number;
+            /** Filing Part Id */
+            filing_part_id?: string | null;
             /** Idempotency Key */
             idempotency_key: string;
             /** Person Id */
@@ -101284,10 +101739,87 @@ export interface operations {
             };
         };
     };
+    modules_payroll_payslips_api_bank_options: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_payroll_payslips_api_payslip_ledger: {
         parameters: {
             query: {
                 month: string;
+                trial?: boolean;
                 version?: number | null;
                 department?: string;
                 search?: string;
@@ -101984,18 +102516,16 @@ export interface operations {
             };
         };
     };
-    modules_payroll_payslips_api_payslip_generate: {
+    modules_payroll_payslips_api_payslip_period: {
         parameters: {
-            query?: never;
+            query: {
+                month: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SlipGenerateIn"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -102003,7 +102533,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SlipCountOut"];
+                    "application/json": components["schemas"]["SlipPeriodOut"];
                 };
             };
             /** @description Unauthorized */
@@ -102062,16 +102592,18 @@ export interface operations {
             };
         };
     };
-    modules_payroll_payslips_api_payslip_period: {
+    modules_payroll_payslips_api_payslip_retry_generation: {
         parameters: {
-            query: {
-                month: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlipRetryGenerationIn"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -102079,7 +102611,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SlipPeriodOut"];
+                    "application/json": components["schemas"]["SlipCountOut"];
                 };
             };
             /** @description Unauthorized */
@@ -108322,6 +108854,345 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubsidyCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_filing_api_tax_filing_ledger: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingLedger"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_filing_api_tax_filing_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilingDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_filing_api_tax_filing_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingJob"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_filing_api_tax_filing_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingJob"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_filing_api_tax_filing_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             /** @description Unauthorized */

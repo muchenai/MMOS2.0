@@ -241,7 +241,7 @@ def inspect_tax_replacement(entry, group, basis, taxable_wage, batch, config):
     if not basis:
         return None, "original_whole_tax_not_in_reopened_version"
     carried = [ar for fp, ar in active_by_fp.items() if fp not in set(target_fps)]
-    if carried and not _current_sources(
+    if carried and not current_tax_sources(
         [(ar.file.fingerprint, ar.file.template) for ar in carried],
         batch,
         basis.tax_type,
@@ -307,7 +307,7 @@ def new_whole_revision(
     )
 
 
-def _current_sources(sources, batch, tax_type, config):
+def current_tax_sources(sources, batch, tax_type, config):
     for fp, template in sources:
         if file_issues(config, template, fp) or not _allowed(
             template, batch.entity_id, config.rules
@@ -420,7 +420,7 @@ def confirmed_whole_taxes(month, roots):
                 and basis.document_digest == r.document_digest
                 and basis.fingerprint == r.basis_digest
                 and (r.reported_wage is None or r.reported_wage == wages.get(pid))
-                and _current_sources(rev_sources, r.batch, r.tax_type, evidence.config)
+                and current_tax_sources(rev_sources, r.batch, r.tax_type, evidence.config)
             ):
                 verified_roots[root_pk] = (owner, fee, r)
     for pid, proots in roots_by_person.items():

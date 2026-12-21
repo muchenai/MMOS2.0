@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from decimal import Decimal
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -49,7 +49,7 @@ PREPARE = "payroll.prepare_monthly_salary"
 LOCK = "payroll.lock_monthly_salary"
 REOPEN = "payroll.reopen_monthly_salary"
 WAIVE = "payroll.waive_monthly_income_tax"
-EXPORT = "payroll.export_salary_settlement"
+EXPORT = "payroll.export_salary_bank"
 
 
 def _key(value):
@@ -127,6 +127,8 @@ def _exact_revision(draft, expected):
 
 
 def _allow_operator(user):
+    if not _callback_enabled():
+        raise HttpError(409, "未启用飞书回执，请在终审通过后确认导出发薪表")
     ids = settings.PAYROLL_CLOSE_CONFIG.get("lock_user_ids")
     if not isinstance(ids, list) or not ids or not all(type(i) is int and i > 0 for i in ids):
         raise HttpError(409, "终审后的锁账分工尚未配置")
@@ -258,14 +260,16 @@ def locked_salary_snapshot(month, *, version=None, current_only=True):
     close = last if version in (None, last.version) else qs.filter(version=version).first()
     if not close:
         return None
+    archived_refs = _archived_approval_refs([close])
     return {
         "id": close.pk,
+        "archived": close.pk in archived_refs,
         "month": start.strftime("%Y-%m"),
         "version": close.version,
         "digest": close.digest,
         "revision": close.calculation.revision,
         "reason": close.reason,
-        "approval_ref": _archived_approval_refs([close]).get(close.pk, close.approval_ref),
+        "approval_ref": archived_refs.get(close.pk, close.approval_ref),
         "locked_at": close.locked_at,
         "totals": close.totals,
         "rows": list(close.salary_rows.order_by("person_id").values_list("snapshot", flat=True)),
@@ -273,8 +277,11 @@ def locked_salary_snapshot(month, *, version=None, current_only=True):
 
 
 @sensitive_variables()
-def locked_export_identities(actor, close_id, person_ids):
-    require_payroll_permission(actor, EXPORT)
+def locked_export_identities(actor, close_id, person_ids, *, entity_id, historical=False):
+    from .filing_access import require_entity
+    from .payslip_settlement import validate_card
+
+    require_entity(actor, EXPORT, entity_id)
     close = (
         PayrollCloseVersion.objects.select_related("draft", "calculation")
         .filter(pk=close_id)
@@ -282,15 +289,30 @@ def locked_export_identities(actor, close_id, person_ids):
     )
     if (
         close is None
-        or not is_active_close(close)
-        or PayrollCloseVersion.objects.filter(month=close.month, version__gt=close.version).exists()
+        or close.pk not in _archived_approval_refs([close])
+        or not historical
+        and (
+            not is_active_close(close)
+            or PayrollCloseVersion.objects.filter(
+                month=close.month, version__gt=close.version
+            ).exists()
+        )
     ):
-        raise HttpError(409, "只能导出当前有效的试算结果或已归档版本")
+        raise HttpError(409, "只能导出当前有效归档或明确选择的历史归档")
     ids = set(person_ids)
     rows = list(close.salary_rows.filter(person_id__in=ids))
     if set(r.person_id for r in rows) != ids:
         raise HttpError(404, "导出范围与已核对的工资记录不符")
-    return {r.person_id: thaw_identity(r) for r in rows}
+    result = {}
+    for row in rows:
+        parts = row.snapshot["settlement_allocations"]["BANK"]
+        if len(parts) != 1 or parts[0]["entity_id"] != entity_id:
+            raise HttpError(409, "发薪人员与所选主体不一致")
+        card = thaw_identity(row)["bank_number"]
+        if not validate_card(card, row.snapshot["bank_last4"]):
+            raise HttpError(409, f"人员 #{row.person_id} 的归档发薪卡不完整")
+        result[row.person_id] = {"bank_number": card}
+    return result
 
 
 def close_dashboard(actor, *, month):
@@ -364,6 +386,8 @@ def _assemble(draft, *, lock=False):
 
         # 先持有工资月锁，再与回执办理共享保障锁，防止核对后、锁账提交前新增应缴项。
         lock_domain()
+    from .payslip_settlement import validate_card
+
     start = draft.cycle.month
     mt = start.strftime("%Y-%m")
     cycle, versions, people, end = _month_queries(start)
@@ -407,8 +431,8 @@ def _assemble(draft, *, lock=False):
                 or not identity
                 or not info["employee_no"]
                 or not info["account_id"]
-                or not info["bank_name"]
-                or not info["bank_number"]
+                or not (info["bank_name"] or "").strip()
+                or not validate_card(info["bank_number"], info["bank_last4"])
                 or info["employee_no"] != item["employee_no"]
                 or info["name"] != item["name"]
             ):
@@ -435,6 +459,8 @@ def _assemble(draft, *, lock=False):
                 fee_months["fund"] = item["source_refs"]["fund_fee_month"]
             splits = allocations(item, p, start, ctx)
             bank = splits["BANK"]
+            if len(bank) != 1 or Decimal(bank[0]["columns"]["BB"]) != Decimal(cols["BB"]):
+                raise HttpError(409, f"人员 #{pid} 的发薪主体不唯一或金额与实发不一致")
             tax = splits["TAX"]
             cols.update(
                 A=cols["A"] or ("已离职" if info["employment_status"] == "LEFT" else None),
@@ -442,8 +468,8 @@ def _assemble(draft, *, lock=False):
                 H=info["department"],
                 I=info["position"],
                 K=info["contract_start"],
-                F=bank[0]["entity_name"] if len(bank) == 1 else "分主体",
-                J=tax[0]["tax_type"] if len(tax) == 1 else "分段报税",
+                F=bank[0]["entity_name"],
+                J=cols.get("J") or (tax[0]["tax_type"] if len(tax) == 1 else "分段报税"),
                 BC="****" + info["bank_last4"],
                 BD=info["branch_name"] or info["bank_name"],
                 BE=identity.id_number_masked,
@@ -470,7 +496,7 @@ def _assemble(draft, *, lock=False):
                     "department": cols["H"] or "",
                     "employment_status": info["employment_status"] or "",
                     "work_location": info["work_location"],
-                    "entity_id": bank[0]["entity_id"] if len(bank) == 1 else None,
+                    "entity_id": bank[0]["entity_id"],
                     "entity_name": cols["F"],
                     "tax_entity_id": tax[0]["entity_id"] if len(tax) == 1 else None,
                     "tax_entity_name": tax[0]["entity_name"] if len(tax) == 1 else None,
@@ -536,8 +562,11 @@ def prepare_salary(actor, *, month, expected_revision, idempotency_key):
         .first()
     )
     snap, _ = _assemble(draft, lock=True)
-    if is_active_close(last_close) and (
-        fingerprint([start.isoformat(), last_close.version, snap]) == last_close.digest
+    # 旧试算曾提前冻结快照。没有终审凭据时必须重新核对，不能再复用为有效归档。
+    if (
+        is_active_close(last_close)
+        and last_close.pk in _archived_approval_refs([last_close])
+        and fingerprint([start.isoformat(), last_close.version, snap]) == last_close.digest
     ):
         return _record(user, key, "PREPARE", draft, req, last_close.calculation_id)
     version = _version(draft)
@@ -662,7 +691,6 @@ def _create_close_version(
     approval_ref,
     approval_evidence,
     reason,
-    lock_draft,
 ):
     start = draft.cycle.month
     try:
@@ -712,10 +740,9 @@ def _create_close_version(
         for f in r.snapshot["cost_allocations"]:
             costs.append(PayrollApprovedCost(row=r, **f))
     PayrollApprovedCost.objects.bulk_create(costs, batch_size=500)
-    if lock_draft:
-        draft.state = "LOCKED"
-        draft.revision += 1
-        draft.save(update_fields=("state", "revision"))
+    draft.state = "LOCKED"
+    draft.revision += 1
+    draft.save(update_fields=("state", "revision"))
     from .. import services
 
     services.payslips.open_generation(close.pk)
@@ -736,11 +763,43 @@ def _resolve_correction_reason(draft, version, explicit_reason=""):
     return act.reason if act else "试算核对更正重算"
 
 
+def _callback_enabled():
+    approval = settings.PAYROLL_CLOSE_CONFIG.get("approval") or {}
+    if not isinstance(approval, dict) or not isinstance(
+        approval.get("callback_enabled", False), bool
+    ):
+        raise HttpError(503, "薪资终审回执模式配置无效")
+    return approval.get("callback_enabled", False)
+
+
 @sensitive_variables()
-def materialize_calculated_close(actor, *, month, reason=""):
-    """无人工锁账按钮路径：在已通过前置校验的试算核对态固化当前版本快照并执行四项联动。"""
+def materialize_calculated_close(
+    actor, *, month, entity_id, calculation_id, approval_ref, reason=""
+):
+    """无回调时仅限财务确认发薪。先验飞书终审，再锁定并核对同一试算批次。"""
+    from .filing_access import require_entity
+    from .payslip_settlement import bank_selection
+
+    user = require_entity(actor, EXPORT, entity_id)
     start = draft_month(month)
-    mt = start.strftime("%Y-%m")
+    if _callback_enabled():
+        raise HttpError(409, "请等待飞书终审回执完成归档")
+    calc = (
+        PayrollCalculation.objects.filter(
+            pk=calculation_id,
+            draft__cycle__month=start,
+        )
+        .select_related("draft__cycle")
+        .first()
+    )
+    if not calc or not approval_ref or not approval_ref.strip():
+        raise HttpError(409, "请提供当前试算批次和飞书终审单号")
+    ref = approval_ref.strip()
+    existing = PayrollCloseVersion.objects.filter(calculation=calc, approval_ref=ref).first()
+    if existing and existing.pk in _archived_approval_refs([existing]):
+        return existing.pk
+    bank_selection({**calc.snapshot, "id": calc.pk, "version": calc.version}, entity_id)
+    proof = _verify(user, month, calc, ref)
     with transaction.atomic(), source_read_scope():
         from ..models import PayrollAttendanceCycle
 
@@ -751,6 +810,7 @@ def materialize_calculated_close(actor, *, month, reason=""):
         )
         if not cycle:
             raise HttpError(409, "本月考勤尚未封口，不能生成正式工资记录")
+        require_entity(user, EXPORT, entity_id)
         existing = (
             PayrollCloseVersion.objects.select_for_update()
             .select_related("draft", "calculation")
@@ -759,53 +819,81 @@ def materialize_calculated_close(actor, *, month, reason=""):
             .first()
         )
         if is_active_close(existing):
-            return existing.pk
+            if (
+                existing.calculation_id == calculation_id
+                and existing.approval_ref == ref
+                and existing.pk in _archived_approval_refs([existing])
+            ):
+                return existing.pk
+            if existing.pk not in _archived_approval_refs([existing]):
+                raise HttpError(409, "旧试算缺少终审依据，请重新执行月薪核对")
+            raise HttpError(409, "归档版本已变化，请刷新")
         draft = writable_draft(start)
-        if draft.state != "CALCULATED":
-            raise HttpError(409, "请先在「月薪核对归档」完成算薪核对，处理所有待办问题")
-        version = _version(draft)
-        calc = (
-            draft.calculations.filter(version=version, revision=draft.revision)
-            .order_by("-pk")
-            .first()
-        )
-        if not calc:
+        if (
+            draft.state != "CALCULATED"
+            or draft.revision != calc.revision
+            or calc.version != _version(draft)
+            or draft.calculations.order_by("-pk").values_list("pk", flat=True).first() != calc.pk
+        ):
             raise HttpError(409, "当前试算结果已过期，请重新执行算薪核对")
+        linked_ref = _linked_approval_ref(draft)
+        if linked_ref and linked_ref != ref:
+            raise HttpError(409, "终审单号与当前试算关联的审批不一致")
+        evidence = _evidence(proof, user, calc, ref, False)
         snap, private = _assemble(draft, lock=True)
         if fingerprint([start.isoformat(), calc.version, snap]) != calc.digest:
             raise HttpError(409, "来源或核算依据已变化，请先重新执行算薪核对")
-        linked_ref = _linked_approval_ref(draft)
-        ref = (
-            linked_ref
-            if linked_ref
-            and not PayrollCloseVersion.objects.filter(approval_ref=linked_ref).exists()
-            else f"CALC-{mt}-V{calc.version}-{calc.pk}"
-        )
-        effective_reason = _resolve_correction_reason(draft, calc.version, reason)
         close = _create_close_version(
             draft,
             calc,
             snap,
             private,
-            user=actor,
+            user=user,
             approval_ref=ref,
-            approval_evidence={
-                "mode": "CALCULATED_SNAPSHOT",
-                "calculation_id": calc.pk,
-                "revision": draft.revision,
-                "linked_approval_ref": linked_ref,
-            },
-            reason=effective_reason,
-            lock_draft=False,
+            approval_evidence=evidence,
+            reason=_resolve_correction_reason(draft, calc.version, reason),
         )
         record_payroll_sensitive_audit(
-            actor=actor,
+            actor=user,
             action="salary_close.snapshot_materialized",
             object_type="PayrollCloseVersion",
             object_id=close.pk,
-            detail={"draft_id": draft.pk, "version": close.version, "revision": draft.revision},
+            detail={
+                "draft_id": draft.pk,
+                "version": close.version,
+                "revision": draft.revision,
+                "terminal": evidence,
+            },
         )
         return close.pk
+
+
+def sync_salary_approval(approval_ref, *, event_id):
+    """只跟进当前试算已关联的审批单。每次回执都以飞书详情为准。"""
+    if not _callback_enabled():
+        return False
+    link = (
+        PayrollCloseAction.objects.filter(
+            action="APPROVAL_LINK",
+            evidence_ref=approval_ref,
+            draft__state="CALCULATED",
+        )
+        .select_related("draft__cycle", "actor")
+        .order_by("-pk")
+        .first()
+    )
+    if not link or _linked_approval_ref(link.draft) != approval_ref:
+        return False
+    bind_salary_approval(
+        link.actor,
+        month=link.draft.cycle.month.strftime("%Y-%m"),
+        expected_revision=link.draft.revision,
+        approval_ref=approval_ref,
+        reason=link.reason,
+        idempotency_key=uuid5(NAMESPACE_URL, f"mmos:salary-approval-event:{event_id}"),
+        _event_id=event_id,
+    )
+    return True
 
 
 @sensitive_variables()
@@ -817,6 +905,7 @@ def bind_salary_approval(
     approval_ref,
     idempotency_key,
     reason="",
+    _event_id=None,
 ):
     """关联飞书审批单号；若飞书终审已通过则自动完成版本归档与四项联动，未终审或未配置时登记单号不阻断调整。"""
     user = require_any_payroll_permission(actor, PREPARE, LOCK)
@@ -840,11 +929,11 @@ def bind_salary_approval(
         raise HttpError(409, "未找到对应的试算结果，请先执行算薪核对")
     proof = None
     approval_cfg = settings.PAYROLL_CLOSE_CONFIG.get("approval")
-    if isinstance(approval_cfg, dict) and approval_cfg.get("app_id"):
+    if _callback_enabled() and isinstance(approval_cfg, dict) and approval_cfg.get("app_id"):
         try:
             proof = _verify(user, mt, calc, approval_ref)
         except HttpError as exc:
-            if exc.status_code == 409 and "不一致" in str(exc.message):
+            if _event_id is not None or exc.status_code != 409 or "未终审" not in str(exc.message):
                 raise
             proof = None
     with transaction.atomic(), source_read_scope():
@@ -857,6 +946,8 @@ def bind_salary_approval(
         draft = writable_draft(start)
         require_any_payroll_permission(user, PREPARE, LOCK)
         _exact_revision(draft, expected_revision)
+        if _event_id is not None and (not proof or _linked_approval_ref(draft) != approval_ref):
+            raise HttpError(409, "终审批次与当前关联单号不符")
         if draft.state != "CALCULATED":
             raise HttpError(409, "试算状态已变更，请重新执行算薪核对")
         latest_close = (
@@ -880,6 +971,8 @@ def bind_salary_approval(
             raise HttpError(409, "来源或核算依据已变化，请先重新执行算薪核对")
         if proof:
             ev = _evidence(proof, user, calc, approval_ref, False)
+            if _event_id:
+                ev["event_id"] = _event_id
             if is_active_close(latest_close):
                 if (
                     PayrollCloseVersion.objects.filter(approval_ref=approval_ref)
@@ -890,7 +983,7 @@ def bind_salary_approval(
                 draft.state = "LOCKED"
                 draft.revision += 1
                 draft.save(update_fields=("state", "revision"))
-                return _record(
+                result = _record(
                     user,
                     key,
                     "APPROVAL_LINK",
@@ -901,6 +994,10 @@ def bind_salary_approval(
                     evidence=approval_ref,
                     terminal=ev,
                 )
+                from .. import services
+
+                services.payslips.open_generation(latest_close.pk)
+                return result
             if PayrollCloseVersion.objects.filter(approval_ref=approval_ref).exists():
                 raise HttpError(409, "审批单已绑定其他归档版本")
             close = _create_close_version(
@@ -912,7 +1009,6 @@ def bind_salary_approval(
                 approval_ref=approval_ref,
                 approval_evidence=ev,
                 reason=_resolve_correction_reason(draft, calc.version, clean_reason),
-                lock_draft=True,
             )
             return _record(
                 user,
@@ -1022,7 +1118,6 @@ def close_salary_month(
             approval_ref=approval_ref,
             approval_evidence=ev,
             reason=reason,
-            lock_draft=True,
         )
         return _record(user, key, "LOCK", draft, req, close.pk, evidence=approval_ref)
 
@@ -1102,6 +1197,11 @@ def set_tax_waiver(
     if old:
         return _receipt(old)
     _exact_revision(draft, expected_revision)
+    from .filed_tax import active_results
+    from .filing_read import confirmed_income
+
+    filing = confirmed_income(start, [person_id]).get(person_id)
+    filing_id = filing["version"] if filing else None
     au = taxable_wages_for_people(start, [person_id]).get(person_id)
     if not active:
         previous = (
@@ -1112,8 +1212,17 @@ def set_tax_waiver(
         if not previous or not previous.active:
             raise HttpError(409, "没有生效的个税豁免可撤销")
         au = previous.taxable  # 撤销绝不要求本次 AU 仍等于旧版，亦不动真实税单。
+        filing_id = previous.filing_version_id
     elif (
         au is None
+        or (
+            filing
+            and (
+                not filing["valid"]
+                or sum(p["amount"] for p in filing["parts"]) != au
+                or active_results([filing_id])
+            )
+        )
         or PayrollStatutoryPosting.objects.filter(
             salary_month=start, person_id=person_id, kind="TAX"
         ).exists()
@@ -1124,6 +1233,7 @@ def set_tax_waiver(
         draft=draft,
         person_id=person_id,
         taxable=au,
+        filing_version_id=filing_id,
         active=active,
         reason=reason.strip(),
         authority_ref=authority_ref.strip(),

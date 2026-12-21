@@ -302,6 +302,20 @@ def observe_finance_approval_event(body: bytes):
         )
         if config is None:
             raise VerificationError("finance_approval_observation_not_configured")
+        from ..feishu.payroll_approval import payroll_notification_code
+
+        if event.approval_code == payroll_notification_code(
+            "finance", event.app_id, event.tenant_key
+        ):
+            from .approval_observation import (
+                record_approval_observation,
+                schedule_salary_verification,
+            )
+
+            row, created = record_approval_observation(event, config)
+            if created:
+                schedule_salary_verification(row)
+            return row
         event_key = _digest([event.app_id, event.tenant_key, event.event_id])
         existing = FinanceApprovalReadJob.objects.filter(event_key=event_key).first()
         if existing:

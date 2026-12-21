@@ -1380,6 +1380,9 @@ class PayrollStatutoryFile(models.Model):
     template = models.CharField(max_length=20, blank=True)
     issue = models.CharField(max_length=64, blank=True)
     claimed = models.BooleanField(default=False)
+    reverified_from = models.ForeignKey(
+        "self", null=True, on_delete=models.PROTECT, related_name="reverifications"
+    )
 
     class Meta:
         default_permissions = ()
@@ -1387,8 +1390,13 @@ class PayrollStatutoryFile(models.Model):
             models.UniqueConstraint(fields=["batch", "index"], name="stat_file_batch_index"),
             models.UniqueConstraint(
                 fields=["fingerprint"],
-                condition=models.Q(claimed=True),
+                condition=models.Q(claimed=True, reverified_from__isnull=True),
                 name="stat_file_claim_once",
+            ),
+            models.UniqueConstraint(
+                fields=["reverified_from"],
+                condition=models.Q(claimed=True, reverified_from__isnull=False),
+                name="stat_file_reverified_once",
             ),
         ]
 
@@ -1423,6 +1431,16 @@ class PayrollStatutoryRow(models.Model):
     person = models.ForeignKey("hr.Person", null=True, on_delete=models.PROTECT, related_name="+")
     candidate_ids = models.JSONField(default=list)
     selectable_ids = models.JSONField(default=list)
+    income_project = models.CharField(max_length=128, blank=True)
+    filing_hints = models.JSONField(default=dict)
+    # 财务选定分项后才绑定版本。已认领文件的原行由 0025 不可变触发器保护。
+    filing_version = models.ForeignKey(
+        "payroll.TaxFilingVersion", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    filing_part_id = models.CharField(max_length=64, blank=True)
+    filing_predecessor = models.OneToOneField(
+        "self", null=True, on_delete=models.PROTECT, related_name="filing_successor"
+    )
     sealed = models.BooleanField(default=False)
     merge_approved = models.BooleanField(default=False)
     reported_tax = models.DecimalField(max_digits=14, decimal_places=2, null=True)
@@ -1433,7 +1451,12 @@ class PayrollStatutoryRow(models.Model):
     class Meta:
         default_permissions = ()
         constraints = [
-            models.UniqueConstraint(fields=["file", "number"], name="stat_row_file_number")
+            models.UniqueConstraint(fields=["file", "number"], name="stat_row_file_number"),
+            models.UniqueConstraint(
+                fields=["filing_version", "filing_part_id"],
+                condition=models.Q(filing_version__isnull=False, filing_predecessor__isnull=True),
+                name="stat_filing_part_original",
+            ),
         ]
 
     def __str__(self):

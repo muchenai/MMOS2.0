@@ -29,7 +29,6 @@ from .attendance_fusion import (
 )
 from .close_entity_weights import (
     TAX_TYPES,
-    configured_bank_split,
     configured_tax_split,
     resolve_latest_profile_entity,
     unique_entity_ids_by_name,
@@ -176,7 +175,6 @@ def _trial_row(
     fund_refs,
     contract_company=None,
     entity_id_by_name=None,
-    bank_split=False,
     tax_split=False,
 ):
     values = dict.fromkeys(COLUMNS)
@@ -255,16 +253,11 @@ def _trial_row(
             values["O"] = min(required, attendance + (eligible_statutory or 0))
         segments, used = salary_segments(versions, spans, workdays, paid_dates=paid_dates)
         after = used[-1]
-        multi_entity = len({v.payroll_entity_id for v in used}) > 1
-        if multi_entity and bank_split:
-            entity_id = None
-            entity_name = None
-        else:
-            entity_id, entity_name = resolve_latest_profile_entity(
-                after, contract_company, entity_id_by_name or {}
-            )
-            if entity_id is None:
-                issues.append("最新主合同未匹配到唯一启用的发薪主体，请核对。")
+        entity_id, entity_name = resolve_latest_profile_entity(
+            after, contract_company, entity_id_by_name or {}
+        )
+        if entity_id is None:
+            issues.append("最新主合同未匹配到唯一启用的发薪主体，请核对。")
         types = {v.tax_type for v in used}
         tax = None if (len(types) > 1 and tax_split) else TAX_TYPES.get(after.tax_type)
         values.update(
@@ -284,9 +277,6 @@ def _trial_row(
                 # T 是文档的日历切点；有缺勤时具体计薪权重来自另行绑定的实绩。
                 T=sum(day < after.effective_from for day in workdays) if len(used) == 2 else None,
             )
-        if multi_entity and bank_split:
-            values["F"] = None
-            issues.append("月中换主体，正式归属与拆分须按财务确认规则。")
         values["AN"] = _retention(
             after.profile, used, kind, start, spans[-1].last == end, values, issues
         )
@@ -418,7 +408,6 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
     )
     entity_id_by_name = unique_entity_ids_by_name(entity_names)
     month_key = start.strftime("%Y-%m")
-    bank_split = bool(configured_bank_split(month_key))
     tax_split = bool(configured_tax_split(month_key))
     leave_coverage = leave_coverage_for_month(start)
     adjustments = {
@@ -459,7 +448,6 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
             fund_refs=fund_refs.get(pid, ()),
             contract_company=contracts.get(pid),
             entity_id_by_name=entity_id_by_name,
-            bank_split=bank_split,
             tax_split=tax_split,
         )
         if "leave_coverage_ref" in item:
@@ -493,6 +481,8 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
                 split_tax=proof.get("split_tax"),
             ),
         )
+        if with_deductions and proof.get("filing_income_by_part"):
+            item["filing_income_by_part"] = proof["filing_income_by_part"]
         if proof.get("whole_tax"):
             actual = proof["whole_tax"]
             item["actual_tax_by_part"] = actual["by_part"]

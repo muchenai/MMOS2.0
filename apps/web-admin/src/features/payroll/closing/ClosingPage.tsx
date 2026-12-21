@@ -41,13 +41,13 @@ function ClosingMonth({month,capabilities}:{month:string;capabilities:Capabiliti
   const versionTag=data.active_version?` · 当前生效版本 V${data.active_version}`:'';
   const approvalTag=data.linked_approval_ref?` · 飞书审批单 ${data.linked_approval_ref}`:'';
   return <Space orientation="vertical" style={{width:'100%'}}>
-    <Alert showIcon type={data.state==='LOCKED'?'success':'info'} title={`${month} · ${stateLabels[data.state]??data.state} · 修改次数 ${data.revision}${versionTag}${approvalTag}`} description={data.digest?<Typography.Text copyable>核对码：{data.digest}</Typography.Text>:'算薪核对通过后，可去「每月工资条」生成工资条、导出发薪表和报税表。关联飞书审批单并通过终审后自动归档。'} />
+    <Alert showIcon type={data.state==='LOCKED'?'success':'info'} title={`${month} · ${stateLabels[data.state]??data.state} · 修改次数 ${data.revision}${versionTag}${approvalTag}`} description={data.digest?<Typography.Text copyable>核对码：{data.digest}</Typography.Text>:undefined} />
     <Space wrap>{(Object.keys(labels) as Action[]).filter(allowed).map(k=><Button key={k} type={k==='calculate'?'primary':'default'} disabled={data.state==='LOCKED'||(k==='approval'&&!data.calculation_id)} onClick={()=>choose(k)}>{labels[k]}</Button>)}<Button onClick={query.reload}>刷新</Button></Space>
     <Table rowKey="id" size="small" pagination={false} dataSource={data.history} locale={{emptyText:'本月暂无版本记录'}} columns={[{title:'版本号',dataIndex:'version',render:v=>`V${v}`},{title:'状态',dataIndex:'mode',render:(mode,row)=>mode==='CALCULATED_SNAPSHOT'?(row.version===data.active_version?'生效中':'历史版本'):'已归档'},{title:'生成时间',dataIndex:'locked_at'},{title:'审批单号或版本编号',dataIndex:'approval_ref'},{title:'核对码',dataIndex:'digest',ellipsis:true}]} />
     {data.notices.map(n=><ClosingNotice key={n.id} notice={n} month={month} revision={data.revision} reload={query.reload} onDenied={denied}/>)}
     {!op&&action.error&&<Alert type="error" title={action.error.message}/>}
     {op&&<Modal open title={labels[op]} onCancel={()=>{if(!action.pending)setOp(undefined);}} okText="确认提交" confirmLoading={action.pending} onOk={()=>form.submit()}>
-      <Typography.Paragraph>工资归属月 {month}，当前修改次数 {data.revision}。{op==='approval'?'飞书终审通过后将自动归档，保存发薪信息并更新经营成本。审批中或驳回时可直接修改重算。':''}</Typography.Paragraph>
+      <Typography.Paragraph>工资归属月 {month}，当前修改次数 {data.revision}。{op==='approval'?'审批中或驳回时可直接修改重算。':''}</Typography.Paragraph>
       <Form layout="vertical" form={form} onFinish={submit} onValuesChange={action.reset} disabled={action.pending}>
         {op==='approval'&&<><Form.Item name="approval" label="飞书审批单号" rules={[{required:true,whitespace:true}]}><Input maxLength={128} placeholder="请输入飞书薪资审批单号"/></Form.Item><Form.Item name="reason" label="版本备注（更正重算时选填）"><Input.TextArea maxLength={500}/></Form.Item></>}
         {(op==='waive'||op==='collect')&&<Form.Item label="审批或依据编号" name="ref" rules={[{required:true,whitespace:true}]}><Input maxLength={128}/></Form.Item>}

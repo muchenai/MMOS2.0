@@ -20,6 +20,7 @@ dependencies = [
   "pypdf>=6,<7",
   "tos>=2.9.2,<3",
   "xlrd>=2.0.2",
+  "xlwt==1.3.0",
 ]
 
 [dependency-groups]

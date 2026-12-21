@@ -205101,6 +205101,44 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "RelatedTaxSlipOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "batch_id": {
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "entity_id": {
+                "title": "Entity Id",
+                "type": "integer"
+              },
+              "project": {
+                "title": "Project",
+                "type": "string"
+              },
+              "tax": {
+                "title": "Tax",
+                "type": "string"
+              },
+              "template": {
+                "title": "Template",
+                "type": "string"
+              }
+            },
+            "required": [
+              "batch_id",
+              "entity_id",
+              "template",
+              "project",
+              "amount",
+              "tax"
+            ],
+            "title": "RelatedTaxSlipOut",
+            "type": "object"
+          },
           "StatutoryCandidateOut": {
             "properties": {
               "document_tail": {
@@ -205124,6 +205162,18 @@
                   }
                 ],
                 "title": "Employee No"
+              },
+              "filing_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Amount"
               },
               "person_id": {
                 "title": "Person Id",
@@ -205221,13 +205271,43 @@
             "title": "StatutoryFileOut",
             "type": "object"
           },
+          "StatutoryPartOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "project": {
+                "title": "Project",
+                "type": "string"
+              },
+              "tax_type": {
+                "title": "Tax Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "tax_type",
+              "project",
+              "amount"
+            ],
+            "title": "StatutoryPartOut",
+            "type": "object"
+          },
           "StatutoryRowOut": {
             "properties": {
               "allowed_decisions": {
                 "items": {
                   "enum": [
                     "SELECT_CANDIDATE",
-                    "MERGE_TAX_SLIPS"
+                    "MERGE_TAX_SLIPS",
+                    "VERIFY_TAX_SLIPS",
+                    "SELECT_PART"
                   ],
                   "type": "string"
                 },
@@ -205245,9 +205325,52 @@
                 "title": "File Index",
                 "type": "integer"
               },
+              "filing_difference": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Difference"
+              },
+              "filing_part_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Part Id"
+              },
+              "filing_parts": {
+                "items": {
+                  "$ref": "#/$defs/StatutoryPartOut"
+                },
+                "title": "Filing Parts",
+                "type": "array"
+              },
               "id": {
                 "title": "Id",
                 "type": "integer"
+              },
+              "income_project": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Income Project"
               },
               "issue": {
                 "anyOf": [
@@ -205285,6 +205408,13 @@
                   }
                 ],
                 "title": "Person Id"
+              },
+              "related_slips": {
+                "items": {
+                  "$ref": "#/$defs/RelatedTaxSlipOut"
+                },
+                "title": "Related Slips",
+                "type": "array"
               },
               "reported_employer": {
                 "anyOf": [
@@ -205329,6 +205459,11 @@
                   }
                 ],
                 "title": "Reported Wage"
+              },
+              "retained": {
+                "default": false,
+                "title": "Retained",
+                "type": "boolean"
               },
               "sealed": {
                 "title": "Sealed",
@@ -205860,6 +205995,44 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "RelatedTaxSlipOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "batch_id": {
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "entity_id": {
+                "title": "Entity Id",
+                "type": "integer"
+              },
+              "project": {
+                "title": "Project",
+                "type": "string"
+              },
+              "tax": {
+                "title": "Tax",
+                "type": "string"
+              },
+              "template": {
+                "title": "Template",
+                "type": "string"
+              }
+            },
+            "required": [
+              "batch_id",
+              "entity_id",
+              "template",
+              "project",
+              "amount",
+              "tax"
+            ],
+            "title": "RelatedTaxSlipOut",
+            "type": "object"
+          },
           "StatutoryCandidateOut": {
             "properties": {
               "document_tail": {
@@ -205883,6 +206056,18 @@
                   }
                 ],
                 "title": "Employee No"
+              },
+              "filing_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Amount"
               },
               "person_id": {
                 "title": "Person Id",
@@ -205980,13 +206165,43 @@
             "title": "StatutoryFileOut",
             "type": "object"
           },
+          "StatutoryPartOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "project": {
+                "title": "Project",
+                "type": "string"
+              },
+              "tax_type": {
+                "title": "Tax Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "tax_type",
+              "project",
+              "amount"
+            ],
+            "title": "StatutoryPartOut",
+            "type": "object"
+          },
           "StatutoryRowOut": {
             "properties": {
               "allowed_decisions": {
                 "items": {
                   "enum": [
                     "SELECT_CANDIDATE",
-                    "MERGE_TAX_SLIPS"
+                    "MERGE_TAX_SLIPS",
+                    "VERIFY_TAX_SLIPS",
+                    "SELECT_PART"
                   ],
                   "type": "string"
                 },
@@ -206004,9 +206219,52 @@
                 "title": "File Index",
                 "type": "integer"
               },
+              "filing_difference": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Difference"
+              },
+              "filing_part_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Part Id"
+              },
+              "filing_parts": {
+                "items": {
+                  "$ref": "#/$defs/StatutoryPartOut"
+                },
+                "title": "Filing Parts",
+                "type": "array"
+              },
               "id": {
                 "title": "Id",
                 "type": "integer"
+              },
+              "income_project": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Income Project"
               },
               "issue": {
                 "anyOf": [
@@ -206044,6 +206302,13 @@
                   }
                 ],
                 "title": "Person Id"
+              },
+              "related_slips": {
+                "items": {
+                  "$ref": "#/$defs/RelatedTaxSlipOut"
+                },
+                "title": "Related Slips",
+                "type": "array"
               },
               "reported_employer": {
                 "anyOf": [
@@ -206088,6 +206353,11 @@
                   }
                 ],
                 "title": "Reported Wage"
+              },
+              "retained": {
+                "default": false,
+                "title": "Retained",
+                "type": "boolean"
               },
               "sealed": {
                 "title": "Sealed",
@@ -206302,7 +206572,9 @@
           "decision": {
             "enum": [
               "SELECT_CANDIDATE",
-              "MERGE_TAX_SLIPS"
+              "MERGE_TAX_SLIPS",
+              "VERIFY_TAX_SLIPS",
+              "SELECT_PART"
             ],
             "title": "Decision",
             "type": "string"
@@ -206311,6 +206583,20 @@
             "exclusiveMinimum": 0,
             "title": "Expected Version",
             "type": "integer"
+          },
+          "filing_part_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Filing Part Id"
           },
           "idempotency_key": {
             "maxLength": 128,
@@ -206358,6 +206644,44 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "RelatedTaxSlipOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "batch_id": {
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "entity_id": {
+                "title": "Entity Id",
+                "type": "integer"
+              },
+              "project": {
+                "title": "Project",
+                "type": "string"
+              },
+              "tax": {
+                "title": "Tax",
+                "type": "string"
+              },
+              "template": {
+                "title": "Template",
+                "type": "string"
+              }
+            },
+            "required": [
+              "batch_id",
+              "entity_id",
+              "template",
+              "project",
+              "amount",
+              "tax"
+            ],
+            "title": "RelatedTaxSlipOut",
+            "type": "object"
+          },
           "StatutoryCandidateOut": {
             "properties": {
               "document_tail": {
@@ -206381,6 +206705,18 @@
                   }
                 ],
                 "title": "Employee No"
+              },
+              "filing_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Amount"
               },
               "person_id": {
                 "title": "Person Id",
@@ -206478,13 +206814,43 @@
             "title": "StatutoryFileOut",
             "type": "object"
           },
+          "StatutoryPartOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "project": {
+                "title": "Project",
+                "type": "string"
+              },
+              "tax_type": {
+                "title": "Tax Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "tax_type",
+              "project",
+              "amount"
+            ],
+            "title": "StatutoryPartOut",
+            "type": "object"
+          },
           "StatutoryRowOut": {
             "properties": {
               "allowed_decisions": {
                 "items": {
                   "enum": [
                     "SELECT_CANDIDATE",
-                    "MERGE_TAX_SLIPS"
+                    "MERGE_TAX_SLIPS",
+                    "VERIFY_TAX_SLIPS",
+                    "SELECT_PART"
                   ],
                   "type": "string"
                 },
@@ -206502,9 +206868,52 @@
                 "title": "File Index",
                 "type": "integer"
               },
+              "filing_difference": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Difference"
+              },
+              "filing_part_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Part Id"
+              },
+              "filing_parts": {
+                "items": {
+                  "$ref": "#/$defs/StatutoryPartOut"
+                },
+                "title": "Filing Parts",
+                "type": "array"
+              },
               "id": {
                 "title": "Id",
                 "type": "integer"
+              },
+              "income_project": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Income Project"
               },
               "issue": {
                 "anyOf": [
@@ -206542,6 +206951,13 @@
                   }
                 ],
                 "title": "Person Id"
+              },
+              "related_slips": {
+                "items": {
+                  "$ref": "#/$defs/RelatedTaxSlipOut"
+                },
+                "title": "Related Slips",
+                "type": "array"
               },
               "reported_employer": {
                 "anyOf": [
@@ -206586,6 +207002,11 @@
                   }
                 ],
                 "title": "Reported Wage"
+              },
+              "retained": {
+                "default": false,
+                "title": "Retained",
+                "type": "boolean"
               },
               "sealed": {
                 "title": "Sealed",
@@ -206839,6 +207260,44 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "RelatedTaxSlipOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "batch_id": {
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "entity_id": {
+                "title": "Entity Id",
+                "type": "integer"
+              },
+              "project": {
+                "title": "Project",
+                "type": "string"
+              },
+              "tax": {
+                "title": "Tax",
+                "type": "string"
+              },
+              "template": {
+                "title": "Template",
+                "type": "string"
+              }
+            },
+            "required": [
+              "batch_id",
+              "entity_id",
+              "template",
+              "project",
+              "amount",
+              "tax"
+            ],
+            "title": "RelatedTaxSlipOut",
+            "type": "object"
+          },
           "StatutoryCandidateOut": {
             "properties": {
               "document_tail": {
@@ -206862,6 +207321,18 @@
                   }
                 ],
                 "title": "Employee No"
+              },
+              "filing_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Amount"
               },
               "person_id": {
                 "title": "Person Id",
@@ -206959,13 +207430,43 @@
             "title": "StatutoryFileOut",
             "type": "object"
           },
+          "StatutoryPartOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "project": {
+                "title": "Project",
+                "type": "string"
+              },
+              "tax_type": {
+                "title": "Tax Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "tax_type",
+              "project",
+              "amount"
+            ],
+            "title": "StatutoryPartOut",
+            "type": "object"
+          },
           "StatutoryRowOut": {
             "properties": {
               "allowed_decisions": {
                 "items": {
                   "enum": [
                     "SELECT_CANDIDATE",
-                    "MERGE_TAX_SLIPS"
+                    "MERGE_TAX_SLIPS",
+                    "VERIFY_TAX_SLIPS",
+                    "SELECT_PART"
                   ],
                   "type": "string"
                 },
@@ -206983,9 +207484,52 @@
                 "title": "File Index",
                 "type": "integer"
               },
+              "filing_difference": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Difference"
+              },
+              "filing_part_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Filing Part Id"
+              },
+              "filing_parts": {
+                "items": {
+                  "$ref": "#/$defs/StatutoryPartOut"
+                },
+                "title": "Filing Parts",
+                "type": "array"
+              },
               "id": {
                 "title": "Id",
                 "type": "integer"
+              },
+              "income_project": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Income Project"
               },
               "issue": {
                 "anyOf": [
@@ -207023,6 +207567,13 @@
                   }
                 ],
                 "title": "Person Id"
+              },
+              "related_slips": {
+                "items": {
+                  "$ref": "#/$defs/RelatedTaxSlipOut"
+                },
+                "title": "Related Slips",
+                "type": "array"
               },
               "reported_employer": {
                 "anyOf": [
@@ -207067,6 +207618,11 @@
                   }
                 ],
                 "title": "Reported Wage"
+              },
+              "retained": {
+                "default": false,
+                "title": "Retained",
+                "type": "boolean"
               },
               "sealed": {
                 "title": "Sealed",
@@ -228050,6 +228606,185 @@
       "availability": "available",
       "cli_path": [
         "payroll",
+        "settlement",
+        "bank-options"
+      ],
+      "command_id": "payroll.settlement.bank-options",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/payslips/bank-options",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "SlipMonthIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "BankOptionOut": {
+            "properties": {
+              "calculation_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Calculation Id"
+              },
+              "close_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Close Id"
+              },
+              "entity_id": {
+                "title": "Entity Id",
+                "type": "integer"
+              },
+              "entity_name": {
+                "title": "Entity Name",
+                "type": "string"
+              },
+              "historical": {
+                "title": "Historical",
+                "type": "boolean"
+              },
+              "issues": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Issues",
+                "type": "array"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "people": {
+                "title": "People",
+                "type": "integer"
+              },
+              "rows": {
+                "items": {
+                  "$ref": "#/$defs/BankRowOut"
+                },
+                "title": "Rows",
+                "type": "array"
+              },
+              "total": {
+                "title": "Total",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "entity_id",
+              "entity_name",
+              "month",
+              "version",
+              "close_id",
+              "calculation_id",
+              "people",
+              "total",
+              "historical",
+              "issues",
+              "rows"
+            ],
+            "title": "BankOptionOut",
+            "type": "object"
+          },
+          "BankRowOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "bank_last4": {
+                "title": "Bank Last4",
+                "type": "string"
+              },
+              "bank_name": {
+                "title": "Bank Name",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "person_id",
+              "employee_no",
+              "name",
+              "bank_name",
+              "bank_last4",
+              "amount"
+            ],
+            "title": "BankRowOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/BankOptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BankOptionsOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:settlement:export-read",
+      "title_zh": "查询发薪主体及归档版本"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
         "payslips",
         "period"
       ],
@@ -228200,6 +228935,11 @@
             "title": "Search",
             "type": "string"
           },
+          "trial": {
+            "default": false,
+            "title": "Trial",
+            "type": "boolean"
+          },
           "version": {
             "anyOf": [
               {
@@ -228230,6 +228970,11 @@
                 "title": "Close Version",
                 "type": "integer"
               },
+              "correction_reason": {
+                "default": "",
+                "title": "Correction Reason",
+                "type": "string"
+              },
               "department": {
                 "title": "Department",
                 "type": "string"
@@ -228240,6 +228985,11 @@
               },
               "employment_status": {
                 "title": "Employment Status",
+                "type": "string"
+              },
+              "generation_error": {
+                "default": "",
+                "title": "Generation Error",
                 "type": "string"
               },
               "id": {
@@ -228253,6 +229003,11 @@
               "person_id": {
                 "title": "Person Id",
                 "type": "integer"
+              },
+              "redelivery": {
+                "default": false,
+                "title": "Redelivery",
+                "type": "boolean"
               },
               "slip_id": {
                 "anyOf": [
@@ -228268,6 +229023,13 @@
               "state": {
                 "title": "State",
                 "type": "string"
+              },
+              "trial_groups": {
+                "items": {
+                  "$ref": "#/$defs/SlipGroupOut"
+                },
+                "title": "Trial Groups",
+                "type": "array"
               },
               "version": {
                 "anyOf": [
@@ -228294,6 +229056,50 @@
               "state"
             ],
             "title": "SlipEntryOut",
+            "type": "object"
+          },
+          "SlipGroupOut": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/SlipItemOut"
+                },
+                "title": "Items",
+                "type": "array"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "items"
+            ],
+            "title": "SlipGroupOut",
+            "type": "object"
+          },
+          "SlipItemOut": {
+            "properties": {
+              "key": {
+                "title": "Key",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "value": {
+                "title": "Value",
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "label",
+              "value"
+            ],
+            "title": "SlipItemOut",
             "type": "object"
           }
         },
@@ -228729,9 +229535,9 @@
       "cli_path": [
         "payroll",
         "payslips",
-        "generate"
+        "retry-generation"
       ],
-      "command_id": "payroll.payslips.generate",
+      "command_id": "payroll.payslips.retry-generation",
       "confirmation_mode": "none",
       "domain": "payroll",
       "domain_idempotency_key": {
@@ -228740,7 +229546,7 @@
         "parameter": "idempotency_key"
       },
       "group": "payroll",
-      "http_reference": "POST /api/v1/payroll/payslips/generate",
+      "http_reference": "POST /api/v1/payroll/payslips/retry-generation",
       "idempotency_key_schema": {
         "format": "uuid",
         "maxLength": 36,
@@ -228752,60 +229558,22 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
-          "all_staff": {
-            "default": false,
-            "title": "All Staff",
-            "type": "boolean"
-          },
           "close_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Close Id"
+            "exclusiveMinimum": 0,
+            "title": "Close Id",
+            "type": "integer"
           },
           "idempotency_key": {
             "format": "uuid",
             "title": "Idempotency Key",
             "type": "string"
-          },
-          "month": {
-            "anyOf": [
-              {
-                "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Month"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Reason"
           }
         },
         "required": [
-          "idempotency_key"
+          "idempotency_key",
+          "close_id"
         ],
-        "title": "SlipGenerateIn",
+        "title": "SlipRetryGenerationIn",
         "type": "object"
       },
       "minimum_protocol_version": "1",
@@ -228833,7 +229601,7 @@
       "reason_code": null,
       "risk": "write",
       "scope": "payroll:payslips:manage",
-      "title_zh": "生成已锁账工资条"
+      "title_zh": "重试归档工资条生成失败人员"
     },
     {
       "audit_action": "cli_command",
@@ -229045,9 +229813,24 @@
             "title": "Attempts",
             "type": "integer"
           },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
           "close_id": {
             "title": "Close Id",
             "type": "integer"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
           },
           "error_code": {
             "title": "Error Code",
@@ -229056,6 +229839,10 @@
           "filename": {
             "title": "Filename",
             "type": "string"
+          },
+          "historical": {
+            "title": "Historical",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -229080,6 +229867,14 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -229092,6 +229887,11 @@
           "error_code",
           "people",
           "attempts",
+          "entity_id",
+          "version",
+          "historical",
+          "total",
+          "available",
           "receipt_id"
         ],
         "title": "SlipExportReceiptOut",
@@ -229145,9 +229945,24 @@
                 "title": "Attempts",
                 "type": "integer"
               },
+              "available": {
+                "title": "Available",
+                "type": "boolean"
+              },
               "close_id": {
                 "title": "Close Id",
                 "type": "integer"
+              },
+              "entity_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Entity Id"
               },
               "error_code": {
                 "title": "Error Code",
@@ -229156,6 +229971,10 @@
               "filename": {
                 "title": "Filename",
                 "type": "string"
+              },
+              "historical": {
+                "title": "Historical",
+                "type": "boolean"
               },
               "id": {
                 "title": "Id",
@@ -229176,6 +229995,14 @@
               "state": {
                 "title": "State",
                 "type": "string"
+              },
+              "total": {
+                "title": "Total",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
               }
             },
             "required": [
@@ -229187,7 +230014,12 @@
               "sha256",
               "error_code",
               "people",
-              "attempts"
+              "attempts",
+              "entity_id",
+              "version",
+              "historical",
+              "total",
+              "available"
             ],
             "title": "SlipExportOut",
             "type": "object"
@@ -229254,9 +230086,24 @@
             "title": "Attempts",
             "type": "integer"
           },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
           "close_id": {
             "title": "Close Id",
             "type": "integer"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
           },
           "error_code": {
             "title": "Error Code",
@@ -229265,6 +230112,10 @@
           "filename": {
             "title": "Filename",
             "type": "string"
+          },
+          "historical": {
+            "title": "Historical",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -229285,6 +230136,14 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -229296,7 +230155,12 @@
           "sha256",
           "error_code",
           "people",
-          "attempts"
+          "attempts",
+          "entity_id",
+          "version",
+          "historical",
+          "total",
+          "available"
         ],
         "title": "SlipExportOut",
         "type": "object"
@@ -229363,9 +230227,24 @@
             "title": "Attempts",
             "type": "integer"
           },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
           "close_id": {
             "title": "Close Id",
             "type": "integer"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
           },
           "error_code": {
             "title": "Error Code",
@@ -229374,6 +230253,10 @@
           "filename": {
             "title": "Filename",
             "type": "string"
+          },
+          "historical": {
+            "title": "Historical",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -229398,6 +230281,14 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -229410,6 +230301,11 @@
           "error_code",
           "people",
           "attempts",
+          "entity_id",
+          "version",
+          "historical",
+          "total",
+          "available",
           "receipt_id"
         ],
         "title": "SlipExportReceiptOut",
@@ -229525,6 +230421,25 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "approval_ref": {
+            "default": "",
+            "pattern": "^[a-zA-Z0-9_-]{0,128}$",
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "calculation_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Calculation Id"
+          },
           "close_id": {
             "anyOf": [
               {
@@ -229538,16 +230453,23 @@
             "default": null,
             "title": "Close Id"
           },
+          "entity_id": {
+            "exclusiveMinimum": 0,
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "historical": {
+            "default": false,
+            "title": "Historical",
+            "type": "boolean"
+          },
           "idempotency_key": {
             "format": "uuid",
             "title": "Idempotency Key",
             "type": "string"
           },
           "kind": {
-            "enum": [
-              "BANK",
-              "TAX"
-            ],
+            "const": "BANK",
             "title": "Kind",
             "type": "string"
           },
@@ -229580,7 +230502,8 @@
         },
         "required": [
           "idempotency_key",
-          "kind"
+          "kind",
+          "entity_id"
         ],
         "title": "SalarySettlementIn",
         "type": "object"
@@ -229593,9 +230516,24 @@
             "title": "Attempts",
             "type": "integer"
           },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
           "close_id": {
             "title": "Close Id",
             "type": "integer"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
           },
           "error_code": {
             "title": "Error Code",
@@ -229604,6 +230542,10 @@
           "filename": {
             "title": "Filename",
             "type": "string"
+          },
+          "historical": {
+            "title": "Historical",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -229628,6 +230570,14 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -229640,6 +230590,11 @@
           "error_code",
           "people",
           "attempts",
+          "entity_id",
+          "version",
+          "historical",
+          "total",
+          "available",
           "receipt_id"
         ],
         "title": "SlipExportReceiptOut",
@@ -229650,7 +230605,7 @@
       "reason_code": null,
       "risk": "write",
       "scope": "payroll:settlement:export",
-      "title_zh": "申请受控导出正式底表"
+      "title_zh": "申请受控导出发薪表"
     },
     {
       "audit_action": "cli_command",
@@ -229693,9 +230648,24 @@
                 "title": "Attempts",
                 "type": "integer"
               },
+              "available": {
+                "title": "Available",
+                "type": "boolean"
+              },
               "close_id": {
                 "title": "Close Id",
                 "type": "integer"
+              },
+              "entity_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Entity Id"
               },
               "error_code": {
                 "title": "Error Code",
@@ -229704,6 +230674,10 @@
               "filename": {
                 "title": "Filename",
                 "type": "string"
+              },
+              "historical": {
+                "title": "Historical",
+                "type": "boolean"
               },
               "id": {
                 "title": "Id",
@@ -229724,6 +230698,14 @@
               "state": {
                 "title": "State",
                 "type": "string"
+              },
+              "total": {
+                "title": "Total",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
               }
             },
             "required": [
@@ -229735,7 +230717,12 @@
               "sha256",
               "error_code",
               "people",
-              "attempts"
+              "attempts",
+              "entity_id",
+              "version",
+              "historical",
+              "total",
+              "available"
             ],
             "title": "SlipExportOut",
             "type": "object"
@@ -229761,7 +230748,7 @@
       "reason_code": null,
       "risk": "read",
       "scope": "payroll:settlement:export-read",
-      "title_zh": "查询本月本人正式底表导出"
+      "title_zh": "查询本月本人发薪表导出"
     },
     {
       "audit_action": "cli_command",
@@ -229802,9 +230789,24 @@
             "title": "Attempts",
             "type": "integer"
           },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
           "close_id": {
             "title": "Close Id",
             "type": "integer"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
           },
           "error_code": {
             "title": "Error Code",
@@ -229813,6 +230815,10 @@
           "filename": {
             "title": "Filename",
             "type": "string"
+          },
+          "historical": {
+            "title": "Historical",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -229833,6 +230839,14 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -229844,7 +230858,12 @@
           "sha256",
           "error_code",
           "people",
-          "attempts"
+          "attempts",
+          "entity_id",
+          "version",
+          "historical",
+          "total",
+          "available"
         ],
         "title": "SlipExportOut",
         "type": "object"
@@ -229854,7 +230873,7 @@
       "reason_code": null,
       "risk": "read",
       "scope": "payroll:settlement:export-read",
-      "title_zh": "查看正式底表导出状态"
+      "title_zh": "查看发薪表导出状态"
     },
     {
       "audit_action": "cli_command",
@@ -229911,9 +230930,24 @@
             "title": "Attempts",
             "type": "integer"
           },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
           "close_id": {
             "title": "Close Id",
             "type": "integer"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
           },
           "error_code": {
             "title": "Error Code",
@@ -229922,6 +230956,10 @@
           "filename": {
             "title": "Filename",
             "type": "string"
+          },
+          "historical": {
+            "title": "Historical",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -229946,6 +230984,14 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -229958,6 +231004,11 @@
           "error_code",
           "people",
           "attempts",
+          "entity_id",
+          "version",
+          "historical",
+          "total",
+          "available",
           "receipt_id"
         ],
         "title": "SlipExportReceiptOut",
@@ -229968,7 +231019,7 @@
       "reason_code": null,
       "risk": "write",
       "scope": "payroll:settlement:export",
-      "title_zh": "重试正式底表导出任务"
+      "title_zh": "重试发薪表导出任务"
     },
     {
       "audit_action": "cli_command",
@@ -230041,7 +231092,917 @@
       "reason_code": null,
       "risk": "read",
       "scope": "payroll:settlement:export-read",
-      "title_zh": "审计下载正式底表文件",
+      "title_zh": "审计下载发薪表文件",
+      "transport": "download"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "tax-filings",
+        "list"
+      ],
+      "command_id": "payroll.tax-filings.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/tax-filings",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "SlipMonthIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "FilingEntity": {
+            "properties": {
+              "can_confirm_compensation": {
+                "title": "Can Confirm Compensation",
+                "type": "boolean"
+              },
+              "can_export": {
+                "title": "Can Export",
+                "type": "boolean"
+              },
+              "can_prepare": {
+                "title": "Can Prepare",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "can_prepare",
+              "can_export",
+              "can_confirm_compensation"
+            ],
+            "title": "FilingEntity",
+            "type": "object"
+          },
+          "FilingFile": {
+            "properties": {
+              "digest": {
+                "title": "Digest",
+                "type": "string"
+              },
+              "entity_id": {
+                "title": "Entity Id",
+                "type": "integer"
+              },
+              "issues": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Issues",
+                "type": "array"
+              },
+              "job_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Job Id"
+              },
+              "people": {
+                "title": "People",
+                "type": "integer"
+              },
+              "state": {
+                "enum": [
+                  "PENDING",
+                  "READY",
+                  "EXPORTED"
+                ],
+                "title": "State",
+                "type": "string"
+              },
+              "tax_type": {
+                "enum": [
+                  "工资薪金",
+                  "连续劳务",
+                  "非连续劳务",
+                  "一次性补偿"
+                ],
+                "title": "Tax Type",
+                "type": "string"
+              },
+              "total": {
+                "title": "Total",
+                "type": "string"
+              }
+            },
+            "required": [
+              "entity_id",
+              "tax_type",
+              "state",
+              "people",
+              "total",
+              "issues",
+              "digest",
+              "job_id"
+            ],
+            "title": "FilingFile",
+            "type": "object"
+          },
+          "FilingHistory": {
+            "properties": {
+              "aq": {
+                "title": "Aq",
+                "type": "string"
+              },
+              "au": {
+                "title": "Au",
+                "type": "string"
+              },
+              "compensation": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Compensation"
+              },
+              "confirmed_at": {
+                "format": "date-time",
+                "title": "Confirmed At",
+                "type": "string"
+              },
+              "confirmed_by_id": {
+                "title": "Confirmed By Id",
+                "type": "integer"
+              },
+              "parts": {
+                "items": {
+                  "$ref": "#/$defs/FilingPart"
+                },
+                "title": "Parts",
+                "type": "array"
+              },
+              "reason": {
+                "title": "Reason",
+                "type": "string"
+              },
+              "source_digest": {
+                "title": "Source Digest",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "version",
+              "confirmed_by_id",
+              "confirmed_at",
+              "au",
+              "aq",
+              "compensation",
+              "parts",
+              "reason",
+              "source_digest"
+            ],
+            "title": "FilingHistory",
+            "type": "object"
+          },
+          "FilingPart": {
+            "additionalProperties": false,
+            "properties": {
+              "amount": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "Amount",
+                "type": "string"
+              },
+              "entity_id": {
+                "exclusiveMinimum": 0,
+                "title": "Entity Id",
+                "type": "integer"
+              },
+              "project": {
+                "default": "",
+                "maxLength": 40,
+                "title": "Project",
+                "type": "string"
+              },
+              "tax_type": {
+                "enum": [
+                  "工资薪金",
+                  "连续劳务",
+                  "非连续劳务"
+                ],
+                "title": "Tax Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "entity_id",
+              "tax_type",
+              "amount"
+            ],
+            "title": "FilingPart",
+            "type": "object"
+          },
+          "FilingRow": {
+            "properties": {
+              "aq": {
+                "title": "Aq",
+                "type": "string"
+              },
+              "au": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Au"
+              },
+              "can_edit": {
+                "title": "Can Edit",
+                "type": "boolean"
+              },
+              "compensation": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Compensation"
+              },
+              "compensation_entity_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Compensation Entity Id"
+              },
+              "compensation_project": {
+                "title": "Compensation Project",
+                "type": "string"
+              },
+              "compensation_tax_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Compensation Tax Type"
+              },
+              "document_tail": {
+                "title": "Document Tail",
+                "type": "string"
+              },
+              "document_type": {
+                "title": "Document Type",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "entity_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Entity Id"
+              },
+              "history": {
+                "items": {
+                  "$ref": "#/$defs/FilingHistory"
+                },
+                "title": "History",
+                "type": "array"
+              },
+              "issues": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Issues",
+                "type": "array"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "parts": {
+                "items": {
+                  "$ref": "#/$defs/FilingPart"
+                },
+                "title": "Parts",
+                "type": "array"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "reason": {
+                "title": "Reason",
+                "type": "string"
+              },
+              "source_digest": {
+                "title": "Source Digest",
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "PENDING",
+                  "CONFIRMED",
+                  "STALE"
+                ],
+                "title": "State",
+                "type": "string"
+              },
+              "tax_type": {
+                "title": "Tax Type",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "history",
+              "person_id",
+              "name",
+              "employee_no",
+              "document_tail",
+              "document_type",
+              "entity_id",
+              "tax_type",
+              "au",
+              "aq",
+              "compensation",
+              "compensation_entity_id",
+              "compensation_tax_type",
+              "compensation_project",
+              "parts",
+              "version",
+              "source_digest",
+              "state",
+              "issues",
+              "can_edit",
+              "reason"
+            ],
+            "title": "FilingRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "document_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Document Types",
+            "type": "array"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/$defs/FilingEntity"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/$defs/FilingFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/FilingRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "projects": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Projects",
+            "type": "object"
+          }
+        },
+        "required": [
+          "month",
+          "entities",
+          "document_types",
+          "projects",
+          "items",
+          "files"
+        ],
+        "title": "FilingLedger",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:tax-filings:read",
+      "title_zh": "核对收入分项及申报文件"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "tax-filings",
+        "confirm"
+      ],
+      "command_id": "payroll.tax-filings.confirm",
+      "confirmation_mode": "session",
+      "domain": "payroll",
+      "domain_idempotency_key": {
+        "mapping": "identity",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/tax-filings/confirm",
+      "idempotency_key_schema": {
+        "format": "uuid",
+        "maxLength": 36,
+        "minLength": 36,
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "FilingPart": {
+            "additionalProperties": false,
+            "properties": {
+              "amount": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "Amount",
+                "type": "string"
+              },
+              "entity_id": {
+                "exclusiveMinimum": 0,
+                "title": "Entity Id",
+                "type": "integer"
+              },
+              "project": {
+                "default": "",
+                "maxLength": 40,
+                "title": "Project",
+                "type": "string"
+              },
+              "tax_type": {
+                "enum": [
+                  "工资薪金",
+                  "连续劳务",
+                  "非连续劳务"
+                ],
+                "title": "Tax Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "entity_id",
+              "tax_type",
+              "amount"
+            ],
+            "title": "FilingPart",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "compensation": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compensation"
+          },
+          "compensation_entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compensation Entity Id"
+          },
+          "compensation_project": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Compensation Project",
+            "type": "string"
+          },
+          "compensation_tax_type": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Compensation Tax Type"
+          },
+          "document_type": {
+            "maxLength": 40,
+            "title": "Document Type",
+            "type": "string"
+          },
+          "expected_version": {
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/$defs/FilingPart"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Parts",
+            "type": "array"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Source Digest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "person_id",
+          "expected_version",
+          "source_digest",
+          "document_type",
+          "compensation",
+          "compensation_entity_id",
+          "parts",
+          "idempotency_key"
+        ],
+        "title": "FilingDecision",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "FilingReceipt",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:tax-filings:confirm",
+      "title_zh": "确认申报收入及补偿单报金额"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "tax-filings",
+        "export"
+      ],
+      "command_id": "payroll.tax-filings.export",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": {
+        "mapping": "identity",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/tax-filings/exports",
+      "idempotency_key_schema": {
+        "format": "uuid",
+        "maxLength": 36,
+        "minLength": 36,
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "entity_id": {
+            "exclusiveMinimum": 0,
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "tax_type": {
+            "enum": [
+              "工资薪金",
+              "连续劳务",
+              "非连续劳务",
+              "一次性补偿"
+            ],
+            "title": "Tax Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "entity_id",
+          "tax_type",
+          "digest",
+          "idempotency_key"
+        ],
+        "title": "FilingRequest",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "READY",
+              "FAILED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "error"
+        ],
+        "title": "FilingJob",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:tax-filings:prepare",
+      "title_zh": "按主体生成申报底表"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "tax-filings",
+        "status"
+      ],
+      "command_id": "payroll.tax-filings.status",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/tax-filings/exports/{job_id}",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "exclusiveMinimum": 0,
+            "title": "Job Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "FilingJobIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "READY",
+              "FAILED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "error"
+        ],
+        "title": "FilingJob",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:tax-filings:read",
+      "title_zh": "查询申报底表生成状态"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "max_bytes": 100000000
+      },
+      "cli_path": [
+        "payroll",
+        "tax-filings",
+        "download"
+      ],
+      "command_id": "payroll.tax-filings.download",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/tax-filings/exports/{job_id}/download",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "exclusiveMinimum": 0,
+            "title": "Job Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "FilingJobIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Content Type"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size"
+        ],
+        "title": "SlipDownloadMeta",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:tax-filings:download",
+      "title_zh": "审计下载申报底表",
       "transport": "download"
     },
     {
@@ -295371,8 +297332,8 @@
       "order": 30
     },
     {
-      "available_count": 175,
-      "command_count": 175,
+      "available_count": 181,
+      "command_count": 181,
       "domain": "payroll",
       "label": "职位成本与薪资",
       "not_enabled_count": 0,
@@ -298368,6 +300329,7 @@
     {
       "availability": "available",
       "commands": [
+        "payroll.settlement.bank-options",
         "payroll.settlement.download",
         "payroll.settlement.jobs",
         "payroll.settlement.status"
@@ -298377,7 +300339,7 @@
       "domain_label": "职位成本与薪资",
       "group": "payroll",
       "group_label": "职位成本与薪资",
-      "label": "读取本人受控发薪报税文件（受限）",
+      "label": "读取本人受控发薪表（受限）",
       "risk": "read",
       "scope": "payroll:settlement:export-read"
     },
@@ -298437,6 +300399,35 @@
       "label": "读取专项补贴、内推奖励、见习与小语种资格、稳岗累计及培训补贴只读视图（受限）",
       "risk": "read",
       "scope": "payroll:subsidies:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.tax-filings.download"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "按报税主体下载申报底表（受限）",
+      "risk": "read",
+      "scope": "payroll:tax-filings:download"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.tax-filings.list",
+        "payroll.tax-filings.status"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "核对本月申报准备和任务状态（受限）",
+      "risk": "read",
+      "scope": "payroll:tax-filings:read"
     },
     {
       "availability": "available",
@@ -298683,8 +300674,8 @@
     {
       "availability": "available",
       "commands": [
-        "payroll.payslips.generate",
-        "payroll.payslips.register"
+        "payroll.payslips.register",
+        "payroll.payslips.retry-generation"
       ],
       "confirmation_mode": "none",
       "domain": "payroll",
@@ -298769,7 +300760,7 @@
       "domain_label": "职位成本与薪资",
       "group": "payroll",
       "group_label": "职位成本与薪资",
-      "label": "生成受控发薪报税文件",
+      "label": "生成受控发薪表",
       "risk": "write",
       "scope": "payroll:settlement:export"
     },
@@ -298885,6 +300876,20 @@
       "label": "同步专项补贴审批、导入内推与稳岗期初、维护标准配置与按月稳岗核算",
       "risk": "write",
       "scope": "payroll:subsidies:write"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.tax-filings.export"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "按报税主体生成申报底表",
+      "risk": "write",
+      "scope": "payroll:tax-filings:prepare"
     },
     {
       "availability": "available",
@@ -299037,6 +301042,20 @@
       "label": "经页面会话确认后将薪税导入记入代扣台账",
       "risk": "write",
       "scope": "payroll:statutory:confirm"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.tax-filings.confirm"
+      ],
+      "confirmation_mode": "session",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "确认或更正收入分项与单报金额",
+      "risk": "write",
+      "scope": "payroll:tax-filings:confirm"
     },
     {
       "availability": "available",

@@ -151,7 +151,8 @@ def test_whole_roster_and_formal_tax_use_the_same_anchor(setup_data, settings, s
         ("NEW_ENTITY", "PAY_DATE", "2027-01-08", None, "old", "new"),
         ("NEW_ENTITY", "PAY_DATE", "2027-01-04", "old", "old", "old"),
         ("NEW_ENTITY", "PAY_DATE", "2027-01-08", "third", "third", "new"),
-        ("PAY_DATE", "NEW_ENTITY", "2027-01-08", "old", "new", "old"),
+        # 次月新合同不改变本工资月的发薪主体，即使旧配置给 bank 指定 PAY_DATE。
+        ("PAY_DATE", "NEW_ENTITY", "2027-01-08", "old", "old", "old"),
     ],
 )
 def test_bank_and_tax_use_independent_profile_cutoffs(

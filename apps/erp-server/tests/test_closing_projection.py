@@ -124,6 +124,7 @@ def test_uses_current_department_and_only_signed_main_contract(prepared_case, id
     person.organization = identity[1].organization
     person.position = identity[1].position
     person.save(update_fields=["organization", "position"])
+    entity = m.PayrollPersonProfile.objects.get(person=person).payroll_entity
     for i, category in enumerate(["MAIN", "AUXILIARY"]):
         EmploymentContract.objects.create(
             status="ACTIVE",
@@ -132,6 +133,7 @@ def test_uses_current_department_and_only_signed_main_contract(prepared_case, id
                 "state": "signed",
                 "signing_status": "signed",
                 "contract_category": category,
+                "signing_company": entity.name if category == "MAIN" else "合成附属合同主体",
                 "terms": {"starts_on": f"2026-10-0{i + 1}"},
             },
         )

@@ -625,7 +625,8 @@ def test_segmented_full_time_paid_holiday_capacity_allows_statutory_day_while_in
         MONTH,
         prepare_entity_context(MONTH, [p.pk]),
     )
-    assert [a["columns"]["BB"] for a in split["BANK"]] == ["1022.22", "1277.78"]
+    (payment,) = split["BANK"]
+    assert payment["entity_id"] == v2.payroll_entity_id and payment["columns"]["BB"] == "2300.00"
 
     # 日薪实习生无带薪法定节假日容量，同区间填 5 天仍须拒绝。
     intern, iv1 = _employee(company, no="EMP-INT-CAP", employment="STUDENT_INTERN", unit="DAILY")

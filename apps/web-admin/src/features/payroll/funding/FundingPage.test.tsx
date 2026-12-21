@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_CAPABILITIES } from '../../projects/permissions';
 import FundingPage from './FundingPage';
 
@@ -10,6 +10,7 @@ const reply = (data: unknown) => ({ data, response: new Response() });
 const list = { items: [{ id: 3, month: '2026-12', version: 2, created_at: '2027-01-09T01:00:00Z' }], notices: [] };
 const group = { scope: 'COMPANY', name: '全公司', entity_id: null, people: 2, ready_people: 1, net: null, known_net: '113.72', known_gross: '125.00', known_withheld: '11.28', pending: { '个税待补': 1 }, sources: { '养老：上月同人锁账 V3': 1, '已核手工调整（现金应发不含 AS）': 1 }, components: {}, extras: { employer_social: null } };
 beforeEach(() => { get.mockReset(); post.mockReset(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('发薪备资与审批表', () => {
   it('项目角色不能直接查看，独立附件授权不继承备资金查询', async () => {
@@ -19,6 +20,19 @@ describe('发薪备资与审批表', () => {
     expect(await screen.findByRole('button', { name: '导出审批用工资表' })).toBeVisible();
     expect(get).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: '生成备资预估' })).not.toBeInTheDocument();
+  });
+
+  it('下载审批附件仅调用本月审批表接口，不请求归档、发薪表或工资条', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.stubGlobal('URL', class extends URL { static createObjectURL = () => 'blob:attachment'; static revokeObjectURL = vi.fn(); });
+    post.mockResolvedValue(reply({ filename: 'approval.xlsx', audit_id: 42, digest: 'synthetic-digest',
+      content_base64: btoa('synthetic-workbook'), mime_type: 'application/octet-stream' }));
+    render(<FundingPage capabilities={caps('export_salary_approval_attachment')} />);
+    fireEvent.click(await screen.findByRole('button', { name: '导出审批用工资表' }));
+    expect(await screen.findByText(/审批核对码 synthetic-digest/)).toBeVisible();
+    expect(post.mock.calls).toEqual([['/api/v1/payroll/funding/approval-attachment', { body: { month: expect.stringMatching(/^\d{4}-\d{2}$/) } }]]);
+    expect(get).not.toHaveBeenCalled();
+    expect(click).toHaveBeenCalledOnce();
   });
 
   it('不把部分人员小计显示为全公司实发；会话失效立即清除金额', async () => {

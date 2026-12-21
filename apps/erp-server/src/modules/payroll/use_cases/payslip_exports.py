@@ -17,9 +17,10 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
-from erp_server.cli_helpers import facts_digest
-
+from ..models import PayrollCloseVersion
 from ..models.payslips import PayslipDeliveryLog, PayslipEligibility, PayslipExport, PayslipVersion
+from .filing_access import permitted_entities, require_entity
+from .monthly_adjustments import draft_month
 from .payroll_access import require_payroll_permission
 from .payslip_files import FILE_BYTE_LIMIT, FileUnavailable, employee_files
 from .payslip_register import (
@@ -30,10 +31,17 @@ from .payslip_register import (
     lock_current,
     receipt,
     resolve_close_id,
+    snapshot,
 )
-from .payslip_settlement import configuration, settlement_file
+from .payslip_settlement import bank_file, bank_options_for_snapshot, bank_selection
+from .salary_closing import (
+    _archived_approval_refs,
+    calculated_salary_snapshot,
+    is_active_close,
+    materialize_calculated_close,
+)
 
-FORMAL = {"BANK", "TAX"}
+FORMAL = {"BANK"}
 EMPLOYEE = {"SINGLE", "ZIP", "EXCEL"}
 MAX_ATTEMPTS = 3
 JobState = PayslipExport.State
@@ -43,6 +51,70 @@ def _permit(actor, formal):
     return require_payroll_permission(actor, SETTLE if formal else EXPORT)
 
 
+def _archived_versions(month):
+    versions = list(
+        PayrollCloseVersion.objects.filter(month=draft_month(month))
+        .select_related("calculation", "draft")
+        .order_by("-version")
+    )
+    archived = _archived_approval_refs(versions)
+    current = versions[0].pk if versions and is_active_close(versions[0]) else None
+    return [c for c in versions if c.pk in archived], current if current in archived else None
+
+
+def bank_options(actor, month):
+    user = _permit(actor, True)
+    allowed = permitted_entities(user, SETTLE)
+    versions, active = _archived_versions(month)
+    items = []
+    if not active and (trial := calculated_salary_snapshot(month)):
+        from .salary_closing import _callback_enabled
+
+        options = bank_options_for_snapshot(trial, allowed, trial=True)
+        if _callback_enabled():
+            for option in options.values():
+                option["issues"].append("请等待飞书终审回执完成归档")
+        items.extend(options.values())
+    for close in versions:
+        snap = {
+            "month": month,
+            "id": close.pk,
+            "version": close.version,
+            "rows": close.salary_rows.order_by("person_id").values_list("snapshot", flat=True),
+        }
+        items.extend(
+            bank_options_for_snapshot(snap, allowed, historical=close.pk != active).values()
+        )
+    return {"items": items}
+
+
+def _lock_archive(close_id, historical):
+    if not historical:
+        return lock_current(close_id)
+    close = PayrollCloseVersion.objects.select_for_update().filter(pk=close_id).first()
+    if not close:
+        raise HttpError(404, "未找到对应的工资版本")
+    month = close.month.strftime("%Y-%m")
+    snap = snapshot(month, version=close.version, current_only=False)
+    if not snap or snap["id"] != close.pk:
+        raise HttpError(409, "未找到可重导的历史归档")
+    return snap
+
+
+def _details(job, result):
+    return {
+        "month": job.month,
+        "version": job.close.version,
+        "entity_id": job.entity_id,
+        "close_id": job.close_id,
+        "kind": job.kind,
+        "historical": job.historical,
+        "people": len(job.selection),
+        "total": job.total,
+        "result": result,
+    }
+
+
 def _job(actor, job_id, formal):
     user = _permit(actor, formal)
     job = PayslipExport.objects.filter(
@@ -50,10 +122,12 @@ def _job(actor, job_id, formal):
     ).first()
     if not job:
         raise HttpError(404, "找不到该类别的本人导出任务")
+    if formal:
+        require_entity(user, SETTLE, job.entity_id)
     return job
 
 
-def status_dict(job):
+def status_dict(job, available):
     return {
         "id": job.pk,
         "close_id": job.close_id,
@@ -64,6 +138,11 @@ def status_dict(job):
         "error_code": job.error_code,
         "people": len(job.selection),
         "attempts": job.attempts,
+        "entity_id": job.entity_id,
+        "version": job.close.version,
+        "historical": job.historical,
+        "total": job.total,
+        "available": available,
     }
 
 
@@ -72,11 +151,24 @@ def listed(actor, *, month, formal):
     qs = PayslipExport.objects.filter(
         requested_by=user, month=month, kind__in=FORMAL if formal else EMPLOYEE
     )
-    return {"items": [status_dict(job) for job in qs.order_by("-pk")[:30]]}
+    if formal:
+        qs = qs.filter(entity_id__in=permitted_entities(user, SETTLE))
+    versions, active = _archived_versions(month)
+    ids = {c.pk for c in versions}
+    return {
+        "items": [
+            status_dict(job, job.close_id == active or job.historical and job.close_id in ids)
+            for job in qs.select_related("close").order_by("-pk")[:30]
+        ]
+    }
 
 
 def status(actor, job_id, *, formal):
-    return status_dict(_job(actor, job_id, formal))
+    job = _job(actor, job_id, formal)
+    versions, active = _archived_versions(job.month)
+    return status_dict(
+        job, job.close_id == active or job.historical and job.close_id in {c.pk for c in versions}
+    )
 
 
 def _enqueue(job_id):
@@ -86,32 +178,35 @@ def _enqueue(job_id):
         render_payroll_export.delay(job_id)
     except Exception:
         # 经提交的领域意图仍在。用户可对同一任务重投，无需重建锁账或另出工资条。
-        PayslipExport.objects.filter(pk=job_id, state=JobState.QUEUED).update(
+        if PayslipExport.objects.filter(pk=job_id, state=JobState.QUEUED).update(
             state=JobState.FAILED, error_code="BROKER_UNAVAILABLE"
-        )
+        ):
+            job = PayslipExport.objects.get(pk=job_id)
+            audit(
+                job.requested_by,
+                "payslip.export.failed",
+                "PayslipExport",
+                job_id,
+                detail=_details(job, "BROKER_UNAVAILABLE"),
+            )
 
 
 def _select(close_id, kind, file_format, person_id, department):
     entries = PayslipEligibility.objects.filter(close_id=close_id)
-    if kind in FORMAL:
-        if file_format or person_id or department:
-            raise HttpError(422, "发薪与报税表只能按当前有效版本导出整月数据")
-    else:
-        if (kind == "EXCEL" and file_format != "XLSX") or (
-            kind != "EXCEL" and file_format not in {"PNG", "PDF"}
-        ):
-            raise HttpError(422, "导出类型与文件格式不匹配")
-        if (kind == "SINGLE") != bool(person_id) or (kind == "SINGLE" and department):
-            raise HttpError(422, "单人导出必须指定人员；批量导出仅可按整月或部门")
-        if person_id:
-            entries = entries.filter(person_id=person_id)
-        if department:
-            entries = entries.filter(department=department)
+    if (kind == "EXCEL" and file_format != "XLSX") or (
+        kind != "EXCEL" and file_format not in {"PNG", "PDF"}
+    ):
+        raise HttpError(422, "导出类型与文件格式不匹配")
+    if (kind == "SINGLE") != bool(person_id) or (kind == "SINGLE" and department):
+        raise HttpError(422, "单人导出必须指定人员；批量导出仅可按整月或部门")
+    if person_id:
+        entries = entries.filter(person_id=person_id)
+    if department:
+        entries = entries.filter(department=department)
     selection = [
-        [pid, None if kind in FORMAL else sid]
-        for pid, sid in entries.order_by("person_id").values_list("person_id", "slip_id")
+        [pid, sid] for pid, sid in entries.order_by("person_id").values_list("person_id", "slip_id")
     ]
-    if not selection or (kind not in FORMAL and any(sid is None for _, sid in selection)):
+    if not selection or any(sid is None for _, sid in selection):
         raise HttpError(409, "没有可导出的员工或部分工资条尚未生成，本次未导出")
     return selection
 
@@ -123,6 +218,10 @@ def request_export(
     close_id=None,
     month=None,
     reason="",
+    entity_id=None,
+    historical=False,
+    calculation_id=None,
+    approval_ref="",
     kind,
     idempotency_key,
     formal,
@@ -133,29 +232,61 @@ def request_export(
     user = _permit(actor, formal)
     if kind not in (FORMAL if formal else EMPLOYEE):
         raise HttpError(422, "导出类型不属于该入口")
-    close_id = resolve_close_id(
-        user, close_id=close_id, month=month, reason=reason, materialize=formal
-    )
-    snap = lock_current(close_id)
-    digest = facts_digest(configuration(kind)) if formal else ""
+    if formal:
+        require_entity(user, SETTLE, entity_id)
+        if file_format or person_id or department:
+            raise HttpError(422, "发薪表仅可按发薪主体、月份和归档版本导出")
+        if not close_id:
+            if historical or not (month and calculation_id and approval_ref):
+                raise HttpError(422, "确认发薪需提供工资月、当前试算批次和飞书终审单号")
+            close_id = materialize_calculated_close(
+                user,
+                month=month,
+                reason=reason,
+                entity_id=entity_id,
+                calculation_id=calculation_id,
+                approval_ref=approval_ref,
+            )
+        elif historical:
+            close = PayrollCloseVersion.objects.filter(pk=close_id).first()
+            if close and _archived_versions(close.month.strftime("%Y-%m"))[1] == close.pk:
+                raise HttpError(409, "当前归档不可作为历史版本重导")
+    else:
+        if historical or entity_id is not None:
+            raise HttpError(422, "员工工资条只允许导出当前版本")
+        close_id = resolve_close_id(close_id=close_id, month=month)
+    snap = _lock_archive(close_id, historical)
+    if month and month != snap["month"]:
+        raise HttpError(409, "工资月份与归档版本不符")
     params = {
         "kind": kind,
         "file_format": file_format,
         "person_id": person_id,
         "department": department,
+        "entity_id": entity_id,
+        "historical": historical,
+        "calculation_id": calculation_id,
+        "approval_ref": approval_ref,
+        "reason": reason,
     }
 
     def perform():
-        selection = _select(close_id, kind, file_format, person_id, department)
-        if formal and {pid for pid, _ in selection} != {row["person_id"] for row in snap["rows"]}:
-            raise HttpError(409, "可导出工资条的人员名单不完整，本次未导出")
+        if formal:
+            option = bank_selection(snap, entity_id)
+            selection = [[row["person_id"], None] for row in option["rows"]]
+            total = option["total"]
+        else:
+            selection = _select(close_id, kind, file_format, person_id, department)
+            total = ""
         job = PayslipExport.objects.create(
             close_id=close_id,
             requested_by=user,
             month=snap["month"],
             kind=kind,
             file_format=file_format,
-            config_digest=digest,
+            entity_id=entity_id,
+            historical=historical,
+            total=total,
             selection=selection,
         )
         audit(
@@ -163,12 +294,7 @@ def request_export(
             "payslip.export.request",
             "PayslipExport",
             job.pk,
-            detail={
-                "close_id": close_id,
-                "kind": kind,
-                "people": len(selection),
-                "config_digest": digest,
-            },
+            detail=_details(job, "QUEUED"),
         )
         transaction.on_commit(lambda: _enqueue(job.pk))
         return {"job_id": job.pk}
@@ -178,11 +304,15 @@ def request_export(
 
 
 def _valid_state(job, *, snap=None):
-    snap = snap or lock_current(job.close_id)
+    snap = snap or _lock_archive(job.close_id, job.historical)
     if job.kind in FORMAL:
-        if facts_digest(configuration(job.kind)) != job.config_digest:
-            raise HttpError(409, "财务核准模板已变，请按新配置重新申请")
-    else:
+        require_entity(job.requested_by, SETTLE, job.entity_id)
+        option = bank_selection(snap, job.entity_id)
+        if [[row["person_id"], None] for row in option["rows"]] != job.selection or option[
+            "total"
+        ] != job.total:
+            raise HttpError(409, "发薪范围或金额与归档不符")
+    elif job.kind in EMPLOYEE:
         expected = {pid: sid for pid, sid in job.selection}
         current = dict(
             PayslipEligibility.objects.filter(
@@ -191,13 +321,15 @@ def _valid_state(job, *, snap=None):
         )
         if current != expected:
             raise HttpError(409, "工资条出具版本已变，请重新申请")
+    else:
+        raise HttpError(409, "旧版报税导出入口已停用")
     return snap
 
 
 @transaction.atomic
 def retry_export(actor, job_id, *, formal, idempotency_key):
     job = _job(actor, job_id, formal)
-    snap = lock_current(job.close_id)
+    snap = _lock_archive(job.close_id, job.historical)
     job = PayslipExport.objects.select_for_update().get(pk=job.pk)
     _valid_state(job, snap=snap)
 
@@ -210,7 +342,13 @@ def retry_export(actor, job_id, *, formal, idempotency_key):
             raise HttpError(409, "该任务仍在生成中")
         job.state, job.error_code = JobState.QUEUED, ""
         job.save(update_fields=["state", "error_code"])
-        audit(job.requested_by, "payslip.export.retry", "PayslipExport", job.pk)
+        audit(
+            job.requested_by,
+            "payslip.export.retry",
+            "PayslipExport",
+            job.pk,
+            detail=_details(job, "QUEUED"),
+        )
         transaction.on_commit(lambda: _enqueue(job.pk))
         return {"job_id": job.pk}
 
@@ -266,15 +404,18 @@ def _build(job):
         user = _permit(job.requested_by, job.kind in FORMAL)
         snap = _valid_state(job)
         if job.kind in FORMAL:
-            conf = configuration(job.kind)
             ids = services.locked_export_identities(
-                user, job.close_id, [pid for pid, _ in job.selection]
+                user,
+                job.close_id,
+                [pid for pid, _ in job.selection],
+                entity_id=job.entity_id,
+                historical=job.historical,
             )
         else:
             by_id = PayslipVersion.objects.in_bulk(sid for _, sid in job.selection)
             slips = [by_id[sid] for _, sid in job.selection]
     if job.kind in FORMAL:
-        return settlement_file(snap, job.kind, conf, ids)
+        return bank_file(snap, job.entity_id, ids)
     return employee_files(job, slips)
 
 
@@ -305,12 +446,7 @@ def _publish(job_id, lease, filename, sha, path, version):
         "PayslipExport",
         job.pk,
         sha=sha,
-        detail={
-            "kind": job.kind,
-            "close_id": job.close_id,
-            "scope": [p for p, _ in job.selection],
-            "config_digest": job.config_digest,
-        },
+        detail={**_details(job, "READY"), "scope": [p for p, _ in job.selection]},
     )
 
 
@@ -353,7 +489,7 @@ def render_job(job_id):
             "payslip.export.failed",
             "PayslipExport",
             job_id,
-            detail={"error_code": error_code, "attempt": job.attempts},
+            detail={**_details(job, "FAILED"), "error_code": error_code, "attempt": job.attempts},
         )
     return bool(
         updated
@@ -365,6 +501,23 @@ def render_job(job_id):
 @sensitive_variables()
 def download(actor, job_id, *, formal):
     job = _job(actor, job_id, formal)
+    try:
+        return _download(actor, job, formal)
+    except (HttpError, PermissionDenied):
+        audit(
+            job.requested_by,
+            "payslip.export.download_failed",
+            "PayslipExport",
+            job.pk,
+            sha=job.sha256,
+            detail=_details(job, "FAILED"),
+        )
+        raise
+
+
+@sensitive_variables()
+def _download(actor, job, formal):
+    job_id = job.pk
     with transaction.atomic():
         _valid_state(job)
     if job.state != JobState.READY:
@@ -408,11 +561,7 @@ def download(actor, job_id, *, formal):
             "PayslipExport",
             job_id,
             sha=job.sha256,
-            detail={
-                "close_id": job.close_id,
-                "kind": job.kind,
-                "scope": [p for p, _ in job.selection],
-            },
+            detail={**_details(job, "DOWNLOADED"), "scope": [p for p, _ in job.selection]},
         )
     response = FileResponse(
         BytesIO(content),

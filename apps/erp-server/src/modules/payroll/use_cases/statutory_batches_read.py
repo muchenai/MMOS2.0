@@ -21,6 +21,8 @@ from ..models import (
 from ..models.benefit_coverage import CoverageFundContribution
 from .coverage_common import period_end
 from .coverage_history import fund_requirements
+from .filed_tax import active_results, filed_proofs, group_errors, hint_for, rechecked_files
+from .filing_access import permitted_entities
 from .payroll_access import has_payroll_permission, require_any_payroll_permission
 from .split_tax import confirmed_tax_parts, occupied_segments
 from .statutory_batches_config import file_issues, month_start, month_text, positive
@@ -63,17 +65,16 @@ def blockers(batch, files, rows, *, evidence):
             )
     existing_files, existing_people, ownership_conflicts = set(), set(), set()
     replacements = {}
+    filed = {c.person_id: c.filing for c in evidence.roster if c.filing} if evidence else {}
+    active = active_results({filed[r.person_id]["version"] for r in rows if r.person_id in filed})
     if batch.status != PayrollStatutoryBatch.Status.CONFIRMED:
-        existing_files.update(
-            PayrollStatutoryFile.objects.filter(
-                claimed=True, fingerprint__in=[f.fingerprint for f in files]
-            ).values_list("fingerprint", flat=True)
-        )
+        existing_files = rechecked_files(batch, files, rows, filed)
         window = Q(fee_month=batch.fee_month) | Q(salary_month=batch.salary_month)
         pids = {r.person_id for r in rows if r.person_id}
         tax_people = {
             r.person_id for r in rows if r.person_id and kind_of(r.file.template) == "TAX"
         }
+        tax_people -= filed.keys()
         if batch.corrects_version is not None:
             replacements = correctable_postings(batch, tax_people)
         existing_people.update(
@@ -131,6 +132,8 @@ def blockers(batch, files, rows, *, evidence):
         ):
             file_errors[file.pk] = "fund_type_unconfirmed"
     for r in rows:
+        if r.filing_hints.get("retained"):
+            continue
         kind = (
             "FUND_BACKPAY"
             if fund_source_types.get(r.file_id) == "BACKPAY"
@@ -152,6 +155,8 @@ def blockers(batch, files, rows, *, evidence):
             groups[key].append(r)
             if kind != "TAX" and r.person_id in ownership_conflicts:
                 row_errors[r.pk] = "fund_period_owner_conflict"
+            elif kind == "TAX" and r.person_id in filed:
+                continue
             elif key in existing_people:
                 row_errors[r.pk] = "deduction_already_confirmed"
             elif (
@@ -168,6 +173,13 @@ def blockers(batch, files, rows, *, evidence):
         {c.person_id: c.taxable_wage for c in evidence.roster} if evidence is not None else {}
     )
     for (pid, kind), group in groups.items():
+        if kind == "TAX" and pid in filed:
+            group_errors(
+                batch, group, evidence.config, active.get(filed[pid]["version"], {}), row_errors
+            )
+            continue
+        if kind == "TAX" and any(r.filing_version_id for r in group):
+            continue
         if kind == "TAX" and len({r.file_id for r in group}) != len(group):
             for r in group:
                 row_errors[r.pk] = "duplicate_tax_source"
@@ -231,10 +243,13 @@ def review_context(batch, evidence, rows, groups, file_errors):
         occupied.difference_update(eligible)
         occupied.update(choices - eligible)
     occupied.update(occupied_segments(batch, choices, evidence))
+    occupied.difference_update(pid for pid, c in candidates.items() if c.filing)
     mergeable = {
         pid
         for (pid, kind), group in groups.items()
-        if kind == "TAX" and len(group) > 1 and all(r.file_id not in file_errors for r in group)
+        if kind == "TAX"
+        and (len(group) > 1 or any(hint_for(r) for r in group))
+        and all(r.file_id not in file_errors for r in group)
     }
     return candidates, occupied, mergeable
 
@@ -245,6 +260,8 @@ def review_options(row, context, file_errors, errors):
         return [], []
     candidates, occupied, mergeable = context
     issue = errors.get(row.pk)
+    if issue in ("filing_part_ambiguous", "filing_part_duplicate") and hint_for(row).get("parts"):
+        return ["SELECT_PART"], []
     if issue == "ambiguous_person" and row.file.template in ("TAX_B2", "TAX_B3"):
         eligible = [
             pid
@@ -254,16 +271,16 @@ def review_options(row, context, file_errors, errors):
             and (c := candidates.get(pid))
             and c.tax_scope_verified
             and c.taxable_wage is not None
-            and c.taxable_wage == row.reported_wage
+            and (c.filing or c.taxable_wage == row.reported_wage)
         ]
         return (["SELECT_CANDIDATE"] if eligible else []), eligible
     if (
-        issue == "multiple_tax_slips"
+        issue in ("multiple_tax_slips", "filing_recheck_required")
         and kind_of(row.file.template) == "TAX"
         and row.person_id in mergeable
         and row.reported_tax is not None
     ):
-        return ["MERGE_TAX_SLIPS"], []
+        return ["MERGE_TAX_SLIPS", "VERIFY_TAX_SLIPS"], []
     return [], []
 
 
@@ -289,6 +306,14 @@ def amount(value):
 def batch_detail(user, batch, *, fresh=None):
     files, rows = content(batch)
     context = None
+    manage = permitted_entities(user, MANAGE)
+    confirm = permitted_entities(user, CONFIRM)
+    if (
+        files
+        and all(f.template.startswith("FUND_") for f in files)
+        and has_payroll_permission(user, CONFIRM)
+    ):
+        confirm.add(batch.entity_id)
     review = batch.status == PayrollStatutoryBatch.Status.REVIEW
     month_issues = set()
     if review and fresh is None:
@@ -324,22 +349,34 @@ def batch_detail(user, batch, *, fresh=None):
     if review and fresh is not None:
         stale = stale_issues(batch, fresh)
         issues.update(stale)
-        if not stale and has_payroll_permission(user, MANAGE):
+        if not stale and batch.entity_id in manage:
             context = review_context(batch, fresh, rows, groups, file_errors)
+    visible = manage | confirm
     hints = {h.person_id: h for h in batch.hints.all()}
+    active = active_results({h["version"] for r in rows if (h := hint_for(r))})
     display = []
     add_amounts = Context(prec=28).add
     totals = dict.fromkeys(("tax", "personal_fund", "employer_fund"))
     for row in rows:
         issue = row_errors.get(row.pk)
         decisions, eligible = review_options(row, context, file_errors, row_errors)
+        hint = hint_for(row)
+        if not hint and len(row.candidate_ids) == 1:
+            hint = hint_for(row, row.candidate_ids[0])
         candidates = [
             {
                 "person_id": h.person_id,
                 "employee_no": h.employee_no or None,
                 "document_tail": h.document_tail or None,
-                "taxable_wage": amount(h.taxable_wage),
+                "taxable_wage": amount(h.taxable_wage)
+                if kind_of(row.file.template) == "TAX"
+                else None,
                 "selectable": h.person_id in eligible,
+                **(
+                    {"filing_amount": hint_for(row, pid)["amount"]}
+                    if "amount" in hint_for(row, pid)
+                    else {}
+                ),
             }
             for pid in row.candidate_ids
             if (h := hints.get(pid)) is not None
@@ -356,13 +393,30 @@ def batch_detail(user, batch, *, fresh=None):
                 "candidates": candidates,
                 "allowed_decisions": decisions,
                 "sealed": row.sealed,
+                "retained": bool(row.filing_hints.get("retained")),
                 "reported_tax": amount(row.reported_tax),
                 "reported_personal": amount(row.reported_personal),
                 "reported_employer": amount(row.reported_employer),
                 "reported_wage": amount(row.reported_wage),
+                "income_project": row.income_project or None,
+                "filing_difference": hint.get("difference"),
+                "filing_part_id": row.filing_part_id or hint.get("part_id"),
+                "filing_parts": hint.get("parts", hint.get("compensation", [])),
+                "related_slips": [
+                    {
+                        "batch_id": old.file.batch_id,
+                        "entity_id": old.file.batch.entity_id,
+                        "template": old.file.template,
+                        "project": old.income_project,
+                        "amount": hint_for(old)["amount"],
+                        "tax": amount(old.reported_tax),
+                    }
+                    for old in active.get(hint.get("version"), {}).values()
+                    if review and old.file.batch.entity_id in visible
+                ],
             }
         )
-        if issue or row.file_id in file_errors:
+        if issue or row.file_id in file_errors or row.filing_hints.get("retained"):
             continue
         for key, value in (
             ("tax", row.reported_tax),
@@ -395,16 +449,30 @@ def batch_detail(user, batch, *, fresh=None):
         "totals": {k: amount(v) for k, v in totals.items()},
         "can_confirm": review
         and not issues
-        and has_payroll_permission(user, CONFIRM)
-        and (batch.corrects_version is None or has_payroll_permission(user, CORRECT)),
+        and batch.entity_id in confirm
+        and (
+            batch.corrects_version is None or batch.entity_id in permitted_entities(user, CORRECT)
+        ),
     }
 
 
+def _visible_batches(user):
+    scoped = permitted_entities(user, MANAGE) | permitted_entities(user, CONFIRM)
+    return PayrollStatutoryBatch.objects.filter(
+        Q(entity_id__in=scoped)
+        | ~Q(
+            pk__in=PayrollStatutoryFile.objects.exclude(template__startswith="FUND_").values(
+                "batch_id"
+            )
+        )
+    )
+
+
 def list_statutory_batches(actor, *, salary_month, offset=0, limit=20):
-    require_any_payroll_permission(actor, MANAGE, CONFIRM)
+    user = require_any_payroll_permission(actor, MANAGE, CONFIRM)
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数无效")
-    qs = PayrollStatutoryBatch.objects.filter(salary_month=month_start(salary_month))
+    qs = _visible_batches(user).filter(salary_month=month_start(salary_month))
     page = qs.annotate(nf=Count("files", distinct=True), nr=Count("files__rows")).order_by("-pk")[
         offset : offset + limit
     ]
@@ -415,7 +483,7 @@ def get_statutory_batch(actor, batch_id):
     user = require_any_payroll_permission(actor, MANAGE, CONFIRM)
     if not positive(batch_id):
         raise HttpError(422, "批次编号无效")
-    return batch_detail(user, get_object_or_404(PayrollStatutoryBatch, pk=batch_id))
+    return batch_detail(user, get_object_or_404(_visible_batches(user), pk=batch_id))
 
 
 def _confirmed_postings(**filters):
@@ -611,8 +679,22 @@ def confirmed_employer_fund_for_people(month, person_ids):
 
 
 def _apply_tax_facts(month, ids, out, *, context):
+    from .filing_read import confirmed_income
+
     start = month_start(month)
+    filings = confirmed_income(start, ids)
+    ids = ids - filings.keys()
+    declared = {}
+    for pid, income, proof in filed_proofs(start, filings):
+        if proof:
+            declared[pid] = proof
+        if context:
+            row = out.setdefault(pid, {"values": {}, "refs": {}, "labor_wages": set()})
+            row["filing_version"] = filings[pid]["version"]
+            row["refs"]["tax_filing"] = str(row["filing_version"])
+            row["filing_income_by_part"] = dict(income)
     sources = (
+        ("split_tax", declared),
         ("whole_tax", confirmed_whole_taxes(start, _confirmed_facts(start, ids))),
         ("split_tax", confirmed_tax_parts(start, ids)),
     )

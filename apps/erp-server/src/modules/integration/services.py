@@ -37,6 +37,7 @@ from .use_cases.approval_mappings import (
 from .use_cases.approval_observation import (
     check_approval_observation_config,
     observe_approval_event,
+    verify_salary_approval,
 )
 from .use_cases.approval_processing import (
     process_approval_inbox_event,
@@ -284,6 +285,7 @@ __all__ = [
     "receive_fadada_callback",
     "check_approval_observation_config",
     "observe_approval_event",
+    "verify_salary_approval",
     "directory_configs",
     "initialize_directory_config",
     "preview_directory_accounts",

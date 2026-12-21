@@ -34,7 +34,6 @@ from .attendance_fusion import (
     verified_leaves_before_seal,
 )
 from .close_entity_weights import (
-    configured_bank_split,
     resolve_latest_profile_entity,
     unique_entity_ids_by_name,
 )
@@ -584,14 +583,12 @@ def collect(month, prior, extras):
         if pids
         else {}
     )
-    bank_split = bool(configured_bank_split(month.strftime("%Y-%m")))
     rows = []
     published_or_posted = published_ids | posting_ids
     for person in people:
         pid = person.pk
         vv, facts = versions[pid], inputs[pid]
-        ent_ids = {v.payroll_entity_id for v in vv}
-        if vv and (len(ent_ids) == 1 or not bank_split):
+        if vv:
             resolved_id, resolved_name = resolve_latest_profile_entity(
                 vv[-1], contracts.get(pid), entity_id_by_name
             )

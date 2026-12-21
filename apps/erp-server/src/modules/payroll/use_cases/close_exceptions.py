@@ -65,6 +65,7 @@ def apply_exceptions(item, proof, context):
         and w.active
         and cols["AU"] is not None
         and Decimal(cols["AU"]) == w.taxable
+        and w.filing_version_id == proof.get("filing_version")
         and "AV" not in proof.get("values", {})
         and not proof.get("split_tax")
         and not proof.get("whole_tax")

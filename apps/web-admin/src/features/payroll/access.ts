@@ -36,6 +36,23 @@ export function canViewMonthlyTrial(capabilities: Capabilities | null | undefine
   return hasOp(capabilities, 'payroll.view_monthly_salary_trial');
 }
 
+export function canOpenTaxFiling(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.prepare_tax_filing')
+    || hasOp(capabilities, 'payroll.export_tax_filing');
+}
+
+export function canOpenMonthlyTrial(capabilities: Capabilities | null | undefined): boolean {
+  return canViewMonthlyTrial(capabilities) || canOpenTaxFiling(capabilities);
+}
+
+export function canOpenPayslips(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.view_payslips')
+    || hasOp(capabilities, 'payroll.manage_payslips')
+    || hasOp(capabilities, 'payroll.export_payslips')
+    || hasOp(capabilities, 'payroll.view_payslip_summary')
+    || hasOp(capabilities, 'payroll.export_salary_bank');
+}
+
 export function canViewAttendanceFusion(capabilities: Capabilities | null | undefined): boolean {
   return hasOp(capabilities, 'payroll.view_attendance_fusion');
 }

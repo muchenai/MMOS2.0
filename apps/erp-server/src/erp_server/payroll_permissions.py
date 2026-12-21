@@ -114,7 +114,7 @@ PAYROLL_COMPLETION = (
     ("view_payslips", "查看员工工资条", "payslip_desk", "view", None),
     (
         "manage_payslips",
-        "生成、核对工资条及登记送达与异议",
+        "核对工资条及登记送达与异议",
         "payslip_desk",
         "manage",
         "view_payslips",
@@ -122,10 +122,32 @@ PAYROLL_COMPLETION = (
     ("export_payslips", "单人或批量导出员工工资条", "payslip_desk", "export", "view_payslips"),
     (
         "export_salary_settlement",
-        "导出银行发薪表与个税申报表",
+        "旧版发薪与报税文件（历史权限）",
         "payslip_desk",
         "settlement_export",
         "view_monthly_salary_trial",
+    ),
+    ("export_salary_bank", "按发薪主体导出四列发薪表", "payslip_desk", "bank_export", None),
+    (
+        "prepare_tax_filing",
+        "按主体确认申报分项及生成报税底表",
+        "monthly_salary_trial",
+        "filing_prepare",
+        None,
+    ),
+    (
+        "confirm_tax_compensation",
+        "财务确认及更正补偿金单报金额",
+        "monthly_salary_trial",
+        "filing_compensation",
+        "prepare_tax_filing",
+    ),
+    (
+        "export_tax_filing",
+        "按报税主体下载明文报税底表",
+        "monthly_salary_trial",
+        "filing_export",
+        None,
     ),
     ("view_payslip_summary", "仅查看工资条汇总", "payslip_desk", "summary", None),
 )

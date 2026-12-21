@@ -82,6 +82,8 @@ class StatutoryCandidate:
     fund_backpay_receipt: int | None = None
     fund_normal_receipt: int | None = None
     tax_scope_verified: bool = True
+    filing: dict | None = None
+    requires_labor_filing: bool = False
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -105,7 +107,9 @@ class RowCheck:
     candidates: tuple[CandidateHint, ...] = field(default=(), repr=False)
     candidate_count: int = 0
     reported_wage: Decimal | None = field(default=None, repr=False)
-    # 仅标记当时同主体、同类型、同名且 AU 能逐分对上的完整劳务身份。
+    income_project: str = ""
+    filing_hints: dict = field(default_factory=dict, repr=False)
+    # 仅标记当时身份完整、分项和人员整月金额均核对通过的候选。
     selectable_ids: tuple[int, ...] = field(default=(), repr=False)
 
     @property
@@ -237,6 +241,70 @@ def _hint(candidate: StatutoryCandidate) -> CandidateHint:
     )
 
 
+def filing_match(candidate, entity, template, project, wage, tax_class=None):
+    """人员、版本、主体和项目均明确后才核对收入，金额不能用于猜测人员或税类。"""
+    filing = candidate.filing
+    if filing is None:
+        if template in _LABOR_TYPES and candidate.requires_labor_filing:
+            return "filing_unconfirmed", {}
+        return None, {}
+    tax_type = _LABOR_TYPES.get(template, "工资薪金" if template == Template.TAX_B1 else tax_class)
+    parts = [
+        p
+        for p in filing["parts"]
+        if p["entity_id"] == entity
+        and (not tax_type or p["tax_type"] == tax_type)
+        and (not project or p["project"] == project)
+    ]
+    au = filing["au"]
+    total = sum((p["amount"] for p in filing["parts"]), ZERO)
+    hint = {
+        "version": filing["version"],
+        "difference": format(total - au, ".2f") if au is not None else None,
+    }
+    compensation = [
+        {
+            "id": p["id"],
+            "tax_type": p["tax_type"],
+            "project": p["project"],
+            "amount": format(p["amount"], ".2f"),
+        }
+        for p in filing["parts"]
+        if p["entity_id"] == entity and p["tax_type"] == "一次性补偿"
+    ]
+    if compensation:
+        hint["compensation"] = compensation
+    if len(parts) == 1:
+        part = parts[0]
+        hint.update(
+            part_id=part["id"],
+            amount=format(part["amount"], ".2f"),
+            project=part["project"] or part["tax_type"],
+        )
+    if au is not None and total != au:
+        return "filing_total_mismatch", hint
+    if not filing["valid"] or au is None:
+        return "filing_unconfirmed", hint
+    if not parts:
+        return "filing_project_missing", hint
+    if len(parts) != 1:
+        if template != Template.TAX_A:
+            return "filing_part_ambiguous", hint
+        hint["parts"] = [
+            {
+                "id": p["id"],
+                "amount": format(p["amount"], ".2f"),
+                "tax_type": p["tax_type"],
+                "project": p["project"],
+            }
+            for p in parts
+        ]
+        return "filing_part_ambiguous", hint
+    if wage is not None and wage != part["amount"]:
+        return "filing_part_mismatch", hint
+    return None, hint
+
+
 class _Roster:
     def __init__(self, month: date, candidates: Sequence[StatutoryCandidate]):
         self.tax_docs = defaultdict(list)
@@ -251,16 +319,22 @@ class _Roster:
                 continue
             doc, name = _document(c.document_number), _text(c.name)
             if c.on_payroll is True and c.tax_entity_id is not None:
+                types = (
+                    {p["tax_type"] for p in c.filing["parts"] if p["entity_id"] == c.tax_entity_id}
+                    if c.filing
+                    else {c.tax_type}
+                )
                 if doc:
                     key = (c.tax_entity_id, doc)
                     claims = self.tax_docs[key]
                     if claims and claims[0].person_id != c.person_id:
                         self.conflicting_tax_docs.add(key)
                     claims.append(c)
-                    if c.tax_type == "工资薪金":
+                    if "工资薪金" in types:
                         self.salary_docs[key].append(c)
-                self.tax_names[c.tax_entity_id, c.tax_type, name].append(c)
-                if c.tax_type not in {"工资薪金", "非连续劳务", "连续劳务"}:
+                for tax_type in types:
+                    self.tax_names[c.tax_entity_id, tax_type, name].append(c)
+                if not c.filing and c.tax_type not in {"工资薪金", "非连续劳务", "连续劳务"}:
                     self.unknown_types.add((c.tax_entity_id, name))
             if c.fund_entity_id is not None and doc:
                 self.fund_docs[c.fund_entity_id, doc].append(c)
@@ -273,9 +347,23 @@ class _Roster:
             hints.append(self.hints[id(c)])
         return tuple(hints)
 
-    def match(self, template, entity_id, name, doc, wage) -> tuple[str | None, Sequence]:
+    def match(self, template, entity_id, name, doc, wage, project) -> tuple[str | None, Sequence]:
         if template in _LABOR_TYPES:
             pool = self.tax_names.get((entity_id, _LABOR_TYPES[template], name), ())
+            matching = [
+                c
+                for c in pool
+                if not c.filing
+                or any(
+                    p["entity_id"] == entity_id
+                    and p["tax_type"] == _LABOR_TYPES[template]
+                    and p["project"] == project
+                    for p in c.filing["parts"]
+                )
+            ]
+            if pool and not matching:
+                return "filing_project_missing", pool
+            pool = matching
             if (entity_id, name) in self.unknown_types:
                 # 未确认类型者不得自动绑定，也不在对应劳务类型的候选提示中暴露。
                 return "tax_type_unconfirmed", pool
@@ -309,10 +397,15 @@ class _Roster:
             and (entity_id, _document(c.document_number)) in self.conflicting_tax_docs
         ):
             return "duplicate_identity_document", pool
-        if template in _LABOR_TYPES and (
-            not isinstance(c.taxable_wage, Decimal)
-            or not c.taxable_wage.is_finite()
-            or wage != c.taxable_wage
+        if (
+            template in _LABOR_TYPES
+            and not c.filing
+            and not c.requires_labor_filing
+            and (
+                not isinstance(c.taxable_wage, Decimal)
+                or not c.taxable_wage.is_finite()
+                or wage != c.taxable_wage
+            )
         ):
             return "taxable_wage_mismatch", pool
         return None, pool
@@ -383,6 +476,7 @@ def _row_check(
         if not doc:
             raise ImportProblem("invalid_document")
     tax = personal = employer = wage = None
+    project = ""
     sealed = False
     if fund:
         employer = _money(_cell(row, 8 if cq else 14))
@@ -403,9 +497,25 @@ def _row_check(
         tax = _money(_cell(row, _TAX_COL[template]), dash_zero=template == Template.TAX_A)
         if sheet.remuneration_index is not None:
             wage = _money(_cell(row, sheet.remuneration_index))
-    issue, pool = roster.match(template, entity, name, doc, wage)
-    if not fund and tax_class and not issue and pool[0].tax_type != tax_class:
-        issue = "tax_type_mismatch"
+            project = _text(_cell(row, 4 if template == Template.TAX_B2 else 3))
+            from .filing_templates import PROJECTS
+
+            if project not in PROJECTS[_LABOR_TYPES[template]]:
+                raise ImportProblem("filing_project_missing")
+    issue, pool = roster.match(template, entity, name, doc, wage, project)
+    filing_hints, verified = {}, set()
+    if not fund and issue in (None, "ambiguous_person"):
+        for c in pool[:20]:
+            error, hint = filing_match(c, entity, template, project, wage, tax_class)
+            if hint:
+                filing_hints[str(c.person_id)] = hint
+            if not error and (c.filing or c.taxable_wage == wage):
+                verified.add(c.person_id)
+            if not issue:
+                issue = error
+                project = project or hint.get("project", "")
+        if not issue and tax_class and not pool[0].filing and pool[0].tax_type != tax_class:
+            issue = "tax_type_mismatch"
     if not issue and fund:
         if fund_type == "BACKPAY" and (
             not pool[0].fund_backpay_receipt or sealed or not (personal or employer)
@@ -424,13 +534,14 @@ def _row_check(
                 and _employee_no(c.employee_no)
                 and _document(c.document_number)
                 and (entity, _document(c.document_number)) not in roster.conflicting_tax_docs
-                and isinstance(c.taxable_wage, Decimal)
-                and c.taxable_wage.is_finite()
-                and c.taxable_wage == wage
+                and c.person_id in verified
             )
         return RowCheck(
             number,
             issue,
+            person_id=pool[0].person_id if issue == "filing_part_ambiguous" else None,
+            income_project=project,
+            filing_hints=filing_hints,
             sealed=sealed,
             reported_tax=tax,
             reported_wage=wage,
@@ -443,6 +554,8 @@ def _row_check(
     return RowCheck(
         number,
         person_id=pool[0].person_id,
+        income_project=project,
+        filing_hints=filing_hints,
         sealed=sealed,
         reported_tax=tax,
         reported_wage=wage,
@@ -502,7 +615,8 @@ def _flag_duplicates(files: list[FileCheck]) -> tuple[FileCheck, ...]:
     for f in files:
         issue = "duplicate_fund_record" if f.template in _FUND else "multiple_tax_slips"
         rows = tuple(
-            replace(row, issue=issue) if counts[key(f, row)] > 1 else row for row in f.rows
+            replace(row, issue=issue) if not row.issue and counts[key(f, row)] > 1 else row
+            for row in f.rows
         )
         flagged.append(replace(f, rows=rows))
     return tuple(flagged)
