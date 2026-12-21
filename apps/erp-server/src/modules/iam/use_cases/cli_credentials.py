@@ -154,7 +154,7 @@ def consent_info(device_id):
 
 
 @transaction.atomic
-def consent(request, device_id, *, approved, scopes):
+def consent(request, device_id, *, approved, scopes, confirm_high_risk=True):
     device = device_query(device_id).select_for_update().first()
     if not device:
         raise CliError("UNKNOWN_REQUEST", 404)
@@ -168,6 +168,10 @@ def consent(request, device_id, *, approved, scopes):
         scopes = checked_scopes(scopes)
         if not set(scopes) <= set(device.scopes):
             raise CliError("INVALID_SCOPE", 422)
+        now = timezone.now()
+        has_high_risk_scope = any(
+            item.get("confirmation_mode") == "session" for item in _describe_scopes(scopes)
+        )
         device.grant = CliGrant.objects.create(
             instance_id=instance_id(),
             actor=request.auth,
@@ -175,7 +179,8 @@ def consent(request, device_id, *, approved, scopes):
             auth_version=request.auth.auth_version,
             device_name=device.device_name,
             scopes=scopes,
-            expires_at=timezone.now() + timedelta(hours=8),
+            high_risk_confirmed_at=now if (confirm_high_risk and has_high_risk_scope) else None,
+            expires_at=now + timedelta(hours=8),
         )
     device.status = "APPROVED" if approved else "DENIED"
     device.save(update_fields=["status", "grant"])
@@ -353,6 +358,9 @@ def grant_info(grant):
         "device_name": grant.device_name,
         "scopes": grant.scopes,
         "scope_details": _describe_scopes(grant.scopes),
+        "high_risk_confirmed_at": (
+            grant.high_risk_confirmed_at.isoformat() if grant.high_risk_confirmed_at else None
+        ),
         "expires_at": grant.expires_at.isoformat(),
         "revoked_at": grant.revoked_at.isoformat() if grant.revoked_at else None,
     }

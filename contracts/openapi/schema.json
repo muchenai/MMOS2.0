@@ -9268,6 +9268,306 @@
         "title": "AttendanceTestClockStatus",
         "type": "object"
       },
+      "AuthorizationBatchChange": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizationBatchItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "reason"
+        ],
+        "title": "AuthorizationBatchChange",
+        "type": "object"
+      },
+      "AuthorizationBatchItem": {
+        "additionalProperties": false,
+        "properties": {
+          "department_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Description",
+            "type": "string"
+          },
+          "effect": {
+            "default": "allow",
+            "enum": [
+              "allow",
+              "deny"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "include_descendants": {
+            "default": false,
+            "title": "Include Descendants",
+            "type": "boolean"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "role",
+              "binding",
+              "exception"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 150,
+            "title": "Name",
+            "type": "string"
+          },
+          "permission_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permission Codes",
+            "type": "array"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "role_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Id"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizationScopeInput"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "sync_binding_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Sync Binding Ids",
+            "type": "array"
+          },
+          "sync_existing_bindings": {
+            "title": "Sync Existing Bindings",
+            "type": "boolean"
+          },
+          "sync_scopes": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizationScopeInput"
+            },
+            "title": "Sync Scopes",
+            "type": "array"
+          },
+          "target_type": {
+            "default": "person",
+            "enum": [
+              "department",
+              "position",
+              "department_position",
+              "person"
+            ],
+            "title": "Target Type",
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "AuthorizationBatchItem",
+        "type": "object"
+      },
+      "AuthorizationBatchSave": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizationBatchItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "reason",
+          "preview_token"
+        ],
+        "title": "AuthorizationBatchSave",
+        "type": "object"
+      },
+      "AuthorizationBatchSaved": {
+        "properties": {
+          "applied_count": {
+            "title": "Applied Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizationBatchSavedItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "applied_count",
+          "items"
+        ],
+        "title": "AuthorizationBatchSaved",
+        "type": "object"
+      },
+      "AuthorizationBatchSavedItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "role",
+              "binding",
+              "exception"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "AuthorizationBatchSavedItem",
+        "type": "object"
+      },
       "AuthorizationCatalogItem": {
         "properties": {
           "action": {
@@ -9581,6 +9881,15 @@
               "$ref": "#/components/schemas/AuthorizationScopeInput"
             },
             "title": "Scopes",
+            "type": "array"
+          },
+          "sync_binding_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Sync Binding Ids",
             "type": "array"
           },
           "sync_existing_bindings": {
@@ -10371,6 +10680,15 @@
             "title": "Scopes",
             "type": "array"
           },
+          "sync_binding_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Sync Binding Ids",
+            "type": "array"
+          },
           "sync_existing_bindings": {
             "title": "Sync Existing Bindings",
             "type": "boolean"
@@ -10601,6 +10919,15 @@
               "$ref": "#/components/schemas/AuthorizationScopeInput"
             },
             "title": "Scopes",
+            "type": "array"
+          },
+          "sync_binding_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Sync Binding Ids",
             "type": "array"
           },
           "sync_existing_bindings": {
@@ -25662,6 +25989,11 @@
         "properties": {
           "approved": {
             "title": "Approved",
+            "type": "boolean"
+          },
+          "confirm_high_risk": {
+            "default": true,
+            "title": "Confirm High Risk",
             "type": "boolean"
           },
           "scopes": {
@@ -43922,6 +44254,17 @@
           "expires_at": {
             "title": "Expires At",
             "type": "string"
+          },
+          "high_risk_confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Risk Confirmed At"
           },
           "id": {
             "title": "Id",
@@ -172356,6 +172699,180 @@
           }
         ],
         "summary": "Authorization Archives",
+        "tags": [
+          "iam"
+        ]
+      }
+    },
+    "/api/v1/iam/authorization/batch-preview": {
+      "post": {
+        "operationId": "authorization_batch_preview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationBatchChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Authorization Batch Preview",
+        "tags": [
+          "iam"
+        ]
+      }
+    },
+    "/api/v1/iam/authorization/batch-save": {
+      "post": {
+        "operationId": "authorization_batch_save",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationBatchSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationBatchSaved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Authorization Batch Save",
         "tags": [
           "iam"
         ]

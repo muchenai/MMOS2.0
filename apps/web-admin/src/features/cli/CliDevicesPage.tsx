@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Popconfirm, Space, Table, Typography } from 'antd';
+import { Alert, Button, Card, Popconfirm, Space, Table, Tag, Typography } from 'antd';
 import { ObjectDetailPage } from '@mmos/ui';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -137,7 +137,14 @@ export function CliDevicesPage({ navigate }: { navigate?: (path: string) => void
                 onHeaderCell: nowrapCell(100),
                 onCell: () => ({ style: { minWidth: 260, whiteSpace: 'normal', wordBreak: 'break-word' } }),
                 render: (scopes: string[], row: GrantInfo) => (
-                  <GrantScopesCell scopes={scopes} scopeDetails={row.scope_details} />
+                  <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+                    {row.high_risk_confirmed_at && (
+                      <Tag color="gold" style={{ width: 'fit-content' }} title={`高危预确认时间：${formatDateTime(row.high_risk_confirmed_at)}`}>
+                        高危写操作已预确认（免逐次计划确认）
+                      </Tag>
+                    )}
+                    <GrantScopesCell scopes={scopes} scopeDetails={row.scope_details} />
+                  </Space>
                 ),
               },
               {

@@ -85,7 +85,7 @@ def test_saved_pm_entry_keeps_parent_scope_after_promotion(client, case, setting
 def test_detail_draft_keeps_its_origin_and_rejects_edits_after_submission(client, case, settings):
     settings.PROJECT_FLOW_REVISION = 7
     browser = case.other.client
-    headers = grant(client, browser, INHERIT, SAVE, SUBMIT)
+    headers = grant(client, browser, INHERIT, SAVE, SUBMIT, confirm_high_risk=False)
     base = parent_fields(client, headers, case.parent)
     origin = {"entry_source": "PROJECT_DETAIL", "entry_parent_id": case.parent.pk}
     created = execute_and_replay(

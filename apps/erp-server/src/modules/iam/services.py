@@ -63,6 +63,8 @@ from .use_cases.assignment_authorization import (  # noqa: F401
     require_company_business_permission,
 )
 from .use_cases.authorization import (  # noqa: F401
+    authorization_batch_preview,
+    authorization_batch_save,
     authorization_events,
     authorization_explain,
     authorization_legacy,
@@ -70,6 +72,8 @@ from .use_cases.authorization import (  # noqa: F401
     authorization_preview,
     authorization_save,
     authorization_state,
+    verify_authorization_batch_preview_token,
+    verify_authorization_preview_token,
 )
 from .use_cases.authorization_delete import (  # noqa: F401
     authorization_archives,

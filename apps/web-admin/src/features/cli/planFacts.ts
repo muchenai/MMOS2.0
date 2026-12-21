@@ -230,6 +230,21 @@ export const PLAN_FACT_LABELS: Record<string, string> = {
   batches: '验收批次',
   quotes: '报价记录',
   adjustments: '报价调整',
+  revision: '权限配置修订号',
+  affected_count: '预计影响人数',
+  affected_people: '受影响人员',
+  role_name: '角色名称',
+  permission_count: '角色权限数',
+  scope_count: '配置范围数',
+  sync_existing_bindings: '同步已有授权',
+  sync_scope_count: '同步范围项数',
+  sync_binding_count: '同步目标授权数',
+  sync_binding_ids: '指定同步授权 ID',
+  target_type: '授权对象类型',
+  target_label: '目标说明',
+  targets: '变更目标列表',
+  effect: '例外类型',
+  times_digest: '有效期状态摘要',
 };
 
 export const LONG_TEXT_THRESHOLD = 120;

@@ -49,6 +49,7 @@ class CommandPlan(models.Model):
         related_name="confirmed_cli_plans",
     )
     confirmed_at = models.DateTimeField(null=True)
+    confirmed_via_grant = models.BooleanField(default=False)
     consumed_by_execution = models.OneToOneField(
         CommandExecution, null=True, on_delete=models.PROTECT
     )

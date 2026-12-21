@@ -355,7 +355,16 @@ function CliPlanPageContent({ planId, navigate }: { planId: string; navigate?: (
             </div>
             <Alert type="info" title="确认后由 CLI 单独执行。AI 同时控制浏览器也可能完成 Session 确认。" description="取消时可直接离开此页，计划到期后失效。" />
             {expired && <Alert type="warning" title="计划已到期，请在 CLI 重新生成计划。" />}
-            {plan.status === 'CONFIRMED' && !error && <Alert type="success" title="已确认，请返回 CLI 使用原计划和幂等键执行。" />}
+            {plan.status === 'CONFIRMED' && !error && (
+              <Alert
+                type="success"
+                title={
+                  plan.confirmed_via_grant
+                    ? '已通过设备委托一次授权自动确认，请直接返回 CLI 使用原计划和幂等键执行。'
+                    : '已确认，请返回 CLI 使用原计划和幂等键执行。'
+                }
+              />
+            )}
             <Checkbox checked={checked} disabled={!pending || busy} onChange={event => setChecked(event.target.checked)}>我已核对以上对象、动作和实际影响</Checkbox>
             <Button aria-label="确认此计划" type="primary" loading={busy} disabled={!pending || !checked} onClick={() => void confirm()}>确认此计划</Button>
           </>}

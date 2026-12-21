@@ -2,6 +2,8 @@ import { erpApi } from "../../shared/api/client";
 import { result, type Schema } from "../projects/api";
 
 export type Change = Schema["AuthorizationChange"];
+export type BatchChange = Schema["AuthorizationBatchChange"];
+export type BatchSave = Schema["AuthorizationBatchSave"];
 export type State = Schema["AuthorizationState"];
 export type Scope = Schema["AuthorizationScopeInput"];
 export type Operation = Schema["AuthorizationOperation"];
@@ -15,6 +17,7 @@ export function changeInput(value: Change): Change {
     person_id: value.person_id, include_descendants: value.include_descendants,
     person_ids: value.person_ids, sync_existing_bindings: value.sync_existing_bindings,
     sync_scopes: value.sync_scopes?.map((scope) => ({ permission_code: scope.permission_code, scope: scope.scope, department_ids: scope.department_ids, person_ids: scope.person_ids })),
+    sync_binding_ids: value.sync_binding_ids,
     scopes: value.scopes?.map((scope) => ({ permission_code: scope.permission_code, scope: scope.scope, department_ids: scope.department_ids, person_ids: scope.person_ids })),
     effect: value.effect, valid_from: value.valid_from, valid_until: value.valid_until, reason: value.reason,
   };
@@ -31,6 +34,8 @@ export const permissionApi = {
   people: (search: string, offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/people-options", { params: { query: { search, offset, limit: 50 } }, signal })),
   preview: (body: Change) => result(erpApi.POST("/api/v1/iam/authorization/preview", { body: changeInput(body) })),
   save: (body: Schema["AuthorizationSave"]) => result(erpApi.POST("/api/v1/iam/authorization/save", { body: { ...changeInput(body), preview_token: body.preview_token } })),
+  batchPreview: (body: BatchChange) => result(erpApi.POST("/api/v1/iam/authorization/batch-preview", { body: { reason: body.reason, items: body.items.map((item) => ({ ...changeInput({ ...item, reason: item.reason ?? body.reason }), reason: item.reason ?? "" })) } })),
+  batchSave: (body: BatchSave) => result(erpApi.POST("/api/v1/iam/authorization/batch-save", { body: { reason: body.reason, preview_token: body.preview_token, items: body.items.map((item) => ({ ...changeInput({ ...item, reason: item.reason ?? body.reason }), reason: item.reason ?? "" })) } })),
   explain: (person_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/people/{person_id}", { params: { path: { person_id } }, signal })),
 };
 
