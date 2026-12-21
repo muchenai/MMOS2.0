@@ -126,7 +126,7 @@ class FakeFeishuBitable:
                 "field_id": "fldName",
                 "field_name": "项目名称",
                 "type": 3,
-                "property": {"options": list(self.name_options), "extra_ro_key": "must_strip"},
+                "property": {"options": list(self.name_options), "extra_prop": "must_preserve"},
             },
             {"field_id": "fldCode", "field_name": "项目编号", "type": self.code_field_type},
             {"field_id": "fldPM", "field_name": "PM", "type": 11},
@@ -210,7 +210,9 @@ class FakeFeishuBitable:
 
             if path == f"{master_prefix}/fields/fldName" and request.method == "PUT":
                 prop = (body or {}).get("property") or {}
-                assert list(prop.keys()) == ["options"], f"unexpected property keys: {prop.keys()}"
+                assert prop.get("extra_prop") == "must_preserve", (
+                    f"expected extra_prop preserved in PUT property, got: {prop}"
+                )
                 self.name_options = list(prop["options"])
                 return httpx.Response(
                     200,
@@ -221,7 +223,7 @@ class FakeFeishuBitable:
                                 "field_id": "fldName",
                                 "field_name": "项目名称",
                                 "type": 3,
-                                "property": {"options": list(self.name_options)},
+                                "property": {**prop, "options": list(self.name_options)},
                             }
                         },
                     },
@@ -1544,7 +1546,7 @@ def test_recruitment_four_reference_fields_fallback_to_source_tables_without_fak
                         "field_id": fid,
                         "field_name": m["field_name"],
                         "type": m["type"],
-                        "property": {"options": list(m["options"]), "ro_extra": "strip_me"},
+                        "property": {"options": list(m["options"]), "source_extra": "keep_me"},
                     }
                     for (tid, fid), m in source_options.items()
                     if tid == tbl_id
@@ -1554,7 +1556,7 @@ def test_recruitment_four_reference_fields_fallback_to_source_tables_without_fak
                 )
             if path == f"{base_prefix}/tables/{tbl_id}/fields/{fld_id}" and request.method == "PUT":
                 prop = (body or {}).get("property") or {}
-                assert list(prop.keys()) == ["options"]
+                assert prop.get("source_extra") == "keep_me"
                 meta["options"] = list(prop["options"])
                 return httpx.Response(
                     200,
@@ -1565,7 +1567,7 @@ def test_recruitment_four_reference_fields_fallback_to_source_tables_without_fak
                                 "field_id": fld_id,
                                 "field_name": meta["field_name"],
                                 "type": meta["type"],
-                                "property": {"options": list(meta["options"])},
+                                "property": {**prop, "options": list(meta["options"])},
                             }
                         },
                     },
@@ -1837,10 +1839,11 @@ def test_project_master_client_caches_verified_headers_per_sync_instance(master_
         r for r in fake.requests if r["path"].endswith("/auth/v3/tenant_access_token/internal")
     ]
     tenant_calls = [r for r in fake.requests if r["path"].endswith("/tenant/v2/tenant/query")]
-    # Single create: token + tenant + GET fields + PUT field + POST search + POST record = 6 calls
+    # Single create: token + tenant + GET fields + (lock re-fetch GET fields) + PUT field
+    # + POST search + POST record = 7 calls (auth headers still cached at 1x)
     assert len(token_calls) == 1
     assert len(tenant_calls) == 1
-    assert len(fake.requests) == 6
+    assert len(fake.requests) == 7
 
 
 def test_project_master_client_retries_transient_read_errors_once_and_never_retries_writes(
@@ -1911,3 +1914,214 @@ def test_project_master_client_retries_transient_read_errors_once_and_never_retr
     assert exc_info.value.code == "upstream_unavailable"
     assert exc_info.value.unknown is True
     assert state["create_attempts"] == 1
+
+
+# ---------------------------------------------------------------------------
+# 17. 热修回归：严禁丢弃存量 option.id / 防缩水硬断言 / 锁内重拉 / property 保留
+# ---------------------------------------------------------------------------
+def test_project_master_ensure_name_option_preserves_case_and_whitespace_near_duplicate_ids(
+    master_sync_env,
+):
+    from modules.integration.feishu.project_master_client import FeishuProjectMasterClient
+
+    historical_options = [
+        {"id": "opt1", "name": "视频caption标注项目", "color": 1},
+        {"id": "opt2", "name": "视频Caption标注项目", "color": 2},
+        {"id": "opt3", "name": "中文语音评测", "color": 3},
+        {"id": "opt4", "name": "中文语音评测 ", "color": 4},
+    ]
+    fake = FakeFeishuBitable(name_options=historical_options)
+    client = FeishuProjectMasterClient(transport=fake.transport())
+
+    res = client.ensure_name_option("全新待追加项目")
+    assert res["added"] is True
+    assert res["option_name"] == "全新待追加项目"
+
+    put_calls = [
+        r for r in fake.requests if r["method"] == "PUT" and r["path"].endswith("/fields/fldName")
+    ]
+    assert len(put_calls) == 1
+    sent_prop = put_calls[0]["body"]["property"]
+    assert sent_prop["extra_prop"] == "must_preserve"
+    assert sent_prop["options"] == [
+        {"id": "opt1", "name": "视频caption标注项目", "color": 1},
+        {"id": "opt2", "name": "视频Caption标注项目", "color": 2},
+        {"id": "opt3", "name": "中文语音评测", "color": 3},
+        {"id": "opt4", "name": "中文语音评测 ", "color": 4},
+        {"name": "全新待追加项目"},
+    ]
+
+
+def test_project_master_ensure_name_option_fail_closed_guard_blocks_put_on_dropped_id(
+    master_sync_env, monkeypatch
+):
+    from modules.integration.feishu import project_master_client as pm_mod
+    from modules.integration.feishu.project_master_client import (
+        FeishuProjectMasterClient,
+        ProjectMasterSyncError,
+    )
+
+    fake = FakeFeishuBitable(
+        name_options=[
+            {"id": "opt1", "name": "视频caption标注项目", "color": 1},
+            {"id": "opt2", "name": "视频Caption标注项目", "color": 2},
+        ]
+    )
+    monkeypatch.setattr(
+        pm_mod,
+        "_clean_select_options",
+        lambda existing, missing: ([existing[0], {"name": "新A"}, {"name": "新B"}], 2),
+    )
+
+    with pytest.raises(ProjectMasterSyncError) as exc_info:
+        FeishuProjectMasterClient(transport=fake.transport()).ensure_name_option("新A")
+    assert exc_info.value.code == "option_sync_failed"
+    assert "opt2" in exc_info.value.message
+    assert not any(
+        r["method"] == "PUT" and r["path"].endswith("/fields/fldName") for r in fake.requests
+    )
+
+
+def test_project_master_ensure_name_option_lock_refetch_merges_and_skips_when_present(
+    master_sync_env,
+):
+    from modules.integration.feishu.project_master_client import FeishuProjectMasterClient
+
+    # 远端已由并发任务写入了「选项B」，但调用方持有的 field_meta 仍只含「选项A」
+    stale_field_meta = {
+        "field_id": "fldName",
+        "field_name": "项目名称",
+        "type": 3,
+        "property": {
+            "options": [{"id": "opt_a", "name": "选项A", "color": 1}],
+            "extra_prop": "must_preserve",
+        },
+    }
+    fake = FakeFeishuBitable(
+        name_options=[
+            {"id": "opt_a", "name": "选项A", "color": 1},
+            {"id": "opt_b", "name": "选项B", "color": 2},
+        ]
+    )
+    client = FeishuProjectMasterClient(transport=fake.transport())
+
+    # 1) 快速路径：stale_field_meta 已包含「选项A」，0 次 HTTP 请求
+    fast = client.ensure_name_option("选项A", field_meta=stale_field_meta)
+    assert fast["added"] is False
+    assert fast["option_name"] == "选项A"
+    assert fake.requests == []
+
+    # 2) 传入过期 stale_field_meta 追加「选项C」-> 锁内重拉拿到 B，PUT 同时保留 A、B 与 C
+    res_c = client.ensure_name_option("选项C", field_meta=stale_field_meta)
+    assert res_c["added"] is True
+    assert res_c["option_name"] == "选项C"
+    put_calls = [
+        r for r in fake.requests if r["method"] == "PUT" and r["path"].endswith("/fields/fldName")
+    ]
+    assert len(put_calls) == 1
+    assert put_calls[0]["body"]["property"]["extra_prop"] == "must_preserve"
+    assert put_calls[0]["body"]["property"]["options"] == [
+        {"id": "opt_a", "name": "选项A", "color": 1},
+        {"id": "opt_b", "name": "选项B", "color": 2},
+        {"name": "选项C"},
+    ]
+
+    # 3) 再次传入过期 stale_field_meta 追加「选项C」-> 锁内重拉发现已存在，跳过 PUT（0 新增写请求）
+    res_dup = client.ensure_name_option("选项C", field_meta=stale_field_meta)
+    assert res_dup["added"] is False
+    assert res_dup["option_name"] == "选项C"
+    put_calls_after = [
+        r for r in fake.requests if r["method"] == "PUT" and r["path"].endswith("/fields/fldName")
+    ]
+    assert len(put_calls_after) == 1
+
+
+def test_recruitment_reference_source_preserves_near_duplicate_ids_and_guards_against_shrink(
+    master_sync_env, settings, monkeypatch
+):
+    from modules.integration.feishu import recruitment_client as rc_mod
+    from modules.integration.feishu.recruitment_client import (
+        PRODUCTION_BASE_ID,
+        FeishuRecruitmentClient,
+        RecruitmentDeliveryError,
+    )
+
+    settings.FEISHU_RECRUITMENT_BASE_ID = PRODUCTION_BASE_ID
+    settings.FEISHU_RECRUITMENT_WRITE_ENABLED = True
+    monkeypatch.setattr(rc_mod, "BASE_ID", PRODUCTION_BASE_ID)
+
+    remote_opts = [
+        {"id": "opt1", "name": "视频caption标注项目", "color": 1},
+        {"id": "opt2", "name": "视频Caption标注项目", "color": 2},
+        {"id": "opt3", "name": "中文语音评测", "color": 3},
+        {"id": "opt4", "name": "中文语音评测 ", "color": 4},
+    ]
+    get_count = {"n": 0}
+    put_payloads: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        body = json.loads(request.content.decode("utf-8")) if request.content else None
+        if path.endswith("/auth/v3/tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "tok_src_1"})
+        if path.endswith("/tenant/v2/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant_test_1"}}}
+            )
+        if path.endswith("/tables/tblqW1ViWlbDVTCv/fields") and request.method == "GET":
+            get_count["n"] += 1
+            # 第 2 次 GET（锁内重拉）模拟并发任务已插入 opt_b
+            opts = list(remote_opts)
+            if get_count["n"] >= 2 and not any(o.get("id") == "opt_b" for o in opts):
+                opts.append({"id": "opt_b", "name": "并发新增职位B", "color": 5})
+            return httpx.Response(
+                200,
+                json={
+                    "code": 0,
+                    "data": {
+                        "items": [
+                            {
+                                "field_id": "fldSrcPos",
+                                "field_name": "职位",
+                                "type": 3,
+                                "property": {"options": opts, "keep_flag": True},
+                            }
+                        ],
+                        "has_more": False,
+                    },
+                },
+            )
+        if path.endswith("/tables/tblqW1ViWlbDVTCv/fields/fldSrcPos") and request.method == "PUT":
+            put_payloads.append(body)
+            remote_opts[:] = list(body["property"]["options"])
+            return httpx.Response(
+                200, json={"code": 0, "data": {"field": {"field_id": "fldSrcPos"}}}
+            )
+        raise AssertionError(f"Unexpected call: {request.method} {request.url}")
+
+    client = FeishuRecruitmentClient(transport=httpx.MockTransport(handler))
+    info = client.ensure_reference_source_options("fld5jGsFex", ["新增职位C"])
+    assert info["added"] == 1
+    assert get_count["n"] == 2
+    assert len(put_payloads) == 1
+    sent_prop = put_payloads[0]["property"]
+    assert sent_prop["keep_flag"] is True
+    assert sent_prop["options"] == [
+        {"id": "opt1", "name": "视频caption标注项目", "color": 1},
+        {"id": "opt2", "name": "视频Caption标注项目", "color": 2},
+        {"id": "opt3", "name": "中文语音评测", "color": 3},
+        {"id": "opt4", "name": "中文语音评测 ", "color": 4},
+        {"id": "opt_b", "name": "并发新增职位B", "color": 5},
+        {"name": "新增职位C"},
+    ]
+
+    # 防缩水硬断言阻断异常缩水列表（0 新增 PUT）
+    monkeypatch.setattr(
+        rc_mod,
+        "_clean_select_options",
+        lambda existing, missing: ([existing[0], {"name": "新X"}, {"name": "新Y"}], 2),
+    )
+    with pytest.raises(RecruitmentDeliveryError) as exc_info:
+        client.ensure_reference_source_options("fld5jGsFex", ["新X"])
+    assert exc_info.value.code == "option_sync_failed"
+    assert len(put_payloads) == 1
