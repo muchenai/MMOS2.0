@@ -12,7 +12,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from .apps import business_app
 from .event_verifier import VerificationError, parse_approval_notification
-from .payroll_approval import payroll_notification_code
+from .payroll_approval import payroll_notification_codes
 
 _TYPES = {"PROJECT_PAYMENT", "EXPENSE_CLAIM", "CORPORATE_PAYMENT", "LOAN_REQUEST"}
 _finance_channel_body = ContextVar("feishu_finance_approval_channel_body", default=None)
@@ -71,7 +71,7 @@ def check_finance_approval_observation_config(*, require_enabled=True):
 def _parse_finance_notification(body):
     config = check_finance_approval_observation_config()
     codes = set(config.definitions.values())
-    if salary := payroll_notification_code("finance", config.app_id, config.tenant_key):
+    for salary in payroll_notification_codes("finance", config.app_id, config.tenant_key):
         if salary in codes:
             raise VerificationError("finance_approval_definition_conflict")
         codes.add(salary)

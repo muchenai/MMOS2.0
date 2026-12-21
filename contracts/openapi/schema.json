@@ -16097,6 +16097,11 @@
             "title": "Id",
             "type": "integer"
           },
+          "is_statutory_paid_holiday": {
+            "default": false,
+            "title": "Is Statutory Paid Holiday",
+            "type": "boolean"
+          },
           "is_working_day": {
             "title": "Is Working Day",
             "type": "boolean"
@@ -16201,6 +16206,92 @@
           "missing_days"
         ],
         "title": "CalendarDaysOut",
+        "type": "object"
+      },
+      "CalendarStatutoryPaidInput": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "paid_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 31,
+            "title": "Paid Dates",
+            "type": "array"
+          },
+          "source_ref": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_id",
+          "month",
+          "source_ref"
+        ],
+        "title": "CalendarStatutoryPaidInput",
+        "type": "object"
+      },
+      "CalendarStatutoryPaidOut": {
+        "properties": {
+          "calendar_digest": {
+            "default": "",
+            "title": "Calendar Digest",
+            "type": "string"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "paid_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Paid Dates",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_ref": {
+            "default": "",
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "version": {
+            "default": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "company_id",
+          "month",
+          "configured",
+          "source"
+        ],
+        "title": "CalendarStatutoryPaidOut",
         "type": "object"
       },
       "CalendarSyncPolicyInput": {
@@ -22815,8 +22906,18 @@
             "title": "Basis",
             "type": "string"
           },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
           "line": {
             "title": "Line",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
             "type": "string"
           },
           "person_id": {
@@ -24164,6 +24265,11 @@
             ],
             "title": "Commission"
           },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
           "mpr": {
             "anyOf": [
               {
@@ -24174,6 +24280,11 @@
               }
             ],
             "title": "Mpr"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
           },
           "offset": {
             "anyOf": [
@@ -34221,6 +34332,73 @@
         "title": "CoverageGenerateIn",
         "type": "object"
       },
+      "CoverageIncidentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "LIABILITY",
+            "default": "LIABILITY",
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "profile_id": {
+            "exclusiveMinimum": 0,
+            "title": "Profile Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "profile_id",
+          "note"
+        ],
+        "title": "CoverageIncidentIn",
+        "type": "object"
+      },
+      "CoverageIncidentOut": {
+        "properties": {
+          "archive": {
+            "default": "NONE",
+            "title": "Archive",
+            "type": "string"
+          },
+          "attachment_name": {
+            "default": "",
+            "title": "Attachment Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fingerprint": {
+            "default": "",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "note",
+          "created_at"
+        ],
+        "title": "CoverageIncidentOut",
+        "type": "object"
+      },
       "CoverageIssue": {
         "properties": {
           "code": {
@@ -34347,6 +34525,11 @@
             "title": "Department",
             "type": "string"
           },
+          "display_state": {
+            "default": "",
+            "title": "Display State",
+            "type": "string"
+          },
           "document_tail": {
             "default": "",
             "title": "Document Tail",
@@ -34406,6 +34589,13 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageIncidentOut"
+            },
+            "title": "Incidents",
+            "type": "array"
           },
           "location": {
             "default": "",
@@ -34947,6 +35137,188 @@
         "title": "CoverageRetryIn",
         "type": "object"
       },
+      "CoverageRuleConfigIn": {
+        "additionalProperties": false,
+        "properties": {
+          "bill_columns": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Columns"
+          },
+          "billing_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "FIXED",
+                  "ITEMIZED_ACTUAL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Mode"
+          },
+          "change_columns": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Columns"
+          },
+          "cutoff_day": {
+            "anyOf": [
+              {
+                "maximum": 31,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff Day"
+          },
+          "effective_from_month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Effective From Month",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "FUND",
+              "LIABILITY"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "monthly_premium": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Premium"
+          },
+          "opt_in_person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "title": "Opt In Person Ids",
+            "type": "array"
+          },
+          "refund_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "SAME_MONTH_ACTUAL",
+                  "NEXT_MONTH_CREDIT",
+                  "CALENDAR_PRORATA"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Mode"
+          },
+          "refund_starts": {
+            "anyOf": [
+              {
+                "enum": [
+                  "STOP_DAY",
+                  "DAY_AFTER_STOP"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Starts"
+          },
+          "source_entities": {
+            "additionalProperties": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "title": "Source Entities",
+            "type": "object"
+          },
+          "source_ref": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "variance_threshold": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variance Threshold"
+          },
+          "version_label": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Version Label",
+            "type": "string"
+          },
+          "warn_before_days": {
+            "anyOf": [
+              {
+                "maximum": 31,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warn Before Days"
+          }
+        },
+        "required": [
+          "kind",
+          "effective_from_month",
+          "version_label",
+          "source_ref",
+          "source_entities"
+        ],
+        "title": "CoverageRuleConfigIn",
+        "type": "object"
+      },
       "CoverageSubmitIn": {
         "additionalProperties": false,
         "properties": {
@@ -35074,11 +35446,25 @@
             "title": "Alerts",
             "type": "array"
           },
+          "all_entities": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageEntityOut"
+            },
+            "title": "All Entities",
+            "type": "array"
+          },
           "bills": {
             "items": {
               "$ref": "#/components/schemas/CoverageBillOut"
             },
             "title": "Bills",
+            "type": "array"
+          },
+          "companies": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageEntityOut"
+            },
+            "title": "Companies",
             "type": "array"
           },
           "count": {
@@ -35112,6 +35498,18 @@
             },
             "title": "Profiles",
             "type": "array"
+          },
+          "rule_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Config"
           },
           "tasks": {
             "items": {
@@ -51635,6 +52033,18 @@
               "type": "integer"
             },
             "title": "Profile Versions",
+            "type": "array"
+          },
+          "rate_approval_version": {
+            "default": 0,
+            "title": "Rate Approval Version",
+            "type": "integer"
+          },
+          "rate_segments": {
+            "items": {
+              "$ref": "#/components/schemas/RateSegmentOut"
+            },
+            "title": "Rate Segments",
             "type": "array"
           },
           "salary_line": {
@@ -84263,6 +84673,262 @@
         "title": "QuotationUpdate",
         "type": "object"
       },
+      "RateApprovalIn": {
+        "additionalProperties": false,
+        "properties": {
+          "annual_dates": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Dates"
+          },
+          "annual_policy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PRE_CHANGE",
+                  "LEAVE_SEGMENTS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Policy"
+          },
+          "exit_date": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Date"
+          },
+          "expected_version": {
+            "maximum": 2147483646,
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "fact_ref": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fact Ref"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "mode": {
+            "default": "REGULAR",
+            "enum": [
+              "REGULAR",
+              "ARREARS_ONLY",
+              "FEES_ONLY"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "monthly_equivalents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Equivalents"
+          },
+          "overtime_days": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overtime Days"
+          },
+          "paid_days": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid Days"
+          },
+          "part_time_default_zero": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Time Default Zero"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_ref": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "title": "Source Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "expected_version",
+          "idempotency_key",
+          "source_ref",
+          "reason"
+        ],
+        "title": "RateApprovalIn",
+        "type": "object"
+      },
+      "RateApprovalOut": {
+        "properties": {
+          "basis_digest": {
+            "title": "Basis Digest",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_ref": {
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "month",
+          "version",
+          "mode",
+          "source_ref",
+          "basis_digest",
+          "reason"
+        ],
+        "title": "RateApprovalOut",
+        "type": "object"
+      },
+      "RateSegmentOut": {
+        "properties": {
+          "ends_on": {
+            "title": "Ends On",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "paid_capacity": {
+            "title": "Paid Capacity",
+            "type": "string"
+          },
+          "segment_key": {
+            "title": "Segment Key",
+            "type": "string"
+          },
+          "starts_on": {
+            "title": "Starts On",
+            "type": "string"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "integer"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          },
+          "working_capacity": {
+            "title": "Working Capacity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "segment_key",
+          "version_id",
+          "version_no",
+          "kind",
+          "starts_on",
+          "ends_on",
+          "working_capacity",
+          "paid_capacity"
+        ],
+        "title": "RateSegmentOut",
+        "type": "object"
+      },
       "ReadRequestAccepted": {
         "properties": {
           "accepted": {
@@ -95657,6 +96323,11 @@
       },
       "SlipSummaryOut": {
         "properties": {
+          "AS": {
+            "default": "0.00",
+            "title": "As",
+            "type": "string"
+          },
           "AU": {
             "title": "Au",
             "type": "string"
@@ -185688,6 +186359,189 @@
         ]
       }
     },
+    "/api/v1/organization/calendar-days/statutory-paid": {
+      "get": {
+        "operationId": "modules_organization_calendar_api_get_statutory_paid_holidays",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "title": "Company Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarStatutoryPaidOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Get Statutory Paid Holidays",
+        "tags": [
+          "organization",
+          "company-calendar"
+        ]
+      },
+      "put": {
+        "operationId": "modules_organization_calendar_api_save_statutory_paid_holidays",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarStatutoryPaidInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarStatutoryPaidOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Statutory Paid Holidays",
+        "tags": [
+          "organization",
+          "company-calendar"
+        ]
+      }
+    },
     "/api/v1/organization/calendar-days/sync-policy": {
       "get": {
         "operationId": "modules_organization_calendar_api_calendar_sync_policy",
@@ -193221,6 +194075,116 @@
         ]
       }
     },
+    "/api/v1/payroll/coverage/config": {
+      "post": {
+        "operationId": "modules_payroll_coverage_api_coverage_config",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "idempotency_key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Idempotency Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoverageRuleConfigIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Coverage Config",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/coverage/evidence": {
       "post": {
         "operationId": "modules_payroll_coverage_api_coverage_evidence",
@@ -193579,6 +194543,269 @@
           }
         ],
         "summary": "Coverage Generate",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/coverage/incident-file": {
+      "post": {
+        "operationId": "modules_payroll_coverage_api_coverage_incident_file",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "idempotency_key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Idempotency Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "const": "LIABILITY",
+              "default": "LIABILITY",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Profile Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "note",
+            "required": true,
+            "schema": {
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Note",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "title": "FileParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Coverage Incident File",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/coverage/incident-note": {
+      "post": {
+        "operationId": "modules_payroll_coverage_api_coverage_incident_note",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "idempotency_key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Idempotency Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoverageIncidentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Coverage Incident Note",
         "tags": [
           "payroll",
           "payroll"
@@ -195671,6 +196898,105 @@
           }
         ],
         "summary": "Save Adjustment",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/monthly-trial/rate-approvals/{person_id}": {
+      "post": {
+        "operationId": "modules_payroll_draft_api_save_rate_approval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateApprovalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateApprovalOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Rate Approval",
         "tags": [
           "payroll",
           "payroll"

@@ -302,9 +302,9 @@ def observe_finance_approval_event(body: bytes):
         )
         if config is None:
             raise VerificationError("finance_approval_observation_not_configured")
-        from ..feishu.payroll_approval import payroll_notification_code
+        from ..feishu.payroll_approval import payroll_notification_codes
 
-        if event.approval_code == payroll_notification_code(
+        if event.approval_code in payroll_notification_codes(
             "finance", event.app_id, event.tenant_key
         ):
             from .approval_observation import (

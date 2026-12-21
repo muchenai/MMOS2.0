@@ -4,12 +4,13 @@ import calendar
 import hashlib
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from fractions import Fraction
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
@@ -93,11 +94,99 @@ def adjustment_members(draft, person_ids):
     return found
 
 
+def _release_withdrawn_snapshot_holds(months) -> None:
+    """草稿退回 COLLECTING 时，释放仅由未锁账 CALCULATED_SNAPSHOT 暂占的培训补贴应发。"""
+    month_list = [m for m in months if isinstance(m, date)]
+    if not month_list:
+        return
+    from ..models import PayrollCloseVersion, PayrollTrainingReservation, TrainingSubsidyPayable
+
+    locked_months = set(
+        PayrollCloseVersion.objects.filter(month__in=month_list)
+        .exclude(approval_evidence__contains={"mode": "CALCULATED_SNAPSHOT"})
+        .values_list("month", flat=True)
+    )
+    snapshot_only_months = [m for m in month_list if m not in locked_months]
+    if not snapshot_only_months:
+        return
+    payable_ids = list(
+        PayrollTrainingReservation.objects.filter(
+            row__close__month__in=snapshot_only_months
+        ).values_list("payable_id", flat=True)
+    )
+    if payable_ids:
+        PayrollTrainingReservation.objects.filter(
+            row__close__month__in=snapshot_only_months
+        ).delete()
+        TrainingSubsidyPayable.objects.filter(pk__in=payable_ids).update(downstream_locked_at=None)
+
+
 def touch_draft(draft):
     """仅由同一事务内已取得工资月行锁且真正写入新事实的调用方触发。"""
     draft.revision += 1
     draft.state = MonthlyPayrollDraft.State.COLLECTING
     draft.save(update_fields=("revision", "state"))
+    _release_withdrawn_snapshot_holds([draft.cycle.month])
+
+
+def withdraw_person_calculated_drafts(person_id: int, affected: Q | None = None) -> None:
+    """撤回包含该人员的未终审（CALCULATED）试算与快照，保留已归档（LOCKED）月份的原始凭据。"""
+    from ..models import PayrollAttendanceFusionRow, PayrollCalculation
+
+    captured = PayrollCalculation.objects.filter(
+        draft_id=OuterRef("pk"),
+        revision=OuterRef("revision"),
+        snapshot__rows__contains=[{"person_id": person_id}],
+    )
+    in_fusion = PayrollAttendanceFusionRow.objects.filter(
+        cycle_id=OuterRef("cycle_id"),
+        person_id=person_id,
+    )
+    in_adjustment = MonthlySalaryAdjustment.objects.filter(
+        draft_id=OuterRef("pk"),
+        person_id=person_id,
+    )
+    filters = [
+        Exists(captured) | Exists(in_fusion) | Exists(in_adjustment),
+    ]
+    if affected is not None:
+        filters.insert(0, affected)
+    qs = MonthlyPayrollDraft.objects.filter(
+        *filters,
+        state=MonthlyPayrollDraft.State.CALCULATED,
+    )
+    affected_months = list(qs.values_list("cycle__month", flat=True))
+    if affected_months:
+        qs.update(state=MonthlyPayrollDraft.State.COLLECTING, revision=F("revision") + 1)
+        _release_withdrawn_snapshot_holds(affected_months)
+
+
+def withdraw_social_fee_month_calculated_drafts(fee_months) -> None:
+    """五险实缴导入、对账或逾期划转变化时，撤回引用该费款所属月的未终审（CALCULATED）草稿。"""
+    close_cfg = getattr(settings, "PAYROLL_CLOSE_CONFIG", {})
+    periods_cfg = close_cfg.get("periods", {}) if isinstance(close_cfg, dict) else {}
+    target_months = set()
+    for fm in fee_months:
+        if type(fm) is not date or fm.day != 1:
+            continue
+        fm_str = fm.strftime("%Y-%m")
+        same_cfg = periods_cfg.get(fm_str, {}) if isinstance(periods_cfg, dict) else {}
+        if not isinstance(same_cfg, dict) or same_cfg.get("social_fee_month", fm_str) == fm_str:
+            target_months.add(fm)
+        prev = (fm - timedelta(days=1)).replace(day=1)
+        prev_str = prev.strftime("%Y-%m")
+        prev_cfg = periods_cfg.get(prev_str, {}) if isinstance(periods_cfg, dict) else {}
+        if isinstance(prev_cfg, dict) and prev_cfg.get("social_fee_month") == fm_str:
+            target_months.add(prev)
+    if target_months:
+        qs = MonthlyPayrollDraft.objects.filter(
+            cycle__month__in=target_months,
+            state=MonthlyPayrollDraft.State.CALCULATED,
+        )
+        affected_months = list(qs.values_list("cycle__month", flat=True))
+        if affected_months:
+            qs.update(state=MonthlyPayrollDraft.State.COLLECTING, revision=F("revision") + 1)
+            _release_withdrawn_snapshot_holds(affected_months)
 
 
 @sensitive_variables()

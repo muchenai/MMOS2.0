@@ -147,6 +147,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         source={source}
         personId={id}
         canViewPayrollProfile={canViewPayrollProfile}
+        canViewLegacySalary={row.benefits?.benefits != null}
         canViewSocialSecurity={canViewSocial}
         navigate={navigate}
       />{capabilities.operations?.['payroll.view_housing_fund'] === true && <CoveragePersonPanel key={id} personId={id} />}</>,

@@ -258,6 +258,7 @@ def _parse_spreadsheet_with_sheet(
             OSError,
             KeyError,
             ValueError,
+            SyntaxError,
             ET.ParseError,
             zlib.error,
             EOFError,

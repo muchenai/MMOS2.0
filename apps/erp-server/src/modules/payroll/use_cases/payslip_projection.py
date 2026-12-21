@@ -96,6 +96,18 @@ NUMERIC = (
     | {"BA", "BB"}
 )
 NO_CHANGE = {"", "无", "无变动", "未变动", "否", "NONE", "NO_CHANGE", "0"}
+EMPLOYMENT_TYPE_LABELS = {
+    "FULL_TIME": "全职",
+    "INTERN": "实习生",
+    "STUDENT_INTERN": "在校实习生",
+    "GRADUATE_INTERN": "往届实习生",
+    "FORMER_INTERN": "往届实习生",
+    "PART_TIME": "兼职劳务",
+    "PART_TIME_LABOR": "兼职劳务",
+    "REHIRED_RETIREE": "劳务返聘",
+    "REEMPLOYED": "劳务返聘",
+    "PROBATION": "试用期",
+}
 
 
 def text(value):
@@ -120,9 +132,11 @@ def project(row):
     cols = row["columns"]
     tail = text(row.get("bank_last4"))
     bank = " ".join(filter(None, (text(row.get("bank_name")), text(row.get("branch_name")))))
+    raw_g = text(cols.get("G"))
     override = {
         "C": row["employee_no"],
         "E": row["name"],
+        "G": EMPLOYMENT_TYPE_LABELS.get(raw_g, raw_g),
         "location": row.get("work_location"),
         "H": row.get("department") or cols.get("H"),
         "BC": tail if re.fullmatch(r"[0-9]{4}", tail) else "",

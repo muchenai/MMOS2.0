@@ -82,8 +82,17 @@ PAYROLL_CLOSE_ACTIVE_KEY = os.getenv("PAYROLL_CLOSE_ACTIVE_KEY", "")
 PAYROLL_FINAL_EXPORT_CONFIG = env_object("PAYROLL_FINAL_EXPORT_CONFIG")
 PAYROLL_PAYSLIP_FONT_PATH = os.getenv("PAYROLL_PAYSLIP_FONT_PATH", "")
 PAYROLL_BENEFIT_COVERAGE_CONFIG = env_object("PAYROLL_BENEFIT_COVERAGE_CONFIG")
-# 可选单位费用只供备资汇总，默认不展示；缺少已确认来源时保持空值。
-PAYROLL_FORECAST_CONFIG = env_object("PAYROLL_FORECAST_CONFIG")
+# 2.17.1 §5.1.4 默认附带展示三项用工支出预估（支持环境变量显式覆写）。
+PAYROLL_FORECAST_CONFIG = (
+    env_object("PAYROLL_FORECAST_CONFIG")
+    if "PAYROLL_FORECAST_CONFIG" in os.environ
+    else {
+        "employer_social": True,
+        "employer_fund": True,
+        "income_tax": True,
+        "employer_liability": True,
+    }
+)
 PAYROLL_FUNDING_NOTICE_ATTEMPTS = max(
     1, min(8, int(os.getenv("PAYROLL_FUNDING_NOTICE_ATTEMPTS", "3")))
 )

@@ -281,6 +281,7 @@ class CompanyCalendarDay(models.Model):
     company = models.ForeignKey(Organization, on_delete=models.PROTECT)
     day = models.DateField()
     is_working_day = models.BooleanField()
+    is_statutory_paid_holiday = models.BooleanField(default=False)
     source = models.CharField(max_length=16, default="MANUAL")
     category = models.CharField(max_length=16, default="MANUAL")
     holiday_name = models.CharField(max_length=32, blank=True)
@@ -299,6 +300,30 @@ class CompanyCalendarDay(models.Model):
 
     def __str__(self):
         return f"CompanyCalendarDay:{self.pk}"
+
+
+class CompanyStatutoryPaidMonth(models.Model):
+    """企业月度国家法定带薪节假日（算薪 N 列）数据库核准记录。"""
+
+    company = models.ForeignKey(Organization, on_delete=models.PROTECT)
+    month = models.DateField()
+    calendar_digest = models.CharField(max_length=64)
+    paid_dates = models.JSONField(default=list)
+    source_ref = models.CharField(max_length=128)
+    version = models.PositiveIntegerField(default=1)
+    updated_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "month"], name="company_statutory_paid_month_uq"
+            )
+        ]
+
+    def __str__(self):
+        return f"CompanyStatutoryPaidMonth:{self.company_id}:{self.month:%Y-%m}"
 
 
 class HolidayCalendarDataset(models.Model):

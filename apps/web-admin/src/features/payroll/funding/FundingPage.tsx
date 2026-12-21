@@ -25,13 +25,23 @@ function fundingLabel(label: string) {
     .replace('月中切点', '月中变更日期');
 }
 
+function combinedSocialAndFund(extras: Record<string, string | null | undefined>): string | null {
+  if (!('employer_social' in extras) || !('employer_fund' in extras)) return null;
+  const soc = extras.employer_social;
+  const fund = extras.employer_fund;
+  if (soc == null || fund == null) return null;
+  const sum = Number(soc) + Number(fund);
+  return Number.isFinite(sum) ? sum.toFixed(2) : null;
+}
+
 function Breakdown({ row }: { row: FundingGroup }) {
+  const combined = combinedSocialAndFund(row.extras);
   return <Space orientation="vertical">
     <span>已算出应发小计：{display(row.known_gross)}；已算出代扣小计：{display(row.known_withheld)}；已算出实发小计：{display(row.known_net)}。小计只包含已有数据，不代表全员最终金额。</span>
     <span>已算出项目明细：{Object.entries(row.components).map(([key, value]) => `${trialColumns[key] ?? key} ${value}`).join('；') || '暂无'}</span>
     <span>数据来源：{Object.entries(row.sources).map(([label, n]) => `${fundingLabel(label)} ${n} 人`).join('；') || '暂无'}</span>
     <span>待补：{Object.entries(row.pending).map(([label, n]) => `${fundingLabel(label)}（${n}）`).join('；') || '未发现缺项'}</span>
-    {Object.keys(row.extras).length > 0 && <span>其他备资项目：{Object.entries(row.extras).map(([key, value]) => `${extraLabels[key] ?? key}：${value ?? '待补'}`).join('；')}</span>}
+    {Object.keys(row.extras).length > 0 && <span>其他备资项目：{[...('employer_social' in row.extras && 'employer_fund' in row.extras ? [`单位五险一金合计：${combined ?? '待补'}`] : []), ...Object.entries(row.extras).map(([key, value]) => `${extraLabels[key] ?? key}：${value ?? '待补'}`)].join('；')}</span>}
   </Space>;
 }
 

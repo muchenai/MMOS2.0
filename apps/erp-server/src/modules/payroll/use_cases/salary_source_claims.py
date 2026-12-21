@@ -4,10 +4,11 @@ from datetime import date, timedelta
 from itertools import batched
 
 from django.db import transaction
+from django.db.models import Exists, F, OuterRef, Q
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
-from ..models import PayrollCloseRow, PayrollSourceClaim
+from ..models import PayrollCloseRow, PayrollCloseVersion, PayrollSourceClaim
 from .salary_source_details import (
     DETAIL_FIELD,
     claim_modes,
@@ -17,14 +18,29 @@ from .salary_source_details import (
 )
 
 
+def _stale_calculated_snapshot_claims_q() -> Q:
+    newer_close = PayrollCloseVersion.objects.filter(
+        month=OuterRef("first_row__close__month"),
+        version__gt=OuterRef("first_row__close__version"),
+    )
+    return Q(first_row__close__approval_evidence__contains={"mode": "CALCULATED_SNAPSHOT"}) & (
+        Exists(newer_close)
+        | ~Q(first_row__close__draft__state="CALCULATED")
+        | ~Q(first_row__close__draft__revision=F("first_row__close__calculation__revision"))
+    )
+
+
 def _owners(group, keys):
     owners = {}
+    stale_q = _stale_calculated_snapshot_claims_q()
     for page in batched(keys, 4000, strict=False):
         owners.update(
             (key, (pid, salary, source, recurring))
             for key, pid, salary, source, recurring in PayrollSourceClaim.objects.filter(
                 group=group, detail_key__in=page
-            ).values_list(
+            )
+            .exclude(stale_q)
+            .values_list(
                 "detail_key",
                 "first_row__person_id",
                 "first_row__close__month",

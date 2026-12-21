@@ -255,3 +255,53 @@ def confirmed_employer_liability_amounts(month, entity_ids):
         .annotate(net=Sum(F("premium") - F("refund")))
         .values_list("bill__entity_id", "net")
     )
+
+
+def estimated_employer_liability_amounts(month, entity_ids):
+    """8-9 号当月责任险账单未确认前的回退基线：上月账单 → 在保人数×月单价 → 无在保人群置零。"""
+    target_ids = [eid for eid in entity_ids if type(eid) is int and eid > 0]
+    if not target_ids:
+        return {}, {}
+    m_start = month_start(month)
+    prev_month = (m_start - timedelta(days=1)).replace(day=1)
+    prior_confirmed = dict(
+        CoverageBillLine.objects.filter(
+            bill__status="CONFIRMED",
+            bill__month=prev_month,
+            bill__entity_id__in=target_ids,
+        )
+        .values("bill__entity_id")
+        .annotate(net=Sum(F("premium") - F("refund")))
+        .values_list("bill__entity_id", "net")
+    )
+    amounts, sources = {}, {}
+    for eid, val in prior_confirmed.items():
+        amounts[eid] = val
+        sources[eid] = "雇主责任险：上月已确认月账基线"
+    remaining = [eid for eid in target_ids if eid not in amounts]
+    if not remaining:
+        return amounts, sources
+    premium = None
+    try:
+        cfg = policy("LIABILITY", m_start)
+        if cfg.get("monthly_premium"):
+            premium = money(cfg["monthly_premium"])
+    except HttpError:
+        premium = None
+    for eid in remaining:
+        active_count = CoverageProfile.objects.filter(
+            kind="LIABILITY", entity_id=eid, state="ACTIVE"
+        ).count()
+        if active_count > 0 and premium is not None:
+            amounts[eid] = premium * Decimal(active_count)
+            sources[eid] = "雇主责任险：在保人数×核定月保费估算"
+        elif (
+            active_count == 0
+            and not CoverageProfile.objects.filter(kind="LIABILITY", entity_id=eid).exists()
+            and not CoverageTask.objects.filter(
+                profile__kind="LIABILITY", profile__entity_id=eid, batch_month__lte=m_start
+            ).exists()
+        ):
+            amounts[eid] = Decimal("0.00")
+            sources[eid] = "雇主责任险：本主体无在保线下实习生置零"
+    return amounts, sources

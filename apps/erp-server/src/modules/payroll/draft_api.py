@@ -13,6 +13,8 @@ from . import services
 from .schemas_monthly_trial import (
     DraftEntityList,
     MonthText,
+    RateApprovalIn,
+    RateApprovalOut,
     SalaryAdjustmentIn,
     SalaryAdjustmentOut,
     SalaryReconciliationOut,
@@ -34,6 +36,14 @@ def save_adjustment(
 ):
     response["Cache-Control"] = "private, no-store"
     return services.save_monthly_adjustment(request.auth, person_id, **payload.model_dump())
+
+
+@router.post("monthly-trial/rate-approvals/{person_id}", response={200: RateApprovalOut, **ERRORS})
+def save_rate_approval(
+    request, response: HttpResponse, person_id: PositiveId, payload: RateApprovalIn
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.save_monthly_rate_approval(request.auth, person_id, **payload.model_dump())
 
 
 @router.get("monthly-trial/reconciliation", response={200: SalaryReconciliationOut, **ERRORS})

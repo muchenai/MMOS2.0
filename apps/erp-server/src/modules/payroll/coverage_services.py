@@ -8,8 +8,20 @@ from erp_server.business import validated
 
 from . import schemas_coverage as s
 from .models.benefit_coverage import CoverageBill, CoverageEvidence, CoverageTask
-from .use_cases.coverage_bills import confirm_bill, confirmed_employer_liability_amounts, stage_bill
-from .use_cases.coverage_common import authorize, month_start, operation, replay, signature
+from .use_cases.coverage_bills import (
+    confirm_bill,
+    confirmed_employer_liability_amounts,
+    estimated_employer_liability_amounts,
+    stage_bill,
+)
+from .use_cases.coverage_common import (
+    authorize,
+    month_start,
+    operation,
+    replay,
+    save_rule_config,
+    signature,
+)
 from .use_cases.coverage_notices import deliver_notice, retry_notice, scan
 from .use_cases.coverage_read import export_data, export_meta, workspace
 from .use_cases.coverage_tasks import (
@@ -19,6 +31,7 @@ from .use_cases.coverage_tasks import (
     precheck,
     read_upload,
     receipt,
+    save_incident,
     save_profile,
     stage_evidence,
     submit,
@@ -27,7 +40,10 @@ from .use_cases.statutory_batches_read import confirmed_employer_fund_for_people
 
 ACTIONS = {
     "generate": (s.CoverageGenerateIn, generate),
+    "config": (s.CoverageRuleConfigIn, save_rule_config),
     "profile": (s.CoverageProfileIn, save_profile),
+    "incident-note": (s.CoverageIncidentIn, save_incident),
+    "incident-file": (s.CoverageIncidentIn, save_incident),
     "request": (s.CoverageRequestIn, manual_request),
     "submit": (s.CoverageSubmitIn, submit),
     "receipt": (s.CoverageReceiptIn, receipt),
@@ -49,13 +65,16 @@ def execute(actor, kind, command, *, idempotency_key, upload=None, **params):
     params = validated(schema, {"kind": kind, **params})
     params.pop("kind")
     payload = dict(params)
-    if action in ("evidence", "bill-import"):
+    if action in ("evidence", "bill-import", "incident-file"):
         body, fp = read_upload(upload)
         payload["fingerprint"] = fp
         params.update(body=body, fingerprint=fp)
         if action == "bill-import":
             params["filename"] = "bill." + str(upload.name).rsplit(".", 1)[-1].lower()
             payload["format"] = params["filename"]
+        elif action == "incident-file":
+            params["filename"] = str(getattr(upload, "name", "") or "incident.bin")[:200]
+            payload["filename"] = params["filename"]
     fn = partial(handler, kind=kind, **params)
     result = operation(actor, kind, action, idempotency_key, payload, fn)
     return export_result(result) if action == "export" else result
@@ -121,7 +140,9 @@ def upload_probe(actor, command, key):
     from .models.benefit_coverage import CoverageOperation
 
     eligible = []
-    for kind in ("LIABILITY",) if command == "bill-import" else ("FUND", "LIABILITY"):
+    for kind in (
+        ("LIABILITY",) if command in ("bill-import", "incident-file") else ("FUND", "LIABILITY")
+    ):
         try:
             authorize(actor, kind, command)
             eligible.append(kind)
@@ -145,6 +166,7 @@ __all__ = [
     "authorize",
     "confirmed_employer_fund_for_people",
     "confirmed_employer_liability_amounts",
+    "estimated_employer_liability_amounts",
     "deliver_notice",
     "execute",
     "precheck",

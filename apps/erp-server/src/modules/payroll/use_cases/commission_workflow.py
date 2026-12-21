@@ -117,6 +117,19 @@ def _snapshot(month, inputs):
     if controls.keys() - pids:
         raise HttpError(422, "期初只能提供给当期实际承担项目的 PM")
     previous = _past(first, pids)
+    missing_opening_pids = pids - previous.keys() - controls.keys()
+    phase1_previous = {}
+    if missing_opening_pids:
+        from ..models import PayrollPmLossMonthlyEntry
+
+        phase1_previous = {
+            r.person_id: r
+            for r in PayrollPmLossMonthlyEntry.objects.filter(
+                person_id__in=missing_opening_pids, month__lt=first
+            )
+            .order_by("person_id", "-month")
+            .distinct("person_id")
+        }
     legacy = _legacy_months()
     if pids:
         pending = (
@@ -148,6 +161,8 @@ def _snapshot(month, inputs):
         if pid in controls:
             item = controls[pid]
             return Decimal(item["balance"]), item["basis"]
+        if not after_manual and (p1 := phase1_previous.get(pid)) is not None:
+            return Decimal(p1.ending_balance), f"phase1-loss:{p1.pk}:{p1.month:%Y-%m}"
         return None, "应急导入后须重新核定余额" if after_manual else "缺少期初"
 
     projects, losses, allocations, amounts = calculate(lines, inputs, opening, issues)
@@ -332,6 +347,38 @@ def _view(month, rev=None):
             and timezone.localdate(timezone.now(), ZONE) >= end
             and not batch.revisions.filter(version__gt=rev.version).exists()
         )
+    out_data = {k: snap.get(k, []) for k in keys}
+    if rev and (out_data["losses"] or out_data["allocations"]):
+        person_lookup = {
+            r["person_id"]: (r.get("employee_no", ""), r.get("name", ""))
+            for r in out_data["results"]
+            if "person_id" in r
+        }
+        unresolved = {
+            r["person_id"]
+            for group in ("losses", "allocations")
+            for r in out_data[group]
+            if r.get("person_id") and r["person_id"] not in person_lookup
+        }
+        if unresolved:
+            from modules.hr.models import Person
+
+            for pid, emp_no, pname in Person.objects.filter(pk__in=unresolved).values_list(
+                "pk", "employee_no", "name"
+            ):
+                person_lookup[pid] = (emp_no or "", pname or "")
+        for group in ("losses", "allocations"):
+            enriched = []
+            for row in out_data[group]:
+                emp_no, pname = person_lookup.get(row.get("person_id"), ("", ""))
+                enriched.append(
+                    {
+                        **row,
+                        "employee_no": row.get("employee_no") or emp_no,
+                        "name": row.get("name") or pname,
+                    }
+                )
+            out_data[group] = enriched
     return {
         "month": month,
         "period_start": str(start),
@@ -342,7 +389,7 @@ def _view(month, rev=None):
         "project_version": project_version,
         "fingerprint": rev.fingerprint if rev else "",
         "inputs": rev.inputs if rev else CommissionInputs().model_dump(),
-        **{k: snap.get(k, []) for k in keys},
+        **out_data,
         "can_confirm": can_confirm,
     }
 
@@ -480,6 +527,14 @@ def confirm(actor, month, **kwargs):
         raise HttpError(409, "该月已确认，不重复计提")
     if end > timezone.localdate(timezone.now(), ZONE) or rev.snapshot["issues"]:
         raise HttpError(409, "开票周期尚未结束或仍有待处理的问题")
+    cycle = PayrollAttendanceCycle.objects.select_for_update().filter(month=first).first()
+    draft = (
+        MonthlyPayrollDraft.objects.select_for_update().filter(cycle=cycle).first()
+        if cycle
+        else None
+    )
+    if draft and draft.state == MonthlyPayrollDraft.State.LOCKED:
+        raise HttpError(409, "本月工资已归档，请联系有权限的人员发起更正后再确认提成")
     fresh = _compute(month, rev.inputs)
     if fresh["issues"] or digest([rev.inputs, fresh]) != rev.fingerprint:
         raise HttpError(409, "发票、成本、责任关系、保底或亏损依据已变更，须重新试算")
@@ -535,6 +590,8 @@ def confirm(actor, month, **kwargs):
         timezone.now(),
     )
     batch.save(update_fields=["confirm_key", "confirmed_by", "confirmed_at"])
+    if draft:
+        touch_draft(draft)
     rev.batch = batch
     _audit(user, "COMMISSION_CONFIRM", rev)
     return _view(month, rev)

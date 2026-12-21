@@ -1,5 +1,5 @@
 import type { paths } from '@mmos/api-client';
-import { csrfCookie, erpApi } from '../../shared/api/client';
+import { AUTH_EXPIRED_EVENT, csrfCookie, erpApi } from '../../shared/api/client';
 import { result } from '../projects/api';
 
 export type CommissionOverviewOut =
@@ -49,6 +49,9 @@ async function postUpload<T>(url: string, file: File): Promise<T> {
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
+    if (response.status === 401) {
+      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+    }
     const detail =
       body && typeof body === 'object' && 'detail' in body && typeof body.detail === 'string'
         ? body.detail

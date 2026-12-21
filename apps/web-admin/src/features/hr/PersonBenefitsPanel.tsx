@@ -205,6 +205,7 @@ export function PersonBenefitsPanel({
   source,
   personId,
   canViewPayrollProfile = false,
+  canViewLegacySalary = false,
   canViewSocialSecurity = false,
   navigate,
 }: {
@@ -212,10 +213,15 @@ export function PersonBenefitsPanel({
   source?: Schema['PersonFeishuSource'] | null;
   personId?: number;
   canViewPayrollProfile?: boolean;
+  canViewLegacySalary?: boolean;
   canViewSocialSecurity?: boolean;
   navigate?: (path: string) => void;
 }) {
-  const [payrollSummary, setPayrollSummary] = useState<PayrollPersonProfileSummaryOut | null>(null);
+  const [payrollState, setPayrollState] = useState<{
+    personId: number;
+    status: 'loaded' | 'error';
+    data: PayrollPersonProfileSummaryOut | null;
+  } | null>(null);
   const [socialState, setSocialState] = useState<{
     personId: number;
     status: 'loaded' | 'error';
@@ -227,9 +233,15 @@ export function PersonBenefitsPanel({
     if (!canViewPayrollProfile || personId == null) return;
     const controller = new AbortController();
     payrollApi.profileSummary(personId, controller.signal)
-      .then(res => setPayrollSummary(res))
+      .then(res => {
+        if (!controller.signal.aborted) {
+          setPayrollState({ personId, status: 'loaded', data: res });
+        }
+      })
       .catch(() => {
-        if (!controller.signal.aborted) setPayrollSummary(null);
+        if (!controller.signal.aborted) {
+          setPayrollState({ personId, status: 'error', data: null });
+        }
       });
     return () => controller.abort();
   }, [canViewPayrollProfile, personId]);
@@ -254,7 +266,20 @@ export function PersonBenefitsPanel({
 
   const hasSource = source?.state === 'AVAILABLE' || source?.state === 'STALE';
   const empty = '暂无资料';
-  const activeSummary = canViewPayrollProfile && payrollSummary?.person_id === personId ? payrollSummary : null;
+  const payrollLoading =
+    canViewPayrollProfile && personId != null && payrollState?.personId !== personId;
+  const payrollError =
+    canViewPayrollProfile &&
+    payrollState != null &&
+    payrollState.personId === personId &&
+    payrollState.status === 'error';
+  const activeSummary =
+    canViewPayrollProfile &&
+    payrollState != null &&
+    payrollState.personId === personId &&
+    payrollState.status === 'loaded'
+      ? payrollState.data
+      : null;
   const authoritative = activeSummary?.authorized && activeSummary.has_profile ? activeSummary.summary : null;
   const socialLoading =
     canViewSocialSecurity && personId != null && socialState?.personId !== personId;
@@ -275,7 +300,19 @@ export function PersonBenefitsPanel({
 
   return <Space orientation="vertical" size={16} style={{ width: '100%' }}>
     {canViewPayrollProfile ? (
-      authoritative ? (
+      payrollLoading ? (
+        <Space size={8}>
+          <Spin size="small" />
+          <Typography.Text type="secondary">正在加载个人薪资档案…</Typography.Text>
+        </Space>
+      ) : payrollError ? (
+        <Alert
+          type="error"
+          showIcon
+          title="加载个人薪资档案失败"
+          description="请稍后刷新页面或前往「个人薪资档案」核对。"
+        />
+      ) : authoritative ? (
         <Descriptions
           title={
             <Space>
@@ -344,6 +381,12 @@ export function PersonBenefitsPanel({
               ),
             },
           ]}
+        />
+      ) : activeSummary && !activeSummary.authorized ? (
+        <Alert
+          type="info"
+          showIcon
+          title="未授予该员工范围的薪资档案权限，薪资标准与敏感金额已隐藏。"
         />
       ) : (
         <Alert
@@ -448,7 +491,17 @@ export function PersonBenefitsPanel({
         <Typography.Text type="secondary">资料来源：{hasSource ? '飞书人员主库' : '历史保障参考'}</Typography.Text>
         {source?.state === 'STALE' && <Tag color="orange">沿用最近成功的飞书资料</Tag>}
         {benefitSections.map(({ title, fields }) => {
-          if (title === '薪资档案' && authoritative) return null;
+          if (
+            title === '薪资档案' &&
+            ((!canViewPayrollProfile && !canViewLegacySalary) ||
+              (canViewPayrollProfile &&
+                (payrollLoading ||
+                  payrollError ||
+                  authoritative ||
+                  (activeSummary != null && !activeSummary.authorized))))
+          ) {
+            return null;
+          }
           return (
             <Descriptions key={title} title={title} bordered column={{ xs: 1, sm: 2, lg: 3 }}
               styles={{ label: { whiteSpace: 'nowrap' } }}

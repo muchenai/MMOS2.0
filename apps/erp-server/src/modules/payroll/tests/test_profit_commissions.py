@@ -274,6 +274,8 @@ def test_posted_project_can_complete_missing_and_later_salary_people_without_rep
     draft = m.MonthlyPayrollDraft.objects.create(cycle=cycle, state="CALCULATED", revision=3)
     trial(f)
     base = confirm(f)
+    draft.refresh_from_db()
+    assert (draft.state, draft.revision) == ("COLLECTING", 4)
     frozen = service.export_results(f.actor, MONTH)
     ledger_ids = [
         list(model.objects.order_by("pk").values_list("pk", flat=True))
@@ -321,7 +323,7 @@ def test_posted_project_can_complete_missing_and_later_salary_people_without_rep
         ordinary.pk: {"AI": "120"},
     }
     draft.refresh_from_db()
-    assert (draft.state, draft.revision) == ("COLLECTING", 4)
+    assert (draft.state, draft.revision) == ("COLLECTING", 5)
     later = who(81)
     profile(later, f.entity)  # 一次补充之后才进入算薪名单，旧版不推定其两列为零。
     assert _month_queries(MONTH_DATE)[2].filter(pk=later.pk).exists() and read(later)["rows"] == {}

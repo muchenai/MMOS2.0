@@ -93,7 +93,7 @@ def _message(notice):
         snapshot = services.calculated_salary_snapshot(notice.month)
         if not snapshot or snapshot["digest"] != notice.digest:
             return None
-        return f"{period} 核对附件已导出。飞书终审后请核对试算摘要、回填审批单号并锁账。"
+        return f"{period} 核对附件已导出。飞书终审后请核对试算摘要、关联飞书审批单完成归档。"
     latest = (
         FundingEstimate.objects.filter(month=notice.month)
         .only("version", "summary")

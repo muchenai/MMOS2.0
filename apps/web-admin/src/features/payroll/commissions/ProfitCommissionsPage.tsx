@@ -124,13 +124,13 @@ function Workbench({ capabilities, month, changeMonth }: { capabilities: Capabil
         { title: '项目提成（取较高值）', render: (_, r) => amount(r.salary_columns.AH) }, { title: '职能绩效', render: (_, r) => amount(r.salary_columns.AI) },
       ]} expandable={{ expandedRowRender: r => <Typography.Text>{r.basis.join('；') || '见关联开票与角色分配'}</Typography.Text> }} />}
       {tab === 'losses' && <Table rowKey="person_id" dataSource={batch.losses} scroll={{ x: 800 }} columns={[
-        { title: 'PM 人员编号', dataIndex: 'person_id' }, { title: '期初亏损', dataIndex: 'opening', render: amount }, { title: '本人利润', dataIndex: 'profit' },
+        { title: 'PM 人员', render: (_, r) => r.name ? `${r.name} · ${r.employee_no}（#${r.person_id}）` : r.person_id }, { title: '期初亏损', dataIndex: 'opening', render: amount }, { title: '本人利润', dataIndex: 'profit' },
         { title: '月利润率', dataIndex: 'mpr', render: v => v ?? '无收入' }, { title: '提成比例', dataIndex: 'rate' }, { title: '抵扣', dataIndex: 'offset', render: amount },
         { title: '期末亏损', dataIndex: 'closing', render: amount }, { title: '本人提成', dataIndex: 'commission', render: amount }, { title: '余额依据', dataIndex: 'basis' },
       ]} />}
       {tab === 'allocations' && <Table rowKey={r => `${r.line}:${r.role}:${r.person_id}`} dataSource={batch.allocations} columns={[
         { title: '开票/试标/评审', dataIndex: 'source' }, { title: '分配行', dataIndex: 'line' }, { title: '角色', dataIndex: 'role', render: (r: string) => roles[r] || r },
-        { title: '人员编号', dataIndex: 'person_id' }, { title: '最终核定金额', dataIndex: 'amount' }, { title: '分配或调整依据', dataIndex: 'basis' },
+        { title: '人员', render: (_, r) => r.name ? `${r.name} · ${r.employee_no}（#${r.person_id}）` : r.person_id }, { title: '最终核定金额', dataIndex: 'amount' }, { title: '分配或调整依据', dataIndex: 'basis' },
       ]} />}
     </>}
     <Drawer title={completion ? '补充本月提成与绩效' : '录入提成试算数据'} open={editor && editable && allowed('manage')} onClose={() => !busy && setEditor(false)} size="large" destroyOnHidden>
