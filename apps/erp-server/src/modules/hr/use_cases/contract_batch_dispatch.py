@@ -732,6 +732,8 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
 
         pt_exception: PartTimeContractExceptionRequest | None = None
         if part_time_exception_request_id is not None:
+            if not is_global_scope:
+                raise PermissionDenied("外部纯兼职例外签约需全局人员范围方可预检或发起")
             pt_exception = (
                 PartTimeContractExceptionRequest.objects.select_related(
                     "project", "external_subject", "company"

@@ -2216,3 +2216,156 @@ def test_audit_tc15_draft_blocked_salary_masked_tc17_future_renewal_and_tc24_nat
     )
     assert expired_exec["state"] == "expired"
     assert expired_exec["ends_on"] == date(2026, 12, 31)
+
+
+def test_audit_r2_p2_retention_salary_mask_on_create_update_and_dept_hr_part_time_403(
+    loop_c_env, client
+):
+    """P2#1 留任 create/update 无薪资权脱敏；P2#2 部门级 HR 访问外部兼职例外全链路 403。"""
+    from django.core.exceptions import PermissionDenied
+
+    from modules.hr.cli_contract_scenarios import handle_write_result
+    from modules.hr.models import EmploymentAssignment
+    from modules.iam.models import BusinessPermissionCutover
+
+    # --- P2 #1: create (idempotent POST) and update (empty PATCH) mask salary without perm ---
+    _login_client(client, loop_c_env["hr_user"], feishu_uid="hr_r2_p2_sal")
+    p_ret, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-R2-SAL",
+        name="留任脱敏测试",
+        company=loop_c_env["comp_a"],
+        employment_type="STUDENT_INTERN",
+    )
+    draft = InternRetentionContractDraft.objects.create(
+        person=p_ret,
+        approval_instance_key="APPR-R2-SAL",
+        target_company=loop_c_env["comp_a"],
+        verified_effective_days=Decimal("65.25"),
+        deducted_months=Decimal("3.0000"),
+        suggested_probation_display="/",
+        confirmed_regular_salary=Decimal("9800.00"),
+        confirmed_probation_salary=Decimal("7800.00"),
+        status=InternRetentionContractDraft.Status.DRAFT,
+    )
+
+    # Without hr.view_person_salary: idempotent POST & empty PATCH MUST mask salary to None
+    post_idem = client.post(
+        "/api/v1/hr/contract-scenarios/intern-retentions",
+        data=json.dumps(
+            {
+                "person_id": p_ret.pk,
+                "approval_instance_key": "APPR-R2-SAL",
+                "attendance_source": "MANUAL_IMPORT",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert post_idem.status_code == 200
+    assert post_idem.json()["confirmed_regular_salary"] is None
+    assert post_idem.json()["confirmed_probation_salary"] is None
+
+    patch_empty = client.patch(
+        f"/api/v1/hr/contract-scenarios/intern-retentions/{draft.pk}",
+        data=json.dumps({}),
+        content_type="application/json",
+    )
+    assert patch_empty.status_code == 200
+    assert patch_empty.json()["confirmed_regular_salary"] is None
+    assert patch_empty.json()["confirmed_probation_salary"] is None
+
+    # Grant hr.view_person_salary -> returns plaintext salary
+    loop_c_env["hr_user"].user_permissions.add(
+        Permission.objects.get(content_type__app_label="hr", codename="view_person_salary")
+    )
+    patch_with_perm = client.patch(
+        f"/api/v1/hr/contract-scenarios/intern-retentions/{draft.pk}",
+        data=json.dumps({}),
+        content_type="application/json",
+    )
+    assert patch_with_perm.status_code == 200
+    assert patch_with_perm.json()["confirmed_regular_salary"] == "9800.00"
+    assert patch_with_perm.json()["confirmed_probation_salary"] == "7800.00"
+
+    # --- P2 #2: Department-scoped HR in GRANULAR mode blocked (403) on external part-time ---
+    pm_user, _, project_own = _make_pm_project(loop_c_env, suffix="R2DEPT")
+    pt_req = PartTimeContractExceptionRequest.objects.create(
+        project=project_own,
+        signer_name="外部兼职部门隔离",
+        signer_identifier="id:dept_hr_403",
+        signer_mobile="13900009999",
+        signer_id_number="500101199701019999",
+        company=loop_c_env["comp_a"],
+        pay_unit=PartTimeContractExceptionRequest.PayUnit.DAILY,
+        salary_amount=Decimal("260.00"),
+        reason="部门级HR隔离测试",
+        status=PartTimeContractExceptionRequest.Status.APPROVED,
+        submitted_by=pm_user,
+        reviewed_by=loop_c_env["hr_user"],
+    )
+
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+    dept_hr_user = User.objects.create_user(username="dept_hr_r2", password="pw")
+    dept_hr_person = Person.objects.create(
+        employee_no="MCE-DEPT-HR-R2",
+        name="部门级人事",
+        company=loop_c_env["comp_a"],
+        organization=loop_c_env["dept_a"],
+        position=loop_c_env["pos_eng"],
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    EmploymentAssignment.objects.create(
+        person=dept_hr_person,
+        company=loop_c_env["comp_a"],
+        organization=loop_c_env["dept_a"],
+        position=loop_c_env["pos_eng"],
+        is_primary=True,
+        status="ACTIVE",
+        effective_from=date(2026, 1, 1),
+    )
+    UserPersonLink.objects.create(user=dept_hr_user, person=dept_hr_person, created_by=dept_hr_user)
+    grant_operation(dept_hr_person, "hr.dispatch_contracts", scope="all")
+    grant_operation(dept_hr_person, "hr.view_employmentcontract", scope="all")
+    grant_operation(dept_hr_person, "hr.view_people", scope="department")
+    _login_client(client, dept_hr_user, feishu_uid="dept_hr_r2")
+
+    # 1) list -> 403
+    assert client.get("/api/v1/hr/contract-scenarios/part-time-exceptions").status_code == 403
+    # 2) review -> 403
+    assert (
+        client.post(
+            f"/api/v1/hr/contract-scenarios/part-time-exceptions/{pt_req.pk}/review",
+            data=json.dumps({"decision": "REJECT", "review_note": "dept scope"}),
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    # 3) CLI handle_write_result replay -> PermissionDenied
+    with pytest.raises(PermissionDenied):
+        handle_write_result(
+            dept_hr_user,
+            "hr.contract-scenarios.part-time-exceptions.review",
+            {"request_id": pt_req.pk},
+        )
+    # 4) batch preflight / dispatch for part-time exception -> 403
+    assert (
+        client.post(
+            "/api/v1/hr/contract-batches/preflight",
+            data=json.dumps(
+                {
+                    "entry_source": "CONTRACT_MANAGEMENT",
+                    "selection_mode": "UNIFIED_TEMPLATE",
+                    "default_template_id": loop_c_env["tpl_part_time"].pk,
+                    "items": [
+                        {
+                            "item_key": "pt-dept-403",
+                            "part_time_exception_request_id": pt_req.pk,
+                            "field_overrides": {"合同开始日期": "2026-12-22"},
+                        }
+                    ],
+                }
+            ),
+            content_type="application/json",
+        ).status_code
+        == 403
+    )

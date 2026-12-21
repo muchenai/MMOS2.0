@@ -55,6 +55,7 @@ from .contract_batch_dispatch import (
     _assert_person_visible,
     _employment_checkboxes,
     _enqueue_dispatch_items,
+    _is_global_people_scope,
     _parse_date_flexible,
     _require_batch_view,
     _require_dispatch,
@@ -704,7 +705,7 @@ def _serialize_intern_retention_draft(
     draft: InternRetentionContractDraft,
     *,
     created: bool = False,
-    include_salary: bool = True,
+    include_salary: bool = False,
 ) -> dict[str, Any]:
     return {
         "id": draft.pk,
@@ -941,7 +942,11 @@ def create_intern_retention_draft(actor, payload: dict[str, Any]) -> dict[str, A
                 .first()
             )
             if existing is not None:
-                return _serialize_intern_retention_draft(existing, created=False)
+                return _serialize_intern_retention_draft(
+                    existing,
+                    created=False,
+                    include_salary=_can_view_retention_salary(actor, existing.person_id),
+                )
 
             draft = InternRetentionContractDraft.objects.create(
                 person=person,
@@ -982,13 +987,21 @@ def create_intern_retention_draft(actor, payload: dict[str, Any]) -> dict[str, A
             .first()
         )
         if existing_after is not None:
-            return _serialize_intern_retention_draft(existing_after, created=False)
+            return _serialize_intern_retention_draft(
+                existing_after,
+                created=False,
+                include_salary=_can_view_retention_salary(actor, existing_after.person_id),
+            )
         raise
 
     draft = InternRetentionContractDraft.objects.select_related("person", "target_company").get(
         pk=draft.pk
     )
-    return _serialize_intern_retention_draft(draft, created=True)
+    return _serialize_intern_retention_draft(
+        draft,
+        created=True,
+        include_salary=_can_view_retention_salary(actor, draft.person_id),
+    )
 
 
 @sensitive_variables()
@@ -1127,7 +1140,11 @@ def update_intern_retention_draft(actor, draft_id: int, payload: dict[str, Any])
     draft = InternRetentionContractDraft.objects.select_related("person", "target_company").get(
         pk=draft.pk
     )
-    return _serialize_intern_retention_draft(draft, created=False)
+    return _serialize_intern_retention_draft(
+        draft,
+        created=False,
+        include_salary=_can_view_retention_salary(actor, draft.person_id),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1395,7 +1412,9 @@ def list_part_time_exception_requests(
         "project", "external_subject", "company"
     )
     if can_hr_view:
-        _visible_people_scope_and_qs(actor)
+        _, people_scope = _visible_people_scope_and_qs(actor)
+        if not _is_global_people_scope(people_scope):
+            raise PermissionDenied("外部纯兼职例外申请需全局人员范围方可查看")
         if project_id is not None:
             qs = qs.filter(project_id=project_id)
     else:
@@ -1437,7 +1456,9 @@ def review_part_time_exception_request(
     actor, request_id: int, payload: dict[str, Any]
 ) -> dict[str, Any]:
     _require_dispatch(actor)
-    _visible_people_scope_and_qs(actor)
+    _, people_scope = _visible_people_scope_and_qs(actor)
+    if not _is_global_people_scope(people_scope):
+        raise PermissionDenied("外部纯兼职例外申请需全局人员范围方可审核")
     decision = str(payload["decision"]).strip().upper()
     review_note = str(payload.get("review_note") or "").strip()[:500]
 

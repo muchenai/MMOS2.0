@@ -373,7 +373,15 @@ export function ContractInternRetentionTab({
           />
         )}
         <Form form={form} layout="vertical" disabled={saveMut.pending} onFinish={handleSave}>
-          <Form.Item label="目标签约主体公司" name="target_company_id">
+          <Form.Item
+            label="目标签约主体公司"
+            name="target_company_id"
+            rules={
+              requireConfirmedForReady
+                ? [{ required: true, message: '请选择目标签约主体公司' }]
+                : undefined
+            }
+          >
             <Select
               allowClear
               placeholder="选择签约主体公司"

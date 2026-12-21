@@ -113,7 +113,16 @@ export function ContractSpecialScenariosTab({
   const ccDispatchMut = useMutation();
 
   async function handleCcPreflight() {
-    const values = await ccForm.validateFields();
+    let values: CrossCompanyFormValues;
+    try {
+      values = await ccForm.validateFields();
+    } catch {
+      return;
+    }
+    setCcPlan(null);
+    setCcIdempotencyKey(null);
+    setCcDispatchResult(null);
+    ccDispatchMut.reset();
     await ccPreflightMut.run(
       () =>
         contractScenariosApi.preflightCrossCompanyResign({
@@ -133,7 +142,12 @@ export function ContractSpecialScenariosTab({
   }
 
   async function handleCcDispatch() {
-    const values = await ccForm.validateFields();
+    let values: CrossCompanyFormValues;
+    try {
+      values = await ccForm.validateFields();
+    } catch {
+      return;
+    }
     const idempotencyKey = ccIdempotencyKey ?? `cc-resign-${createUuid()}`;
     if (!ccIdempotencyKey) {
       setCcIdempotencyKey(idempotencyKey);
@@ -394,11 +408,13 @@ export function ContractSpecialScenariosTab({
                 <Form
                   form={ccForm}
                   layout="vertical"
-                  disabled={!canDispatch}
+                  disabled={!canDispatch || ccPreflightMut.pending || ccDispatchMut.pending}
                   onValuesChange={() => {
                     if (ccPlan !== null) setCcPlan(null);
                     if (ccIdempotencyKey !== null) setCcIdempotencyKey(null);
                     if (ccDispatchResult !== null) setCcDispatchResult(null);
+                    ccPreflightMut.reset();
+                    ccDispatchMut.reset();
                   }}
                 >
                   <Row gutter={12}>
@@ -475,7 +491,7 @@ export function ContractSpecialScenariosTab({
                   <div style={{ display: 'flex', gap: 8 }}>
                     <Button
                       loading={ccPreflightMut.pending}
-                      disabled={!canDispatch}
+                      disabled={!canDispatch || ccDispatchMut.pending}
                       onClick={() => void handleCcPreflight()}
                     >
                       预检双文书与主体用章
@@ -483,7 +499,7 @@ export function ContractSpecialScenariosTab({
                     <Button
                       type="primary"
                       loading={ccDispatchMut.pending}
-                      disabled={!canDispatch || !ccPlan?.ok}
+                      disabled={!canDispatch || ccPreflightMut.pending || !ccPlan?.ok}
                       onClick={() => void handleCcDispatch()}
                     >
                       确认发起跨公司双文书

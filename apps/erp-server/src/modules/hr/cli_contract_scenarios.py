@@ -366,6 +366,8 @@ def handle_write(actor, command_id: str, params: dict):
 
 
 def handle_write_result(actor, command_id: str, reference: dict):
+    from django.core.exceptions import PermissionDenied
+
     from modules.iam import services as iam
     from modules.organization.models import Organization
 
@@ -377,6 +379,7 @@ def handle_write_result(actor, command_id: str, reference: dict):
     )
     from .use_cases.contract_batch_dispatch import (
         _assert_person_visible,
+        _is_global_people_scope,
         _require_dispatch,
         _visible_people_scope_and_qs,
     )
@@ -451,7 +454,9 @@ def handle_write_result(actor, command_id: str, reference: dict):
         }
     if command_id == "hr.contract-scenarios.part-time-exceptions.review":
         _require_dispatch(actor)
-        _visible_people_scope_and_qs(actor)
+        _, people_scope = _visible_people_scope_and_qs(actor)
+        if not _is_global_people_scope(people_scope):
+            raise PermissionDenied("外部纯兼职例外申请需全局人员范围方可查看")
         req = PartTimeContractExceptionRequest.objects.select_related(
             "project", "external_subject", "company"
         ).get(pk=reference["request_id"])
@@ -460,8 +465,6 @@ def handle_write_result(actor, command_id: str, reference: dict):
         )
         return _serialize_part_time_exception(req, names=names)
     if command_id == "hr.contract-scenarios.historical-backfill":
-        from django.core.exceptions import PermissionDenied
-
         if not _can_backfill_historical(actor):
             raise PermissionDenied
         _visible_people_scope_and_qs(actor)
