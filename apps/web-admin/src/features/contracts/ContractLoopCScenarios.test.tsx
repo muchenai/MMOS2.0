@@ -1,0 +1,672 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ConfigProvider } from 'antd';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ProjectExternalPeopleTools } from '../external-people/ProjectExternalPeopleTools';
+import { ContractInternRetentionTab } from './ContractInternRetentionTab';
+import { ContractPartTimeExceptionsTab } from './ContractPartTimeExceptionsTab';
+import { ContractSpecialScenariosTab } from './ContractSpecialScenariosTab';
+
+const { get, post, patch } = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  patch: vi.fn(),
+}));
+
+vi.mock('../../shared/api/client', () => ({
+  AUTH_EXPIRED_EVENT: 'mmos:auth-expired',
+  csrfCookie: () => 'csrf-token',
+  erpApi: { GET: get, POST: post, PATCH: patch },
+}));
+
+const ok = (data: unknown) => ({ data, response: new Response() });
+
+describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
+  beforeEach(() => {
+    get.mockReset();
+    post.mockReset();
+    patch.mockReset();
+  });
+
+  it('TC-15: displays 65.25 days "/" exemption, excluded overtime, and saves HR confirmation', async () => {
+    get.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-scenarios/intern-retentions') {
+        return Promise.resolve(
+          ok({
+            total: 1,
+            offset: 0,
+            limit: 20,
+            items: [
+              {
+                id: 11,
+                person_id: 101,
+                person_name: '林留任',
+                employee_no: 'MCE-RET-1',
+                approval_instance_key: 'APPR-RET-101',
+                source_intern_contract_id: 501,
+                target_company_id: 1,
+                target_company_name: '重庆沐晨人工智能科技有限公司',
+                attendance_source: 'PAYROLL_FUSION',
+                verified_effective_days: '65.25',
+                overtime_hours_excluded: '24.00',
+                deducted_months: '3.0000',
+                suggested_probation_display: '/',
+                confirmed_probation_months: '',
+                confirmed_regular_salary: null,
+                confirmed_probation_salary: null,
+                agreed_start_date: '2027-01-01',
+                status: 'DRAFT',
+                field_overrides: {},
+                created_at: '2026-12-21T01:00:00Z',
+                updated_at: '2026-12-21T01:00:00Z',
+              },
+            ],
+          }),
+        );
+      }
+      if (url === '/api/v1/hr/contract-scenarios/options') {
+        return Promise.resolve(
+          ok({
+            companies: [{ id: 1, name: '重庆沐晨人工智能科技有限公司', code: 'MC' }],
+            templates: [],
+          }),
+        );
+      }
+      return Promise.resolve(ok({ items: [], total: 0 }));
+    });
+    patch.mockResolvedValueOnce(
+      ok({
+        id: 11,
+        status: 'READY',
+        confirmed_probation_months: '/',
+      }),
+    );
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <ContractInternRetentionTab canDispatch onDispatchDraft={vi.fn()} />
+      </ConfigProvider>,
+    );
+
+    expect(await screen.findByText('林留任')).toBeVisible();
+    expect(screen.getByText('65.25 天')).toBeVisible();
+    expect(screen.getByText('3 月')).toBeVisible();
+    expect(screen.queryByText('3.0000 月')).not.toBeInTheDocument();
+    expect(screen.getByText('/（满 65.25 天免试用）')).toBeVisible();
+    expect(screen.getByText(/已剔除加班 24\.00h/)).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: '核定编辑' }));
+    const drawer = await screen.findByRole('dialog');
+    const regularSalaryInput = within(drawer).getByLabelText('人事核定转正基本工资（元/月）');
+    fireEvent.change(regularSalaryInput, { target: { value: '8500' } });
+    fireEvent.click(within(drawer).getByRole('button', { name: '保存核定' }));
+
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith(
+        '/api/v1/hr/contract-scenarios/intern-retentions/{draft_id}',
+        expect.objectContaining({
+          params: { path: { draft_id: 11 } },
+          body: expect.objectContaining({
+            confirmed_probation_months: '/',
+            confirmed_regular_salary: 8500,
+          }),
+        }),
+      ),
+    );
+  });
+
+  it('TC-16 & TC-22: renders cross-company resign form and enforces OTHER detail on social security confirmation', async () => {
+    get.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-scenarios/options') {
+        return Promise.resolve(
+          ok({
+            companies: [
+              { id: 1, name: '重庆沐晨人工智能科技有限公司', code: 'A' },
+              { id: 2, name: '成都橙晨数据科技有限公司', code: 'B' },
+            ],
+            templates: [
+              { id: 10, name: '解除协议模板', contract_type: '解除劳动合同协议' },
+              { id: 20, name: '劳动合同模板', contract_type: '劳动合同' },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(ok({ total: 0, offset: 0, limit: 20, items: [] }));
+    });
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <ContractSpecialScenariosTab canDispatch />
+      </ConfigProvider>,
+    );
+
+    expect(await screen.findByText('跨公司换签分体独立用章红线（§1.3）')).toBeVisible();
+    expect(screen.getByRole('button', { name: '预检双文书与主体用章' })).toBeVisible();
+
+    // Switch to 社保专项确认书 tab
+    fireEvent.click(screen.getByRole('tab', { name: '社保专项确认书' }));
+    expect(await screen.findByText(/人事手动发起社保专项确认书/)).toBeVisible();
+    expect(screen.queryByLabelText('其他原因具体说明')).not.toBeInTheDocument();
+
+    // Select OTHER reason -> dynamic required detail input appears
+    const reasonSelect = screen.getByRole('combobox', { name: '社保专项原因' });
+    fireEvent.mouseDown(reasonSelect);
+    fireEvent.click(await screen.findByText('其他原因（须手填说明）'));
+    expect(await screen.findByLabelText('其他原因具体说明')).toBeVisible();
+
+    // Attempt submit without other_reason_detail -> validation blocks API call
+    fireEvent.click(screen.getByRole('button', { name: '发起社保专项确认书' }));
+    expect(await screen.findByText('选择「其他原因」时必须填写具体说明')).toBeVisible();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('TC-13: PM part-time exception submission dialog submits to HR review and has no dispatch/seal actions', async () => {
+    get.mockImplementation((url: string) => {
+      if (url.includes('reconcile-capabilities')) {
+        return Promise.resolve(ok({ can_reconcile: false, can_submit_part_time_exception: true }));
+      }
+      if (url === '/api/v1/annotation-projects/external-people') {
+        return Promise.resolve(
+          ok({
+            items: [{ id: 77, display_name: '外部兼职老周', subject_code: 'EXT-77' }],
+            total: 1,
+          }),
+        );
+      }
+      return Promise.resolve(ok({ items: [], total: 0 }));
+    });
+    post.mockResolvedValueOnce(
+      ok({
+        project_id: 9,
+        created_count: 1,
+        duplicate_count: 0,
+        error_count: 0,
+        results: [{ index: 0, outcome: 'created', message: '已提报至人事审核', request: { id: 33 } }],
+      }),
+    );
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <ProjectExternalPeopleTools projectId={9} onDenied={vi.fn()} onApplied={vi.fn()} />
+      </ConfigProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '提报纯兼职例外签约' }));
+    const modal = await screen.findByRole('dialog');
+    // Strictly NO direct dispatch or seal buttons in PM UI
+    expect(within(modal).queryByRole('button', { name: /发合同|发送电子合同|盖章|签章/ })).not.toBeInTheDocument();
+
+    fireEvent.change(within(modal).getByLabelText('签署人姓名'), {
+      target: { value: '外部兼职老周' },
+    });
+    fireEvent.change(within(modal).getByLabelText('申请例外签约原因'), {
+      target: { value: '项目客户审计要求签署兼职协议' },
+    });
+    fireEvent.click(within(modal).getByRole('button', { name: '提交人事审核' }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/v1/hr/contract-scenarios/part-time-exceptions/submit',
+        expect.objectContaining({
+          body: expect.objectContaining({
+            project_id: 9,
+            items: [
+              expect.objectContaining({
+                signer_name: '外部兼职老周',
+                reason: '项目客户审计要求签署兼职协议',
+              }),
+            ],
+          }),
+        }),
+      ),
+    );
+  });
+
+  it('Audit P0: ContractPartTimeExceptionsTab resets mobile/ID across people and omits identity fields on REJECT', async () => {
+    get.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-scenarios/part-time-exceptions') {
+        return Promise.resolve(
+          ok({
+            total: 2,
+            offset: 0,
+            limit: 20,
+            can_review: true,
+            items: [
+              {
+                id: 101,
+                project_id: 9,
+                project_name: '项目一',
+                external_subject_code: 'EXT-101',
+                signer_name: '兼职甲',
+                signer_identifier: 'ext:EXT-101',
+                signer_mobile_masked: '',
+                signer_id_masked: '',
+                has_verified_identity: false,
+                signer_address: '地址甲',
+                company_id: 1,
+                company_name: '重庆沐晨人工智能科技有限公司',
+                pay_unit: 'DAILY',
+                salary_amount: '200.00',
+                reason: '原因甲',
+                status: 'PENDING_HR_REVIEW',
+                submitted_by_name: '项目经理',
+                reviewed_by_name: '—',
+                review_note: '',
+                created_at: '2026-12-21T01:00:00Z',
+                updated_at: '2026-12-21T01:00:00Z',
+              },
+              {
+                id: 102,
+                project_id: 9,
+                project_name: '项目一',
+                external_subject_code: 'EXT-102',
+                signer_name: '兼职乙',
+                signer_identifier: 'ext:EXT-102',
+                signer_mobile_masked: '',
+                signer_id_masked: '',
+                has_verified_identity: false,
+                signer_address: '地址乙',
+                company_id: 1,
+                company_name: '重庆沐晨人工智能科技有限公司',
+                pay_unit: 'DAILY',
+                salary_amount: '220.00',
+                reason: '原因乙',
+                status: 'PENDING_HR_REVIEW',
+                submitted_by_name: '项目经理',
+                reviewed_by_name: '—',
+                review_note: '',
+                created_at: '2026-12-21T01:05:00Z',
+                updated_at: '2026-12-21T01:05:00Z',
+              },
+            ],
+          }),
+        );
+      }
+      if (url === '/api/v1/hr/contract-scenarios/options') {
+        return Promise.resolve(
+          ok({
+            companies: [{ id: 1, name: '重庆沐晨人工智能科技有限公司', code: 'MC' }],
+            templates: [],
+          }),
+        );
+      }
+      return Promise.resolve(ok({ items: [], total: 0 }));
+    });
+    post.mockResolvedValue(ok({ id: 102, status: 'REJECTED' }));
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <ContractPartTimeExceptionsTab canDispatch onDispatchException={vi.fn()} />
+      </ConfigProvider>,
+    );
+
+    const reviewButtons = await screen.findAllByRole('button', { name: '审核核实' });
+    // Open Person A and type mobile & ID
+    fireEvent.click(reviewButtons[0]!);
+    const drawerA = await screen.findByRole('dialog');
+    fireEvent.change(within(drawerA).getByPlaceholderText('11 位手机号'), {
+      target: { value: '13800001111' },
+    });
+    fireEvent.change(within(drawerA).getByPlaceholderText('身份证号码'), {
+      target: { value: '500101199901011111' },
+    });
+
+    // Close Drawer A and open Person B -> mobile & ID MUST be empty (never leaked from A!)
+    fireEvent.click(within(drawerA).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(reviewButtons[1]!);
+    const drawerB = await screen.findByRole('dialog');
+    expect(within(drawerB).getByPlaceholderText('11 位手机号')).toHaveValue('');
+    expect(within(drawerB).getByPlaceholderText('身份证号码')).toHaveValue('');
+
+    // Switch to REJECT -> submit ONLY decision & review_note (no identity/company/salary keys)
+    fireEvent.click(within(drawerB).getByLabelText('驳回提报'));
+    fireEvent.change(within(drawerB).getByPlaceholderText('填写核实说明或驳回原因'), {
+      target: { value: '不符合破例签约条件' },
+    });
+    fireEvent.click(within(drawerB).getByRole('button', { name: '提交审核结果' }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/v1/hr/contract-scenarios/part-time-exceptions/{request_id}/review',
+        expect.objectContaining({
+          params: { path: { request_id: 102 } },
+          body: {
+            decision: 'REJECT',
+            review_note: '不符合破例签约条件',
+          },
+        }),
+      ),
+    );
+  });
+
+  it('Audit P1: ContractSpecialScenariosTab shows dual-doc preflight, clears stale plan on edit, displays dispatch card and per-row backfill results', async () => {
+    get.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-scenarios/options') {
+        return Promise.resolve(
+          ok({
+            companies: [
+              { id: 1, name: '重庆沐晨人工智能科技有限公司', code: 'A' },
+              { id: 2, name: '成都橙晨数据科技有限公司', code: 'B' },
+            ],
+            templates: [
+              { id: 10, name: 'A公司解除协议模板', contract_type: '解除劳动合同协议' },
+              { id: 20, name: 'B公司新劳动合同模板', contract_type: '劳动合同' },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(ok({ total: 0, offset: 0, limit: 20, items: [] }));
+    });
+
+    post.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-scenarios/cross-company-resign/preflight') {
+        return Promise.resolve(
+          ok({
+            ok: true,
+            person_id: 5,
+            person_name: '王换签',
+            employee_no: 'MCE-5',
+            original_contract_id: 88,
+            new_starts_on: '2027-01-01',
+            termination_company_id: 1,
+            termination_company_name: '重庆沐晨人工智能科技有限公司',
+            new_company_id: 2,
+            new_company_name: '成都橙晨数据科技有限公司',
+            blockers: [],
+            termination_document: {
+              doc_role: 'TERMINATION',
+              contract_category: 'TERMINATION',
+              company_id: 1,
+              company_name: '重庆沐晨人工智能科技有限公司',
+              template_id: 10,
+              template_name: 'A公司解除协议模板',
+              template_version_no: 2,
+              blocked: false,
+              blockers: [],
+              missing_fields: [],
+              resolved_fields: {},
+            },
+            new_contract_document: {
+              doc_role: 'NEW_CONTRACT',
+              contract_category: 'MAIN',
+              company_id: 2,
+              company_name: '成都橙晨数据科技有限公司',
+              template_id: 20,
+              template_name: 'B公司新劳动合同模板',
+              template_version_no: 3,
+              blocked: false,
+              blockers: [],
+              missing_fields: [],
+              resolved_fields: {},
+            },
+          }),
+        );
+      }
+      if (url === '/api/v1/hr/contract-scenarios/cross-company-resign/dispatch') {
+        return Promise.resolve(
+          ok({
+            cross_company_resign_group_id: 'ccr-group-999',
+            batch_id: 77,
+            person_id: 5,
+            original_contract_id: 88,
+            termination_contract_id: 501,
+            termination_company_id: 1,
+            termination_batch_item_id: 601,
+            new_contract_id: 502,
+            new_company_id: 2,
+            new_contract_batch_item_id: 602,
+            replayed: false,
+          }),
+        );
+      }
+      if (url === '/api/v1/hr/contract-scenarios/historical-backfill') {
+        return Promise.resolve(
+          ok({
+            bound_count: 0,
+            pending_review_count: 1,
+            duplicate_count: 0,
+            error_count: 1,
+            results: [
+              {
+                index: 0,
+                outcome: 'pending_review',
+                contract_id: 901,
+                person_id: 5,
+                employee_no: 'MCE-5',
+                pending_review: true,
+                message: '已落库待核对：缺少明确签约主体公司',
+              },
+              {
+                index: 1,
+                outcome: 'error',
+                contract_id: null,
+                person_id: null,
+                employee_no: 'MCE-NONE',
+                pending_review: false,
+                message: '未在可见范围内匹配到对应员工',
+              },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(ok({}));
+    });
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <ContractSpecialScenariosTab canDispatch canAddHistorical />
+      </ConfigProvider>,
+    );
+
+    // Fill cross-company resign form
+    fireEvent.change(await screen.findByLabelText('员工 ID'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('原主合同 ID（公司 A）'), { target: { value: '88' } });
+    fireEvent.mouseDown(screen.getByLabelText('新合同甲方公司（公司 B）'));
+    fireEvent.click(await screen.findByText('成都橙晨数据科技有限公司'));
+    fireEvent.change(screen.getByLabelText('新合同生效日（旧约于前一日止）'), {
+      target: { value: '2027-01-01' },
+    });
+    fireEvent.mouseDown(screen.getByLabelText('解除协议模板（公司 A）'));
+    const termTplOpts = await screen.findAllByText('A公司解除协议模板（解除劳动合同协议）');
+    fireEvent.click(termTplOpts[termTplOpts.length - 1]!);
+    fireEvent.mouseDown(screen.getByLabelText('新劳动合同模板（公司 B）'));
+    const newTplOpts = await screen.findAllByText('B公司新劳动合同模板（劳动合同）');
+    fireEvent.click(newTplOpts[newTplOpts.length - 1]!);
+
+    fireEvent.click(screen.getByRole('button', { name: '预检双文书与主体用章' }));
+    expect(await screen.findByText('文书一：原公司 A 解除协议')).toBeVisible();
+    expect(screen.getByText('文书二：新公司 B 新劳动合同')).toBeVisible();
+    expect(screen.getByText('A公司解除协议模板（v2）')).toBeVisible();
+    expect(screen.getByText('B公司新劳动合同模板（v3）')).toBeVisible();
+
+    // Changing any field clears stale plan & disables confirm dispatch
+    fireEvent.change(screen.getByLabelText('原主合同 ID（公司 A）'), { target: { value: '89' } });
+    await waitFor(() =>
+      expect(screen.queryByText('文书一：原公司 A 解除协议')).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: '确认发起跨公司双文书' })).toBeDisabled();
+
+    // Re-preflight and dispatch -> persistent result card appears
+    fireEvent.click(screen.getByRole('button', { name: '预检双文书与主体用章' }));
+    expect(await screen.findByText('文书一：原公司 A 解除协议')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '确认发起跨公司双文书' }));
+    expect(await screen.findByText('跨公司换签双文书发起结果')).toBeVisible();
+    expect(screen.getByText('ccr-group-999')).toBeVisible();
+    expect(screen.getByText('#501')).toBeVisible();
+    expect(screen.getByText('#502')).toBeVisible();
+
+    // Switch to historical backfill tab and verify per-row error & pending_review rendering
+    fireEvent.click(screen.getByRole('tab', { name: '纸质扫描与历史补录' }));
+    fireEvent.change(await screen.findByLabelText('补录来源依据'), {
+      target: { value: '纸质档整理补录' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '提交补录' }));
+    expect(await screen.findByText('已落库待核对：缺少明确签约主体公司')).toBeVisible();
+    expect(screen.getByText('未在可见范围内匹配到对应员工')).toBeVisible();
+  });
+
+  it('Audit R2 P2: clears stale ccPlan on failed re-preflight, catches form validation, and requires target_company_id when retention status is READY', async () => {
+    let preflightCalls = 0;
+    get.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-scenarios/options') {
+        return Promise.resolve(
+          ok({
+            companies: [
+              { id: 1, name: '重庆沐晨人工智能科技有限公司', code: 'A' },
+              { id: 2, name: '成都橙晨数据科技有限公司', code: 'B' },
+            ],
+            templates: [
+              { id: 10, name: 'A公司解除协议模板', contract_type: '解除劳动合同协议' },
+              { id: 20, name: 'B公司新劳动合同模板', contract_type: '劳动合同' },
+            ],
+          }),
+        );
+      }
+      if (url === '/api/v1/hr/contract-scenarios/intern-retentions') {
+        return Promise.resolve(
+          ok({
+            total: 1,
+            offset: 0,
+            limit: 20,
+            items: [
+              {
+                id: 22,
+                person_id: 202,
+                person_name: '陈无主体',
+                employee_no: 'MCE-RET-22',
+                approval_instance_key: 'APPR-RET-202',
+                source_intern_contract_id: null,
+                target_company_id: null,
+                target_company_name: '',
+                attendance_source: 'MANUAL_IMPORT',
+                verified_effective_days: '65.25',
+                overtime_hours_excluded: '0.00',
+                deducted_months: '3.0000',
+                suggested_probation_display: '/',
+                confirmed_probation_months: '/',
+                confirmed_regular_salary: '8500.00',
+                confirmed_probation_salary: null,
+                agreed_start_date: '2027-01-01',
+                status: 'DRAFT',
+                field_overrides: {},
+                created_at: '2026-12-21T01:00:00Z',
+                updated_at: '2026-12-21T01:00:00Z',
+              },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(ok({ total: 0, offset: 0, limit: 20, items: [] }));
+    });
+    post.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-scenarios/cross-company-resign/preflight') {
+        preflightCalls += 1;
+        if (preflightCalls === 1) {
+          return Promise.resolve(
+            ok({
+              ok: true,
+              person_id: 5,
+              person_name: '王换签',
+              employee_no: 'MCE-5',
+              original_contract_id: 88,
+              new_starts_on: '2027-01-01',
+              termination_company_id: 1,
+              termination_company_name: '重庆沐晨人工智能科技有限公司',
+              new_company_id: 2,
+              new_company_name: '成都橙晨数据科技有限公司',
+              blockers: [],
+              termination_document: {
+                doc_role: 'TERMINATION',
+                contract_category: 'TERMINATION',
+                company_id: 1,
+                company_name: '重庆沐晨人工智能科技有限公司',
+                template_id: 10,
+                template_name: 'A公司解除协议模板',
+                template_version_no: 2,
+                blocked: false,
+                blockers: [],
+                missing_fields: [],
+                resolved_fields: {},
+              },
+              new_contract_document: {
+                doc_role: 'NEW_CONTRACT',
+                contract_category: 'MAIN',
+                company_id: 2,
+                company_name: '成都橙晨数据科技有限公司',
+                template_id: 20,
+                template_name: 'B公司新劳动合同模板',
+                template_version_no: 3,
+                blocked: false,
+                blockers: [],
+                missing_fields: [],
+                resolved_fields: {},
+              },
+            }),
+          );
+        }
+        return Promise.resolve({
+          data: undefined,
+          error: { detail: '主体签章配置失效' },
+          response: new Response(null, { status: 422 }),
+        });
+      }
+      return Promise.resolve(ok({}));
+    });
+
+    const { unmount } = render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <ContractSpecialScenariosTab canDispatch />
+      </ConfigProvider>,
+    );
+
+    // 1) Clicking preflight on empty form handles validation rejection cleanly without API call
+    fireEvent.click(await screen.findByRole('button', { name: '预检双文书与主体用章' }));
+    expect(await screen.findByText('请输入员工 ID')).toBeVisible();
+    expect(post).not.toHaveBeenCalled();
+
+    // 2) Fill form -> first preflight succeeds -> confirm button enabled
+    fireEvent.change(screen.getByLabelText('员工 ID'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('原主合同 ID（公司 A）'), { target: { value: '88' } });
+    fireEvent.mouseDown(screen.getByLabelText('新合同甲方公司（公司 B）'));
+    fireEvent.click(await screen.findByText('成都橙晨数据科技有限公司'));
+    fireEvent.change(screen.getByLabelText('新合同生效日（旧约于前一日止）'), {
+      target: { value: '2027-01-01' },
+    });
+    fireEvent.mouseDown(screen.getByLabelText('解除协议模板（公司 A）'));
+    const termOpts = await screen.findAllByText('A公司解除协议模板（解除劳动合同协议）');
+    fireEvent.click(termOpts[termOpts.length - 1]!);
+    fireEvent.mouseDown(screen.getByLabelText('新劳动合同模板（公司 B）'));
+    const newOpts = await screen.findAllByText('B公司新劳动合同模板（劳动合同）');
+    fireEvent.click(newOpts[newOpts.length - 1]!);
+
+    fireEvent.click(screen.getByRole('button', { name: '预检双文书与主体用章' }));
+    expect(await screen.findByText('文书一：原公司 A 解除协议')).toBeVisible();
+    expect(screen.getByRole('button', { name: '确认发起跨公司双文书' })).not.toBeDisabled();
+
+    // 3) Second preflight fails -> stale ccPlan cleared & confirm disabled; editing clears error
+    fireEvent.click(screen.getByRole('button', { name: '预检双文书与主体用章' }));
+    expect(await screen.findByText('主体签章配置失效')).toBeVisible();
+    expect(screen.queryByText('文书一：原公司 A 解除协议')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '确认发起跨公司双文书' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('员工 ID'), { target: { value: '6' } });
+    await waitFor(() =>
+      expect(screen.queryByText('主体签章配置失效')).not.toBeInTheDocument(),
+    );
+    unmount();
+
+    // 4) ContractInternRetentionTab requires target_company_id when status is READY
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <ContractInternRetentionTab canDispatch onDispatchDraft={vi.fn()} />
+      </ConfigProvider>,
+    );
+    expect(await screen.findByText('陈无主体')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '核定编辑' }));
+    const drawer = await screen.findByRole('dialog');
+    fireEvent.click(within(drawer).getByRole('button', { name: '保存核定' }));
+    expect(await within(drawer).findByText('请选择目标签约主体公司')).toBeVisible();
+    expect(patch).not.toHaveBeenCalled();
+  });
+});

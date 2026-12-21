@@ -18,6 +18,7 @@ it("requests only the selected person's permitted contract history", async () =>
     items: [{
       id: 101, person_name: "合同所属人员", employee_no: "MCE001",
       contract_type: "劳动合同", contract_number: "HR-101", contract_form: "", affiliation: "",
+      company_name: "", contract_category: "", pending_review: false, pending_review_reason: "",
       signed_at: null, has_original: true, can_view_original: false, can_download_original: false,
       can_edit: false, can_replace_original: false, revision: 0,
       deleted: false, can_restore: false, provider_managed: false,

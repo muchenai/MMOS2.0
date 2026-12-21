@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import { Alert, Button, Checkbox, Drawer, Form, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Button, Checkbox, Drawer, Form, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tag, Typography } from "antd";
 import { ClampedCellText } from "@mmos/ui";
 import { createUuid } from "../../shared/api/idempotencyKey";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -9,6 +9,7 @@ import { hrApi, type HistoricalContractDraft, type HistoricalContractRow } from 
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { executionLabels } from "./contractExecution";
+import { contractScenariosApi } from "./contractScenariosApi";
 
 const pageSize = 25;
 
@@ -135,8 +136,28 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
           { title: "姓名", dataIndex: "person_name", width: 100 },
           { title: "员工编号", dataIndex: "employee_no", width: 140, render: value => value || "—" },
           { title: "合同编号", dataIndex: "contract_number", width: 150, ellipsis: true, render: value => value || "—" },
-          { title: "类型", dataIndex: "contract_type", width: 100, render: value => value || "—" },
-          { title: "状态", width: 80, render: (_, row) => row.deleted ? <Tag>已删除</Tag> : <Tag color="green">正常</Tag> },
+          { title: "类型", dataIndex: "contract_type", width: 110, render: (value, row) => <Space size={4} wrap>
+            <span>{value || "—"}</span>
+            {row.contract_category && <Tag>{categoryLabels[row.contract_category] ?? row.contract_category}</Tag>}
+          </Space> },
+          { title: "签约主体", width: 160, ellipsis: true, render: (_, row) => row.company_name || row.affiliation || "—" },
+          { title: "关联合同", width: 140, render: (_, row) => {
+            const links: string[] = [];
+            if (row.replaces_contract_id) links.push(`替换 #${row.replaces_contract_id}`);
+            if (row.terminates_contract_id) links.push(`解除 #${row.terminates_contract_id}`);
+            return links.length ? links.join(" / ") : "—";
+          } },
+          { title: "状态", width: 160, render: (_, row) => <Space orientation="vertical" size={2}>
+            <Space size={4} wrap>
+              {row.deleted ? <Tag>已删除</Tag> : <Tag color="green">正常</Tag>}
+              {row.pending_review && <Tag color="warning">待核对</Tag>}
+            </Space>
+            {row.pending_review && row.pending_review_reason && (
+              <Typography.Text type="warning" style={{ fontSize: 12 }}>
+                {row.pending_review_reason}
+              </Typography.Text>
+            )}
+          </Space> },
           { title: "执行状态", width: 150, render: (_, row) => <Space orientation="vertical" size={0}>
             <Tag color={row.execution.state === "in_effect" ? "green" : undefined}>{executionLabels[row.execution.state]}</Tag>
             {row.execution.termination_effective_on && <span>终止生效日 {row.execution.termination_effective_on}</span>}
@@ -170,9 +191,17 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
   </Drawer>;
 }
 
+const categoryLabels: Record<string, string> = {
+  MAIN: "主合同",
+  AUXILIARY: "附属协议",
+  TERMINATION: "解除协议",
+  SPECIAL_CONFIRMATION: "专项确认书",
+};
+
 const changeLabels: Record<string, string> = {
   contract_number: "合同编号", contract_type: "合同类型", contract_form: "合同形式",
-  affiliation: "归属", signed_at: "实际签署时间", term_type: "期限类型", starts_on: "开始日期",
+  affiliation: "归属", company_id: "签约主体公司", contract_category: "合同分类",
+  signed_at: "实际签署时间", term_type: "期限类型", starts_on: "开始日期",
   ends_on: "截止日期", termination_effective_on: "终止生效日", original_digest: "原件版本摘要",
   status: "台账状态",
 };
@@ -248,8 +277,21 @@ function HistoricalContractForm({ close, saved, editing }: {
   const [search, setSearch] = useState("");
   const [file, setFile] = useState<File>();
   const [requestKey] = useState(createUuid);
+  const [companyOptions, setCompanyOptions] = useState<Array<{ id: number; name: string }>>([]);
   const [form] = Form.useForm<Values>();
   const termType = Form.useWatch("term_type", form);
+  useEffect(() => {
+    const controller = new AbortController();
+    void contractScenariosApi
+      .options(controller.signal)
+      .then(res => {
+        setCompanyOptions((res.companies ?? []) as Array<{ id: number; name: string }>);
+      })
+      .catch(() => {
+        // 兼容无专项场景权限或旧测试 mock，静默降级为仅手填归属
+      });
+    return () => controller.abort();
+  }, []);
   const loadPeople = useCallback((signal: AbortSignal) =>
     editing ? Promise.resolve([]) : hrApi.historicalContractPeople(search, signal), [search, editing]);
   const initialSignedTime = editing?.signed_at ? formatDateTime(editing.signed_at).replace(" ", "T") : "";
@@ -264,6 +306,10 @@ function HistoricalContractForm({ close, saved, editing }: {
       contract_number: values.contract_number ?? "",
       contract_form: values.contract_form ?? "",
       affiliation: values.affiliation ?? "",
+      company_id: values.company_id ?? null,
+      contract_category: values.contract_category ?? null,
+      replaces_contract_id: values.replaces_contract_id ?? null,
+      terminates_contract_id: values.terminates_contract_id ?? null,
       term_type: values.term_type ?? null,
       starts_on: values.starts_on || null,
       ends_on: termType === "open_ended" ? null : values.ends_on || null,
@@ -285,6 +331,10 @@ function HistoricalContractForm({ close, saved, editing }: {
       initialValues={editing && {
         contract_type: editing.contract_type, contract_number: editing.contract_number,
         contract_form: editing.contract_form, affiliation: editing.affiliation,
+        company_id: editing.company_id ?? undefined,
+        contract_category: (editing.contract_category || undefined) as Values["contract_category"],
+        replaces_contract_id: editing.replaces_contract_id ?? undefined,
+        terminates_contract_id: editing.terminates_contract_id ?? undefined,
         term_type: editing.execution.term_type, starts_on: editing.execution.starts_on ?? "",
         ends_on: editing.contractual_ends_on ?? editing.execution.ends_on ?? "", signed_at: initialSignedTime,
         termination_effective_on: editing.execution.termination_effective_on ?? "",
@@ -295,10 +345,33 @@ function HistoricalContractForm({ close, saved, editing }: {
           options={people.data?.map(item => ({ value: item.id, label: item.label }))} />
       </Form.Item>}
       <Form.Item label="合同类型" name="contract_type"><Input maxLength={100} /></Form.Item>
+      <Form.Item label="合同分类" name="contract_category">
+        <Select allowClear placeholder="按类型自动识别" options={[
+          { value: "MAIN", label: "主合同（MAIN）" },
+          { value: "AUXILIARY", label: "附属协议（保密/竞业）" },
+          { value: "TERMINATION", label: "解除协议" },
+          { value: "SPECIAL_CONFIRMATION", label: "专项确认书" },
+        ]} />
+      </Form.Item>
+      <Form.Item label="签约主体公司" name="company_id">
+        <Select
+          allowClear
+          placeholder="选择签约主体公司（用于多主体反查）"
+          options={companyOptions.map(c => ({ value: c.id, label: c.name }))}
+        />
+      </Form.Item>
       <Form.Item label="合同编号" name="contract_number"><Input maxLength={128} /></Form.Item>
       <Space wrap>
         <Form.Item label="合同形式" name="contract_form"><Input maxLength={100} /></Form.Item>
         <Form.Item label="归属" name="affiliation"><Input maxLength={200} /></Form.Item>
+      </Space>
+      <Space wrap>
+        <Form.Item label="替换原主合同 ID" name="replaces_contract_id">
+          <InputNumber min={1} placeholder="新签衔接旧主合同 ID" />
+        </Form.Item>
+        <Form.Item label="解除原主合同 ID" name="terminates_contract_id">
+          <InputNumber min={1} placeholder="解除协议对应原主合同 ID" />
+        </Form.Item>
       </Space>
       <Form.Item label="期限类型" name="term_type">
         <Select allowClear placeholder="待核对" options={[

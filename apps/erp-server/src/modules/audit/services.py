@@ -1162,6 +1162,19 @@ BUSINESS_FIELDS["contract_dispatch_batch"] = {
     "skipped_count",
     "preview_fingerprint",
 }
+BUSINESS_FIELDS["intern_retention_draft"] = {
+    "person_id",
+    "status",
+    "attendance_source",
+    "suggested_probation_display",
+    "confirmed_probation_months",
+}
+BUSINESS_FIELDS["part_time_exception_request"] = {
+    "project_id",
+    "status",
+    "company_id",
+    "has_external_subject",
+}
 BUSINESS_ACTIONS.update(
     {
         "contract_template.created",
@@ -1176,12 +1189,20 @@ BUSINESS_ACTIONS.update(
         "contract_signing_entity.updated",
         "contract_signing_entity.verified",
         "contract_dispatch_batch.created",
+        "contract_scenario.cross_company_resign_dispatched",
+        "intern_retention_draft.created",
+        "intern_retention_draft.updated",
+        "part_time_exception.submitted",
+        "part_time_exception.reviewed",
         "employment_contract.word_pdf_launched",
         "employment_contract.word_pdf_failed",
         "employment_contract.word_pdf_needs_review",
         "employment_contract.word_pdf_archived",
         "employment_contract.external_fadada_claimed",
         "employment_contract.signing_url_fetched",
+        "employment_contract.superseded_by_replacement",
+        "employment_contract.terminated_by_agreement",
+        "employment_contract.social_security_confirmation_created",
         "company_calendar.statutory_paid_saved",
     }
 )
@@ -1268,6 +1289,8 @@ def record_business_operation(
         ("employment_contract.word_pdf_failed", "employment_contract"),
         ("employment_contract.word_pdf_needs_review", "employment_contract"),
         ("employment_contract.word_pdf_archived", "employment_contract"),
+        ("employment_contract.superseded_by_replacement", "employment_contract"),
+        ("employment_contract.terminated_by_agreement", "employment_contract"),
         ("feishu_mapping.saved", "feishu_person_mapping"),
         ("person_identity_link.previewed", "person_identity_link"),
         ("person_identity_link.confirmed", "person_identity_link"),

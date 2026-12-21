@@ -14,6 +14,9 @@ class ContractBatchItemIn(Schema):
     person_id: int | None = None
     onboarding_id: int | None = None
     renewal_id: int | None = None
+    intern_retention_draft_id: int | None = None
+    part_time_exception_request_id: int | None = None
+    replaces_contract_id: int | None = None
     company_id: int | None = None
     scene: str | None = None
     template_id: int | None = None
@@ -50,6 +53,9 @@ class ContractBatchPreflightItemOut(Schema):
     person_name: str = ""
     onboarding_id: int | None = None
     renewal_id: int | None = None
+    intern_retention_draft_id: int | None = None
+    part_time_exception_request_id: int | None = None
+    replaces_contract_id: int | None = None
     scene: str
     company_id: int | None = None
     company_name: str = ""
@@ -122,6 +128,9 @@ class ContractDispatchBatchItemOut(Schema):
     person_name: str = ""
     onboarding_id: int | None = None
     renewal_id: int | None = None
+    intern_retention_draft_id: int | None = None
+    part_time_exception_request_id: int | None = None
+    replaces_contract_id: int | None = None
     scene: str
     company_id: int | None = None
     company_name: str = ""

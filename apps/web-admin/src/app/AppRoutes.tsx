@@ -182,6 +182,7 @@ export function AppRoutes({
     const canViewTemplates = hasBusinessAccess(capabilities, "hr.view_contract_templates");
     const canManageTemplates = hasBusinessAccess(capabilities, "hr.manage_contract_templates");
     const canDispatchContracts = hasBusinessAccess(capabilities, "hr.dispatch_contracts");
+    const canAddHistorical = hasBusinessAccess(capabilities, "hr.add_employmentcontract");
     if (!canViewOnboarding && !canReadHistory && !canViewTemplates && !canDispatchContracts) {
       return <PageState state="forbidden" />;
     }
@@ -194,6 +195,7 @@ export function AppRoutes({
         canViewTemplates={canViewTemplates}
         canManageTemplates={canManageTemplates}
         canDispatchContracts={canDispatchContracts}
+        canAddHistorical={canAddHistorical}
       />
     );
   }

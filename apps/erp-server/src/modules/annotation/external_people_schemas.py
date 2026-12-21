@@ -97,3 +97,4 @@ class ExternalPeopleReconcileOut(Schema):
 
 class ExternalPeopleReconcileCapabilities(Schema):
     can_reconcile: bool
+    can_submit_part_time_exception: bool = False

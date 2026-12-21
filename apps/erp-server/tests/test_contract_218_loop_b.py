@@ -318,6 +318,7 @@ def _create_person_with_onboarding(
             "mobile": mobile,
             "id_number": id_number,
             "address": address,
+            "feishu_account": {"activation_status": "activated"},
         },
     )
     receipt = OnboardingMaterialReceipt.objects.create(

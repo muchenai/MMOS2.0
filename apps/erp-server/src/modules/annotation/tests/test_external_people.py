@@ -737,11 +737,13 @@ def test_reconcile_capability_only_needs_project_read_and_checks_sync(registry):
     activate_granular_permissions()
     grant_operation(f.person, "annotation.view_project", "self")
     assert services.external_people_reconcile_capabilities(f.actor, f.project.pk) == {
-        "can_reconcile": False
+        "can_reconcile": False,
+        "can_submit_part_time_exception": True,
     }
     grant_operation(f.person, "annotation.sync_project_output", "self")
     assert services.external_people_reconcile_capabilities(f.actor, f.project.pk) == {
-        "can_reconcile": True
+        "can_reconcile": True,
+        "can_submit_part_time_exception": True,
     }
 
 
@@ -760,13 +762,16 @@ def test_reconcile_capability_allows_project_members_without_granting_reconcile(
     other = new_project(f, code="OUT-OF-SCOPE", pm=f.project.pm)
 
     assert services.external_people_reconcile_capabilities(qa, f.project.pk) == {
-        "can_reconcile": False
+        "can_reconcile": False,
+        "can_submit_part_time_exception": False,
     }
     assert services.external_people_reconcile_capabilities(pa, f.project.pk) == {
-        "can_reconcile": False
+        "can_reconcile": False,
+        "can_submit_part_time_exception": False,
     }
     assert services.external_people_reconcile_capabilities(member_only, f.project.pk) == {
-        "can_reconcile": False
+        "can_reconcile": False,
+        "can_submit_part_time_exception": False,
     }
     # Reconcile execution still requires direct project visibility, matching can_reconcile=False.
     with pytest.raises(Http404):

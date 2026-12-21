@@ -656,6 +656,8 @@ def split_external_person(actor, subject_id, data):
 
 @authorization_read_scope
 def external_people_reconcile_capabilities(actor, project_id):
+    from modules.iam.services import active_person_id
+
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
     project = project_for_actor(
@@ -664,7 +666,13 @@ def external_people_reconcile_capabilities(actor, project_id):
     direct_project_read = authorization.has_permission(
         actor, "annotation.view_project", owner_person_id=project.pm_id
     )
-    return {"can_reconcile": bool(direct_project_read and output_sync_allowed(actor, project))}
+    actor_pid = active_person_id(actor)
+    return {
+        "can_reconcile": bool(direct_project_read and output_sync_allowed(actor, project)),
+        "can_submit_part_time_exception": bool(
+            direct_project_read and actor_pid is not None and project.pm_id == actor_pid
+        ),
+    }
 
 
 def _digest(project):

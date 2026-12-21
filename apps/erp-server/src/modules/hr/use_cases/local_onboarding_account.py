@@ -1531,15 +1531,23 @@ def view_local_onboarding_contract_pdf(actor, onboarding_id):
 
 def _archived_contract_path(contract, *, path=None):
     path = contract.details.get("pdf_path") if path is None else path
-    pattern = rf"hr/direct-contracts/{contract.pk}/[0-9a-f]{{64}}\.pdf"
+    if not isinstance(path, str) or not path:
+        return None
+    patterns = [
+        rf"hr/direct-contracts/{contract.pk}/[0-9a-f]{{64}}\.pdf",
+        rf"hr/contracts/word-pdf/{contract.pk}/[0-9a-f]{{16,64}}\.pdf",
+    ]
+    person_id = contract.details.get("person_id")
+    if isinstance(person_id, int) or (isinstance(person_id, str) and person_id.isdigit()):
+        patterns.append(rf"hr/historical-backfill/{person_id}/[0-9a-f_]{{16,96}}\.pdf")
     if contract.details.get("source") == "fadada_renewal":
         from ..models import RenewalSigningAttempt
 
         attempt = RenewalSigningAttempt.objects.filter(contract=contract).first()
         if attempt is None:
             return None
-        pattern = rf"hr/renewals/{attempt.renewal_id}/{attempt.round_no}/[0-9a-f]{{64}}\.pdf"
-    return path if isinstance(path, str) and re.fullmatch(pattern, path) else None
+        patterns = [rf"hr/renewals/{attempt.renewal_id}/{attempt.round_no}/[0-9a-f]{{64}}\.pdf"]
+    return path if any(re.fullmatch(pattern, path) for pattern in patterns) else None
 
 
 def export_local_onboarding_contracts(actor, onboarding_ids):

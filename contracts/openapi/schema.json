@@ -26245,6 +26245,17 @@
             "title": "Field Overrides",
             "type": "object"
           },
+          "intern_retention_draft_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intern Retention Draft Id"
+          },
           "item_key": {
             "default": "",
             "title": "Item Key",
@@ -26260,6 +26271,17 @@
               }
             ],
             "title": "Onboarding Id"
+          },
+          "part_time_exception_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Time Exception Request Id"
           },
           "person_id": {
             "anyOf": [
@@ -26282,6 +26304,17 @@
               }
             ],
             "title": "Renewal Id"
+          },
+          "replaces_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Contract Id"
           },
           "scene": {
             "anyOf": [
@@ -26427,6 +26460,17 @@
             "title": "Field Overrides",
             "type": "object"
           },
+          "intern_retention_draft_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intern Retention Draft Id"
+          },
           "item_key": {
             "title": "Item Key",
             "type": "string"
@@ -26465,6 +26509,17 @@
             ],
             "title": "Onboarding Id"
           },
+          "part_time_exception_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Time Exception Request Id"
+          },
           "person_id": {
             "anyOf": [
               {
@@ -26496,6 +26551,17 @@
               }
             ],
             "title": "Renewal Id"
+          },
+          "replaces_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Contract Id"
           },
           "resolved_fields": {
             "additionalProperties": {
@@ -27371,6 +27437,17 @@
             "title": "Id",
             "type": "integer"
           },
+          "intern_retention_draft_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intern Retention Draft Id"
+          },
           "item_status": {
             "title": "Item Status",
             "type": "string"
@@ -27385,6 +27462,17 @@
               }
             ],
             "title": "Onboarding Id"
+          },
+          "part_time_exception_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Time Exception Request Id"
           },
           "person_id": {
             "anyOf": [
@@ -27412,6 +27500,17 @@
               }
             ],
             "title": "Renewal Id"
+          },
+          "replaces_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Contract Id"
           },
           "scene": {
             "title": "Scene",
@@ -31078,6 +31177,28 @@
           "missing_from_scan"
         ],
         "title": "ContractRow",
+        "type": "object"
+      },
+      "ContractScenarioOptionsOut": {
+        "properties": {
+          "companies": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Companies",
+            "type": "array"
+          },
+          "templates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Templates",
+            "type": "array"
+          }
+        },
+        "title": "ContractScenarioOptionsOut",
         "type": "object"
       },
       "ContractSigningEntityCreateIn": {
@@ -35423,6 +35544,410 @@
         "title": "CoverageWorkspaceOut",
         "type": "object"
       },
+      "CrossCompanyResignDispatchIn": {
+        "properties": {
+          "field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Overrides",
+            "type": "object"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "new_company_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Company Id",
+            "type": "integer"
+          },
+          "new_contract_field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "New Contract Field Overrides",
+            "type": "object"
+          },
+          "new_contract_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Contract Template Id",
+            "type": "integer"
+          },
+          "new_starts_on": {
+            "format": "date",
+            "title": "New Starts On",
+            "type": "string"
+          },
+          "original_contract_id": {
+            "exclusiveMinimum": 0,
+            "title": "Original Contract Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "termination_field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Termination Field Overrides",
+            "type": "object"
+          },
+          "termination_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "Termination Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "original_contract_id",
+          "new_company_id",
+          "new_starts_on",
+          "termination_template_id",
+          "new_contract_template_id",
+          "idempotency_key"
+        ],
+        "title": "CrossCompanyResignDispatchIn",
+        "type": "object"
+      },
+      "CrossCompanyResignDispatchOut": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "cross_company_resign_group_id": {
+            "title": "Cross Company Resign Group Id",
+            "type": "string"
+          },
+          "new_company_id": {
+            "title": "New Company Id",
+            "type": "integer"
+          },
+          "new_contract_batch_item_id": {
+            "title": "New Contract Batch Item Id",
+            "type": "integer"
+          },
+          "new_contract_id": {
+            "title": "New Contract Id",
+            "type": "integer"
+          },
+          "original_contract_id": {
+            "title": "Original Contract Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "replayed": {
+            "default": false,
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          "termination_batch_item_id": {
+            "title": "Termination Batch Item Id",
+            "type": "integer"
+          },
+          "termination_company_id": {
+            "title": "Termination Company Id",
+            "type": "integer"
+          },
+          "termination_contract_id": {
+            "title": "Termination Contract Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cross_company_resign_group_id",
+          "batch_id",
+          "person_id",
+          "original_contract_id",
+          "termination_contract_id",
+          "termination_company_id",
+          "termination_batch_item_id",
+          "new_contract_id",
+          "new_company_id",
+          "new_contract_batch_item_id"
+        ],
+        "title": "CrossCompanyResignDispatchOut",
+        "type": "object"
+      },
+      "CrossCompanyResignDocumentPlanOut": {
+        "properties": {
+          "blocked": {
+            "default": false,
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "default": "",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "contract_category": {
+            "title": "Contract Category",
+            "type": "string"
+          },
+          "contract_type": {
+            "default": "",
+            "title": "Contract Type",
+            "type": "string"
+          },
+          "doc_role": {
+            "enum": [
+              "TERMINATION",
+              "NEW_CONTRACT"
+            ],
+            "title": "Doc Role",
+            "type": "string"
+          },
+          "missing_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Fields",
+            "type": "array"
+          },
+          "resolved_fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Resolved Fields",
+            "type": "object"
+          },
+          "signing_entity_config_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Entity Config Id"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "template_name": {
+            "default": "",
+            "title": "Template Name",
+            "type": "string"
+          },
+          "template_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version Id"
+          },
+          "template_version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version No"
+          }
+        },
+        "required": [
+          "doc_role",
+          "contract_category"
+        ],
+        "title": "CrossCompanyResignDocumentPlanOut",
+        "type": "object"
+      },
+      "CrossCompanyResignPreflightIn": {
+        "properties": {
+          "field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Overrides",
+            "type": "object"
+          },
+          "new_company_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Company Id",
+            "type": "integer"
+          },
+          "new_contract_field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "New Contract Field Overrides",
+            "type": "object"
+          },
+          "new_contract_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Contract Template Id",
+            "type": "integer"
+          },
+          "new_starts_on": {
+            "format": "date",
+            "title": "New Starts On",
+            "type": "string"
+          },
+          "original_contract_id": {
+            "exclusiveMinimum": 0,
+            "title": "Original Contract Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "termination_field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Termination Field Overrides",
+            "type": "object"
+          },
+          "termination_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "Termination Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "original_contract_id",
+          "new_company_id",
+          "new_starts_on",
+          "termination_template_id",
+          "new_contract_template_id"
+        ],
+        "title": "CrossCompanyResignPreflightIn",
+        "type": "object"
+      },
+      "CrossCompanyResignPreflightOut": {
+        "properties": {
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "new_company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Company Id"
+          },
+          "new_company_name": {
+            "default": "",
+            "title": "New Company Name",
+            "type": "string"
+          },
+          "new_contract_document": {
+            "$ref": "#/components/schemas/CrossCompanyResignDocumentPlanOut"
+          },
+          "new_starts_on": {
+            "format": "date",
+            "title": "New Starts On",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "original_contract_id": {
+            "title": "Original Contract Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
+          },
+          "termination_company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Termination Company Id"
+          },
+          "termination_company_name": {
+            "default": "",
+            "title": "Termination Company Name",
+            "type": "string"
+          },
+          "termination_document": {
+            "$ref": "#/components/schemas/CrossCompanyResignDocumentPlanOut"
+          }
+        },
+        "required": [
+          "ok",
+          "person_id",
+          "original_contract_id",
+          "new_starts_on",
+          "termination_document",
+          "new_contract_document"
+        ],
+        "title": "CrossCompanyResignPreflightOut",
+        "type": "object"
+      },
       "CurrentAssignmentResource": {
         "additionalProperties": false,
         "properties": {
@@ -39532,6 +40057,11 @@
         "properties": {
           "can_reconcile": {
             "title": "Can Reconcile",
+            "type": "boolean"
+          },
+          "can_submit_part_time_exception": {
+            "default": false,
+            "title": "Can Submit Part Time Exception",
             "type": "boolean"
           }
         },
@@ -44149,6 +44679,308 @@
         "title": "HistoricalAssignmentSnapshot",
         "type": "object"
       },
+      "HistoricalBackfillBatchIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricalBackfillItemIn"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "HistoricalBackfillBatchIn",
+        "type": "object"
+      },
+      "HistoricalBackfillBatchOut": {
+        "properties": {
+          "bound_count": {
+            "title": "Bound Count",
+            "type": "integer"
+          },
+          "duplicate_count": {
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "pending_review_count": {
+            "title": "Pending Review Count",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricalBackfillRowOut"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bound_count",
+          "pending_review_count",
+          "duplicate_count",
+          "error_count"
+        ],
+        "title": "HistoricalBackfillBatchOut",
+        "type": "object"
+      },
+      "HistoricalBackfillItemIn": {
+        "properties": {
+          "affiliation": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Affiliation",
+            "type": "string"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "contract_category": {
+            "default": "MAIN",
+            "enum": [
+              "MAIN",
+              "AUXILIARY",
+              "TERMINATION",
+              "SPECIAL_CONFIRMATION"
+            ],
+            "title": "Contract Category",
+            "type": "string"
+          },
+          "contract_form": {
+            "default": "纸质扫描件",
+            "maxLength": 100,
+            "title": "Contract Form",
+            "type": "string"
+          },
+          "contract_number": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Contract Number",
+            "type": "string"
+          },
+          "contract_type": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Contract Type",
+            "type": "string"
+          },
+          "employee_no": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Employee No",
+            "type": "string"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "pdf_base64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Base64"
+          },
+          "pdf_filename": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Pdf Filename",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "replaces_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Contract Id"
+          },
+          "request_key": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Request Key",
+            "type": "string"
+          },
+          "signed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signed At"
+          },
+          "starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts On"
+          },
+          "term_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fixed",
+                  "open_ended"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "fixed",
+            "title": "Term Type"
+          },
+          "terminates_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminates Contract Id"
+          },
+          "termination_effective_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Termination Effective On"
+          }
+        },
+        "required": [
+          "contract_type",
+          "reason"
+        ],
+        "title": "HistoricalBackfillItemIn",
+        "type": "object"
+      },
+      "HistoricalBackfillRowOut": {
+        "properties": {
+          "contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Id"
+          },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "bound",
+              "pending_review",
+              "duplicate",
+              "error"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "pending_review": {
+            "default": false,
+            "title": "Pending Review",
+            "type": "boolean"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          }
+        },
+        "required": [
+          "index",
+          "outcome"
+        ],
+        "title": "HistoricalBackfillRowOut",
+        "type": "object"
+      },
       "HistoricalContractChange": {
         "properties": {
           "actor_id": {
@@ -44276,6 +45108,34 @@
             "title": "Affiliation",
             "type": "string"
           },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "contract_category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MAIN",
+                  "AUXILIARY",
+                  "TERMINATION",
+                  "SPECIAL_CONFIRMATION"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Category"
+          },
           "contract_form": {
             "default": "",
             "maxLength": 100,
@@ -44306,6 +45166,17 @@
             ],
             "title": "Ends On"
           },
+          "pending_review": {
+            "default": false,
+            "title": "Pending Review",
+            "type": "boolean"
+          },
+          "pending_review_reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Pending Review Reason",
+            "type": "string"
+          },
           "person_id": {
             "exclusiveMinimum": 0,
             "title": "Person Id",
@@ -44316,6 +45187,17 @@
             "minLength": 1,
             "title": "Reason",
             "type": "string"
+          },
+          "replaces_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Contract Id"
           },
           "request_key": {
             "format": "uuid",
@@ -44360,6 +45242,17 @@
               }
             ],
             "title": "Term Type"
+          },
+          "terminates_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminates Contract Id"
           }
         },
         "required": [
@@ -44450,6 +45343,27 @@
             "title": "Can View Original",
             "type": "boolean"
           },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "default": "",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "contract_category": {
+            "default": "",
+            "title": "Contract Category",
+            "type": "string"
+          },
           "contract_form": {
             "title": "Contract Form",
             "type": "string"
@@ -44508,6 +45422,16 @@
             "title": "Id",
             "type": "integer"
           },
+          "pending_review": {
+            "default": false,
+            "title": "Pending Review",
+            "type": "boolean"
+          },
+          "pending_review_reason": {
+            "default": "",
+            "title": "Pending Review Reason",
+            "type": "string"
+          },
           "person_name": {
             "title": "Person Name",
             "type": "string"
@@ -44516,6 +45440,17 @@
             "default": false,
             "title": "Provider Managed",
             "type": "boolean"
+          },
+          "replaces_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Contract Id"
           },
           "revision": {
             "default": 0,
@@ -44533,6 +45468,17 @@
               }
             ],
             "title": "Signed At"
+          },
+          "terminates_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminates Contract Id"
           }
         },
         "required": [
@@ -44580,6 +45526,34 @@
             "title": "Affiliation",
             "type": "string"
           },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "contract_category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MAIN",
+                  "AUXILIARY",
+                  "TERMINATION",
+                  "SPECIAL_CONFIRMATION"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Category"
+          },
           "contract_form": {
             "maxLength": 100,
             "title": "Contract Form",
@@ -44612,11 +45586,45 @@
             "title": "Expected Revision",
             "type": "integer"
           },
+          "pending_review": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Review"
+          },
+          "pending_review_reason": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Review Reason"
+          },
           "reason": {
             "maxLength": 200,
             "minLength": 1,
             "title": "Reason",
             "type": "string"
+          },
+          "replaces_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Contract Id"
           },
           "signed_at": {
             "anyOf": [
@@ -44656,6 +45664,17 @@
               }
             ],
             "title": "Term Type"
+          },
+          "terminates_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminates Contract Id"
           },
           "termination_effective_on": {
             "anyOf": [
@@ -46409,6 +47428,573 @@
           }
         },
         "title": "InlineRequirement",
+        "type": "object"
+      },
+      "InternRetentionDraftCreateIn": {
+        "properties": {
+          "agreed_start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreed Start Date"
+          },
+          "approval_instance_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Approval Instance Key",
+            "type": "string"
+          },
+          "attendance_period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Period End"
+          },
+          "attendance_period_key": {
+            "default": "",
+            "title": "Attendance Period Key",
+            "type": "string"
+          },
+          "attendance_period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Period Start"
+          },
+          "attendance_source": {
+            "default": "MANUAL_IMPORT",
+            "enum": [
+              "PAYROLL_FUSION",
+              "RETENTION_LEDGER",
+              "MANUAL_IMPORT"
+            ],
+            "title": "Attendance Source",
+            "type": "string"
+          },
+          "field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Overrides",
+            "type": "object"
+          },
+          "overtime_hours_excluded": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "Overtime Hours Excluded"
+          },
+          "period_entries": {
+            "items": {
+              "$ref": "#/components/schemas/InternRetentionPeriodEntryIn"
+            },
+            "title": "Period Entries",
+            "type": "array"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "source_intern_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Intern Contract Id"
+          },
+          "target_company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Company Id"
+          },
+          "verified_effective_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Effective Days"
+          }
+        },
+        "required": [
+          "person_id",
+          "approval_instance_key"
+        ],
+        "title": "InternRetentionDraftCreateIn",
+        "type": "object"
+      },
+      "InternRetentionDraftListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InternRetentionDraftOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "InternRetentionDraftListOut",
+        "type": "object"
+      },
+      "InternRetentionDraftOut": {
+        "properties": {
+          "agreed_start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreed Start Date"
+          },
+          "approval_instance_key": {
+            "title": "Approval Instance Key",
+            "type": "string"
+          },
+          "attendance_period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Period End"
+          },
+          "attendance_period_key": {
+            "default": "",
+            "title": "Attendance Period Key",
+            "type": "string"
+          },
+          "attendance_period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Period Start"
+          },
+          "attendance_source": {
+            "title": "Attendance Source",
+            "type": "string"
+          },
+          "confirmed_probation_months": {
+            "default": "",
+            "title": "Confirmed Probation Months",
+            "type": "string"
+          },
+          "confirmed_probation_salary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Probation Salary"
+          },
+          "confirmed_regular_salary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Regular Salary"
+          },
+          "created": {
+            "default": false,
+            "title": "Created",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deducted_months": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deducted Months"
+          },
+          "dispatch_batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatch Batch Id"
+          },
+          "dispatched_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched Contract Id"
+          },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Overrides",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "overtime_hours_excluded": {
+            "default": "0.00",
+            "title": "Overtime Hours Excluded",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
+          },
+          "source_intern_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Intern Contract Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "suggested_probation_display": {
+            "default": "",
+            "title": "Suggested Probation Display",
+            "type": "string"
+          },
+          "target_company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Company Id"
+          },
+          "target_company_name": {
+            "default": "",
+            "title": "Target Company Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "verified_effective_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Effective Days"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "approval_instance_key",
+          "attendance_source",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "InternRetentionDraftOut",
+        "type": "object"
+      },
+      "InternRetentionDraftUpdateIn": {
+        "properties": {
+          "agreed_start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreed Start Date"
+          },
+          "confirmed_probation_months": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Probation Months"
+          },
+          "confirmed_probation_salary": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Probation Salary"
+          },
+          "confirmed_regular_salary": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Regular Salary"
+          },
+          "field_overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Overrides"
+          },
+          "overtime_hours_excluded": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overtime Hours Excluded"
+          },
+          "source_intern_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Intern Contract Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DRAFT",
+                  "READY",
+                  "CANCELLED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "target_company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Company Id"
+          },
+          "verified_effective_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Effective Days"
+          }
+        },
+        "title": "InternRetentionDraftUpdateIn",
+        "type": "object"
+      },
+      "InternRetentionPeriodEntryIn": {
+        "properties": {
+          "effective_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Effective Days"
+          },
+          "overtime_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "Overtime Hours"
+          },
+          "period_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Period Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_key",
+          "effective_days"
+        ],
+        "title": "InternRetentionPeriodEntryIn",
         "type": "object"
       },
       "InternalSlipOut": {
@@ -50036,6 +51622,107 @@
           "name"
         ],
         "title": "MinimalOption",
+        "type": "object"
+      },
+      "MissingMainContractListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MissingMainContractPersonOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "MissingMainContractListOut",
+        "type": "object"
+      },
+      "MissingMainContractPersonOut": {
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "default": "",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "department_name": {
+            "default": "",
+            "title": "Department Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "default": "",
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "employment_type": {
+            "default": "",
+            "title": "Employment Type",
+            "type": "string"
+          },
+          "hire_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hire Date"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "name"
+        ],
+        "title": "MissingMainContractPersonOut",
         "type": "object"
       },
       "MonthDaysInput": {
@@ -59883,6 +61570,482 @@
           "project_name"
         ],
         "title": "ParentSummary",
+        "type": "object"
+      },
+      "PartTimeExceptionBatchSubmitIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PartTimeExceptionItemSubmitIn"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "project_id": {
+            "exclusiveMinimum": 0,
+            "title": "Project Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "items"
+        ],
+        "title": "PartTimeExceptionBatchSubmitIn",
+        "type": "object"
+      },
+      "PartTimeExceptionBatchSubmitOut": {
+        "properties": {
+          "created_count": {
+            "title": "Created Count",
+            "type": "integer"
+          },
+          "duplicate_count": {
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PartTimeExceptionSubmitRowOut"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id",
+          "created_count",
+          "duplicate_count",
+          "error_count"
+        ],
+        "title": "PartTimeExceptionBatchSubmitOut",
+        "type": "object"
+      },
+      "PartTimeExceptionItemSubmitIn": {
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "external_subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Subject Id"
+          },
+          "pay_unit": {
+            "default": "DAILY",
+            "enum": [
+              "DAILY",
+              "HOURLY",
+              "MONTHLY"
+            ],
+            "title": "Pay Unit",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "salary_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Amount"
+          },
+          "signer_address": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Signer Address",
+            "type": "string"
+          },
+          "signer_id_number": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Signer Id Number",
+            "type": "string"
+          },
+          "signer_mobile": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Signer Mobile",
+            "type": "string"
+          },
+          "signer_name": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Signer Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "PartTimeExceptionItemSubmitIn",
+        "type": "object"
+      },
+      "PartTimeExceptionListOut": {
+        "properties": {
+          "can_review": {
+            "default": false,
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PartTimeExceptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "PartTimeExceptionListOut",
+        "type": "object"
+      },
+      "PartTimeExceptionOut": {
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "default": "",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dispatched_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched Contract Id"
+          },
+          "external_subject_code": {
+            "default": "",
+            "title": "External Subject Code",
+            "type": "string"
+          },
+          "external_subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Subject Id"
+          },
+          "has_verified_identity": {
+            "default": false,
+            "title": "Has Verified Identity",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "pay_unit": {
+            "title": "Pay Unit",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "default": "",
+            "title": "Project Name",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "review_note": {
+            "default": "",
+            "title": "Review Note",
+            "type": "string"
+          },
+          "reviewed_by_name": {
+            "default": "—",
+            "title": "Reviewed By Name",
+            "type": "string"
+          },
+          "salary_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Amount"
+          },
+          "signer_address": {
+            "default": "",
+            "title": "Signer Address",
+            "type": "string"
+          },
+          "signer_id_masked": {
+            "default": "",
+            "title": "Signer Id Masked",
+            "type": "string"
+          },
+          "signer_identifier": {
+            "title": "Signer Identifier",
+            "type": "string"
+          },
+          "signer_mobile_masked": {
+            "default": "",
+            "title": "Signer Mobile Masked",
+            "type": "string"
+          },
+          "signer_name": {
+            "title": "Signer Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_by_name": {
+            "default": "—",
+            "title": "Submitted By Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "signer_name",
+          "signer_identifier",
+          "pay_unit",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PartTimeExceptionOut",
+        "type": "object"
+      },
+      "PartTimeExceptionReviewIn": {
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "decision": {
+            "enum": [
+              "APPROVE",
+              "REJECT"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "pay_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DAILY",
+                  "HOURLY",
+                  "MONTHLY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Unit"
+          },
+          "review_note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Review Note",
+            "type": "string"
+          },
+          "salary_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Amount"
+          },
+          "signer_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer Address"
+          },
+          "signer_id_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer Id Number"
+          },
+          "signer_mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer Mobile"
+          },
+          "signer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer Name"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "PartTimeExceptionReviewIn",
+        "type": "object"
+      },
+      "PartTimeExceptionSubmitRowOut": {
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "created",
+              "duplicate",
+              "error"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartTimeExceptionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "index",
+          "outcome"
+        ],
+        "title": "PartTimeExceptionSubmitRowOut",
         "type": "object"
       },
       "PartTimeSettlementDetailOut": {
@@ -85985,6 +88148,218 @@
         "title": "ResolveBatchPeopleOut",
         "type": "object"
       },
+      "ResolveContractCompanyIn": {
+        "properties": {
+          "as_of_date": {
+            "format": "date",
+            "title": "As Of Date",
+            "type": "string"
+          },
+          "event_type": {
+            "enum": [
+              "FIRST_SIGN",
+              "PART_TIME_EXCEPTION",
+              "IN_SERVICE",
+              "SAME_COMPANY_RENEWAL",
+              "CROSS_COMPANY_RESIGN",
+              "RESIGNATION_CERT",
+              "SCHOOL_DOC"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "explicit_company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explicit Company Id"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "require_signing_entity": {
+            "default": false,
+            "title": "Require Signing Entity",
+            "type": "boolean"
+          },
+          "source_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Contract Id"
+          }
+        },
+        "required": [
+          "event_type",
+          "as_of_date"
+        ],
+        "title": "ResolveContractCompanyIn",
+        "type": "object"
+      },
+      "ResolveContractCompanyOut": {
+        "properties": {
+          "candidate_company_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Candidate Company Ids",
+            "type": "array"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "default": "",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "error_code": {
+            "default": "",
+            "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
+            "type": "string"
+          },
+          "new_company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Company Id"
+          },
+          "new_company_name": {
+            "default": "",
+            "title": "New Company Name",
+            "type": "string"
+          },
+          "new_entity_config_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Entity Config Id"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "signing_entity_config_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Entity Config Id"
+          },
+          "source_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Contract Id"
+          },
+          "termination_company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Termination Company Id"
+          },
+          "termination_company_name": {
+            "default": "",
+            "title": "Termination Company Name",
+            "type": "string"
+          },
+          "termination_entity_config_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Termination Entity Config Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ResolveContractCompanyOut",
+        "type": "object"
+      },
       "ResolvedBatchPersonOut": {
         "properties": {
           "company_id": {
@@ -95531,6 +97906,201 @@
           "can_export_sensitive"
         ],
         "title": "SocialSecurityCapabilitiesOut",
+        "type": "object"
+      },
+      "SocialSecurityConfirmationCreateIn": {
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "labor_relation_stage": {
+            "enum": [
+              "PLANNED",
+              "ESTABLISHED"
+            ],
+            "title": "Labor Relation Stage",
+            "type": "string"
+          },
+          "material_deadline": {
+            "format": "date",
+            "title": "Material Deadline",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "other_reason_detail": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Other Reason Detail",
+            "type": "string"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason_code": {
+            "enum": [
+              "PRIOR_EMPLOYER_NOT_STOPPED",
+              "FLEXIBLE_EMPLOYMENT_TRANSITION",
+              "CROSS_REGION_TRANSFER",
+              "OTHER"
+            ],
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "required": [
+          "person_id",
+          "labor_relation_stage",
+          "reason_code",
+          "material_deadline"
+        ],
+        "title": "SocialSecurityConfirmationCreateIn",
+        "type": "object"
+      },
+      "SocialSecurityConfirmationListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SocialSecurityConfirmationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "SocialSecurityConfirmationListOut",
+        "type": "object"
+      },
+      "SocialSecurityConfirmationOut": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "company_name": {
+            "default": "",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "contract_category": {
+            "default": "SPECIAL_CONFIRMATION",
+            "title": "Contract Category",
+            "type": "string"
+          },
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "contract_type": {
+            "default": "社保专项确认书",
+            "title": "Contract Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "labor_relation_stage": {
+            "title": "Labor Relation Stage",
+            "type": "string"
+          },
+          "material_deadline": {
+            "format": "date",
+            "title": "Material Deadline",
+            "type": "string"
+          },
+          "other_reason_detail": {
+            "default": "",
+            "title": "Other Reason Detail",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
+          },
+          "reason_code": {
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "reason_label": {
+            "title": "Reason Label",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "required": [
+          "contract_id",
+          "person_id",
+          "company_id",
+          "labor_relation_stage",
+          "reason_code",
+          "reason_label",
+          "material_deadline",
+          "created_at"
+        ],
+        "title": "SocialSecurityConfirmationOut",
         "type": "object"
       },
       "SocialSecurityOverviewOut": {
@@ -154948,6 +157518,1370 @@
         ]
       }
     },
+    "/api/v1/hr/contract-scenarios/cross-company-resign/dispatch": {
+      "post": {
+        "operationId": "dispatchCrossCompanyResign",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrossCompanyResignDispatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossCompanyResignDispatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Dispatch Cross Company Resign",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/cross-company-resign/preflight": {
+      "post": {
+        "operationId": "preflightCrossCompanyResign",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrossCompanyResignPreflightIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossCompanyResignPreflightOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preflight Cross Company Resign",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/historical-backfill": {
+      "post": {
+        "operationId": "batchBackfillHistoricalContracts",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoricalBackfillBatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricalBackfillBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Batch Backfill Historical Contracts",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/intern-retentions": {
+      "get": {
+        "operationId": "listInternRetentionDrafts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternRetentionDraftListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Intern Retention Drafts",
+        "tags": [
+          "hr"
+        ]
+      },
+      "post": {
+        "operationId": "createInternRetentionDraft",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternRetentionDraftCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternRetentionDraftOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Create Intern Retention Draft",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/intern-retentions/{draft_id}": {
+      "patch": {
+        "operationId": "updateInternRetentionDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternRetentionDraftUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternRetentionDraftOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Update Intern Retention Draft",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/missing-main-contracts": {
+      "get": {
+        "operationId": "listMissingMainContracts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingMainContractListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Missing Main Contracts",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/options": {
+      "get": {
+        "operationId": "listContractScenarioOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractScenarioOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Contract Scenario Options",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/part-time-exceptions": {
+      "get": {
+        "operationId": "listPartTimeExceptionRequests",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartTimeExceptionListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Part Time Exception Requests",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/part-time-exceptions/submit": {
+      "post": {
+        "operationId": "submitPartTimeExceptionRequests",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartTimeExceptionBatchSubmitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartTimeExceptionBatchSubmitOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Submit Part Time Exception Requests",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/part-time-exceptions/{request_id}/review": {
+      "post": {
+        "operationId": "reviewPartTimeExceptionRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartTimeExceptionReviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartTimeExceptionOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Review Part Time Exception Request",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/resolve-company": {
+      "post": {
+        "operationId": "resolveContractCompany",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveContractCompanyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolveContractCompanyOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Resolve Contract Company",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/social-security-confirmations": {
+      "get": {
+        "operationId": "listSocialSecurityConfirmations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "person_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialSecurityConfirmationListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Social Security Confirmations",
+        "tags": [
+          "hr"
+        ]
+      },
+      "post": {
+        "operationId": "createSocialSecurityConfirmation",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialSecurityConfirmationCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialSecurityConfirmationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Create Social Security Confirmation",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/contract-signing-entities": {
       "get": {
         "operationId": "listContractSigningEntities",
@@ -156549,6 +160483,34 @@
                     "title": "Affiliation",
                     "type": "string"
                   },
+                  "company_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Company Id"
+                  },
+                  "contract_category": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "MAIN",
+                          "AUXILIARY",
+                          "TERMINATION",
+                          "SPECIAL_CONFIRMATION"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Contract Category"
+                  },
                   "contract_form": {
                     "default": "",
                     "maxLength": 100,
@@ -156591,6 +160553,17 @@
                     ],
                     "title": "File"
                   },
+                  "pending_review": {
+                    "default": false,
+                    "title": "Pending Review",
+                    "type": "boolean"
+                  },
+                  "pending_review_reason": {
+                    "default": "",
+                    "maxLength": 300,
+                    "title": "Pending Review Reason",
+                    "type": "string"
+                  },
                   "person_id": {
                     "exclusiveMinimum": 0,
                     "title": "Person Id",
@@ -156601,6 +160574,17 @@
                     "minLength": 1,
                     "title": "Reason",
                     "type": "string"
+                  },
+                  "replaces_contract_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Replaces Contract Id"
                   },
                   "request_key": {
                     "format": "uuid",
@@ -156645,6 +160629,17 @@
                       }
                     ],
                     "title": "Term Type"
+                  },
+                  "terminates_contract_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Terminates Contract Id"
                   }
                 },
                 "required": [
@@ -157343,6 +161338,34 @@
                     "title": "Affiliation",
                     "type": "string"
                   },
+                  "company_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Company Id"
+                  },
+                  "contract_category": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "MAIN",
+                          "AUXILIARY",
+                          "TERMINATION",
+                          "SPECIAL_CONFIRMATION"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Contract Category"
+                  },
                   "contract_form": {
                     "maxLength": 100,
                     "title": "Contract Form",
@@ -157387,11 +161410,45 @@
                     ],
                     "title": "File"
                   },
+                  "pending_review": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Pending Review"
+                  },
+                  "pending_review_reason": {
+                    "anyOf": [
+                      {
+                        "maxLength": 300,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Pending Review Reason"
+                  },
                   "reason": {
                     "maxLength": 200,
                     "minLength": 1,
                     "title": "Reason",
                     "type": "string"
+                  },
+                  "replaces_contract_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Replaces Contract Id"
                   },
                   "signed_at": {
                     "anyOf": [
@@ -157431,6 +161488,17 @@
                       }
                     ],
                     "title": "Term Type"
+                  },
+                  "terminates_contract_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Terminates Contract Id"
                   },
                   "termination_effective_on": {
                     "anyOf": [

@@ -1815,8 +1815,76 @@ from .use_cases.contract_batch_dispatch import (  # noqa: E402
 from .use_cases.contract_batch_dispatch import (  # noqa: E402
     resolve_contract_batch_people as resolve_contract_batch_people,
 )
+from .use_cases.contract_company_resolution import (  # noqa: E402
+    resolve_contract_company_for_event as resolve_contract_company_for_event,
+)
+from .use_cases.contract_company_resolution import (  # noqa: E402
+    validate_template_fixed_company_consistency as validate_template_fixed_company_consistency,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    batch_backfill_historical_contracts as batch_backfill_historical_contracts,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    compute_intern_probation_deduction as compute_intern_probation_deduction,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    create_intern_retention_draft as create_intern_retention_draft,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    create_social_security_confirmation as create_social_security_confirmation,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    dispatch_cross_company_resign as dispatch_cross_company_resign,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_contract_scenario_options as list_contract_scenario_options,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_intern_retention_drafts as list_intern_retention_drafts,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_missing_main_contracts as list_missing_main_contracts,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_part_time_exception_requests as list_part_time_exception_requests,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_social_security_confirmations as list_social_security_confirmations,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    preflight_cross_company_resign as preflight_cross_company_resign,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    resolve_contract_company_api as resolve_contract_company_api,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    review_part_time_exception_request as review_part_time_exception_request,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    submit_part_time_exception_requests as submit_part_time_exception_requests,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    update_intern_retention_draft as update_intern_retention_draft,
+)
 
 __all__ += [
+    "resolve_contract_company_for_event",
+    "validate_template_fixed_company_consistency",
+    "resolve_contract_company_api",
+    "list_contract_scenario_options",
+    "preflight_cross_company_resign",
+    "dispatch_cross_company_resign",
+    "compute_intern_probation_deduction",
+    "list_intern_retention_drafts",
+    "create_intern_retention_draft",
+    "update_intern_retention_draft",
+    "submit_part_time_exception_requests",
+    "list_part_time_exception_requests",
+    "review_part_time_exception_request",
+    "batch_backfill_historical_contracts",
+    "list_missing_main_contracts",
+    "create_social_security_confirmation",
+    "list_social_security_confirmations",
     "apply_offer_compensation_snapshots",
     "StageARetryableError",
     "preflight_contract_batch",

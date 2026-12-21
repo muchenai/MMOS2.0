@@ -34,6 +34,9 @@ export interface BatchDispatchSeedPerson {
   personId?: number | null;
   onboardingId?: number | null;
   renewalId?: number | null;
+  internRetentionDraftId?: number | null;
+  partTimeExceptionRequestId?: number | null;
+  replacesContractId?: number | null;
   companyId?: number | null;
   name: string;
   employeeNo?: string;
@@ -224,6 +227,9 @@ function ContractBatchDispatchModalBody({
           person_id: p.personId ?? null,
           onboarding_id: p.onboardingId ?? null,
           renewal_id: p.renewalId ?? null,
+          intern_retention_draft_id: p.internRetentionDraftId ?? null,
+          part_time_exception_request_id: p.partTimeExceptionRequestId ?? null,
+          replaces_contract_id: p.replacesContractId ?? null,
           company_id: p.companyId ?? null,
           scene: p.scene ?? null,
           template_id: tplOv?.templateId ?? null,
@@ -938,6 +944,12 @@ function ContractBatchDispatchModalBody({
                       keys.map(Number).filter(id => Number.isFinite(id)),
                     );
                     const visibleIds = new Set(searchResults.map(r => r.person_id));
+                    const existingByPersonId = new Map<number, BatchDispatchSeedPerson>();
+                    for (const p of selectedPeople) {
+                      if (typeof p.personId === 'number') {
+                        existingByPersonId.set(p.personId, p);
+                      }
+                    }
                     const keepOther = selectedPeople.filter(
                       p =>
                         !p.personId ||
@@ -945,13 +957,24 @@ function ContractBatchDispatchModalBody({
                     );
                     const addedOnPage = searchResults
                       .filter(r => nextKeySet.has(r.person_id))
-                      .map(r => ({
-                        itemKey: `person-${r.person_id}`,
-                        personId: r.person_id,
-                        companyId: r.company_id ?? null,
-                        name: r.name,
-                        employeeNo: r.employee_no,
-                      }));
+                      .map(r => {
+                        const existing = existingByPersonId.get(r.person_id);
+                        if (existing) {
+                          return {
+                            ...existing,
+                            companyId: existing.companyId ?? r.company_id ?? null,
+                            name: existing.name || r.name,
+                            employeeNo: existing.employeeNo || r.employee_no,
+                          };
+                        }
+                        return {
+                          itemKey: `person-${r.person_id}`,
+                          personId: r.person_id,
+                          companyId: r.company_id ?? null,
+                          name: r.name,
+                          employeeNo: r.employee_no,
+                        };
+                      });
                     updateSelectedPeople([...keepOther, ...addedOnPage]);
                   },
                 }}
