@@ -1301,3 +1301,69 @@ def test_arrivals_and_checkouts_support_filters_and_scope_isolation(
     )
     assert checkout_resp.status_code == 200
     assert checkout_resp.json()["total"] == 1
+
+
+@pytest.mark.django_db
+def test_training_writeback_runs_http_outside_atomic_and_caps_source_failures(
+    training_setup, monkeypatch
+):
+    from django.db import connection
+
+    f = training_setup
+    candidate = f.candidate()
+    f.submit()
+    row = candidate.training_writebacks.get()
+
+    baseline_depth = len(connection.atomic_blocks)
+    observed_depths = []
+
+    def fail_upstream(*_args):
+        observed_depths.append(len(connection.atomic_blocks))
+        raise ValueError("training_source_unavailable")
+
+    monkeypatch.setattr(integration, "write_candidate_training_source", fail_upstream)
+    now = NOW
+    for attempt_no in range(1, training_effects.ATTEMPTS + 1):
+        monkeypatch.setattr(training_effects.timezone, "now", lambda t=now: t)
+        services.write_candidate_training(row.pk)
+        row.refresh_from_db()
+        assert row.attempt_count == attempt_no
+        assert row.error_code == "training_source_unavailable"
+        if attempt_no < training_effects.ATTEMPTS:
+            assert row.state == "pending"
+        else:
+            assert row.state == "failed"
+        now = now + timedelta(minutes=2)
+
+    assert observed_depths == [baseline_depth] * training_effects.ATTEMPTS
+
+    # Once failed at ATTEMPTS, further invocations must not re-run HTTP infinitely.
+    monkeypatch.setattr(training_effects.timezone, "now", lambda: now + timedelta(hours=1))
+    services.write_candidate_training(row.pk)
+    assert len(observed_depths) == training_effects.ATTEMPTS
+
+
+@pytest.mark.django_db
+def test_training_writeback_fences_concurrent_revision_created_during_unlocked_http(
+    training_setup, monkeypatch
+):
+    from django.db import connection
+
+    f = training_setup
+    candidate = f.candidate()
+    f.submit()
+    initial = candidate.training_writebacks.get()
+    baseline_depth = len(connection.atomic_blocks)
+
+    def concurrent_write(*_args):
+        assert len(connection.atomic_blocks) == baseline_depth
+        # Simulate PM submitting final assessment while revision 1 HTTP is in flight.
+        services.assess_project_training(f.pm, candidate.pk, outcome="passed", expected_version=1)
+
+    monkeypatch.setattr(integration, "write_candidate_training_source", concurrent_write)
+    services.write_candidate_training(initial.pk)
+    initial.refresh_from_db()
+    assert initial.state == "superseded"
+    latest = candidate.training_writebacks.order_by("-revision").first()
+    assert latest.revision == initial.revision + 1
+    assert latest.state == "pending"

@@ -5,12 +5,18 @@ from types import SimpleNamespace
 import pytest
 from django.utils import timezone
 
-from modules.hr.models import EmploymentContract, PendingOnboarding, Person
+from modules.hr.models import (
+    ContractSigningEntityConfig,
+    EmploymentContract,
+    PendingOnboarding,
+    Person,
+)
 from modules.hr.use_cases import direct_onboarding_contract as direct_contract
 from modules.integration.adapters.fadada import FadadaClient
 from modules.integration.adapters.fadada_provider import FadadaOnboardingProvider
 from modules.integration.models import FeishuPersonalAttendanceRead
 from modules.integration.use_cases import personal_attendance as pa
+from modules.organization.models import Organization
 
 pytestmark = pytest.mark.django_db
 
@@ -49,9 +55,23 @@ def test_hxfp161_fadada_blocks_launch_when_template_fill_field_missing(settings)
     }
     FadadaClient.clear_token_cache()
 
+    company = Organization.objects.create(
+        organization_code="HXFP-161-CORP",
+        organization_name="HXFP161签约公司",
+        organization_type="COMPANY",
+    )
+    ContractSigningEntityConfig.objects.create(
+        company=company,
+        fadada_corp_open_id="corp-open-id",
+        default_seal_id="seal-161",
+        is_enabled=True,
+        silent_sign_enabled=True,
+    )
     person = Person.objects.create(
         name="缺项员工",
         employee_no="MCE161001",
+        company=company,
+        employment_type="FULL_TIME",
         hire_date=None,
         employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
     )

@@ -27,14 +27,20 @@ class FeishuBotClient:
         response_error = MessageDeliveryUnconfirmed if url == MESSAGE_URL else FeishuError
         try:
             response = client.post(url, **kwargs)
-            response.raise_for_status()
-            body = response.json()
-        except (httpx.HTTPError, ValueError):
+        except httpx.HTTPError:
             raise response_error("bot_send_unavailable") from None
+        if response.status_code >= 500 or response.status_code == 429:
+            raise response_error("bot_send_unavailable")
+        try:
+            body = response.json()
+        except ValueError:
+            raise response_error("bot_response_invalid") from None
         if not isinstance(body, dict) or type(body.get("code")) is not int:
             raise response_error("bot_response_invalid")
         if body["code"] != 0:
             raise FeishuError("bot_send_rejected")
+        if response.status_code != 200:
+            raise response_error("bot_response_invalid")
         return body
 
     @sensitive_variables()

@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from modules.hr.models import (
     Candidate,
+    ContractSigningEntityConfig,
     EmploymentContract,
     OnboardingMaterialIntake,
     OnboardingMaterialReceipt,
@@ -15,7 +16,35 @@ from modules.hr.models import (
     Person,
 )
 from modules.integration.adapters.fadada import FadadaClient
-from modules.integration.adapters.fadada_provider import FadadaOnboardingProvider
+from modules.integration.adapters.fadada_provider import (
+    FadadaConfigurationError,
+    FadadaOnboardingProvider,
+)
+from modules.organization.models import Organization
+
+
+def _create_signing_company(
+    code: str,
+    name: str,
+    *,
+    corp_open_id: str | None = "corp-open-id",
+    is_enabled: bool = True,
+    silent_sign_enabled: bool = True,
+) -> Organization:
+    company = Organization.objects.create(
+        organization_code=code,
+        organization_name=name,
+        organization_type="COMPANY",
+    )
+    if corp_open_id is not None:
+        ContractSigningEntityConfig.objects.create(
+            company=company,
+            fadada_corp_open_id=corp_open_id,
+            default_seal_id="seal-1",
+            is_enabled=is_enabled,
+            silent_sign_enabled=silent_sign_enabled,
+        )
+    return company
 
 
 @pytest.fixture
@@ -62,9 +91,12 @@ def uat_provider_settings(settings):
 def test_prepare_uses_real_template_shape_and_verified_onboarding_facts(
     uat_provider_settings,
 ):
+    company = _create_signing_company("FADADA-CORP-1", "测试签约公司A", corp_open_id="corp-open-id")
     person = Person.objects.create(
         name="UAT 测试人",
         employee_no="MCE00000001",
+        company=company,
+        employment_type="FULL_TIME",
         employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
     )
     row = PendingOnboarding.objects.create(
@@ -119,8 +151,10 @@ def test_abolition_only_becomes_terminal_when_confirmed(uat_provider_settings, s
 
 @pytest.mark.django_db
 def test_read_result_and_signed_pdf_follow_current_v51_paths(uat_provider_settings):
+    company = _create_signing_company("FADADA-CORP-2", "测试签约公司B", corp_open_id="corp-open-id")
     person = Person.objects.create(
         name="UAT 测试人",
+        company=company,
         employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
     )
     row = PendingOnboarding.objects.create(
@@ -225,9 +259,12 @@ def test_prepare_merges_personal_and_bank_overrides_into_context(
         ],
     }
     issuer = django_user_model.objects.create_user(username="fadada-override-issuer")
+    company = _create_signing_company("FADADA-CORP-3", "测试签约公司C", corp_open_id="corp-open-id")
     person = Person.objects.create(
         name="覆盖测试人",
         employee_no="MCE00000009",
+        company=company,
+        employment_type="FULL_TIME",
         employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
     )
     row = PendingOnboarding.objects.create(
@@ -301,10 +338,13 @@ def test_prepare_selects_template_by_employment_type_and_blocks_ambiguous_or_mis
         "兼职劳务合同": _template("tpl-former-intern"),
     }
 
+    company = _create_signing_company("FADADA-CORP-4", "测试签约公司D", corp_open_id="corp-open-id")
+
     def _make_row(index, employment_type, materials=None):
         person = Person.objects.create(
             name=f"员工{index}",
             employee_no=f"MCE90000{index}",
+            company=company,
             employment_type=employment_type,
             employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
         )
@@ -382,3 +422,176 @@ def test_prepare_selects_template_by_employment_type_and_blocks_ambiguous_or_mis
     assert unconfigured.block_reason == "contract_template_unconfigured"
     assert unconfigured.contract_type == "劳务协议"
     assert unconfigured.template_payload == {}
+
+
+@pytest.mark.django_db
+def test_prepare_and_read_signed_pdf_bind_company_signing_entity_and_fail_closed(
+    uat_provider_settings, settings
+):
+    settings.FADADA_OPEN_CORP_ID = "mother-corp-id"
+    settings.FADADA_OWNER_OPEN_ID = "mother-corp-id"
+
+    def _make_onboarding(index, *, company=None, employment_type="FULL_TIME"):
+        person = Person.objects.create(
+            name=f"主体员工{index}",
+            employee_no=f"MCE88000{index}",
+            company=company,
+            employment_type=employment_type,
+            employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
+        )
+        return PendingOnboarding.objects.create(
+            person=person,
+            details={
+                "local_registered_at": "2026-12-01T10:00:00+08:00",
+                "feishu_account": {"activation_status": "activated"},
+            },
+        )
+
+    provider = FadadaOnboardingProvider()
+
+    # 1. Missing company fails closed, never falls back to global mother-corp-id.
+    no_company = provider.prepare(_make_onboarding(1, company=None).pk)
+    assert no_company is not None
+    assert no_company.configuration_verified is False
+    assert no_company.block_reason == "signing_entity_company_missing"
+    assert no_company.template_payload == {}
+
+    # 2. Unconfigured company fails closed.
+    unconfigured_company = _create_signing_company("SUB-UNCONF", "未配置子公司", corp_open_id=None)
+    unconfigured = provider.prepare(_make_onboarding(2, company=unconfigured_company).pk)
+    assert unconfigured is not None
+    assert unconfigured.configuration_verified is False
+    assert unconfigured.block_reason == "signing_entity_unconfigured"
+    assert unconfigured.template_payload == {}
+
+    # 3. Disabled entity fails closed.
+    disabled_company = _create_signing_company(
+        "SUB-DISABLED", "停用子公司", corp_open_id="sub-disabled-corp", is_enabled=False
+    )
+    disabled = provider.prepare(_make_onboarding(3, company=disabled_company).pk)
+    assert disabled is not None
+    assert disabled.configuration_verified is False
+    assert disabled.block_reason == "signing_entity_disabled"
+
+    # 4. Silent sign disabled fails closed.
+    no_silent_company = _create_signing_company(
+        "SUB-NOSILENT",
+        "未开静默签子公司",
+        corp_open_id="sub-nosilent-corp",
+        is_enabled=True,
+        silent_sign_enabled=False,
+    )
+    no_silent = provider.prepare(_make_onboarding(4, company=no_silent_company).pk)
+    assert no_silent is not None
+    assert no_silent.configuration_verified is False
+    assert no_silent.block_reason == "signing_entity_silent_sign_disabled"
+
+    # 5. Enabled subsidiary binds initiator.openId, corp actorOpenId, and download ownerId.
+    sub_b = _create_signing_company(
+        "SUB-B", "子公司B", corp_open_id="sub-b-corp-id", is_enabled=True, silent_sign_enabled=True
+    )
+    sub_b_row = _make_onboarding(5, company=sub_b)
+    ready = provider.prepare(sub_b_row.pk)
+    assert ready is not None
+    assert ready.configuration_verified is True
+    assert ready.block_reason == ""
+    assert ready.template_payload["initiator"] == {"idType": "corp", "openId": "sub-b-corp-id"}
+    assert ready.template_payload["actors"][0]["actor"]["actorOpenId"] == "sub-b-corp-id"
+
+    EmploymentContract.objects.create(
+        details={
+            "source": "fadada_direct",
+            "onboarding_id": sub_b_row.pk,
+            "person_id": sub_b_row.person_id,
+            "reference": "ref-sub-b",
+            "task_id": "task-sub-b",
+            "state": "launched",
+        }
+    )
+    unconf_row = _make_onboarding(6, company=unconfigured_company)
+    EmploymentContract.objects.create(
+        details={
+            "source": "fadada_direct",
+            "onboarding_id": unconf_row.pk,
+            "person_id": unconf_row.person_id,
+            "reference": "ref-unconf",
+            "task_id": "task-unconf",
+            "state": "launched",
+        }
+    )
+
+    download_owners = []
+
+    def send(request):
+        if request.url.path.endswith("/service/get-access-token"):
+            return httpx.Response(
+                200, json={"code": "100000", "data": {"accessToken": "uat-token"}}
+            )
+        if request.url.path.endswith("/sign-task/owner/get-download-url"):
+            body = json.loads(parse_qs(request.content.decode())["bizContent"][0])
+            download_owners.append(body["ownerId"])
+            return httpx.Response(
+                200,
+                json={
+                    "code": "100000",
+                    "data": {"downloadUrl": "https://pdf-test-os1.fadada.com/sub-b.pdf"},
+                },
+            )
+        if request.url.host == "pdf-test-os1.fadada.com":
+            return httpx.Response(200, content=b"%PDF-1.7\nsub-b")
+        raise AssertionError(f"unexpected request {request.url}")
+
+    with httpx.Client(transport=httpx.MockTransport(send)) as http:
+        http_provider = FadadaOnboardingProvider(
+            client=FadadaClient(
+                service_url="https://fasc.example.test/api/v5",
+                app_id="uat-app",
+                app_secret="uat-secret",
+                http=http,
+            )
+        )
+        assert http_provider.read_signed_pdf("task-sub-b") == b"%PDF-1.7\nsub-b"
+        assert download_owners == [{"idType": "corp", "openId": "sub-b-corp-id"}]
+        with pytest.raises(FadadaConfigurationError):
+            http_provider.read_signed_pdf("task-unconf")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("employment_type", "expected_reason"),
+    [
+        ("", "employment_type_unconfirmed"),
+        ("INTERN", "intern_type_unconfirmed"),
+        ("PART_TIME", "contract_template_unconfigured"),
+        ("兼职", "contract_template_unconfigured"),
+    ],
+)
+def test_single_template_fallback_still_blocks_restricted_employment_types(
+    uat_provider_settings, settings, employment_type, expected_reason
+):
+    settings.FADADA_ONBOARDING_TEMPLATE_PAYLOADS = {}
+    company = _create_signing_company(
+        f"SINGLE-{abs(hash(employment_type)) % 100000}",
+        "单模板测试公司",
+        corp_open_id="corp-single",
+    )
+    person = Person.objects.create(
+        name="受限类型员工",
+        employee_no=f"MCE77{abs(hash(employment_type)) % 10000}",
+        company=company,
+        employment_type=employment_type,
+        employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
+    )
+    row = PendingOnboarding.objects.create(
+        person=person,
+        details={
+            "local_registered_at": "2026-12-01T10:00:00+08:00",
+            "feishu_account": {"activation_status": "activated"},
+        },
+    )
+
+    preparation = FadadaOnboardingProvider().prepare(row.pk)
+    assert preparation is not None
+    assert preparation.configuration_verified is False
+    assert preparation.block_reason == expected_reason
+    assert preparation.template_payload == {}

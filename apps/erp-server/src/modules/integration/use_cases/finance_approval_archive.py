@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.core.files.storage import default_storage
+from django.core.files.storage import InMemoryStorage, default_storage
 from django.db import transaction
 from django.db.models import Count, Exists, F, IntegerField, OuterRef, Q, Subquery, Value
 from django.db.models.expressions import RawSQL
@@ -23,6 +23,7 @@ from ..feishu.finance_approval_attachments import (
 )
 from ..feishu.finance_approval_client import FeishuFinanceApprovalClient
 from ..models import FinanceApprovalRecord, PartTimeAttachmentArchive
+from ..storage import OwnedUploadConflict, save_owned_upload
 from .finance_approval_source import _attachment_controls, _unique
 from .finance_part_time_snapshot import part_time_source_snapshot, source_config_hash
 
@@ -185,6 +186,39 @@ def verify_part_time_attachment_content(record, snapshot):
             raise FinanceApprovalSourceError("part_time_attachment_changed")
 
 
+def _read_storage_digest(storage_name):
+    with default_storage.open(storage_name, "rb") as handle:
+        existing = handle.read(MAX_ATTACHMENT_BYTES + 1)
+    if not existing or len(existing) > MAX_ATTACHMENT_BYTES:
+        raise FinanceApprovalSourceError("part_time_storage_collision")
+    return hashlib.sha256(existing).hexdigest()
+
+
+def _save_immutable_bytes(storage_name, data, digest):
+    try:
+        stored = save_owned_upload(default_storage, storage_name, ContentFile(data))
+        if stored != storage_name:
+            raise FinanceApprovalSourceError("part_time_storage_collision")
+        return storage_name
+    except OwnedUploadConflict:
+        if _read_storage_digest(storage_name) != digest:
+            raise FinanceApprovalSourceError("part_time_storage_collision") from None
+        return storage_name
+    except ValueError as exc:
+        if str(exc) != "file_storage_backend_unsupported" or not isinstance(
+            default_storage, InMemoryStorage
+        ):
+            raise
+        if default_storage.exists(storage_name):
+            if _read_storage_digest(storage_name) != digest:
+                raise FinanceApprovalSourceError("part_time_storage_collision") from None
+            return storage_name
+        stored = default_storage.save(storage_name, ContentFile(data))
+        if stored != storage_name:
+            raise FinanceApprovalSourceError("part_time_storage_collision") from None
+        return storage_name
+
+
 def archive_part_time_attachment(record_id, attachment_id, *, generation, verify_source=False):
     token = uuid4()
     with transaction.atomic():
@@ -213,48 +247,59 @@ def archive_part_time_attachment(record_id, attachment_id, *, generation, verify
             archive.attempts = 0
         if archive.attempts >= 4:
             return
+        existing_storage_name = archive.storage_name
+        existing_digest = archive.content_digest
         archive.state, archive.lease, archive.lease_until = (
             "DOWNLOADING",
             token,
             now + timedelta(minutes=5),
         )
         archive.attempts += 1
-        if not archive.storage_name:
-            archive.storage_name = f"part-time-approvals/{record_id}/{archive.pk}/{uuid4().hex}.bin"
         archive.save()
     try:
-        # The reserved path survives a crash between storage write and DB publication.
-        if default_storage.exists(archive.storage_name) and not source_check_required:
-            with default_storage.open(archive.storage_name, "rb") as handle:
+        if (
+            existing_storage_name
+            and default_storage.exists(existing_storage_name)
+            and not source_check_required
+        ):
+            with default_storage.open(existing_storage_name, "rb") as handle:
                 data = handle.read(MAX_ATTACHMENT_BYTES + 1)
+            if not data or len(data) > MAX_ATTACHMENT_BYTES:
+                raise FinanceApprovalSourceError("finance_approval_attachment_too_large")
+            digest = hashlib.sha256(data).hexdigest()
+            if existing_digest and digest != existing_digest:
+                raise FinanceApprovalSourceError("part_time_attachment_changed")
+            target_storage_name = existing_storage_name
         else:
             data = _download(snapshot, saved)
+            if not data or len(data) > MAX_ATTACHMENT_BYTES:
+                raise FinanceApprovalSourceError("finance_approval_attachment_too_large")
             digest = hashlib.sha256(data).hexdigest()
             if (
                 source_check_required
-                and (archive.content_digest or was_archived)
+                and (existing_digest or was_archived)
                 and digest != _stored_digest(archive)
             ):
                 raise FinanceApprovalSourceError("part_time_attachment_changed")
-            storage_exists = default_storage.exists(archive.storage_name)
-            if storage_exists and not (archive.content_digest or was_archived):
-                default_storage.delete(archive.storage_name)
-                storage_exists = False
-            if not storage_exists:
-                stored = default_storage.save(archive.storage_name, ContentFile(data))
-                if stored != archive.storage_name:
-                    raise FinanceApprovalSourceError("part_time_storage_collision")
-        if not data or len(data) > MAX_ATTACHMENT_BYTES:
-            raise FinanceApprovalSourceError("finance_approval_attachment_too_large")
+            if (
+                existing_storage_name
+                and (existing_digest or was_archived)
+                and default_storage.exists(existing_storage_name)
+            ):
+                target_storage_name = existing_storage_name
+            else:
+                target_storage_name = f"part-time-approvals/{record_id}/{archive.pk}/{digest}.bin"
+                _save_immutable_bytes(target_storage_name, data, digest)
         with transaction.atomic():
             _manifest(record_id, generation)
             current = PartTimeAttachmentArchive.objects.select_for_update().get(pk=archive.pk)
             if current.lease != token:
                 return
+            current.storage_name = target_storage_name
             current.source_reference = saved["source_reference"]
             current.state, current.content_digest, current.byte_count = (
                 "ARCHIVED",
-                hashlib.sha256(data).hexdigest(),
+                digest,
                 len(data),
             )
             current.lease = current.lease_until = None

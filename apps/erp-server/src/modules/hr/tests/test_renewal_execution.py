@@ -1128,3 +1128,116 @@ def test_completed_archived_renewal_stops_beat_requeue_and_avoids_storage_check_
         lambda *args, **kwargs: pytest.fail("default_storage.exists called inside _claim lock"),
     )
     assert services.process_renewal_signing(record.pk, provider=provider) == {"state": "NO_WORK"}
+
+
+def test_recover_task_calls_provider_outside_transaction_and_global_lock(execution, monkeypatch):
+    from django.db import connection
+
+    from modules.hr.use_cases import renewal_signing
+
+    actor, person, record, provider = execution
+    provider.timeout = True
+    assert services.process_renewal_signing(record.pk, provider=provider)["state"] == "NEEDS_REVIEW"
+    attempt = RenewalSigningAttempt.objects.get(renewal=record)
+    assert attempt.state == "UNKNOWN"
+
+    events = []
+    real_lock = renewal_signing.lock_renewal_updates
+
+    def tracked_lock():
+        events.append("lock")
+        return real_lock()
+
+    baseline_atomic_depth = len(connection.atomic_blocks)
+
+    class RecoverProvider:
+        def __init__(self, *, fail=False, mutate_version=False):
+            self.fail = fail
+            self.mutate_version = mutate_version
+
+        def read_result(self, task_id):
+            events.append(("read_result", task_id, len(connection.atomic_blocks)))
+            if self.fail:
+                raise TimeoutError("fadada timeout")
+            if self.mutate_version:
+                ContractRenewal.objects.filter(pk=record.pk).update(
+                    details={**record.details, "record_version": 99}
+                )
+            return DirectContractResult(
+                task_id=task_id,
+                person_id=person.pk,
+                reference=attempt.reference,
+                raw_status="signing",
+                completed_at=None,
+                contract_number=None,
+                task_completed=None,
+            )
+
+    monkeypatch.setattr(renewal_signing, "lock_renewal_updates", tracked_lock)
+    monkeypatch.setattr(renewal_signing, "schedule_renewal_signing", lambda *a, **kw: None)
+
+    # 1. External failure converts cleanly to 503 without acquiring global renewal lock.
+    monkeypatch.setattr(
+        renewal_signing.integration,
+        "get_renewal_contract_provider",
+        lambda: RecoverProvider(fail=True),
+    )
+    with pytest.raises(HttpError) as err_503:
+        services.manage_renewal_signing(
+            actor,
+            record.pk,
+            action="recover_task",
+            expected_round=1,
+            expected_version=1,
+            reason="核对超时任务",
+            task_id="  task-recover-1  ",
+        )
+    assert err_503.value.status_code == 503
+    assert events == [("read_result", "task-recover-1", baseline_atomic_depth)]
+
+    # 2. Successful recovery executes provider.read_result BEFORE atomic block & global lock.
+    events.clear()
+    monkeypatch.setattr(
+        renewal_signing.integration,
+        "get_renewal_contract_provider",
+        lambda: RecoverProvider(fail=False),
+    )
+    res = services.manage_renewal_signing(
+        actor,
+        record.pk,
+        action="recover_task",
+        expected_round=1,
+        expected_version=1,
+        reason="核对确认原任务已生成",
+        task_id="  task-recover-1  ",
+    )
+    assert res == {"queued": True}
+    assert events == [("read_result", "task-recover-1", baseline_atomic_depth), "lock"]
+    attempt.refresh_from_db()
+    record.refresh_from_db()
+    assert attempt.state == "LAUNCHED"
+    assert attempt.task_id == "task-recover-1"
+    assert record.details["stage"] == "签署中"
+
+    # 3. Concurrent version change during unlocked HTTP is caught inside short commit tx (409).
+    attempt.state = "UNKNOWN"
+    attempt.task_id = ""
+    attempt.save(update_fields=["state", "task_id"])
+    record.refresh_from_db()
+    current_version = record.details["record_version"]
+    monkeypatch.setattr(
+        renewal_signing.integration,
+        "get_renewal_contract_provider",
+        lambda: RecoverProvider(mutate_version=True),
+    )
+    with pytest.raises(HttpError) as err_409:
+        services.manage_renewal_signing(
+            actor,
+            record.pk,
+            action="recover_task",
+            expected_round=1,
+            expected_version=current_version,
+            reason="并发冲突核对",
+            task_id="task-recover-2",
+        )
+    assert err_409.value.status_code == 409
