@@ -25,9 +25,13 @@ export const CONTRACT_LOCKED_SYSTEM_VARS = new Set<string>([
 
 export const CERTIFICATE_LOCKED_SYSTEM_VARS = new Set<string>([
   '公司名称',
+  '法定代表人',
+  '公司注册地址',
+  '公司联系电话',
   '员工姓名',
   '员工编号',
   '身份证号',
+  '飞书接收人',
   '入职日期',
   '最后工作日',
   '开具日期',

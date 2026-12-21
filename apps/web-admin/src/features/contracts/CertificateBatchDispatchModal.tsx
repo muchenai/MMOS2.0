@@ -18,7 +18,11 @@ import {
   message,
 } from 'antd';
 import { useMutation, useResource } from '../projects/useResource';
-import { contractDispatchApi, type ResolvedBatchPerson } from './contractDispatchApi';
+import {
+  contractDispatchApi,
+  parseSingleColumnPaste,
+  type ResolvedBatchPerson,
+} from './contractDispatchApi';
 import {
   certificatesApi,
   type CertificateBatchDetail,
@@ -33,9 +37,16 @@ const RECORD_STATUS_META: Record<string, { label: string; color: string }> = {
   NEEDS_REVIEW: { label: '人工复核', color: 'warning' },
   SKIPPED: { label: '已跳过', color: 'default' },
   QUEUED: { label: '排队推送中', color: 'processing' },
+  SENDING: { label: '推送中', color: 'processing' },
   SENT: { label: '已送达本人', color: 'success' },
   FAILED: { label: '发送失败', color: 'error' },
   RESULT_PENDING: { label: '结果待查', color: 'orange' },
+};
+
+const APP_APPROVAL_LABEL: Record<string, string> = {
+  APPROVED: '已通过',
+  PENDING: '审批中',
+  REJECTED: '已驳回',
 };
 
 function makeIdempotencyKey(): string {
@@ -87,6 +98,9 @@ function CertificateBatchDispatchModalInner({
   const [searchResults, setSearchResults] = useState<ResolvedBatchPerson[]>([]);
   const [searchTotal, setSearchTotal] = useState(0);
   const [selectedPeople, setSelectedPeople] = useState<ResolvedBatchPerson[]>([]);
+  const selectedPeopleRef = useRef<ResolvedBatchPerson[]>([]);
+  const searchSeqRef = useRef(0);
+  const searchAbortRef = useRef<AbortController | null>(null);
   const [pasteText, setPasteText] = useState('');
   const [pasteFeedback, setPasteFeedback] = useState<{
     duplicateCount: number;
@@ -105,6 +119,7 @@ function CertificateBatchDispatchModalInner({
   const [skipByKey, setSkipByKey] = useState<Record<string, boolean>>({});
   const [skipReasonByKey, setSkipReasonByKey] = useState<Record<string, string>>({});
   const [skipBlocked, setSkipBlocked] = useState(false);
+  const [overridesDirty, setOverridesDirty] = useState(false);
 
   // 批量填同一值 & Excel 单列粘贴
   const [bulkVar, setBulkVar] = useState<string | undefined>();
@@ -114,13 +129,16 @@ function CertificateBatchDispatchModalInner({
   const [pasteColVar, setPasteColVar] = useState<string | undefined>();
   const [pasteColRaw, setPasteColRaw] = useState('');
 
-  // Step 4: 样例预览
+  // Step 4: 样例预览与持久幂等键（同一预览快照重复点击确认复用同一个 key）
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(makeIdempotencyKey);
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [previewPages, setPreviewPages] = useState(0);
   const [previewFingerprint, setPreviewFingerprint] = useState('');
+  const [previewToken, setPreviewToken] = useState('');
   const [previewSampleKey, setPreviewSampleKey] = useState('');
   const [previewSamplePersonId, setPreviewSamplePersonId] = useState<number | null>(null);
   const previewReqRef = useRef(0);
+  const previewAbortRef = useRef<AbortController | null>(null);
 
   // Step 5: 结果
   const [batchResult, setBatchResult] = useState<CertificateBatchDetail | null>(null);
@@ -148,21 +166,76 @@ function CertificateBatchDispatchModalInner({
 
   useEffect(() => {
     return () => {
+      previewReqRef.current += 1;
+      previewAbortRef.current?.abort();
+      searchAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
       if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
     };
   }, [previewBlobUrl]);
 
+  function invalidatePreviewState() {
+    previewReqRef.current += 1;
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+    if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
+    setPreviewBlobUrl(null);
+    setPreviewPages(0);
+    setPreviewFingerprint('');
+    setPreviewToken('');
+    setPreviewSampleKey('');
+    setPreviewSamplePersonId(null);
+    setIdempotencyKey(makeIdempotencyKey());
+    previewMut.reset();
+    dispatchMut.reset();
+  }
+
+  function markStep3Dirty() {
+    setOverridesDirty(true);
+    setPreviewFingerprint('');
+    setPreviewToken('');
+    setIdempotencyKey(makeIdempotencyKey());
+  }
+
+  function handleSelectTemplate(nextTemplateId: number) {
+    setSelectedTemplateId(nextTemplateId);
+    setPreflight(null);
+    setOverridesByKey({});
+    setAppIdByKey({});
+    setManualAppNoByKey({});
+    setManualNoteByKey({});
+    setSkipByKey({});
+    setSkipReasonByKey({});
+    setSkipBlocked(false);
+    setOverridesDirty(false);
+    setBulkVar(undefined);
+    setBulkValue('');
+    invalidatePreviewState();
+  }
+
   const loadPeoplePage = useCallback(
     async (pageNum: number, query: string) => {
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+      const seq = ++searchSeqRef.current;
       await searchMut.run(
         () =>
-          contractDispatchApi.resolvePeople({
-            query,
-            page: pageNum,
-            page_size: 20,
-            limit: 20,
-          }),
+          contractDispatchApi.resolvePeople(
+            {
+              query,
+              page: pageNum,
+              page_size: 20,
+              limit: 20,
+            },
+            controller.signal,
+          ),
         res => {
+          if (searchSeqRef.current !== seq || controller.signal.aborted) return;
           setSearchResults(res.matched ?? []);
           setSearchTotal(res.total ?? 0);
         },
@@ -179,19 +252,24 @@ function CertificateBatchDispatchModalInner({
   }, [open, step, searchPage, searchText, loadPeoplePage]);
 
   function addPeopleCapped(people: ResolvedBatchPerson[]) {
-    setSelectedPeople(prev => {
-      const map = new Map(prev.map(p => [p.person_id, p]));
-      for (const p of people) {
-        if (!map.has(p.person_id)) {
-          if (map.size >= 100) {
-            message.warning('单批最多支持 100 人，超出人员未加入');
-            break;
-          }
-          map.set(p.person_id, p);
+    const map = new Map(selectedPeopleRef.current.map(p => [p.person_id, p]));
+    let overflow = false;
+    for (const p of people) {
+      if (!map.has(p.person_id)) {
+        if (map.size >= 100) {
+          overflow = true;
+          break;
         }
+        map.set(p.person_id, p);
       }
-      return Array.from(map.values());
-    });
+    }
+    const nextList = Array.from(map.values());
+    selectedPeopleRef.current = nextList;
+    setSelectedPeople(nextList);
+    markStep3Dirty();
+    if (overflow) {
+      message.warning('单批最多支持 100 人，超出人员未加入');
+    }
   }
 
   async function handlePasteResolve() {
@@ -225,7 +303,9 @@ function CertificateBatchDispatchModalInner({
     );
   }
 
-  function buildBatchItemsPayload(): CertificateBatchItemIn[] {
+  function buildBatchItemsPayload(
+    overridesMap: Record<string, Record<string, string>> = overridesByKey,
+  ): CertificateBatchItemIn[] {
     return selectedPeople.map(p => {
       const key = `person:${p.person_id}`;
       return {
@@ -234,34 +314,41 @@ function CertificateBatchDispatchModalInner({
         application_id: appIdByKey[key] ?? null,
         manual_application_no: manualAppNoByKey[key] ?? '',
         manual_evidence_note: manualNoteByKey[key] ?? '',
-        field_overrides: overridesByKey[key] ?? {},
+        field_overrides: overridesMap[key] ?? {},
         skip: Boolean(skipByKey[key]),
         skip_reason: skipReasonByKey[key] ?? '',
       };
     });
   }
 
-  async function runPreflight(moveToStep3 = false) {
+  async function runPreflight(
+    moveToStep3 = false,
+    overridesMap?: Record<string, Record<string, string>>,
+  ): Promise<CertificateBatchPreflightOut | null> {
     if (!selectedTemplateId) {
       message.warning('请先选择已发布的证明模板');
-      return;
+      return null;
     }
     if (!selectedPeople.length) {
       message.warning('请至少选择 1 名员工');
-      return;
+      return null;
     }
     if (selectedPeople.length > 100) {
       message.error('单批最多支持 100 人，请分批处理');
-      return;
+      return null;
     }
+    let latest: CertificateBatchPreflightOut | null = null;
     await preflightMut.run(
       () =>
         certificatesApi.preflightBatch({
           template_id: selectedTemplateId,
-          items: buildBatchItemsPayload(),
+          items: buildBatchItemsPayload(overridesMap),
         }),
       res => {
+        latest = res;
         setPreflight(res);
+        setOverridesDirty(false);
+        setIdempotencyKey(makeIdempotencyKey());
         // 同步后端自动命中的 application_id，避免丢失
         setAppIdByKey(prev => {
           const next = { ...prev };
@@ -281,6 +368,7 @@ function CertificateBatchDispatchModalInner({
         if (moveToStep3) setStep(2);
       },
     );
+    return latest;
   }
 
   function handleBulkFill() {
@@ -298,59 +386,84 @@ function CertificateBatchDispatchModalInner({
       const next = { ...prev };
       for (const row of preflight.items) {
         if (skipByKey[row.item_key]) continue;
+        const meta = row.field_metas?.find(m => m.var === bulkVar);
+        if (meta?.readonly) continue;
         const current = (next[row.item_key]?.[bulkVar] ?? row.resolved_fields[bulkVar] ?? '').trim();
         if (bulkMode === 'blank_only' && current) continue;
         next[row.item_key] = { ...(next[row.item_key] ?? {}), [bulkVar]: cleanVal };
       }
       return next;
     });
-    message.success('已按规则填入，请点击「重新预检」刷新状态');
+    markStep3Dirty();
+    message.success('已按规则填入，进入下一步或点击「重新预检」时将自动刷新状态');
   }
 
   function handleApplyPasteColumn() {
     if (!preflight || !pasteColVar) return;
-    // 严格保留空行，避免 Excel 单列粘贴串行
-    const rawLines = pasteColRaw.replace(/\r\n/g, '\n').split('\n');
-    if (rawLines.length > 0 && rawLines[rawLines.length - 1] === '' && rawLines.length > preflight.items.length) {
-      rawLines.pop();
+    const parsed = parseSingleColumnPaste(pasteColRaw, preflight.items.length);
+    if (!parsed.ok) {
+      message.error(parsed.error);
+      return;
     }
     setOverridesByKey(prev => {
       const next = { ...prev };
       preflight.items.forEach((row, idx) => {
-        if (idx >= rawLines.length) return;
-        const cellVal = rawLines[idx].trim();
+        const meta = row.field_metas?.find(m => m.var === pasteColVar);
+        if (meta?.readonly) return;
+        const cellVal = parsed.values[idx];
         if (!cellVal) return; // 空行留空，绝不向上顺移串行
         next[row.item_key] = { ...(next[row.item_key] ?? {}), [pasteColVar]: cellVal };
       });
       return next;
     });
+    markStep3Dirty();
     setPasteColOpen(false);
     setPasteColRaw('');
-    message.success('已按行号对齐填入（空行已原位保留），请点击「重新预检」');
+    message.success('已按行号对齐填入（空行已原位保留），请点击「重新预检」或直接进入预览');
   }
 
   async function runSamplePreview(sampleItemKey?: string) {
     if (!selectedTemplateId) return;
+    // 若 Step 3 存在未刷新的改动，先自动重跑预检以同步最新人数、阻断状态与切人列表
+    if (overridesDirty && !sampleItemKey) {
+      const fresh = await runPreflight(false);
+      if (!fresh) return;
+      if (fresh.blocked_count > 0 && !skipBlocked) {
+        message.warning(`仍有 ${fresh.blocked_count} 条异常阻断行，请先修正或勾选跳过异常行`);
+        return;
+      }
+      if (fresh.sendable_count === 0) {
+        message.warning('当前无可发送人员，无法进入样例预览');
+        return;
+      }
+    }
+    previewAbortRef.current?.abort();
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
     const reqId = ++previewReqRef.current;
     if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
     setPreviewBlobUrl(null);
     await previewMut.run(
       () =>
-        certificatesApi.previewBatchPdf({
-          template_id: selectedTemplateId,
-          items: buildBatchItemsPayload(),
-          skip_blocked: skipBlocked,
-          sample_item_key: sampleItemKey ?? '',
-        }),
+        certificatesApi.previewBatchPdf(
+          {
+            template_id: selectedTemplateId,
+            items: buildBatchItemsPayload(),
+            skip_blocked: skipBlocked,
+            sample_item_key: sampleItemKey ?? '',
+          },
+          controller.signal,
+        ),
       res => {
         const url = URL.createObjectURL(res.blob);
-        if (previewReqRef.current !== reqId) {
+        if (previewReqRef.current !== reqId || controller.signal.aborted) {
           URL.revokeObjectURL(url);
           return;
         }
         setPreviewBlobUrl(url);
         setPreviewPages(res.pages);
         setPreviewFingerprint(res.fingerprint);
+        setPreviewToken(res.previewToken);
         setPreviewSampleKey(res.sampleItemKey);
         setPreviewSamplePersonId(res.samplePersonId);
         setStep(3);
@@ -359,7 +472,7 @@ function CertificateBatchDispatchModalInner({
   }
 
   async function handleConfirmDispatch() {
-    if (!selectedTemplateId || !previewFingerprint) {
+    if (!selectedTemplateId || !previewFingerprint || !previewToken) {
       message.error('请先完成 Step 4 成品样例预览后再确认发送');
       return;
     }
@@ -367,8 +480,9 @@ function CertificateBatchDispatchModalInner({
       () =>
         certificatesApi.dispatchBatch({
           template_id: selectedTemplateId,
-          idempotency_key: makeIdempotencyKey(),
+          idempotency_key: idempotencyKey,
           preview_fingerprint: previewFingerprint,
+          preview_token: previewToken,
           sample_person_id: previewSamplePersonId,
           skip_blocked: skipBlocked,
           items: buildBatchItemsPayload(),
@@ -446,7 +560,7 @@ function CertificateBatchDispatchModalInner({
               placeholder="请选择证明模板"
               loading={tplState.loading}
               value={selectedTemplateId ?? undefined}
-              onChange={v => setSelectedTemplateId(v)}
+              onChange={v => handleSelectTemplate(v)}
               options={templateOptions.map(t => ({
                 value: t.id,
                 label: `【${t.company_name}】${t.certificate_type} - ${t.name}（v${t.current_version_no ?? 1} · 底板：${t.baseplate_name}）`,
@@ -512,13 +626,23 @@ function CertificateBatchDispatchModalInner({
                   selectedRowKeys: selectedPeople.map(p => p.person_id),
                   onSelect: (record, selected) => {
                     if (selected) addPeopleCapped([record]);
-                    else setSelectedPeople(prev => prev.filter(p => p.person_id !== record.person_id));
+                    else {
+                      const nextList = selectedPeopleRef.current.filter(
+                        p => p.person_id !== record.person_id,
+                      );
+                      selectedPeopleRef.current = nextList;
+                      setSelectedPeople(nextList);
+                      markStep3Dirty();
+                    }
                   },
                   onSelectAll: (selected, _, changeRows) => {
                     if (selected) addPeopleCapped(changeRows);
                     else {
                       const rm = new Set(changeRows.map(r => r.person_id));
-                      setSelectedPeople(prev => prev.filter(p => !rm.has(p.person_id)));
+                      const nextList = selectedPeopleRef.current.filter(p => !rm.has(p.person_id));
+                      selectedPeopleRef.current = nextList;
+                      setSelectedPeople(nextList);
+                      markStep3Dirty();
                     }
                   },
                 }}
@@ -589,9 +713,14 @@ function CertificateBatchDispatchModalInner({
                     <Tag
                       key={p.person_id}
                       closable
-                      onClose={() =>
-                        setSelectedPeople(prev => prev.filter(x => x.person_id !== p.person_id))
-                      }
+                      onClose={() => {
+                        const nextList = selectedPeopleRef.current.filter(
+                          x => x.person_id !== p.person_id,
+                        );
+                        selectedPeopleRef.current = nextList;
+                        setSelectedPeople(nextList);
+                        markStep3Dirty();
+                      }}
                     >
                       {`${p.name}${p.employee_no ? `(${p.employee_no})` : ''}`}
                     </Tag>
@@ -718,44 +847,75 @@ function CertificateBatchDispatchModalInner({
               },
               {
                 title: '证明申请/凭据',
-                width: 240,
+                width: 260,
                 render: (_, r) => {
-                  if (r.candidate_applications.length > 0) {
-                    return (
-                      <Select
-                        size="small"
-                        style={{ width: 220 }}
-                        value={appIdByKey[r.item_key] ?? r.application_id ?? undefined}
-                        onChange={v => setAppIdByKey(prev => ({ ...prev, [r.item_key]: v }))}
-                        options={r.candidate_applications.map(a => ({
-                          value: a.id,
-                          label: `${a.application_no || `#${a.id}`} (${a.source_channel})`,
-                        }))}
-                      />
-                    );
-                  }
                   if (isResignationCert) {
                     return <Typography.Text type="secondary">离职证明由双前置自动核验</Typography.Text>;
                   }
+                  const approvedApps = r.candidate_applications.filter(
+                    a => a.approval_status === 'APPROVED',
+                  );
+                  const pendingApps = r.candidate_applications.filter(
+                    a => a.approval_status === 'PENDING',
+                  );
+                  if (approvedApps.length === 1 && approvedApps[0].is_approval_readonly) {
+                    const only = approvedApps[0];
+                    return (
+                      <Space size={4} wrap>
+                        <Tag color="blue">{`${only.application_no || `#${only.id}`}`}</Tag>
+                        <Tag color="green">审批已通过 · 只读</Tag>
+                      </Space>
+                    );
+                  }
+                  if (approvedApps.length > 0 || pendingApps.length > 0) {
+                    return (
+                      <Select
+                        size="small"
+                        style={{ width: 240 }}
+                        placeholder="选择已通过的证明申请"
+                        value={appIdByKey[r.item_key] ?? r.application_id ?? undefined}
+                        onChange={v => {
+                          setAppIdByKey(prev => ({ ...prev, [r.item_key]: v }));
+                          markStep3Dirty();
+                        }}
+                        options={r.candidate_applications.map(a => {
+                          const stLabel = APP_APPROVAL_LABEL[a.approval_status] ?? a.approval_status;
+                          const roLabel = a.is_approval_readonly ? ' · 只读' : '';
+                          return {
+                            value: a.id,
+                            disabled: a.approval_status !== 'APPROVED',
+                            label: `${a.application_no || `#${a.id}`} [${stLabel}${roLabel}]`,
+                          };
+                        })}
+                      />
+                    );
+                  }
                   return (
                     <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+                      {r.candidate_applications.length > 0 && (
+                        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                          仅有历史已驳回记录，可按实际审批凭据补登
+                        </Typography.Text>
+                      )}
                       <Input
                         aria-label={`申请单号-${r.person_name}`}
                         size="small"
                         placeholder="手工申请单号（必填）"
                         value={manualAppNoByKey[r.item_key] ?? r.manual_application_no}
-                        onChange={e =>
-                          setManualAppNoByKey(prev => ({ ...prev, [r.item_key]: e.target.value }))
-                        }
+                        onChange={e => {
+                          setManualAppNoByKey(prev => ({ ...prev, [r.item_key]: e.target.value }));
+                          markStep3Dirty();
+                        }}
                       />
                       <Input
                         aria-label={`审批说明-${r.person_name}`}
                         size="small"
                         placeholder="审批来源/说明凭据（必填）"
                         value={manualNoteByKey[r.item_key] ?? r.manual_evidence_note}
-                        onChange={e =>
-                          setManualNoteByKey(prev => ({ ...prev, [r.item_key]: e.target.value }))
-                        }
+                        onChange={e => {
+                          setManualNoteByKey(prev => ({ ...prev, [r.item_key]: e.target.value }));
+                          markStep3Dirty();
+                        }}
                       />
                     </Space>
                   );
@@ -765,6 +925,8 @@ function CertificateBatchDispatchModalInner({
                 title: varName,
                 width: 175,
                 render: (_: unknown, r: CertificateBatchPreflightItem) => {
+                  const fieldMeta = r.field_metas?.find(m => m.var === varName);
+                  const isReadonly = Boolean(fieldMeta?.readonly);
                   const hasOverride =
                     overridesByKey[r.item_key]?.[varName] !== undefined;
                   const val =
@@ -774,29 +936,33 @@ function CertificateBatchDispatchModalInner({
                       <Input
                         aria-label={`${varName}-${r.person_name}`}
                         size="small"
+                        disabled={isReadonly}
                         value={val}
-                        onChange={e =>
+                        onChange={e => {
                           setOverridesByKey(prev => ({
                             ...prev,
                             [r.item_key]: {
                               ...(prev[r.item_key] ?? {}),
                               [varName]: e.target.value,
                             },
-                          }))
-                        }
+                          }));
+                          markStep3Dirty();
+                        }}
                       />
-                      {hasOverride && (
+                      {hasOverride && !isReadonly && (
                         <Button
                           type="link"
                           size="small"
                           style={{ padding: 0 }}
-                          onClick={() =>
-                            setOverridesByKey(prev => {
-                              const rowMap = { ...(prev[r.item_key] ?? {}) };
-                              delete rowMap[varName];
-                              return { ...prev, [r.item_key]: rowMap };
-                            })
-                          }
+                          onClick={() => {
+                            const nextOverrides = { ...overridesByKey };
+                            const rowMap = { ...(nextOverrides[r.item_key] ?? {}) };
+                            delete rowMap[varName];
+                            nextOverrides[r.item_key] = rowMap;
+                            setOverridesByKey(nextOverrides);
+                            markStep3Dirty();
+                            void runPreflight(false, nextOverrides);
+                          }}
                         >
                           还原
                         </Button>
@@ -840,6 +1006,7 @@ function CertificateBatchDispatchModalInner({
                           [r.item_key]: '人事手动跳过本次发送',
                         }));
                       }
+                      markStep3Dirty();
                     }}
                   >
                     跳过
@@ -855,7 +1022,10 @@ function CertificateBatchDispatchModalInner({
               {preflight.blocked_count > 0 && (
                 <Checkbox
                   checked={skipBlocked}
-                  onChange={e => setSkipBlocked(e.target.checked)}
+                  onChange={e => {
+                    setSkipBlocked(e.target.checked);
+                    setIdempotencyKey(makeIdempotencyKey());
+                  }}
                 >
                   {`跳过 ${preflight.blocked_count} 条异常阻断行，仅预览并发送正常人员`}
                 </Checkbox>
@@ -863,8 +1033,11 @@ function CertificateBatchDispatchModalInner({
             </Space>
             <Button
               type="primary"
-              loading={previewMut.pending}
-              disabled={preflight.sendable_count === 0}
+              loading={preflightMut.pending || previewMut.pending}
+              disabled={
+                (!overridesDirty && preflight.blocked_count > 0 && !skipBlocked) ||
+                (!overridesDirty && preflight.sendable_count === 0)
+              }
               onClick={() => void runSamplePreview()}
             >
               下一步：成品样例预览
@@ -916,8 +1089,8 @@ function CertificateBatchDispatchModalInner({
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <Button
               onClick={() => {
-                // 返回上一步即作废旧预览指纹，强制重新预览
-                setPreviewFingerprint('');
+                // 返回上一步即中止在途预览并作废旧预览指纹/令牌，防止竞态弹回
+                invalidatePreviewState();
                 setStep(2);
               }}
             >
@@ -926,7 +1099,12 @@ function CertificateBatchDispatchModalInner({
             <Button
               type="primary"
               loading={dispatchMut.pending}
-              disabled={!previewFingerprint}
+              disabled={
+                !previewFingerprint ||
+                !previewToken ||
+                previewMut.pending ||
+                Boolean(previewMut.error)
+              }
               onClick={() => void handleConfirmDispatch()}
             >
               确认批量开具并推送飞书本人
@@ -940,12 +1118,14 @@ function CertificateBatchDispatchModalInner({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Alert
             type={
-              batchResult.failed_count > 0 || batchResult.result_pending_count > 0
+              batchResult.failed_count > 0 ||
+              batchResult.result_pending_count > 0 ||
+              batchResult.needs_review_count > 0
                 ? 'warning'
                 : 'success'
             }
             showIcon
-            title={`批次 #${batchResult.id} 已受理：共 ${batchResult.total_count} 条，已送达 ${batchResult.sent_count}、排队中 ${batchResult.queued_count}、已跳过 ${batchResult.skipped_count}、失败 ${batchResult.failed_count}、结果待查 ${batchResult.result_pending_count}`}
+            title={`批次 #${batchResult.id} 已受理：共 ${batchResult.total_count} 条，已送达 ${batchResult.sent_count}、排队中 ${batchResult.queued_count}、已跳过 ${batchResult.skipped_count}、失败 ${batchResult.failed_count}、结果待查 ${batchResult.result_pending_count}、人工复核 ${batchResult.needs_review_count}`}
           />
           {refreshMut.error && <Alert type="error" showIcon title={refreshMut.error.message} />}
           <Table<CertificateRecordItem>

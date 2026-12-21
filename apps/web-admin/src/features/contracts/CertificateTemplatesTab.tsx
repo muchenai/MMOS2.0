@@ -47,7 +47,14 @@ const TEMPLATE_STATUS: Record<string, { label: string; color: string }> = {
   DISABLED: { label: '已停用', color: 'error' },
 };
 
-const DEFAULT_CERT_TYPES = ['在职证明', '收入证明', '全职离职证明', '实习证明'];
+const DEFAULT_CERT_TYPES = [
+  '全职离职证明',
+  '在职证明',
+  '薪资证明',
+  '实习证明',
+  '线上单位接收函',
+  '线下单位接收函',
+];
 
 export function CertificateTemplatesTab({
   canManage,
@@ -109,12 +116,14 @@ export function CertificateTemplatesTab({
     [varState.data],
   );
 
-  // 上传预盖章底板弹窗
+  // 上传预盖章底板弹窗与行级状态操作
   const [bpModalOpen, setBpModalOpen] = useState(false);
   const [bpFile, setBpFile] = useState<File | null>(null);
   const [bpInputKey, setBpInputKey] = useState(0);
   const [bpForm] = Form.useForm();
-  const bpMut = useMutation();
+  const bpCreateMut = useMutation();
+  const bpStatusMut = useMutation();
+  const [bpBusyId, setBpBusyId] = useState<number | null>(null);
 
   // 3 步建库弹窗（上传体检 -> 字段映射与底板 -> 试填预览并发布）
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -129,6 +138,8 @@ export function CertificateTemplatesTab({
   const [wizardForm] = Form.useForm();
   const wizardMut = useMutation();
   const wizardPreviewMut = useMutation();
+  const wizardPreviewReqRef = useRef(0);
+  const wizardPreviewAbortRef = useRef<AbortController | null>(null);
 
   // 上传新版弹窗
   const [uploadTarget, setUploadTarget] = useState<CertificateTemplateItem | null>(null);
@@ -171,6 +182,7 @@ export function CertificateTemplatesTab({
 
   // 试填预览弹窗
   const previewReqRef = useRef(0);
+  const previewAbortRef = useRef<AbortController | null>(null);
   const [previewModal, setPreviewModal] = useState<{
     templateId: number;
     version: CertificateTemplateVersion;
@@ -178,6 +190,11 @@ export function CertificateTemplatesTab({
     pages: number;
   } | null>(null);
   const previewMut = useMutation();
+
+  const resetDetailSaveError = saveMut.reset;
+  useEffect(() => {
+    resetDetailSaveError();
+  }, [detailId, resetDetailSaveError]);
 
   useEffect(() => {
     const d = detailState.data;
@@ -193,6 +210,13 @@ export function CertificateTemplatesTab({
 
   useEffect(() => {
     return () => {
+      wizardPreviewAbortRef.current?.abort();
+      previewAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
       if (wizardPreviewUrl) URL.revokeObjectURL(wizardPreviewUrl);
     };
   }, [wizardPreviewUrl]);
@@ -203,10 +227,18 @@ export function CertificateTemplatesTab({
     };
   }, [previewModal?.blobUrl]);
 
-  function closeWizard() {
+  function clearWizardPreview() {
+    wizardPreviewReqRef.current += 1;
+    wizardPreviewAbortRef.current?.abort();
+    wizardPreviewAbortRef.current = null;
     if (wizardPreviewUrl) URL.revokeObjectURL(wizardPreviewUrl);
     setWizardPreviewUrl(null);
     setWizardPreviewPages(0);
+    wizardPreviewMut.reset();
+  }
+
+  function closeWizard() {
+    clearWizardPreview();
     setWizardOpen(false);
     setWizardStep(0);
     setWizardFile(null);
@@ -215,7 +247,6 @@ export function CertificateTemplatesTab({
     setWizardBaseplateId(undefined);
     setWizardInputKey(k => k + 1);
     wizardMut.reset();
-    wizardPreviewMut.reset();
   }
 
   async function handleCreateBaseplate() {
@@ -230,7 +261,7 @@ export function CertificateTemplatesTab({
     fd.append('name', values.name.trim());
     fd.append('auto_approve', values.auto_approve ? 'true' : 'false');
     fd.append('file', bpFile);
-    await bpMut.run(
+    await bpCreateMut.run(
       () => certificatesApi.createBaseplate(fd),
       created => {
         message.success(`预盖章底板「${created.name}」已上传`);
@@ -243,13 +274,18 @@ export function CertificateTemplatesTab({
   }
 
   async function handleBaseplateStatus(bp: CertificateBaseplateItem, status: 'APPROVED' | 'DISABLED') {
-    await bpMut.run(
-      () => certificatesApi.updateBaseplateStatus(bp.id, { status }),
-      () => {
-        message.success(status === 'APPROVED' ? '底板已核准启用' : '底板已停用');
-        baseplateState.reload();
-      },
-    );
+    setBpBusyId(bp.id);
+    try {
+      await bpStatusMut.run(
+        () => certificatesApi.updateBaseplateStatus(bp.id, { status }),
+        () => {
+          message.success(status === 'APPROVED' ? '底板已核准启用' : '底板已停用');
+          baseplateState.reload();
+        },
+      );
+    } finally {
+      setBpBusyId(prev => (prev === bp.id ? null : prev));
+    }
   }
 
   async function handleWizardStep1Upload() {
@@ -304,12 +340,21 @@ export function CertificateTemplatesTab({
     if (!wizardDetail) return;
     const ver = wizardDetail.versions[0];
     if (!ver) return;
+    wizardPreviewAbortRef.current?.abort();
+    const controller = new AbortController();
+    wizardPreviewAbortRef.current = controller;
+    const reqId = ++wizardPreviewReqRef.current;
     if (wizardPreviewUrl) URL.revokeObjectURL(wizardPreviewUrl);
     setWizardPreviewUrl(null);
     await wizardPreviewMut.run(
-      () => certificatesApi.previewTemplatePdf(wizardDetail.template.id, ver.id, {}),
+      () => certificatesApi.previewTemplatePdf(wizardDetail.template.id, ver.id, {}, controller.signal),
       res => {
-        setWizardPreviewUrl(URL.createObjectURL(res.blob));
+        const url = URL.createObjectURL(res.blob);
+        if (wizardPreviewReqRef.current !== reqId || controller.signal.aborted) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        setWizardPreviewUrl(url);
         setWizardPreviewPages(res.pages);
       },
     );
@@ -356,6 +401,7 @@ export function CertificateTemplatesTab({
               ? '证明模板已停用'
               : '证明模板配置已保存',
         );
+        setDetailMappingsDraft(null);
         templateState.reload();
         detailState.reload();
       },
@@ -388,20 +434,32 @@ export function CertificateTemplatesTab({
   }
 
   async function runPreviewPdf(templateId: number, version: CertificateTemplateVersion) {
+    previewAbortRef.current?.abort();
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
     const reqId = ++previewReqRef.current;
     if (previewModal?.blobUrl) URL.revokeObjectURL(previewModal.blobUrl);
     setPreviewModal({ templateId, version, blobUrl: null, pages: 0 });
     await previewMut.run(
-      () => certificatesApi.previewTemplatePdf(templateId, version.id, {}),
+      () => certificatesApi.previewTemplatePdf(templateId, version.id, {}, controller.signal),
       res => {
         const url = URL.createObjectURL(res.blob);
-        if (previewReqRef.current !== reqId) {
+        if (previewReqRef.current !== reqId || controller.signal.aborted) {
           URL.revokeObjectURL(url);
           return;
         }
         setPreviewModal({ templateId, version, blobUrl: url, pages: res.pages });
       },
     );
+  }
+
+  function closePreviewModal() {
+    previewReqRef.current += 1;
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+    if (previewModal?.blobUrl) URL.revokeObjectURL(previewModal.blobUrl);
+    setPreviewModal(null);
+    previewMut.reset();
   }
 
   const wizardCompanyBaseplates = useMemo(() => {
@@ -434,7 +492,7 @@ export function CertificateTemplatesTab({
                 bpForm.setFieldsValue({ auto_approve: true });
                 setBpFile(null);
                 setBpInputKey(k => k + 1);
-                bpMut.reset();
+                bpCreateMut.reset();
                 setBpModalOpen(true);
               }}
             >
@@ -449,14 +507,14 @@ export function CertificateTemplatesTab({
           style={{ marginBottom: 12 }}
           title="红线保护：空白预盖章底板仅用于系统后台叠加生成成品证明 PDF，绝不向员工开放下载，且严格按公司主体隔离绑定。"
         />
-        {bpMut.error && (
+        {bpStatusMut.error && (
           <Alert
             type="error"
             showIcon
             style={{ marginBottom: 8 }}
-            title={bpMut.error.message}
+            title={bpStatusMut.error.message}
             closable
-            onClose={bpMut.reset}
+            onClose={bpStatusMut.reset}
           />
         )}
         {baseplateState.error ? (
@@ -501,7 +559,7 @@ export function CertificateTemplatesTab({
                             <Button
                               type="link"
                               size="small"
-                              loading={bpMut.pending}
+                              loading={bpStatusMut.pending && bpBusyId === bp.id}
                               onClick={() => void handleBaseplateStatus(bp, 'APPROVED')}
                             >
                               核准启用
@@ -512,7 +570,7 @@ export function CertificateTemplatesTab({
                               type="link"
                               size="small"
                               danger
-                              loading={bpMut.pending}
+                              loading={bpStatusMut.pending && bpBusyId === bp.id}
                               onClick={() => void handleBaseplateStatus(bp, 'DISABLED')}
                             >
                               停用
@@ -653,6 +711,7 @@ export function CertificateTemplatesTab({
                       size="small"
                       onClick={() => {
                         saveMut.reset();
+                        setDetailMappingsDraft(null);
                         setDetailId(row.id);
                       }}
                     >
@@ -706,7 +765,7 @@ export function CertificateTemplatesTab({
         onCancel={() => setBpModalOpen(false)}
         onOk={() => void handleCreateBaseplate()}
         okText="上传底板"
-        confirmLoading={bpMut.pending}
+        confirmLoading={bpCreateMut.pending}
       >
         <Form form={bpForm} layout="vertical">
           <Form.Item
@@ -746,7 +805,7 @@ export function CertificateTemplatesTab({
             <Switch />
           </Form.Item>
         </Form>
-        {bpMut.error && <Alert type="error" showIcon title={bpMut.error.message} />}
+        {bpCreateMut.error && <Alert type="error" showIcon title={bpCreateMut.error.message} />}
       </Modal>
 
       {/* 三步建库弹窗 */}
@@ -923,7 +982,14 @@ export function CertificateTemplatesTab({
               />
             )}
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <Button onClick={() => setWizardStep(1)}>上一步修改映射</Button>
+              <Button
+                onClick={() => {
+                  clearWizardPreview();
+                  setWizardStep(1);
+                }}
+              >
+                上一步修改映射
+              </Button>
               <Space>
                 <Button onClick={closeWizard}>仅保存为草稿</Button>
                 <Button
@@ -978,6 +1044,7 @@ export function CertificateTemplatesTab({
         }
         onClose={() => {
           saveMut.reset();
+          setDetailMappingsDraft(null);
           setDetailId(null);
         }}
         extra={
@@ -1175,11 +1242,7 @@ export function CertificateTemplatesTab({
         destroyOnHidden
         title={previewModal ? `证明试填预览（v${previewModal.version.version_no}）` : '证明试填预览'}
         width={880}
-        onCancel={() => {
-          if (previewModal?.blobUrl) URL.revokeObjectURL(previewModal.blobUrl);
-          setPreviewModal(null);
-          previewMut.reset();
-        }}
+        onCancel={closePreviewModal}
         footer={null}
       >
         {previewMut.error && <Alert type="error" showIcon title={previewMut.error.message} />}

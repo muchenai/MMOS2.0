@@ -13,7 +13,7 @@ from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity, UserPersonLink
 
 from ..feishu.apps import business_app
-from ..feishu.bot_client import FeishuBotClient
+from ..feishu.bot_client import FeishuBotClient, MessageDeliveryUnconfirmed
 from ..feishu.oauth_client import FeishuError
 from ..models import FeishuPersonMapping
 
@@ -138,6 +138,7 @@ def verify_unique_active_hr_feishu_recipient(
             person_id=person.pk,
             app_id=hr_app_id,
             tenant__tenant_key__in=allowed_tenants,
+            tenant__status="ACTIVE",
         )
     )
     if len(mappings) > 1:
@@ -165,6 +166,14 @@ def verify_unique_active_hr_feishu_recipient(
                 "飞书登录身份与通讯录人员映射 open_id 不一致，请先核对账号归属",
                 person_id=person_id,
             )
+        ident_uid = (identity.feishu_user_id or "").strip()
+        map_uid = (mapping.user_id or "").strip()
+        if ident_uid and map_uid and ident_uid != map_uid:
+            return _fail(
+                "FEISHU_IDENTITY_MISMATCH",
+                "飞书登录身份与通讯录人员映射 user_id 不一致，请先核对账号归属",
+                person_id=person_id,
+            )
     if emp_no and identity.employee_no and identity.employee_no.strip() != emp_no:
         return _fail(
             "FEISHU_EMPLOYEE_NO_MISMATCH",
@@ -180,6 +189,8 @@ def verify_unique_active_hr_feishu_recipient(
         (mapping.open_id if mapping and mapping.open_id else "") or (identity.open_id or "")
     ).strip()
 
+    import re as _re
+
     if candidate_user_id and not candidate_user_id.startswith(("ou_", "on_", "oc_")):
         receive_id_type = "user_id"
         receive_id = candidate_user_id
@@ -190,6 +201,12 @@ def verify_unique_active_hr_feishu_recipient(
         return _fail(
             "FEISHU_RECIPIENT_INVALID",
             "员工企业飞书账号缺少有效的单聊接收标识（user_id / open_id）",
+            person_id=person_id,
+        )
+    if not _re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", receive_id):
+        return _fail(
+            "FEISHU_RECIPIENT_INVALID",
+            "员工企业飞书单聊接收标识格式非法，禁止推送",
             person_id=person_id,
         )
 
@@ -288,19 +305,37 @@ def deliver_certificate_pdf_via_feishu_bot(
     text_body = format_certificate_delivery_text(certificate_type, person_name)
 
     file_key = client.upload_file(pdf_bytes, file_name, file_type="pdf")
-    text_msg_id = client.send_text(
-        receive_id,
-        text_body,
-        message_key=f"{delivery_key}:text",
-        receive_id_type=receive_id_type,
-        allow_open_id=(receive_id_type == "open_id"),
-    )
-    file_msg_id = client.send_file(
-        receive_id,
-        file_key,
-        message_key=f"{delivery_key}:file",
-        receive_id_type=receive_id_type,
-    )
+    try:
+        # 先发 PDF 成品文件消息：文件获确认 om_ 后，绝不因后续提醒文本失败重试发 PDF
+        file_msg_id = client.send_file(
+            receive_id,
+            file_key,
+            message_key=f"{delivery_key}:file",
+            receive_id_type=receive_id_type,
+        )
+    except MessageDeliveryUnconfirmed as exc:
+        exc.file_key = file_key  # type: ignore[attr-defined]
+        raise
+    except FeishuError as exc:
+        exc.file_key = file_key  # type: ignore[attr-defined]
+        raise
+
+    text_msg_id = ""
+    try:
+        text_msg_id = client.send_text(
+            receive_id,
+            text_body,
+            message_key=f"{delivery_key}:text",
+            receive_id_type=receive_id_type,
+            allow_open_id=(receive_id_type == "open_id"),
+        )
+    except (MessageDeliveryUnconfirmed, FeishuError) as exc:
+        logger.warning(
+            "certificate_feishu_text_after_file_failed delivery_key=%s message_id=%s err=%s",
+            delivery_key,
+            file_msg_id,
+            str(exc),
+        )
     logger.info(
         "certificate_feishu_delivered delivery_key=%s receive_id_type=%s message_id=%s",
         delivery_key,

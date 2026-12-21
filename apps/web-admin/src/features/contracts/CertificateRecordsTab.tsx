@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -28,6 +28,7 @@ const STATUS_META: Record<string, { label: string; color: string }> = {
   NEEDS_REVIEW: { label: '人工复核', color: 'warning' },
   SKIPPED: { label: '已跳过', color: 'default' },
   QUEUED: { label: '排队推送中', color: 'processing' },
+  SENDING: { label: '推送中', color: 'processing' },
   SENT: { label: '已送达本人', color: 'success' },
   FAILED: { label: '发送失败', color: 'error' },
   RESULT_PENDING: { label: '结果待查', color: 'orange' },
@@ -35,10 +36,20 @@ const STATUS_META: Record<string, { label: string; color: string }> = {
 
 const ATTEMPT_STATUS_META: Record<string, { label: string; color: string }> = {
   PENDING: { label: '处理中', color: 'processing' },
+  SENDING: { label: '推送中', color: 'processing' },
   SENT: { label: '已送达', color: 'success' },
   FAILED: { label: '明确失败', color: 'error' },
   RESULT_PENDING: { label: '结果待查', color: 'orange' },
 };
+
+const DEFAULT_CERTIFICATE_TYPES = [
+  '全职离职证明',
+  '在职证明',
+  '薪资证明',
+  '实习证明',
+  '线上单位接收函',
+  '线下单位接收函',
+];
 
 export function CertificateRecordsTab({
   canIssue,
@@ -81,19 +92,39 @@ export function CertificateRecordsTab({
   const [appForm] = Form.useForm();
   const appMut = useMutation();
   const personSearchMut = useMutation();
+  const personSearchSeqRef = useRef(0);
+  const personSearchAbortRef = useRef<AbortController | null>(null);
+  const selectedAppCertType = Form.useWatch('certificate_type', appForm);
+  const isSelectedResignation = Boolean(
+    selectedAppCertType && String(selectedAppCertType).includes('离职证明'),
+  );
 
   // RESULT_PENDING 核查结果弹窗
   const [queryTarget, setQueryTarget] = useState<CertificateRecordItem | null>(null);
   const [queryForm] = Form.useForm();
   const queryMut = useMutation();
+  const selectedQueryStatus = Form.useWatch('resolved_status', queryForm);
 
   // 单条重试
   const retryMut = useMutation();
 
+  useEffect(() => {
+    return () => {
+      personSearchAbortRef.current?.abort();
+    };
+  }, []);
+
   async function searchPeople(q: string) {
+    personSearchAbortRef.current?.abort();
+    const controller = new AbortController();
+    personSearchAbortRef.current = controller;
+    const seq = ++personSearchSeqRef.current;
     await personSearchMut.run(
-      () => contractDispatchApi.resolvePeople({ query: q.trim(), page: 1, limit: 30 }),
-      res => setPersonOptions(res.matched ?? []),
+      () => contractDispatchApi.resolvePeople({ query: q.trim(), page: 1, limit: 30 }, controller.signal),
+      res => {
+        if (personSearchSeqRef.current !== seq || controller.signal.aborted) return;
+        setPersonOptions(res.matched ?? []);
+      },
     );
   }
 
@@ -186,7 +217,7 @@ export function CertificateRecordsTab({
               setTypeFilter(v || '');
               setPage(1);
             }}
-            options={['在职证明', '收入证明', '全职离职证明', '实习证明'].map(t => ({
+            options={DEFAULT_CERTIFICATE_TYPES.map(t => ({
               value: t,
               label: t,
             }))}
@@ -216,7 +247,7 @@ export function CertificateRecordsTab({
                 appForm.resetFields();
                 appForm.setFieldsValue({
                   certificate_type: '在职证明',
-                  source_channel: 'APPROVAL_SYNC',
+                  source_channel: 'HR_MANUAL_EVIDENCE',
                 });
                 appMut.reset();
                 setAppModalOpen(true);
@@ -462,12 +493,24 @@ export function CertificateRecordsTab({
           <Form.Item
             label="证明类型"
             name="certificate_type"
-            rules={[{ required: true, message: '请选择证明类型' }]}
+            rules={[
+              { required: true, message: '请选择证明类型' },
+              {
+                validator: (_, val) => {
+                  if (val && String(val).includes('离职证明')) {
+                    return Promise.reject(
+                      new Error('离职证明严禁手工登记审批凭据，须由离职审批通过 + 离职确认单双签自动触发'),
+                    );
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ]}
           >
             <Select
-              options={['在职证明', '收入证明', '实习证明', '全职离职证明'].map(t => ({
+              options={DEFAULT_CERTIFICATE_TYPES.map(t => ({
                 value: t,
-                label: t,
+                label: t === '全职离职证明' ? `${t}（禁止手工登记）` : t,
               }))}
             />
           </Form.Item>
@@ -478,8 +521,11 @@ export function CertificateRecordsTab({
           >
             <Select
               options={[
-                { value: 'APPROVAL_SYNC', label: '飞书证明审批同步' },
-                { value: 'HR_MANUAL_EVIDENCE', label: '人事按实际审批凭据登记（仅在职/收入/实习）' },
+                {
+                  value: 'HR_MANUAL_EVIDENCE',
+                  label: '人事按实际审批凭据登记（仅非离职证明）',
+                  disabled: isSelectedResignation,
+                },
               ]}
             />
           </Form.Item>
@@ -522,7 +568,26 @@ export function CertificateRecordsTab({
               ]}
             />
           </Form.Item>
-          <Form.Item label="飞书消息标识（确认已送达时必填，以 om_ 开头）" name="confirmed_message_id">
+          <Form.Item
+            label="飞书消息标识（确认已送达时必填，以 om_ 开头）"
+            name="confirmed_message_id"
+            dependencies={['resolved_status']}
+            rules={[
+              {
+                validator: (_, val) => {
+                  if (selectedQueryStatus === 'SENT') {
+                    const clean = String(val ?? '').trim();
+                    if (!clean || !/^om_[a-zA-Z0-9_-]+$/.test(clean)) {
+                      return Promise.reject(
+                        new Error('确认已送达时必须填写合法的飞书消息 ID（以 om_ 开头）'),
+                      );
+                    }
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ]}
+          >
             <Input placeholder="例如 om_xxxxxxxxxxxxxxxx" />
           </Form.Item>
           <Form.Item label="核查备注" name="note">

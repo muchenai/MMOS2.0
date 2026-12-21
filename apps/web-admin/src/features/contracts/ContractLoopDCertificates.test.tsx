@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { CertificateBatchDispatchModal } from './CertificateBatchDispatchModal';
 import { CertificateRecordsTab } from './CertificateRecordsTab';
 import { CertificateTemplatesTab } from './CertificateTemplatesTab';
+import { ContractTemplatesTab } from './ContractTemplatesTab';
+import { HrContractsWorkspace } from './HrContractsWorkspace';
 import { SchoolDocumentsTab } from './SchoolDocumentsTab';
 import { TemplateFieldMappingsEditor } from './TemplateFieldMappingsEditor';
 import {
@@ -10,7 +12,9 @@ import {
   type TemplateFieldMappingItem,
 } from './templateFieldMappings';
 import { contractDispatchApi } from './contractDispatchApi';
+import { contractTemplatesApi } from './contractTemplatesApi';
 import { certificatesApi } from './certificatesApi';
+import { PersonContractsPanel } from '../hr/PersonContractsPanel';
 
 describe('MMOS 2.18.0 Loop D Frontend Components', () => {
   beforeEach(() => {
@@ -243,7 +247,9 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
             {
               id: 901,
               application_no: 'CERT-001',
-              source_channel: 'FEISHU_APPROVAL',
+              source_channel: 'APPROVAL_SYNC',
+              approval_status: 'APPROVED',
+              is_approval_readonly: true,
               evidence_note: '',
               created_at: '2026-12-20T00:00:00Z',
             },
@@ -273,29 +279,33 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
       fingerprint: 'fp_12345',
       samplePersonId: 101,
       sampleItemKey: 'person:101',
+      previewToken: 'tok_preview_123',
     });
-    const dispatchSpy = vi.spyOn(certificatesApi, 'dispatchBatch').mockResolvedValue({
-      id: 88,
-      idempotency_key: 'k',
-      template_id: 21,
-      template_name: '沐晨在职证明标准版',
-      template_version_id: 31,
-      template_version_no: 1,
-      certificate_type: '在职证明',
-      sample_person_id: 101,
-      preview_fingerprint: 'fp_12345',
-      confirmed_scope_summary: {},
-      total_count: 1,
-      queued_count: 1,
-      sent_count: 0,
-      failed_count: 0,
-      result_pending_count: 0,
-      needs_review_count: 0,
-      skipped_count: 0,
-      created_by_name: '管理员',
-      created_at: '2026-12-21T00:00:00Z',
-      records: [],
-    });
+    const dispatchSpy = vi
+      .spyOn(certificatesApi, 'dispatchBatch')
+      .mockRejectedValueOnce(new Error('网络抖动，请重试'))
+      .mockResolvedValue({
+        id: 88,
+        idempotency_key: 'k',
+        template_id: 21,
+        template_name: '沐晨在职证明标准版',
+        template_version_id: 31,
+        template_version_no: 1,
+        certificate_type: '在职证明',
+        sample_person_id: 101,
+        preview_fingerprint: 'fp_12345',
+        confirmed_scope_summary: {},
+        total_count: 1,
+        queued_count: 1,
+        sent_count: 0,
+        failed_count: 0,
+        result_pending_count: 0,
+        needs_review_count: 0,
+        skipped_count: 0,
+        created_by_name: '管理员',
+        created_at: '2026-12-21T00:00:00Z',
+        records: [],
+      });
 
     render(
       <CertificateBatchDispatchModal
@@ -335,15 +345,24 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
       expect(screen.getByTitle('证明批量发送样例预览 PDF')).toBeTruthy();
     });
 
-    // Step 4 -> Step 5 (Dispatch)
-    fireEvent.click(screen.getByRole('button', { name: '确认批量开具并推送飞书本人' }));
+    // Step 4 -> Step 5 (First confirm fails; second confirm MUST reuse identical idempotency_key + preview_token!)
+    fireEvent.click(screen.getByRole('button', { name: /确认批量开具并推送飞书本人/ }));
     await waitFor(() => {
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          template_id: 21,
-          preview_fingerprint: 'fp_12345',
-        }),
-      );
+      expect(screen.getByText('网络抖动，请重试')).toBeTruthy();
+      expect(
+        (screen.getByRole('button', { name: /确认批量开具并推送飞书本人/ }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /确认批量开具并推送飞书本人/ }));
+    await waitFor(() => {
+      expect(dispatchSpy).toHaveBeenCalledTimes(2);
+      const firstCall = dispatchSpy.mock.calls[0]?.[0];
+      const secondCall = dispatchSpy.mock.calls[1]?.[0];
+      expect(firstCall.idempotency_key).toBeTruthy();
+      expect(secondCall.idempotency_key).toBe(firstCall.idempotency_key);
+      expect(secondCall.preview_token).toBe('tok_preview_123');
+      expect(secondCall.preview_fingerprint).toBe('fp_12345');
       expect(screen.getByText(/批次 #88 已受理/)).toBeTruthy();
     });
   });
@@ -482,6 +501,230 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
       expect(screen.getByText('学校实习三方协议')).toBeTruthy();
       expect(screen.getByText('tripartite.pdf')).toBeTruthy();
       expect(screen.getByText('盖章管理')).toBeTruthy();
+    });
+  });
+
+  it('HrContractsWorkspace hides certificate records tab when user only has hr.view_certificate_templates', async () => {
+    vi.spyOn(certificatesApi, 'listBaseplates').mockResolvedValue({
+      total: 0,
+      items: [],
+      company_options: [],
+    });
+    vi.spyOn(certificatesApi, 'listTemplates').mockResolvedValue({
+      total: 0,
+      offset: 0,
+      limit: 100,
+      items: [],
+    });
+    vi.spyOn(certificatesApi, 'variables').mockResolvedValue({
+      groups: [],
+      items: [],
+      default_certificate_types: [],
+    });
+
+    render(
+      <HrContractsWorkspace
+        navigate={vi.fn()}
+        canViewOnboarding={false}
+        canReadHistory={false}
+        canViewTemplates={false}
+        canManageTemplates={false}
+        canViewCertTemplates
+        canIssueCertificates={false}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('证明模板库')).toBeTruthy();
+    });
+    expect(screen.queryByText('证明办理记录')).toBeNull();
+  });
+
+  it('ContractTemplatesTab create modal supports adding custom manual variables and submits field_mappings_json', async () => {
+    vi.spyOn(contractTemplatesApi, 'listTemplates').mockResolvedValue({
+      total: 0,
+      page: 1,
+      page_size: 20,
+      items: [],
+      contract_types: ['劳动合同'],
+    });
+    vi.spyOn(contractTemplatesApi, 'variables').mockResolvedValue({
+      groups: [],
+      items: [],
+      deprecated_variables: [],
+      default_sign_anchors: {},
+    });
+    const createSpy = vi.spyOn(contractTemplatesApi, 'createTemplate').mockResolvedValue({
+      id: 99,
+      code: 'custom_tpl_1',
+      name: '含自定义变量合同',
+      contract_type: '劳动合同',
+      status: 'DRAFT',
+      signing_order: 'corp_first',
+      version_count: 1,
+      allow_manual_select: true,
+      enable_cross_page_seal: false,
+      cross_page_seal_config: {},
+      default_term_config: {},
+      sign_anchors: {},
+      current_version_id: 1,
+      current_version_no: 1,
+      active_rule_count: 0,
+      total_rule_count: 0,
+      updated_by_name: '管理员',
+      created_at: '2026-12-21T00:00:00Z',
+      updated_at: '2026-12-21T00:00:00Z',
+      current_version: {
+        id: 1,
+        template_id: 99,
+        version_no: 1,
+        source_file_path: 'hr/contract-templates/x.docx',
+        file_name: 't.docx',
+        file_sha256: 'abc',
+        declared_variables: ['自定义补贴'],
+        field_mappings: [],
+        detected_anchors: {},
+        sign_anchors_snapshot: {},
+        enable_cross_page_seal_snapshot: false,
+        cross_page_seal_config_snapshot: {},
+        default_term_config_snapshot: {},
+        inspection_ok: true,
+        inspection_errors: [],
+        change_note: '',
+        created_by_id: 1,
+        created_by_name: '管理员',
+        created_at: '2026-12-21T00:00:00Z',
+      },
+      versions: [],
+    });
+
+    render(<ContractTemplatesTab canManage />);
+    fireEvent.click(screen.getByRole('button', { name: '新建合同模板' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('新增自定义占位变量名')).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('例如 labor_ft_2026'), {
+      target: { value: 'custom_tpl_1' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('例如 重庆沐晨-全职劳动合同（标准版）'), {
+      target: { value: '含自定义变量合同' },
+    });
+    fireEvent.change(screen.getByLabelText('新增自定义占位变量名'), {
+      target: { value: '自定义补贴' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '添加人工填变量' }));
+
+    const fileInput = screen.getByLabelText('选择新建模板Word文件') as HTMLInputElement;
+    const docxFile = new File(['PK'], 'tpl.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    fireEvent.change(fileInput, { target: { files: [docxFile] } });
+    fireEvent.click(screen.getByRole('button', { name: '上传并体检' }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledTimes(1);
+      const fd = createSpy.mock.calls[0]?.[0] as FormData;
+      const mappingsJson = String(fd.get('field_mappings_json') ?? '');
+      expect(mappingsJson).toContain('自定义补贴');
+    });
+  });
+
+  it('PersonContractsPanel renders Chinese status labels for certificates and school documents', async () => {
+    vi.spyOn(certificatesApi, 'listRecords').mockResolvedValue({
+      total: 1,
+      offset: 0,
+      limit: 50,
+      can_issue: false,
+      items: [
+        {
+          id: 10,
+          batch_id: 1,
+          person_id: 101,
+          person_name: '张三',
+          employee_no: 'MCE1001',
+          application_id: 1,
+          application_no: 'C-1',
+          application_source: 'HR_MANUAL_EVIDENCE',
+          certificate_type: '在职证明',
+          company_id: 1,
+          company_name: '重庆沐晨人工智能科技有限公司',
+          source_contract_id: 1,
+          template_id: 1,
+          template_name: '在职证明',
+          template_version_id: 1,
+          template_version_no: 1,
+          baseplate_id: 1,
+          baseplate_name: '底板',
+          issue_date: '2026-12-21',
+          has_pdf: true,
+          pdf_sha256: 'abc',
+          delivery_channel: 'FEISHU_BOT',
+          status: 'RESULT_PENDING',
+          skip_or_block_reason: '',
+          latest_message_id: '',
+          latest_sent_at: null,
+          verified_receive_id_masked: '',
+          latest_error_code: '',
+          latest_error_message: '',
+          attempt_count: 1,
+          can_retry: false,
+          can_query_delivery: false,
+          created_by_name: '管理员',
+          created_at: '2026-12-21T00:00:00Z',
+          updated_at: '2026-12-21T00:00:00Z',
+          attempts: [],
+        },
+      ],
+    });
+    vi.spyOn(certificatesApi, 'listSchoolDocuments').mockResolvedValue({
+      total: 1,
+      offset: 0,
+      limit: 50,
+      can_manage: false,
+      company_options: [],
+      items: [
+        {
+          id: 20,
+          person_id: 101,
+          person_name: '张三',
+          employee_no: 'MCE1001',
+          doc_type: 'INTERNSHIP_APPRAISAL',
+          doc_type_label: '学校实习鉴定表',
+          internship_period_start: null,
+          internship_period_end: null,
+          source_contract_id: null,
+          company_id: 1,
+          company_name: '重庆沐晨人工智能科技有限公司',
+          company_resolution_note: '',
+          original_file_name: 'a.pdf',
+          original_file_sha256: 'abc',
+          seal_requested: true,
+          seal_status: 'SEALED',
+          seal_approval_ref: '',
+          has_final_file: true,
+          final_file_name: 'a_sealed.pdf',
+          remark: '',
+          uploaded_by_name: '管理员',
+          created_at: '2026-12-21T00:00:00Z',
+          updated_at: '2026-12-21T00:00:00Z',
+        },
+      ],
+    });
+
+    render(
+      <PersonContractsPanel
+        personId={101}
+        readOnboarding={false}
+        readHistorical={false}
+        readCertificates
+        readSchoolDocuments
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('结果待查')).toBeTruthy();
+      expect(screen.getByText('已用章归档')).toBeTruthy();
     });
   });
 });

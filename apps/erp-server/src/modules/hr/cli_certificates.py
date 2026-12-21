@@ -144,7 +144,16 @@ class CertificateRecordListInput(StrictSchema):
     person_id: PositiveId | None = None
     certificate_type: str = ""
     status: (
-        Literal["NEEDS_REVIEW", "SKIPPED", "QUEUED", "SENT", "FAILED", "RESULT_PENDING"] | None
+        Literal[
+            "NEEDS_REVIEW",
+            "SKIPPED",
+            "QUEUED",
+            "SENDING",
+            "SENT",
+            "FAILED",
+            "RESULT_PENDING",
+        ]
+        | None
     ) = None
     search: str = ""
     offset: int = Field(default=0, ge=0)
@@ -505,7 +514,7 @@ SPECS: tuple[OperationSpec, ...] = (
         idempotency_mode="required",
         idempotency_key_schema=IDEMPOTENCY_KEY_SCHEMA,
         transport="multipart",
-        binary_spec={"file_field": "file", "max_bytes": 20 * 1024 * 1024, "file_optional": False},
+        binary_spec={"file_field": "file", "max_bytes": 10 * 1024 * 1024, "file_optional": False},
     ),
     OperationSpec(
         "hr.school-documents.seal",
@@ -521,7 +530,7 @@ SPECS: tuple[OperationSpec, ...] = (
         idempotency_mode="required",
         idempotency_key_schema=IDEMPOTENCY_KEY_SCHEMA,
         transport="multipart",
-        binary_spec={"file_field": "file", "max_bytes": 20 * 1024 * 1024, "file_optional": True},
+        binary_spec={"file_field": "file", "max_bytes": 10 * 1024 * 1024, "file_optional": True},
     ),
     OperationSpec(
         "hr.school-documents.file",
@@ -534,7 +543,7 @@ SPECS: tuple[OperationSpec, ...] = (
         group="hr",
         title_zh="下载学校原件或盖章成品扫描件",
         transport="download",
-        binary_spec={"max_bytes": 20 * 1024 * 1024},
+        binary_spec={"max_bytes": 10 * 1024 * 1024},
     ),
 )
 
@@ -623,17 +632,24 @@ def handle_download(actor, command_id: str, params: dict):
         response["Cache-Control"] = "private, no-store"
         return response
     if command_id == "hr.certificate-batches.preview-pdf":
-        pdf_bytes, page_count, fingerprint, sample_person_id, sample_item_key = (
-            services.preview_certificate_batch_pdf(actor, params)
-        )
+        (
+            pdf_bytes,
+            page_count,
+            fingerprint,
+            sample_person_id,
+            sample_item_key,
+            preview_token,
+        ) = services.preview_certificate_batch_pdf(actor, params)
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
         response["Content-Disposition"] = 'inline; filename="certificate-batch-sample-preview.pdf"'
         response["X-MMOS-Pdf-Pages"] = str(page_count)
         response["X-MMOS-Preview-Fingerprint"] = fingerprint
+        response["X-MMOS-Preview-Token"] = preview_token
         response["X-MMOS-Sample-Person-Id"] = str(sample_person_id)
         if sample_item_key:
             response["X-MMOS-Sample-Item-Key"] = sample_item_key
         response["Cache-Control"] = "private, no-store"
+        response["Content-Security-Policy"] = "sandbox; default-src 'none'"
         return response
     if command_id == "hr.certificate-records.pdf":
         return services.download_certificate_record_pdf(actor, params["record_id"])
@@ -770,6 +786,7 @@ def handle_write(actor, command_id: str, params: dict):
     if command_id == "hr.certificate-records.resignation-trigger":
         out = services.trigger_resignation_certificate_evaluation_api(actor, params)
         return {
+            "person_id": int(params["person_id"]),
             "triggered": bool(out["triggered"]),
             "deduplicated": bool(out["deduplicated"]),
             "reason": str(out["reason"]),
@@ -830,8 +847,15 @@ def handle_write_result(actor, command_id: str, reference: dict):
         return services.get_certificate_batch_detail(actor, reference["batch_id"])
     if command_id == "hr.certificate-records.resignation-trigger":
         from .use_cases.certificate_dispatch import _require_issue_certificates
+        from .use_cases.contract_batch_dispatch import (
+            _assert_person_visible,
+            _visible_people_scope_and_qs,
+        )
 
         _require_issue_certificates(actor)
+        visible_people_qs, _ = _visible_people_scope_and_qs(actor)
+        if reference.get("person_id") is not None:
+            _assert_person_visible(visible_people_qs, int(reference["person_id"]))
         rec_id = reference.get("record_id")
         if rec_id is not None:
             rec = services.get_certificate_record_detail(actor, int(rec_id))

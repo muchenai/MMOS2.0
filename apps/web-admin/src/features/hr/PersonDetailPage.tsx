@@ -162,14 +162,12 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     ...(readOnboardingCases ||
     readHistoricalContracts ||
     hasBusinessAccess(capabilities, 'hr.issue_certificates') ||
-    hasBusinessAccess(capabilities, 'hr.view_certificate_templates') ||
     hasBusinessAccess(capabilities, 'hr.manage_school_documents') ? [{
       key: 'contracts', label: '合同管理', children: <PersonContractsPanel key={id} personId={id}
         readOnboarding={readOnboardingCases}
         readHistorical={readHistoricalContracts}
         readCertificates={
           hasBusinessAccess(capabilities, 'hr.issue_certificates') ||
-          hasBusinessAccess(capabilities, 'hr.view_certificate_templates') ||
           readHistoricalContracts
         }
         readSchoolDocuments={

@@ -91,6 +91,7 @@ def test_phase4_hr_registry_coverage_and_security_invariants():
         "hr:person:attachment:read",
         "hr:contract-batch:read",
         "hr:contract-scenario:read",
+        "hr:certificate-template:read",
         "hr:certificate-dispatch:read",
         "hr:school-document:read",
     }

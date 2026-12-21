@@ -212,7 +212,7 @@ export function HrContractsWorkspace({
         ),
       });
     }
-    if (canIssueCertificates || canViewCertTemplates || canReadHistory) {
+    if (canIssueCertificates || canReadHistory) {
       tabs.push({
         key: 'certificate-records',
         label: '证明办理记录',

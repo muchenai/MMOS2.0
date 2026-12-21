@@ -84,6 +84,18 @@ def onboarding_page_capabilities(actor):
     capabilities["hr.dispatch_contracts"] = permits_contract_template_action(
         actor, "hr.dispatch_contracts"
     )
+    capabilities["hr.view_certificate_templates"] = permits_contract_template_action(
+        actor, "hr.view_certificate_templates"
+    )
+    capabilities["hr.manage_certificate_templates"] = permits_contract_template_action(
+        actor, "hr.manage_certificate_templates"
+    )
+    capabilities["hr.issue_certificates"] = permits_contract_template_action(
+        actor, "hr.issue_certificates"
+    )
+    capabilities["hr.manage_school_documents"] = permits_contract_template_action(
+        actor, "hr.manage_school_documents"
+    )
     return capabilities
 
 

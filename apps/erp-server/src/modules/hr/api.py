@@ -2528,6 +2528,7 @@ def preview_certificate_template_version_pdf(
     response["X-MMOS-Pdf-Pages"] = str(page_count)
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "sandbox; default-src 'none'"
     return response
 
 
@@ -2588,18 +2589,25 @@ def preflight_certificate_batch(request, payload: CertificateBatchPreflightIn):
 )
 @sensitive_variables()
 def preview_certificate_batch_pdf(request, payload: CertificateBatchPreviewPdfIn):
-    pdf_bytes, page_count, fingerprint, sample_person_id, sample_item_key = (
-        services.preview_certificate_batch_pdf(request.auth, payload.model_dump())
-    )
+    (
+        pdf_bytes,
+        page_count,
+        fingerprint,
+        sample_person_id,
+        sample_item_key,
+        preview_token,
+    ) = services.preview_certificate_batch_pdf(request.auth, payload.model_dump())
     response = HttpResponse(pdf_bytes, content_type="application/pdf")
     response["Content-Disposition"] = 'inline; filename="certificate-batch-sample-preview.pdf"'
     response["X-MMOS-Pdf-Pages"] = str(page_count)
     response["X-MMOS-Preview-Fingerprint"] = fingerprint
+    response["X-MMOS-Preview-Token"] = preview_token
     response["X-MMOS-Sample-Person-Id"] = str(sample_person_id)
     if sample_item_key:
         response["X-MMOS-Sample-Item-Key"] = sample_item_key
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "sandbox; default-src 'none'"
     return response
 
 

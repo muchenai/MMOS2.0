@@ -296065,6 +296065,7 @@
                 "type": "object"
               },
               "issue_date": {
+                "format": "date",
                 "title": "Issue Date",
                 "type": "string"
               },
@@ -296205,7 +296206,13 @@
                 "title": "Application No",
                 "type": "string"
               },
+              "approval_status": {
+                "default": "APPROVED",
+                "title": "Approval Status",
+                "type": "string"
+              },
               "created_at": {
+                "format": "date-time",
                 "title": "Created At",
                 "type": "string"
               },
@@ -296216,6 +296223,11 @@
               "id": {
                 "title": "Id",
                 "type": "integer"
+              },
+              "is_approval_readonly": {
+                "default": false,
+                "title": "Is Approval Readonly",
+                "type": "boolean"
               },
               "source_channel": {
                 "title": "Source Channel",
@@ -296657,6 +296669,11 @@
             "title": "Preview Fingerprint",
             "type": "string"
           },
+          "preview_token": {
+            "default": "",
+            "title": "Preview Token",
+            "type": "string"
+          },
           "sample_person_id": {
             "anyOf": [
               {
@@ -296884,8 +296901,15 @@
                 "type": "string"
               },
               "company_id": {
-                "title": "Company Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Company Id"
               },
               "company_name": {
                 "title": "Company Name",
@@ -296917,9 +296941,16 @@
                 "type": "integer"
               },
               "issue_date": {
-                "format": "date",
-                "title": "Issue Date",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Issue Date"
               },
               "latest_error_code": {
                 "title": "Latest Error Code",
@@ -297415,8 +297446,15 @@
                 "type": "string"
               },
               "company_id": {
-                "title": "Company Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Company Id"
               },
               "company_name": {
                 "title": "Company Name",
@@ -297448,9 +297486,16 @@
                 "type": "integer"
               },
               "issue_date": {
-                "format": "date",
-                "title": "Issue Date",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Issue Date"
               },
               "latest_error_code": {
                 "title": "Latest Error Code",
@@ -297894,6 +297939,7 @@
                   "NEEDS_REVIEW",
                   "SKIPPED",
                   "QUEUED",
+                  "SENDING",
                   "SENT",
                   "FAILED",
                   "RESULT_PENDING"
@@ -298105,8 +298151,15 @@
                 "type": "string"
               },
               "company_id": {
-                "title": "Company Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Company Id"
               },
               "company_name": {
                 "title": "Company Name",
@@ -298138,9 +298191,16 @@
                 "type": "integer"
               },
               "issue_date": {
-                "format": "date",
-                "title": "Issue Date",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Issue Date"
               },
               "latest_error_code": {
                 "title": "Latest Error Code",
@@ -298552,8 +298612,15 @@
             "type": "string"
           },
           "company_id": {
-            "title": "Company Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
           },
           "company_name": {
             "title": "Company Name",
@@ -298585,9 +298652,16 @@
             "type": "integer"
           },
           "issue_date": {
-            "format": "date",
-            "title": "Issue Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
           },
           "latest_error_code": {
             "title": "Latest Error Code",
@@ -299059,8 +299133,15 @@
             "type": "string"
           },
           "company_id": {
-            "title": "Company Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
           },
           "company_name": {
             "title": "Company Name",
@@ -299092,9 +299173,16 @@
             "type": "integer"
           },
           "issue_date": {
-            "format": "date",
-            "title": "Issue Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
           },
           "latest_error_code": {
             "title": "Latest Error Code",
@@ -299475,8 +299563,15 @@
             "type": "string"
           },
           "company_id": {
-            "title": "Company Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
           },
           "company_name": {
             "title": "Company Name",
@@ -299508,9 +299603,16 @@
             "type": "integer"
           },
           "issue_date": {
-            "format": "date",
-            "title": "Issue Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
           },
           "latest_error_code": {
             "title": "Latest Error Code",
@@ -299989,7 +300091,7 @@
       "binary_spec": {
         "file_field": "file",
         "file_optional": false,
-        "max_bytes": 20971520
+        "max_bytes": 10485760
       },
       "cli_path": [
         "hr",
@@ -300236,7 +300338,7 @@
       "binary_spec": {
         "file_field": "file",
         "file_optional": true,
-        "max_bytes": 20971520
+        "max_bytes": 10485760
       },
       "cli_path": [
         "hr",
@@ -300508,7 +300610,7 @@
       "audit_action": "cli_command",
       "availability": "available",
       "binary_spec": {
-        "max_bytes": 20971520
+        "max_bytes": 10485760
       },
       "cli_path": [
         "hr",
@@ -325849,7 +325951,6 @@
         "payroll:cost-rate:read",
         "payroll:position-cost:read",
         "hr:candidate:read",
-        "hr:certificate-template:read",
         "hr:contract-template:read",
         "hr:contract:read",
         "hr:onboarding-material:read",
@@ -325999,7 +326100,6 @@
       "risk": "read",
       "scopes": [
         "hr:candidate:read",
-        "hr:certificate-template:read",
         "hr:contract-template:read",
         "hr:contract:read",
         "hr:onboarding-material:read",

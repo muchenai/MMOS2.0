@@ -22393,6 +22393,11 @@ export interface components {
             items: components["schemas"]["CertificateBatchItemIn"][];
             /** Preview Fingerprint */
             preview_fingerprint: string;
+            /**
+             * Preview Token
+             * @default
+             */
+            preview_token: string;
             /** Sample Person Id */
             sample_person_id?: number | null;
             /**
@@ -22493,7 +22498,10 @@ export interface components {
             field_overrides: {
                 [key: string]: string;
             };
-            /** Issue Date */
+            /**
+             * Issue Date
+             * Format: date
+             */
             issue_date: string;
             /** Item Key */
             item_key: string;
@@ -22604,12 +22612,25 @@ export interface components {
         CertificateCandidateApplicationOut: {
             /** Application No */
             application_no: string;
-            /** Created At */
+            /**
+             * Approval Status
+             * @default APPROVED
+             */
+            approval_status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
             created_at: string;
             /** Evidence Note */
             evidence_note: string;
             /** Id */
             id: number;
+            /**
+             * Is Approval Readonly
+             * @default false
+             */
+            is_approval_readonly: boolean;
             /** Source Channel */
             source_channel: string;
         };
@@ -22758,7 +22779,7 @@ export interface components {
             /** Certificate Type */
             certificate_type: string;
             /** Company Id */
-            company_id: number;
+            company_id: number | null;
             /** Company Name */
             company_name: string;
             /**
@@ -22776,11 +22797,8 @@ export interface components {
             has_pdf: boolean;
             /** Id */
             id: number;
-            /**
-             * Issue Date
-             * Format: date
-             */
-            issue_date: string;
+            /** Issue Date */
+            issue_date: string | null;
             /** Latest Error Code */
             latest_error_code: string;
             /** Latest Error Message */

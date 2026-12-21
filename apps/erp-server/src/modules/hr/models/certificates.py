@@ -344,6 +344,7 @@ class CertificateRecord(models.Model):
         NEEDS_REVIEW = "NEEDS_REVIEW", "待核对"
         SKIPPED = "SKIPPED", "已跳过"
         QUEUED = "QUEUED", "排队推送中"
+        SENDING = "SENDING", "推送中"
         SENT = "SENT", "已发送"
         FAILED = "FAILED", "发送失败"
         RESULT_PENDING = "RESULT_PENDING", "结果待查"
@@ -425,6 +426,16 @@ class CertificateRecord(models.Model):
     class Meta:
         db_table = "hr_certificate_record"
         default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["application"],
+                condition=models.Q(
+                    application__isnull=False,
+                    status__in=["QUEUED", "SENDING", "SENT", "RESULT_PENDING"],
+                ),
+                name="hr_cert_rec_active_app_uq",
+            ),
+        ]
         indexes = [
             models.Index(fields=["person", "-created_at"], name="hr_cert_rec_p_created_idx"),
             models.Index(fields=["status", "-created_at"], name="hr_cert_rec_st_created_idx"),

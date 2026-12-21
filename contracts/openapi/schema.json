@@ -22315,6 +22315,11 @@
             "title": "Preview Fingerprint",
             "type": "string"
           },
+          "preview_token": {
+            "default": "",
+            "title": "Preview Token",
+            "type": "string"
+          },
           "sample_person_id": {
             "anyOf": [
               {
@@ -22562,6 +22567,7 @@
             "type": "object"
           },
           "issue_date": {
+            "format": "date",
             "title": "Issue Date",
             "type": "string"
           },
@@ -22872,7 +22878,13 @@
             "title": "Application No",
             "type": "string"
           },
+          "approval_status": {
+            "default": "APPROVED",
+            "title": "Approval Status",
+            "type": "string"
+          },
           "created_at": {
+            "format": "date-time",
             "title": "Created At",
             "type": "string"
           },
@@ -22883,6 +22895,11 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_approval_readonly": {
+            "default": false,
+            "title": "Is Approval Readonly",
+            "type": "boolean"
           },
           "source_channel": {
             "title": "Source Channel",
@@ -23297,8 +23314,15 @@
             "type": "string"
           },
           "company_id": {
-            "title": "Company Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
           },
           "company_name": {
             "title": "Company Name",
@@ -23330,9 +23354,16 @@
             "type": "integer"
           },
           "issue_date": {
-            "format": "date",
-            "title": "Issue Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
           },
           "latest_error_code": {
             "title": "Latest Error Code",

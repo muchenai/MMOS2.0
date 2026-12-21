@@ -1853,6 +1853,11 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                 starts_on = _parse_date_flexible(row["resolved_fields"].get("合同开始日期"))
                 ends_on = _parse_date_flexible(row["resolved_fields"].get("合同结束日期"))
                 is_main = is_main_contract({"contract_type": row["contract_type"]})
+                resolved_category = (
+                    "RESIGNATION_CONFIRMATION"
+                    if "离职确认" in str(row["contract_type"] or "")
+                    else ("MAIN" if is_main is not False else "AUXILIARY")
+                )
                 contract_details: dict[str, Any] = {
                     "source": WORD_PDF_SOURCE,
                     "state": "launch_pending",
@@ -1867,7 +1872,7 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     "scene": row["scene"],
                     "company_id": row["company_id"],
                     "signing_entity_config_id": row["signing_entity_config_id"],
-                    "contract_category": "MAIN" if is_main is not False else "AUXILIARY",
+                    "contract_category": resolved_category,
                     "contract_type": row["contract_type"],
                     "employment_type_snapshot": row.get("employment_type") or "",
                     "template_code": row["template_code"],
@@ -2908,7 +2913,18 @@ def _advance_linked_business_state_on_signed(contract: EmploymentContract) -> No
         from .certificate_dispatch import evaluate_resignation_certificate_readiness
 
         pid_for_cert = int(person_id)
-        transaction.on_commit(lambda: evaluate_resignation_certificate_readiness(pid_for_cert))
+
+        def _safe_eval_resign_cert() -> None:
+            try:
+                evaluate_resignation_certificate_readiness(pid_for_cert)
+            except Exception:
+                logger.warning(
+                    "resignation_cert_trigger_on_contract_signed_failed person_id=%s",
+                    pid_for_cert,
+                    exc_info=True,
+                )
+
+        transaction.on_commit(_safe_eval_resign_cert)
 
 
 def _archive_signed_pdf_idempotent(
@@ -3267,9 +3283,13 @@ def claim_external_fadada_contract(
                 "onboarding_id": payload.get("onboarding_id"),
                 "renewal_id": payload.get("renewal_id"),
                 "contract_category": (
-                    "MAIN"
-                    if is_main_contract({"contract_type": contract_type}) is not False
-                    else "AUXILIARY"
+                    "RESIGNATION_CONFIRMATION"
+                    if "离职确认" in str(contract_type or "")
+                    else (
+                        "MAIN"
+                        if is_main_contract({"contract_type": contract_type}) is not False
+                        else "AUXILIARY"
+                    )
                 ),
                 "contract_type": contract_type,
                 "provider_status": provider_status,

@@ -160,6 +160,7 @@ export const certificatesApi = {
     template_id: number,
     version_id: number,
     body?: { field_overrides?: Record<string, string> },
+    signal?: AbortSignal,
   ): Promise<{ blob: Blob; pages: number }> => {
     const token = csrfCookie();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -171,10 +172,11 @@ export const certificatesApi = {
         credentials: 'same-origin',
         headers,
         body: JSON.stringify(body ?? {}),
+        signal,
       },
     );
     if (!response.ok) {
-      handleAuthEvents(response.status);
+      handleAuthEvents(response.status, signal);
       throw new ApiError(response.status, await parseErrorDetail(response));
     }
     return {
@@ -210,12 +212,14 @@ export const certificatesApi = {
 
   previewBatchPdf: async (
     body: CertificateBatchPreviewPdfIn,
+    signal?: AbortSignal,
   ): Promise<{
     blob: Blob;
     pages: number;
     fingerprint: string;
     samplePersonId: number | null;
     sampleItemKey: string;
+    previewToken: string;
   }> => {
     const token = csrfCookie();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -225,9 +229,10 @@ export const certificatesApi = {
       credentials: 'same-origin',
       headers,
       body: JSON.stringify(body),
+      signal,
     });
     if (!response.ok) {
-      handleAuthEvents(response.status);
+      handleAuthEvents(response.status, signal);
       throw new ApiError(response.status, await parseErrorDetail(response));
     }
     const rawSample = response.headers.get('X-MMOS-Sample-Person-Id');
@@ -237,6 +242,7 @@ export const certificatesApi = {
       fingerprint: response.headers.get('X-MMOS-Preview-Fingerprint') || '',
       samplePersonId: rawSample ? Number(rawSample) : null,
       sampleItemKey: response.headers.get('X-MMOS-Sample-Item-Key') || '',
+      previewToken: response.headers.get('X-MMOS-Preview-Token') || '',
     };
   },
 

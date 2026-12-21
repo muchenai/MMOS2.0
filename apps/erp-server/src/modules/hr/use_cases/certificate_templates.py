@@ -25,10 +25,13 @@ from modules.organization.models import Organization
 
 from ..models import (
     CertificateBaseplate,
+    CertificateDispatchBatch,
+    CertificateRecord,
     CertificateTemplate,
     CertificateTemplateVersion,
 )
 from .contract_docx_render import (
+    MAX_BASEPLATE_PIXELS,
     MAX_DOCX_UPLOAD_BYTES,
     ContractRenderError,
     build_certificate_mock_context,
@@ -37,15 +40,28 @@ from .contract_docx_render import (
     inspect_certificate_docx,
     list_certificate_variables_payload,
     render_docx_bytes,
+    render_preview_pdf_cached,
 )
 from .onboarding_access import permits_contract_template_action
 
 logger = logging.getLogger("modules.hr.certificate_templates")
 
 _CODE_RE = re.compile(r"^[a-zA-Z0-9_-]{2,64}$")
+_CERT_TPL_PATH_RE = re.compile(
+    r"^hr/certificate-templates/[A-Za-z0-9_.-]+/v\d*_[0-9a-f]+_[0-9a-f]+\.docx$"
+)
 MAX_BASEPLATE_BYTES = 10 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 PDF_MAGIC = b"%PDF"
+
+
+def _all_active_company_names() -> list[str]:
+    return list(
+        Organization.objects.filter(organization_type="COMPANY", status="ACTIVE").values_list(
+            "organization_name", flat=True
+        )
+    )
+
 
 DEFAULT_CERTIFICATE_TYPES: tuple[str, ...] = (
     "全职离职证明",
@@ -246,8 +262,40 @@ def create_certificate_baseplate(
     file_name = (getattr(uploaded_file, "name", "") or "baseplate.pdf").strip()[:255]
     lower_name = file_name.lower()
     if lower_name.endswith(".pdf") and raw_bytes.startswith(PDF_MAGIC):
+        import io as _io
+
+        from pypdf import PdfReader
+
+        try:
+            reader = PdfReader(_io.BytesIO(raw_bytes))
+            if reader.is_encrypted:
+                raise HttpError(422, "PDF 预盖章底板已加密，请上传未加密的 PDF 文件")
+            if len(reader.pages) < 1:
+                raise HttpError(422, "PDF 预盖章底板页数为 0，请上传有效底板")
+        except HttpError:
+            raise
+        except Exception:
+            raise HttpError(422, "PDF 预盖章底板文件已损坏或无法解析") from None
         file_type = CertificateBaseplate.FileType.PDF
     elif lower_name.endswith(".png") and raw_bytes.startswith(PNG_MAGIC):
+        import io as _io
+
+        from PIL import Image
+
+        try:
+            with Image.open(_io.BytesIO(raw_bytes)) as img:
+                img.verify()
+            with Image.open(_io.BytesIO(raw_bytes)) as img2:
+                if img2.width <= 0 or img2.height <= 0:
+                    raise HttpError(422, "PNG 预盖章底板尺寸非法")
+                if img2.width * img2.height > MAX_BASEPLATE_PIXELS:
+                    raise HttpError(
+                        422, "PNG 预盖章底板像素过大（上限 4000 万像素），请压缩后再上传"
+                    )
+        except HttpError:
+            raise
+        except Exception:
+            raise HttpError(422, "PNG 预盖章底板文件已损坏或无法解析") from None
         file_type = CertificateBaseplate.FileType.PNG
     else:
         raise HttpError(422, "预盖章底板仅支持有效的 PDF 或 PNG 文件")
@@ -311,6 +359,7 @@ def update_certificate_baseplate_status(
     *,
     status: str,
     name: str | None = None,
+    reason: str = "",
 ) -> dict[str, Any]:
     _require_manage_cert_templates(actor)
     target_status = str(status or "").strip().upper()
@@ -330,7 +379,7 @@ def update_certificate_baseplate_status(
             raise HttpError(422, "已核准或已停用的底板不可退回草稿状态")
         if target_status == CertificateBaseplate.Status.DISABLED:
             in_use = CertificateTemplate.objects.filter(
-                baseplate_id=bp.pk,
+                Q(baseplate_id=bp.pk) | Q(current_version__baseplate_id=bp.pk),
                 status=CertificateTemplate.Status.PUBLISHED,
             ).exists()
             if in_use:
@@ -354,6 +403,7 @@ def update_certificate_baseplate_status(
             object_id=str(bp.pk),
             before={"status": before_st},
             after={"status": bp.status, "company_id": bp.company_id},
+            reason=(reason or "").strip()[:200],
         )
 
     names = iam.user_display_names([uid for uid in (bp.approved_by_id, bp.created_by_id) if uid])
@@ -539,6 +589,7 @@ def create_certificate_template(
     uploaded_file,
     baseplate_id: int | None = None,
     field_mappings_raw: str | list | None = None,
+    allow_manual_select: bool = True,
     change_note: str = "",
 ) -> dict[str, Any]:
     """新建证明模板并上传 v1 .docx（保存为 DRAFT，事务外写 TOS）。"""
@@ -571,6 +622,7 @@ def create_certificate_template(
             raw_bytes,
             file_name,
             expected_company_name=company.organization_name,
+            other_company_names=_all_active_company_names(),
             field_mappings=input_mappings,
             strict_unmapped=False,
         )
@@ -593,6 +645,7 @@ def create_certificate_template(
                 company=company,
                 certificate_type=clean_type[:64],
                 baseplate=bp,
+                allow_manual_select=bool(allow_manual_select),
                 status=CertificateTemplate.Status.DRAFT,
                 created_by=actor,
                 updated_by=actor,
@@ -680,6 +733,7 @@ def upload_certificate_template_version(
             raw_bytes,
             file_name,
             expected_company_name=tpl.company.organization_name,
+            other_company_names=_all_active_company_names(),
             field_mappings=input_mappings,
             strict_unmapped=bool(publish_immediately),
         )
@@ -706,6 +760,22 @@ def upload_certificate_template_version(
 
     try:
         with transaction.atomic():
+            if publish_immediately:
+                Organization.objects.select_for_update().filter(pk=tpl.company_id).first()
+                if bp is not None:
+                    bp_locked = (
+                        CertificateBaseplate.objects.select_for_update()
+                        .filter(
+                            pk=bp.pk,
+                            company_id=tpl.company_id,
+                            status=CertificateBaseplate.Status.APPROVED,
+                        )
+                        .first()
+                    )
+                    if bp_locked is None:
+                        raise HttpError(
+                            409, "所选预盖章底板已被停用或状态变更，请重新选择同公司已核准底板"
+                        )
             locked = (
                 CertificateTemplate.objects.select_for_update()
                 .select_related("company")
@@ -820,7 +890,11 @@ def update_certificate_template(
     ):
         raise HttpError(422, "已发布或已停用的证明模板不可退回草稿状态")
 
-    target_ver_id = payload.get("activate_version_id") or tpl.current_version_id
+    target_ver_id = (
+        payload.get("current_version_id")
+        or payload.get("activate_version_id")
+        or tpl.current_version_id
+    )
     target_ver = (
         CertificateTemplateVersion.objects.filter(pk=target_ver_id, template_id=tpl.pk).first()
         if target_ver_id
@@ -833,11 +907,13 @@ def update_certificate_template(
     will_publish = target_status == CertificateTemplate.Status.PUBLISHED
     bp = _validate_baseplate_for_company(eff_bp_id, tpl.company_id, require_approved=will_publish)
 
-    eff_mappings = (
-        _parse_mappings_json(payload["field_mappings"])
-        if "field_mappings" in payload and payload["field_mappings"] is not None
-        else list(target_ver.field_mappings or [])
-    )
+    explicit_mappings = "field_mappings" in payload and payload["field_mappings"] is not None
+    if explicit_mappings:
+        eff_mappings = [
+            {**m, "confirmed": True} for m in _parse_mappings_json(payload["field_mappings"])
+        ]
+    else:
+        eff_mappings = list(target_ver.field_mappings or [])
 
     # 事务外读取 Word 并重做校验与发布前试渲染
     try:
@@ -851,6 +927,7 @@ def update_certificate_template(
             source_bytes,
             target_ver.file_name,
             expected_company_name=tpl.company.organization_name,
+            other_company_names=_all_active_company_names(),
             field_mappings=eff_mappings,
             strict_unmapped=will_publish,
         )
@@ -871,6 +948,22 @@ def update_certificate_template(
         )
 
     with transaction.atomic():
+        if will_publish:
+            Organization.objects.select_for_update().filter(pk=tpl.company_id).first()
+            if bp is not None:
+                bp_locked = (
+                    CertificateBaseplate.objects.select_for_update()
+                    .filter(
+                        pk=bp.pk,
+                        company_id=tpl.company_id,
+                        status=CertificateBaseplate.Status.APPROVED,
+                    )
+                    .first()
+                )
+                if bp_locked is None:
+                    raise HttpError(
+                        409, "所选预盖章底板已被停用或状态变更，请重新选择同公司已核准底板"
+                    )
         locked = CertificateTemplate.objects.select_for_update().get(pk=template_id)
         if (
             locked.status
@@ -885,25 +978,65 @@ def update_certificate_template(
             locked.certificate_type = str(payload["certificate_type"]).strip()[:64]
         if "allow_manual_select" in payload and payload["allow_manual_select"] is not None:
             locked.allow_manual_select = bool(payload["allow_manual_select"])
-        locked.baseplate = bp
-        locked.current_version = target_ver
 
-        # 更新目标版本的映射配置（草稿调整或发布前定稿）
-        if "field_mappings" in payload or "baseplate_id" in payload:
-            target_ver.field_mappings = inspection.suggested_field_mappings
-            target_ver.baseplate = bp
-            target_ver.inspection_ok = True
-            target_ver.inspection_errors = []
-            target_ver.inspection_warnings = inspection.warnings
-            target_ver.save(
-                update_fields=[
-                    "field_mappings",
-                    "baseplate",
-                    "inspection_ok",
-                    "inspection_errors",
-                    "inspection_warnings",
-                ]
+        mutating_version_config = explicit_mappings or (
+            "baseplate_id" in payload and payload.get("baseplate_id") != target_ver.baseplate_id
+        )
+        is_disabling = target_status == CertificateTemplate.Status.DISABLED
+
+        final_ver = target_ver
+        if mutating_version_config and not is_disabling:
+            ver_referenced = (
+                locked.status == CertificateTemplate.Status.PUBLISHED
+                or CertificateRecord.objects.filter(template_version_id=target_ver.pk).exists()
+                or CertificateDispatchBatch.objects.filter(
+                    template_version_id=target_ver.pk
+                ).exists()
             )
+            if ver_referenced:
+                max_ver = (
+                    CertificateTemplateVersion.objects.filter(template_id=locked.pk).aggregate(
+                        m=Max("version_no")
+                    )["m"]
+                    or 0
+                )
+                final_ver = CertificateTemplateVersion.objects.create(
+                    template=locked,
+                    version_no=max_ver + 1,
+                    baseplate=bp if bp is not None else target_ver.baseplate,
+                    source_file_path=target_ver.source_file_path,
+                    file_name=target_ver.file_name,
+                    file_sha256=target_ver.file_sha256,
+                    declared_variables=inspection.declared_variables,
+                    field_mappings=inspection.suggested_field_mappings,
+                    inspection_ok=True,
+                    inspection_errors=[],
+                    inspection_warnings=inspection.warnings,
+                    change_note=(payload.get("change_note") or "调整字段映射或预盖章底板").strip()[
+                        :500
+                    ],
+                    created_by=actor,
+                )
+            else:
+                target_ver.field_mappings = inspection.suggested_field_mappings
+                if bp is not None or "baseplate_id" in payload:
+                    target_ver.baseplate = bp
+                target_ver.inspection_ok = True
+                target_ver.inspection_errors = []
+                target_ver.inspection_warnings = inspection.warnings
+                target_ver.save(
+                    update_fields=[
+                        "field_mappings",
+                        "baseplate",
+                        "inspection_ok",
+                        "inspection_errors",
+                        "inspection_warnings",
+                    ]
+                )
+
+        if not is_disabling:
+            locked.baseplate = bp
+            locked.current_version = final_ver
 
         if will_publish:
             CertificateTemplate.objects.select_for_update().filter(
@@ -938,9 +1071,10 @@ def update_certificate_template(
                 "company_id": locked.company_id,
                 "certificate_type": locked.certificate_type,
                 "status": locked.status,
-                "version_no": target_ver.version_no,
-                "baseplate_id": bp.pk if bp else None,
+                "version_no": final_ver.version_no,
+                "baseplate_id": (locked.baseplate_id if is_disabling else (bp.pk if bp else None)),
             },
+            reason=(payload.get("change_note") or "").strip()[:200],
         )
 
     return get_certificate_template_detail(actor, template_id)
@@ -954,7 +1088,7 @@ def preview_certificate_template_version_pdf(
     field_overrides: dict[str, Any] | None = None,
     converter=None,
 ) -> tuple[bytes, int]:
-    """证明模板试填预览 PDF（若已绑定底板则自动叠加预盖章底板；绝不触发任何飞书推送）。"""
+    """证明模板试填预览 PDF（2 路并发限流；若已绑定底板则自动叠加预盖章底板；绝不触发飞书推送）。"""
 
     _require_view_cert_templates(actor)
     ver = (
@@ -966,6 +1100,8 @@ def preview_certificate_template_version_pdf(
     )
     if ver is None:
         raise HttpError(404, "证明模板版本不存在")
+    if not _CERT_TPL_PATH_RE.fullmatch((ver.source_file_path or "").replace("\\", "/")):
+        raise HttpError(404, "证明模板底稿路径无效")
 
     bp = ver.baseplate or ver.template.baseplate
     try:
@@ -981,15 +1117,19 @@ def preview_certificate_template_version_pdf(
         overrides=field_overrides,
     )
     try:
-        filled_docx = render_docx_bytes(source_bytes, context)
-        content_pdf, page_count, _ = convert_docx_to_pdf(filled_docx, converter=converter)
+        content_pdf, page_count, _, _ = render_preview_pdf_cached(
+            source_bytes=source_bytes,
+            context=context,
+            converter=converter,
+        )
         if bp is not None:
             with default_storage.open(bp.file_path, "rb") as fh:
                 bp_bytes = fh.read()
             return compose_certificate_pdf_with_baseplate(content_pdf, bp_bytes, bp.file_type)
         return content_pdf, page_count
     except ContractRenderError as exc:
-        raise HttpError(422, exc.message) from None
+        status_code = 503 if exc.code == "PREVIEW_BUSY" else 422
+        raise HttpError(status_code, exc.message) from None
     except OSError:
         raise HttpError(422, "无法读取预盖章底板文件") from None
 
@@ -1003,6 +1143,8 @@ def download_certificate_template_version(actor, template_id: int, version_id: i
     )
     if ver is None:
         raise HttpError(404, "证明模板版本不存在")
+    if not _CERT_TPL_PATH_RE.fullmatch((ver.source_file_path or "").replace("\\", "/")):
+        raise HttpError(404, "证明模板底稿路径无效")
     try:
         stream = default_storage.open(ver.source_file_path, "rb")
     except OSError:
@@ -1015,4 +1157,5 @@ def download_certificate_template_version(actor, template_id: int, version_id: i
     )
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "sandbox; default-src 'none'"
     return response

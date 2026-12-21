@@ -20,6 +20,8 @@ from tests.granular_helpers import grant_operation
 
 from modules.hr import services as hr_services
 from modules.hr.models import (
+    CertificateApplication,
+    CertificateDeliveryAttempt,
     CertificateRecord,
     CertificateTemplate,
     EmploymentAssignment,
@@ -28,6 +30,7 @@ from modules.hr.models import (
     PersonnelChange,
     Resignation,
 )
+from modules.hr.use_cases.onboarding_access import onboarding_page_capabilities
 from modules.iam.models import (
     BusinessPermissionCutover,
     FeishuIdentity,
@@ -108,6 +111,8 @@ def _setup_world(monkeypatch, tmp_path, settings):
     """Build two companies, departments, HR superuser, employees, and HR Feishu mappings."""
     from django.core.files.storage import FileSystemStorage
 
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "cli_hr_test"
     settings.FEISHU_HR_APP_ID = "cli_hr_test"
     settings.FEISHU_HR_APP_SECRET = "sec_hr_test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant_hr_test"]
@@ -117,12 +122,16 @@ def _setup_world(monkeypatch, tmp_path, settings):
     monkeypatch.setattr("modules.hr.use_cases.certificate_dispatch.default_storage", storage)
     monkeypatch.setattr("modules.hr.use_cases.school_documents.default_storage", storage)
     monkeypatch.setattr(
+        "modules.hr.use_cases.contract_docx_render.convert_docx_to_pdf",
+        lambda b, converter=None, **_kwargs: (_make_minimal_pdf(1), 1, (595.0, 842.0)),
+    )
+    monkeypatch.setattr(
         "modules.hr.use_cases.certificate_templates.convert_docx_to_pdf",
-        lambda b, converter=None: (_make_minimal_pdf(1), 1, "mock"),
+        lambda b, converter=None, **_kwargs: (_make_minimal_pdf(1), 1, (595.0, 842.0)),
     )
     monkeypatch.setattr(
         "modules.hr.use_cases.certificate_dispatch.convert_docx_to_pdf",
-        lambda b, converter=None: (_make_minimal_pdf(1), 1, "mock"),
+        lambda b, converter=None, **_kwargs: (_make_minimal_pdf(1), 1, (595.0, 842.0)),
     )
 
     BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
@@ -172,6 +181,19 @@ def _setup_world(monkeypatch, tmp_path, settings):
         position=pos_eng,
     )
     UserPersonLink.objects.create(user=hr_admin, person=hr_admin_person, created_by=hr_admin)
+    LoginGrant.objects.create(
+        user=hr_admin,
+        tenant_key="tenant_hr_test",
+        employee_no="HR001",
+        display_name="人事专员",
+    )
+    hr_admin_identity = FeishuIdentity.objects.create(
+        user=hr_admin,
+        app_id="cli_hr_test",
+        tenant_key="tenant_hr_test",
+        open_id="ou_hr_admin",
+        employee_no="HR001",
+    )
 
     emp1 = Person.objects.create(
         employee_no="MCE1001",
@@ -190,6 +212,7 @@ def _setup_world(monkeypatch, tmp_path, settings):
         organization=dept_a,
         position=pos_eng,
         effective_from=date(2025, 3, 1),
+        is_primary=True,
         status="ACTIVE",
     )
     contract1 = EmploymentContract.objects.create(
@@ -252,6 +275,7 @@ def _setup_world(monkeypatch, tmp_path, settings):
         organization=dept_b,
         position=pos_eng,
         effective_from=date(2025, 6, 1),
+        is_primary=True,
         status="ACTIVE",
     )
     contract2 = EmploymentContract.objects.create(
@@ -303,6 +327,7 @@ def _setup_world(monkeypatch, tmp_path, settings):
         "dept_b": dept_b,
         "pos_eng": pos_eng,
         "hr_admin": hr_admin,
+        "hr_admin_identity": hr_admin_identity,
         "emp1": emp1,
         "emp1_user": emp1_user,
         "contract1": contract1,
@@ -328,6 +353,8 @@ def _make_feishu_transport(*, send_mode: str = "ok"):
             payload = json.loads(request.content.decode("utf-8"))
             if send_mode == "reject":
                 return httpx.Response(200, json={"code": 230001, "msg": "user not in visibility"})
+            if send_mode == "text_fail_after_file" and payload.get("msg_type") == "text":
+                return httpx.Response(200, json={"code": 230002, "msg": "text rate limited"})
             if send_mode == "timeout":
                 raise httpx.ReadTimeout("timed out after send")
             if send_mode == "500":
@@ -530,7 +557,24 @@ def test_five_step_batch_dispatch_delivery_retry_and_result_pending(
         baseplate_id=bp_a["id"],
     )
     tpl_id = tpl["template"]["id"]
-    hr_services.update_certificate_template(hr, tpl_id, {"status": "PUBLISHED"})
+    # Unconfirmed custom variable {{签证国家}} cannot be published until explicitly confirmed
+    with pytest.raises(HttpError) as unconfirmed_err:
+        hr_services.update_certificate_template(hr, tpl_id, {"status": "PUBLISHED"})
+    assert unconfirmed_err.value.status_code == 422
+
+    hr_services.update_certificate_template(
+        hr,
+        tpl_id,
+        {
+            "status": "PUBLISHED",
+            "field_mappings": [
+                {"var": "员工姓名", "source": "system", "required": True},
+                {"var": "公司名称", "source": "system", "required": True},
+                {"var": "开具日期", "source": "computed", "required": True},
+                {"var": "签证国家", "source": "manual", "required": True},
+            ],
+        },
+    )
 
     # TC-32: Resignation cert MUST block HR_MANUAL_EVIDENCE
     with pytest.raises(HttpError) as manual_resign_err:
@@ -546,18 +590,31 @@ def test_five_step_batch_dispatch_delivery_retry_and_result_pending(
         )
     assert manual_resign_err.value.status_code == 422
 
-    # Create approved application for emp1
-    app1 = hr_services.create_certificate_application(
-        hr,
-        {
-            "person_id": emp1.pk,
-            "certificate_type": "在职证明",
-            "source_channel": "APPROVAL_SYNC",
-            "approval_status": "APPROVED",
-            "application_no": "CERT-APP-001",
-            "evidence_note": "飞书审批通过",
-        },
+    # External API MUST reject forging APPROVAL_SYNC
+    with pytest.raises(HttpError) as forge_sync_err:
+        hr_services.create_certificate_application(
+            hr,
+            {
+                "person_id": emp1.pk,
+                "certificate_type": "在职证明",
+                "source_channel": "APPROVAL_SYNC",
+                "application_no": "FORGE-001",
+            },
+        )
+    assert forge_sync_err.value.status_code == 422
+
+    # Create synced approved application (internal channel) for emp1
+    app1_obj = CertificateApplication.objects.create(
+        person=emp1,
+        certificate_type="在职证明",
+        source_channel=CertificateApplication.SourceChannel.APPROVAL_SYNC,
+        approval_status=CertificateApplication.ApprovalStatus.APPROVED,
+        application_no="CERT-APP-001",
+        evidence_note="飞书审批通过",
+        is_approval_readonly=True,
+        created_by=hr,
     )
+    app1 = {"id": app1_obj.pk}
 
     # Preflight without required custom manual field {{签证国家}} -> blocked
     pre_missing = hr_services.preflight_certificate_batch(
@@ -581,13 +638,31 @@ def test_five_step_batch_dispatch_delivery_retry_and_result_pending(
             "field_overrides": {"签证国家": "新加坡"},
         }
     ]
-    pdf_bytes, pages, fp, sample_pid, sample_key = hr_services.preview_certificate_batch_pdf(
-        hr,
-        {"template_id": tpl_id, "items": items_ok},
+    pdf_bytes, pages, fp, sample_pid, sample_key, preview_token = (
+        hr_services.preview_certificate_batch_pdf(
+            hr,
+            {"template_id": tpl_id, "items": items_ok},
+        )
     )
     assert pdf_bytes.startswith(b"%PDF")
     assert pages == 1
     assert sample_pid == emp1.pk
+    assert preview_token
+
+    # Skipping Step 4 preview (missing preview_token) rejected (409 PREVIEW_REQUIRED)
+    with pytest.raises(HttpError) as no_tok_err:
+        hr_services.dispatch_certificate_batch(
+            hr,
+            {
+                "template_id": tpl_id,
+                "idempotency_key": "batch-no-tok",
+                "preview_fingerprint": fp,
+                "sample_person_id": sample_pid,
+                "items": items_ok,
+            },
+        )
+    assert no_tok_err.value.status_code == 409
+    assert "PREVIEW_REQUIRED" in no_tok_err.value.message
 
     # Stale fingerprint rejected (409)
     with pytest.raises(HttpError) as stale_fp:
@@ -597,12 +672,13 @@ def test_five_step_batch_dispatch_delivery_retry_and_result_pending(
                 "template_id": tpl_id,
                 "idempotency_key": "batch-stale-1",
                 "preview_fingerprint": "wrong-fingerprint",
+                "preview_token": preview_token,
                 "items": items_ok,
             },
         )
     assert stale_fp.value.status_code == 409
 
-    # Dispatch with valid fingerprint (suppress Celery to drive delivery deterministically)
+    # Dispatch with valid fingerprint + preview_token (suppress Celery for deterministic test)
     enqueued: list[list[int]] = []
     monkeypatch.setattr(
         "modules.hr.use_cases.certificate_dispatch._enqueue_certificate_deliveries",
@@ -614,6 +690,7 @@ def test_five_step_batch_dispatch_delivery_retry_and_result_pending(
             "template_id": tpl_id,
             "idempotency_key": "batch-ok-1",
             "preview_fingerprint": fp,
+            "preview_token": preview_token,
             "sample_person_id": sample_pid,
             "items": items_ok,
         },
@@ -628,6 +705,7 @@ def test_five_step_batch_dispatch_delivery_retry_and_result_pending(
             "template_id": tpl_id,
             "idempotency_key": "batch-ok-1",
             "preview_fingerprint": fp,
+            "preview_token": preview_token,
             "items": items_ok,
         },
     )
@@ -717,12 +795,13 @@ def test_post_preview_feishu_account_rebind_blocks_delivery(monkeypatch, tmp_pat
         {
             "person_id": emp1.pk,
             "certificate_type": "在职证明",
-            "source_channel": "APPROVAL_SYNC",
+            "source_channel": "HR_MANUAL_EVIDENCE",
             "application_no": "APP-REBIND-1",
+            "evidence_note": "审批凭据",
         },
     )
     items = [{"item_key": f"person:{emp1.pk}", "person_id": emp1.pk, "application_id": app["id"]}]
-    _, _, fp, sample_pid, _ = hr_services.preview_certificate_batch_pdf(
+    _, _, fp, sample_pid, _, tok = hr_services.preview_certificate_batch_pdf(
         hr, {"template_id": tpl["template"]["id"], "items": items}
     )
     monkeypatch.setattr(
@@ -735,6 +814,7 @@ def test_post_preview_feishu_account_rebind_blocks_delivery(monkeypatch, tmp_pat
             "template_id": tpl["template"]["id"],
             "idempotency_key": "batch-rebind-1",
             "preview_fingerprint": fp,
+            "preview_token": tok,
             "sample_person_id": sample_pid,
             "items": items,
         },
@@ -970,12 +1050,13 @@ def test_acl_employee_self_service_and_dept_scoped_hr_isolation(monkeypatch, tmp
         {
             "person_id": emp1.pk,
             "certificate_type": "在职证明",
-            "source_channel": "APPROVAL_SYNC",
+            "source_channel": "HR_MANUAL_EVIDENCE",
             "application_no": "ACL-APP-1",
+            "evidence_note": "审批凭据",
         },
     )
     items = [{"item_key": f"person:{emp1.pk}", "person_id": emp1.pk, "application_id": app["id"]}]
-    _, _, fp, sample_pid, _ = hr_services.preview_certificate_batch_pdf(
+    _, _, fp, sample_pid, _, tok = hr_services.preview_certificate_batch_pdf(
         hr, {"template_id": tpl["template"]["id"], "items": items}
     )
     monkeypatch.setattr(
@@ -988,6 +1069,7 @@ def test_acl_employee_self_service_and_dept_scoped_hr_isolation(monkeypatch, tmp
             "template_id": tpl["template"]["id"],
             "idempotency_key": "batch-acl-1",
             "preview_fingerprint": fp,
+            "preview_token": tok,
             "sample_person_id": sample_pid,
             "items": items,
         },
@@ -1109,3 +1191,709 @@ def test_cli_certificates_read_and_upload_replay(monkeypatch, tmp_path, settings
     )
     assert replayed["id"] == created["id"]
     assert replayed["status"] == "APPROVED"
+
+
+# ---------------------------------------------------------------------------
+# 8. Real Django Ninja HTTP End-to-End API Integration Test (P0-1)
+# ---------------------------------------------------------------------------
+
+
+def test_real_http_endpoints_end_to_end_loop_d(client, monkeypatch, tmp_path, settings):
+    """Exercise every real Django Ninja HTTP endpoint (no service-bypass blind spots)."""
+    w = _setup_world(monkeypatch, tmp_path, settings)
+    hr = w["hr_admin"]
+    emp1 = w["emp1"]
+    emp2 = w["emp2"]
+    client.force_login(hr)
+    session = client.session
+    session["iam_identity_id"] = w["hr_admin_identity"].pk
+    session["iam_auth_version"] = hr.auth_version
+    session.save()
+
+    # 1. Create baseplate (draft) -> PATCH status with reason
+    r_bp = client.post(
+        "/api/v1/hr/certificate-baseplates",
+        data={
+            "company_id": w["comp_a"].pk,
+            "code": "http_bp_1",
+            "name": "HTTP底板",
+            "auto_approve": "false",
+            "file": _upload("bp.pdf", _make_minimal_pdf(1), "application/pdf"),
+        },
+    )
+    assert r_bp.status_code == 200, r_bp.content
+    bp_id = r_bp.json()["id"]
+
+    r_bp_patch = client.patch(
+        f"/api/v1/hr/certificate-baseplates/{bp_id}",
+        data=json.dumps({"status": "APPROVED", "reason": "法务核准"}),
+        content_type="application/json",
+    )
+    assert r_bp_patch.status_code == 200, r_bp_patch.content
+    assert r_bp_patch.json()["status"] == "APPROVED"
+
+    # 2. Create certificate template (with allow_manual_select) -> PATCH publish
+    r_tpl = client.post(
+        "/api/v1/hr/certificate-templates",
+        data={
+            "company_id": w["comp_a"].pk,
+            "code": "http_tpl_1",
+            "name": "HTTP在职证明",
+            "certificate_type": "在职证明",
+            "baseplate_id": bp_id,
+            "allow_manual_select": "true",
+            "file": _upload("t.docx", _make_docx("{{员工姓名}} {{公司名称}} {{开具日期}}")),
+        },
+    )
+    assert r_tpl.status_code == 200, r_tpl.content
+    tpl_id = r_tpl.json()["template"]["id"]
+    assert r_tpl.json()["template"]["allow_manual_select"] is True
+
+    r_tpl_pub = client.patch(
+        f"/api/v1/hr/certificate-templates/{tpl_id}",
+        data=json.dumps({"status": "PUBLISHED"}),
+        content_type="application/json",
+    )
+    assert r_tpl_pub.status_code == 200, r_tpl_pub.content
+    assert r_tpl_pub.json()["template"]["status"] == "PUBLISHED"
+
+    # 3. Create manual evidence application via HTTP
+    r_app = client.post(
+        "/api/v1/hr/certificate-applications",
+        data=json.dumps(
+            {
+                "person_id": emp1.pk,
+                "certificate_type": "在职证明",
+                "source_channel": "HR_MANUAL_EVIDENCE",
+                "application_no": "HTTP-APP-001",
+                "evidence_note": "审批通过截图",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert r_app.status_code == 200, r_app.content
+    app_id = r_app.json()["id"]
+
+    # 4. Preflight -> Preview PDF -> Dispatch -> Batch Detail
+    items_payload = [
+        {"item_key": f"person:{emp1.pk}", "person_id": emp1.pk, "application_id": app_id}
+    ]
+    r_pre = client.post(
+        "/api/v1/hr/certificate-batches/preflight",
+        data=json.dumps({"template_id": tpl_id, "items": items_payload}),
+        content_type="application/json",
+    )
+    assert r_pre.status_code == 200, r_pre.content
+    pre_json = r_pre.json()
+    assert pre_json["sendable_count"] == 1
+    assert pre_json["items"][0]["issue_date"]
+    assert pre_json["items"][0]["candidate_applications"][0]["approval_status"] == "APPROVED"
+
+    r_prev = client.post(
+        "/api/v1/hr/certificate-batches/preview-pdf",
+        data=json.dumps({"template_id": tpl_id, "items": items_payload}),
+        content_type="application/json",
+    )
+    assert r_prev.status_code == 200, r_prev.content
+    assert r_prev.content.startswith(b"%PDF")
+    assert r_prev["Content-Security-Policy"] == "sandbox; default-src 'none'"
+    fp = r_prev["X-MMOS-Preview-Fingerprint"]
+    tok = r_prev["X-MMOS-Preview-Token"]
+    assert fp and tok
+
+    monkeypatch.setattr(
+        "modules.hr.use_cases.certificate_dispatch._enqueue_certificate_deliveries",
+        lambda rids: None,
+    )
+    r_disp = client.post(
+        "/api/v1/hr/certificate-batches/dispatch",
+        data=json.dumps(
+            {
+                "template_id": tpl_id,
+                "idempotency_key": "http-batch-1",
+                "preview_fingerprint": fp,
+                "preview_token": tok,
+                "sample_person_id": emp1.pk,
+                "items": items_payload,
+            }
+        ),
+        content_type="application/json",
+    )
+    assert r_disp.status_code == 200, r_disp.content
+    batch_id = r_disp.json()["id"]
+    rec_id = r_disp.json()["records"][0]["id"]
+
+    # 5. Records list / detail / query-delivery / retry-delivery
+    r_list = client.get("/api/v1/hr/certificate-records")
+    assert r_list.status_code == 200, r_list.content
+    assert r_list.json()["total"] == 1
+
+    r_det = client.get(f"/api/v1/hr/certificate-records/{rec_id}")
+    assert r_det.status_code == 200, r_det.content
+
+    timeout_transport, _ = _make_feishu_transport(send_mode="timeout")
+    hr_services.process_certificate_record_delivery(rec_id, actor=hr, transport=timeout_transport)
+
+    r_query = client.post(
+        f"/api/v1/hr/certificate-records/{rec_id}/query-delivery",
+        data=json.dumps({"resolved_status": "FAILED", "note": "确认未达"}),
+        content_type="application/json",
+    )
+    assert r_query.status_code == 200, r_query.content
+    assert r_query.json()["status"] == "FAILED"
+
+    monkeypatch.setattr(
+        "modules.hr.use_cases.certificate_dispatch._enqueue_certificate_retry",
+        lambda rid, aid: None,
+    )
+    r_retry = client.post(f"/api/v1/hr/certificate-records/{rec_id}/retry-delivery")
+    assert r_retry.status_code == 200, r_retry.content
+    assert r_retry.json()["status"] == "QUEUED"
+
+    # 6. Resignation trigger early-return (must serialize deduplicated=False with 200!)
+    r_resign = client.post(
+        "/api/v1/hr/certificate-records/resignation-trigger",
+        data=json.dumps({"person_id": emp1.pk}),
+        content_type="application/json",
+    )
+    assert r_resign.status_code == 200, r_resign.content
+    assert r_resign.json()["triggered"] is False
+    assert r_resign.json()["deduplicated"] is False
+
+    # 7. School document create -> seal -> download (with CSP header)
+    r_sd = client.post(
+        "/api/v1/hr/school-documents",
+        data={
+            "person_id": emp2.pk,
+            "doc_type": "INTERNSHIP_APPRAISAL",
+            "file": _upload("sd.pdf", _make_minimal_pdf(1), "application/pdf"),
+        },
+    )
+    assert r_sd.status_code == 200, r_sd.content
+    sd_id = r_sd.json()["id"]
+
+    r_seal = client.post(
+        f"/api/v1/hr/school-documents/{sd_id}/seal",
+        data={"seal_status": "PENDING_APPROVAL", "seal_requested": "false"},
+    )
+    assert r_seal.status_code == 200, r_seal.content
+    assert r_seal.json()["seal_requested"] is True
+
+    r_dl = client.get(f"/api/v1/hr/school-documents/{sd_id}/file?kind=original")
+    assert r_dl.status_code == 200
+    assert r_dl["Content-Security-Policy"] == "sandbox; default-src 'none'"
+
+    # Also verify NEEDS_REVIEW record with company_id=None serializes cleanly on HTTP list!
+    CertificateRecord.objects.create(
+        person=emp2,
+        certificate_type="全职离职证明",
+        company_id=None,
+        issue_date=None,
+        status=CertificateRecord.Status.NEEDS_REVIEW,
+        skip_or_block_reason="缺少主体",
+        created_by=hr,
+    )
+    r_list2 = client.get("/api/v1/hr/certificate-records")
+    assert r_list2.status_code == 200, r_list2.content
+    assert any(
+        it["company_id"] is None and it["issue_date"] is None for it in r_list2.json()["items"]
+    )
+    assert client.get(f"/api/v1/hr/certificate-batches/{batch_id}").status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# 9. P0-2 LEGACY Capabilities + P0-3 Salary Cert Gate + P0-4 Dept Batch Isolation
+# ---------------------------------------------------------------------------
+
+
+def test_legacy_capabilities_salary_gate_and_dept_batch_trimming(monkeypatch, tmp_path, settings):
+    w = _setup_world(monkeypatch, tmp_path, settings)
+    # 恢复生产组织树单公司不变量，使 scope="department" 相对部门范围原生求值
+    w["comp_b"].delete()
+    hr = w["hr_admin"]
+    emp1 = w["emp1"]  # dept_a
+    emp2 = w["emp2"]  # dept_b
+
+    # P0-2: LEGACY mode capabilities include all 4 Loop D perms
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "LEGACY"})
+    caps_admin = onboarding_page_capabilities(hr)
+    for code in (
+        "hr.view_certificate_templates",
+        "hr.manage_certificate_templates",
+        "hr.issue_certificates",
+        "hr.manage_school_documents",
+    ):
+        assert caps_admin[code] is True
+    caps_emp = onboarding_page_capabilities(w["emp1_user"])
+    assert caps_emp["hr.issue_certificates"] is False
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+
+    # Setup salary template + normal template
+    bp = hr_services.create_certificate_baseplate(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="bp_sal",
+        name="薪资底板",
+        uploaded_file=_upload("bp.pdf", _make_minimal_pdf(1), "application/pdf"),
+        approve_immediately=True,
+    )
+    sal_tpl = hr_services.create_certificate_template(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="tpl_sal",
+        name="薪资证明模板",
+        certificate_type="薪资证明",
+        uploaded_file=_upload(
+            "s.docx", _make_docx("{{员工姓名}} {{公司名称}} {{实发月薪}} {{开具日期}}")
+        ),
+        baseplate_id=bp["id"],
+    )
+    hr_services.update_certificate_template(hr, sal_tpl["template"]["id"], {"status": "PUBLISHED"})
+
+    norm_tpl = hr_services.create_certificate_template(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="tpl_norm",
+        name="在职证明模板",
+        certificate_type="在职证明",
+        uploaded_file=_upload("n.docx", _make_docx("{{员工姓名}} {{公司名称}} {{开具日期}}")),
+        baseplate_id=bp["id"],
+    )
+    hr_services.update_certificate_template(hr, norm_tpl["template"]["id"], {"status": "PUBLISHED"})
+
+    # Create global HR WITHOUT hr.view_person_salary
+    no_sal_hr = User.objects.create_user(username="no_sal_hr", password="x", is_active=True)
+    LoginGrant.objects.create(
+        user=no_sal_hr,
+        tenant_key="tenant_hr_test",
+        employee_no="HR_NS",
+        display_name="无薪资权HR",
+    )
+    FeishuIdentity.objects.create(
+        user=no_sal_hr,
+        app_id="cli_hr_test",
+        tenant_key="tenant_hr_test",
+        open_id="ou_no_sal_hr",
+        employee_no="HR_NS",
+    )
+    no_sal_p = Person.objects.create(
+        employee_no="HR_NS",
+        name="无薪资权HR",
+        person_type="INTERNAL",
+        status="ACTIVE",
+        employment_status="EMPLOYED",
+        company=w["comp_a"],
+        organization=w["dept_a"],
+        position=w["pos_eng"],
+    )
+    UserPersonLink.objects.create(user=no_sal_hr, person=no_sal_p, created_by=hr)
+    EmploymentAssignment.objects.create(
+        person=no_sal_p,
+        company=w["comp_a"],
+        organization=w["dept_a"],
+        position=w["pos_eng"],
+        effective_from=date(2025, 1, 1),
+        status="ACTIVE",
+    )
+    for code in ("hr.view_people", "hr.issue_certificates"):
+        grant_operation(no_sal_p, code, scope="all")
+
+    # HR without hr.view_person_salary is blocked from creating salary cert app or preflighting
+    with pytest.raises(PermissionDenied):
+        hr_services.create_certificate_application(
+            no_sal_hr,
+            {
+                "person_id": emp1.pk,
+                "certificate_type": "薪资证明",
+                "source_channel": "HR_MANUAL_EVIDENCE",
+                "application_no": "SAL-DENY-1",
+            },
+        )
+    with pytest.raises(PermissionDenied):
+        hr_services.preflight_certificate_batch(
+            no_sal_hr,
+            {"template_id": sal_tpl["template"]["id"], "items": [{"person_id": emp1.pk}]},
+        )
+
+    # Admin issues salary cert for emp1 -> SENT
+    sal_app = hr_services.create_certificate_application(
+        hr,
+        {
+            "person_id": emp1.pk,
+            "certificate_type": "薪资证明",
+            "source_channel": "HR_MANUAL_EVIDENCE",
+            "application_no": "SAL-OK-1",
+        },
+    )
+    sal_items = [
+        {
+            "item_key": f"person:{emp1.pk}",
+            "person_id": emp1.pk,
+            "application_id": sal_app["id"],
+            "field_overrides": {"实发月薪": "15000"},
+        }
+    ]
+    _, _, fp_s, sp_s, _, tok_s = hr_services.preview_certificate_batch_pdf(
+        hr, {"template_id": sal_tpl["template"]["id"], "items": sal_items}
+    )
+    monkeypatch.setattr(
+        "modules.hr.use_cases.certificate_dispatch._enqueue_certificate_deliveries",
+        lambda rids: None,
+    )
+    sal_batch = hr_services.dispatch_certificate_batch(
+        hr,
+        {
+            "template_id": sal_tpl["template"]["id"],
+            "idempotency_key": "batch-sal-1",
+            "preview_fingerprint": fp_s,
+            "preview_token": tok_s,
+            "sample_person_id": sp_s,
+            "items": sal_items,
+        },
+    )
+    sal_rec_id = sal_batch["records"][0]["id"]
+    ok_transport, _ = _make_feishu_transport(send_mode="ok")
+    hr_services.process_certificate_record_delivery(sal_rec_id, actor=hr, transport=ok_transport)
+
+    # no_sal_hr CANNOT view salary batch, record detail, PDF, or list it
+    with pytest.raises(PermissionDenied):
+        hr_services.get_certificate_batch_detail(no_sal_hr, sal_batch["id"])
+    with pytest.raises(PermissionDenied):
+        hr_services.get_certificate_record_detail(no_sal_hr, sal_rec_id)
+    with pytest.raises(PermissionDenied):
+        hr_services.download_certificate_record_pdf(no_sal_hr, sal_rec_id)
+    assert hr_services.list_certificate_records(no_sal_hr)["total"] == 0
+    assert hr_services.list_certificate_applications(no_sal_hr)["total"] == 0
+
+    # Meanwhile emp1 self CAN view & download own SENT salary certificate!
+    assert hr_services.list_certificate_records(w["emp1_user"])["total"] == 1
+    assert (
+        hr_services.download_certificate_record_pdf(w["emp1_user"], sal_rec_id)["Content-Type"]
+        == "application/pdf"
+    )
+
+    # P0-4: Dept HR (dept_a only) batch detail 403 & summary trimming
+    dept_hr = User.objects.create_user(username="dept_a_batch_hr", password="x", is_active=True)
+    LoginGrant.objects.create(
+        user=dept_hr,
+        tenant_key="tenant_hr_test",
+        employee_no="HR_DBATCH",
+        display_name="部门A人事",
+    )
+    FeishuIdentity.objects.create(
+        user=dept_hr,
+        app_id="cli_hr_test",
+        tenant_key="tenant_hr_test",
+        open_id="ou_dept_batch_hr",
+        employee_no="HR_DBATCH",
+    )
+    dept_hr_p = Person.objects.create(
+        employee_no="HR_DBATCH",
+        name="部门A人事",
+        person_type="INTERNAL",
+        status="ACTIVE",
+        employment_status="EMPLOYED",
+        company=w["comp_a"],
+        organization=w["dept_a"],
+        position=w["pos_eng"],
+    )
+    UserPersonLink.objects.create(user=dept_hr, person=dept_hr_p, created_by=hr)
+    EmploymentAssignment.objects.create(
+        person=dept_hr_p,
+        company=w["comp_a"],
+        organization=w["dept_a"],
+        position=w["pos_eng"],
+        effective_from=date(2025, 1, 1),
+        is_primary=True,
+        status="ACTIVE",
+    )
+    grant_operation(dept_hr_p, "hr.view_people", scope="department")
+    grant_operation(dept_hr_p, "hr.issue_certificates", scope="all")
+
+    # Batch containing ONLY emp2 (dept_b) -> dept_a HR gets 403!
+    app_e2 = hr_services.create_certificate_application(
+        hr,
+        {
+            "person_id": emp2.pk,
+            "certificate_type": "在职证明",
+            "source_channel": "HR_MANUAL_EVIDENCE",
+            "application_no": "DEPTB-APP-1",
+        },
+    )
+    b2_items = [
+        {
+            "item_key": f"person:{emp2.pk}",
+            "person_id": emp2.pk,
+            "application_id": app_e2["id"],
+            "issue_date": "2025-10-01",
+        }
+    ]
+    _, _, fp_b2, sp_b2, _, tok_b2 = hr_services.preview_certificate_batch_pdf(
+        hr, {"template_id": norm_tpl["template"]["id"], "items": b2_items}
+    )
+    batch_b_only = hr_services.dispatch_certificate_batch(
+        hr,
+        {
+            "template_id": norm_tpl["template"]["id"],
+            "idempotency_key": "batch-deptb-only",
+            "preview_fingerprint": fp_b2,
+            "preview_token": tok_b2,
+            "sample_person_id": sp_b2,
+            "items": b2_items,
+        },
+    )
+    with pytest.raises(PermissionDenied):
+        hr_services.get_certificate_batch_detail(dept_hr, batch_b_only["id"])
+
+    # Mixed batch (emp1 in dept_a + emp2 in dept_b) -> dept_a HR sees ONLY emp1 & trimmed summary
+    app_e1 = hr_services.create_certificate_application(
+        hr,
+        {
+            "person_id": emp1.pk,
+            "certificate_type": "在职证明",
+            "source_channel": "HR_MANUAL_EVIDENCE",
+            "application_no": "DEPTA-APP-1",
+        },
+    )
+    app_e2_b = hr_services.create_certificate_application(
+        hr,
+        {
+            "person_id": emp2.pk,
+            "certificate_type": "在职证明",
+            "source_channel": "HR_MANUAL_EVIDENCE",
+            "application_no": "DEPTB-APP-2",
+        },
+    )
+    mixed_items = [
+        {"item_key": f"person:{emp1.pk}", "person_id": emp1.pk, "application_id": app_e1["id"]},
+        {
+            "item_key": f"person:{emp2.pk}",
+            "person_id": emp2.pk,
+            "application_id": app_e2_b["id"],
+            "issue_date": "2025-10-01",
+            "skip": True,
+            "skip_reason": "部门B跳过机密原因",
+        },
+    ]
+    _, _, fp_m, sp_m, _, tok_m = hr_services.preview_certificate_batch_pdf(
+        hr, {"template_id": norm_tpl["template"]["id"], "items": mixed_items}
+    )
+    mixed_batch = hr_services.dispatch_certificate_batch(
+        hr,
+        {
+            "template_id": norm_tpl["template"]["id"],
+            "idempotency_key": "batch-mixed-1",
+            "preview_fingerprint": fp_m,
+            "preview_token": tok_m,
+            "sample_person_id": sp_m,
+            "items": mixed_items,
+        },
+    )
+    scoped_detail = hr_services.get_certificate_batch_detail(dept_hr, mixed_batch["id"])
+    assert scoped_detail["total_count"] == 1
+    assert scoped_detail["skipped_count"] == 0
+    assert len(scoped_detail["records"]) == 1
+    assert scoped_detail["records"][0]["person_id"] == emp1.pk
+    assert scoped_detail["confirmed_scope_summary"]["skipped_items"] == []
+    assert str(emp2.pk) not in scoped_detail["confirmed_scope_summary"]["recipient_hashes"]
+
+
+# ---------------------------------------------------------------------------
+# 10. P0-5 Crash Redelivery Guard, Partial Text Failure, Rehire Guard, P1 Hardening
+# ---------------------------------------------------------------------------
+
+
+def test_worker_crash_redelivery_partial_text_rehire_and_p1_hardening(
+    monkeypatch, tmp_path, settings
+):
+    w = _setup_world(monkeypatch, tmp_path, settings)
+    hr = w["hr_admin"]
+    emp1 = w["emp1"]
+
+    # Transparent RGBA PNG baseplate compositing (white background, no black box)
+    rgba_img = Image.new("RGBA", (300, 400), color=(255, 0, 0, 0))
+    rgba_buf = io.BytesIO()
+    rgba_img.save(rgba_buf, format="PNG")
+    bp_rgba = hr_services.create_certificate_baseplate(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="bp_rgba",
+        name="透明PNG底板",
+        uploaded_file=_upload("rgba.png", rgba_buf.getvalue(), "image/png"),
+        approve_immediately=True,
+    )
+
+    # Unconfirmed typo placeholder {{月新}} blocked on publish; valid update creates immutable v2
+    tpl = hr_services.create_certificate_template(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="tpl_typo_test",
+        name="测试模板",
+        certificate_type="在职证明",
+        uploaded_file=_upload(
+            "t.docx", _make_docx("{{员工姓名}} {{公司名称}} {{月新}} {{开具日期}}")
+        ),
+        baseplate_id=bp_rgba["id"],
+    )
+    tpl_id = tpl["template"]["id"]
+    with pytest.raises(HttpError) as typo_err:
+        hr_services.update_certificate_template(hr, tpl_id, {"status": "PUBLISHED"})
+    assert typo_err.value.status_code == 422
+
+    # Confirm mapping -> publish v1 -> edit field_mappings on published template -> immutable v2!
+    v1_pub = hr_services.update_certificate_template(
+        hr,
+        tpl_id,
+        {
+            "status": "PUBLISHED",
+            "field_mappings": [
+                {"var": "员工姓名", "source": "system", "required": True},
+                {"var": "公司名称", "source": "system", "required": True},
+                {"var": "开具日期", "source": "computed", "required": True},
+                {"var": "月新", "source": "manual", "required": False, "default_value": "面议"},
+            ],
+        },
+    )
+    assert v1_pub["template"]["current_version_no"] == 1
+    v2_upd = hr_services.update_certificate_template(
+        hr,
+        tpl_id,
+        {
+            "field_mappings": [
+                {"var": "员工姓名", "source": "system", "required": True},
+                {"var": "公司名称", "source": "system", "required": True},
+                {"var": "开具日期", "source": "computed", "required": True},
+                {"var": "月新", "source": "manual", "required": False, "default_value": "保密"},
+            ],
+        },
+    )
+    assert v2_upd["template"]["current_version_no"] == 2
+    assert len(v2_upd["versions"]) == 2
+
+    # Approval readonly lock + application anti-reuse + partial text failure stays SENT
+    sync_app = CertificateApplication.objects.create(
+        person=emp1,
+        certificate_type="在职证明",
+        source_channel=CertificateApplication.SourceChannel.APPROVAL_SYNC,
+        approval_status=CertificateApplication.ApprovalStatus.APPROVED,
+        application_no="SYNC-RO-001",
+        is_approval_readonly=True,
+        application_fields={"月新": "审批锁死值"},
+        created_by=hr,
+    )
+    pre_ro = hr_services.preflight_certificate_batch(
+        hr,
+        {
+            "template_id": tpl_id,
+            "items": [
+                {
+                    "person_id": emp1.pk,
+                    "application_id": sync_app.pk,
+                    "field_overrides": {"月新": "篡改值"},
+                }
+            ],
+        },
+    )
+    assert pre_ro["blocked_count"] == 1
+    assert any("审批同步只读字段" in b for b in pre_ro["items"][0]["blockers"])
+
+    items_clean = [
+        {"item_key": f"person:{emp1.pk}", "person_id": emp1.pk, "application_id": sync_app.pk}
+    ]
+    _, _, fp, sp, _, tok = hr_services.preview_certificate_batch_pdf(
+        hr, {"template_id": tpl_id, "items": items_clean}
+    )
+    monkeypatch.setattr(
+        "modules.hr.use_cases.certificate_dispatch._enqueue_certificate_deliveries",
+        lambda rids: None,
+    )
+    b1 = hr_services.dispatch_certificate_batch(
+        hr,
+        {
+            "template_id": tpl_id,
+            "idempotency_key": "batch-partial-text-1",
+            "preview_fingerprint": fp,
+            "preview_token": tok,
+            "sample_person_id": sp,
+            "items": items_clean,
+        },
+    )
+    rec_id = b1["records"][0]["id"]
+
+    # Reusing occupied application in preflight is blocked!
+    pre_reuse = hr_services.preflight_certificate_batch(
+        hr,
+        {"template_id": tpl_id, "items": [{"person_id": emp1.pk, "application_id": sync_app.pk}]},
+    )
+    assert pre_reuse["blocked_count"] == 1
+    assert any("禁止重复使用" in b for b in pre_reuse["items"][0]["blockers"])
+
+    # PDF succeeds (om_file_001), reminder text fails -> MUST stay SENT (no duplicate PDF!)
+    partial_transport, _ = _make_feishu_transport(send_mode="text_fail_after_file")
+    hr_services.process_certificate_record_delivery(rec_id, actor=hr, transport=partial_transport)
+    rec_after = hr_services.get_certificate_record_detail(hr, rec_id)
+    assert rec_after["status"] == "SENT"
+    assert rec_after["latest_message_id"] == "om_file_001"
+    assert rec_after["can_retry"] is False
+
+    # Worker crash redelivery with SENDING attempt -> RESULT_PENDING with 0 HTTP calls!
+    rec_crash = CertificateRecord.objects.create(
+        person=emp1,
+        certificate_type="在职证明",
+        company=w["comp_a"],
+        template_version_id=v2_upd["versions"][0]["id"],
+        baseplate_id=bp_rgba["id"],
+        issue_date=date(2026, 12, 21),
+        status=CertificateRecord.Status.SENDING,
+        created_by=hr,
+    )
+    CertificateDeliveryAttempt.objects.create(
+        record=rec_crash,
+        attempt_no=1,
+        recipient_person_id=emp1.pk,
+        verified_feishu_app_id="cli_hr_test",
+        verified_receive_id_type="user_id",
+        verified_receive_id="u_emp1_hr",
+        verified_receive_id_masked="u_em***hr",
+        pdf_sha256="deadbeef",
+        delivery_key="crash-key-1",
+        status=CertificateDeliveryAttempt.Status.SENDING,
+        created_by=hr,
+    )
+    ok_transport, calls = _make_feishu_transport(send_mode="ok")
+    res_crash = hr_services.process_certificate_record_delivery(
+        rec_crash.pk, actor=hr, transport=ok_transport
+    )
+    assert res_crash["status"] == "result_pending"
+    assert res_crash["error_code"] == "WORKER_REDELIVERED_UNCONFIRMED"
+    assert len(calls) == 0
+    rec_crash.refresh_from_db()
+    assert rec_crash.status == CertificateRecord.Status.RESULT_PENDING
+
+    # Rehire guard: old signed resignation confirmation from previous cycle MUST NOT trigger!
+    emp1.hire_date = date(2026, 6, 1)
+    emp1.save(update_fields=["hire_date"])
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "fadada_word_pdf",
+            "person_id": emp1.pk,
+            "company_id": w["comp_a"].pk,
+            "contract_category": "RESIGNATION_CONFIRMATION",
+            "contract_type": "离职确认单",
+            "contract_number": "OLD-RESIGN-2025",
+            "state": "signed",
+            "signed_at": "2025-01-10T10:00:00+08:00",
+        },
+    )
+    chg_re = PersonnelChange.objects.create(
+        person=emp1, change_type="RESIGNATION", status="APPLIED", effective_at=timezone.now()
+    )
+    res_re = Resignation.objects.create(
+        person=emp1, change=chg_re, status="APPLIED", last_working_date=date(2026, 12, 20)
+    )
+    rehire_eval = hr_services.evaluate_resignation_certificate_readiness(
+        emp1.pk, resignation_id=res_re.pk
+    )
+    assert rehire_eval["triggered"] is False
+    assert rehire_eval["deduplicated"] is False

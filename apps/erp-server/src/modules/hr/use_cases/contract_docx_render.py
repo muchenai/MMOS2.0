@@ -1372,10 +1372,13 @@ _HARDCODED_ID_RE = re.compile(
     r"(?<!\d)[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?!\d)"
 )
 _HARDCODED_MOBILE_RE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
-_DUP_SUFFIX_RE = re.compile(r"(?:部部|大学大学|有限公司有限公司)")
+_DUP_SUFFIX_RE = re.compile(
+    r"(?:部部|大学大学|有限公司有限公司|\{\{[^}]*学校[^}]*\}\}\s*大学|\{\{[^}]*部门[^}]*\}\}\s*部)"
+)
 _FIXED_CO_RE = re.compile(
     r"[\u4e00-\u9fff]{2,24}(?:人工智能|数据|科技|信息|网络)?(?:有限(?:责任)?公司)"
 )
+MAX_BASEPLATE_PIXELS = 40_000_000
 
 
 def _build_certificate_suggested_mappings(
@@ -1409,19 +1412,26 @@ def _build_certificate_suggested_mappings(
                         else spec.default_empty_display
                     ),
                     "format": str((existing or {}).get("format") or spec.format_rule),
+                    "confirmed": True,
                 }
             )
         else:
-            # 证明模板支持任意自定义变量，默认给出 manual 映射供第 2 步可视化配置
+            # 非注册表自定义变量：未显式确认时标 confirmed=False，防草稿直发导致错别字逃逸
+            is_confirmed = bool(
+                existing is not None
+                and str(existing.get("source") or "").strip().lower() == "manual"
+                and existing.get("confirmed", True) is True
+            )
             result.append(
                 {
                     "var": var_name,
-                    "source": str((existing or {}).get("source") or "manual"),
-                    "resolver_key": str((existing or {}).get("resolver_key") or ""),
+                    "source": "manual",
+                    "resolver_key": "",
                     "required": bool(existing.get("required", True)) if existing else True,
                     "default_value": str((existing or {}).get("default_value") or ""),
                     "empty_display": str((existing or {}).get("empty_display") or ""),
                     "format": str((existing or {}).get("format") or "文本"),
+                    "confirmed": is_confirmed,
                 }
             )
     return result
@@ -1432,6 +1442,7 @@ def inspect_certificate_docx(
     file_name: str,
     *,
     expected_company_name: str = "",
+    other_company_names: list[str] | tuple[str, ...] | None = None,
     field_mappings: list[dict[str, Any]] | None = None,
     strict_unmapped: bool = False,
 ) -> TemplateInspectionResult:
@@ -1442,12 +1453,28 @@ def inspect_certificate_docx(
     warnings: list[str] = []
 
     mapped_sources: dict[str, str] = {}
+    confirmed_custom: set[str] = set()
+    invalid_custom_sources: list[str] = []
     for item in field_mappings or []:
         if isinstance(item, dict) and isinstance(item.get("var"), str):
             var_k = item["var"].strip()
             src_v = str(item.get("source") or "").strip().lower()
-            if var_k and src_v in {"system", "computed", "manual", "application"}:
+            if not var_k:
+                continue
+            if var_k not in CERTIFICATE_VARIABLE_REGISTRY:
+                if src_v and src_v != "manual":
+                    invalid_custom_sources.append(f"{{{{{var_k}}}}}({src_v})")
+                elif src_v == "manual" and item.get("confirmed", True) is True:
+                    mapped_sources[var_k] = "manual"
+                    confirmed_custom.add(var_k)
+            elif src_v in {"system", "computed", "manual", "application"}:
                 mapped_sources[var_k] = src_v
+
+    if invalid_custom_sources:
+        errors.append(
+            f"非白名单自定义占位符无系统解析器，仅允许设为发单人工填写（manual）："
+            f"{'、'.join(invalid_custom_sources[:5])}"
+        )
 
     xml_entries = _extract_xml_texts(raw_bytes)
     stripped_xml_all = "\n".join(_strip_xml_tags(entry) for entry in xml_entries)
@@ -1501,22 +1528,36 @@ def inspect_certificate_docx(
         if (
             strict_unmapped
             and var_name not in CERTIFICATE_VARIABLE_REGISTRY
-            and var_name not in mapped_sources
+            and var_name not in confirmed_custom
         ):
             errors.append(
-                f"自定义占位符 {{{{{var_name}}}}} 尚未完成字段映射配置，请声明来源后再发布"
+                f"自定义占位符 {{{{{var_name}}}}} 尚未确认字段映射，"
+                "请在第 2 步确认来源为人工填写后再发布"
             )
 
-    # 扫描疑似写死的身份证号、手机号、重复后缀与错误固定落款公司（§5.4）
-    if _HARDCODED_ID_RE.search(plain_text):
+    # 扫描疑似写死的身份证号、手机号、重复后缀与错误固定落款公司（含 XML 文本框，§5.4）
+    combined_scan = f"{plain_text}\n{stripped_xml_all}"
+    if _HARDCODED_ID_RE.search(combined_scan):
         warnings.append("检测到正文疑似残留固定 18 位身份证号，请核对并替换为 {{身份证号}}")
-    if _HARDCODED_MOBILE_RE.search(plain_text):
+    if _HARDCODED_MOBILE_RE.search(combined_scan):
         warnings.append("检测到正文疑似残留固定 11 位手机号，请核对并替换为 {{手机号}}")
-    if _DUP_SUFFIX_RE.search(plain_text):
-        warnings.append("检测到疑似重复后缀（如“部部”或“大学大学”），请核对占位符衔接文案")
+    if _DUP_SUFFIX_RE.search(combined_scan):
+        warnings.append(
+            "检测到疑似重复后缀（如“部部”、“大学大学”或占位符紧邻重复后缀），请核对衔接文案"
+        )
     clean_expected_co = (expected_company_name or "").strip()
     if clean_expected_co:
-        found_cos = {m.group(0).strip() for m in _FIXED_CO_RE.finditer(plain_text)}
+        found_cos = {m.group(0).strip() for m in _FIXED_CO_RE.finditer(combined_scan)}
+        for other_co in other_company_names or []:
+            other_clean = str(other_co or "").strip()
+            if (
+                other_clean
+                and other_clean != clean_expected_co
+                and other_clean not in clean_expected_co
+                and clean_expected_co not in other_clean
+                and other_clean in combined_scan
+            ):
+                found_cos.add(other_clean)
         mismatched = sorted(
             co
             for co in found_cos
@@ -1605,10 +1646,25 @@ def _png_bytes_to_pdf_bytes(png_bytes: bytes) -> bytes:
 
     try:
         with Image.open(io.BytesIO(png_bytes)) as img:
-            rgb = img.convert("RGB")
+            if img.width <= 0 or img.height <= 0:
+                raise ContractRenderError("BASEPLATE_PNG_INVALID", "PNG 预盖章底板尺寸非法")
+            if img.width * img.height > MAX_BASEPLATE_PIXELS:
+                raise ContractRenderError(
+                    "BASEPLATE_PNG_TOO_LARGE",
+                    "PNG 预盖章底板像素过大（上限 4000 万像素），请压缩后再上传",
+                )
+            # 透明通道铺纯白底再转 RGB，杜绝 RGBA/LA/P 透明 PNG 变黑底
+            if img.mode in {"RGBA", "LA"} or (img.mode == "P" and "transparency" in img.info):
+                rgba = img.convert("RGBA")
+                white_bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+                rgb = Image.alpha_composite(white_bg, rgba).convert("RGB")
+            else:
+                rgb = img.convert("RGB")
             buf = io.BytesIO()
-            rgb.save(buf, format="PDF", resolution=150.0)
+            rgb.save(buf, format="PDF", resolution=72.0)
             return buf.getvalue()
+    except ContractRenderError:
+        raise
     except Exception as exc:
         raise ContractRenderError(
             "BASEPLATE_PNG_INVALID", "PNG 预盖章底板无法转换为 PDF 背景"
@@ -1620,7 +1676,7 @@ def compose_certificate_pdf_with_baseplate(
     baseplate_bytes: bytes,
     baseplate_type: str,
 ) -> tuple[bytes, int]:
-    """将正文 PDF 叠加合成到已核准预盖章公司底板上（支持 pdf / png 底板）。"""
+    """将正文 PDF 叠加合成到已核准预盖章公司底板上（按正文实际页宽页高精确缩放对齐）。"""
     from pypdf import PdfWriter
 
     if not content_pdf_bytes or not content_pdf_bytes.startswith(b"%PDF"):
@@ -1646,6 +1702,10 @@ def compose_certificate_pdf_with_baseplate(
             if len(bp_reader.pages) < 1:
                 raise ContractRenderError("BASEPLATE_EMPTY", "预盖章底板页数为 0")
             attached_page = writer.add_page(bp_reader.pages[0])
+            target_w = float(content_page.mediabox.width)
+            target_h = float(content_page.mediabox.height)
+            if target_w > 0 and target_h > 0:
+                attached_page.scale_to(target_w, target_h)
             attached_page.merge_page(content_page)
         out = io.BytesIO()
         writer.write(out)

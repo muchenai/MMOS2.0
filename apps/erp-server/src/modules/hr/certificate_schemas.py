@@ -243,8 +243,10 @@ class CertificateCandidateApplicationOut(Schema):
     id: int
     application_no: str
     source_channel: str
+    approval_status: str = "APPROVED"
+    is_approval_readonly: bool = False
     evidence_note: str
-    created_at: str
+    created_at: datetime
 
 
 class CertificateBatchPreflightItemOut(Schema):
@@ -259,7 +261,7 @@ class CertificateBatchPreflightItemOut(Schema):
     source_contract_id: int | None
     baseplate_id: int
     baseplate_name: str
-    issue_date: str
+    issue_date: date
     application_id: int | None
     application_no: str
     manual_application_no: str
@@ -318,6 +320,7 @@ class CertificateBatchDispatchIn(StrictSchema):
     template_id: PositiveId
     idempotency_key: NonEmpty
     preview_fingerprint: NonEmpty
+    preview_token: str = ""
     sample_person_id: PositiveId | None = None
     skip_blocked: bool = False
     items: list[CertificateBatchItemIn] = Field(min_length=1, max_length=100)
@@ -355,7 +358,7 @@ class CertificateRecordOut(Schema):
     application_no: str
     application_source: str
     certificate_type: str
-    company_id: int
+    company_id: int | None
     company_name: str
     source_contract_id: int | None
     template_id: int | None
@@ -364,7 +367,7 @@ class CertificateRecordOut(Schema):
     template_version_no: int | None
     baseplate_id: int | None
     baseplate_name: str
-    issue_date: date
+    issue_date: date | None
     has_pdf: bool
     pdf_sha256: str
     delivery_channel: str

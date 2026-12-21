@@ -102,6 +102,7 @@ export function ContractTemplatesTab({
   const [createOpen, setCreateOpen] = useState(false);
   const [createInputKey, setCreateInputKey] = useState(0);
   const [createFile, setCreateFile] = useState<File | null>(null);
+  const [createCustomMappings, setCreateCustomMappings] = useState<TemplateFieldMappingItem[]>([]);
   const [createResult, setCreateResult] = useState<ContractTemplateDetail | null>(null);
   const [createForm] = Form.useForm();
   const createMut = useMutation();
@@ -109,6 +110,7 @@ export function ContractTemplatesTab({
   const [uploadTarget, setUploadTarget] = useState<ContractTemplateItem | null>(null);
   const [uploadInputKey, setUploadInputKey] = useState(0);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadCustomMappings, setUploadCustomMappings] = useState<TemplateFieldMappingItem[]>([]);
   const [uploadResult, setUploadResult] = useState<ContractTemplateDetail | null>(null);
   const [uploadForm] = Form.useForm();
   const uploadMut = useMutation();
@@ -207,6 +209,7 @@ export function ContractTemplatesTab({
   function closeCreateModal() {
     setCreateOpen(false);
     setCreateFile(null);
+    setCreateCustomMappings([]);
     setCreateResult(null);
     setCreateInputKey(k => k + 1);
     createMut.reset();
@@ -215,6 +218,7 @@ export function ContractTemplatesTab({
   function closeUploadModal() {
     setUploadTarget(null);
     setUploadFile(null);
+    setUploadCustomMappings([]);
     setUploadResult(null);
     setUploadInputKey(k => k + 1);
     uploadMut.reset();
@@ -241,6 +245,9 @@ export function ContractTemplatesTab({
         probation_months: values.probation_months ?? 3,
       }),
     );
+    if (createCustomMappings.length > 0) {
+      fd.append('field_mappings_json', JSON.stringify(createCustomMappings));
+    }
     fd.append('file', createFile);
     await createMut.run(
       () => contractTemplatesApi.createTemplate(fd),
@@ -262,6 +269,9 @@ export function ContractTemplatesTab({
     const fd = new FormData();
     fd.append('change_note', (values.change_note || '').trim());
     fd.append('publish_immediately', values.publish_immediately ? 'true' : 'false');
+    if (uploadCustomMappings.length > 0) {
+      fd.append('field_mappings_json', JSON.stringify(uploadCustomMappings));
+    }
     fd.append('file', uploadFile);
     await uploadMut.run(
       () => contractTemplatesApi.uploadVersion(uploadTarget.id, fd),
@@ -332,6 +342,7 @@ export function ContractTemplatesTab({
               ? '模板已停用'
               : '模板配置已保存',
         );
+        setDetailMappingsDraft(null);
         listState.reload();
         detailState.reload();
       },
@@ -553,6 +564,7 @@ export function ContractTemplatesTab({
                   probation_months: 3,
                 });
                 setCreateFile(null);
+                setCreateCustomMappings([]);
                 setCreateResult(null);
                 setCreateInputKey(k => k + 1);
                 createMut.reset();
@@ -632,6 +644,7 @@ export function ContractTemplatesTab({
                     size="small"
                     onClick={() => {
                       saveMut.reset();
+                      setDetailMappingsDraft(null);
                       setDetailId(row.id);
                     }}
                   >
@@ -658,6 +671,7 @@ export function ContractTemplatesTab({
                           uploadForm.resetFields();
                           uploadForm.setFieldsValue({ publish_immediately: false, change_note: '' });
                           setUploadFile(null);
+                          setUploadCustomMappings([]);
                           setUploadResult(null);
                           setUploadInputKey(k => k + 1);
                           uploadMut.reset();
@@ -801,6 +815,15 @@ export function ContractTemplatesTab({
           <Form.Item label="修订说明" name="change_note">
             <Input placeholder="例如 初始标准版本上传" />
           </Form.Item>
+          <Form.Item label="自定义发前手填占位变量（可选，若 Word 含非白名单 {{自定义变量}} 请在此提前声明）">
+            <TemplateFieldMappingsEditor
+              value={createCustomMappings}
+              onChange={setCreateCustomMappings}
+              lockedSystemVars={CONTRACT_LOCKED_SYSTEM_VARS}
+              allowApplicationSource={false}
+              disabled={Boolean(createResult)}
+            />
+          </Form.Item>
         </Form>
         {createMut.error && (
           <Alert
@@ -864,6 +887,15 @@ export function ContractTemplatesTab({
           >
             <Switch />
           </Form.Item>
+          <Form.Item label="自定义发前手填占位变量（可选，若新版 Word 含非白名单 {{自定义变量}} 请在此声明）">
+            <TemplateFieldMappingsEditor
+              value={uploadCustomMappings}
+              onChange={setUploadCustomMappings}
+              lockedSystemVars={CONTRACT_LOCKED_SYSTEM_VARS}
+              allowApplicationSource={false}
+              disabled={Boolean(uploadResult)}
+            />
+          </Form.Item>
         </Form>
         {uploadMut.error && (
           <Alert type="error" showIcon title="新版体检未通过" description={uploadMut.error.message} />
@@ -878,6 +910,7 @@ export function ContractTemplatesTab({
         size="large"
         onClose={() => {
           saveMut.reset();
+          setDetailMappingsDraft(null);
           setDetailId(null);
         }}
         extra={

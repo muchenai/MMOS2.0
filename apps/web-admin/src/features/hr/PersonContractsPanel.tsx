@@ -78,6 +78,24 @@ function ContractDetailModal({ row, onClose }: { row?: HistoricalContractRow | L
   </Modal>;
 }
 
+const CERT_STATUS_META: Record<string, { label: string; color: string }> = {
+  NEEDS_REVIEW: { label: "人工复核", color: "warning" },
+  SKIPPED: { label: "已跳过", color: "default" },
+  QUEUED: { label: "排队推送中", color: "processing" },
+  SENDING: { label: "推送中", color: "processing" },
+  SENT: { label: "已送达本人", color: "success" },
+  FAILED: { label: "发送失败", color: "error" },
+  RESULT_PENDING: { label: "结果待查", color: "orange" },
+};
+
+const SCHOOL_SEAL_STATUS_META: Record<string, { label: string; color: string }> = {
+  NOT_REQUESTED: { label: "未申请用章", color: "default" },
+  PENDING_APPROVAL: { label: "待审批/评估", color: "processing" },
+  APPROVED: { label: "已批准待用章", color: "blue" },
+  SEALED: { label: "已用章归档", color: "success" },
+  REJECTED: { label: "已驳回", color: "error" },
+};
+
 function PersonCertificates({ personId }: { personId: number }) {
   const load = useCallback(
     (signal: AbortSignal) => certificatesApi.listRecords({ person_id: personId, offset: 0, limit: 50 }, signal),
@@ -102,8 +120,11 @@ function PersonCertificates({ personId }: { personId: number }) {
         { title: "开具日期", dataIndex: "issue_date", width: 110 },
         {
           title: "推送状态",
-          width: 110,
-          render: (_, r) => <Tag color={r.status === "SENT" ? "success" : "default"}>{r.status}</Tag>,
+          width: 115,
+          render: (_, r) => {
+            const meta = CERT_STATUS_META[r.status] ?? { label: r.status, color: "default" };
+            return <Tag color={meta.color}>{meta.label}</Tag>;
+          },
         },
         {
           title: "成品",
@@ -149,7 +170,17 @@ function PersonSchoolDocuments({ personId }: { personId: number }) {
         { title: "原件分类", dataIndex: "doc_type_label", width: 140 },
         { title: "追溯主体", dataIndex: "company_name", width: 180, render: v => v || "待核对" },
         { title: "原文件名", dataIndex: "original_file_name", width: 170 },
-        { title: "盖章状态", dataIndex: "seal_status", width: 120 },
+        {
+          title: "盖章状态",
+          width: 125,
+          render: (_, r) => {
+            const meta = SCHOOL_SEAL_STATUS_META[r.seal_status] ?? {
+              label: r.seal_status,
+              color: "default",
+            };
+            return <Tag color={meta.color}>{meta.label}</Tag>;
+          },
+        },
         {
           title: "文件",
           width: 150,

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -17,6 +17,9 @@ import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { contractDispatchApi, type ResolvedBatchPerson } from './contractDispatchApi';
 import { certificatesApi, type SchoolDocumentItem } from './certificatesApi';
+
+const MAX_SCHOOL_DOC_BYTES = 10 * 1024 * 1024;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const DOC_TYPES = [
   { value: 'INTERNSHIP_APPRAISAL', label: '学校实习鉴定表' },
@@ -71,6 +74,8 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
   const [uploadForm] = Form.useForm();
   const uploadMut = useMutation();
   const personMut = useMutation();
+  const personSearchSeqRef = useRef(0);
+  const personSearchAbortRef = useRef<AbortController | null>(null);
 
   // 盖章管理弹窗
   const [sealTarget, setSealTarget] = useState<SchoolDocumentItem | null>(null);
@@ -79,17 +84,34 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
   const [sealForm] = Form.useForm();
   const sealMut = useMutation();
 
+  useEffect(() => {
+    return () => {
+      personSearchAbortRef.current?.abort();
+    };
+  }, []);
+
   async function searchPeople(q: string) {
+    personSearchAbortRef.current?.abort();
+    const controller = new AbortController();
+    personSearchAbortRef.current = controller;
+    const seq = ++personSearchSeqRef.current;
     await personMut.run(
-      () => contractDispatchApi.resolvePeople({ query: q.trim(), page: 1, limit: 30 }),
-      res => setPersonOptions(res.matched ?? []),
+      () => contractDispatchApi.resolvePeople({ query: q.trim(), page: 1, limit: 30 }, controller.signal),
+      res => {
+        if (personSearchSeqRef.current !== seq || controller.signal.aborted) return;
+        setPersonOptions(res.matched ?? []);
+      },
     );
   }
 
   async function handleUploadSubmit() {
     const values = await uploadForm.validateFields();
     if (!uploadFile) {
-      message.warning('请先选择 PDF / JPG / PNG 格式的学校原件');
+      message.warning('请先选择 PDF / JPG / PNG / DOCX 格式的学校原件');
+      return;
+    }
+    if (uploadFile.size > MAX_SCHOOL_DOC_BYTES) {
+      message.error('学校原件文件大小不能超过 10MB');
       return;
     }
     const fd = new FormData();
@@ -118,6 +140,10 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
   async function handleSealSubmit() {
     if (!sealTarget) return;
     const values = await sealForm.validateFields();
+    if (finalFile && finalFile.size > MAX_SCHOOL_DOC_BYTES) {
+      message.error('已盖章扫描成品文件大小不能超过 10MB');
+      return;
+    }
     const fd = new FormData();
     if (values.seal_requested !== undefined) {
       fd.append('seal_requested', values.seal_requested ? 'true' : 'false');
@@ -374,20 +400,61 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
             <Select options={DOC_TYPES} />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item label="实习开始日期（可选，YYYY-MM-DD）" name="internship_period_start">
+            <Form.Item
+              label="实习开始日期（可选，YYYY-MM-DD）"
+              name="internship_period_start"
+              rules={[
+                {
+                  validator: (_, val) => {
+                    const s = String(val ?? '').trim();
+                    if (!s) return Promise.resolve();
+                    if (!ISO_DATE_RE.test(s)) {
+                      return Promise.reject(new Error('请按 YYYY-MM-DD 格式填写日期'));
+                    }
+                    return Promise.resolve();
+                  },
+                },
+              ]}
+            >
               <Input placeholder="例如 2026-06-01" />
             </Form.Item>
-            <Form.Item label="实习结束日期（可选，YYYY-MM-DD）" name="internship_period_end">
+            <Form.Item
+              label="实习结束日期（可选，YYYY-MM-DD）"
+              name="internship_period_end"
+              dependencies={['internship_period_start']}
+              rules={[
+                {
+                  validator: (_, val) => {
+                    const s = String(val ?? '').trim();
+                    if (!s) return Promise.resolve();
+                    if (!ISO_DATE_RE.test(s)) {
+                      return Promise.reject(new Error('请按 YYYY-MM-DD 格式填写日期'));
+                    }
+                    const start = String(uploadForm.getFieldValue('internship_period_start') ?? '').trim();
+                    if (start && ISO_DATE_RE.test(start) && s < start) {
+                      return Promise.reject(new Error('实习结束日期不能早于开始日期'));
+                    }
+                    return Promise.resolve();
+                  },
+                },
+              ]}
+            >
               <Input placeholder="例如 2026-08-31" />
             </Form.Item>
           </div>
-          <Form.Item label="学校原件文件（PDF / JPG / PNG，最大 20MB）" required>
+          <Form.Item label="学校原件文件（PDF / JPG / PNG / DOCX，最大 10MB）" required>
             <input
               key={uploadInputKey}
               aria-label="选择学校原件文件"
               type="file"
-              accept=".pdf,.jpg,.jpeg,.png"
-              onChange={e => setUploadFile(e.target.files?.[0] ?? null)}
+              accept=".pdf,.jpg,.jpeg,.png,.docx"
+              onChange={e => {
+                const file = e.target.files?.[0] ?? null;
+                if (file && file.size > MAX_SCHOOL_DOC_BYTES) {
+                  message.error('学校原件文件大小不能超过 10MB');
+                }
+                setUploadFile(file);
+              }}
             />
           </Form.Item>
           <Form.Item label="备注" name="remark">
@@ -435,13 +502,19 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
               options={companyOptions.map(c => ({ value: c.id, label: c.name }))}
             />
           </Form.Item>
-          <Form.Item label="上传已盖章扫描成品（可选，PDF / JPG / PNG）">
+          <Form.Item label="上传已盖章扫描成品（可选，PDF / JPG / PNG / DOCX，最大 10MB）">
             <input
               key={finalInputKey}
               aria-label="选择已盖章成品扫描件"
               type="file"
-              accept=".pdf,.jpg,.jpeg,.png"
-              onChange={e => setFinalFile(e.target.files?.[0] ?? null)}
+              accept=".pdf,.jpg,.jpeg,.png,.docx"
+              onChange={e => {
+                const file = e.target.files?.[0] ?? null;
+                if (file && file.size > MAX_SCHOOL_DOC_BYTES) {
+                  message.error('已盖章扫描成品文件大小不能超过 10MB');
+                }
+                setFinalFile(file);
+              }}
             />
           </Form.Item>
           <Form.Item label="备注" name="remark">

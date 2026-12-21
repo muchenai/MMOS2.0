@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from contextlib import suppress
 from datetime import date
 from typing import Any
@@ -330,12 +331,9 @@ def update_school_document_seal(
                 else (doc.seal_approval_ref or "")
             )
             eff_requested = (
-                bool(seal_requested)
-                if seal_requested is not None
-                else (
-                    doc.seal_requested
-                    or target_seal_status != SchoolDocumentRecord.SealStatus.NOT_REQUESTED
-                )
+                True
+                if target_seal_status != SchoolDocumentRecord.SealStatus.NOT_REQUESTED
+                else (bool(seal_requested) if seal_requested is not None else doc.seal_requested)
             )
 
             # 申请/批准/用章归档前强核主体公司与三方审批前置条件
@@ -414,6 +412,12 @@ def download_school_document_file(actor, doc_id: int, *, kind: str = "original")
 
     if not file_path:
         raise HttpError(404, "对应文件尚未上传")
+    norm_path = str(file_path).replace("\\", "/")
+    if not re.fullmatch(
+        r"^hr/school-documents/\d+/(?:(?:orig|final)_)?[0-9a-f]+_[0-9a-f]+\.[a-z0-9]+$",
+        norm_path,
+    ):
+        raise HttpError(404, "归档文件路径不合法")
     try:
         stream = default_storage.open(file_path, "rb")
     except OSError:
@@ -430,4 +434,5 @@ def download_school_document_file(actor, doc_id: int, *, kind: str = "original")
     )
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "sandbox; default-src 'none'"
     return response
