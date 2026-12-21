@@ -12,6 +12,14 @@ const fields: Record<string, string> = {
   daily_value: '日度产值分摊', daily_cost: '日度成本分摊', daily_profit: '日度利润',
 };
 export function operatingIssueLabel(code: string) {
+  if (code === 'missing:deferred_quote') return '待补报价（暂未核算产值）';
+  if (code === 'missing:actual_attendance_source') return '有效出勤来源待核对';
+  if (code === 'missing:approved_pay') return '核定薪资或有效出勤待补';
+  if (code === 'missing:external_settlement') return '外部结算待核对';
+  if (code === 'missing:acceptance_tax') return '验收税额待核对';
+  if (code === 'missing:invoice_net_amount') return '发票不含税金额待核对';
+  if (code === 'inconsistent:invoice_allocations') return '开票分配金额待核对';
+  if (code === 'trial:start_missing') return '试标开始日期待补';
   if (code === 'missing:monthly_cost_label') return '待补标签';
   if (code === 'missing:monthly_cost_rate') return '取价待核对';
   if (code === 'calculation:last_success') return '本次重算失败，显示上次成功结果';

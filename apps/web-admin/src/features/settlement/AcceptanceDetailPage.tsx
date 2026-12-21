@@ -1,3 +1,4 @@
+import { ApprovalHistory } from "../todos/ApprovalProgress";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { AcceptanceHistory } from "./AcceptanceHistory";
 import { useCallback, useEffect } from "react";
@@ -26,6 +27,7 @@ export function AcceptanceDetailPage({ id, capabilities, navigate, onBack, onDen
   useEffect(() => { if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error); }, [state.error, onDenied]);
   const row = state.data;
   return <CommercialDetail title="验收详情" onBack={onBack}>{!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" size="large" style={{ width: "100%" }}>
+    {row.workflow_version===2 && row.can_view_history && <ApprovalHistory objectType="acceptance_batch" objectId={id}/>}
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: "project", label: "项目名称", children: row.project_name }, { key: "code", label: "项目编号", children: row.project_code }, { key: "no", label: "验收编号", children: row.acceptance_no || `第 ${row.sequence} 批` },
       { key: "company", label: "公司主体", children: companyLabel(row.company_snapshot) },

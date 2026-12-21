@@ -204,7 +204,14 @@ def update_project_group_configuration(actor, sync_config_id, data):
 
 @transaction.atomic
 def capture_project_group_audience(
-    *, actor, pm_id, roles, customer_name, project_name, main_project_name=""
+    *,
+    actor,
+    pm_id,
+    roles,
+    customer_name,
+    project_name,
+    main_project_name="",
+    include_initiator=True,
 ):
     """Return complete frozen evidence OR a safe failure; never block ERP submission."""
     snapshot = {
@@ -221,7 +228,7 @@ def capture_project_group_audience(
             raise ValueError("person_invalid")
         selected = {
             "pm": pm_id,
-            "initiator": initiator,
+            **({"initiator": initiator} if include_initiator else {}),
             **{k: v for k, v in roles.items() if v is not None},
         }
         people = hr.group_people(selected.values())
@@ -242,6 +249,10 @@ def capture_project_group_audience(
         trusted_sync(sync)
         person_ids = list(config.people.order_by("pk").values_list("pk", flat=True))
         department_ids = list(config.departments.order_by("pk").values_list("pk", flat=True))
+        # The existing configuration is the identity source for CEO and PMO.
+        # Never infer people or departments from a display name.
+        if not include_initiator and (not person_ids or not department_ids):
+            raise ValueError("configuration_missing")
         if any(
             not organization.group_department_valid(company_id, department_id)
             for department_id in department_ids

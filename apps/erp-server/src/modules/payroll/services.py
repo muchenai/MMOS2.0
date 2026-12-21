@@ -4,7 +4,11 @@ from . import commissions_services as commissions
 from . import coverage_services as coverage
 from . import funding_services as funding
 from . import payslips_services as payslips
-from .use_cases.close_costs import approved_pay_facts, approved_project_costs
+from .use_cases.close_costs import (
+    approved_pay_facts,
+    approved_project_costs,
+    approved_project_wages,
+)
 from .use_cases.close_notices import (
     deliver_close_notice,
     recover_close_notices,
@@ -113,7 +117,7 @@ __all__ = [
 ]
 
 
-__all__ += ["approved_pay_facts", "approved_project_costs"]
+__all__ += ["approved_pay_facts", "approved_project_costs", "approved_project_wages"]
 
 
 def position_cost_reminder_company_scope(actor):

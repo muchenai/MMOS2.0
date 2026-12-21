@@ -272,7 +272,7 @@ def authorize_execution(job):
             raise PermissionDenied
 
 
-def output_backfill_task_scope(actor, *, review=False, authorization=None):
+def output_backfill_task_scope(actor, *, review=False, history=False, authorization=None):
 
     from .output_access import REVIEW, output_authorization, output_scope, pa_read_projects
 
@@ -293,6 +293,9 @@ def output_backfill_task_scope(actor, *, review=False, authorization=None):
             scope = "all"
         scopes = [scope]
         jobs = jobs.exclude(actor=actor)
+    elif history:
+        # Shared history needs current output read access. A sync grant alone is insufficient.
+        scopes = [output_scope(actor, authorization=snapshot)[0]]
     else:
         # An initiator may read their own sanitized receipt through either grant;
         # this does not authorize output facts or the job's raw row errors.

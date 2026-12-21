@@ -26,6 +26,7 @@ DATABASES["default"]["TEST"] = {
 
 # Existing suites represent historical workflows; rev7 tests explicitly override this.
 PROJECT_FLOW_REVISION = 1
+PROJECT_UNIFIED_INITIATION_ENABLED = False
 
 # pytest-xdist workers get their own test database (pytest-django adds a _gwN suffix) but
 # would share one Redis server and media directory. cache.clear() is FLUSHDB, and every

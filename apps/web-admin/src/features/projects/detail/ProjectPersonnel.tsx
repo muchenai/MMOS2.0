@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Button, Flex, Input, Modal, Select, Table, Tag, Typography, type TableColumnsType } from "antd";
+import { Button, Flex, Input, Modal, Select, Table, Tag, Tooltip, Typography, type TableColumnsType } from "antd";
 import { api, ApiError, type Schema } from "../api";
 import { useResource } from "../useResource";
 import { ResourceState } from "../ResourceState";
@@ -24,11 +24,24 @@ const configuredColumns: TableColumnsType<Person> = [
   { title: "项目角色", dataIndex: "roles", width: 140, render: (roles: string[]) => roles.join("、") || "—" },
   { title: "来源", dataIndex: "sources", width: 160, render: (sources?: string[]) => <Flex wrap gap={8}>{sources?.filter(source => source !== "产出同步").map(source => <span key={source}>{source}</span>)}</Flex> },
 ];
+const employmentColors: Record<string,string> = { "全职": "blue", "线上实习生": "cyan", "线下实习生": "purple" };
+
+function RosterCost({ person }: { person: Person }) {
+  const label = person.monthly_cost_label;
+  if (!label?.label) return label?.pending ? "待补标签" : "—";
+  const cost = person.roster_cost;
+  if (!cost) return label.label;
+  const price = cost.daily_rate == null ? "当月日成本待配置" : cost.daily_rate + " 元/人天";
+  return <Tooltip trigger={["hover", "focus", "click"]} title={cost.month.slice(0,7) + " · " + price}>
+    <button type="button" style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", cursor: "help", textDecoration: "underline dashed", textUnderlineOffset: 4 }}>{label.label}</button>
+  </Tooltip>;
+}
+
 const outputColumns: TableColumnsType<Person> = [
   ...identityColumns,
   { title: '培训 / 入职', key: 'markers', width: 240, render: (_, row) => <PersonnelMarkers row={{ training_stage: row.training_stage, onboarding_anomalies: row.onboarding_anomalies, special_plans: [] }} /> },
   { title: "人员身份", key: "identity-status", width: 94, render: (_, row) => <div className="roster-stack">
-    <span>{row.member_type === "EXTERNAL" ? "外部" : "内部"}</span>
+    <span>{row.member_type === "EXTERNAL" ? "外部" : "内部"}{row.current_member && row.roster_is_part_time && " · 兼职"}</span>
     {row.member_type === "EXTERNAL" && (row.identity_status === "UNVERIFIED"
       ? <span><Tag color="orange">未核实</Tag></span>
       : row.identity_status === "VERIFIED" && <small>已核实</small>)}
@@ -79,7 +92,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
   }, [state.error, onDenied]);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const configured = state.data.filter(person => person.sources?.includes("职责配置"));
-  const matches = (person: Person) => (memberType === "ALL" || person.member_type === memberType)
+  const matches = (person: Person) => (memberType === "ALL" || (memberType === "PART_TIME" ? person.roster_is_part_time : person.member_type === memberType))
     && (!trainingStage || person.training_stage === trainingStage)
     && (!anomaly || person.onboarding_anomalies?.includes(anomaly))
     && (!specialPlan || person.special_plans?.includes(specialPlan))
@@ -93,7 +106,12 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
         onClick={() => selectMember(person.key)}>{person.name}</Button>
       <small>{person.employee_no || "—"}</small>
     </div> },
-    ...outputColumns.slice(1),
+    { title: "用工类型", key: "employment", width: 122, render: (_, row) => {
+      const type = row.roster_employment_type;
+      return type && employmentColors[type] ? <Tag color={employmentColors[type]}>{type}</Tag> : type || "—";
+    } },
+    { title: "人员成本", key: "cost", width: 130, render: (_, row) => <RosterCost person={row} /> },
+    ...outputColumns.slice(2),
   ];
   const past = state.data.filter(person => !person.current_member && person.sources?.some(source => ["产出同步", "项目成员", "候选人培训"].includes(source)));
   const historyRows = past.filter(person => (historyMemberType === "ALL" || person.member_type === historyMemberType)
@@ -110,7 +128,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
       {navigate && <ProjectExternalPeopleTools projectId={projectId} onDenied={onDenied} onApplied={state.reload} />}
     </Flex>} filters={<Flex wrap gap={12}>
       <Input aria-label="搜索项目成员" placeholder="搜索人员编号或姓名" allowClear value={search} onChange={event => setSearch(event.target.value)} style={{ maxWidth: 300 }} />
-      <Select id={`project-personnel-type-${projectId}`} aria-label="人员性质" value={memberType} onChange={setMemberType} style={{ width: 140 }} options={[{ value: "ALL", label: "全部人员" }, { value: "INTERNAL", label: "内部人员" }, { value: "EXTERNAL", label: "外部人员" }]} />
+      <Select id={`project-personnel-type-${projectId}`} aria-label="人员性质" value={memberType} onChange={setMemberType} style={{ width: 140 }} options={[{ value: "ALL", label: "全部人员" }, { value: "INTERNAL", label: "内部人员" }, { value: "EXTERNAL", label: "外部人员" }, { value: "PART_TIME", label: "兼职" }]} />
       <Select aria-label="培训阶段" allowClear placeholder="全部培训阶段" style={{ width: 160 }} value={trainingStage} onChange={setTrainingStage} options={Object.entries(trainingStageLabels).map(([value, label]) => ({ value, label }))} />
       <Select aria-label="入职异常" allowClear placeholder="全部入职异常" style={{ width: 170 }} value={anomaly} onChange={setAnomaly} options={Object.entries(anomalyLabels).map(([value, label]) => ({ value, label }))} />
       <Select aria-label="特殊计划" allowClear placeholder="全部特殊计划" style={{ width: 160 }} value={specialPlan} onChange={setSpecialPlan} options={[...new Set(state.data.flatMap(row => row.special_plans ?? []))].map(value => ({ value, label: value }))} />

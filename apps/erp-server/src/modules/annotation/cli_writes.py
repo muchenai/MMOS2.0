@@ -50,6 +50,9 @@ def _code(value):
 RequirementCreateInput = create_model(
     "RequirementCreateInput",
     __base__=StrictSchema,
+    attachment_file_ids=(list[schemas.PositiveId], []),
+    ocr_source_file_ids=(list[schemas.PositiveId], []),
+    ocr_receipt=(str, ""),
     __validators__={
         "deadline": field_validator("expires_at")(_deadline),
         "code": field_validator("requirement_code", mode="before")(_code),
@@ -97,7 +100,7 @@ def _input(name, source, fields, *, partial=False, key=False):
 RequirementUpdateInput = _input(
     "RequirementUpdateInput",
     schemas.RequirementUpdate,
-    (*_REQUIREMENT_CREATE_FIELDS, "version"),
+    (*_REQUIREMENT_CREATE_FIELDS, "version", "append_attachment_file_ids"),
     partial=True,
 )
 RequirementSubmitInput = _input("RequirementSubmitInput", schemas.RequirementSubmit, ("version",))
@@ -205,6 +208,10 @@ ProjectUpdateInput = _input(
         "confidentiality_level",
         "started_on",
         "ended_on",
+        "pa_ids",
+        "qa_lead_ids",
+        "deputy_pm_id",
+        "mentor_pm_id",
     ),
 )
 
@@ -320,8 +327,10 @@ def write(actor, command_id, params):
                 project = quotation_project(actor, data["project_id"], write=True, lock=True)
             else:
                 project, _ = locked_quote(actor, object_id)
-            if project.project_type != "ORDINARY" or project.commercial_workflow_version != 2:
-                raise HttpError(409, "CLI仅支持普通v2项目报价，请返回ERP")
+            if (
+                project.project_type != "ORDINARY" and project.flow_revision < 7
+            ) or project.commercial_workflow_version != 2:
+                raise HttpError(409, "该项目不支持命令行报价，请返回ERP")
             if data.get("submit"):
                 raise HttpError(409, "创建仅保存草稿，请使用quotation.submit")
             service = getattr(services, "quotation_" + action)

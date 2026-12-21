@@ -43,17 +43,22 @@ it("cancels a failure without recording a result", async () => {
   expect(await screen.findByRole("textbox", { name: "试标失败原因" })).toHaveValue("");
 });
 
-it("lets a failure-only delegate file a reason without editing review evidence", async () => {
+async function chooseReason(label: string) {
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "试标失败原因" }));
+  fireEvent.click(await screen.findByText(label));
+}
+
+it("lets a failure-only delegate select the responsible party without granting retrospective rights", async () => {
   render(<Actions trial={{ ...activeTrial, flow_revision: 7, can_record_result: false, can_record_failure_review: false }} />);
   expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "试标失败" }));
-  fireEvent.change(await screen.findByLabelText("试标失败原因"), { target: { value: "样本不足" } });
-  expect(screen.queryByLabelText("责任方")).not.toBeInTheDocument();
+  await chooseReason("人员能力不匹配");
+  expect(screen.getByLabelText("责任方")).toBeInTheDocument();
   expect(screen.queryByLabelText("复盘资料链接")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "登记失败" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/trials/{trial_id}/result",
-    expect.objectContaining({ body: expect.objectContaining({ result: "FAILURE", failure_reason: "样本不足" }) }),
+    expect.objectContaining({ body: expect.objectContaining({ result: "FAILURE", failure_reason_code: "SELF_PERSONNEL_MISMATCH", responsibility_code: "HR_RECRUITMENT" }) }),
   ));
 });
 
@@ -80,7 +85,8 @@ it("sends one failure result request containing the full review", async () => {
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/trials/{trial_id}/result", {
     params: { path: { trial_id: 1 } }, body: {
-      version: 1, result: "FAILURE", failure_reason: "样本不足", retrospective_content: "增加预检",
+      version: 1, result: "FAILURE", failure_reason: "样本不足",
+      failure_reason_code: "", responsibility_code: "", failure_description: "", evidence_text: "", evidence_url: "", retrospective_content: "增加预检",
       lessons_learned: "", improvement_actions: "", material_url: "https://example.com/review",
     },
   });
@@ -145,13 +151,47 @@ it("revision7 accepts reason first without a mandatory retrospective body or end
   window.addEventListener(TODO_CHANGED, changed, { once: true });
   render(<Actions trial={{ ...activeTrial, flow_revision: 7, responsibility: "" }} />);
   fireEvent.click(screen.getByRole("button", { name: "试标失败" }));
-  fireEvent.change(await screen.findByLabelText("试标失败原因"), { target: { value: "准确率未达标" } });
+  await chooseReason("质量未达标");
   expect(screen.queryByLabelText("失败复盘内容")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "提交并结束项目" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "保存复盘信息" }));
+  fireEvent.click(screen.getByRole("button", { name: "登记失败" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/trials/{trial_id}/result",
-    expect.objectContaining({ body: expect.objectContaining({ result: "FAILURE", failure_reason: "准确率未达标" }) }),
+    expect.objectContaining({ body: expect.objectContaining({ result: "FAILURE", failure_reason_code: "SELF_QUALITY_FAIL", responsibility_code: "DELIVERY" }) }),
   ));
   await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+});
+
+it("keeps external evidence separate from review and validates the other reason", async () => {
+  render(<Actions trial={{ ...activeTrial, flow_revision: 7, can_record_failure_review: false }} />);
+  fireEvent.click(screen.getByRole("button", { name: "试标失败" }));
+  await chooseReason("其他外部原因");
+  expect(await screen.findByLabelText("佐证链接")).toBeVisible();
+  expect(screen.queryByLabelText("复盘资料链接")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "登记失败" }));
+  await screen.findByText("请填写此项");
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("补充说明"), { target: { value: "客户对应业务暂停" } });
+  fireEvent.click(screen.getByRole("button", { name: "登记失败" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/result"),
+    expect.objectContaining({ body: expect.objectContaining({
+      failure_reason_code: "OTHER_EXTERNAL", responsibility_code: "CLIENT", material_url: "",
+      failure_description: "客户对应业务暂停",
+    }) })));
+});
+
+it("requires an opinion on return and only exposes granted decisions", async () => {
+  render(<Actions trial={{ ...activeTrial, flow_revision: 7, can_record_result: false, can_record_failure: false,
+    can_confirm_failure: true, status: "PENDING_PMO_CONFIRM" }} />);
+  expect(screen.queryByRole("button", { name: "撤回登记" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /驳\s*回/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "驳回外因" }));
+  await screen.findByText("请填写此项");
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("处理意见"), { target: { value: "请补充沟通结果" } });
+  fireEvent.click(screen.getByRole("button", { name: "驳回外因" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/failure-decision"),
+    expect.objectContaining({ body: expect.objectContaining({
+      decision: "RETURN", reason: "请补充沟通结果", version: 1,
+    }) })));
 });

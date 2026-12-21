@@ -32,6 +32,7 @@ export const projectFixture: Project = {
   can_view_history: false, can_view_trial: false,
 };
 export const applicationFixture: Schema["InitiationApplicationOut"] = {
+  has_application_files: false,
   flow_revision: 1,
   assignment_version: 0, can_reassign: false, can_view_quotation: true, routing_mode: "LEGACY",
   parent_name: null,
@@ -49,6 +50,9 @@ export const applicationFixture: Schema["InitiationApplicationOut"] = {
   created_at: "2026-09-30T00:00:00Z", updated_at: "2026-09-30T00:00:00Z",
 };
 export const trialFixture: Schema["TrialOut"] = {
+  failure_flow: "", failure_reason_code: "", responsibility_code: "", failure_description: "",
+  evidence_text: "", evidence_url: "", confirmation_round: 0, failure_category: "",
+  can_confirm_failure: false, can_withdraw_failure: false, can_resubmit_failure: false,
   can_record_failure_review: false,
   output_binding_required: false, output_binding_valid: false, can_configure_output: false,
   flow_revision: 1, responsibility: "", can_retry_work: false, work_update_status: "COMPLETE",

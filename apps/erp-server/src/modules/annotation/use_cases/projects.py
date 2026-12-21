@@ -483,7 +483,11 @@ def project_history(actor, project_id):
         and authorization.granular
         and (
             not application.responsible_pm_id
-            or (application.project_type == "ORDINARY" and not application.requirement_id)
+            or (
+                application.project_type == "ORDINARY"
+                and not application.requirement_id
+                and not application.initiation_source
+            )
             or not authorization.has_permission(
                 actor, "annotation.view_application", owner_person_id=application.responsible_pm_id
             )
@@ -514,20 +518,12 @@ def update_project(actor, project_id, data):
     version = data.pop("version")
     if not data:
         raise HttpError(422, "至少修改一个字段")
-    if business_permissions_enabled():
-        current = {**project.__dict__, **assignment_people(project)}
-        changed = {key for key, value in data.items() if current.get(key) != value}
-        progress = {"remarks", "management_document_url", "key_progress"}
-        if changed & progress:
-            require_project_operation(actor, project, "update_project_progress")
-        if changed - progress:
-            require_project_operation(actor, project, "edit_project_basics")
-        if not changed and not any(
-            project_operation(actor, project, op)
-            for op in ("edit_project_basics", "update_project_progress")
-        ):
-            raise PermissionDenied
+    from .access import editable_project_fields
+
     check_version(project, version)
+    allowed = editable_project_fields(actor, project, ProjectReadAuthorization(actor))
+    if data.keys() - set(allowed):
+        raise PermissionDenied
     current = {**project.__dict__, **assignment_people(project)}
     role_snapshots(
         {key: value for key, value in data.items() if current.get(key) != value}, existing=current

@@ -14,29 +14,30 @@ export type ProjectStageKey = typeof projectStages[number]["key"];
 
 export const statusStage: Partial<Record<Project["status"], ProjectStageKey>> = {
   WAITING_TRIAL: "trial", TRIAL: "trial", TRIAL_SUCCEEDED: "trial",
-  TRIAL_FAILED: "trial", RETROSPECTIVE: "trial", ENDED: "trial", QUOTING: "quotation", WAITING_QUOTE: "quotation",
+  TRIAL_FAILURE_REVIEW: "trial", TRIAL_FAILED: "trial", RETROSPECTIVE: "trial", ENDED: "trial", QUOTING: "quotation", WAITING_QUOTE: "quotation",
   ESTABLISHED: "initiation", OPERATING: "execution", PAUSED: "execution", DELIVERY_COMPLETED: "acceptance", ACCEPTING: "acceptance",
   SETTLING: "settlement", CLOSED: "closure",
   WAITING_START: "execution", STAGE_DELIVERED: "execution", FINAL_DELIVERED: "execution",
 };
 
 export function hasTrialDetail(status: Project["status"]) {
-  return ["TRIAL", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "WAITING_QUOTE", "ENDED"].includes(status);
+  return ["TRIAL", "TRIAL_FAILURE_REVIEW", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "WAITING_QUOTE", "ENDED"].includes(status);
 }
 
-type StageProject = Pick<Project, "project_id" | "status"> & Partial<Pick<Project, "can_view_trial" | "project_type" | "non_applicable_stages" | "project_origin">>;
+type StageProject = Pick<Project, "project_id" | "status"> & Partial<Pick<Project, "pending_deferred_price" | "requires_trial" | "quotation_timing" | "quotation_summary" | "can_view_trial" | "project_type" | "non_applicable_stages" | "project_origin">>;
 function stageItemsForStatus(project: StageProject): StageProgressItem[] {
   const { project_id: id, status } = project;
   return projectStages.map(({ key, label }): StageProgressItem => {
     let tone: StageProgressItem["tone"] = "pending";
     let stateLabel = "未开始或暂无完成记录";
     if (project.project_origin === "HISTORICAL_IMPORT" && ["initiation", "trial", "quotation"].includes(key)) return { key, label, tone: "pending", stateLabel: "历史资料未提供", href: `/projects/${id}/stages/${key}` };
-    if (project.project_type === "SUBPROJECT" && key === "trial" && project.non_applicable_stages?.includes("TRIAL")) return { key, label, tone: "inapplicable", stateLabel: "不适用", href: `/projects/${id}` };
+    if (key === "trial" && (project.requires_trial === false || project.non_applicable_stages?.includes("TRIAL"))) return { key, label, tone: "inapplicable", stateLabel: "不适用", href: `/projects/${id}` };
     if (project.project_type === "SUBPROJECT" && key === "quotation" && project.non_applicable_stages?.includes("QUOTATION_REVIEW")) return { key, label, tone: "complete", stateLabel: "随立项确认", href: `/quotations/${id}` };
     // A persisted project proves initiation. Never infer all earlier stages from an index.
     if (key === "initiation") { tone = "complete"; stateLabel = "已立项"; }
     if (key === statusStage[status] && key !== "initiation") { tone = "active"; stateLabel = "进行中"; }
     if (key === "trial") {
+      if (status === "TRIAL_FAILURE_REVIEW") { tone = "active"; stateLabel = "外因待确认"; }
       if (status === "WAITING_TRIAL") { tone = "pending"; stateLabel = "待试标"; }
       // The trial service transitions a successful result to QUOTING.
       if (["TRIAL_SUCCEEDED", "QUOTING", "WAITING_QUOTE"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
@@ -49,6 +50,11 @@ function stageItemsForStatus(project: StageProject): StageProgressItem[] {
     if (key === "quotation" && status === "ESTABLISHED") { tone = "complete"; stateLabel = "已完成"; }
     if (key === "execution" && status === "PAUSED") { tone = "paused"; stateLabel = "已暂停"; }
     if (key === "quotation" && status === "WAITING_START") { tone = "complete"; stateLabel = "已完成"; }
+    if (key === "quotation" && project.quotation_timing === "DEFERRED_BEFORE_ACCEPTANCE" && ["WAITING_START", "OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED"].includes(status)) {
+      const complete = project.pending_deferred_price === false || Boolean(project.quotation_summary?.quote_id);
+      tone = complete ? "complete" : "active";
+      stateLabel = complete ? "已完成" : "待补报价";
+    }
     if (key === "execution" && status === "WAITING_START") { tone = "waiting-start"; stateLabel = "待启动"; }
     if (key === "execution" && ["STAGE_DELIVERED", "FINAL_DELIVERED"].includes(status)) { tone = "complete"; stateLabel = status === "STAGE_DELIVERED" ? "阶段交付" : "最终交付"; }
     if (key === "execution" && ["ACCEPTING", "DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }

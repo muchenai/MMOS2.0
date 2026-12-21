@@ -95,3 +95,33 @@ def test_quote_manager_with_scoped_quote_deny_cannot_create(rev7):
                 "unit_price": "1",
             },
         )
+
+
+def test_cutover_infers_only_evidenced_paths_and_never_replays_creation(rev7):
+    from modules.approval.models import ApprovalTask
+    from modules.audit.models import BusinessOperation
+
+    draft = rev7.save(project_name="存量快捷子项目", quotation=None)
+    result = services.direct_initiate_subproject_application(
+        rev7.creator, draft["id"], foundation.command(draft)
+    )
+    pk = result["project_id"]
+    original = Project.objects.get(pk=pk)
+    counts = (
+        ApprovalTask.objects.count(),
+        BusinessOperation.objects.count(),
+        SubprojectApprovalEvent.objects.count(),
+    )
+    preview = services.reconcile_initiation_paths()
+    assert any(r["project_id"] == pk and r["requires_trial"] is False for r in preview["eligible"])
+    assert Project.objects.get(pk=pk).requires_trial is None
+    assert pk in services.reconcile_initiation_paths(apply=True)["updated"]
+    assert services.reconcile_initiation_paths(apply=True)["updated"] == []
+    row = Project.objects.get(pk=pk)
+    assert not row.requires_trial and row.quotation_timing == "BEFORE_START"
+    assert (row.version, row.status) == (original.version, original.status)
+    assert counts == (
+        ApprovalTask.objects.count(),
+        BusinessOperation.objects.count(),
+        SubprojectApprovalEvent.objects.count(),
+    )

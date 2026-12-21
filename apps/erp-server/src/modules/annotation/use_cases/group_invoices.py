@@ -129,6 +129,22 @@ def sync_group_invoice_work(group_id):
         item.completed_at = timezone.now() if complete else None
         fields.extend(["status", "completed_at"])
     item.save(update_fields=fields)
+    if complete and "status" in fields:
+        from ..models.settlement import InvoiceAllocation
+        from .project_work_items import record_shared_completion
+
+        allocation = (
+            InvoiceAllocation.objects.filter(
+                batch__approval_group_member__group_id=group_id, invoice__status="ISSUED"
+            )
+            .select_related("invoice__actor")
+            .order_by("-pk")
+            .first()
+        )
+        latest = requests.order_by("-completed_at").first()
+        record_shared_completion(
+            item, latest.completed_by or (allocation.invoice.actor if allocation else None)
+        )
 
 
 def validate_group_invoice(group, handoff, batches, requests, payload):

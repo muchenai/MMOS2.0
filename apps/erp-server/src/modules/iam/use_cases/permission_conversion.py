@@ -203,7 +203,7 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "hr-person-sensitive-explicit-grants.v31"
+CONVERTER_COVERAGE_VERSION = "team-history-explicit-grants.v32"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     COMPLETION_CODES
@@ -315,6 +315,11 @@ MANUAL_ONLY_OPERATIONS = (
             # Routing administration is explicit; bypass uses its separate reviewed converter.
             "approval.configure_project_approval",
             "approval.reassign_project_approval",
+            "approval.view_project_team_history",
+            "approval.view_hr_team_history",
+            "approval.view_finance_team_history",
+            "audit.view_businessoperation",
+            "audit.export_businessoperation",
             "annotation.bypass_quotation_review",
             "annotation.assign_application_pm",
             "annotation.view_project_signing",
@@ -464,7 +469,10 @@ def configuration_fingerprint(now):
 
 
 def mapped_operations(key, scope, effect):
-    if key in RETAINED_PROJECT_CODES or key.startswith("audit."):
+    if key in RETAINED_PROJECT_CODES or key in {
+        "audit.view_auditevent",
+        "audit.view_all_audit_events",
+    }:
         return [(key, scope)]
     if key in FINANCIAL_MAPPINGS:
         return [(c, scope) for c in FINANCIAL_MAPPINGS[key]]
@@ -849,7 +857,9 @@ def _domain_projection(scopes, *, review_qualified, direct_qualified=False, lega
                 ):
                     allowed.clear()
             result[operation] = (
-                _scope(audit_owners) if operation.startswith("audit.") else _scope(allowed)
+                _scope(audit_owners)
+                if operation in {"audit.view_auditevent", "audit.view_all_audit_events"}
+                else _scope(allowed)
             )
         return result
     for operation in (*CHANGE_ACTIONS, *CHANGE_DEPENDENT):

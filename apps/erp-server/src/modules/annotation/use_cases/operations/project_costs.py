@@ -1,7 +1,7 @@
 """Scoped project lifetime cost projection; no writes or external source reads."""
 
 from copy import copy
-from datetime import timedelta
+from datetime import date, timedelta
 from fractions import Fraction
 
 from django.db.models import Max, Min
@@ -19,6 +19,7 @@ from ..output_access import output_authorization, output_sync_allowed
 from ..output_sources import output_allowed
 from ..output_trial_scope import trial_output_filter
 from .access import authorization, require_project
+from .actual_costs import actual_period
 from .amount_projection import project_cost_projection
 from .approved_settlement import approved_settlement_projection
 from .cost_detail import COMPONENTS, archived_cost_detail
@@ -60,7 +61,7 @@ def _issue(code, contexts=()):
         "incomplete:external_trial_cost": "外部试标理论成本不完整",
         REASON_MISSING: "失败原因未提交，成本暂留项目",
         START_MISSING: "项目及试标开始日期缺失，无法确定公司承担范围",
-        COST_UNKNOWN: "试标窗口内的内部成本未核实，公司承担金额待核算",
+        COST_UNKNOWN: "试标期间成本未核实，公司承担金额待核算",
     }
     message = messages.get(code) or issue_message(code)
     if contexts:
@@ -115,6 +116,8 @@ def _range(project, date_from, date_to):
     if (date_from is None) != (date_to is None):
         raise HttpError(422, "请选择完整的起止日期")
     if date_from is not None:
+        if date_from < date.min + timedelta(days=6):
+            raise HttpError(422, "统计周期超出可用日期范围")
         if date_to < date_from or date_to > today:
             raise HttpError(422, "日期范围无效或超过今天")
         if (date_to - date_from).days > 366:
@@ -364,8 +367,13 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
                     and overlap[0].isoformat() <= row["day"] <= overlap[1].isoformat()
                     and evidence["known_internal_cost"] is not None
                 ):
-                    known = Fraction(evidence["known_cost"]) - Fraction(
-                        evidence["known_internal_cost"]
+                    known = (
+                        0
+                        if window.failure_revision is not None
+                        else (
+                            Fraction(evidence["known_cost"])
+                            - Fraction(evidence["known_internal_cost"])
+                        )
                     )
                     evidence = {**evidence, "known_cost": str(known), "known_internal_cost": "0"}
                 pricing_days.append(evidence)
@@ -375,7 +383,13 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
                 and (entry["cost"] or report.result.get("source_snapshot", {}).get("facts"))
             ):
                 internal, complete, _ = _component(report, selection, "internal_cost", True)
-                if complete and entry["company_borne_cost"] is not None:
+                if complete and overlap and window.failure_revision is not None:
+                    moved, complete, _ = _component(
+                        report, DateRange(*overlap), "internal_cost", True
+                    )
+                    if complete:
+                        internal -= moved
+                elif complete and entry["company_borne_cost"] is not None:
                     internal -= entry["company_borne_cost"]
                 known_internal = complete and (
                     internal
@@ -414,7 +428,10 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         )
         for key in COMPONENTS:
             value, complete, issues = _component(report, selection, key, ready)
-            if key == "internal_cost":
+            if ready and overlap and window.failure_revision is not None and complete:
+                moved, complete, issues = _component(report, DateRange(*overlap), key, ready)
+                value = value - moved if complete else None
+            elif key == "internal_cost":
                 if borne is None:
                     value, complete, issues = None, False, [*issues, COST_UNKNOWN]
                 elif complete:
@@ -429,11 +446,11 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
                 if (
                     overlap
                     and overlap[0].isoformat() <= work_date <= overlap[1].isoformat()
-                    and row["source_kind"] == "internal"
+                    and (row["source_kind"] == "internal" or window.failure_revision is not None)
                 ):
                     row = {
                         **row,
-                        "issues": [*row["issues"], "内部人员成本由公司承担，不计入项目成本"],
+                        "issues": [*row["issues"], "试标成本由公司承担，不计入项目成本"],
                     }
                 rows.append(row)
     rows.sort(key=lambda row: (str(row["work_date"]), row["id"]), reverse=True)
@@ -509,4 +526,30 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         ),
     }
 
+    if (
+        period
+        and data["approved_settlement"]["permitted"]
+        and all(visibility.amount_permissions.values())
+    ):
+        readiness = data["output_readiness"]
+        source_missing = bool(
+            missing
+            or readiness["source_status"] != "CONFIGURED"
+            or readiness["sync_status"] not in {"SUCCEEDED", "PARTIAL"}
+            or any(
+                code in issues
+                for code in (
+                    "incomplete:output_date_coverage",
+                    "missing:configured_output_source",
+                    "missing:attendance_hours",
+                )
+            )
+        )
+        data["actual"] = actual_period(
+            actor,
+            [project],
+            period,
+            auth=auth,
+            missing_sources={project.pk} if source_missing else set(),
+        )
     return project_cost_projection(data, visibility.amount_permissions)

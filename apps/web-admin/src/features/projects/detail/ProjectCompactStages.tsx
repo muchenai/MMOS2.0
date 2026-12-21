@@ -9,7 +9,7 @@ const shortLabels: Record<string, string> = { initiation: "立项", execution: "
 
 export function ProjectCompactStages({ project, navigate, onDenied }: { project: Project; navigate: (path: string) => void; onDenied: (error: Error) => void }) {
   const history = useProjectHistory(project.project_id, onDenied, project.can_view_history);
-  const stages = projectStageItems(project, history.data?.statuses);
+  const stages = projectStageItems(project, history.data?.statuses).filter(item => item.key !== "trial" || project.requires_trial !== false);
   return <div className="pd-compact-stages">
     <nav className="pd-stage-flow" aria-label="项目状态节点">{stages.map(item => {
       const label = labels[item.key] ?? item.label;

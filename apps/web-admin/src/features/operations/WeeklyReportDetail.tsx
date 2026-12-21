@@ -83,7 +83,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
       <dl className="weekly-report-metrics" aria-label="本周经营指标">
         {([['value', '产值（元）'], ['cost', periodSubtotal ? '范围内理论成本（元）' : '原单整周理论成本（元）'], ['profit', '利润（元）'], ['margin', '利润率']] as const).map(([key, label]) => <div key={key}><dt>{label}</dt><dd><WeeklyAmount report={report} metricKey={key} /></dd></div>)}
       </dl>
-      <p className="weekly-note">{periodSubtotal ?? '原单保留整周成本。按周合计按所选期间汇总项目成本，并扣除失败试标期间由公司承担的内部成本。'}</p>
+      <p className="weekly-note">{periodSubtotal ?? '原单保留整周成本。按周合计按所选期间汇总项目成本，并扣除失败试标期间由公司承担的成本。'}</p>
     </div>
     {report.calculation_status === 'FAILED' && <Alert type="error" showIcon title="本次更新失败" description={report.computed_at ? `当前显示上次成功结果（${timestamp(report.computed_at)}）。` : '本次尚未生成计算结果。'} action={sourceIssues.length > 0 && <Button size="small" onClick={() => setTab('sources')}>查看核对项</Button>} />}
     {pending && report.calculation_status !== 'FAILED' && report.computed_at && <Alert type="info" showIcon title={`当前显示上次成功结果（${timestamp(report.computed_at)}），新输入仍待计算`} />}

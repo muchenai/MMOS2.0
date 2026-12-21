@@ -176,7 +176,11 @@ def _business_valid(row):
 
 @transaction.atomic
 def submit_subproject_application(actor, application_id, data):
+    from ..flow_revision import unified_initiation_enabled
+
     row = _locked(actor, application_id)
+    if row.initiation_source or row.flow_revision == 7 and unified_initiation_enabled():
+        raise HttpError(409, "请从统一立项表单提交")
     person = subproject_creator(actor, flow_revision=row.flow_revision)
     if row.actor_id != actor.pk:
         raise PermissionDenied
@@ -314,7 +318,24 @@ def withdraw_subproject_application(actor, application_id, data):
 @transaction.atomic
 def review_subproject_application(actor, application_id, data, *, task_id=None):
     row = _locked(actor, application_id, authorize=False)
+    if row.initiation_source:
+        from .unified_initiation import review_unified
+
+        return review_unified(actor, row, data, task_id=task_id)
     payload = validated(SubprojectReview, data)
+    from ..flow_revision import unified_initiation_enabled
+
+    if (
+        unified_initiation_enabled()
+        and row.flow_revision == 7
+        and row.status == "SUBMITTED"
+        and payload["decision"] == "APPROVE"
+        and row.details.get("initiation_entry") == "PM"
+        and not row.requirement_id
+    ):
+        raise HttpError(422, "缺少原始需求，请退回补齐")
+    if payload["business_changes"] or payload["edit_reason"]:
+        raise HttpError(422, "旧版申请须退回原申请人修改")
     replay, fingerprint = _command(actor, row, payload, "REVIEW")
     operation = "approve_application" if payload["decision"] == "APPROVE" else "return_application"
     if replay:
@@ -438,7 +459,13 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
 
 @transaction.atomic
 def direct_initiate_subproject_application(actor, application_id, data):
+    from ..flow_revision import unified_initiation_enabled
+
     row = _locked(actor, application_id)
+    if row.initiation_source or (
+        row.flow_revision == 7 and unified_initiation_enabled() and not row.project_id
+    ):
+        raise HttpError(409, "请从统一立项表单确认")
     require_pmo_initiator(actor)
     subproject_creator(actor, flow_revision=row.flow_revision)
     if row.actor_id != actor.pk:

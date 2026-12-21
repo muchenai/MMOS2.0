@@ -67,7 +67,10 @@ def application_candidates(actor, *, search="", offset=0, limit=50):
     draft_ids = [row["entry_id"] for row in page if row["kind"] == "APPLICATION"]
     requirement_map = {row.pk: row for row in requirements.filter(pk__in=requirement_ids)}
     draft_map = {
-        row.pk: row for row in drafts.filter(pk__in=draft_ids).select_related("requirement")
+        row.pk: row
+        for row in drafts.filter(pk__in=draft_ids).select_related(
+            "requirement", "source_requirement"
+        )
     }
     items = []
     for key in page:
@@ -96,9 +99,11 @@ def application_candidates(actor, *, search="", offset=0, limit=50):
             item = {
                 "project_type": draft.project_type,
                 "parent_id": draft.parent_id,
-                "requirement_id": draft.requirement_id,
+                "requirement_id": draft.requirement_id or draft.source_requirement_id,
                 "requirement_code": draft.requirement.requirement_code
                 if draft.requirement_id
+                else draft.source_requirement.requirement_code
+                if draft.source_requirement_id
                 else None,
                 "application_id": draft.pk,
                 "project_name": str(snapshot.get("project_name") or snapshot.get("name") or "—"),

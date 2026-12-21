@@ -41,7 +41,7 @@ def test_phase3_registry_coverage_and_security_invariants():
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
     # 原有目录与单独受限的二期试算读命令均必须被注册。
-    assert len(approval_services.cli_operations()) == 36
+    assert len(approval_services.cli_operations()) == 37
     assert len(org_services.cli_operations()) == 30
     assert len(payroll_services.cli_operations()) == 175
     assert by_id["payroll.arrears.import"]["transport"] == "multipart"
@@ -177,12 +177,14 @@ def test_phase3_reads_and_domain_filtering(client, employee):
     # Domain filtering for approval, organization, payroll
     _, tokens = pair(client, browser)
     read_headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
-    for domain, expected in (("approval", 36), ("organization", 30), ("payroll", 175)):
+    for domain, expected in (("approval", 37), ("organization", 30), ("payroll", 175)):
         resp = client.get(f"{ASSISTANT}?domain={domain}", **read_headers)
         assert resp.status_code == 200, (domain, resp.content)
         items = resp.json()["data"]["commands"]
         assert len(items) == expected, (domain, len(items))
         assert all(item["domain"] == domain for item in items)
+        if domain == "approval":
+            assert "approval.progress" in {item["command_id"] for item in items}
 
 
 def test_phase3_organization_write_and_sensitive_delete_plan_lifecycle(client, employee):

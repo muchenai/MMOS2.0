@@ -1,7 +1,7 @@
 from django.db.models import Exists, OuterRef, Q
 
 from ..attendance_access import REVIEW
-from ..attendance_month_access import month_authorization
+from ..attendance_month_access import month_authorization, require_month_access, target_filter
 from ..models import AttendanceMonthChange, AttendanceMonthRow, Project
 from ..project_roles import operator_filter
 
@@ -28,6 +28,16 @@ def attendance_month_task_scope(actor, *, review=False, authorization_snapshot=N
             invalid_review_target=False
         )
     return changes.values("pk")
+
+
+def attendance_month_history_allowed(actor, change_id):
+    change = AttendanceMonthChange.objects.select_related("month").filter(pk=change_id).first()
+    if not change:
+        return False
+    _, _, targets = require_month_access(actor, change.month)
+    # The decision covers the whole batch, including any comments concerning multiple targets.
+    rows = change.rows.filter(errors=[])
+    return rows.exists() and not rows.exclude(target_filter(targets)).exists()
 
 
 def attendance_month_review_request_detail(actor, change_id):

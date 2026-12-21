@@ -177,6 +177,21 @@ from .use_cases.personnel_source_preflight import (
     read_all_personnel_records,
     read_personnel_record,
 )
+from .use_cases.requirement_files import (
+    bind_requirement_files as bind_requirement_files,
+)
+from .use_cases.requirement_files import (
+    list_requirement_files as list_requirement_files,
+)
+from .use_cases.requirement_files import (
+    read_requirement_file as read_requirement_file,
+)
+from .use_cases.requirement_files import (
+    recognize_requirement_images as recognize_requirement_images,
+)
+from .use_cases.requirement_files import (
+    stage_requirement_file as stage_requirement_file,
+)
 from .use_cases.sso_person_mapping import (
     SsoMappingSyncResult,
     backfill_person_mappings_from_sso,
@@ -1090,6 +1105,9 @@ def store_owned_file(actor, **data):
 
 def cleanup_unpublished_files(*, limit=100):
     from .use_cases.controlled_files import cleanup_unpublished_files as execute
+    from .use_cases.requirement_files import expire_staged_files
+
+    expire_staged_files(limit)
 
     return execute(limit=limit)
 
@@ -1704,6 +1722,10 @@ class PersonnelDeliveryUnconfirmed(Exception):
 
 
 def send_personnel_schedule_digest(person_id, card, *, message_key):
+    return send_project_operation_card(person_id, card, message_key=message_key)
+
+
+def send_project_operation_card(person_id, card, *, message_key):
     from .feishu.bot_client import FeishuBotClient, MessageDeliveryUnconfirmed
 
     user_id = _personnel_schedule_recipient(person_id)

@@ -20,6 +20,7 @@ from .quotation_decisions import (
     quotation_responsibility_decision,
     quotation_write_decision,
 )
+from .quotation_timing import DEFERRED_QUERY, deferred_completion, needs_trial
 
 
 def quotation_projects(actor, permission="annotation.view_quotation", *, authorization=None):
@@ -169,13 +170,12 @@ def amendment_source_valid(project, quote):
         and quote.source == "HISTORICAL_IMPORT"
     ):
         return True
-    if project.project_type == "ORDINARY":
+    if needs_trial(project):
         return quote is None or quote.project_id == project.pk and quote.source == "ORDINARY"
     if (
-        project.project_type != "SUBPROJECT"
-        or quote is None
+        quote is None
         or quote.project_id != project.pk
-        or quote.source != "SUBPROJECT"
+        or quote.source != ("SUBPROJECT" if project.project_type == "SUBPROJECT" else "INITIATION")
     ):
         return False
     from ..models import ProjectInitiationRequest
@@ -185,7 +185,7 @@ def amendment_source_valid(project, quote):
     except ProjectInitiationRequest.DoesNotExist:
         return False
     return (
-        application.project_type == "SUBPROJECT"
+        application.project_type == project.project_type
         and application.status == "APPROVED"
         and application.pk == quote.source_application_id
     )
@@ -317,6 +317,7 @@ def quote_list_item(actor, project, quote, *, authorization=None, capabilities=N
             project=project, is_legacy=False, submitted_at__isnull=False
         ).count()
     return dict(
+        is_deferred=deferred_completion(project) and (not quote or quote.status != "SUCCEEDED"),
         flow_revision=project.flow_revision,
         project_type=project.project_type,
         project_id=project.pk,
@@ -353,6 +354,7 @@ def quotation_result(
         actor, project, quote, authorization=authorization, capabilities=capabilities
     ) | {
         "source_type": quote.source,
+        "is_deferred_completion": quote.is_deferred_completion,
         "quotation_policy": quote.details.get("quotation_policy"),
         "source_application_id": quote.source_application_id,
         "status": quote.status,
@@ -426,7 +428,13 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
         .filter(
             Q(trial__result="SUCCESS", trial__status="SUCCEEDED")
             | Q(Exists(latest))
-            | Q(flow_revision__gte=7, project_type="SUBPROJECT", initiation__status="APPROVED")
+            | (
+                Q(flow_revision__gte=7, initiation__status="APPROVED")
+                & (
+                    Q(requires_trial=False)
+                    | Q(project_type="SUBPROJECT", requires_trial__isnull=True)
+                )
+            )
         )
         .annotate(
             latest_quote_id=Subquery(latest.values("pk")[:1]),
@@ -504,6 +512,8 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
                     status="WAITING_QUOTE",
                     initiation__status="APPROVED",
                 )
+                | Q(requires_trial=False, status="WAITING_QUOTE", initiation__status="APPROVED")
+                | DEFERRED_QUERY
                 | Q(_legacy_quotation_eligible=True),
                 then=Value("WAITING_QUOTE"),
             ),

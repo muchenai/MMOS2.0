@@ -18,11 +18,11 @@ function DeadlinePicker({ value, onChange, id }: {
     onChange={(date) => onChange?.(date ? dayjs.tz(date.format("YYYY-MM-DD HH:mm"), "Asia/Shanghai").format() : null)} />;
 }
 
-export function FieldInputs({ fields, compact = false, rejectBlankText = false }: { fields: Field[]; compact?: boolean; rejectBlankText?: boolean }) {
+export function FieldInputs({ fields, compact = false, rejectBlankText = false, prefix }: { fields: Field[]; compact?: boolean; rejectBlankText?: boolean; prefix?: string }) {
   return fields.map((field) => (
     <Form.Item
       key={field.name}
-      name={field.name}
+      name={prefix ? [prefix, field.name] : field.name}
       label={field.label}
       extra={field.kind === "datetime" ? "北京时间；留空不限制。到期仅下架未承接需求。" : undefined}
       className={compact && field.kind === "long" ? "requirement-field--wide" : undefined}
