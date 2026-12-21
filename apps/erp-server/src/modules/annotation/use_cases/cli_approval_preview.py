@@ -36,7 +36,7 @@ def preview(actor, kind, object_id, params, *, decision, lock=False):
     if lock:
         lock_structure_mutation()
     impact = {"reason": params["reason"], "creates": []}
-    if kind == "application":
+    if kind in {"application", "subproject"}:
         from ..project_roles import role_ids
         from .application_people import role_snapshots
         from .applications import validate_application_review
@@ -44,8 +44,38 @@ def preview(actor, kind, object_id, params, *, decision, lock=False):
         from .project_names import validate_project_name
 
         row = get_object_or_404(_rows(ProjectInitiationRequest, lock), pk=object_id)
+        if row.initiation_source:
+            from ..schemas import ApplicationReview
+            from .unified_initiation import prepare_review
+
+            if (kind == "subproject") != (row.project_type == "SUBPROJECT"):
+                raise HttpError(409, "审批命令与项目类型不匹配")
+            payload = ApplicationReview.model_validate(
+                {**{k: v for k, v in params.items() if k != "task_id"}, "decision": decision}
+            )
+            task, _, diff = prepare_review(
+                actor, row, payload, task_id=params["task_id"], lock=lock
+            )
+            return SensitivePreview(
+                dict(params),
+                {
+                    "version": row.version,
+                    "snapshot": _digest(row.snapshot),
+                    "task_round": task.round,
+                },
+                {
+                    **impact,
+                    "project_fields": list(diff),
+                    "pm_id": row.responsible_pm_id,
+                    "project_type": row.project_type,
+                    "requires_trial": row.snapshot["requires_trial"],
+                    "quotation_timing": row.snapshot["quotation_timing"],
+                },
+            )
+        if params.get("business_changes") or params.get("edit_reason"):
+            raise HttpError(422, "旧版申请须退回原申请人修改")
         if row.project_type != "ORDINARY":
-            raise HttpError(409, "仅支持普通项目立项审批")
+            raise HttpError(409, "仅支持主项目立项审批")
         _, round_number = validate_application_review(
             actor,
             row,
@@ -128,7 +158,7 @@ def preview(actor, kind, object_id, params, *, decision, lock=False):
             to_status="APPROVED" if decision == "APPROVE" else "RETURNED",
             quotation_policy_required=bool(task.quotation_policy_version_id),
             quotation_composite=bool(row.details.get("quotation_composite")),
-            quotation_effect="普通申请通过后进入试标，报价按原领域流程后续处理",
+            quotation_effect="主项目申请通过后进入试标，按原流程办理报价",
         )
         return SensitivePreview(dict(params), bindings, impact)
 
@@ -152,7 +182,7 @@ def preview(actor, kind, object_id, params, *, decision, lock=False):
         from .quotation_reviews import validate_quotation_review
 
         if project.project_type != "ORDINARY" or row.source != "ORDINARY" or row.is_legacy:
-            raise HttpError(409, "仅支持普通项目报价审批")
+            raise HttpError(409, "仅支持主项目报价审批")
         task = approval.current_business_task(approval_type="PROJECT_QUOTATION", object_id=row.pk)
         payload = validated(
             QuotationReview,
@@ -170,8 +200,8 @@ def preview(actor, kind, object_id, params, *, decision, lock=False):
         from ..acceptance_schemas import AcceptanceReview
         from .acceptance_v2 import _actor, _eligible, validate_acceptance_review
 
-        if project.project_type != "ORDINARY":
-            raise HttpError(409, "仅支持普通项目验收审批")
+        if project.project_type != "ORDINARY" and project.flow_revision < 7:
+            raise HttpError(409, "该历史子项目暂不支持命令行验收审批")
         actor = _actor(actor)
         payload = validated(
             AcceptanceReview,

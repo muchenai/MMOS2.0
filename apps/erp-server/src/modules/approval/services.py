@@ -162,7 +162,11 @@ def open_project_task(*, application_id, initiator_id, round, snapshot, quotatio
 
     if quotation_decision is not None:
         return freeze_quotation_routing(task, quotation_decision)
-    return freeze_project_routing(task, ProjectInitiationRequest.objects.get(pk=application_id))
+    from .use_cases.progress import freeze
+
+    return freeze(
+        freeze_project_routing(task, ProjectInitiationRequest.objects.get(pk=application_id))
+    )
 
 
 def current_project_task(application_id):
@@ -217,10 +221,9 @@ def finish_project_task(*, application_id, actor_id, status, at):
         .first()
     )
     if task:
-        task.status = status
-        task.handled_by_id = actor_id
-        task.handled_at = at
-        task.save(update_fields=["status", "handled_by", "handled_at", "updated_at"])
+        from modules.approval.use_cases.progress import finish
+
+        finish(task, actor_id, status, at)
         ApprovalInstance.objects.filter(pk=task.instance_id).update(status=status, decided_at=at)
     return task
 
@@ -339,3 +342,15 @@ __all__ += [
     "cli_sensitive_execute",
     "cli_sensitive_result",
 ]
+
+
+def approval_progress(actor, *, kind, object_id):
+    from .use_cases.todos import approval_progress as query
+
+    return query(actor, kind=kind, object_id=object_id)
+
+
+def reconcile_approval_progress(*, apply=False):
+    from .use_cases.progress import reconcile_approval_progress as execute
+
+    return execute(apply=apply)

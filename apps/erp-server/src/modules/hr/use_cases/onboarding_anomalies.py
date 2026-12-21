@@ -207,7 +207,7 @@ def _write_anomaly(row, kind, recipient, state, reason, run_date, priority, hand
 
 
 @transaction.atomic
-def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
+def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state, handled_by=None):
     """Keep the local reminder outbox aligned without claiming external delivery."""
     if state == OnboardingAnomaly.State.RESOLVED:
         dispatch_state = OnboardingAnomalyDispatch.State.NOT_REQUIRED
@@ -251,7 +251,7 @@ def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
             dispatch.save(
                 update_fields=["recipient_user", "state", "sent_at", "failure_reason", "updated_at"]
             )
-    _publish_internal_todo(dispatch)
+    _publish_internal_todo(dispatch, handled_by=handled_by)
     return dispatch
 
 
@@ -299,7 +299,7 @@ def _onboarding_subject_metadata(dispatch, candidate=None):
     }
 
 
-def _publish_internal_todo(dispatch):
+def _publish_internal_todo(dispatch, *, handled_by=None):
     from .local_onboarding_account import visible_project_onboarding_case_ids
 
     references = {"approval_type": TODO_TYPE, "object_id": dispatch.pk}
@@ -316,7 +316,10 @@ def _publish_internal_todo(dispatch):
     if not permitted:
         if task and task.status == "PENDING":
             approval.finish_business_task(
-                **references, actor_id=None, status="CANCELLED", at=timezone.now()
+                **references,
+                actor_id=handled_by.pk if handled_by else None,
+                status="COMPLETED" if handled_by else "CANCELLED",
+                at=timezone.now(),
             )
         if dispatch.state == "QUEUED":
             dispatch.state = "BLOCKED"
@@ -353,13 +356,18 @@ def _publish_internal_todo(dispatch):
         )
 
 
-def onboarding_followup_scope(actor):
+def onboarding_followup_scope(actor, *, history=False):
     from .onboarding_access import onboarding_enabled
 
     if not onboarding_enabled() or not permits_onboarding_action(
         actor, "hr.view_pendingonboarding"
     ):
         return OnboardingAnomalyDispatch.objects.none()
+    if history:
+        visible, _ = _visible_local_onboarding(actor)
+        return OnboardingAnomalyDispatch.objects.filter(
+            anomaly__onboarding_id__in=visible.values("pk")
+        )
     assigned = OnboardingAnomalyDispatch.objects.filter(
         anomaly__recipient_user_id=actor.pk,
         anomaly__state__in=["OPEN", "NEEDS_REVIEW"],
@@ -664,6 +672,7 @@ def recheck_onboarding_anomaly(actor, anomaly_id: int, *, require_resolved: bool
         recipient_key=anomaly.recipient_key,
         recipient_user=recipient_user,
         state=state,
+        handled_by=actor if state == OnboardingAnomaly.State.RESOLVED else None,
     )
     action = "onboarding.anomaly_resolved" if require_resolved else "onboarding.anomaly_rechecked"
     record_business_operation(

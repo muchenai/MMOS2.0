@@ -7,8 +7,23 @@ from ninja.errors import HttpError
 
 from .cli import cli_operations as cli_operations
 from .cli import cli_read as cli_read
+from .context import audit_request as audit_request
 from .context import cli_audit_context as cli_audit_context
+from .context import request_fields as request_fields
 from .models import AuditEvent, BusinessOperation
+from .use_cases.deliveries import (
+    deliver_card as deliver_card,
+)
+from .use_cases.deliveries import (
+    operation_notifications as operation_notifications,
+)
+from .use_cases.deliveries import (
+    read_operation_notifications as read_operation_notifications,
+)
+from .use_cases.deliveries import (
+    recover_deliveries as recover_deliveries,
+)
+from .use_cases.operations import actor_snapshot as actor_snapshot
 
 _SHANGHAI = ZoneInfo("Asia/Shanghai")
 _CLI_SUCCESS_ACTIONS = ("cli_plan_created", "cli_plan_confirmed", "cli_command")
@@ -76,6 +91,7 @@ def security_event_page(
 
 
 SECURITY_ACTIONS = {
+    "business_request_rejected",
     "cli_pairing_created",
     "cli_consent",
     "cli_tokens_issued",
@@ -602,6 +618,17 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_initiation_request": {
+        "file_ids",
+        "application_id",
+        "supplement",
+        "price_changed",
+        "auto_create_feishu_group",
+        "requires_trial",
+        "quotation_timing",
+        "group_decision",
+        "requirement_id",
+        "source_requirement_id",
+        "edit_reason",
         "quotation_policy",
         "project_fields",
         "pm_id",
@@ -620,6 +647,23 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_trial": {
+        "started_at",
+        "failure_flow",
+        "failure_description",
+        "evidence_text",
+        "evidence_url",
+        "confirmation_round",
+        "failure_revision",
+        "project_id",
+        "pm_id",
+        "failure_category",
+        "failure_reason_code",
+        "responsibility_code",
+        "failure_explanation",
+        "round",
+        "revision",
+        "revision_id",
+        "flow_revision",
         "responsibility",
         "status",
         "result",
@@ -903,10 +947,20 @@ BUSINESS_ACTIONS = {
     "application.returned",
     "application.approved",
     "application.submitted",
+    "application.draft_saved",
+    "application.withdrawn",
     "project.trial_result_recorded",
     "project.trial_retrospective_started",
     "project.trial_retrospective_completed",
     "project.trial_result_corrected",
+    "trial.cost_transferred",
+    "trial.cost_reversed",
+    "trial.failure_registered",
+    "trial.failure_resubmitted",
+    "trial.failure_withdrawn",
+    "trial.failure_approved",
+    "trial.failure_returned",
+    "trial.failure_reviewed",
     "trial.result_recorded",
     "trial.retrospective_started",
     "trial.retrospective_completed",
@@ -1154,7 +1208,7 @@ BUSINESS_ACTIONS.update(
 
 
 def record_business_operation(
-    *, actor, action, object_type, object_id, before=None, after=None, reason=""
+    *, actor, action, object_type, object_id, before=None, after=None, reason="", attribution=None
 ):
     import json
 
@@ -1162,6 +1216,9 @@ def record_business_operation(
 
     before, after = before or {}, after or {}
     if actor is None and (action, object_type) not in {
+        ("approval.work_completed", "project_work_item"),
+        ("trial.cost_transferred", "project_trial"),
+        ("trial.cost_reversed", "project_trial"),
         ("person.monthly_cost_label_imported", "person_monthly_cost_label"),
         ("training_checkout.submitted", "training_checkout"),
         ("training_checkout.updated", "training_checkout"),
@@ -1237,10 +1294,10 @@ def record_business_operation(
     allowed = BUSINESS_FIELDS.get(object_type, set())
     if action not in BUSINESS_ACTIONS or not (set(before) | set(after)) <= allowed:
         raise ValueError("Unapproved business audit fields or action")
-    from .context import cli_audit_fields
+    from .use_cases.operations import append_operation
 
-    return BusinessOperation.objects.create(
-        **cli_audit_fields(),
+    return append_operation(
+        attribution=attribution,
         actor=actor,
         action=action,
         object_type=object_type,
@@ -2127,3 +2184,49 @@ BUSINESS_FIELDS["payroll_social_security"] = {
     "include_plaintext_id",
     "source_type",
 }
+
+
+BUSINESS_ACTIONS.update(
+    {"approval.work_completed", "approval.decided", "application.review_edited"}
+)
+BUSINESS_FIELDS["project_work_item"] = {
+    "project_id",
+    "kind",
+    "source_key",
+    "completed_at",
+    "status",
+    "reason",
+}
+BUSINESS_FIELDS["approval_task"].update(
+    {"round", "status", "project_id", "application_id", "approval_type", "object_id"}
+)
+
+
+def operation_page(actor, criteria, *, export=False):
+    from .use_cases.history import operation_page as execute
+
+    return execute(actor, criteria, export=export)
+
+
+BUSINESS_ACTIONS.update({"requirement.attachments_bound", "requirement.ocr_extracted"})
+BUSINESS_FIELDS["requirement"].update({"file_ids", "supplement", "application_id"})
+
+BUSINESS_ACTIONS.update({"audit.exported", "project.output_configured"})
+BUSINESS_FIELDS["business_audit"] = {"count", "source"}
+
+
+def record_rejected_request(request, status):
+    """Record a denial after its domain transaction has exited, without request data."""
+    user = getattr(request, "auth", None)
+    if not user or not getattr(user, "is_authenticated", False):
+        return
+    match = request.resolver_match
+    operation = (match.url_name or match.func.__name__) if match else "unknown"
+    pk = next((str(v) for v in (match.kwargs.values() if match else []) if str(v).isdecimal()), "")
+    record_security_event(
+        "business_request_rejected",
+        f"{status}:{request.method}:{operation}:{pk}"[:64],
+        actor=user,
+        request_id=request.request_id,
+        client_source="web",
+    )

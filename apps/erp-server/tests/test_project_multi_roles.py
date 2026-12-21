@@ -204,3 +204,28 @@ def test_null_historical_role_list_is_normalized_as_empty():
     from modules.annotation.project_roles import role_ids
 
     assert role_ids({"pa_ids": None}, "pa") == []
+
+
+@pytest.mark.django_db
+def test_219_project_fields_are_enforced_on_the_whole_patch(admin, setup_project):
+    pm, _, _, payload = setup_project
+    project = post(admin, BASE + "projects", payload).json()
+    path = BASE + f"projects/{project['project_id']}"
+    fields = pm.get(path).json()["editable_fields"]
+    assert set(fields) == {
+        "remarks",
+        "management_document_url",
+        "key_progress",
+        "pa_ids",
+        "qa_lead_ids",
+        "deputy_pm_id",
+        "mentor_pm_id",
+    }
+    assert len(admin.get(path).json()["editable_fields"]) == 15
+    invalid = {
+        "version": project["version"],
+        "project_name": project["project_name"],
+        "remarks": "不应保存",
+    }
+    assert patch(pm, path, invalid).status_code == 403
+    assert pm.get(path).json()["version"] == project["version"]

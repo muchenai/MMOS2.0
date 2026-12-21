@@ -241,6 +241,27 @@ def test_project_personnel_exposes_read_only_monthly_cost_label_without_hr_permi
         "pending": False,
     }
     assert by_key[f"external:{external.pk}"]["monthly_cost_label"] is None
+    assert by_key[f"external:{external.pk}"]["roster_is_part_time"] is True
+    assert by_key[f"person:{labeled_person.pk}"]["roster_employment_type"] == "全职"
+    assert by_key[f"person:{labeled_person.pk}"]["roster_cost"] is None
+    assert "no-store" in response["Cache-Control"]
+    role = models.ProjectRoleAssignment.objects.create(
+        project=f.project, person=f.person, role="QA"
+    )
+
+    def cost():
+        rows = client.get(f"/api/v1/annotation-projects/projects/{f.project.pk}/personnel").json()
+        return next(r["roster_cost"] for r in rows if r["person_id"] == labeled_person.pk)
+
+    assert cost() == {"month": "2026-12-01", "daily_rate": "517.50"}
+    role.role = "PA"
+    role.save()
+    assert cost()["daily_rate"] == "517.50"
+    role.permission_overrides = {"cost": False}
+    role.save()
+    assert cost() is None
+    role.delete()
+    assert cost() is None
 
     summary = client.get(
         "/api/v1/annotation-projects/project-personnel", {"project_id": f.project.pk}

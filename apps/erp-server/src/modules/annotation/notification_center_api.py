@@ -13,7 +13,7 @@ router = Router(tags=["notifications"])
 class NotificationOut(Schema):
     id: str
     kind: str
-    category: Literal["project", "output", "operating", "system"]
+    category: Literal["project", "output", "operating", "system", "delegated"]
     title: str
     reason: str
     project_id: int | None
@@ -47,7 +47,7 @@ class NotificationReadOut(Schema):
 def notifications(
     request,
     status: Literal["all", "unread", "open", "resolved"] = "all",
-    category: Literal["all", "project", "output", "operating", "system"] = "all",
+    category: Literal["all", "project", "output", "operating", "system", "delegated"] = "all",
     offset: int = 0,
     limit: int = 20,
 ):
@@ -64,7 +64,7 @@ def notification_unread_count(request):
 @router.post("/notifications/read-all", response={200: NotificationReadOut, **ERRORS})
 def notification_read_all(
     request,
-    category: Literal["all", "project", "output", "operating", "system"] = "all",
+    category: Literal["all", "project", "output", "operating", "system", "delegated"] = "all",
 ):
     return services.notification_center_read_all(request.auth, category=category)
 

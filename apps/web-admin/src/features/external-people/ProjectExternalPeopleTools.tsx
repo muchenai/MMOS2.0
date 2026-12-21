@@ -10,15 +10,17 @@ export function ProjectExternalPeopleTools({ projectId, onDenied, onApplied }: {
   const state = useResource(useCallback((signal: AbortSignal) => externalPeopleApi.reconcileCapabilities(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
   const [open, setOpen] = useState(false);
   const [ptOpen, setPtOpen] = useState(false);
+  const capabilityDenied = state.error instanceof ApiError && [403, 404].includes(state.error.status);
   useEffect(() => {
-    if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
+    if (state.error instanceof ApiError && state.error.status === 401) onDenied(state.error);
   }, [state.error, onDenied]);
+  if (capabilityDenied) return null;
   return <Flex wrap gap={8}>
     {state.data?.can_reconcile && <Button onClick={() => setOpen(true)}>历史外部人员补齐</Button>}
     {state.data?.can_submit_part_time_exception && <Button onClick={() => setPtOpen(true)}>提报纯兼职例外签约</Button>}
     {state.error && <ResourceState error={state.error} reload={state.reload} />}
-    {open && state.data?.can_reconcile && <ReconcileDialog key={projectId} projectId={projectId} onClose={() => setOpen(false)} onDenied={error => { setOpen(false); state.deny(error); onDenied(error); }} onApplied={() => { setOpen(false); onApplied(); }} />}
-    {ptOpen && state.data?.can_submit_part_time_exception && <PartTimeExceptionSubmitDialog key={`pt-${projectId}`} projectId={projectId} onClose={() => setPtOpen(false)} onDenied={error => { setPtOpen(false); state.deny(error); onDenied(error); }} />}
+    {open && state.data?.can_reconcile && <ReconcileDialog key={projectId} projectId={projectId} onClose={() => setOpen(false)} onDenied={error => { setOpen(false); state.deny(error); if (error instanceof ApiError && error.status === 401) onDenied(error); }} onApplied={() => { setOpen(false); onApplied(); }} />}
+    {ptOpen && state.data?.can_submit_part_time_exception && <PartTimeExceptionSubmitDialog key={`pt-${projectId}`} projectId={projectId} onClose={() => setPtOpen(false)} onDenied={error => { setPtOpen(false); state.deny(error); if (error instanceof ApiError && error.status === 401) onDenied(error); }} />}
   </Flex>;
 }
 

@@ -206,6 +206,11 @@ DESCRIPTIONS = {
     "iam.view_permission_management": (
         "查看权限配置与授权来源，不授予发布权限；当前配置发布仍限有效超级管理员。"
     ),
+    "approval.view_project_team_history": "查看项目团队共享历史，仍需单据查看权限和有效项目范围。",
+    "approval.view_hr_team_history": "查看人事共享历史，仍按人员和单据范围过滤。",
+    "approval.view_finance_team_history": "查看财务共享工作项，仍需财务及开票查看范围。",
+    "audit.view_businessoperation": "在审计中心查阅业务操作与受控差异，另需审计入口权限。",
+    "audit.export_businessoperation": "导出已获查看权限的业务操作摘要，敏感原值不导出。",
     "audit.view_auditevent": ("安全日志查看配置；具体可见范围以业务实际接入及授权校验为准。"),
     "audit.view_all_audit_events": ("全量安全日志查看配置，可能包含其他人员的安全操作记录。"),
 }

@@ -13,9 +13,11 @@ from django.utils.dateparse import parse_datetime
 
 from modules.hr.models import (
     Candidate,
+    ContractSigningEntityConfig,
     EmploymentContract,
     OnboardingMaterialIntake,
     PendingOnboarding,
+    Person,
 )
 from modules.hr.services import (
     contract_template_blocker,
@@ -191,8 +193,14 @@ class FadadaOnboardingProvider:
         if row is None or row.person_id is None or row.person is None:
             return None
 
-        context = self._context(row)
         contract_type, selected_template, block_reason = self._select_template(row.person)
+        open_corp_id, owner_open_id = "", ""
+        if not block_reason:
+            open_corp_id, owner_open_id, entity_block_reason = self._resolve_signing_entity(
+                row.person
+            )
+            if entity_block_reason:
+                block_reason = entity_block_reason
         details = row.details if isinstance(row.details, dict) else {}
         account = (
             details.get("feishu_account") if isinstance(details.get("feishu_account"), dict) else {}
@@ -225,11 +233,17 @@ class FadadaOnboardingProvider:
                 contract_type=contract_type,
             )
 
+        context = self._context(
+            row,
+            open_corp_id=open_corp_id,
+            owner_open_id=owner_open_id,
+        )
         missing_fields = self._missing_template_fields(context, template_payload=selected_template)
         payload = self._build_payload(
             context,
             template_payload=selected_template,
             allow_legacy_template_id=not self._template_payloads,
+            open_corp_id=open_corp_id,
         )
         return DirectContractPreparation(
             person_id=row.person_id,
@@ -241,8 +255,8 @@ class FadadaOnboardingProvider:
             # template required business fields must also resolve to non-empty values.
             materials_ready=registered and not missing_fields,
             configuration_verified=bool(
-                self._open_corp_id
-                and self._owner_open_id
+                open_corp_id
+                and owner_open_id
                 and self._payload_is_ready(payload, missing_fields=missing_fields)
             ),
             existing_task=existing_task,
@@ -252,22 +266,45 @@ class FadadaOnboardingProvider:
             contract_type=contract_type,
         )
 
+    def _resolve_signing_entity(
+        self,
+        person,
+        *,
+        require_silent_sign: bool = True,
+        require_enabled: bool = True,
+    ) -> tuple[str, str, str]:
+        company_id = getattr(person, "company_id", None)
+        if not company_id:
+            return "", "", "signing_entity_company_missing"
+        entity_cfg = ContractSigningEntityConfig.objects.filter(company_id=company_id).first()
+        if entity_cfg is not None:
+            if require_enabled and not entity_cfg.is_enabled:
+                return "", "", "signing_entity_disabled"
+            if require_silent_sign and not entity_cfg.silent_sign_enabled:
+                return "", "", "signing_entity_silent_sign_disabled"
+            corp_open_id = _text(entity_cfg.fadada_corp_open_id)
+            if not corp_open_id:
+                return "", "", "signing_entity_unconfigured"
+            return corp_open_id, corp_open_id, ""
+        allowed_company_id = _text(getattr(settings, "FADADA_ONBOARDING_COMPANY_ID", ""))
+        if allowed_company_id and str(company_id) == allowed_company_id and self._open_corp_id:
+            return self._open_corp_id, self._owner_open_id, ""
+        return "", "", "signing_entity_unconfigured"
+
     def _select_template(self, person) -> tuple[str, dict[str, Any], str]:
         raw_employment_type = getattr(person, "employment_type", "")
+        blocker = contract_template_blocker(raw_employment_type)
+        if blocker:
+            return "", {}, blocker
+        contract_type = resolve_contract_type(raw_employment_type)
         if self._template_payloads:
-            blocker = contract_template_blocker(raw_employment_type)
-            if blocker:
-                return "", {}, blocker
-            contract_type = resolve_contract_type(raw_employment_type)
             selected = self._template_payloads.get(contract_type)
             if not isinstance(selected, dict):
                 return contract_type, {}, "contract_template_unconfigured"
             return contract_type, deepcopy(selected), ""
-        return (
-            resolve_contract_type(raw_employment_type),
-            deepcopy(self._template_payload),
-            "",
-        )
+        if not self._template_payload or contract_type != "劳动合同":
+            return contract_type, {}, "contract_template_unconfigured"
+        return contract_type, deepcopy(self._template_payload), ""
 
     def launch(self, payload: dict) -> str:
         result = self._client.create_from_template(self._client.get_access_token(), payload)
@@ -317,13 +354,45 @@ class FadadaOnboardingProvider:
             else None,
         )
 
+    def _owner_open_id_for_task(self, task_id: str) -> str:
+        contract = (
+            EmploymentContract.objects.filter(
+                status="ACTIVE",
+                details__source="fadada_direct",
+                details__task_id=task_id,
+            )
+            .order_by("-pk")
+            .first()
+        )
+        if contract is not None:
+            details = contract.details if isinstance(contract.details, dict) else {}
+            stored_corp_id = _text(
+                details.get("signing_corp_open_id") or details.get("owner_open_id")
+            )
+            if stored_corp_id:
+                return stored_corp_id
+            person_id = details.get("person_id")
+            if type(person_id) is int:
+                person = Person.objects.select_related("company").filter(pk=person_id).first()
+                if person is not None:
+                    _, owner_open_id, _ = self._resolve_signing_entity(
+                        person, require_silent_sign=False, require_enabled=False
+                    )
+                    if owner_open_id:
+                        return owner_open_id
+            raise FadadaConfigurationError(
+                "Fadada signing entity is not configured for this onboarding contract"
+            )
+        if type(self) is not FadadaOnboardingProvider and self._owner_open_id:
+            return self._owner_open_id
+        raise FadadaConfigurationError("Fadada owner open ID is not configured for this task")
+
     def read_signed_pdf(self, task_id: str) -> bytes | None:
-        if not self._owner_open_id:
-            raise FadadaConfigurationError("Fadada owner open ID is not configured")
+        owner_open_id = self._owner_open_id_for_task(task_id)
         result = self._client.get_download_url(
             self._client.get_access_token(),
             {
-                "ownerId": {"idType": "corp", "openId": self._owner_open_id},
+                "ownerId": {"idType": "corp", "openId": owner_open_id},
                 "signTaskId": task_id,
                 "compression": False,
                 "downloadMode": "download",
@@ -346,7 +415,13 @@ class FadadaOnboardingProvider:
             raise FadadaError("Fadada response is missing the signing URL")
         return url
 
-    def _context(self, row: PendingOnboarding) -> dict[str, Any]:
+    def _context(
+        self,
+        row: PendingOnboarding,
+        *,
+        open_corp_id: str = "",
+        owner_open_id: str = "",
+    ) -> dict[str, Any]:
         person = row.person
         material = (
             OnboardingMaterialIntake.objects.filter(
@@ -391,7 +466,7 @@ class FadadaOnboardingProvider:
             **material_values,
         }
         return {
-            "config": {"openCorpId": self._open_corp_id, "ownerOpenId": self._owner_open_id},
+            "config": {"openCorpId": open_corp_id, "ownerOpenId": owner_open_id},
             "onboarding": {"id": row.pk, **details},
             "person": context_person,
             "materials": material_values,
@@ -406,18 +481,24 @@ class FadadaOnboardingProvider:
         *,
         template_payload: dict[str, Any] | None = None,
         allow_legacy_template_id: bool = True,
+        open_corp_id: str | None = None,
     ) -> dict:
         payload = deepcopy(
             template_payload if template_payload is not None else self._template_payload
         )
         if allow_legacy_template_id and self._template_id and not payload.get("signTemplateId"):
             payload["signTemplateId"] = self._template_id
-        payload.setdefault("initiator", {"idType": "corp", "openId": self._open_corp_id})
+        corp_open_id = (
+            _text(open_corp_id)
+            if open_corp_id is not None
+            else _text(_path_value(context, "config.openCorpId"))
+        )
+        payload.setdefault("initiator", {"idType": "corp", "openId": corp_open_id})
         if isinstance(payload.get("initiator"), dict):
             payload["initiator"] = {
                 **payload["initiator"],
                 "idType": "corp",
-                "openId": self._open_corp_id,
+                "openId": corp_open_id,
             }
         person = context.get("person", {})
         subject = _text(payload.get("signTaskSubject"))

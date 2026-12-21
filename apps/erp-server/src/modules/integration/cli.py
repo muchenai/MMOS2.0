@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from ninja import Schema
 
 from erp_server.business import PositiveId, StrictSchema
@@ -16,6 +18,10 @@ FILE_DOWNLOAD_MAX_BYTES = 100_000_000
 
 class FileDownloadInput(StrictSchema):
     id: CliProjectFileId
+    requirement_id: PositiveId | None = None
+    application_id: PositiveId | None = None
+    submission_round: PositiveId | None = None
+    preview: bool = False
 
 
 class FileDownloadOut(Schema):
@@ -25,14 +31,14 @@ class FileDownloadOut(Schema):
 
 
 class FileUploadInput(StrictSchema):
-    project_id: PositiveId
-    purpose: CliProjectFilePurpose
+    project_id: PositiveId | None = None
+    purpose: Literal[CliProjectFilePurpose, "REQUIREMENT_ATTACHMENT"]
     file: str
 
 
 class FileUploadOut(Schema):
     file_id: int
-    project_id: int
+    project_id: int | None
     original_name: str
     content_type: str
     size: int
@@ -98,6 +104,19 @@ def cli_download_command(actor, command_id: str, params: dict):
     if command_id == "file.download":
         from . import services
 
+        if params.get("submission_round") and not params.get("application_id"):
+            raise CliError("INVALID_PARAMS", 422)
+        if params.get("requirement_id") or params.get("application_id"):
+            from modules.annotation.services import read_requirement_files
+
+            return read_requirement_files(
+                actor,
+                params.get("requirement_id"),
+                file_id=params["id"],
+                application_id=params.get("application_id"),
+                submission_round=params.get("submission_round"),
+                preview=params.get("preview", False),
+            )
         return services.download_file(
             actor, params["id"], allowed_project_purposes=CLI_PROJECT_FILE_PURPOSES
         )

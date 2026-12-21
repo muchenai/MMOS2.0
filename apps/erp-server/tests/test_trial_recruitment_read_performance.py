@@ -265,3 +265,17 @@ def test_trial_and_execution_history_recheck_project_scope(ctx):
     assert len(services.execution_recruitment_demands(ctx.actor, ctx.project.pk)) == 1
     with pytest.raises(Http404):
         services.execution_recruitment_demands(ctx.actor, other.project_id)
+
+
+def test_execution_recruitment_demands_allows_assigned_members_with_recruitment_read(ctx):
+    demand = _demand(ctx, 0, confirmed=1, dispatch_status="SENT")
+    grant_operation(ctx.other_person, "annotation.view_project", "self")
+    role = ctx.project.role_assignments.create(role="QA", person=ctx.other_person)
+
+    rows = services.execution_recruitment_demands(ctx.other, ctx.project.pk)
+    assert [row["demand_id"] for row in rows] == [demand.pk]
+
+    role.permission_overrides = {"recruitment_read": False}
+    role.save(update_fields=["permission_overrides"])
+    with pytest.raises(PermissionDenied):
+        services.execution_recruitment_demands(ctx.other, ctx.project.pk)

@@ -120,11 +120,11 @@ def lookup_execution(request, payload: ExecutionLookupInput):
 @router.post("/files/upload", auth=cli_bearer, response={200: CliEnvelope[dict], **CLI_ERRORS})
 def upload_file(
     request,
-    project_id: Form[PositiveId],
     purpose: Form[str],
     idempotency_key: Form[str],
     operation_revision: Form[str],
     file: File[UploadedFile],
+    project_id: Form[PositiveId | None] = None,
 ):
     return envelope(
         request,

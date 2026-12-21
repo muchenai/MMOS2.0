@@ -24,7 +24,7 @@ import { useProjectTableDrag } from "./useProjectTableDrag";
 // Typed against the query contract so a future server enum change fails type checking here.
 type ProjectStatusFilter = NonNullable<ProjectQuery["status"]>;
 const filterStatuses: ProjectStatusFilter[] = [
-  "TRIAL", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING", "WAITING_START",
+  "TRIAL", "TRIAL_FAILURE_REVIEW", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING", "WAITING_START",
   "OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED", "CLOSED",
 ];
 const statusOptions = filterStatuses.map((value) => ({ value, label: enumLabel("project", value) }));

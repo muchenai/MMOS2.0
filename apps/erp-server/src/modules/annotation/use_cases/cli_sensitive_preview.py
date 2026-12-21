@@ -199,7 +199,7 @@ def domain_preview(actor, command_id, params, *, lock=False):
 
         row = _application_for_actor(actor, params["id"], lock=lock)
         if row.project_type != "ORDINARY":
-            raise HttpError(409, "仅支持普通项目申请")
+            raise HttpError(409, "仅支持主项目申请")
         basis = validate_direct_initiation(actor, row, {"version": params["version"]}, lock=lock)
         from modules.iam.models import ProjectAuthorizationPolicy
 
@@ -286,7 +286,13 @@ def domain_preview(actor, command_id, params, *, lock=False):
         trial = rows.get(pk=pointer.pk)
         data = validated(TrialResultInput, {k: v for k, v in params.items() if k != "id"})
         trials.authorize_result_material(actor, project, data)
-        trials.validate_trial_result(project, trial, data)
+        from modules.iam.services import active_person_id
+
+        from .trial_failures import current_failure_flow, is_returned, success_target
+
+        if is_returned(trial) and active_person_id(actor) != project.pm_id:
+            raise PermissionDenied
+        target = trials.validate_trial_result(project, trial, data)
         bindings.update(
             project=_project_facts(project),
             trial=_facts(
@@ -319,11 +325,17 @@ def domain_preview(actor, command_id, params, *, lock=False):
             json.dumps(bindings.pop("outputs"), sort_keys=True).encode()
         ).hexdigest()
         if data["result"] == "SUCCESS":
-            target = "WAITING_QUOTE"
+            target = success_target(project) if project.flow_revision == 7 else "WAITING_QUOTE"
         elif project.flow_revision < 7:
             target = "ENDED"
         else:
-            target = "RETROSPECTIVE"
+            bindings["failure_flow"] = trial.failure_flow or current_failure_flow()
+            impact.update(
+                failure_reason_code=data["failure_reason_code"],
+                responsibility_code=data["responsibility_code"],
+                company_borne=True,
+                failure_flow=bindings["failure_flow"],
+            )
         impact.update(to_status=target)
         return SensitivePreview(canonical_params, bindings, impact)
     if command_id == "settlement.billing-request.complete-zero":

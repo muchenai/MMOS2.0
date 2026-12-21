@@ -30,6 +30,7 @@ it("reloads a selected empty department name without loading its option page or 
 it("approval-only settings mount independently without integration access", async () => {
  render(<ProjectGroupSettings capabilities={caps} />);
  expect(await screen.findByRole("heading", { name: "审批配置" })).toBeInTheDocument();
+ expect(screen.getByRole("radio", { name: "主项目" })).toBeChecked();
  expect(screen.getByRole("radio", { name: "子项目" })).toBeInTheDocument();
  expect(screen.queryByRole("heading", { name: "自动建群设置" })).not.toBeInTheDocument();
  expect(get.mock.calls.every(([path]) => !path.includes("integrations"))).toBe(true);

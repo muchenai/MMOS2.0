@@ -1,4 +1,5 @@
 export const SECURITY_ACTION_LABELS: Record<string, string> = {
+  business_request_rejected: "业务请求被拒绝",
   login_started: "发起登录",
   login_succeeded: "登录成功",
   login_failed: "登录失败",

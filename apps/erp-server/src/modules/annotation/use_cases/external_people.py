@@ -17,6 +17,7 @@ from modules.audit.services import record_business_operation
 from modules.hr.models import Person
 from modules.iam.models import User
 from modules.iam.services import (
+    authorization_read_scope,
     business_permission_scope,
     business_permissions_enabled,
     project_permission_scope,
@@ -41,6 +42,7 @@ from .external_output_identity import (
 )
 from .output_access import output_sync_allowed
 from .output_participation import merge_participation_candidates
+from .project_read_authorization import ProjectReadAuthorization
 
 MANAGE = "annotation.manage_external_people"
 PREVIEW_SALT = "annotation.external-people-reconcile.v1"
@@ -652,16 +654,23 @@ def split_external_person(actor, subject_id, data):
     return external_person_detail(actor, target.pk)
 
 
+@authorization_read_scope
 def external_people_reconcile_capabilities(actor, project_id):
     from modules.iam.services import active_person_id
 
     actor = _actor(actor)
-    project = project_for_actor(actor, project_id)
+    authorization = ProjectReadAuthorization(actor)
+    project = project_for_actor(
+        actor, project_id, authorization=authorization, include_members=True
+    )
+    direct_project_read = authorization.has_permission(
+        actor, "annotation.view_project", owner_person_id=project.pm_id
+    )
     actor_pid = active_person_id(actor)
     return {
-        "can_reconcile": output_sync_allowed(actor, project),
+        "can_reconcile": bool(direct_project_read and output_sync_allowed(actor, project)),
         "can_submit_part_time_exception": bool(
-            actor_pid is not None and project.pm_id == actor_pid
+            direct_project_read and actor_pid is not None and project.pm_id == actor_pid
         ),
     }
 

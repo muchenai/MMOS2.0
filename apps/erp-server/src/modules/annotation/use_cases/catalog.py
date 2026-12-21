@@ -545,7 +545,8 @@ def _visible_requirements(actor, *, authorization):
         # Choose the current claim before applying its owner's permission scope.
         # A withdrawn historical application must never grant access to a later claim.
         current = ProjectInitiationRequest.objects.filter(
-            Q(status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED")),
+            Q(status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED"))
+            | Q(status="WITHDRAWN", initiation_source__gt=""),
             requirement_id=OuterRef("pk"),
         ).order_by("-id")
         rows = rows.alias(_claim_pm=Subquery(current.values("responsible_pm_id")[:1]))
@@ -607,7 +608,7 @@ def requirements(actor, *, search="", offset=0, limit=50, status=None, customer_
     return {
         "count": rows.count(),
         "items": [
-            requirement_result(actor, row, authorization=authorization)
+            requirement_result(actor, row, authorization=authorization, include_files=False)
             for row in rows.order_by("-id")[offset : offset + limit]
         ],
     }
@@ -633,7 +634,7 @@ def requirement_customer_options(actor, *, search="", offset=0, limit=20, custom
     }
 
 
-def requirement_result(actor, row, *, authorization=None):
+def requirement_result(actor, row, *, authorization=None, include_files=True):
     # Mutation callers reach this only after their checks and writes. Build a new
     # read snapshot here, never reuse the authorization from before the mutation.
     authorization = authorization or ProjectReadAuthorization(actor)
@@ -677,6 +678,11 @@ def requirement_result(actor, row, *, authorization=None):
     )
     if not full:
         row.source_text = ""
+    elif include_files:
+        from .requirement_attachments import requirement_files
+
+        row.attachments = requirement_files(row.pk)
+        row.attachment_count = len(row.attachments)
     return row
 
 
@@ -719,7 +725,7 @@ def available_requirements(actor, *, search="", offset=0, limit=50):
     return {
         "count": rows.count(),
         "items": [
-            requirement_result(actor, row, authorization=authorization)
+            requirement_result(actor, row, authorization=authorization, include_files=False)
             for row in rows.order_by("id")[offset : offset + limit]
         ],
     }
@@ -839,8 +845,46 @@ def save_requirement(actor, data, *, requirement_id=None):
                 if existing.creation_fingerprint != creation_fingerprint:
                     raise HttpError(409, "同一请求标识不能用于不同需求")
                 return requirement_result(actor, existing)
-        if data["expires_at"] is not None and data["expires_at"] <= timezone.now():
-            raise HttpError(422, "需求截止时间必须晚于当前时间")
+    file_ids = data.pop("append_attachment_file_ids" if requirement_id else "attachment_file_ids")
+    images = data.pop("ocr_source_file_ids", [])
+    receipt = data.pop("ocr_receipt", "")
+    if requirement_id and file_ids:
+        current = get_object_or_404(
+            ProjectRequirement.objects.select_for_update(), pk=requirement_id
+        )
+        if current.status not in {"DRAFT", "INCOMPLETE", "AVAILABLE", "OFFLINE"}:
+            raise HttpError(409, "当前状态不能补充需求附件")
+    row = _persist_requirement(
+        actor,
+        data,
+        requirement_id=requirement_id,
+        creation_token=creation_token,
+        creation_fingerprint=creation_fingerprint,
+    )
+    if file_ids or images or receipt:
+        from .requirement_attachments import bind_requirement_files
+
+        bind_requirement_files(
+            actor,
+            row,
+            file_ids,
+            supplement=bool(requirement_id),
+            ocr_source_file_ids=images,
+            ocr_receipt=receipt,
+        )
+    return requirement_result(actor, row)
+
+
+def _persist_requirement(
+    actor, data, *, requirement_id=None, creation_token=None, creation_fingerprint="", claimed=False
+):
+    """Persist validated fields within the owning intake or application transaction."""
+    if (
+        not requirement_id
+        and data["expires_at"] is not None
+        and data["expires_at"] <= timezone.now()
+    ):
+        raise HttpError(422, "需求截止时间必须晚于当前时间")
     duplicate_names = ProjectRequirement.objects.alias(name_key=project_name_key("name")).filter(
         name_key=project_name_key(Value(data["name"]))
     )
@@ -910,7 +954,7 @@ def save_requirement(actor, data, *, requirement_id=None):
                 row = ProjectRequirement.objects.create(
                     **data,
                     requirement_code=supplied_code,
-                    status="AVAILABLE",
+                    status="CLAIMING" if claimed else "AVAILABLE",
                     creation_token=creation_token,
                     creation_fingerprint=creation_fingerprint,
                     flow_revision=new_flow_revision(),
@@ -946,7 +990,7 @@ def save_requirement(actor, data, *, requirement_id=None):
         | ({"requirement_code": row.requirement_code} if not requirement_id else {}),
     )
     expire_locked(row)
-    return requirement_result(actor, row)
+    return row
 
 
 def options(actor, kind, *, search="", offset=0, limit=50):

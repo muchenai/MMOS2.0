@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from ninja import Router, Schema
@@ -28,6 +28,19 @@ from .routing_schemas import RoutingAssignmentOut  # noqa: E402
 
 
 class TodoOut(RoutingAssignmentOut):
+    current_node_name: str = Field(default_factory=str)
+    assignee_scope_mode: str = Field(default_factory=str)
+    pending_departments: list[str] = Field(default_factory=list)
+    pending_candidates: list[str] = Field(default_factory=list)
+    handled_by: int | None = None
+    handled_by_name: str = Field(default_factory=str)
+    handled_by_department: str = Field(default_factory=str)
+    handled_channel: str = Field(default_factory=str)
+    submitted_by_name: str = Field(default_factory=str)
+    history_only: bool = Field(default_factory=bool)
+    work_item_id: int | None = None
+    work_source: str = Field(default_factory=str)
+    decision_reason: str = Field(default_factory=str)
     overdue: bool | None = None
     remaining_count: int | None = None
     recruitment_request_id: int | None = None
@@ -156,14 +169,29 @@ class ProjectTrainingTodoDetail(TodoOut):
 @router.get("todos", response={200: TodoPage, **ERRORS})
 def todos(
     request,
-    tab: Literal["PENDING", "HANDLED", "INITIATED"] = "PENDING",
+    tab: Literal["PENDING", "HANDLED", "INITIATED", "TEAM_HANDLED"] = "PENDING",
+    handler: str = "",
+    initiator: str = "",
+    result: str = "",
+    date_from: date | None = None,
+    date_to: date | None = None,
     offset: Offset = 0,
     limit: Limit = 50,
     search: str = "",
     task_type: str = "",
 ):
     return services.todos(
-        request.auth, tab=tab, offset=offset, limit=limit, search=search, task_type=task_type
+        request.auth,
+        tab=tab,
+        offset=offset,
+        limit=limit,
+        search=search,
+        task_type=task_type,
+        handler=handler,
+        initiator=initiator,
+        result=result,
+        date_from=date_from,
+        date_to=date_to,
     )
 
 
@@ -352,3 +380,18 @@ def preview_quotation_policy(request, kind: QuotationPolicyKind, payload: Quotat
 @router.put("quotation-policies/{kind}", response={200: QuotationPolicyOut, **ERRORS})
 def save_quotation_policy(request, kind: QuotationPolicyKind, payload: QuotationPolicySave):
     return services.save_quotation_policy(request.auth, kind, payload.model_dump())
+
+
+@router.get("progress", response={200: TodoPage, **ERRORS})
+def approval_progress(
+    request,
+    kind: Literal[
+        "PROJECT_INITIATION",
+        "TRIAL_FAILURE_CONFIRM",
+        "PROJECT_QUOTATION",
+        "PROJECT_ACCEPTANCE",
+        "PM_MONTH_ATTENDANCE",
+    ],
+    object_id: PositiveId,
+):
+    return services.approval_progress(request.auth, kind=kind, object_id=object_id)

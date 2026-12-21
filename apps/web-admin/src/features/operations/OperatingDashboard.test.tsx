@@ -543,3 +543,22 @@ it('omits suffixes on empty metrics, renders unranked groups in Collapse, and pa
     expect.objectContaining({ params: { query: expect.objectContaining({ offset: 20, limit: 20 }) } }),
   ));
 });
+
+it('requests actual totals for finance and keeps company-borne cost separate from project cost', async () => {
+  get.mockImplementation(async (path: string, options: Options) => {
+    const data = respond(path, options).data as Schema['OperatingDashboardOut'];
+    return ok({ ...data, summary: { ...summary, actual: {
+      partial: false, acceptance_net: metric('2500'), invoiced_net: metric('2000'),
+      cost: metric('0'), company_borne_cost: metric('1000'), cost_including_company: metric('1000'),
+      profit: metric('2500'), profit_including_company: metric('1500'),
+    } } });
+  });
+  const { rerender } = render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
+  const actual = within(await screen.findByRole('region', { name: '期间真实核算' }));
+  expect(actual.getByText('公司承担成本')).toBeVisible();
+  expect(actual.getByText('1,500.00')).toBeVisible();
+  expect(readCalls().at(-1)?.[1].params.query.include_actual).toBe(true);
+  rerender(<OperatingDashboard query={query} projects={projects} isFinance={false} navigate={vi.fn()} />);
+  expect(screen.queryByRole('region', { name: '期间真实核算' })).not.toBeInTheDocument();
+  await waitFor(() => expect(readCalls().at(-1)?.[1].params.query.include_actual).toBe(false));
+});

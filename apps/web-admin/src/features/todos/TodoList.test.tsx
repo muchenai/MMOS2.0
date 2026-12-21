@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { TodoList } from "./TodoList";
+import { AppProviders } from "../../app/AppProviders";
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { invoiceWorkFixture } from "../../test/invoiceWorkFixture";
@@ -319,4 +320,37 @@ it.each([
   expect(await screen.findByText(message)).toBeVisible();
   expect(screen.getByRole("tab", { name: "审批待办" })).toHaveAttribute("aria-selected", "true");
   await waitFor(() => expect(new URLSearchParams(window.location.search).get("todo_category")).toBeNull());
+});
+
+
+it("shows the frozen handler in team history and opens a completed work item read-only", async () => {
+  get.mockImplementation(async (_path:string, opts:{params?:{query?:{tab?:string}}})=>ok(
+    opts?.params?.query?.tab === "TEAM_HANDLED" ? {count:1,items:[{...row,status:"DONE",round:0,
+      type:"PENDING_QUOTATION",work_item_id:39,current_node_name:"待报价",work_source:"quotation:39",
+      handled_by_name:"王五",handled_channel:"CLI",handled_at:row.created_at,can_review:false}]} :
+    { count:0, items:[], approval:0 }
+  ));
+  const navigate=vi.fn();
+  render(<AppProviders><TodoList navigate={navigate}/></AppProviders>);
+  fireEvent.click(screen.getByRole("tab",{name:"团队已处理"}));
+  expect(await screen.findByText("王五")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"查看"}));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText(row.title)).toBeInTheDocument();
+  expect(within(dialog).getByText("quotation:39")).toBeInTheDocument();
+  expect(navigate).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button",{name:"通过"})).not.toBeInTheDocument();
+});
+
+
+it("distinguishes an empty external confirmation pool from missing historical evidence", async () => {
+  const trial = { ...row, type: "TRIAL_FAILURE_CONFIRM", can_review: false, pending_candidates: [] };
+  get.mockImplementation(async (_path: string, opts: { params?: { query?: { tab?: string } } }) =>
+    ok(opts?.params?.query?.tab === "INITIATED"
+      ? { count: 2, items: [{ ...trial, assignee_scope_mode: "ROLE_POOL" }, { ...trial, id: 9, title: "旧试标" }] }
+      : { count: 0, items: [], approval: 0 }));
+  render(<TodoList navigate={vi.fn()} />);
+  fireEvent.click(screen.getByRole("tab", { name: "我发起的" }));
+  expect(await screen.findByText("提交时无候选人，请核对审批权限")).toBeVisible();
+  expect(within(screen.getByRole("row", { name: /旧试标/ })).getByText("历史未记录")).toBeVisible();
 });

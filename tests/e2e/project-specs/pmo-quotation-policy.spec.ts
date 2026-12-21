@@ -125,7 +125,7 @@ test("PM remains read-only while independent policies control PMO child, ordinar
     await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
     await publish(config, "ORDINARY_QUOTATION", "REQUIRED");
     await page.goto(`/quotations/${approved.project_id}/edit`); await page.getByLabel("单价", { exact: true }).fill("2.500001");
-    await expect(page.getByText(/本次报价规则 · 普通项目首次报价 · 必须审批/)).toBeVisible();
+    await expect(page.getByText(/本次报价规则 · 主项目首次报价 · 必须审批/)).toBeVisible();
     const quote = await clickWrite(page, "提交项目报价", "/quotations"); expect(quote.status).toBe("SUBMITTED");
     await write(reviewer, `${base}quotations/${quote.quote_id}/review`, { version: quote.version, decision: "APPROVE" });
     await publish(config, "QUOTATION_AMENDMENT", "REQUIRED");

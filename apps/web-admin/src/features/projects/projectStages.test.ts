@@ -121,3 +121,13 @@ it.each(["QUOTING", "WAITING_QUOTE"] as const)("marks quotation complete when %s
   expect(items.find(item => item.key === "quotation")).toMatchObject({ tone: "complete", stateLabel: "已完成", href: "/quotations/8" });
   expect(items.find(item => item.key === "execution")).toMatchObject({ tone: "active", stateLabel: "进行中" });
 });
+
+
+it("keeps deferred pricing separate from the running project and from the trial choice", () => {
+  const current = {project_id: 29, status: "OPERATING" as const, requires_trial: false, quotation_timing: "DEFERRED_BEFORE_ACCEPTANCE", pending_deferred_price: true};
+  const stages = projectStageItems(current);
+  expect(stages.find(s => s.key === "trial")?.tone).toBe("inapplicable");
+  expect(stages.find(s => s.key === "quotation")?.stateLabel).toBe("待补报价");
+  expect(stages.find(s => s.key === "execution")?.tone).toBe("active");
+  expect(projectStageItems({...current,pending_deferred_price:false}).find(s => s.key === "quotation")?.tone).toBe("complete");
+});

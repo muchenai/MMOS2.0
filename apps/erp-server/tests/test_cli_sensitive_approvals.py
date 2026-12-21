@@ -145,7 +145,7 @@ def business_task(settings, request):
         from tests.test_acceptance_v2 import action, setup_v2
 
         browser, owner, project, row, _ = setup_v2(final=True)
-        if kind == "acceptance_subproject":
+        if kind in {"acceptance_subproject", "legacy_acceptance_subproject"}:
             from modules.annotation.models import Project
 
             parent = Project.objects.create(
@@ -159,7 +159,7 @@ def business_task(settings, request):
             project.requirement = None
             project.save(update_fields=["project_type", "parent", "requirement"])
             kind = "acceptance"
-        project.flow_revision = 7
+        project.flow_revision = 6 if request.param == "legacy_acceptance_subproject" else 7
         project.save(update_fields=["flow_revision"])
         row = action(owner, row, "submit").json()
         object_id = row["acceptance_id"]
@@ -180,7 +180,9 @@ def business_task(settings, request):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("business_task", ["quotation", "acceptance"], indirect=True)
+@pytest.mark.parametrize(
+    "business_task", ["quotation", "acceptance", "acceptance_subproject"], indirect=True
+)
 @pytest.mark.parametrize("decision", ["approve", "return"])
 def test_business_decisions(business_task, decision, django_capture_on_commit_callbacks):
     from django.db import transaction
@@ -210,10 +212,10 @@ def test_business_decisions(business_task, decision, django_capture_on_commit_ca
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("business_task", ["acceptance_subproject"], indirect=True)
+@pytest.mark.parametrize("business_task", ["legacy_acceptance_subproject"], indirect=True)
 @pytest.mark.parametrize("decision", ["approve", "return"])
 @pytest.mark.parametrize("lock", [False, True])
-def test_acceptance_rejects_real_subproject_todo(business_task, decision, lock):
+def test_acceptance_rejects_legacy_subproject_todo(business_task, decision, lock):
     from django.db import transaction
     from ninja.errors import HttpError
 
@@ -222,7 +224,10 @@ def test_acceptance_rejects_real_subproject_todo(business_task, decision, lock):
     _, actor, _, _, project, task, params = business_task
     assert project.project_type == "SUBPROJECT"
     assert services.todo_detail(actor, task.pk)["can_review"]
-    with transaction.atomic(), pytest.raises(HttpError, match="仅支持普通项目验收审批") as caught:
+    with (
+        transaction.atomic(),
+        pytest.raises(HttpError, match="该历史子项目暂不支持命令行验收审批") as caught,
+    ):
         services.cli_sensitive_preview(actor, f"approval.acceptance.{decision}", params, lock=lock)
     assert caught.value.status_code == 409
     task.refresh_from_db()

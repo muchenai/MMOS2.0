@@ -182,7 +182,7 @@ export default function WeeklyReportList(props: ListProps) {
   const grouped = props.groupId != null || persisted.view === 'groups';
   return <ConfigProvider tooltip={{ mouseEnterDelay: 0.5 }}>
     <Segmented<ReportView> aria-label="周报视图" value={grouped ? 'groups' : 'records'} onChange={setView} options={[{ value: 'records', label: '周报明细', disabled: props.groupId != null }, { value: 'groups', label: '按周合计' }]} />
-    {grouped && <p className="weekly-note">项目成本按所选期间汇总。失败试标期间由公司承担的内部成本从项目成本中扣除。</p>}
+    {grouped && <p className="weekly-note">项目成本按所选期间汇总。失败试标期间由公司承担的成本从项目成本中扣除。</p>}
     {grouped ? <WeeklyGroupTotals key={`${scope}:${props.groupId}`} {...props} /> : <ReportLists key={scope} {...props} scope={scope} persisted={persisted} setPersisted={setPersisted} />}
   </ConfigProvider>;
 }

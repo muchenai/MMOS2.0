@@ -41,6 +41,7 @@ from .use_cases.applications import (
     submit_application,
     withdraw_application,
 )
+from .use_cases.attendance_month_approval import attendance_month_history_allowed
 from .use_cases.banking.access import require_bank_action
 from .use_cases.banking.accounts import (
     assign_cash_bank_account,
@@ -171,6 +172,9 @@ from .use_cases.project_group_events import (
     project_group_undelivered_result,
     publish_project_group_approval,
 )
+from .use_cases.project_lifecycle_cutover import (
+    reconcile_initiation_paths as reconcile_initiation_paths,
+)
 from .use_cases.project_startup import (
     evaluate_project_startup,
     project_startup,
@@ -183,6 +187,7 @@ from .use_cases.project_work_items import (
     pending_startup_count,
     project_work_items,
     reconcile_startup_work_items,
+    visible_shared_work,
 )
 from .use_cases.projects import (
     project_children,
@@ -201,6 +206,12 @@ from .use_cases.quotation_queries import (
 )
 from .use_cases.quotation_reviews import quotation_review
 from .use_cases.quotations import quotation_create, quotation_submit, quotation_update
+from .use_cases.requirement_attachments import (
+    authorize_requirement_upload as authorize_requirement_upload,
+)
+from .use_cases.requirement_attachments import (
+    read_requirement_files as read_requirement_files,
+)
 from .use_cases.requirement_lifecycle import (
     expire_requirements,
     relist_requirement,
@@ -242,6 +253,7 @@ from .use_cases.trial_external_results import (
     apply_external_recommendation_result,
     apply_external_secondment_result,
 )
+from .use_cases.trial_failures import trial_failure_decision, trial_failure_review_allowed
 from .use_cases.trial_recommendations import (
     apply_recommendation_result,
     create_recommendation_request,
@@ -254,8 +266,11 @@ from .use_cases.trials import (
     record_trial_result,
     start_trial_retrospective,
     trial_detail,
+    trial_readable_project_ids,
+    trial_task_scope,
     trials,
 )
+from .use_cases.unified_initiation import new_initiation_people, write_unified_application
 from .use_cases.workflow_summaries import application_summary, trial_summary
 
 
@@ -346,6 +361,8 @@ __all__ = [
     "pending_startup_count",
     "invoice_todo_count",
     "reconcile_startup_work_items",
+    "visible_shared_work",
+    "attendance_month_history_allowed",
     "retry_trial_review_work",
     "sync_trial_review_work",
     "relist_requirement",
@@ -421,6 +438,8 @@ __all__ = [
     "available_requirements",
     "create_project",
     "claim_requirement",
+    "write_unified_application",
+    "new_initiation_people",
     "application_detail",
     "application_people_options",
     "direct_initiate_application",
@@ -444,7 +463,11 @@ __all__ = [
     "update_project_member_permissions",
     "member_project_ids",
     "trial_detail",
+    "trial_readable_project_ids",
+    "trial_task_scope",
     "trials",
+    "trial_failure_decision",
+    "trial_failure_review_allowed",
     "record_trial_result",
     "start_trial_retrospective",
     "complete_trial_retrospective",
@@ -783,10 +806,10 @@ def cancel_unstarted_output_sync(project_id, *, actor_id=None):
     return execute(project_id, actor_id=actor_id)
 
 
-def output_backfill_task_scope(actor, *, review=False, authorization=None):
+def output_backfill_task_scope(actor, *, review=False, history=False, authorization=None):
     from .use_cases.output_requests import output_backfill_task_scope as execute
 
-    return execute(actor, review=review, authorization=authorization)
+    return execute(actor, review=review, history=history, authorization=authorization)
 
 
 def output_backfill_request_detail(actor, request_id):
@@ -2760,3 +2783,18 @@ def visible_project_ids(actor, *, include_members=False):
     return set(
         visible_projects(actor, include_members=include_members).values_list("pk", flat=True)
     )
+
+
+def upload_requirement_attachment(actor, upload, *, application_id=None, initiation=False):
+    from datetime import timedelta
+
+    from modules.integration.services import stage_requirement_file
+
+    ref = f"APP:{application_id}" if application_id else "NEW" if initiation else "WEB"
+    row = stage_requirement_file(actor, upload, ref)
+    return {
+        "file_id": row.pk,
+        "name": row.original_name,
+        "expires_at": row.created_at + timedelta(hours=24),
+        "status": row.status,
+    }

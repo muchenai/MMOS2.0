@@ -3,8 +3,9 @@
 from calendar import monthrange
 from collections import defaultdict
 from decimal import Decimal
+from fractions import Fraction
 
-from django.db.models import F, OuterRef, Q, Subquery
+from django.db.models import F, OuterRef, Q, Subquery, Sum
 from ninja.errors import HttpError
 
 from modules.hr import services as hr
@@ -241,3 +242,39 @@ def approved_project_costs(project_ids, start, end):
     ):
         total[proj, dt] += (net if rule == "NET_PLUS_EMPLOYER" else gross) + social + fund + late
     return dict(total)
+
+
+def approved_project_wages(project_ids, start, end):
+    """2.19 真实利润只取核定现金应发，沿用工资锁定时的项目出勤权重。"""
+    # 分母必须覆盖该人该月全部项目，不能先截取可见项目或查询日期。
+    month_hours = (
+        PayrollApprovedCost.objects.filter(
+            row_id=OuterRef("row_id"), project__isnull=False, hours__gt=0
+        )
+        .values("row_id")
+        .annotate(total=Sum("hours"))
+        .values("total")
+    )
+    facts = _current(
+        PayrollApprovedCost.objects.filter(project_id__in=project_ids, day__range=(start, end)),
+        "row__close__month",
+    ).annotate(month_hours=Subquery(month_hours))
+    amounts = defaultdict(Fraction)
+    missing = set()
+    for project, day, hours, denominator, state, taxable, arrears in facts.values_list(
+        "project_id",
+        "day",
+        "hours",
+        "month_hours",
+        "row__close__draft__state",
+        "row__snapshot__columns__AU",
+        "row__snapshot__columns__AS",
+    ):
+        # 仅有试算快照未锁账、缺薪资依据或有效分母均不以零补齐。
+        if state != "LOCKED" or taxable is None or arrears is None or not denominator or hours <= 0:
+            missing.add((project, day))
+            continue
+        # 现金应发 = 报税工资 AU - 补发应报税 AS，不混入单位社保等雇主成本。
+        gross = Fraction(taxable) - Fraction(arrears)
+        amounts[project, day] += gross * Fraction(hours) / Fraction(denominator)
+    return dict(amounts), missing

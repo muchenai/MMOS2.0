@@ -1,8 +1,11 @@
 """Bounded recruitment Bitable protocol using the isolated HR application."""
 
+import contextlib
+import hashlib
 import json
 import logging
 import re
+import threading
 from collections import Counter
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
@@ -10,6 +13,8 @@ from uuid import UUID
 
 import httpx
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+from django.db import DatabaseError, connection
 from django.views.decorators.debug import sensitive_variables
 
 from .apps import business_app
@@ -110,43 +115,114 @@ def _sanitize_upstream_msg(raw_msg):
     return cleaned[:160]
 
 
+_SELECT_FIELD_THREAD_LOCKS_GUARD = threading.Lock()
+_SELECT_FIELD_THREAD_LOCKS: dict[tuple[str, str, str], threading.Lock] = {}
+
+
+def _select_field_advisory_key(base_id: str, table_id: str, field_id: str) -> int:
+    digest = hashlib.sha256(
+        f"feishu-select-field:{base_id}:{table_id}:{field_id}".encode()
+    ).digest()[:8]
+    return int.from_bytes(digest, "big", signed=True)
+
+
+@contextlib.contextmanager
+def _select_field_lock(base_id: str, table_id: str, field_id: str):
+    """字段级并发互斥锁：PG 下使用事务外会话级 pg_advisory_lock，无 DB/非 PG 环境降级为线程锁。"""
+    lock_tuple = (str(base_id), str(table_id), str(field_id))
+    with _SELECT_FIELD_THREAD_LOCKS_GUARD:
+        thread_lock = _SELECT_FIELD_THREAD_LOCKS.setdefault(lock_tuple, threading.Lock())
+
+    with thread_lock:
+        pg_key = _select_field_advisory_key(*lock_tuple)
+        pg_locked = False
+        try:
+            if getattr(connection, "vendor", None) == "postgresql":
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_advisory_lock(%s)", [pg_key])
+                pg_locked = True
+        except (DatabaseError, ImproperlyConfigured, RuntimeError):
+            # 无数据库单测（pytest 未加 django_db）或非 PG/不可用连接时自动降级为进程内线程锁
+            pg_locked = False
+        try:
+            yield
+        finally:
+            if pg_locked:
+                with (
+                    contextlib.suppress(DatabaseError, ImproperlyConfigured, RuntimeError),
+                    connection.cursor() as cursor,
+                ):
+                    cursor.execute("SELECT pg_advisory_unlock(%s)", [pg_key])
+
+
 def _clean_select_options(existing, missing_names):
-    """构造纯净的飞书单选/多选 options 载荷：仅保留合法键、剔除空名、按 strip().casefold() 去重。"""
+    """原样保留所有既有单选/多选选项（绝不删改已有 option.id/name），仅以只增不删方式追加缺失项。"""
     cleaned_options = []
-    seen_folded = set()
+    existing_exact = set()
     for item in existing:
         if not isinstance(item, dict):
             continue
+        cleaned_options.append(dict(item))
         raw_name = item.get("name")
-        if not isinstance(raw_name, str) or not raw_name.strip():
-            continue
-        folded = raw_name.strip().casefold()
-        if folded in seen_folded:
-            continue
-        seen_folded.add(folded)
-        option = {"name": raw_name}
-        opt_id = item.get("id")
-        if isinstance(opt_id, str) and opt_id.strip():
-            option["id"] = opt_id.strip()
-        opt_color = item.get("color")
-        if type(opt_color) is int and opt_color >= 0:
-            option["color"] = opt_color
-        cleaned_options.append(option)
+        if isinstance(raw_name, str) and raw_name:
+            existing_exact.add(raw_name)
 
     added = 0
+    added_folded = set()
     for name in missing_names:
         if not isinstance(name, str):
             continue
         clean_name = name.strip()
         if not clean_name:
             continue
-        folded = clean_name.casefold()
-        if folded in seen_folded:
+        if clean_name in existing_exact:
             continue
-        seen_folded.add(folded)
+        folded = clean_name.casefold()
+        if folded in added_folded:
+            continue
+        added_folded.add(folded)
         cleaned_options.append({"name": clean_name})
         added += 1
     return cleaned_options, added
+
+
+def _assert_select_options_append_only(existing, updated_options, *, error_cls, field_label):
+    """Fail-Closed 防缩水硬断言：发 PUT /fields 前确保旧 option (id, name) 全量保留且递增。"""
+    if not isinstance(existing, list) or not isinstance(updated_options, list):
+        raise error_cls(
+            "option_sync_failed",
+            f"字段「{field_label}」选项防缩水拦截：选项列表格式无效，已阻断写入",
+        )
+    if len(updated_options) <= len(existing):
+        raise error_cls(
+            "option_sync_failed",
+            f"字段「{field_label}」选项防缩水拦截：更新后数量（{len(updated_options)}）"
+            f"未大于既有数量（{len(existing)}），已阻断写入",
+        )
+    expected_pairs = Counter()
+    for item in existing:
+        if not isinstance(item, dict):
+            continue
+        opt_id = item.get("id")
+        if isinstance(opt_id, str) and opt_id.strip():
+            expected_pairs[(opt_id, item.get("name"))] += 1
+
+    actual_pairs = Counter()
+    for item in updated_options:
+        if not isinstance(item, dict):
+            continue
+        opt_id = item.get("id")
+        if isinstance(opt_id, str) and opt_id.strip():
+            actual_pairs[(opt_id, item.get("name"))] += 1
+
+    missing_pairs = expected_pairs - actual_pairs
+    if missing_pairs:
+        sample_ids = ", ".join(opt_id for (opt_id, _name) in list(missing_pairs)[:5])
+        raise error_cls(
+            "option_sync_failed",
+            f"字段「{field_label}」选项防缩水拦截：检测到 {sum(missing_pairs.values())} 个既有选项"
+            f"（id={sample_ids}）缺失或被改名，已阻断写入",
+        )
 
 
 def identifier(value):
@@ -245,35 +321,38 @@ class FeishuRecruitmentClient:
             raise RecruitmentDeliveryError("tenant_invalid")
         return headers
 
-    def fields(self):
+    def _fetch_fields(self, client, headers):
         items, seen, token = [], set(), ""
+        for _ in range(10):
+            params = {"page_size": 100}
+            if token:
+                params["page_token"] = token
+            data = self._json(
+                client, "GET", TABLE_URL + "/fields", headers=headers, params=params
+            ).get("data")
+            if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                raise RecruitmentDeliveryError("metadata_invalid")
+            items.extend(data["items"])
+            if data.get("has_more") is False:
+                return items
+            token = data.get("page_token")
+            if (
+                data.get("has_more") is not True
+                or not isinstance(token, str)
+                or not token
+                or len(token) > 1024
+                or token in seen
+            ):
+                raise RecruitmentDeliveryError("metadata_invalid")
+            seen.add(token)
+        raise RecruitmentDeliveryError("metadata_limit")
+
+    def fields(self):
         with httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
         ) as client:
             headers = self._headers(client)
-            for _ in range(10):
-                params = {"page_size": 100}
-                if token:
-                    params["page_token"] = token
-                data = self._json(
-                    client, "GET", TABLE_URL + "/fields", headers=headers, params=params
-                ).get("data")
-                if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-                    raise RecruitmentDeliveryError("metadata_invalid")
-                items.extend(data["items"])
-                if data.get("has_more") is False:
-                    return items
-                token = data.get("page_token")
-                if (
-                    data.get("has_more") is not True
-                    or not isinstance(token, str)
-                    or not token
-                    or len(token) > 1024
-                    or token in seen
-                ):
-                    raise RecruitmentDeliveryError("metadata_invalid")
-                seen.add(token)
-        raise RecruitmentDeliveryError("metadata_limit")
+            return self._fetch_fields(client, headers)
 
     def _record(self, client, headers, record_id):
         data = self._json(
@@ -326,11 +405,50 @@ class FeishuRecruitmentClient:
             raise RecruitmentDeliveryError("metadata_invalid")
         cleaned_options, added = _clean_select_options(existing, missing_names)
         if added == 0:
-            return {**field_meta, "property": {"options": cleaned_options}}
-        with httpx.Client(
-            timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
-        ) as client:
+            return {**field_meta, "property": {**prop, "options": cleaned_options}}
+
+        active_base_id = (getattr(settings, "FEISHU_RECRUITMENT_BASE_ID", "") or BASE_ID).strip()
+        active_table_id = (getattr(settings, "FEISHU_RECRUITMENT_TABLE_ID", "") or TABLE_ID).strip()
+        with (
+            _select_field_lock(active_base_id, active_table_id, field_id),
+            httpx.Client(
+                timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
+            ) as client,
+        ):
             headers = self._headers(client)
+            fresh_fields = self._fetch_fields(client, headers)
+            fresh_field = next(
+                (
+                    item
+                    for item in fresh_fields
+                    if isinstance(item, dict) and item.get("field_id") == field_id
+                ),
+                None,
+            )
+            if (
+                not isinstance(fresh_field, dict)
+                or not isinstance(fresh_field.get("field_name"), str)
+                or fresh_field.get("type") not in (3, 4)
+            ):
+                raise RecruitmentDeliveryError("metadata_invalid")
+            fresh_field_name = fresh_field["field_name"]
+            fresh_field_type = fresh_field["type"]
+            fresh_prop = (
+                fresh_field.get("property") if isinstance(fresh_field.get("property"), dict) else {}
+            )
+            fresh_existing = (
+                fresh_prop.get("options") if isinstance(fresh_prop.get("options"), list) else []
+            )
+            cleaned_options, added = _clean_select_options(fresh_existing, missing_names)
+            if added == 0:
+                return fresh_field
+            _assert_select_options_append_only(
+                fresh_existing,
+                cleaned_options,
+                error_cls=RecruitmentDeliveryError,
+                field_label=f"{fresh_field_name}({field_id})",
+            )
+            updated_property = {**fresh_prop, "options": cleaned_options}
             try:
                 data = self._json(
                     client,
@@ -338,9 +456,9 @@ class FeishuRecruitmentClient:
                     TABLE_URL + "/fields/" + quote(field_id, safe=""),
                     headers=headers,
                     json={
-                        "field_name": field_name,
-                        "type": field_type,
-                        "property": {"options": cleaned_options},
+                        "field_name": fresh_field_name,
+                        "type": fresh_field_type,
+                        "property": updated_property,
                     },
                 ).get("data")
             except RecruitmentDeliveryError as exc:
@@ -352,7 +470,7 @@ class FeishuRecruitmentClient:
         updated = data.get("field") if isinstance(data, dict) else None
         if isinstance(updated, dict) and isinstance(updated.get("property"), dict):
             return updated
-        return {**field_meta, "property": {"options": cleaned_options}}
+        return {**fresh_field, "property": updated_property}
 
     def _list_base_tables(self, client, headers, base_id):
         items, seen, token = [], set(), ""
@@ -509,7 +627,7 @@ class FeishuRecruitmentClient:
                 else {}
             )
             existing = prop.get("options") if isinstance(prop.get("options"), list) else []
-            cleaned_options, added = _clean_select_options(existing, missing_names)
+            _, added = _clean_select_options(existing, missing_names)
             if added == 0:
                 return {
                     "source_table_id": source_table_id,
@@ -524,25 +642,94 @@ class FeishuRecruitmentClient:
                 f"/tables/{quote(source_table_id, safe='')}"
                 f"/fields/{quote(source_field_id, safe='')}"
             )
-            try:
-                self._json(
-                    client,
-                    "PUT",
-                    update_url,
-                    headers=headers,
-                    json={
-                        "field_name": target_field_name,
-                        "type": source_field_type,
-                        "property": {"options": cleaned_options},
-                    },
+            with _select_field_lock(active_base_id, source_table_id, source_field_id):
+                try:
+                    fresh_source_fields = self._list_table_fields(
+                        client, headers, active_base_id, source_table_id
+                    )
+                except RecruitmentDeliveryError as exc:
+                    raise RecruitmentDeliveryError(
+                        "option_sync_failed",
+                        f"读取引用源表「{resolved_table_name}」字段「{target_field_name}」失败："
+                        f"{exc.message}",
+                        upstream_code=exc.upstream_code,
+                    ) from None
+                fresh_source_field = next(
+                    (
+                        item
+                        for item in fresh_source_fields
+                        if isinstance(item, dict) and item.get("field_id") == source_field_id
+                    ),
+                    None,
                 )
-            except RecruitmentDeliveryError as exc:
-                raise RecruitmentDeliveryError(
-                    "option_sync_failed",
-                    f"向引用源表「{resolved_table_name}」字段「{target_field_name}」"
-                    f"补齐选项 {'、'.join(missing_names)} 失败：{exc.message}",
-                    upstream_code=exc.upstream_code,
-                ) from None
+                if fresh_source_field is None:
+                    fresh_source_field = next(
+                        (
+                            item
+                            for item in fresh_source_fields
+                            if isinstance(item, dict)
+                            and item.get("field_name") == target_field_name
+                        ),
+                        None,
+                    )
+                fresh_field_type = (
+                    fresh_source_field.get("type") if isinstance(fresh_source_field, dict) else None
+                )
+                fresh_field_name = (
+                    fresh_source_field.get("field_name")
+                    if isinstance(fresh_source_field, dict)
+                    and isinstance(fresh_source_field.get("field_name"), str)
+                    else target_field_name
+                )
+                if not isinstance(fresh_source_field, dict) or fresh_field_type not in (3, 4):
+                    raise RecruitmentDeliveryError(
+                        "option_sync_failed",
+                        f"引用源表「{resolved_table_name}」缺少单选/多选列「{target_field_name}」，"
+                        f"无法补齐选项 {'、'.join(missing_names)}",
+                    )
+                fresh_prop = (
+                    fresh_source_field.get("property")
+                    if isinstance(fresh_source_field.get("property"), dict)
+                    else {}
+                )
+                fresh_existing = (
+                    fresh_prop.get("options") if isinstance(fresh_prop.get("options"), list) else []
+                )
+                cleaned_options, added = _clean_select_options(fresh_existing, missing_names)
+                if added == 0:
+                    return {
+                        "source_table_id": source_table_id,
+                        "source_table_name": resolved_table_name,
+                        "source_field_id": source_field_id,
+                        "source_field_name": fresh_field_name,
+                        "added": 0,
+                    }
+                _assert_select_options_append_only(
+                    fresh_existing,
+                    cleaned_options,
+                    error_cls=RecruitmentDeliveryError,
+                    field_label=f"{resolved_table_name}.{fresh_field_name}({source_field_id})",
+                )
+                updated_property = {**fresh_prop, "options": cleaned_options}
+                try:
+                    self._json(
+                        client,
+                        "PUT",
+                        update_url,
+                        headers=headers,
+                        json={
+                            "field_name": fresh_field_name,
+                            "type": fresh_field_type,
+                            "property": updated_property,
+                        },
+                    )
+                except RecruitmentDeliveryError as exc:
+                    raise RecruitmentDeliveryError(
+                        "option_sync_failed",
+                        f"向引用源表「{resolved_table_name}」字段「{fresh_field_name}」"
+                        f"补齐选项 {'、'.join(missing_names)} 失败：{exc.message}",
+                        upstream_code=exc.upstream_code,
+                    ) from None
 
         return {
             "source_table_id": source_table_id,

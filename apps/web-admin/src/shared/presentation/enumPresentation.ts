@@ -27,6 +27,7 @@ const catalog = {
   },
   project: {
     WAITING_TRIAL: attention("待试标"), TRIAL: processing("试标中"),
+    TRIAL_FAILURE_REVIEW: attention("外因待确认"),
     TRIAL_SUCCEEDED: success("试标成功"), TRIAL_FAILED: error("试标失败"),
     RETROSPECTIVE: attention("复盘中"), ENDED: neutral("试标失败已结束"),
     QUOTING: processing("报价中"), ESTABLISHED: success("已立项"),
@@ -41,6 +42,7 @@ const catalog = {
     SUBPROJECT: { label: "子项目", tone: "purple" },
   },
   trial: {
+    PENDING_PMO_CONFIRM: attention("外因待确认"),
     IN_PROGRESS: processing("试标中"), RETROSPECTIVE: attention("复盘中"),
     SUCCEEDED: success("试标成功"), FAILED: error("试标失败"),
   },

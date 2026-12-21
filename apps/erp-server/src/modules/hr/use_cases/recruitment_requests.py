@@ -529,13 +529,18 @@ def _trial_failed_project_ids(project_ids):
         return set()
     failed = set(
         ProjectTrial.objects.filter(project_id__in=project_ids)
-        .filter(Q(result="FAILURE") | Q(status__in=["FAILED", "RETROSPECTIVE"]))
+        # 新版登记后尚可撤回或改组，只有完结才结束招聘。旧流程维持原有判断。
+        .filter(
+            Q(status="FAILED")
+            | Q(failure_flow="", result="FAILURE")
+            | Q(failure_flow="", status="RETROSPECTIVE")
+        )
         .values_list("project_id", flat=True)
     )
     failed |= set(
-        Project.objects.filter(
-            pk__in=project_ids, status__in=["TRIAL_FAILED", "RETROSPECTIVE"]
-        ).values_list("pk", flat=True)
+        Project.objects.filter(pk__in=project_ids, status__in=["TRIAL_FAILED", "RETROSPECTIVE"])
+        .filter(Q(trial__isnull=True) | Q(trial__failure_flow=""))
+        .values_list("pk", flat=True)
     )
     return failed
 
@@ -582,9 +587,10 @@ def _failed_trial_ids(trial_ids):
     return set(
         ProjectTrial.objects.filter(pk__in=trial_ids)
         .filter(
-            Q(result="FAILURE")
-            | Q(status__in=["FAILED", "RETROSPECTIVE"])
-            | Q(project__status__in=["TRIAL_FAILED", "RETROSPECTIVE"])
+            Q(status="FAILED")
+            | Q(failure_flow="", result="FAILURE")
+            | Q(failure_flow="", status="RETROSPECTIVE")
+            | Q(failure_flow="", project__status__in=["TRIAL_FAILED", "RETROSPECTIVE"])
         )
         .values_list("pk", flat=True)
     )
@@ -1237,8 +1243,9 @@ def recruitment_requests_page(actor, *, project_id=None, offset=0, limit=50, **f
     for row in non_ended.filter(
         Q(deadline__lt=today)
         | Q(project_id__in=end_project_ids)
-        | Q(trial__result="FAILURE")
-        | Q(trial__status__in=["FAILED", "RETROSPECTIVE"])
+        | Q(trial__status="FAILED")
+        | Q(trial__failure_flow="", trial__result="FAILURE")
+        | Q(trial__failure_flow="", trial__status="RETROSPECTIVE")
     ).distinct():
         end_recruitment_request(row)
     return _page_result(actor, rows, offset=offset, limit=limit, **filters)

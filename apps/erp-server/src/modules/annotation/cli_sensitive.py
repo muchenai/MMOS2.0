@@ -62,6 +62,11 @@ INPUTS = {
         (
             "version",
             "result",
+            "failure_reason_code",
+            "responsibility_code",
+            "failure_description",
+            "evidence_text",
+            "evidence_url",
             "failure_reason",
             "responsibility",
             "retrospective_content",

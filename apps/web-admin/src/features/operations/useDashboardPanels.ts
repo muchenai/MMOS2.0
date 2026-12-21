@@ -35,10 +35,10 @@ function dashboardQueries(input: DashboardReadQuery) {
     selected_project_ids: input.mode === 'custom' ? ids(input.selected_project_ids) : undefined } as const;
   const margin_comparison = { ...global, metric: 'margin', mode: input.margin_mode ?? 'default',
     selected_project_ids: input.margin_mode === 'custom' ? ids(input.margin_selected_project_ids) : undefined } as const;
-  const aggregate = { ...global, trend_project_ids: trendProjectIds, granularity: trend.granularity,
+  const aggregate = { ...global, include_actual: input.include_actual, trend_project_ids: trendProjectIds, granularity: trend.granularity,
     mode: comparison.mode, selected_project_ids: comparison.selected_project_ids,
     margin_mode: margin_comparison.mode, margin_selected_project_ids: margin_comparison.selected_project_ids };
-  const keys = { date: JSON.stringify(date), global: JSON.stringify(global), trend: JSON.stringify(trend),
+  const keys = { date: JSON.stringify(date), global: JSON.stringify({ ...global, include_actual: input.include_actual }), trend: JSON.stringify(trend),
     comparison: JSON.stringify(comparison), margin_comparison: JSON.stringify(margin_comparison) };
   return { aggregate, trend, comparison, margin_comparison, keys };
 }

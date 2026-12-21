@@ -171,6 +171,21 @@ BUSINESS_CATALOG = {
     "approval.configure_project_approval": PermissionDefinition(
         "配置项目审批", "project_approval", "configure", ("all",), "integrated"
     ),
+    "approval.view_project_team_history": PermissionDefinition(
+        "查看项目团队已处理", "project_approval", "view_project_history", ("all",), "integrated"
+    ),
+    "approval.view_hr_team_history": PermissionDefinition(
+        "查看人事团队已处理", "project_approval", "view_hr_history", ("all",), "integrated"
+    ),
+    "approval.view_finance_team_history": PermissionDefinition(
+        "查看财务团队已处理", "project_approval", "view_finance_history", ("all",), "integrated"
+    ),
+    "audit.view_businessoperation": PermissionDefinition(
+        "查看业务操作记录", "audit_event", "view_business", ("self", "all"), "integrated"
+    ),
+    "audit.export_businessoperation": PermissionDefinition(
+        "导出脱敏业务操作记录", "audit_event", "export", ("all",), "integrated"
+    ),
     "approval.reassign_project_approval": PermissionDefinition(
         "转派项目审批", "project_approval", "reassign", ("all",), "integrated"
     ),

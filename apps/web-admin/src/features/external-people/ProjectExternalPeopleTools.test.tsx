@@ -31,3 +31,31 @@ it("does not offer reconcile without current server sync permission", async () =
   expect(screen.queryByRole("button", { name: "历史外部人员补齐" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
+
+it.each([403, 404])("hides reconcile button on %d capability denial without denying the parent detail page", async status => {
+  const onDenied = vi.fn();
+  get.mockResolvedValue({ error: { detail: "无权访问" }, response: new Response(null, { status }) });
+  render(<ProjectExternalPeopleTools projectId={1} onDenied={onDenied} onApplied={vi.fn()} />);
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole("button", { name: "历史外部人员补齐" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/当前无权访问或记录不存在/)).not.toBeInTheDocument();
+  expect(onDenied).not.toHaveBeenCalled();
+});
+
+it("notifies parent on 401 session expiry during capability probe", async () => {
+  const onDenied = vi.fn();
+  get.mockResolvedValue({ error: { detail: "登录已失效" }, response: new Response(null, { status: 401 }) });
+  render(<ProjectExternalPeopleTools projectId={1} onDenied={onDenied} onApplied={vi.fn()} />);
+  await waitFor(() => expect(onDenied).toHaveBeenCalledTimes(1));
+});
+
+it("closes the reconcile modal without clearing the parent detail page when sync permission is revoked with 403", async () => {
+  const onDenied = vi.fn();
+  post.mockResolvedValueOnce({ error: { detail: "无权同步" }, response: new Response(null, { status: 403 }) });
+  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectExternalPeopleTools projectId={1} onDenied={onDenied} onApplied={vi.fn()} /></ConfigProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "历史外部人员补齐" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "预览补齐" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.queryByRole("button", { name: "历史外部人员补齐" })).not.toBeInTheDocument();
+  expect(onDenied).not.toHaveBeenCalled();
+});

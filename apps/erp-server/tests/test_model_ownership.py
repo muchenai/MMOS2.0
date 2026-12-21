@@ -96,6 +96,7 @@ V1_ADDITIONS = {
         "manager_name_snapshot",
     },
     "ProjectQuote": {
+        "is_deferred_completion",
         "source",
         "source_application",
         "aidp_project_id",
@@ -141,6 +142,7 @@ V1_ADDITIONS = {
         "owner_reference",
     },
     "ApprovalTask": {
+        "progress",
         "instance",
         "initiator",
         "handled_by",
@@ -162,6 +164,8 @@ V1_ADDITIONS = {
         "version",
     },
     "Project": {
+        "requires_trial",
+        "quotation_timing",
         "company",
         "member_permission_defaults",
         "member_permission_revision",
@@ -225,6 +229,8 @@ V1_ADDITIONS = {
         "is_legacy",
     },
     "ProjectInitiationRequest": {
+        "initiation_source",
+        "source_requirement",
         "flow_revision",
         "project_type",
         "parent",
@@ -241,6 +247,15 @@ V1_ADDITIONS = {
         "snapshot",
     },
     "ProjectTrial": {
+        "confirmation_round",
+        "evidence_text",
+        "evidence_url",
+        "failure_category",
+        "failure_description",
+        "failure_flow",
+        "failure_reason_code",
+        "failure_revision",
+        "responsibility_code",
         "responsibility",
         "project",
         "result",
@@ -499,7 +514,21 @@ def test_renewal_discovery_key_matches_additive_migration_contract():
             "0144_project_member_permission_revision",
             {"member_permission_revision"},
         ),
-        ("annotation", "Project", "0145_alter_project_status", {"status"}),
+        ("annotation", "Project", "0173_project_lifecycle_219", {"status"}),
+        (
+            "annotation",
+            "Project",
+            "0173_project_lifecycle_219",
+            {"requires_trial", "quotation_timing"},
+        ),
+        (
+            "annotation",
+            "ProjectInitiationRequest",
+            "0173_project_lifecycle_219",
+            {"initiation_source", "source_requirement"},
+        ),
+        ("annotation", "ProjectQuote", "0173_project_lifecycle_219", {"is_deferred_completion"}),
+        ("approval", "ApprovalTask", "0007_project_lifecycle_219", {"progress"}),
         (
             "annotation",
             "ProjectRequirement",
@@ -569,7 +598,7 @@ def test_approved_fields_match_migration_contract(
     migration = import_module(f"modules.{app_label}.migrations.{migration_name}").Migration
     operation_type = (
         migrations.AlterField
-        if migration_name == "0145_alter_project_status"
+        if migration_name == "0173_project_lifecycle_219" and field_names == {"status"}
         else migrations.AddField
     )
     declared = {

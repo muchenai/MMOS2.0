@@ -87,7 +87,16 @@ class ProjectCostDay(Schema):
     profit: str | None
 
 
+class ActualPeriodOut(Schema):
+    acceptance_net: ProjectCostMetric
+    invoiced_net: ProjectCostMetric
+    cost: ProjectCostMetric
+    company_borne_cost: ProjectCostMetric
+    profit: ProjectCostMetric
+
+
 class ProjectCostProfitOut(Schema):
+    actual: ActualPeriodOut | None = None
     daily: list[ProjectCostDay]
     approved_settlement: ApprovedSettlementCostOut
     amount_permissions: OperatingAmountPermissions = Field(

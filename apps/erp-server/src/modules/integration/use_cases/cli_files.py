@@ -49,6 +49,12 @@ def reserve_replay(actor, registration):
         raise CliError("IDEMPOTENCY_CONFLICT", 409)
     row = receipt.file_object
     if row.status == "READY":
+        if (
+            row.purpose == "REQUIREMENT_ATTACHMENT"
+            and row.owner_kind == "REQUIREMENT_STAGING"
+            and row.created_at <= timezone.now() - timedelta(hours=24)
+        ):
+            raise CliError("UPLOAD_UNAVAILABLE", 409)
         return row
     if row.status == "UPLOAD_RESERVED":
         deadline = _deadline(row.details, "upload_expires_at")
@@ -71,7 +77,24 @@ def cli_upload_file(
     key = validate_key(idempotency_key)
     if operation_revision != "1":
         raise CliError("CONTRACT_MISMATCH", 409)
-    if purpose not in CLI_PROJECT_FILE_PURPOSES:
+    if purpose == "REQUIREMENT_ATTACHMENT":
+        if project_id is not None:
+            raise CliError("INVALID_PARAMS", 422)
+        from .requirement_files import stage_requirement_file
+
+        return projection(
+            stage_requirement_file(
+                actor,
+                upload,
+                "CLI",
+                cli_registration={
+                    "idempotency_key": key,
+                    "grant_id": grant_id,
+                    "request_id": request_id,
+                },
+            )
+        )
+    if not project_id or purpose not in CLI_PROJECT_FILE_PURPOSES:
         raise CliError("INVALID_PARAMS", 422)
     # Decode once using the same bounded validation as browser uploads.
     from .file_validation import validate_upload
@@ -111,7 +134,12 @@ def cli_upload_result(actor, idempotency_key):
     if receipt is None:
         return {"status": "NOT_OBSERVED"}
     row = receipt.file_object
-    controlled_files._project(actor, row.project_id, purpose=row.purpose, write=True)
+    if row.purpose == "REQUIREMENT_ATTACHMENT":
+        from modules.annotation.services import authorize_requirement_upload
+
+        authorize_requirement_upload(actor, "CLI")
+    else:
+        controlled_files._project(actor, row.project_id, purpose=row.purpose, write=True)
     if row.status == "READY":
         return {"status": "SUCCEEDED", "result": projection(row)}
     deadline = _deadline(row.details, "upload_expires_at")
@@ -129,7 +157,9 @@ CLEANUP_STATES = {"REQUESTED", "DELETING", "DELETE_FAILED", "DELETED"}
 def discover_cli_file_cleanup_candidates(*, limit=100):
     ids = list(
         CliFileUpload.objects.filter(
-            status__in=["READY", "CANDIDATE"], ready_at__lte=timezone.now() - timedelta(hours=24)
+            file_object__owner_kind="PROJECT",
+            status__in=["READY", "CANDIDATE"],
+            ready_at__lte=timezone.now() - timedelta(hours=24),
         )
         .order_by("updated_at", "pk")
         .values_list("pk", flat=True)[:limit]
