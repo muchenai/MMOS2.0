@@ -27,7 +27,7 @@ function ExternalFadadaClaimModalBody({
 
   const loadPeople = useCallback(
     (signal: AbortSignal) =>
-      contractDispatchApi.resolvePeople({ query: searchKeyword, limit: 50 }, signal),
+      contractDispatchApi.resolvePeople({ query: searchKeyword, page: 1, limit: 50 }, signal),
     [searchKeyword],
   );
   const peopleState = useResource(loadPeople, {

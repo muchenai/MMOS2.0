@@ -1354,6 +1354,30 @@ def test_audit_p0_people_scope_isolation_and_dispatch_template_options(
         ).status_code
         == 403
     )
+    probe_batch = ContractDispatchBatch.objects.create(
+        idempotency_key="idem-probe-no-view-people",
+        entry_source="ONBOARDING_LIST",
+        selection_mode="RULE_MATCHED",
+        total_count=1,
+        queued_count=0,
+        created_by=loop_b_env["hr_user"],
+    )
+    assert (
+        client.post(
+            "/api/v1/hr/contract-batches/dispatch",
+            data=json.dumps(
+                {
+                    "idempotency_key": probe_batch.idempotency_key,
+                    "preview_fingerprint": "wrong-fp",
+                    "entry_source": "ONBOARDING_LIST",
+                    "selection_mode": "RULE_MATCHED",
+                    "items": [{"item_key": "x1", "person_id": p_a.pk, "onboarding_id": onb_a.pk}],
+                }
+            ),
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
 
     # 2) Granular mode: user scoped strictly to dept_a (loop_b_env["dept"]) cannot read dept_b PII
     from modules.hr.models import EmploymentAssignment

@@ -89,6 +89,7 @@ def test_phase4_hr_registry_coverage_and_security_invariants():
         "hr:onboarding-material:sensitive:read",
         "hr:candidate:attachment:read",
         "hr:person:attachment:read",
+        "hr:contract-batch:read",
     }
     presets = {preset["name"]: set(preset["scopes"]) for preset in manifest["scope_presets"]}
     for preset_name, preset_scopes in presets.items():

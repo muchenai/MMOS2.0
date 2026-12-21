@@ -304828,7 +304828,6 @@
         "payroll:cost-rate:read",
         "payroll:position-cost:read",
         "hr:candidate:read",
-        "hr:contract-batch:read",
         "hr:contract-template:read",
         "hr:contract:read",
         "hr:onboarding-material:read",
@@ -304978,7 +304977,6 @@
       "risk": "read",
       "scopes": [
         "hr:candidate:read",
-        "hr:contract-batch:read",
         "hr:contract-template:read",
         "hr:contract:read",
         "hr:onboarding-material:read",

@@ -375,7 +375,7 @@ function ContractBatchDispatchModalBody({
       return;
     }
     await resolvePeopleMut.run(
-      () => contractDispatchApi.resolvePeople({ query: '', limit: 200, raw_lines: lines }),
+      () => contractDispatchApi.resolvePeople({ query: '', page: 1, limit: 200, raw_lines: lines }),
       res => {
         setPasteListResult({
           matched: res.matched ?? [],
@@ -770,7 +770,7 @@ function ContractBatchDispatchModalBody({
 
     return [...base, ...varCols];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleVariables, readonlySet, overridesByKey, selectionMode]);
+  }, [visibleVariables, readonlySet, overridesByKey, selectionMode, templateOverrideByKey]);
 
   const overCap = selectedPeople.length > MAX_BATCH_PEOPLE;
 
@@ -893,6 +893,10 @@ function ContractBatchDispatchModalBody({
 
             {searchState.error && (
               <Alert type="error" showIcon title={searchState.error.message} />
+            )}
+
+            {preflightMut.error && (
+              <Alert type="error" showIcon title={preflightMut.error.message} />
             )}
 
             {overCap && (
@@ -1235,6 +1239,10 @@ function ContractBatchDispatchModalBody({
                 </Button>
               }
             />
+
+            {refreshBatchMut.error && (
+              <Alert type="error" showIcon title={refreshBatchMut.error.message} />
+            )}
 
             {signingUrlMut.error && (
               <Alert type="error" showIcon title={signingUrlMut.error.message} />

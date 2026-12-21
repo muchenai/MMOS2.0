@@ -1355,6 +1355,7 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
 
     _require_dispatch(actor)
     _require_word_pdf_creation_enabled()
+    _visible_people_scope_and_qs(actor)
 
     idempotency_key = str(payload.get("idempotency_key") or "").strip()
     preview_fingerprint = str(payload.get("preview_fingerprint") or "").strip()
