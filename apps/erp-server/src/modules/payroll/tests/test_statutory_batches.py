@@ -218,7 +218,9 @@ def test_multiple_files_require_individual_merge_with_pre_clear_audit(
     a, b = b1("12.00"), b1("-2.75")
     configure(settings, entity, [a, b])
     batch = stage(setup_data, a, b)
-    assert [r["allowed_decisions"] for r in batch["rows"]] == [["MERGE_TAX_SLIPS"]] * 2
+    assert [r["allowed_decisions"] for r in batch["rows"]] == [
+        ["MERGE_TAX_SLIPS", "VERIFY_TAX_SLIPS"]
+    ] * 2
     with pytest.raises(HttpError, match="导入前请先处理以下问题"):
         confirm(actor, batch)
     row0, row1 = batch["rows"]

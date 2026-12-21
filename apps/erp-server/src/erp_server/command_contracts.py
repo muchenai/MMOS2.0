@@ -242,8 +242,12 @@ SCOPE_LABELS: dict[str, str] = {
     "payroll:payslips:reconcile-read": "读取内部核对差额（受限）",
     "payroll:payslips:export": "生成受控工资条文件",
     "payroll:payslips:export-read": "读取本人受控工资条导出（受限）",
-    "payroll:settlement:export": "生成受控发薪报税文件",
-    "payroll:settlement:export-read": "读取本人受控发薪报税文件（受限）",
+    "payroll:settlement:export": "生成受控发薪表",
+    "payroll:settlement:export-read": "读取本人受控发薪表（受限）",
+    "payroll:tax-filings:read": "核对本月申报准备和任务状态（受限）",
+    "payroll:tax-filings:confirm": "确认或更正收入分项与单报金额",
+    "payroll:tax-filings:prepare": "按报税主体生成申报底表",
+    "payroll:tax-filings:download": "按报税主体下载申报底表（受限）",
     "payroll:arrears:template": "下载标准补发表空模板（受限）",
     "payroll:arrears:import": "导入已核标准补发表",
     "payroll:monthly-trial:read": "读取月薪试算与对账（受限）",
@@ -298,6 +302,12 @@ SCOPE_LABELS: dict[str, str] = {
     "hr:contract:original:read": "下载与批量导出员工签约合同原件（敏感只读）",
     "hr:contract:write": "补录或更正历史合同台账",
     "hr:contract:manage": "恢复/重发/终止入职合同及删除或恢复历史合同",
+    "hr:contract-template:read": (
+        "读取合同模板版本、白名单变量、发送规则、模拟匹配与签约主体电子签配置"
+    ),
+    "hr:contract-template:manage": (
+        "上传发布停用合同模板、维护多维发送规则与签约主体电子签配置及连通性校验"
+    ),
     "hr:renewal:read": "读取合同续签列表与详情",
     "hr:renewal:original:read": "下载合同续签原件 PDF（敏感只读）",
     "hr:renewal:write": "扫描发现续签与指派续签确认人",

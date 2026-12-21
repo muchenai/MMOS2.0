@@ -1118,6 +1118,50 @@ BUSINESS_ACTIONS.update(
         "project_training.reminder_created",
     }
 )
+BUSINESS_FIELDS["contract_template"] = {
+    "code",
+    "name",
+    "contract_type",
+    "status",
+    "version_no",
+    "uploaded_version_no",
+    "current_version_id",
+    "enable_cross_page_seal",
+    "publish_immediately",
+    "file_sha256",
+}
+BUSINESS_FIELDS["contract_dispatch_rule"] = {
+    "name",
+    "scene",
+    "trigger_mode",
+    "priority",
+    "is_enabled",
+    "template_id",
+    "condition_fingerprint",
+}
+BUSINESS_FIELDS["contract_signing_entity_config"] = {
+    "company_id",
+    "silent_sign_enabled",
+    "is_enabled",
+    "default_seal_id_set",
+    "ok",
+    "code",
+}
+BUSINESS_ACTIONS.update(
+    {
+        "contract_template.created",
+        "contract_template.version_uploaded",
+        "contract_template.updated",
+        "contract_template.published",
+        "contract_template.disabled",
+        "contract_dispatch_rule.created",
+        "contract_dispatch_rule.updated",
+        "contract_dispatch_rule.toggled",
+        "contract_signing_entity.created",
+        "contract_signing_entity.updated",
+        "contract_signing_entity.verified",
+    }
+)
 
 
 def record_business_operation(

@@ -28,7 +28,7 @@ from modules.iam.services import business_permission_dependencies
 from modules.payroll import cli_payslips as cli
 from modules.payroll import models as m
 from modules.payroll import services
-from modules.payroll.tests.test_payslip_files import config, fake_row
+from modules.payroll.tests.test_payslip_files import fake_row
 from modules.payroll.use_cases.close_crypto import freeze_identity
 from modules.payroll.use_cases.payslip_register import EXPORT, MANAGE, SETTLE, SUMMARY, VIEW
 
@@ -49,13 +49,11 @@ def actor(name, *perms):
 
 
 @pytest.fixture
-def records(settings):
+def records(settings, django_capture_on_commit_callbacks):
     settings.PAYROLL_CLOSE_ACTIVE_KEY = "test"
     settings.PAYROLL_CLOSE_ENCRYPTION_KEYS = {"test": Fernet.generate_key().decode()}
     settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.InMemoryStorage"}}
-    settings.PAYROLL_FINAL_EXPORT_CONFIG = {
-        kind: config(kind, "SHEETS") for kind in ("BANK", "TAX")
-    }
+    m.PayrollEntity.objects.create(id=8, code="SYN-PS", name="同名/主体")
     BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "LEGACY"})
     manager = actor("payslip-synthetic-manager", MANAGE, VIEW)
     draft = m.MonthlyPayrollDraft.objects.create(
@@ -63,10 +61,18 @@ def records(settings):
     )
     persons = [Person.objects.create(employee_no=f"SYN-PS-{i}", name="合成甲") for i in range(2)]
 
-    def close(version=1, *, change=False):
-        with transaction.atomic():
+    def close(version=1, *, change=False, mutate=None, month=DATE):
+        current = (
+            draft
+            if month == DATE
+            else m.MonthlyPayrollDraft.objects.create(
+                cycle=m.PayrollAttendanceCycle.objects.create(month=month, status="SEALED"),
+                state="LOCKED",
+            )
+        )
+        with django_capture_on_commit_callbacks(execute=True), transaction.atomic():
             calc = m.PayrollCalculation.objects.create(
-                draft=draft,
+                draft=current,
                 revision=version,
                 version=version,
                 digest=f"synthetic-{version}",
@@ -75,14 +81,14 @@ def records(settings):
             )
             c = m.PayrollCloseVersion.objects.create(
                 calculation=calc,
-                draft=draft,
-                month=DATE,
+                draft=current,
+                month=month,
                 version=version,
                 digest=calc.digest,
                 locked_by=manager,
                 totals={},
                 reason="内部更正依据，仅行政可见" if version > 1 else "",
-                approval_ref=f"TEST-ONLY-{version}",
+                approval_ref=f"TEST-ONLY-{month}-{version}",
                 approval_evidence={"synthetic_fixture": True},
             )
             for i, person in enumerate(persons):
@@ -97,25 +103,29 @@ def records(settings):
                     r["columns"].update(AA="101", AU="111", BB="88.50")
                     r["settlement_allocations"]["TAX"][0]["columns"]["AU"] = "111"
                     r["settlement_allocations"]["BANK"][0]["columns"]["BB"] = "88.50"
+                if mutate:
+                    mutate(i, r)
                 key, cipher = freeze_identity(
                     "00000000000000000088", "00SYN-PASSPORT", "00000000001"
                 )
                 m.PayrollCloseRow.objects.create(
                     close=c, person=person, snapshot=r, key_version=key, identity_ciphertext=cipher
                 )
-            draft.state = "LOCKED"
-            draft.save(update_fields=["state"])
+            current.state = "LOCKED"
+            current.save(update_fields=["state"])
             services.payslips.open_generation(c.pk)
             return c
 
     return manager, persons, draft, close
 
 
-def generated(user, close_id, **kw):
-    return services.payslips.generate(user, close_id=close_id, idempotency_key=uuid4(), **kw)
+def retry_generation(user, close_id):
+    return services.payslips.retry_generation(user, close_id=close_id, idempotency_key=uuid4())
 
 
 def request_file(user, close_id, kind, **kwargs):
+    if kind == "BANK":
+        kwargs.setdefault("entity_id", 8)
     return services.payslips.request_export(
         user,
         close_id=close_id,
@@ -152,20 +162,12 @@ def test_atomic_eligibility_rollback_and_generation_idempotency(
         and not m.PayrollCloseVersion.objects.exists()
     )
     c = close()
-    assert m.PayslipEligibility.objects.count() == 2 and not m.PayslipVersion.objects.exists()
-    key = uuid4()
-    ref, out = cli.cli_write(
-        user, "payroll.payslips.generate", {"close_id": c.pk, "idempotency_key": key}
-    )
-    assert (
-        set(ref) == {"receipt_id"}
-        and cli.cli_write_result(user, "payroll.payslips.generate", ref) == out
-    )
-    assert services.payslips.generate(user, close_id=c.pk, idempotency_key=key) == out
-    with pytest.raises(HttpError, match="幂等键"):
-        services.payslips.generate(user, close_id=c.pk, all_staff=True, idempotency_key=key)
-    assert out["count"] == 2 and generated(user, c.pk)["count"] == 0
+    assert m.PayslipEligibility.objects.count() == 2
     assert m.PayslipVersion.objects.count() == 2
+    services.payslips.open_generation(c.pk)
+    assert not hasattr(services.payslips, "generate")
+    assert "payroll.payslips.generate" not in cli.WRITES
+    assert retry_generation(user, c.pk)["count"] == 0
     view = actor("employee-view", VIEW)
     entry = services.payslips.ledger(view, month=MONTH, employment_status="LEFT")["items"][0]
     assert entry["employee_no"].startswith("SYN-PS-")
@@ -179,7 +181,6 @@ def test_relock_carries_only_unchanged_version_and_never_reopens_old_files(recor
     user, people, draft, close = records
     exporter = actor("slip-exporter", EXPORT)
     first = close()
-    generated(user, first.pk)
     entries = list(m.PayslipEligibility.objects.filter(close=first).order_by("person_id"))
     job = request_file(exporter, first.pk, "SINGLE", file_format="PNG", person_id=people[0].pk)
     pending_job = request_file(exporter, first.pk, "EXCEL", file_format="XLSX")
@@ -188,8 +189,7 @@ def test_relock_carries_only_unchanged_version_and_never_reopens_old_files(recor
     draft.state = "CALCULATED"
     draft.save(update_fields=["state"])
     for operation in (
-        lambda: generated(user, first.pk),
-        lambda: services.payslips.preview(user, entries[0].pk),
+        lambda: retry_generation(user, first.pk),
         lambda: read_file(exporter, job["id"]),
     ):
         with pytest.raises(HttpError) as error:
@@ -199,7 +199,7 @@ def test_relock_carries_only_unchanged_version_and_never_reopens_old_files(recor
     assert services.payslips.status(exporter, pending_job["id"], formal=False)["state"] == "FAILED"
     assert services.payslips.reconcile(user, entries[0].pk)["version"] == 1
     second = close(2, change=True)
-    assert generated(user, second.pk)["count"] == 1
+    assert services.payslips.preview(user, entries[0].pk)["version"] == 1
     after = list(m.PayslipEligibility.objects.filter(close=second).order_by("person_id"))
     assert after[0].slip.version == 2 and after[0].slip_id != entries[0].slip_id
     assert after[1].slip_id == entries[1].slip_id
@@ -208,45 +208,60 @@ def test_relock_carries_only_unchanged_version_and_never_reopens_old_files(recor
     assert "内部更正依据" in services.payslips.reconcile(user, after[0].pk)["internal_reason"]
     with pytest.raises(HttpError):
         read_file(exporter, job["id"])
-    assert generated(user, second.pk, all_staff=True)["count"] == 1
-    assert m.PayslipVersion.objects.filter(close=second).count() == 2
-    assert generated(user, second.pk, all_staff=True)["count"] == 0
+    assert m.PayslipVersion.objects.filter(close=second).count() == 1
     with pytest.raises(DatabaseError), transaction.atomic():
         m.PayslipVersion.objects.filter(pk=entries[0].slip_id).update(as_difference="89")
 
 
-@pytest.mark.parametrize("v3_changed", [True, False])
-def test_relock_compares_with_last_issued_when_intermediate_correction_not_generated(
-    records, v3_changed
-):
+def test_failure_only_retry_preserves_issued_versions(records, monkeypatch):
+    from modules.payroll.use_cases import payslip_register
+
     user, people, _, close = records
-    v1 = close()
-    generated(user, v1.pk)
-    original = m.PayslipEligibility.objects.get(close=v1, person_id=people[0].pk)
-    v2 = close(2, change=True)
-    assert m.PayslipEligibility.objects.get(close=v2, person_id=people[0].pk).slip_id is None
-    v3 = close(3, change=v3_changed)
-    row = m.PayslipEligibility.objects.get(close=v3, person_id=people[0].pk)
-    assert bool(row.changed_groups) == v3_changed
-    assert generated(user, v3.pk)["count"] == int(v3_changed)
-    row.refresh_from_db()
-    assert row.slip.version == (3 if v3_changed else 1)
-    assert (row.slip_id == original.slip_id) != v3_changed
-    assert not m.PayslipVersion.objects.filter(close=v2).exists()
+    project = payslip_register.project
+
+    def partial(row):
+        if row["person_id"] == people[0].pk:
+            raise ValueError("sensitive detail")
+        return project(row)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(payslip_register, "project", partial)
+        c = close()
+    entries = services.payslips.ledger(user, month=MONTH)["items"]
+    assert entries[0]["generation_error"] and "sensitive" not in str(entries)
+    assert entries[0]["slip_id"] is None and entries[1]["version"] == 1
+    key = uuid4()
+    cmd = "payroll.payslips.retry-generation"
+    ref, out = cli.cli_write(user, cmd, {"close_id": c.pk, "idempotency_key": key})
+    assert set(ref) == {"receipt_id"} and cli.cli_write_result(user, cmd, ref) == out
+    assert services.payslips.retry_generation(user, close_id=c.pk, idempotency_key=key) == out
+    assert out["count"] == 1 and retry_generation(user, c.pk)["count"] == 0
+    after = services.payslips.ledger(user, month=MONTH)["items"]
+    assert after[1]["slip_id"] == entries[1]["slip_id"]
+    assert after[0]["version"] == 1 and not after[0]["generation_error"]
 
 
-def test_unchanged_unissued_rows_require_explicit_all_staff_after_relock(records):
-    user, _, _, close = records
+def test_per_person_versions_follow_displayed_content_including_equal_net(records):
+    user, people, _, close = records
     close()
-    second = close(2, change=True)
-    assert generated(user, second.pk)["count"] == 1
-    assert m.PayslipEligibility.objects.filter(close=second, slip__isnull=True).count() == 1
-    assert generated(user, second.pk, all_staff=True)["count"] == 1
+
+    def equal_net(i, row):
+        if i == 1:
+            row["columns"].update(AA="101", AT="-3.50")
+
+    close(2, change=True, mutate=equal_net)
+    close(3, change=True, mutate=equal_net)
+    close(4, change=False, mutate=equal_net)
+    latest = services.payslips.ledger(user, month=MONTH)["items"]
+    assert [entry["version"] for entry in latest] == [3, 2]
+    history = services.payslips.ledger(actor("history-view", VIEW), month=MONTH, version=2)
+    assert history["count"] == 2
+    assert {entry["person_id"] for entry in history["items"]} == {p.pk for p in people}
+    assert all(entry["version"] == 2 for entry in history["items"])
+    assert m.PayslipVersion.objects.count() == 5
 
 
-def test_private_formal_download_uses_frozen_ids_and_revalidates_perms_and_approved_template(
-    records, settings
-):
+def test_private_formal_download_uses_frozen_ids_and_revalidates_perms_and_scope(records, settings):
     manager, _, _, close = records
     c = close()
     finance = actor("formal-only", SETTLE)
@@ -265,7 +280,12 @@ def test_private_formal_download_uses_frozen_ids_and_revalidates_perms_and_appro
     ):
         with pytest.raises(PermissionDenied):
             op()
-    job = request_file(finance, c.pk, "TAX")
+    with pytest.raises(HttpError):
+        request_file(finance, c.pk, "TAX")
+    options = services.payslips.bank_options(finance, MONTH)["items"]
+    assert options[0]["total"] == "175.00" and options[0]["people"] == 2
+    assert "00000000000000000088" not in str(options)
+    job = request_file(finance, c.pk, "BANK")
     services.payslips.render_job(job["id"])
     record = m.PayslipExport.objects.get(pk=job["id"])
     assert record.state == "READY" and record.storage_key.endswith(".enc")
@@ -274,7 +294,7 @@ def test_private_formal_download_uses_frozen_ids_and_revalidates_perms_and_appro
         assert not encrypted.startswith(b"PK") and b"PASSPORT" not in encrypted
     downloaded = read_file(finance, record.pk, True)
     ws = load_workbook(BytesIO(downloaded)).active
-    assert ws.cell(2, 4).value == "00SYN-PASSPORT"
+    assert ws.cell(2, 3).value == "00000000000000000088" and ws.cell(2, 4).value == 87.5
     logs = m.PayrollSensitiveAuditLog.objects.filter(
         action="payslip.export.download", object_id=str(record.pk)
     )
@@ -289,15 +309,27 @@ def test_private_formal_download_uses_frozen_ids_and_revalidates_perms_and_appro
     with pytest.raises(HttpError):
         read_file(actor("only-slip", EXPORT), record.pk, False)
     settings.PAYROLL_FINAL_EXPORT_CONFIG = {}
-    with pytest.raises(HttpError, match="核准配置"):
+    assert read_file(finance, record.pk, True) == downloaded
+    close(2, change=True)
+    assert not services.payslips.status(finance, record.pk, formal=True)["available"]
+    with pytest.raises(HttpError):
         read_file(finance, record.pk, True)
+    history = request_file(finance, c.pk, "BANK", historical=True)
+    services.payslips.render_job(history["id"])
+    assert (
+        load_workbook(BytesIO(read_file(finance, history["id"], True))).active["D2"].value == 87.5
+    )
+    m.PayrollEntityScope.objects.create(user=finance, purpose="BANK")
+    assert services.payslips.bank_options(finance, MONTH)["items"] == []
+    assert services.payslips.listed(finance, month=MONTH, formal=True)["items"] == []
+    with pytest.raises(PermissionDenied):
+        read_file(finance, history["id"], True)
 
 
 def test_delivery_dispute_history_and_failed_worker_retry(records, monkeypatch):
     manager, people, _, close = records
     exporter = actor("slip-only", EXPORT)
     c = close()
-    generated(manager, c.pk)
     entry = m.PayslipEligibility.objects.get(close=c, person_id=people[0].pk)
     job = request_file(exporter, c.pk, "SINGLE", person_id=entry.person_id, file_format="PDF")
 
@@ -354,7 +386,6 @@ def test_granular_scopes_deny_out_of_scope_and_summary_does_not_authorize_indivi
 ):
     manager, _, _, close = records
     c = close()
-    generated(manager, c.pk)
     entry = m.PayslipEligibility.objects.filter(close=c).first()
     activate_granular_permissions()
 
@@ -397,14 +428,11 @@ def test_http_session_api_employee_preview_queued_download_and_revocation(
     session["iam_auth_version"] = user.auth_version
     session.save()
     base = "/api/v1/payroll/payslips"
-    assert (
-        client.post(
-            base + "/generate",
-            {"close_id": c.pk, "idempotency_key": str(uuid4())},
-            content_type="application/json",
-        ).status_code
-        == 200
-    )
+    assert client.post(
+        base + "/generate",
+        {"close_id": c.pk, "idempotency_key": str(uuid4())},
+        content_type="application/json",
+    ).status_code in {404, 405}
     record = client.get(base + "/entries", {"month": MONTH, "employment_status": "LEFT"}).json()[
         "items"
     ][0]
@@ -443,16 +471,18 @@ def test_http_session_api_employee_preview_queued_download_and_revocation(
 
 
 @pytest.mark.django_db(transaction=True)
-def test_parallel_generation_never_duplicates_a_version(records):
+def test_parallel_generation_never_duplicates_a_version(records, monkeypatch):
     user, _, _, close = records
-    c = close()
+    with monkeypatch.context() as patch:
+        patch.setattr("modules.payroll.use_cases.payslip_register.project", lambda row: 1 / 0)
+        c = close()
     barrier = Barrier(2, timeout=10)
 
     def run():
         close_old_connections()
         try:
             barrier.wait()
-            return generated(user, c.pk)["count"]
+            return retry_generation(user, c.pk)["count"]
         finally:
             connections.close_all()
 
@@ -489,31 +519,34 @@ def test_dispute_resolution_follows_reused_slip_delivery_evidence(
         )
 
     v1 = close()
-    generated(manager, v1.pk)
     original = m.PayslipEligibility.objects.get(close=v1, person_id=person_id)
     export(v1)
     register(original, "DELIVERED")
     register(original, "OPEN")
     v2 = close(2, change=changed)
-    generated(manager, v2.pk, all_staff=True)
     revised = m.PayslipEligibility.objects.get(close=v2, person_id=person_id)
-    assert revised.slip_id != original.slip_id
+    assert (revised.slip_id != original.slip_id) == changed
     assert (revised.fingerprint != original.fingerprint) == changed
     if exported:
         export(v2)
     v3 = close(3, change=changed)
     reused = m.PayslipEligibility.objects.get(close=v3, person_id=person_id)
-    assert reused.slip_id == revised.slip_id and reused.state == "DISPUTED"
-    register(reused, "RESOLVE")
+    assert reused.slip_id == revised.slip_id
+    if changed:
+        assert reused.redelivery
+        with pytest.raises(HttpError):
+            register(reused, "RESOLVE")
+    else:
+        assert reused.state == "DISPUTED"
+        register(reused, "RESOLVE")
     reused.refresh_from_db()
     assert reused.state == expected
 
 
-def test_disputes_survive_all_staff_regeneration_and_relock_with_full_history(records):
+def test_disputes_remain_with_their_own_version(records):
     manager, people, _, close = records
     exporter = actor("slip-dispute-exporter", EXPORT)
     v1 = close()
-    generated(manager, v1.pk)
     e1_changed = m.PayslipEligibility.objects.get(close=v1, person_id=people[0].pk)
     e1_unchanged = m.PayslipEligibility.objects.get(close=v1, person_id=people[1].pk)
     for entry in (e1_changed, e1_unchanged):
@@ -549,11 +582,14 @@ def test_disputes_survive_all_staff_regeneration_and_relock_with_full_history(re
         note="V2未变人员提出异议",
         idempotency_key=uuid4(),
     )
-    assert generated(manager, v2.pk, all_staff=True)["count"] == 2
     e2_changed.refresh_from_db()
     e2_unchanged.refresh_from_db()
-    assert e2_changed.slip_id != e1_changed.slip_id and e2_changed.state == "DISPUTED"
-    assert e2_unchanged.slip_id != e1_unchanged.slip_id and e2_unchanged.state == "DISPUTED"
+    assert (
+        e2_changed.slip_id != e1_changed.slip_id
+        and e2_changed.state == "GENERATED"
+        and e2_changed.redelivery
+    )
+    assert e2_unchanged.slip_id == e1_unchanged.slip_id and e2_unchanged.state == "DISPUTED"
 
     # V1 历史核对不混入 V2 新登记的异议；V2 核对保留跨版本完整链路。
     v1_events = services.payslips.reconcile(manager, e1_unchanged.pk)["events"]
@@ -572,15 +608,79 @@ def test_disputes_survive_all_staff_regeneration_and_relock_with_full_history(re
     assert services.payslips.reconcile(manager, e2_unchanged.pk)["state"] == "DELIVERED"
 
     rec_changed = services.payslips.reconcile(manager, e2_changed.pk)
-    assert rec_changed["state"] == "DISPUTED"
-    assert [x["action"] for x in rec_changed["events"]] == ["EXPORTED", "DELIVERED", "OPEN"]
-    services.payslips.register(
-        manager,
-        e2_changed.pk,
-        expected_slip_id=e2_changed.slip_id,
-        action="RESOLVE",
-        note="已在V2更正补齐",
-        idempotency_key=uuid4(),
+    assert rec_changed["state"] == "GENERATED" and not rec_changed["events"]
+    assert services.payslips.reconcile(manager, e1_changed.pk)["state"] == "DISPUTED"
+
+
+def test_scoped_bank_worker_and_legacy_files_cannot_leak_other_entities(records):
+    _, people, _, close = records
+    extra = m.PayrollEntity.objects.create(code="OTH", name="测试其他主体")
+
+    def more_entities(index, row):
+        if index:
+            row["settlement_allocations"]["BANK"][0].update(
+                entity_id=extra.pk, entity_name=extra.name
+            )
+
+    c = close(mutate=more_entities)
+    finance = actor("scoped-finance", SETTLE)
+    legacy = actor("old-finance", "payroll.export_salary_settlement")
+    scope = m.PayrollEntityScope.objects.create(user=finance, purpose="BANK")
+    scope.entities.add(8)
+    with pytest.raises(PermissionDenied):
+        services.payslips.bank_options(legacy, MONTH)
+    with pytest.raises(PermissionDenied):
+        request_file(finance, c.pk, "BANK", entity_id=extra.pk)
+    options = services.payslips.bank_options(finance, MONTH)["items"]
+    assert [o["entity_id"] for o in options] == [8]
+    assert [r["person_id"] for r in options[0]["rows"]] == [people[0].pk]
+    assert options[0]["total"] == "87.50"
+    with pytest.raises(HttpError):
+        services.locked_export_identities(finance, c.pk, [people[1].pk], entity_id=8)
+    job = request_file(finance, c.pk, "BANK")
+    scope.entities.set([extra.pk])
+    services.payslips.render_job(job["id"])
+    assert m.PayslipExport.objects.get(pk=job["id"]).error_code == "AUTHORIZATION_REVOKED"
+    with pytest.raises(PermissionDenied):
+        services.payslips.retry_export(finance, job["id"], formal=True, idempotency_key=uuid4())
+    for kind in ("TAX", "BANK"):
+        old = m.PayslipExport.objects.create(
+            close=c,
+            requested_by=finance,
+            month=MONTH,
+            kind=kind,
+            selection=[[people[0].pk, None]],
+            file_format="XLSX",
+            state="READY",
+        )
+        with pytest.raises((HttpError, PermissionDenied)):
+            read_file(finance, old.pk, True)
+        with pytest.raises((HttpError, PermissionDenied)):
+            services.payslips.retry_export(finance, old.pk, formal=True, idempotency_key=uuid4())
+
+
+def test_one_hundred_people_correct_only_two_and_ignore_duplicate_close(records):
+    user, people, _, close = records
+    people.extend(
+        Person.objects.bulk_create(
+            Person(employee_no=f"SYN-MANY-{i:03}", name=f"测试人员{i}") for i in range(98)
+        )
     )
-    e2_changed.refresh_from_db()
-    assert e2_changed.state == "GENERATED"
+    first = close()
+    assert m.PayslipVersion.objects.filter(version=1).count() == 100
+    assert m.PayslipEligibility.objects.filter(close=first, state="GENERATED").count() == 100
+
+    def equal_net(i, row):
+        if i == 1:
+            row["columns"].update(AA="101", AT="-3.50")
+
+    close(2, change=True, mutate=equal_net)
+    assert m.PayslipVersion.objects.filter(version=2).count() == 2
+    close(3, change=True, mutate=equal_net)
+    close(4, change=False, mutate=equal_net)
+    assert m.PayslipVersion.objects.count() == 103
+    assert [
+        r["person_id"] for r in services.payslips.ledger(user, month=MONTH, version=3)["items"]
+    ] == [people[0].pk]
+    next_month = close(month=date(2027, 2, 1))
+    assert m.PayslipVersion.objects.filter(close=next_month, version=1).count() == 100

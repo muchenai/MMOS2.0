@@ -15,7 +15,6 @@ from tests.test_salary_closing import prepared_case as prepared_case
 from modules.hr import services as hr
 from modules.payroll import models as m
 from modules.payroll import services
-from modules.payroll.tests.test_payslip_files import config
 from modules.payroll.tests.test_statutory_import import chengdu, tax_file
 from modules.payroll.use_cases import payroll_profiles
 from modules.payroll.use_cases.monthly_salary_trial import taxable_wages_for_people
@@ -25,17 +24,22 @@ pytestmark = pytest.mark.django_db
 
 
 def test_profile_outdates_preapproval_bankfile(prepared_case, identity, settings):
-    user, p, _, _ = prepared_case
+    user, p, _, evidence = prepared_case
     for code in ("view_salary_profiles", "manage_salary_profiles"):
         grant_operation(identity[1], "payroll." + code, scope="all")
-    settings.PAYROLL_FINAL_EXPORT_CONFIG = {"BANK": config("BANK", "SHEETS")}
-    prep(user)
-    old = services.payslips.request_export(
-        user, month=MONTH, kind="BANK", formal=True, idempotency_key=uuid4()
-    )
-    services.payslips.render_job(old["id"])
-    assert services.payslips.status(user, old["id"], formal=True)["state"] == "READY"
-    amount = services.locked_salary_snapshot(MONTH)["rows"][0]["columns"]["AU"]
+    args = prep(user)
+    entity_id = services.payslips.bank_options(user, MONTH)["items"][0]["entity_id"]
+    with pytest.raises(HttpError):
+        services.payslips.request_export(
+            user,
+            month=MONTH,
+            entity_id=entity_id,
+            kind="BANK",
+            formal=True,
+            idempotency_key=uuid4(),
+        )
+    assert not m.PayrollCloseVersion.objects.exists()
+    amount = services.calculated_salary_snapshot(MONTH)["rows"][0]["columns"]["AU"]
     profile = m.PayrollPersonProfile.objects.get(person=p)
     services.create_payroll_profile_version(
         user,
@@ -52,8 +56,18 @@ def test_profile_outdates_preapproval_bankfile(prepared_case, identity, settings
     assert D(row["columns"]["AU"]) == D(amount) + 1000
     assert row["columns"]["AV"] is None and row["columns"]["BB"] is None
     assert services.close_dashboard(user, month=MONTH)["state"] != "CALCULATED"
+    evidence["old"] = {"digest": args["digest"]}
     with pytest.raises(HttpError) as rejected:
-        services.payslips.download(user, old["id"], formal=True)
+        services.payslips.request_export(
+            user,
+            month=MONTH,
+            entity_id=entity_id,
+            kind="BANK",
+            formal=True,
+            calculation_id=args["calculation_id"],
+            approval_ref="old",
+            idempotency_key=uuid4(),
+        )
     assert rejected.value.status_code == 409
 
 
@@ -197,7 +211,6 @@ def test_mid_month_unmatched_latest_contract(identity, settings, unresolved):
         other.save()
     with pytest.raises(HttpError) as exc:
         prep(user)
-        services.materialize_calculated_close(user, month=MONTH)
     assert exc.value.status_code == 409
 
 
@@ -234,8 +247,7 @@ def test_mid_month_historical_affiliation_owns_the_whole_bank_payment(identity, 
     )
     register_historical_contract(identity, settings, p, target.name, date(2026, 12, 10))
     prep(user)
-    services.materialize_calculated_close(user, month=MONTH)
-    row = services.locked_salary_snapshot(MONTH)["rows"][0]
+    row = services.calculated_salary_snapshot(MONTH)["rows"][0]
     bank = row["settlement_allocations"]["BANK"]
     assert len(bank) == 1 and bank[0]["entity_id"] == target.pk
     assert bank[0]["columns"]["BB"] == row["columns"]["BB"]
@@ -489,8 +501,9 @@ def test_raise_does_not_reset_contract_priority(identity, settings, explicit):
         ),
     )
     prep(user)
-    services.materialize_calculated_close(user, month=MONTH)
-    posting = services.locked_salary_snapshot(MONTH)["rows"][0]["settlement_allocations"]["BANK"]
+    posting = services.calculated_salary_snapshot(MONTH)["rows"][0]["settlement_allocations"][
+        "BANK"
+    ]
     assert [row["entity_id"] for row in posting] == [expected.pk]
 
 

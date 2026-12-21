@@ -11,6 +11,7 @@ from erp_server.cli_helpers import (
 )
 
 from .schemas_payslips import (
+    BankOptionsOut,
     EmployeeSlipOut,
     InternalSlipOut,
     SalarySettlementIn,
@@ -20,13 +21,13 @@ from .schemas_payslips import (
     SlipExportListOut,
     SlipExportOut,
     SlipExportReceiptOut,
-    SlipGenerateIn,
     SlipKeyIn,
     SlipLedgerOut,
     SlipMonthIn,
     SlipPeriodOut,
     SlipQuery,
     SlipRegisterIn,
+    SlipRetryGenerationIn,
     SlipSummaryOut,
 )
 
@@ -71,6 +72,15 @@ def _spec(factory, name, scope, inputs, output, path, title):
 
 
 _specs = [
+    _spec(
+        read_spec,
+        FIN + "bank-options",
+        "settlement:export",
+        SlipMonthIn,
+        BankOptionsOut,
+        "GET bank-options",
+        "查询发薪主体及归档版本",
+    ),
     _spec(
         read_spec,
         PREFIX + "period",
@@ -118,12 +128,12 @@ _specs = [
     ),
     _spec(
         write_spec,
-        PREFIX + "generate",
+        PREFIX + "retry-generation",
         "payslips:manage",
-        SlipGenerateIn,
+        SlipRetryGenerationIn,
         SlipCountOut,
-        "POST generate",
-        "生成已锁账工资条",
+        "POST retry-generation",
+        "重试归档工资条生成失败人员",
     ),
     _spec(
         write_spec,
@@ -137,7 +147,7 @@ _specs = [
 ]
 for prefix, scope, path, schema, label in [
     (PREFIX, "payslips:export", "exports", SlipExportIn, "工资条"),
-    (FIN, "settlement:export", "settlements", SalarySettlementIn, "正式底表"),
+    (FIN, "settlement:export", "settlements", SalarySettlementIn, "发薪表"),
 ]:
     _specs.extend(
         [
@@ -213,6 +223,7 @@ def cli_read(actor, command_id, params):
         return service.status(actor, formal=command_id.startswith(FIN), **params)
     return {
         "period": service.period,
+        "bank-options": service.bank_options,
         "preview": service.preview,
         "reconcile": service.reconcile,
         "summary": service.summary,
@@ -228,7 +239,9 @@ def cli_write(actor, command_id, params):
         fn = service.request_export if op == "export" else service.retry_export
         out = fn(actor, formal=command_id.startswith(FIN), **params)
     else:
-        out = (service.generate if op == "generate" else service.register)(actor, **params)
+        out = (service.retry_generation if op == "retry-generation" else service.register)(
+            actor, **params
+        )
     return {"receipt_id": out["receipt_id"]}, out
 
 

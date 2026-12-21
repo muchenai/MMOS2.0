@@ -226,6 +226,9 @@ MANUAL_ONLY_OPERATIONS = (
             "hr.sync_person_attendance",
             "hr.import_assignment_history",
             "hr.maintain_monthly_cost_label",
+            "hr.view_contract_templates",
+            "hr.manage_contract_templates",
+            "hr.dispatch_contracts",
             # 薪资体系一期独立权限：严禁由旧人事/财务/项目角色自动扩展。
             "payroll.view_payroll_entities",
             "payroll.manage_payroll_entities",

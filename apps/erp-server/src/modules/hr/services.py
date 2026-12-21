@@ -65,6 +65,13 @@ from .use_cases.company_backfill import (
     company_backfill_inventory,
     lock_company_backfill,
 )
+from .use_cases.contract_dispatch_rules import (
+    create_contract_dispatch_rule,
+    list_contract_dispatch_rules,
+    simulate_contract_dispatch_rule,
+    toggle_contract_dispatch_rule,
+    update_contract_dispatch_rule,
+)
 from .use_cases.contract_renewals import (
     complete_contract_renewal_from_contract,
     contract_renewal_decision_preview,
@@ -77,6 +84,22 @@ from .use_cases.contract_renewals import (
     record_contract_renewal_pm_decision,
     restart_contract_renewal,
     transfer_contract_renewal_to_hr,
+)
+from .use_cases.contract_signing_entities import (
+    create_contract_signing_entity,
+    list_contract_signing_entities,
+    update_contract_signing_entity,
+    verify_contract_signing_entity,
+)
+from .use_cases.contract_templates import (
+    create_contract_template,
+    download_contract_template_version,
+    get_contract_template_detail,
+    get_contract_template_variables,
+    list_contract_templates,
+    preview_contract_template_version_pdf,
+    update_contract_template,
+    upload_contract_template_version,
 )
 from .use_cases.directory_person import import_directory_person
 from .use_cases.display_names import person_display_names
@@ -1769,4 +1792,21 @@ __all__ += [
     "sync_person_fields_from_verified_facts",
     "update_person_manager_for_project_transfer",
     "validate_person_manager_for_project_transfer",
+    "get_contract_template_variables",
+    "list_contract_templates",
+    "get_contract_template_detail",
+    "create_contract_template",
+    "upload_contract_template_version",
+    "update_contract_template",
+    "download_contract_template_version",
+    "preview_contract_template_version_pdf",
+    "list_contract_dispatch_rules",
+    "create_contract_dispatch_rule",
+    "update_contract_dispatch_rule",
+    "toggle_contract_dispatch_rule",
+    "simulate_contract_dispatch_rule",
+    "list_contract_signing_entities",
+    "create_contract_signing_entity",
+    "update_contract_signing_entity",
+    "verify_contract_signing_entity",
 ]

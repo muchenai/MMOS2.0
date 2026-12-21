@@ -91,12 +91,12 @@ _CD_HEADERS = (
     "月缴存额合计",
     "设立日期",
 )
-# 仅登记 §4.5 实证给出的列。劳务报酬列在 R3 的唯一同名表头处读取，绝不猜列号。
+# 仅登记 §4.5 实证给出的列。两类劳务结果表的收入与所得项目列位置相反。
 _TAX_HEADERS = {
     Template.TAX_A: (52, 5, 7, {1: "姓名", 3: "身份证件号码", 50: "应补/退税额"}),
     Template.TAX_B1: (35, 3, 4, {1: "姓名", 3: "证件号码", 32: "应补（退）税额"}),
-    Template.TAX_B2: (11, 3, 3, {1: "姓名", 8: "应（补）退税额"}),
-    Template.TAX_B3: (17, 3, 3, {1: "姓名", 14: "应补（退）税额"}),
+    Template.TAX_B2: (11, 3, 3, {1: "姓名", 4: "所得项目", 8: "应（补）退税额"}),
+    Template.TAX_B3: (17, 3, 3, {1: "姓名", 3: "所得项目", 14: "应补（退）税额"}),
 }
 
 
@@ -149,9 +149,9 @@ def _validate_headers(template: Template, rows: tuple[tuple, ...]) -> TemplateSh
         remuneration = None
         if template in (Template.TAX_B2, Template.TAX_B3):
             positions = [col for col, text in enumerate(headers[0]) if text == "劳务报酬"]
-            if len(positions) != 1:
+            remuneration = 3 if template == Template.TAX_B2 else 4
+            if positions != [remuneration]:
                 raise ImportProblem("remuneration_header_unconfirmed")
-            remuneration = positions[0]
         first = end + 1
         if template == Template.TAX_A:
             if (
@@ -274,6 +274,11 @@ def read_template(filename: str, content: bytes) -> TemplateSheet:
     ext = PurePath(filename).suffix.lower()
     if ext not in {".xlsx", ".xls"}:
         raise ImportProblem("unsupported_extension")
+    if content.startswith(_OLE):
+        from .filing_templates import is_filing_template
+
+        if is_filing_template(content):
+            raise ImportProblem("filing_template_instead_of_result")
     signature = b"PK\x03\x04" if ext == ".xlsx" else _OLE
     if not content.startswith(signature):
         raise ImportProblem("file_format_mismatch")

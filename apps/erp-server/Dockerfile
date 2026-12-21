@@ -18,8 +18,12 @@ RUN python -c 'import os, re; from pathlib import Path; revision = os.environ.ge
 
 FROM python:3.13.13-slim
 
-# 工资条渲染时不联网；Web 和 Celery 使用同一镜像、同一套简体中文字形。
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk \
+# 工资条与合同渲染时不联网；Web 和 Celery 使用同一镜像、同一套简体中文字形与无头 LibreOffice。
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    fonts-noto-cjk \
+    fontconfig \
+    libreoffice-writer-nogui \
+    && fc-cache -fv \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PATH="/app/.venv/bin:$PATH" \

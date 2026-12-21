@@ -5,6 +5,7 @@ from ninja.errors import HttpError
 from .models.payslips import PayslipCommandReceipt
 from .use_cases.payroll_access import require_payroll_permission
 from .use_cases.payslip_exports import (
+    bank_options,
     download,
     listed,
     render_job,
@@ -16,19 +17,20 @@ from .use_cases.payslip_register import (
     EXPORT,
     MANAGE,
     SETTLE,
-    generate,
     ledger,
     open_generation,
     period,
     preview,
     reconcile,
     register,
+    retry_generation,
     summary,
 )
 
 __all__ = [
+    "bank_options",
     "download",
-    "generate",
+    "retry_generation",
     "ledger",
     "listed",
     "open_generation",

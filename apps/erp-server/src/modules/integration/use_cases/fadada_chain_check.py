@@ -211,3 +211,105 @@ def run_chain_check(
 
     result["ok"] = all(step["ok"] for step in steps if step["required"])
     return result
+
+
+def verify_signing_entity_connectivity(
+    *,
+    corp_open_id: str,
+    default_seal_id: str,
+    cross_page_seal_id: str = "",
+    client: FadadaClient | None = None,
+) -> dict[str, Any]:
+    """Verify Fadada connectivity for a signing entity without creating any sign task."""
+
+    corp_id = (corp_open_id or "").strip()
+    seal_id = (default_seal_id or "").strip()
+    cross_seal_id = (cross_page_seal_id or "").strip()
+    steps: list[dict[str, Any]] = []
+    if not corp_id:
+        steps.append(_step("config", False, "缺少法大大企业 corpOpenId"))
+        return {
+            "ok": False,
+            "code": "MISSING_CORP_OPEN_ID",
+            "message": "缺少法大大企业 corpOpenId",
+            "steps": steps,
+        }
+    if not seal_id:
+        steps.append(_step("config", False, "缺少企业默认公章印章 ID"))
+        return {
+            "ok": False,
+            "code": "MISSING_SEAL_ID",
+            "message": "缺少企业默认公章印章 ID",
+            "steps": steps,
+        }
+
+    if client is None:
+        app_id = (getattr(settings, "FADADA_APP_ID", "") or "").strip()
+        app_secret = (getattr(settings, "FADADA_APP_SECRET", "") or "").strip()
+        if not app_id or not app_secret:
+            steps.append(_step("config", False, "未配置法大大应用凭据"))
+            return {
+                "ok": False,
+                "code": "FADADA_NOT_CONFIGURED",
+                "message": "系统尚未配置法大大应用凭据（FADADA_APP_ID / FADADA_APP_SECRET）",
+                "steps": steps,
+            }
+        try:
+            client = _client()
+        except ValueError as exc:
+            steps.append(_step("config", False, str(exc)))
+            return {
+                "ok": False,
+                "code": "INVALID_FADADA_CONFIG",
+                "message": "法大大服务端配置无效",
+                "steps": steps,
+            }
+
+    try:
+        token = client.get_access_token()
+    except (FadadaError, ValueError) as exc:
+        code = getattr(exc, "code", None)
+        steps.append(_step("token", False, f"code={code or '-'} {exc}".strip()))
+        return {
+            "ok": False,
+            "code": str(code or "TOKEN_FAILED"),
+            "message": f"获取法大大访问令牌失败（{code or 'error'}）",
+            "steps": steps,
+        }
+    steps.append(_step("token", True, "访问令牌获取成功"))
+
+    try:
+        listing = client.list_templates(
+            token,
+            {"pageNo": 1, "pageSize": 1},
+            owner_id={"idType": "corp", "openId": corp_id},
+        )
+    except FadadaError as exc:
+        steps.append(_step("corp_access", False, f"code={exc.code or '-'} {exc}".strip()))
+        return {
+            "ok": False,
+            "code": str(exc.code or "CORP_ACCESS_FAILED"),
+            "message": f"核验签约主体 corpOpenId 连通性失败（{exc.code or 'error'}）",
+            "steps": steps,
+        }
+    total_count = listing.get("totalCount")
+    steps.append(
+        _step(
+            "corp_access",
+            True,
+            f"主体接口连通正常（模板可见数={total_count if total_count is not None else '-'}）",
+        )
+    )
+    steps.append(
+        _step(
+            "seal_config",
+            True,
+            f"已配置公章 ID（骑缝章={'独立配置' if cross_seal_id else '复用默认公章'}）",
+        )
+    )
+    return {
+        "ok": True,
+        "code": "OK",
+        "message": "法大大连通性校验通过",
+        "steps": steps,
+    }

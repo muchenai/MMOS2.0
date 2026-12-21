@@ -398,3 +398,15 @@ def auto_link_people_task(person_ids: list[int]):
 @shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
 def run_hr_background_sync_task(job_id: int):
     return services.run_hr_background_sync(job_id)
+
+
+@shared_task(bind=True, max_retries=3, acks_late=True, ignore_result=True)
+def verify_salary_approval_task(self, event_id: int):
+    try:
+        return services.verify_salary_approval(event_id)
+    except Exception:
+        logging.getLogger(__name__).warning("salary_approval_verify_failed receipt=%s", event_id)
+        raise self.retry(
+            countdown=30 * (self.request.retries + 1),
+            exc=RuntimeError("salary_approval_verify_failed"),
+        ) from None

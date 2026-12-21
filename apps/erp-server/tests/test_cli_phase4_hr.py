@@ -76,7 +76,7 @@ def test_phase4_hr_registry_coverage_and_security_invariants():
     cmds = manifest["commands"]
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
-    assert len(hr_services.cli_operations()) == 132
+    assert len(hr_services.cli_operations()) == 149
     assert len(cmds) >= 575
 
     for scope_entry in manifest["scopes"]:
@@ -236,13 +236,13 @@ def test_phase4_hr_reads_scope_isolation_and_domain_filter(client, employee, set
     assert mat_denied.status_code == 403
     assert mat_denied.json()["error"]["code"] == "SCOPE_DENIED"
 
-    # Domain filter reports exact 132 HR commands
+    # Domain filter reports exact 149 HR commands
     _, tokens = pair(client, browser)
     read_headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
     resp = client.get(f"{ASSISTANT}?domain=hr", **read_headers)
     assert resp.status_code == 200
     items = resp.json()["data"]["commands"]
-    assert len(items) == 132
+    assert len(items) == 149
     assert all(item["domain"] == "hr" for item in items)
 
 

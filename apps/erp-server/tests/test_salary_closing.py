@@ -72,7 +72,7 @@ def prepared_case(identity, settings, monkeypatch, request):
         "waive_monthly_income_tax",
         "view_payslips",
         "manage_payslips",
-        "export_salary_settlement",
+        "export_salary_bank",
     ):
         grant_operation(actor, "payroll." + code, scope="all")
     p, v = _employee(company, no="MCE-SYN-001")
@@ -169,6 +169,7 @@ def prepared_case(identity, settings, monkeypatch, request):
     settings.PAYROLL_CLOSE_CONFIG = {
         "lock_user_ids": [user.pk],
         "approval": {
+            "callback_enabled": True,
             "application": "finance",
             "app_id": "synthetic-finance",
             "tenant_key": "test-tenant",
@@ -247,7 +248,7 @@ def prep(u):
 
 
 def test_final_approval_atomic_close_reopen_and_correct_only_changed(
-    prepared_case, settings, monkeypatch
+    prepared_case, settings, monkeypatch, django_capture_on_commit_callbacks
 ):
     u, p, pay, ev = prepared_case
     args = {**prep(u), "approval_ref": "approval-v1"}
@@ -273,7 +274,8 @@ def test_final_approval_atomic_close_reopen_and_correct_only_changed(
         and not m.PayrollApprovedCost.objects.exists()
         and not m.PayslipEligibility.objects.exists()
     )
-    locked = services.close_salary_month(u, **args)
+    with django_capture_on_commit_callbacks(execute=True):
+        locked = services.close_salary_month(u, **args)
     assert services.close_salary_month(u, **args) == locked
     close_id = locked["reference"]
     snap = services.locked_salary_snapshot(MONTH)
@@ -281,7 +283,7 @@ def test_final_approval_atomic_close_reopen_and_correct_only_changed(
     c = row["columns"]
     assert c["AU"] == "7807.95" and c["BB"] == "7761.24" and snap["version"] == 1
     assert m.PayslipEligibility.objects.filter(close_id=close_id).count() == 1
-    assert services.payslips.generate(u, close_id=close_id, idempotency_key=uuid4())["count"] == 1
+    assert m.PayslipVersion.objects.filter(close_id=close_id).count() == 1
     entry = m.PayslipEligibility.objects.get(close_id=close_id)
     emp = services.payslips.preview(u, entry.pk)
     assert (
@@ -299,7 +301,9 @@ def test_final_approval_atomic_close_reopen_and_correct_only_changed(
         p.pk, bank_name="新合成银行", account_number="6222000000000024"
     )
     assert (
-        services.locked_export_identities(u, close_id, [p.pk])[p.pk]["bank_number"]
+        services.locked_export_identities(u, close_id, [p.pk], entity_id=row["entity_id"])[p.pk][
+            "bank_number"
+        ]
         == "6222000000000016"
     )
     with pytest.raises(DatabaseError), transaction.atomic():
@@ -320,7 +324,7 @@ def test_final_approval_atomic_close_reopen_and_correct_only_changed(
         and services.locked_salary_snapshot(MONTH) is None
     )
     with pytest.raises(HttpError):
-        services.locked_export_identities(u, close_id, [p.pk])
+        services.locked_export_identities(u, close_id, [p.pk], entity_id=row["entity_id"])
     assert (
         services.locked_salary_snapshot(MONTH, version=1, current_only=False)["rows"][0][
             "bank_last4"
@@ -334,7 +338,8 @@ def test_final_approval_atomic_close_reopen_and_correct_only_changed(
     )
     args2 = {**prep(u), "approval_ref": "approval-v2"}
     ev["approval-v2"] = {"digest": args2["digest"]}
-    v2 = services.close_salary_month(u, **args2)
+    with django_capture_on_commit_callbacks(execute=True):
+        v2 = services.close_salary_month(u, **args2)
     pay.refresh_from_db()
     assert pay.downstream_locked_at is None and not m.PayrollTrainingReservation.objects.exists()
     assert (
@@ -342,18 +347,15 @@ def test_final_approval_atomic_close_reopen_and_correct_only_changed(
         and m.PayrollCloseVersion.objects.count() == 2
     )
     assert services.approved_pay_facts([p.pk], [START])["monthly"][p.pk, START] == D("7757.97")
-    assert (
-        services.payslips.generate(u, close_id=v2["reference"], idempotency_key=uuid4())["count"]
-        == 1
-    )
+    assert m.PayslipVersion.objects.get(close_id=v2["reference"]).version == 2
     assert m.PayslipVersion.objects.count() == 2
 
 
-def test_snapshot_correction_requires_final_approval_and_lock(prepared_case, monkeypatch):
+def test_snapshot_correction_requires_final_approval_and_lock(prepared_case, monkeypatch, settings):
     user, person, _, evidence = prepared_case
+    settings.PAYROLL_CLOSE_CONFIG["approval"].pop("callback_enabled")
     args = prep(user)
-    close_id = services.materialize_calculated_close(user, month=MONTH)
-    snapshot_at = m.PayrollCloseVersion.objects.get(pk=close_id).locked_at
+    snapshot_at = timezone.now()
     final_at = snapshot_at + timedelta(minutes=10)
     lock_at = snapshot_at + timedelta(minutes=15)
 
@@ -375,6 +377,19 @@ def test_snapshot_correction_requires_final_approval_and_lock(prepared_case, mon
         approval_ref="final",
         idempotency_key=uuid4(),
     )
+    assert not m.PayrollCloseVersion.objects.exists()
+    option = services.payslips.bank_options(user, MONTH)["items"][0]
+    job = services.payslips.request_export(
+        user,
+        month=MONTH,
+        entity_id=option["entity_id"],
+        calculation_id=args["calculation_id"],
+        approval_ref="final",
+        kind="BANK",
+        formal=True,
+        idempotency_key=uuid4(),
+    )
+    close_id = job["close_id"]
     dashboard = services.close_dashboard(user, month=MONTH)
     assert dashboard["state"] == "LOCKED"
     assert dashboard["linked_approval_ref"] == "final"
@@ -403,7 +418,9 @@ def test_snapshot_correction_requires_final_approval_and_lock(prepared_case, mon
         assert (
             services.approved_pay_facts([person.pk], [START])["monthly"][person.pk, START] == cost
         )
-        assert person.pk in services.locked_export_identities(user, close_id, [person.pk])
+        assert person.pk in services.locked_export_identities(
+            user, close_id, [person.pk], entity_id=option["entity_id"]
+        )
 
     monkeypatch.setattr(timezone, "now", lambda: lock_at + timedelta(minutes=1))
     evidence["after-lock"] = {"code": "correction-approved", "digest": args["digest"]}
@@ -430,7 +447,7 @@ def test_prepared_amounts_cannot_survive_changed_source_or_employee_card(prepare
     assert not m.PayrollCloseVersion.objects.exists()
 
 
-def test_separate_entities_at_effective_date_and_refuse_unconfigured_split(prepared_case, settings):
+def test_historical_bank_split_configuration_cannot_override_latest_entity(prepared_case, settings):
     _, p, _, _ = prepared_case
     v = m.PayrollProfileVersion.objects.get(profile__person=p)
     v.effective_to = date(2026, 12, 10)
@@ -465,9 +482,142 @@ def test_separate_entities_at_effective_date_and_refuse_unconfigured_split(prepa
     split = allocations({"columns": vals}, p, START, prepare_entity_context(START, [p.pk]))
     assert (
         sum(D(a["columns"]["BB"]) for a in split["BANK"]) == 1000
-        and len(split["BANK"]) == 2
+        and len(split["BANK"]) == 1
+        and split["BANK"][0]["entity_id"] == other.pk
         and len(split["TAX"]) == 1
     )
     del cfg["bank"]["allocation"]
-    with pytest.raises(HttpError, match="规则"):
-        allocations({"columns": vals}, p, START, prepare_entity_context(START, [p.pk]))
+    assert (
+        allocations({"columns": vals}, p, START, prepare_entity_context(START, [p.pk]))["BANK"]
+        == split["BANK"]
+    )
+
+
+def test_approved_finance_observation_rechecks_link_fingerprint_and_archives_once(
+    prepared_case, identity, settings, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.integration.feishu.finance_approval_channel import _persist_finance_channel_event
+    from modules.integration.models import FeishuSyncConfig, FeishuTenant
+    from modules.integration.tasks import verify_salary_approval_task
+
+    user, _, _, evidence = prepared_case
+    _, _, company = identity
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["test-tenant"]
+    settings.FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED = True
+    settings.FEISHU_FINANCE_APPROVAL_DEFINITIONS = {"EXPENSE_CLAIM": "test-finance"}
+    settings.PAYROLL_CLOSE_CONFIG["approval"]["callback_enabled"] = True
+    tenant, _ = FeishuTenant.objects.get_or_create(tenant_key="test-tenant")
+    FeishuSyncConfig.objects.create(
+        app_id="synthetic-finance",
+        tenant=tenant,
+        company=company,
+        read_enabled=True,
+        approval_enabled=True,
+    )
+    args = prep(user)
+    ref = "linked-salary-finance"
+    evidence[ref] = {"digest": args["digest"], "status": "PENDING"}
+    services.bind_salary_approval(
+        user,
+        month=MONTH,
+        expected_revision=args["expected_revision"],
+        approval_ref=ref,
+        idempotency_key=uuid4(),
+    )
+    option = services.payslips.bank_options(user, MONTH)["items"][0]
+    with pytest.raises(HttpError, match="回执"):
+        services.payslips.request_export(
+            user,
+            month=MONTH,
+            entity_id=option["entity_id"],
+            calculation_id=option["calculation_id"],
+            approval_ref=ref,
+            kind="BANK",
+            formal=True,
+            idempotency_key=uuid4(),
+        )
+    now = int(timezone.now().timestamp())
+    notification = json.dumps(
+        {
+            "type": "event_callback",
+            "ts": str(now),
+            "uuid": "synthetic-salary-01",
+            "event": {
+                "type": "approval_instance",
+                "app_id": "synthetic-finance",
+                "tenant_key": "test-tenant",
+                "approval_code": "salary-approved",
+                "instance_code": ref,
+                "status": "APPROVED",
+                "operate_time": str(now * 1000),
+            },
+        }
+    ).encode()
+    posted = []
+    monkeypatch.setattr(
+        verify_salary_approval_task, "apply_async", lambda **kw: posted.extend(kw["args"])
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        event = _persist_finance_channel_event(
+            notification, integration.observe_finance_approval_event
+        )
+        duplicate = _persist_finance_channel_event(
+            notification, integration.observe_finance_approval_event
+        )
+        assert event.pk == duplicate.pk
+    assert posted == [event.pk]
+    with pytest.raises(HttpError, match="未终审"):
+        integration.verify_salary_approval(event.pk)
+    evidence[ref] = {"digest": "0" * 64}
+    with pytest.raises(HttpError, match="指纹"):
+        integration.verify_salary_approval(event.pk)
+    assert not m.PayrollCloseVersion.objects.exists() and not m.PayslipVersion.objects.exists()
+    evidence[ref] = {"digest": args["digest"]}
+    with django_capture_on_commit_callbacks(execute=True):
+        assert verify_salary_approval_task.run(event.pk)
+        assert not verify_salary_approval_task.run(event.pk)
+    assert m.PayrollCloseVersion.objects.get().approval_evidence["event_id"] == event.pk
+    assert m.PayslipVersion.objects.get().version == 1
+
+
+@pytest.mark.parametrize("status", ["PENDING", "REJECTED"])
+def test_bank_confirmation_without_callback_never_accepts_unapproved_evidence(
+    prepared_case, status, settings
+):
+    user, _, pay, evidence = prepared_case
+    settings.PAYROLL_CLOSE_CONFIG["approval"].pop("callback_enabled")
+    args = prep(user)
+    evidence["bank-confirm"] = {"digest": args["digest"], "status": status}
+    option = services.payslips.bank_options(user, MONTH)["items"][0]
+    with pytest.raises(HttpError, match="未终审"):
+        services.payslips.request_export(
+            user,
+            month=MONTH,
+            entity_id=option["entity_id"],
+            kind="BANK",
+            formal=True,
+            calculation_id=args["calculation_id"],
+            approval_ref="bank-confirm",
+            idempotency_key=uuid4(),
+        )
+    pay.refresh_from_db()
+    assert pay.downstream_locked_at is None and not m.PayrollCloseVersion.objects.exists()
+    assert not m.PayslipExport.objects.exists() and not m.PayslipVersion.objects.exists()
+
+
+def test_no_callback_blocks_manual_legacy_lock_and_cli_before_remote_read(prepared_case, settings):
+    from modules.payroll import cli_closing
+
+    user, _, _, evidence = prepared_case
+    settings.PAYROLL_CLOSE_CONFIG["approval"].pop("callback_enabled")
+    args = {**prep(user), "approval_ref": "verified-but-manual"}
+    evidence[args["approval_ref"]] = {"digest": args["digest"]}
+    with pytest.raises(HttpError, match="确认导出发薪表"):
+        services.close_salary_month(user, **args)
+    with pytest.raises(HttpError, match="确认导出发薪表"):
+        cli_closing.cli_sensitive_prepare(user, "payroll.closing.lock", args)
+    with pytest.raises(HttpError, match="确认导出发薪表"):
+        cli_closing.cli_sensitive_execute(
+            user, "payroll.closing.lock", args, key=args["idempotency_key"], prepared=None
+        )
+    assert not m.PayrollCloseVersion.objects.exists()

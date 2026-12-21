@@ -64,3 +64,17 @@ def deliver_funding_notice(self, notice_id):
         raise self.retry(
             countdown=settings.PAYROLL_FUNDING_RETRY_SECONDS * (self.request.retries + 1)
         )
+
+
+@shared_task(
+    bind=True,
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    max_retries=2,
+    ignore_result=True,
+)
+def render_tax_filing(self, job_id):
+    from . import services
+
+    if services.tax_filings.render_job(job_id):
+        raise self.retry(countdown=10 * (self.request.retries + 1))

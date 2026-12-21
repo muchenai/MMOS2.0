@@ -21,17 +21,6 @@ def configured_close_period(month_key):
     return periods.get(month_key) if isinstance(periods, dict) else None
 
 
-def configured_bank_split(month_key):
-    """仅当财务显式配置发薪按生效日分段时才拆成多主体打款；默认归入最新有效主体全月发放。"""
-    period = configured_close_period(month_key)
-    policy = period.get("bank") if isinstance(period, dict) else None
-    return (
-        policy
-        if isinstance(policy, dict) and policy.get("switch") == "EFFECTIVE_DATE_SPLIT"
-        else None
-    )
-
-
 def unique_entity_ids_by_name(entity_names: dict[int, str]) -> dict[str, int]:
     counts = defaultdict(list)
     for pk, name in entity_names.items():

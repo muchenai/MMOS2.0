@@ -67,6 +67,25 @@ from .candidate_sample_schemas import (
     SubmittedMaterial,
 )
 from .candidate_schemas import CandidateDetail, CandidatePage, CandidatePageQuery
+from .contract_template_schemas import (
+    ContractDispatchRuleCreateIn,
+    ContractDispatchRuleListOut,
+    ContractDispatchRuleOut,
+    ContractDispatchRuleSimulateIn,
+    ContractDispatchRuleSimulateOut,
+    ContractDispatchRuleToggleIn,
+    ContractDispatchRuleUpdateIn,
+    ContractSigningEntityCreateIn,
+    ContractSigningEntityListOut,
+    ContractSigningEntityOut,
+    ContractSigningEntityUpdateIn,
+    ContractSigningEntityVerifyOut,
+    ContractTemplateDetailOut,
+    ContractTemplatePageOut,
+    ContractTemplatePreviewIn,
+    ContractTemplateUpdateIn,
+    ContractVariableCatalogOut,
+)
 from .historical_assignment_schemas import (
     HistoricalAssignmentInput,
     HistoricalAssignmentOption,
@@ -1595,3 +1614,304 @@ def correct_legacy_training_history(
         correction_reason=payload.correction_reason,
     )
     return True
+
+
+# ---------------------------------------------------------------------------
+# MMOS 2.18.0 闭环 A：合同模板库、发送规则与签约主体电子签配置
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "contract-templates/variables",
+    response={200: ContractVariableCatalogOut, **ERRORS},
+    operation_id="listContractTemplateVariables",
+)
+def list_contract_template_variables(request):
+    return services.get_contract_template_variables(request.auth)
+
+
+@router.get(
+    "contract-templates",
+    response={200: ContractTemplatePageOut, **ERRORS},
+    operation_id="listContractTemplates",
+)
+def list_contract_templates(
+    request,
+    status: str | None = None,
+    contract_type: str | None = None,
+    keyword: str | None = None,
+    page: Annotated[int, Field(ge=1)] = 1,
+    page_size: Annotated[int, Field(ge=1, le=100)] = 20,
+):
+    return services.list_contract_templates(
+        request.auth,
+        status=status,
+        contract_type=contract_type,
+        keyword=keyword,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.post(
+    "contract-templates",
+    response={200: ContractTemplateDetailOut, **ERRORS},
+    operation_id="createContractTemplate",
+)
+def create_contract_template(
+    request,
+    code: Form[str],
+    name: Form[str],
+    contract_type: Form[str],
+    file: File[UploadedFile],
+    signing_order: Form[str] = "EMPLOYEE_FIRST",
+    enable_cross_page_seal: Form[bool] = False,
+    allow_manual_select: Form[bool] = True,
+    cross_page_seal_config_json: Form[str] = "",
+    sign_anchors_json: Form[str] = "",
+    default_term_config_json: Form[str] = "",
+    field_mappings_json: Form[str] = "",
+    change_note: Form[str] = "",
+):
+    return services.create_contract_template(
+        request.auth,
+        code=code,
+        name=name,
+        contract_type=contract_type,
+        uploaded_file=file,
+        signing_order=signing_order,
+        enable_cross_page_seal=enable_cross_page_seal,
+        allow_manual_select=allow_manual_select,
+        cross_page_seal_config_raw=cross_page_seal_config_json,
+        sign_anchors_raw=sign_anchors_json,
+        default_term_config_raw=default_term_config_json,
+        field_mappings_raw=field_mappings_json,
+        change_note=change_note,
+    )
+
+
+@router.get(
+    "contract-templates/{int:template_id}",
+    response={200: ContractTemplateDetailOut, **ERRORS},
+    operation_id="getContractTemplate",
+)
+def get_contract_template(request, template_id: int):
+    return services.get_contract_template_detail(request.auth, template_id)
+
+
+@router.patch(
+    "contract-templates/{int:template_id}",
+    response={200: ContractTemplateDetailOut, **ERRORS},
+    operation_id="updateContractTemplate",
+)
+def update_contract_template(
+    request,
+    template_id: int,
+    payload: ContractTemplateUpdateIn,
+):
+    return services.update_contract_template(
+        request.auth, template_id, payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post(
+    "contract-templates/{int:template_id}/versions",
+    response={200: ContractTemplateDetailOut, **ERRORS},
+    operation_id="uploadContractTemplateVersion",
+)
+def upload_contract_template_version(
+    request,
+    template_id: int,
+    file: File[UploadedFile],
+    change_note: Form[str] = "",
+    publish_immediately: Form[bool] = False,
+    field_mappings_json: Form[str] = "",
+):
+    return services.upload_contract_template_version(
+        request.auth,
+        template_id,
+        uploaded_file=file,
+        change_note=change_note,
+        publish_immediately=publish_immediately,
+        field_mappings_raw=field_mappings_json,
+    )
+
+
+@router.get(
+    "contract-templates/{int:template_id}/versions/{int:version_id}/download",
+    response=ERRORS,
+    operation_id="downloadContractTemplateVersion",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "schema": {"type": "string", "format": "binary"}
+                    }
+                }
+            }
+        }
+    },
+)
+def download_contract_template_version(request, template_id: int, version_id: int):
+    content, file_name = services.download_contract_template_version(
+        request.auth, template_id, version_id
+    )
+    response = FileResponse(
+        BytesIO(content),
+        as_attachment=True,
+        filename=file_name,
+        content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@router.post(
+    "contract-templates/{int:template_id}/versions/{int:version_id}/preview-pdf",
+    response={503: Error, **ERRORS},
+    operation_id="previewContractTemplateVersionPdf",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}
+            }
+        }
+    },
+)
+@sensitive_variables()
+def preview_contract_template_version_pdf(
+    request,
+    template_id: int,
+    version_id: int,
+    payload: ContractTemplatePreviewIn | None = None,
+):
+    body = payload.model_dump() if payload is not None else {}
+    rendered = services.preview_contract_template_version_pdf(
+        request.auth,
+        template_id,
+        version_id,
+        person_id=body.get("person_id"),
+        field_overrides=body.get("field_overrides"),
+    )
+    response = HttpResponse(rendered["pdf_bytes"], content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="{rendered["file_name"]}"'
+    response["X-MMOS-Pdf-Pages"] = str(rendered["page_count"])
+    response["X-MMOS-Pdf-Cache-Hit"] = "1" if rendered["cache_hit"] else "0"
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@router.post(
+    "contract-dispatch-rules/simulate",
+    response={200: ContractDispatchRuleSimulateOut, **ERRORS},
+    operation_id="simulateContractDispatchRule",
+)
+@sensitive_variables()
+def simulate_contract_dispatch_rule(request, payload: ContractDispatchRuleSimulateIn):
+    return services.simulate_contract_dispatch_rule(request.auth, payload.model_dump())
+
+
+@router.get(
+    "contract-dispatch-rules",
+    response={200: ContractDispatchRuleListOut, **ERRORS},
+    operation_id="listContractDispatchRules",
+)
+def list_contract_dispatch_rules(
+    request,
+    scene: str | None = None,
+    is_enabled: bool | None = None,
+    template_id: int | None = None,
+):
+    return services.list_contract_dispatch_rules(
+        request.auth,
+        scene=scene,
+        is_enabled=is_enabled,
+        template_id=template_id,
+    )
+
+
+@router.post(
+    "contract-dispatch-rules",
+    response={200: ContractDispatchRuleOut, **ERRORS},
+    operation_id="createContractDispatchRule",
+)
+def create_contract_dispatch_rule(request, payload: ContractDispatchRuleCreateIn):
+    return services.create_contract_dispatch_rule(request.auth, payload.model_dump())
+
+
+@router.patch(
+    "contract-dispatch-rules/{int:rule_id}",
+    response={200: ContractDispatchRuleOut, **ERRORS},
+    operation_id="updateContractDispatchRule",
+)
+def update_contract_dispatch_rule(
+    request,
+    rule_id: int,
+    payload: ContractDispatchRuleUpdateIn,
+):
+    return services.update_contract_dispatch_rule(
+        request.auth, rule_id, payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post(
+    "contract-dispatch-rules/{int:rule_id}/toggle",
+    response={200: ContractDispatchRuleOut, **ERRORS},
+    operation_id="toggleContractDispatchRule",
+)
+def toggle_contract_dispatch_rule(
+    request,
+    rule_id: int,
+    payload: ContractDispatchRuleToggleIn,
+):
+    return services.toggle_contract_dispatch_rule(
+        request.auth,
+        rule_id,
+        is_enabled=payload.is_enabled,
+        reason=payload.reason,
+    )
+
+
+@router.get(
+    "contract-signing-entities",
+    response={200: ContractSigningEntityListOut, **ERRORS},
+    operation_id="listContractSigningEntities",
+)
+def list_contract_signing_entities(request):
+    return services.list_contract_signing_entities(request.auth)
+
+
+@router.post(
+    "contract-signing-entities",
+    response={200: ContractSigningEntityOut, **ERRORS},
+    operation_id="createContractSigningEntity",
+)
+def create_contract_signing_entity(request, payload: ContractSigningEntityCreateIn):
+    return services.create_contract_signing_entity(request.auth, payload.model_dump())
+
+
+@router.patch(
+    "contract-signing-entities/{int:config_id}",
+    response={200: ContractSigningEntityOut, **ERRORS},
+    operation_id="updateContractSigningEntity",
+)
+def update_contract_signing_entity(
+    request,
+    config_id: int,
+    payload: ContractSigningEntityUpdateIn,
+):
+    return services.update_contract_signing_entity(
+        request.auth, config_id, payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post(
+    "contract-signing-entities/{int:config_id}/verify",
+    response={200: ContractSigningEntityVerifyOut, **ERRORS},
+    operation_id="verifyContractSigningEntity",
+)
+def verify_contract_signing_entity(request, config_id: int):
+    return services.verify_contract_signing_entity(request.auth, config_id)

@@ -17,6 +17,8 @@ import { canOpenIncentiveSettings } from '../features/project-incentives/access'
 import {
   canViewAttendanceFusion,
   canViewCommissionLedgers,
+  canOpenMonthlyTrial,
+  canOpenPayslips,
   canViewMonthlyTrial,
   canViewPayrollEntities,
   canViewSalaryProfiles,
@@ -104,7 +106,13 @@ export function buildNavigation({
   if (can("hr.issue_onboarding_material_links") || can("hr.review_onboarding_materials")) personnelChanges.push({ key: "/hr/onboarding-materials", label: "入职资料表" });
   if (canOpenRenewalManagement(capabilities)) personnelChanges.push({ key: "/hr/renewals", label: "续签管理" });
   if (personnelChanges.length) hrItems.push({ key: "hr-personnel-changes", label: "人事变动", children: personnelChanges });
-  if (can("hr.view_onboarding_cases") || can("hr.view_employmentcontract")) hrItems.push({ key: "/hr/contracts", label: "人员合同管理" });
+  if (
+    can("hr.view_onboarding_cases") ||
+    can("hr.view_employmentcontract") ||
+    can("hr.view_contract_templates")
+  ) {
+    hrItems.push({ key: "/hr/contracts", label: "人员合同管理" });
+  }
   if (can("hr.view_people")) hrItems.push({ key: "/people", label: "人员主库" });
   if (can("annotation.view_external_people") && can("annotation.view_project")) hrItems.push({ key: "/external-people", label: "外部人员库" });
   if (canReadApprovals(capabilities) && approvalDefinitions !== null) hrItems.push({
@@ -114,12 +122,12 @@ export function buildNavigation({
   });
   if (canViewPayrollEntities(capabilities)) payrollItems.push({ key: '/payroll/entities', label: '公司发薪主体' });
   if (canViewSalaryProfiles(capabilities)) payrollItems.push({ key: '/payroll/profiles', label: '个人薪资档案' });
-  if (canViewMonthlyTrial(capabilities)) payrollItems.push({ key: '/payroll/monthly-trial', label: '月薪试算' });
+  if (canOpenMonthlyTrial(capabilities)) payrollItems.push({ key: '/payroll/monthly-trial', label: '月薪试算' });
   if (canViewMonthlyTrial(capabilities)) payrollItems.push({ key: '/payroll/closing', label: '月薪核对归档' });
   if (can('payroll.view_funding_estimates') || can('payroll.export_salary_approval_attachment')) payrollItems.push({ key: '/payroll/funding', label: '发薪备资预估' });
   if (can('payroll.view_profit_commissions')) payrollItems.push({ key: '/payroll/profit-commissions', label: '项目利润提成' });
   if (can('payroll.view_housing_fund') || can('payroll.view_intern_liability')) payrollItems.push({ key: '/payroll/coverage', label: '公积金与责任险' });
-  if (can('payroll.view_payslips') || can('payroll.view_payslip_summary') || can('payroll.export_salary_settlement')) payrollItems.push({ key: '/payroll/payslips', label: '每月工资条' });
+  if (canOpenPayslips(capabilities)) payrollItems.push({ key: '/payroll/payslips', label: '每月工资条' });
   if (canViewSubsidyLedgers(capabilities)) payrollItems.push({ key: '/payroll/subsidies', label: '补贴与稳岗' });
   if (canViewAttendanceFusion(capabilities)) payrollItems.push({ key: '/payroll/attendance-fusion', label: '月度考勤核对' });
   if (canViewSocialSecurity(capabilities)) payrollItems.push({ key: '/payroll/social-security', label: '社保五险管理' });

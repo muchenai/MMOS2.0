@@ -41,6 +41,7 @@ from .commissions import (
     ProfitCommissionResult,
     ProfitCommissionRevision,
 )
+from .filing import PayrollEntityScope, TaxFilingExport, TaxFilingVersion
 from .foundation import (
     CostGradeRateChange,
     MonthlyCostLabelRate,
@@ -124,6 +125,9 @@ from .source_claims import PayrollSourceClaim
 from .tax_split import PayrollTaxSegmentPosting, PayrollWholeTaxRevision
 
 __all__ = [
+    "PayrollEntityScope",
+    "TaxFilingExport",
+    "TaxFilingVersion",
     "PayrollArrearsImport",
     "PayrollArrearsImportLine",
     "PayrollTaxSegmentPosting",

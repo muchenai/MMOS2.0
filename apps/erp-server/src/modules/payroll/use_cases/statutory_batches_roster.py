@@ -91,8 +91,21 @@ def collect_evidence(
         .filter(~Exists(active.filter(profile_id=OuterRef("pk"))))
         .values("person_id")
     )
+    filings = {}
+    if tax_period and whole_people is None:
+        from .filing_read import confirmed_income
+
+        filings = confirmed_income(month)
+    filed_here = {
+        pid
+        for pid, filing in filings.items()
+        if any(p["entity_id"] == entity_id for p in filing["parts"])
+    }
     scope = cycle.fusion_rows.filter(
-        Q(person_id__in=mapped_ids) | Q(person_id__in=fund_people) | Q(person_id__in=unversioned)
+        Q(person_id__in=filed_here)
+        | Q(person_id__in=mapped_ids)
+        | Q(person_id__in=fund_people)
+        | Q(person_id__in=unversioned)
     )
     if whole_people is not None:
         scope = scope.filter(person_id__in=whole_people)
@@ -111,7 +124,8 @@ def collect_evidence(
     if exceptions:
         exceptions = set(
             active.filter(
-                profile__person_id__in=exceptions, payroll_entity_id__in=pay_entities
+                Q(payroll_entity_id__in=pay_entities) | Q(profile__person_id__in=filed_here),
+                profile__person_id__in=exceptions,
             ).values_list("profile__person_id", flat=True)
         )
     tax_roster = set(sealed) | exceptions
@@ -157,6 +171,7 @@ def collect_evidence(
     split_ids = {
         pid for pid, vs in by_person.items() if split_policy and len(part_set(split_policy, vs)) > 1
     }
+    split_ids -= filings.keys()
     plans = build_plans(
         cycle,
         fee_month,
@@ -171,7 +186,7 @@ def collect_evidence(
         if any(len(plan.types_for(entity_id)) > 1 for plan in plans.values())
         else None
     )
-    whole_ids = tax_roster - split_ids
+    whole_ids = tax_roster - split_ids - filings.keys()
     if wage_people is not None:
         whole_ids &= wage_people
     wages = taxable_wages_for_people(month, list(whole_ids)) if whole_ids else {}
@@ -211,6 +226,11 @@ def collect_evidence(
                 )
                 if tax_type:
                     wages[p.pk] = plan.amounts[entity_id, tax_type]
+        filing = filings.get(p.pk)
+        if filing:
+            is_tax = p.pk in filed_here
+            wages[p.pk] = filing["au"] if is_tax else None
+            basis_input = None
         identity = identities.get(p.pk)
         doc = None
         if identity:
@@ -244,7 +264,9 @@ def collect_evidence(
             fund_sealed_only=p.pk in sealed_only,
             fund_normal_receipt=receipt_people.get(p.pk, {}).get("normal_receipt"),
             fund_backpay_receipt=receipt_people.get(p.pk, {}).get("backpay_receipt"),
-            tax_scope_verified=tax_type is not None and stable_person,
+            tax_scope_verified=(tax_type is not None or filing is not None) and stable_person,
+            filing=filing if is_tax else None,
+            requires_labor_filing=bool(tax_period and tax_period.allow_any_source),
         )
         roster.append(c)
         if basis_input and tax_type and c.document_number and stable_person:
@@ -316,6 +338,10 @@ def collect_evidence(
     ]
     if used_approvals:
         evidence.append(used_approvals)
+    if filed_here:
+        evidence.append(
+            [(pid, filings[pid]["version"], filings[pid]["valid"]) for pid in sorted(filed_here)]
+        )
     if plans:
         evidence.append(sorted((pid, plan.fingerprint) for pid, plan in plans.items()))
     if whole_bases:

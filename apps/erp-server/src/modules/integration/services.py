@@ -37,6 +37,7 @@ from .use_cases.approval_mappings import (
 from .use_cases.approval_observation import (
     check_approval_observation_config,
     observe_approval_event,
+    verify_salary_approval,
 )
 from .use_cases.approval_processing import (
     process_approval_inbox_event,
@@ -299,6 +300,7 @@ __all__ = [
     "receive_fadada_callback",
     "check_approval_observation_config",
     "observe_approval_event",
+    "verify_salary_approval",
     "directory_configs",
     "initialize_directory_config",
     "preview_directory_accounts",
@@ -1420,6 +1422,23 @@ def get_renewal_contract_provider():
     from .adapters.fadada_renewal import FadadaRenewalProvider
 
     return FadadaRenewalProvider()
+
+
+def verify_fadada_signing_entity(
+    *,
+    corp_open_id: str,
+    default_seal_id: str,
+    cross_page_seal_id: str = "",
+    client=None,
+) -> dict:
+    from .use_cases.fadada_chain_check import verify_signing_entity_connectivity
+
+    return verify_signing_entity_connectivity(
+        corp_open_id=corp_open_id,
+        default_seal_id=default_seal_id,
+        cross_page_seal_id=cross_page_seal_id,
+        client=client,
+    )
 
 
 def send_renewal_notification(**payload):

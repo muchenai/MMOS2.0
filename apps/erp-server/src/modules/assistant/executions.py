@@ -141,7 +141,12 @@ def execute(request, spec, arguments, canonical_params, key):
     output_save = spec.command_id == "output.config.save"
     staged = (
         output_save
-        or spec.command_id == "payroll.subsidies.special.sync"
+        or spec.command_id
+        in {
+            "payroll.subsidies.special.sync",
+            "hr.contract-templates.update",
+            "hr.contract-signing-entities.verify",
+        }
         or (
             spec.command_id == "project.startup.submit-documents"
             and arguments.get("output") is not None
@@ -200,6 +205,8 @@ def execute_upload(request, spec, arguments, canonical_params, key, upload):
     staged = spec.command_id in {
         "payroll.position-cost.import.upload",
         "payroll.social-security.tasks.complete",
+        "hr.contract-templates.create",
+        "hr.contract-templates.versions.upload",
     }
     with command_receipt(request, spec, key, digest, staged=staged) as row:
         if row.result_reference is not None:

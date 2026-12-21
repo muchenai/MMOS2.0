@@ -27,7 +27,7 @@ function StageBatch({ month, correctsVersion, onClose, onStaged, onDenied }: {
       ...(correctsVersion == null && fundType === 'BACKPAY' ? {fund_contribution_type: 'BACKPAY'} : {}),
     }, files), batch => onStaged(batch.id));
   }
-  return <Modal open title={correctsVersion != null ? (correctsVersion ? `上传更正税单（替换 V${correctsVersion}）` : '上传更正税单（归档前）') : '上传个税/公积金明细'} okText="上传并检查" cancelText="取消" onOk={stage} okButtonProps={{ disabled: !ready }}
+  return <Modal open title={correctsVersion != null ? (correctsVersion ? `上传更正税单（替换 V${correctsVersion}）` : '上传更正税单（归档前）') : '上传个税结果/公积金明细'} okText="上传并检查" cancelText="取消" onOk={stage} okButtonProps={{ disabled: !ready }}
     confirmLoading={action.pending} onCancel={() => { if (!action.pending) onClose(); }}>
     {entities.error || !entities.data ? <ResourceState error={entities.error} reload={entities.reload} /> : <Form layout="vertical" disabled={action.pending}>
       <Typography.Paragraph>工资归属月 {month}{correctsVersion != null && (correctsVersion ? ` · 更正原版本 V${correctsVersion}，请上传同一公司、同一费款月的整月个税更正文件。` : ' · 首次归档前更正税单，请上传同一公司、同一费款月的整月个税更正文件。')}</Typography.Paragraph>
@@ -35,7 +35,7 @@ function StageBatch({ month, correctsVersion, onClose, onStaged, onDenied }: {
         onChange={value => { action.reset(); setFeeMonth(value); }} /></Form.Item>
       <Form.Item label="申报或缴存主体" required><Select aria-label="申报或缴存主体" value={entityId} placeholder="请选择实际申报或缴存主体"
         onChange={(id: number) => { action.reset(); setEntityId(id); }} options={entities.data.items.map(entity => ({ value: entity.id, label: entity.name }))} /></Form.Item>
-      {correctsVersion == null && <Form.Item label="公积金缴存分类" extra="个税申报表无需选择。单独上传公积金补缴表时请选择补缴。"><Select aria-label="公积金缴存分类" value={fundType}
+      {correctsVersion == null && <Form.Item label="公积金缴存分类" extra="个税结果表无需选择。单独上传公积金补缴表时请选择补缴。"><Select aria-label="公积金缴存分类" value={fundType}
         onChange={(v: 'NORMAL' | 'BACKPAY') => { action.reset(); setFundType(v); }} options={[{ value: 'NORMAL', label: '正常缴存（默认）' }, { value: 'BACKPAY', label: '公积金补缴' }]} /></Form.Item>}
       {entities.data.items.length === 0 && <Alert showIcon type="warning" title="暂无可用主体，请先核实主体配置。" />}
       <Form.Item label="个税或公积金文件" required extra="同一公司、同一费款月的多个 Excel 文件可一起上传检查。">
@@ -75,7 +75,7 @@ export function StatutoryBatches({ month, canManage, canConfirm, canCorrect, onD
   const reload = () => setRevision(n => n + 1);
   return <Space orientation="vertical" style={{ width: '100%' }}>
     <Space wrap>
-      {canManage && <Button type="primary" onClick={() => setSelection('stage')}>上传个税/公积金表</Button>}
+      {canManage && <Button type="primary" onClick={() => setSelection('stage')}>上传个税结果/公积金表</Button>}
       {canManage && <Button onClick={() => setSelection('correct')}>上传更正税单</Button>}
       <Button onClick={reload}>刷新列表</Button>
     </Space>

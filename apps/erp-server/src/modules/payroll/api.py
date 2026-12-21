@@ -13,6 +13,7 @@ from . import (
     closing_api,
     commissions_api,
     coverage_api,
+    filing_api,
     funding_api,
     payslips_api,
     services,
@@ -1158,5 +1159,6 @@ router.add_router("arrears", arrears_api.router)
 router.add_router("closing", closing_api.router)
 router.add_router("commissions", commissions_api.router)
 router.add_router("coverage", coverage_api.router)
+router.add_router("tax-filings", filing_api.router)
 router.add_router("funding", funding_api.router)
 router.add_router("payslips", payslips_api.router)
