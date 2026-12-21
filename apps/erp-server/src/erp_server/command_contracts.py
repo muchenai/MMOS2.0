@@ -299,6 +299,12 @@ SCOPE_LABELS: dict[str, str] = {
     "hr:contract:original:read": "下载与批量导出员工签约合同原件（敏感只读）",
     "hr:contract:write": "补录或更正历史合同台账",
     "hr:contract:manage": "恢复/重发/终止入职合同及删除或恢复历史合同",
+    "hr:contract-template:read": (
+        "读取合同模板版本、白名单变量、发送规则、模拟匹配与签约主体电子签配置"
+    ),
+    "hr:contract-template:manage": (
+        "上传发布停用合同模板、维护多维发送规则与签约主体电子签配置及连通性校验"
+    ),
     "hr:renewal:read": "读取合同续签列表与详情",
     "hr:renewal:original:read": "下载合同续签原件 PDF（敏感只读）",
     "hr:renewal:write": "扫描发现续签与指派续签确认人",

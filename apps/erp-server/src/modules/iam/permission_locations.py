@@ -209,7 +209,11 @@ MENU_PAGES = (
         "hr_contracts",
         ("人事管理", "人员合同管理"),
         "/hr/contracts",
-        entry=(("hr.view_onboarding_cases",), ("hr.view_employmentcontract",)),
+        entry=(
+            ("hr.view_onboarding_cases",),
+            ("hr.view_employmentcontract",),
+            ("hr.view_contract_templates",),
+        ),
     ),
     MenuPage("people", ("人事管理", "人员主库"), "/people", entry=(("hr.view_people",),)),
     MenuPage(
@@ -492,6 +496,8 @@ OBJECT_PLACEMENTS = {
     "attendance_fusion": Placement("payroll_attendance_fusion"),
     "subsidy_ledger": Placement("payroll_subsidies"),
     "commission_ledger": Placement("payroll_commissions"),
+    "contract_template": Placement("hr_contracts", "合同模板与规则"),
+    "contract_dispatch": Placement("hr_contracts", "批量发合同"),
     "social_security": Placement("payroll_social_security", also=("people",)),
     "project": Placement("projects"),
     "project_approval": Placement("project_settings", "项目审批"),

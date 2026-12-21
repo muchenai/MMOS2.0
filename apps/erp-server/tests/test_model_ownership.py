@@ -36,7 +36,7 @@ V1_ADDITIONS = {
         "next_contract_launch_at",
         "registration_due_at",
     },
-    "EmploymentContract": {"next_followup_at"},
+    "EmploymentContract": {"next_followup_at", "render_mode", "template_version", "dispatch_rule"},
     "ExternalWorkSubject": {"version", "merged_into"},
     "User": {"is_integration_principal"},
     "FeishuTenant": {"tenant_key", "name"},

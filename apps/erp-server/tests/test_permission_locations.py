@@ -157,7 +157,7 @@ def test_finance_fields_carry_backend_labels_for_every_resource():
 
 def test_descriptions_moved_from_frontend_overlay_are_served():
     items = items_by_code()
-    assert len(DESCRIPTIONS) == 71
+    assert len(DESCRIPTIONS) == 74
     assert items["payroll.confirm_statutory_imports"]["page_key"] == "monthly_salary_trial"
     assert items["payroll.view_monthly_salary_trial"]["page_key"] == "monthly_salary_trial"
     assert items["hr.record_renewal_salary"]["page_key"] == "renewals"

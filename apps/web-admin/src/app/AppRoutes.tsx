@@ -51,8 +51,7 @@ const SecurityEventsPage = lazy(() =>
 );
 const OutputAttendancePage = lazy(() => import("../features/output-attendance/OutputAttendancePage"));
 const ContractsPage = lazy(() => import('../features/contracts/ContractsPage'));
-const OnboardingContracts = lazy(() => import('../features/contracts/ContractsPage').then(module => ({ default: module.OnboardingContracts })));
-const HistoricalContractsDrawer = lazy(() => import('../features/contracts/HistoricalContractsDrawer').then(module => ({ default: module.HistoricalContractsDrawer })));
+const HrContractsWorkspace = lazy(() => import('../features/contracts/HrContractsWorkspace').then(module => ({ default: module.HrContractsWorkspace })));
 const ContractRenewalsPage = lazy(() => import('../features/hr/ContractRenewalsPage'));
 const ClosingPage = lazy(() => import('../features/payroll/closing/ClosingPage'));
 const FundingPage = lazy(() => import('../features/payroll/funding/FundingPage'));
@@ -178,11 +177,23 @@ export function AppRoutes({
   }
   if (path === '/hr/contracts') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    const canViewOnboarding = hasBusinessAccess(capabilities, "hr.view_onboarding_cases");
     const canReadHistory = hasBusinessAccess(capabilities, "hr.view_employmentcontract");
-    if (hasBusinessAccess(capabilities, "hr.view_onboarding_cases")) {
-      return <OnboardingContracts key={`hr-contracts:${user.id}`} navigate={navigate} canReadHistory={canReadHistory} />;
+    const canViewTemplates = hasBusinessAccess(capabilities, "hr.view_contract_templates");
+    const canManageTemplates = hasBusinessAccess(capabilities, "hr.manage_contract_templates");
+    if (!canViewOnboarding && !canReadHistory && !canViewTemplates) {
+      return <PageState state="forbidden" />;
     }
-    return canReadHistory ? <HistoricalContractsDrawer key={user.id} close={() => navigate("/")} /> : <PageState state="forbidden" />;
+    return (
+      <HrContractsWorkspace
+        key={`hr-contracts:${user.id}`}
+        navigate={navigate}
+        canViewOnboarding={canViewOnboarding}
+        canReadHistory={canReadHistory}
+        canViewTemplates={canViewTemplates}
+        canManageTemplates={canManageTemplates}
+      />
+    );
   }
   if (path === '/hr/renewals') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

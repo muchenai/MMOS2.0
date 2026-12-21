@@ -362,6 +362,15 @@ BUSINESS_CATALOG = {
     "hr.export_employmentcontracts": PermissionDefinition(
         "下载或导出人员合同原件", "employment_contract", "export", ("all",), "integrated"
     ),
+    "hr.view_contract_templates": PermissionDefinition(
+        "查看合同模板与规则", "contract_template", "view", ("all",), "integrated"
+    ),
+    "hr.manage_contract_templates": PermissionDefinition(
+        "管理合同模板与规则", "contract_template", "manage", ("all",), "integrated"
+    ),
+    "hr.dispatch_contracts": PermissionDefinition(
+        "批量发合同与外部认领", "contract_dispatch", "dispatch", ("all",), "integrated"
+    ),
     "hr.issue_onboarding_material_links": PermissionDefinition(
         "发放Offer入职资料链接", "onboarding_material", "issue_link", ("all",), "integrated"
     ),
@@ -720,6 +729,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         "hr.retry_recruitment_request",
     }:
         return ("hr.view_recruitment_requests",)
+    if permission_code == "hr.manage_contract_templates":
+        return ("hr.view_contract_templates",)
     if permission_code == "hr.record_renewal_salary":
         return (
             "hr.view_people",
