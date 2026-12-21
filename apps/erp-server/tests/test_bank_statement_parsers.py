@@ -529,3 +529,34 @@ def test_all_currency_columns_are_checked(first, second_header):
     )
     row = parse_statement(content, account_number="000999").rows[0]
     assert not row.valid and "币种" in row.error
+
+
+@pytest.mark.parametrize(
+    "own, amount, valid",
+    [("000999", "10.00", True), ("001111", "10.00", False), ("000999", "1000", False)],
+)
+def test_own_account_and_money_aliases_must_agree(own, amount, valid):
+    raw = workbook(
+        ICBC + ["本方账户", "本方账号", "转入金额"],
+        [
+            [
+                "a",
+                "00123",
+                "2026-11-01 09:00:00",
+                "10",
+                "",
+                "110",
+                "甲",
+                "",
+                "测试",
+                "",
+                own,
+                "000999",
+                amount,
+            ]
+        ],
+    )
+    row = parse_statement(raw, account_number="000999").rows[0]
+    assert row.valid is valid
+    if not valid:
+        assert "列内容冲突" in row.error

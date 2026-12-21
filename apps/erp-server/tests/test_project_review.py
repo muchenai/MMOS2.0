@@ -363,6 +363,24 @@ def test_review_rejects_stale_version_and_requires_reason_for_return():
     assert Project.objects.count() == 0
 
 
+def test_ordinary_initiation_filter_includes_snapshots_without_project_type():
+    pmo, pm, _, submitted = _submitted_application()
+    todos = "/api/v1/approvals/todos"
+    ordinary = {"task_type": "PROJECT_INITIATION"}
+    page = pmo.get("/api/v1/approvals/pending-inbox", ordinary).json()
+    assert page["count"] == 1
+    assert pm.get(todos, {**ordinary, "tab": "INITIATED"}).json()["count"] == 1
+    assert pmo.get(todos, {"task_type": "PROJECT_SUBPROJECT"}).json()["count"] == 0
+    task = page["items"][0]["approval"]
+    response = pmo.post(
+        f"{todos}/{task['id']}/review",
+        {"version": submitted["version"], "decision": "RETURN", "reason": "请补资料"},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    assert pmo.get(todos, {**ordinary, "tab": "HANDLED"}).json()["count"] == 1
+
+
 def test_pmo_return_keeps_application_history_without_creating_project():
     from modules.approval.models import ApprovalAction, ApprovalInstance
 

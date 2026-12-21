@@ -31,7 +31,7 @@ export function ApprovalRoutingSettings() {
           aria-label="项目类型"
           value={selected}
           onChange={setSelected}
-          options={[{ value: "ORDINARY", label: "普通项目" }, { value: "SUBPROJECT", label: "子项目" }]}
+          options={[{ value: "ORDINARY", label: "主项目" }, { value: "SUBPROJECT", label: "子项目" }]}
         />
         {policy && <div className="routing-policy-status" aria-label="已发布配置状态">
           <Tag color={policy.configured && policy.enabled ? "success" : "default"}>{policy.configured ? policy.enabled ? "已发布 · 已启用" : "已发布 · 已停用" : "未配置 · 沿用默认规则"}</Tag>

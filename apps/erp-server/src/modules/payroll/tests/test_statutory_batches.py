@@ -14,13 +14,13 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connections
 from django.utils import timezone
 from ninja.errors import HttpError
-
-from granular_helpers import (
+from tests.granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
     create_ready_actor,
     grant_operation,
 )
+
 from modules.hr.models import Person
 from modules.iam.models import User
 from modules.payroll import models as m
@@ -218,7 +218,9 @@ def test_multiple_files_require_individual_merge_with_pre_clear_audit(
     a, b = b1("12.00"), b1("-2.75")
     configure(settings, entity, [a, b])
     batch = stage(setup_data, a, b)
-    assert [r["allowed_decisions"] for r in batch["rows"]] == [["MERGE_TAX_SLIPS"]] * 2
+    assert [r["allowed_decisions"] for r in batch["rows"]] == [
+        ["MERGE_TAX_SLIPS", "VERIFY_TAX_SLIPS"]
+    ] * 2
     with pytest.raises(HttpError, match="导入前请先处理以下问题"):
         confirm(actor, batch)
     row0, row1 = batch["rows"]

@@ -35,6 +35,8 @@ class StartupLinkOut(Schema):
 
 
 class ProjectStartupOut(Schema):
+    quotation_deferred: bool = False
+    has_effective_quote: bool = False
     management_document_url: str = ""
     latest_attendance_url: str = ""
     project_id: int

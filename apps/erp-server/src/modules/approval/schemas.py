@@ -14,6 +14,8 @@ Limit = Annotated[int, Field(ge=1, le=100)]
 
 class TodoReview(QuotationSigningInput):
     version: PositiveId
+    business_changes: dict | None = None
+    edit_reason: str = Field(default_factory=str, max_length=1000)
     decision: Literal["APPROVE", "RETURN"]
     reason: str = Field(default="", max_length=1000)
     period_start: date | None = None
@@ -29,6 +31,14 @@ from .quotation_policy_schemas import QuotationDecisionOut  # noqa: E402
 
 
 class ApprovalApplicationOut(RoutingAssignmentOut):
+    has_application_files: bool = False
+    initiation_source: str | None = None
+    source_requirement_id: int | None = None
+    source_requirement_version: int | None = None
+    requirement_input: dict | None = None
+    requirement_supplement: str | None = None
+    submission_history: list[dict] = Field(default_factory=list)
+    review_editable_fields: list[str] = Field(default_factory=list)
     can_view_quotation: bool = True
     quotation_policy: QuotationDecisionOut | None = None
     submission_policy: QuotationDecisionOut | None = None

@@ -35,7 +35,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 from modules.hr.models import Candidate, EmploymentAssignment, Person
 from modules.hr.services import scheduling_employment_category
 from modules.iam.models import AuthorizationBinding, RoleProfile, UserPersonLink
-from modules.iam.services import attach_user_names
+from modules.iam.services import attach_user_names, user_display_names
 from modules.integration.models import FeishuPersonMapping, FeishuPersonnelSourceSnapshot
 from modules.integration.services import (
     SpecialSubsidyReadError,
@@ -281,6 +281,8 @@ def parse_spreadsheet_rows(
         OSError,
         KeyError,
         ValueError,
+        TypeError,
+        SyntaxError,
         ET.ParseError,
         zlib.error,
         EOFError,
@@ -419,7 +421,7 @@ def latest_effective_profile_versions(
 ) -> dict[int, PayrollProfileVersion]:
     qs = PayrollProfileVersion.objects.filter(
         status=PayrollProfileVersion.Status.EFFECTIVE
-    ).select_related("profile")
+    ).select_related("profile", "payroll_entity")
     if person_ids is not None:
         qs = qs.filter(profile__person_id__in=person_ids)
     if as_of is not None:
@@ -1823,7 +1825,7 @@ def _scan_eligibility_and_sync_anomalies(
                 is_primary=True,
                 effective_from__lte=m_end,
             )
-            .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=ref_month))
+            .filter(Q(effective_to__isnull=True) | Q(effective_to__gt=m_end))
             .select_related("organization", "position", "work_location")
             .order_by("person_id", "-effective_from", "-pk")
         ):
@@ -2226,13 +2228,17 @@ def _resolve_target_role_recipients(role_name: str) -> list[dict]:
 
     role_ids = [r.pk for r in roles]
     group_ids = [r.group_id for r in roles]
-    for u in User.objects.filter(
-        is_active=True, is_integration_principal=False, groups__id__in=group_ids
-    ).distinct():
+    group_users = list(
+        User.objects.filter(
+            is_active=True, is_integration_principal=False, groups__id__in=group_ids
+        ).distinct()
+    )
+    group_user_names = user_display_names(u.pk for u in group_users)
+    for u in group_users:
         recipients_by_uid[u.pk] = {
             "user_id": u.pk,
             "username": u.username,
-            "display_name": getattr(u, "display_name", "") or u.username,
+            "display_name": group_user_names.get(u.pk, "") or u.username,
             "match_source": "role_group",
         }
 

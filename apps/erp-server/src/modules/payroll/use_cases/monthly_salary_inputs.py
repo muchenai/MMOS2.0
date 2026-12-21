@@ -218,7 +218,10 @@ def finish_trial_columns(
         columns["AV"] = None
         if "AV" not in missing:
             missing.append("AV")
-        issues.append("分主体税单不齐或工资和归属依据已经变化，不能汇总个税或以豁免替代。")
+        issues.append(
+            split_tax.get("issue")
+            or "分主体税单不齐或工资和归属依据已经变化，不能汇总个税或以豁免替代。"
+        )
     if all(columns[k] is not None for k in DEDUCTIONS):
         subtotal = sum((Decimal(columns[k]) for k in DEDUCTIONS), Decimal(0))
         if subtotal == subtotal.quantize(Decimal(".01")):

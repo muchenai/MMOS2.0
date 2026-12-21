@@ -1,3 +1,4 @@
+import { OperationTimeline } from "../audit/BusinessAudit";
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert, Button, Descriptions, Space } from 'antd';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -89,6 +90,7 @@ export function SchedulingDetail({
           action={<Button size="small" onClick={state.reload}>重试</Button>}
         />
       )}
+      {record.arrangement_id && <OperationTimeline objectType="personnel_schedule" objectId={record.arrangement_id}/>}
       {record.overdue && (
         <Alert
           type="warning"

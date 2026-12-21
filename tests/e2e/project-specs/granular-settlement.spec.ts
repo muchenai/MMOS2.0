@@ -53,8 +53,9 @@ async function ensureBankAccount(admin: BrowserContext) {
   const ready = existing.items.find((row: { status: string; opening_date: string | null }) => row.status === "ACTIVE" && row.opening_date);
   if (ready) return ready.id as number;
   const tag = randomUUID().replace(/-/g, "").slice(0, 8);
+  const companyId = existing.company_options?.[0]?.id;
   const bank = await write(admin, `${base}banks`, { name: `合成细权银行-${tag}`, is_active: true });
-  const account = await write(admin, `${base}bank-accounts`, { bank_id: bank.id, name: `合成细权基本户-${tag}`, holder_name: "合成户名", account_number: `6223${tag}`, currency: "CNY" });
+  const account = await write(admin, `${base}bank-accounts`, { ...(companyId ? { company_id: companyId } : {}), bank_id: bank.id, name: `合成细权基本户-${tag}`, holder_name: "合成户名", account_number: `6223${tag}`, currency: "CNY" });
   await write(admin, `${base}bank-accounts/${account.id}/opening`, { opening_date: "2026-01-01", opening_amount: "0.00", reason: "合成细权期初", evidence_reference: `GOPEN-${tag}`, version: account.version, idempotency_key: `gopen-${tag}` });
   return account.id as number;
 }

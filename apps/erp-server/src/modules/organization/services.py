@@ -9,11 +9,23 @@ from .use_cases.calendar import (
     company_calendar_projection as company_calendar_projection,
 )
 from .use_cases.calendar import (
+    get_statutory_paid_holidays as get_statutory_paid_holidays,
+)
+from .use_cases.calendar import (
     list_calendar_days as list_calendar_days,
 )
-from .use_cases.calendar import operating_calendar_companies as operating_calendar_companies
-from .use_cases.calendar import payroll_calendar_dates as payroll_calendar_dates
-from .use_cases.calendar import payroll_calendar_evidence as payroll_calendar_evidence
+from .use_cases.calendar import (
+    operating_calendar_companies as operating_calendar_companies,
+)
+from .use_cases.calendar import (
+    payroll_calendar_dates as payroll_calendar_dates,
+)
+from .use_cases.calendar import (
+    payroll_calendar_evidence as payroll_calendar_evidence,
+)
+from .use_cases.calendar import (
+    payroll_statutory_paid_authority as payroll_statutory_paid_authority,
+)
 from .use_cases.calendar import (
     require_calendar_company as require_calendar_company,
 )
@@ -22,6 +34,9 @@ from .use_cases.calendar import (
 )
 from .use_cases.calendar import (
     save_calendar_days_batch as save_calendar_days_batch,
+)
+from .use_cases.calendar import (
+    save_statutory_paid_holidays as save_statutory_paid_holidays,
 )
 from .use_cases.calendar import (
     sole_calendar_company_id as sole_calendar_company_id,

@@ -429,3 +429,65 @@ def payroll_latest_contract_companies(person_ids, *, start, end, include_conflic
         for pid, (starts_on, names) in by_person.items()
         if len(names) == 1 or include_conflicts
     }
+
+
+def payroll_trial_person_meta(person_ids, *, as_of):
+    """工资试算只读非敏感基础列（D 入职编号、K 合同开始时间），不读取或解密银行卡与证件。"""
+    from .historical_contracts import _ledger_facts
+
+    ids = set(person_ids)
+    if not ids:
+        return {}
+    contracts = (
+        EmploymentContract.objects.filter(status="ACTIVE")
+        .filter(
+            Q(details__person_id__in=list(ids))
+            | Q(details__person_id__in=[str(i) for i in ids])
+            | Q(details__personId__in=list(ids))
+            | Q(details__personId__in=[str(i) for i in ids])
+        )
+        .order_by("pk")
+    )
+    starts: dict[int, set[date]] = {}
+    for c in contracts:
+        raw_details = c.details if isinstance(c.details, dict) else {}
+        if raw_details.get("ledger_deleted") is True:
+            continue
+        d = _ledger_facts(c) if isinstance(c.details, dict) else {}
+        terms = d.get("terms") or {}
+        if not _signed(c) or is_main_contract(d) is not True or not isinstance(terms, dict):
+            continue
+        try:
+            pid = int(d.get("person_id", d.get("personId")))
+        except (TypeError, ValueError):
+            continue
+        if pid not in ids:
+            continue
+        start = _day(terms.get("starts_on"))
+        end = _day(terms.get("ends_on"))
+        stop = _day(terms.get("termination_effective_on"))
+        replace = _day(terms.get("replacement_effective_on"))
+        if (
+            start
+            and start <= as_of
+            and (not end or end >= as_of)
+            and (not stop or stop > as_of)
+            and (not replace or replace > as_of)
+        ):
+            starts.setdefault(pid, set()).add(start)
+    has_onboarding = set(
+        PendingOnboarding.objects.filter(person_id__in=ids).values_list("person_id", flat=True)
+    )
+    recruitments: dict[int, str] = {}
+    for pid in has_onboarding:
+        state, intake = _verified_intake(pid)
+        if state == "AVAILABLE" and intake and intake.recruitment_number:
+            recruitments[pid] = intake.recruitment_number
+    return {
+        pid: {
+            "recruitment_number": recruitments.get(pid),
+            "contract_start": next(iter(dates)).isoformat() if len(dates) == 1 else None,
+        }
+        for pid in ids
+        for dates in (starts.get(pid, set()),)
+    }

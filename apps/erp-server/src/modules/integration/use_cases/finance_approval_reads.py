@@ -33,7 +33,7 @@ from .finance_approval_records import finance_job_out
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 4
 LEASE_SECONDS = 120
-REVOCATIONS = {"REVERTED", "CANCELED", "DELETED"}
+REVOCATIONS = {"REVERTED", "CANCELED"}
 
 
 def _digest(value):
@@ -302,6 +302,20 @@ def observe_finance_approval_event(body: bytes):
         )
         if config is None:
             raise VerificationError("finance_approval_observation_not_configured")
+        from ..feishu.payroll_approval import payroll_notification_codes
+
+        if event.approval_code in payroll_notification_codes(
+            "finance", event.app_id, event.tenant_key
+        ):
+            from .approval_observation import (
+                record_approval_observation,
+                schedule_salary_verification,
+            )
+
+            row, created = record_approval_observation(event, config)
+            if created:
+                schedule_salary_verification(row)
+            return row
         event_key = _digest([event.app_id, event.tenant_key, event.event_id])
         existing = FinanceApprovalReadJob.objects.filter(event_key=event_key).first()
         if existing:
@@ -554,33 +568,39 @@ def _conflicting_revocation(record, snapshot):
         elif latest is None:
             return 0  # The latest confirmed withdrawal lacks a comparable timestamp.
     if latest is not None and (
-        type(snapshot["source_end_time"]) is not int
-        or snapshot["source_end_time"] <= 0
-        or snapshot["source_end_time"] <= latest
+        type(snapshot["source_end_time"]) is not int or snapshot["source_end_time"] <= latest
     ):
         return latest
     return None
 
 
-def _latest_success_end_time(record):
-    times = record.read_jobs.filter(state="SUCCEEDED").values_list(
-        "result_snapshot__source_end_time",
-        "result_snapshot__application__source_end_time",
-    )
-    latest = None
-    for current, legacy in times:
-        ts = current if current is not None else legacy
-        if type(ts) is int and ts > 0:
-            latest = ts if latest is None else max(latest, ts)
-    return latest
-
-
-def _is_stale_detail(record, snapshot):
-    new_time = snapshot.get("source_end_time")
-    if type(new_time) is not int or new_time <= 0:
+def _older_payment_detail(record, values, snapshot):
+    if snapshot["conclusion"] != "APPROVED" or record.last_success_at is None:
         return False
-    latest = _latest_success_end_time(record)
-    return latest is not None and new_time < latest
+    # Refreshing the same payment may legitimately change attachment metadata
+    # and source timestamps. Neither may lower the time bound for a future edit.
+    fields = (
+        "approved_amount",
+        "currency",
+        "project_code",
+        "project_name",
+        "source_applicant_open_id",
+    )
+    if record.conclusion == "APPROVED" and all(
+        getattr(record, key) == values[key] for key in fields
+    ):
+        return False
+    incoming = snapshot["source_end_time"] or 0
+    times = record.read_jobs.filter(
+        state="SUCCEEDED", result_snapshot__conclusion="APPROVED"
+    ).values_list(
+        "result_snapshot__source_end_time", "result_snapshot__application__source_end_time"
+    )
+    for current, legacy in times:
+        stamp = current if current is not None else legacy
+        if type(stamp) is int and stamp > incoming:
+            return True
+    return False
 
 
 def process_finance_approval_read_job(job_id):
@@ -648,11 +668,6 @@ def process_finance_approval_read_job(job_id):
                 record.save(update_fields=["conclusion"])
             _failed(record, job, "finance_approval_status_conflict", retryable=True)
             return
-        if snapshot is not None and _is_stale_detail(record, snapshot):
-            job.before_digest = record.source_digest
-            job.result_snapshot = {**job.result_snapshot, **snapshot}
-            _failed(record, job, "finance_approval_stale_detail", retryable=True)
-            return
         if error:
             if error == "part_time_attachment_changed" and values is not None:
                 from .finance_part_time_snapshot import approved_facts_differ
@@ -662,6 +677,11 @@ def process_finance_approval_read_job(job_id):
                 if approved_facts_differ(record, values, snapshot):
                     error = "part_time_source_discrepancy"
             _failed(record, job, error, retryable=retryable)
+            return
+        if _older_payment_detail(record, values, snapshot):
+            job.before_digest = record.source_digest
+            job.result_snapshot = {**job.result_snapshot, **snapshot}
+            _failed(record, job, "finance_approval_stale_detail", retryable=True)
             return
         if record.approval_type == "PROJECT_PAYMENT":
             from .finance_part_time_snapshot import archive_config_matches

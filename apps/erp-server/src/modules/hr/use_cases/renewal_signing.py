@@ -596,7 +596,7 @@ def maintain_renewal_signing():
         schedule_renewal_signing(renewal_id, attempt_id=attempt_id, followup_only=True)
 
 
-def _managed(actor, renewal_id, expected_round, expected_version):
+def _managed(actor, renewal_id, expected_round, expected_version, *, lock=True):
     from django.core.exceptions import PermissionDenied
 
     from .contract_renewals import _visible_people
@@ -604,7 +604,8 @@ def _managed(actor, renewal_id, expected_round, expected_version):
 
     if not permits_contract_action(actor, "hr.change_employmentcontract"):
         raise PermissionDenied
-    record = ContractRenewal.objects.select_for_update().filter(pk=renewal_id).first()
+    queryset = ContractRenewal.objects.select_for_update() if lock else ContractRenewal.objects
+    record = queryset.filter(pk=renewal_id).first()
     if (
         record is None
         or not _visible_people(actor).filter(pk=record_person_id(record.details)).exists()
@@ -618,12 +619,55 @@ def _managed(actor, renewal_id, expected_round, expected_version):
     return record
 
 
-@transaction.atomic
 def manage_renewal_signing(
     actor, renewal_id, *, action, expected_round, expected_version, reason, task_id=None
 ):
+    recovered_result = None
+    clean_task_id = task_id.strip() if isinstance(task_id, str) else ""
+    if action == "recover_task":
+        record = _managed(actor, renewal_id, expected_round, expected_version, lock=False)
+        if not reason.strip():
+            raise HttpError(422, "请填写办理依据")
+        attempt = RenewalSigningAttempt.objects.filter(
+            renewal=record, round_no=expected_round
+        ).first()
+        if attempt is None or attempt.state != "UNKNOWN" or not clean_task_id:
+            raise HttpError(409, "当前没有待核实的原发放请求")
+        try:
+            provider = integration.get_renewal_contract_provider()
+            if provider is None:
+                raise ValueError("provider_unconfigured")
+            recovered_result = provider.read_result(clean_task_id)
+        except HttpError:
+            raise
+        except Exception:
+            raise HttpError(503, "暂时无法核对法大大续签任务，请稍后重试") from None
+    return _commit_manage_renewal_signing(
+        actor,
+        renewal_id,
+        action=action,
+        expected_round=expected_round,
+        expected_version=expected_version,
+        reason=reason,
+        task_id=clean_task_id,
+        recovered_result=recovered_result,
+    )
+
+
+@transaction.atomic
+def _commit_manage_renewal_signing(
+    actor,
+    renewal_id,
+    *,
+    action,
+    expected_round,
+    expected_version,
+    reason,
+    task_id="",
+    recovered_result=None,
+):
     lock_renewal_updates()
-    record = _managed(actor, renewal_id, expected_round, expected_version)
+    record = _managed(actor, renewal_id, expected_round, expected_version, lock=True)
     reason = reason.strip()
     if not reason:
         raise HttpError(422, "请填写办理依据")
@@ -676,12 +720,19 @@ def manage_renewal_signing(
     elif action == "recover_task":
         if attempt is None or attempt.state != "UNKNOWN" or not task_id:
             raise HttpError(409, "当前没有待核实的原发放请求")
-        provider = integration.get_renewal_contract_provider()
-        result = provider.read_result(task_id)
-        if (result.task_id, result.reference, result.person_id) != (
-            task_id,
-            attempt.reference,
-            attempt.person_id,
+        if (
+            not isinstance(recovered_result, DirectContractResult)
+            or (
+                recovered_result.task_id,
+                recovered_result.reference,
+                recovered_result.person_id,
+            )
+            != (task_id, attempt.reference, attempt.person_id)
+            or (
+                recovered_result.completed_at is not None
+                and timezone.is_naive(recovered_result.completed_at)
+            )
+            or RenewalSigningAttempt.objects.filter(task_id=task_id).exclude(pk=attempt.pk).exists()
         ):
             raise HttpError(409, "任务与原续签请求或人员不匹配")
         attempt.task_id, attempt.state, attempt.issue = task_id, "LAUNCHED", ""

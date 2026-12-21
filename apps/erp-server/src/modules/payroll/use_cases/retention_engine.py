@@ -17,7 +17,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -44,6 +43,7 @@ from ..models import (
     PayrollSubsidyPolicyConfig,
 )
 from .attendance_fusion import sealed_attendance_fusion_for_month
+from .import_numbers import import_decimal
 from .payroll_access import (
     PERM_MANAGE_SUBSIDY_LEDGERS,
     PERM_VIEW_SUBSIDY_LEDGERS,
@@ -225,45 +225,18 @@ def _evaluate_tenure_for_month(tenure: PayrollRetentionTenure, ref_month: date) 
     return ("累计中", False)
 
 
-_STRICT_DAYS_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)$")
-
-
-def _parse_strict_days_cell(raw_text: str) -> Decimal | None:
-    """严格校验期初累计天数数值格式（合法千分位）与小数精度（最多 4 位）。"""
-    text = (raw_text or "").strip()
-    if not text or not _STRICT_DAYS_RE.fullmatch(text):
-        return None
-    try:
-        raw_dec = Decimal(text.replace(",", ""))
-    except (InvalidOperation, ValueError):
-        return None
-    if not raw_dec.is_finite():
-        return None
-    norm = raw_dec.normalize()
-    exp = norm.as_tuple().exponent
-    if isinstance(exp, int) and exp < -4:
-        return None
-    if raw_dec > Decimal("99999.9999"):
-        return None
-    return raw_dec.quantize(Decimal("0.0001"))
-
-
 def _converted_to_full_time_month(
     person: Person,
     ref_month: date,
     profile_versions: list[PayrollProfileVersion],
     employment_type: str,
-    *,
-    tenure_start: date | None = None,
+    hired_on: date | None,
 ) -> date | None:
-    """判断原实习生是否在本次任职区间内（tenure_start 至 ref_month 末）办理了「实习留任转全职」。"""
+    """判断原实习生是否在 ref_month 或之前办理了「实习留任转全职」。"""
     m_end = month_end_date(ref_month)
-    lower_bound = tenure_start or person.hire_date or person.probation_start_date
     # 1. 优先检查闭环一薪资档案版本（INTERN_RETENTION / CONVERSION 变为月薪）
     for ver in sorted(profile_versions, key=lambda v: (v.effective_from, v.version_no)):
-        if ver.effective_from > m_end:
-            continue
-        if lower_bound is not None and ver.effective_from < lower_bound:
+        if ver.effective_from > m_end or (hired_on and ver.effective_from < hired_on):
             continue
         if (
             ver.change_type
@@ -286,16 +259,12 @@ def _converted_to_full_time_month(
                 status="APPLIED",
             ).order_by("-effective_at")
         )
-        in_tenure_pcs: list[date] = []
         for pc in pcs:
             if pc.effective_at:
                 eff_date = timezone.localtime(pc.effective_at, SHANGHAI).date()
-                if lower_bound is not None and eff_date < lower_bound:
-                    continue
-                in_tenure_pcs.append(eff_date)
-                if eff_date <= m_end:
+                if eff_date <= m_end and (not hired_on or eff_date >= hired_on):
                     return eff_date.replace(day=1)
-        if in_tenure_pcs:
+        if pcs:
             return None
         return ref_month
 
@@ -336,6 +305,7 @@ def _recalculate_tenure_totals(
     ref_month: date,
     actor,
     opening_changed: bool = False,
+    exit_month: date | None = None,
 ) -> tuple[bool, bool]:
     """根据期初天数 + 按月已封口出勤日志重算累计天数、达标月与次月入档生效月。
 
@@ -352,18 +322,19 @@ def _recalculate_tenure_totals(
         source_kind=PayrollRetentionMonthlyLog.SourceKind.SEALED_FUSION
     )
     # 旧版重放可能已把入职前的日志写入新段。保留原始记录，重算时仅计本段出勤。
-    opening_before_hire = bool(
-        tenure.opening_cutoff_month is not None
-        and tenure.hire_date_snapshot is not None
-        and month_end_date(tenure.opening_cutoff_month) < tenure.hire_date_snapshot
-    )
     if tenure.hire_date_snapshot:
         logs_qs = logs_qs.filter(month__gte=tenure.hire_date_snapshot.replace(day=1))
-    if tenure.opening_cutoff_month is not None and not opening_before_hire:
+    if tenure.opening_cutoff_month is not None:
         logs_qs = logs_qs.filter(month__gt=tenure.opening_cutoff_month)
     logs = list(logs_qs.order_by("month", "pk"))
 
-    running = Decimal("0.0000") if opening_before_hire else tenure.opening_days
+    # 旧批次可能把前一段任职的期初也带入本段，不改旧导入凭证。
+    invalid_opening = bool(
+        tenure.opening_cutoff_month
+        and tenure.hire_date_snapshot
+        and tenure.opening_cutoff_month < tenure.hire_date_snapshot.replace(day=1)
+    )
+    running = Decimal("0") if invalid_opening else tenure.opening_days
     prev_qualified_month = tenure.qualified_month
     prev_threshold_snapshot = tenure.threshold_days_snapshot
     prev_monthly_amount = tenure.monthly_standard_amount
@@ -371,6 +342,7 @@ def _recalculate_tenure_totals(
     # 调高门槛不撤销历史达标。期初事实更正时，按各月当时的门槛重新判定。
     locked_historical_qualification = bool(
         not opening_changed
+        and not invalid_opening
         and prev_qualified_month is not None
         and policy.effective_from_month is not None
         and prev_qualified_month < policy.effective_from_month
@@ -383,11 +355,7 @@ def _recalculate_tenure_totals(
     )
 
     # 若期初导入本身已达到期初截止月对应政策门槛，按期初截止月计达标月（次月 1 日生效）
-    if (
-        first_qualified_month is None
-        and tenure.opening_cutoff_month is not None
-        and not opening_before_hire
-    ):
+    if first_qualified_month is None and tenure.opening_cutoff_month is not None:
         opening_threshold, _ = _resolve_retention_policy_for_month(
             tenure.opening_cutoff_month, policy, change_logs
         )
@@ -453,10 +421,11 @@ def _recalculate_tenure_totals(
             used_threshold = qualified_threshold or ref_threshold
             synced = _sync_profile_retention_safe(
                 person_id=tenure.person_id,
-                active=True,
+                # 补算旧月时只恢复该历史期间的资格，已离职档案不得重新激活。
+                active=exit_month is None,
                 amount=eff_monthly_amount,
                 effective_month=eff_month,
-                cancelled_month=None,
+                cancelled_month=exit_month,
                 note=(
                     f"{first_qualified_month:%Y-%m} 累计总出勤达 {fmt_days(running)} 天"
                     f"（门槛 {fmt_days(used_threshold)} 天），"
@@ -654,26 +623,13 @@ def import_retention_opening_days(
             )
             continue
 
-        assignment = assignments_by_pid.get(person.person_id)
-        hire_d = (
-            person.hire_date
-            or person.probation_start_date
-            or (assignment.effective_from if assignment is not None else None)
-        )
-        if hire_d is not None and month_end_date(cut_month) < hire_d:
-            errors.append(
-                {
-                    "row": row_num,
-                    "reason": (
-                        f"员工 {person.employee_no or person.name} 本次入职日期"
-                        f"（{hire_d:%Y-%m-%d}）晚于期初截止月 {cut_month:%Y-%m}，"
-                        "不可将入职前期初天数计入本次任职"
-                    ),
-                }
-            )
+        hire = person.hire_date or person.probation_start_date
+        if hire and cut_month < hire.replace(day=1):
+            errors.append({"row": row_num, "reason": "期初截止月早于当前任职段入职月份"})
             continue
-
-        if not is_daily_intern_person(person, latest_vers, assignment):
+        if not is_daily_intern_person(
+            person, latest_vers, assignments_by_pid.get(person.person_id)
+        ):
             errors.append(
                 {
                     "row": row_num,
@@ -695,9 +651,9 @@ def import_retention_opening_days(
             continue
         seen_person_ids.add(person.person_id)
 
-        days_dec = _parse_strict_days_cell(days_raw)
-        if days_dec is None:
-            errors.append({"row": row_num, "reason": f"累计出勤天数格式或精度无效：{days_raw}"})
+        days_dec = import_decimal(days_raw, money=False)
+        if days_dec is None or days_dec >= 1_000_000:
+            errors.append({"row": row_num, "reason": f"累计出勤天数格式无效：{days_raw}"})
             continue
         if days_dec < 0:
             errors.append({"row": row_num, "reason": "期初累计出勤天数不能为负数"})
@@ -941,8 +897,11 @@ def sync_retention_month(actor, *, month: str) -> dict:
         ) or person.employment_type
         # 有确切离职日时按最后工作月归档，历史重算不得把离职提前到所算月份。
         exit_date = exits.get(pid)
-        if emp_status == Person.EmploymentStatus.LEFT and not (exit_date and exit_date > m_end):
-            exit_month = exit_date.replace(day=1) if exit_date else ref_month
+        exit_month = exit_date.replace(day=1) if exit_date else None
+        if emp_status == Person.EmploymentStatus.LEFT and (
+            not exit_month or exit_month <= ref_month
+        ):
+            exit_month = exit_month or ref_month
             if current_tenure is not None and current_tenure.status not in {
                 PayrollRetentionTenure.Status.RESIGNED_RESET,
                 PayrollRetentionTenure.Status.CANCELLED_CONVERSION,
@@ -966,6 +925,10 @@ def sync_retention_month(actor, *, month: str) -> dict:
                 )
                 resigned_reset_count += 1
                 processed_count += 1
+            continue
+
+        if exit_month and current_tenure is None and prior_reset_boundary:
+            # 已清零归档的任职段只读，重跑旧月不得新建在职段。
             continue
 
         # 情况 1.5：同周期离职再入职 → 强制归档旧段清零，随后从 0 建新段
@@ -1027,13 +990,8 @@ def sync_retention_month(actor, *, month: str) -> dict:
             PayrollRetentionTenure.Status.CANCELLED_CONVERSION,
             PayrollRetentionTenure.Status.RESIGNED_RESET,
         }:
-            conv_floor = current_tenure.hire_date_snapshot or latest_hire or prior_reset_boundary
             conv_month = _converted_to_full_time_month(
-                person,
-                ref_month,
-                versions_by_person.get(pid, []),
-                employment_type,
-                tenure_start=conv_floor,
+                person, ref_month, versions_by_person.get(pid, []), employment_type, start
             )
             if conv_month is not None and conv_month <= ref_month:
                 current_tenure.status = PayrollRetentionTenure.Status.CANCELLED_CONVERSION
@@ -1104,6 +1062,7 @@ def sync_retention_month(actor, *, month: str) -> dict:
             change_logs=change_logs,
             ref_month=ref_month,
             actor=user,
+            exit_month=exit_month,
         )
         if newly_qual:
             newly_qualified_count += 1

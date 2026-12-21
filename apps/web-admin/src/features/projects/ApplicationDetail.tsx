@@ -1,3 +1,4 @@
+import { ApprovalHistory } from "../todos/ApprovalProgress";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Typography } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
@@ -12,16 +13,20 @@ import { CodeValue } from "../../shared/presentation/DataValue";
 import "./application-detail.css";
 import { SubprojectApplication } from "./SubprojectApplication";
 import { PmoPmSelect } from "./PmoPmSelect";
+import { UnifiedApplication } from "./UnifiedApplication";
 
 type ApplicationFields = Omit<Schema["ApplicationUpdate"], "version">;
 
-export function ApplicationDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
+export function ApplicationDetail({ id, navigate, allowChildren = false, enableUnified = false }: { id: number; navigate: (path: string) => void; allowChildren?: boolean; enableUnified?: boolean }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.application(id, signal), [id]), { refreshOnPermissionsChanged: true });
   // The draft form remounts on refresh. Keep the outcome of its submission here.
   const mutation = useMutation(state.deny);
   if (!state.data) return <ResourceState error={state.error} reload={() => { mutation.reset(); state.reload(); }} />;
   const props = { application: state.data, navigate, reload: state.reload };
+  if (state.data.initiation_source || (enableUnified && state.data.flow_revision === 7 && state.data.can_edit))
+    return <UnifiedApplication {...props} key={state.data.version} deny={state.deny} allowChildren={allowChildren} pmo={state.data.initiation_entry === "PMO"} child={state.data.project_type === "SUBPROJECT"} />;
   return <div className="application-detail-page">
+    <ApprovalHistory objectType="project_initiation_request" objectId={id}/>
     {state.data.project_type === "SUBPROJECT"
       ? <SubprojectApplication {...props} deny={state.deny} />
       : <OrdinaryApplicationDetail {...props} mutation={mutation} />}

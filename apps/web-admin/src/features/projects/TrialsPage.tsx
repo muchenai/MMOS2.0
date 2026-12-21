@@ -1,3 +1,4 @@
+import { ApprovalHistory } from "../todos/ApprovalProgress";
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Modal, Select, Space, Table, Tag } from "antd";
 import { CommercialListPage, DateInput, ObjectDetailPage, ProjectNameCell } from "@mmos/ui";
@@ -23,9 +24,9 @@ import "./project-list.css";
 
 type TrialListItem = Schema["TrialListItem"];
 type TrialStatus = Schema["TrialStatus"];
-const trialStatuses: TrialStatus[] = ["IN_PROGRESS", "RETROSPECTIVE", "SUCCEEDED", "FAILED"];
+const trialStatuses: TrialStatus[] = ["IN_PROGRESS", "PENDING_PMO_CONFIRM", "RETROSPECTIVE", "SUCCEEDED", "FAILED"];
 const projectStatuses: Schema["ProjectStatus"][] = [
-  "TRIAL", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING",
+  "TRIAL", "TRIAL_FAILURE_REVIEW", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING",
   "WAITING_START", "OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED",
   "CLOSED",
 ];
@@ -105,7 +106,12 @@ function useTrialQuotationResult(canViewQuotation: boolean, navigate: (path: str
   const afterResult = (result?: Schema["TrialOut"]) => {
     setQuotationNotice(undefined);
     quotationCheck.current?.abort();
-    if (result?.result !== "SUCCESS" || !quotationAccess.current) return;
+    if (result?.result !== "SUCCESS") return;
+    if (result.project_status === "WAITING_START") {
+      navigate('/projects/' + result.project_id + '/startup/MANAGEMENT');
+      return;
+    }
+    if (!quotationAccess.current) return;
     const controller = new AbortController();
     quotationCheck.current = controller;
     // Operation permission alone does not guarantee access to this project's quotation.
@@ -366,6 +372,7 @@ export function TrialDetail({
     >
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       {quotationNotice && <Alert type="info" showIcon title={quotationNotice} />}
+      <ApprovalHistory objectType="project_trial" objectId={trial.trial_id}/>
       <TrialOverview trial={trial} />
     </ObjectDetailPage></div>
   );

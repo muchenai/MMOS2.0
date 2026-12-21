@@ -227,3 +227,62 @@ def test_partial_invoice_receipt_checks_same_day_and_account(actor, account, deb
         args.update(cash_entry_id=original.pk, cash_entry_version=original.version)
     assert services.register_invoice_receipt(actor, invoice_id, args)["received_amount"] == "80.00"
     assert CashJournalEntry.objects.count() == (1 if match == "partial" else 2)
+
+
+def test_existing_split_credits_cover_one_invoice(actor, account, debts):
+    for key, amount in [("first", "10.00"), ("second", "20.00")]:
+        confirm(
+            actor, preview(actor, account, key=key, reference=key, amount=amount), key="post-" + key
+        )
+    debt = debts[0]
+    invoice_id = debt.invoice_allocation.invoice_id
+    args = invoice_payload(
+        debt,
+        "30.00",
+        bank_account_id=account.pk,
+        received_on="2026-11-01",
+        payer="测试方",
+        summary="测试",
+    )
+    with pytest.raises(HttpError, match="已有可分配收入"):
+        services.register_invoice_receipt(actor, invoice_id, args)
+    assert services.bank_balances(actor)["total_balance"] == "130.00"
+    assert not SettlementReceipt.objects.exists()
+
+
+def test_target_advance_reversal_leaves_bank_facts_intact(actor):
+    pmo, _, reviewer, project, quote, batch, _, invoice, _ = financial_project(paid=False)
+    receipt = SettlementReceipt.objects.create(
+        project=project,
+        amount="100.00",
+        actor=reviewer,
+        evidence_url="https://example.com/transfer",
+        reason="预收",
+        received_on=invoice["issued_on"],
+        reference="INTERNAL:review",
+        idempotency_key="quotation-transfer:review",
+        request_hash="review",
+        source_kind="INTERNAL_TRANSFER",
+    )
+    services.settlement_allocate_receipt(
+        actor,
+        receipt.pk,
+        dict(
+            version=receipt.version,
+            allocations=[
+                dict(receivable_id=invoice["allocations"][0]["receivable_id"], amount="100.00")
+            ],
+        ),
+    )
+    line = receipt.allocations.get()
+    with pytest.raises(HttpError):
+        services.settlement_reverse_allocation(actor, line.pk, reverse_payload(line.version))
+    amend(pmo, project, quote, batch, "80.00")
+    assert services.settlement_receipt_detail(actor, receipt.pk)["allocations"][0]["can_reverse"]
+    result = services.settlement_reverse_allocation(actor, line.pk, reverse_payload(line.version))
+    assert result["unallocated_amount"] == "100.00" and result["status"] == "POSTED"
+    assert not receipt.allocations.filter(status="POSTED").exists()
+    assert not CashJournalEntry.objects.exists()
+    line.refresh_from_db()
+    with pytest.raises(HttpError):
+        services.settlement_reverse_allocation(actor, line.pk, reverse_payload(line.version))

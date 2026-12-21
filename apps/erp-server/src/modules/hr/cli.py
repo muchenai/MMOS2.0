@@ -4,11 +4,30 @@ from __future__ import annotations
 
 from erp_server.command_contracts import OperationSpec
 
-from . import cli_onboarding_contracts, cli_people, cli_recruiting_training
+from . import (
+    cli_contract_batches,
+    cli_contract_scenarios,
+    cli_contract_templates,
+    cli_onboarding_contracts,
+    cli_people,
+    cli_recruiting_training,
+)
 
-_SUBMODULES = (cli_recruiting_training, cli_onboarding_contracts, cli_people)
+_SUBMODULES = (
+    cli_recruiting_training,
+    cli_onboarding_contracts,
+    cli_people,
+    cli_contract_templates,
+    cli_contract_batches,
+    cli_contract_scenarios,
+)
 ALL_SPECS: tuple[OperationSpec, ...] = (
-    cli_recruiting_training.SPECS + cli_onboarding_contracts.SPECS + cli_people.SPECS
+    cli_recruiting_training.SPECS
+    + cli_onboarding_contracts.SPECS
+    + cli_people.SPECS
+    + cli_contract_templates.SPECS
+    + cli_contract_batches.SPECS
+    + cli_contract_scenarios.SPECS
 )
 
 
@@ -46,12 +65,18 @@ def cli_upload_command_with_reference(
         return cli_onboarding_contracts.handle_upload_with_reference(
             actor, command_id, params, upload=upload
         )
+    if command_id in cli_contract_templates.COMMAND_IDS:
+        return cli_contract_templates.handle_upload_with_reference(
+            actor, command_id, params, upload=upload
+        )
     raise ValueError(f"Unknown hr upload command: {command_id}")
 
 
 def cli_upload_result_from_reference(actor, command_id: str, reference: dict):
     if command_id in cli_onboarding_contracts.COMMAND_IDS:
         return cli_onboarding_contracts.handle_upload_result(actor, command_id, reference)
+    if command_id in cli_contract_templates.COMMAND_IDS:
+        return cli_contract_templates.handle_upload_result(actor, command_id, reference)
     raise ValueError(f"Unknown hr upload result command: {command_id}")
 
 
@@ -84,6 +109,8 @@ def cli_upload_command_result(actor, command_id: str, idempotency_key: str):
         "hr.onboarding-material.attachment-corrections.create",
         "hr.historical-contract.create",
         "hr.historical-contract.update",
+        "hr.contract-templates.create",
+        "hr.contract-templates.versions.upload",
     }:
         return {"status": "NOT_OBSERVED"}
     raise ValueError(f"Unknown hr upload lookup: {command_id}")

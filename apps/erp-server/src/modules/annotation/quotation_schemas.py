@@ -118,6 +118,7 @@ class QuotationHistoryOut(Schema):
 
 
 class QuotationListItem(Schema):
+    is_deferred: bool = Field(default_factory=bool)
     flow_revision: int = 1
     project_type: Literal["ORDINARY", "SUBPROJECT"]
     project_id: int
@@ -154,7 +155,8 @@ class QuotationEventOut(Schema):
 
 class QuotationOut(QuotationListItem):
     quotation_policy: QuotationDecisionOut | None = None
-    source_type: Literal["ORDINARY", "SUBPROJECT", "HISTORICAL_IMPORT"]
+    is_deferred_completion: bool = Field(default_factory=bool)
+    source_type: Literal["INITIATION", "ORDINARY", "SUBPROJECT", "HISTORICAL_IMPORT"]
     source_application_id: int | None
     requires_signing_confirmation: bool = False
     signing_required_at_review: bool | None = None

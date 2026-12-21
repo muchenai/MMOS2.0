@@ -500,6 +500,72 @@ def test_recovery_dispatch_waits_for_commit(
     assert called == [j.pk]
 
 
+@pytest.mark.parametrize("stale_seconds", [0, 300])
+def test_overlapping_recovery_publishes_last_dispatch_only_once(
+    request_fixture, monkeypatch, django_capture_on_commit_callbacks, stale_seconds
+):
+    from modules.annotation import tasks
+
+    job = request_fixture.job()
+    job.dispatch_attempt, job.dispatch_status = 3, "FAILED"
+    job.save()
+    sent = []
+    monkeypatch.setattr(tasks.execute_output_sync_task, "delay", sent.append)
+    with django_capture_on_commit_callbacks(execute=False) as pending:
+        assert services.recover_output_sync_jobs(stale_seconds=stale_seconds) == 1
+        # Zero delay deliberately forces a newer reservation before the old callback.
+        assert services.recover_output_sync_jobs(stale_seconds=stale_seconds) == int(
+            not stale_seconds
+        )
+    for publish in pending:
+        publish()
+        publish()  # Duplicate delivery of the same callback cannot consume another slot.
+    job.refresh_from_db()
+    assert sent == [job.pk]
+    assert (job.status, job.dispatch_status, job.dispatch_attempt) == ("QUEUED", "SENT", 4)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_recovery_reservation_is_visible_to_another_connection_before_publish(
+    request_fixture, monkeypatch
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from django.db import connections
+
+    from modules.annotation import tasks
+    from modules.annotation.use_cases import output_dispatch
+
+    job = request_fixture.job()
+    sent = []
+    monkeypatch.setattr(tasks.execute_output_sync_task, "delay", sent.append)
+    publish = output_dispatch.enqueue_output_sync
+    committed, release = Event(), Event()
+
+    def paused(job_id, **kwargs):
+        committed.set()
+        assert release.wait(10)
+        return publish(job_id, **kwargs)
+
+    def recover():
+        try:
+            return services.recover_output_sync_jobs()
+        finally:
+            connections.close_all()
+
+    monkeypatch.setattr(output_dispatch, "enqueue_output_sync", paused)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(recover)
+        try:
+            assert committed.wait(10)
+            assert services.recover_output_sync_jobs() == 0
+        finally:
+            release.set()
+        assert first.result(timeout=10) == 1
+    assert sent == [job.pk]
+
+
 def test_notification_last_queued_dispatch_cannot_remain_forever(request_fixture):
     from datetime import timedelta
 

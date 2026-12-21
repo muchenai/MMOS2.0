@@ -16,6 +16,11 @@ def test_only_retired_business_entries_declare_available_targets():
     specs = services.command_specs()
     mapped = [spec for spec in specs.values() if spec.replacement_commands]
     assert len(mapped) == 15
+    creation = specs["project.create"]
+    assert "application.unified" in creation.reason
+    assert {"application.unified", "requirement.claim", "subproject.application.save"} <= set(
+        creation.replacement_commands
+    )
     assert all(spec.availability == "not_enabled" for spec in mapped)
     assert all(
         specs[target].availability == "available"

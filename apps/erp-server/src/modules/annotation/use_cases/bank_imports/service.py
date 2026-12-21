@@ -38,6 +38,7 @@ from ...models.bank_imports import (
 )
 from ...models.banking import BankAccount, BankTransfer
 from ...models.cash_journal import CashJournalEntry
+from ..banking.balances import missing_duplicate_source
 from ..banking.timing import ambiguous_times, booked_times, statement_time
 from ..operations.cash_balance import lock_cash_book
 from .parsers import MAX_UPLOAD, StatementError, parse_statement
@@ -263,19 +264,21 @@ def _has_legacy_rows(rows):
     return any(row.has_time is None and row.status in PARSED_PREVIEW_STATES for row in rows)
 
 
-def _serialize(actor, batch, *, include_rows=True, access=None, actions=None, decisions=None):
+def _serialize(
+    actor, batch, *, include_rows=True, access=None, actions=None, decisions=None, candidates=None
+):
     access = access if access is not None else _disclosure(actor)
     actions = actions if actions is not None else _action_access(actor)
     rows = list(batch.rows.defer("raw").order_by("row_number")) if include_rows else []
     expired = batch.status == "PREVIEW" and (
-        _has_legacy_rows(rows) if include_rows else batch.legacy_count > 0
+        batch.parser_revision != BankImportBatch.PARSER_REVISION
+        or (_has_legacy_rows(rows) if include_rows else batch.legacy_count > 0)
     )
     can_review = batch.status == "PREVIEW" and not expired
-    candidates = (
-        _candidate_map(rows, batch.account_id)
-        if include_rows and can_review and _full(access, "cash", MATCH_FIELDS)
-        else {}
-    )
+    if include_rows and can_review and candidates is None and _full(access, "cash", MATCH_FIELDS):
+        # A later manual posting or another import may change the decision
+        # required for this preview. Do not mutate the captured source rows.
+        candidates = _classify_preview(batch, rows)
     compare = _can_compare(access)
     if can_review and rows and compare:
         _project_balances(batch.account, rows, decisions)
@@ -308,7 +311,7 @@ def _serialize(actor, batch, *, include_rows=True, access=None, actions=None, de
             message=row.message,
             entry_id=row.entry_id,
             candidate_entry_ids=_candidates(row, candidates)
-            if can_review and _full(access, "cash", MATCH_FIELDS)
+            if candidates and _full(access, "cash", MATCH_FIELDS)
             else [],
         )
         out_rows.append(value)
@@ -368,7 +371,8 @@ def _serialize(actor, batch, *, include_rows=True, access=None, actions=None, de
             access,
         ),
         warnings=[*batch.warnings, EXPIRED_PREVIEW] if expired else batch.warnings,
-        completeness_pending=batch.completeness_pending,
+        completeness_pending=batch.completeness_pending
+        or (batch.status == "CONFIRMED" and getattr(batch, "missing_duplicate", False)),
         created_at=batch.created_at,
         confirmed_at=batch.confirmed_at,
         cancelled_at=batch.cancelled_at,
@@ -459,6 +463,20 @@ def _classify(batch, row, context, *, seen=None, repeated=False):
     return "READY", ""
 
 
+def _classify_preview(batch, rows):
+    context = _duplicate_context(batch, rows)
+    counts = Counter(row.fingerprint for row in rows if row.status != "ERROR")
+    seen = {}
+    for row in rows:
+        row.status, row.message = _classify(
+            batch, row, context, seen=seen, repeated=counts[row.fingerprint] > 1
+        )
+        identity = _identity_key(batch, row)
+        if identity and row.status != "ERROR":
+            seen.setdefault(identity, row.fingerprint)
+    return context["candidates"]
+
+
 def bank_import_preview(actor, account_id, uploaded, *, idempotency_key):
     services.require_bank_action(actor, "import")
     key = _key(idempotency_key)
@@ -506,7 +524,7 @@ def bank_import_preview(actor, account_id, uploaded, *, idempotency_key):
             )
             if batch:
                 _remember(actor, key, digest, batch)
-                return _serialize(actor, batch)
+                return bank_import_detail(actor, batch.pk)
             path = default_storage.save(
                 f"bank-statements/{uuid.uuid4().hex}.xlsx", ContentFile(source)
             )
@@ -521,8 +539,6 @@ def bank_import_preview(actor, account_id, uploaded, *, idempotency_key):
                 warnings=statement.warnings,
                 created_by=actor,
             )
-            counts = Counter(row.fingerprint for row in statement.rows if row.valid)
-            seen = {}
             rows = []
             for parsed in statement.rows:
                 row = BankImportRow(
@@ -546,22 +562,11 @@ def bank_import_preview(actor, account_id, uploaded, *, idempotency_key):
                     message=parsed.error,
                 )
                 rows.append(row)
-            context = _duplicate_context(batch, rows)
-            for row in rows:
-                row.status, row.message = _classify(
-                    batch,
-                    row,
-                    context,
-                    seen=seen,
-                    repeated=bool(row.fingerprint and counts[row.fingerprint] > 1),
-                )
-                identity = _identity_key(batch, row)
-                if identity and row.status != "ERROR":
-                    seen.setdefault(identity, row.fingerprint)
+            candidates = _classify_preview(batch, rows)
             BankImportRow.objects.bulk_create(rows)
             _remember(actor, key, digest, batch)
             _audit(actor, "previewed", batch)
-            return _serialize(actor, batch)
+            return _serialize(actor, batch, candidates=candidates)
     except Exception:
         if path:
             default_storage.delete(path)
@@ -572,7 +577,12 @@ def bank_import_detail(actor, batch_id):
     services.require_bank_action(actor, "import")
     return _serialize(
         actor,
-        get_object_or_404(BankImportBatch.objects.select_related("account__bank"), pk=batch_id),
+        get_object_or_404(
+            BankImportBatch.objects.select_related("account__bank").annotate(
+                missing_duplicate=missing_duplicate_source()
+            ),
+            pk=batch_id,
+        ),
     )
 
 
@@ -583,6 +593,7 @@ def bank_imports(actor, *, account_id=None, offset=0, limit=50):
     batches = (
         BankImportBatch.objects.select_related("account__bank")
         .annotate(
+            missing_duplicate=missing_duplicate_source(),
             row_count=Count("rows"),
             legacy_count=Count(
                 "rows",
@@ -625,7 +636,7 @@ def bank_import_confirm(actor, batch_id, data):
     if batch.version != data["version"] or batch.status != "PREVIEW":
         raise HttpError(409, "导入批次已变更，请刷新")
     rows = list(batch.rows.select_for_update().order_by("row_number"))
-    if _has_legacy_rows(rows):
+    if batch.parser_revision != BankImportBatch.PARSER_REVISION or _has_legacy_rows(rows):
         raise HttpError(409, EXPIRED_PREVIEW)
     decisions = {item["row_id"]: item for item in data["decisions"]}
     if len(decisions) != len(data["decisions"]) or set(decisions) != {row.pk for row in rows}:
@@ -754,7 +765,7 @@ def _linked_effects(entry):
     return (
         entry.allocations.filter(is_active=True).exists()
         or entry.receipt_projections.exists()
-        or entry.returns.exists()
+        or entry.returns.filter(status="ACTIVE").exists()
         or entry.original_entry_id
         or entry_transfer_intent(entry)
         or BankTransfer.objects.filter(status="ACTIVE").filter(outgoing_entry=entry).exists()

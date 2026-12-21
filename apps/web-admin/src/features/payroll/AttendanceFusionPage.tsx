@@ -287,7 +287,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
     }
   }
 
-  function resetImportModal() {
+  function resetResignedImport() {
     setImportOpen(false);
     setImportFile(null);
     setImportNote('');
@@ -295,9 +295,9 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
   }
 
   function handleMonthChange(val: Dayjs | null) {
-    if (!val) return;
+    if (!val || importSubmitting) return;
+    resetResignedImport();
     setActionError(null);
-    resetImportModal();
     setMonth(val.format('YYYY-MM'));
     setPage(1);
   }
@@ -424,9 +424,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
       } else {
         message.success(`历史离职考勤补录成功（第 ${res.version} 版），共匹配 ${res.matched_count} 人`);
       }
-      setImportOpen(false);
-      setImportFile(null);
-      setImportNote('');
+      resetResignedImport();
       reloadAll();
     } catch (err) {
       setImportError(errorMessage(err, '导入历史离职考勤失败'));
@@ -661,6 +659,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                 picker="month"
                 allowClear={false}
                 value={dayjs(month, 'YYYY-MM')}
+                disabled={importSubmitting}
                 onChange={handleMonthChange}
               />
             </Space>
@@ -894,15 +893,23 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
             !precheckState.data ? (
               <ResourceState error={precheckState.error} reload={precheckState.reload} />
             ) : ruleGroups.length === 0 ? (
-              <Alert
-                type={overview?.last_precheck_at ? 'success' : 'info'}
-                showIcon
-                title={
-                  overview?.last_precheck_at
-                    ? `${month} 考勤核查已通过，未发现待处理错误或复核提醒`
-                    : `${month} 尚未核查本月考勤，请点击右上角「开始核查」`
-                }
-              />
+              overview && !overview.calendar_ready ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  title={`请先补齐 ${month} 企业工作日历后再执行核查与封口`}
+                />
+              ) : (
+                <Alert
+                  type={overview?.last_precheck_at ? 'success' : 'info'}
+                  showIcon
+                  title={
+                    overview?.last_precheck_at
+                      ? `${month} 考勤核查已通过，未发现待处理错误或复核提醒`
+                      : `${month} 尚未核查本月考勤，请点击右上角「开始核查」`
+                  }
+                />
+              )
             ) : (
               <Collapse
                 activeKey={activeRuleKeys}
@@ -1621,9 +1628,10 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
         cancelText="取消"
         width={560}
         confirmLoading={importSubmitting}
-        okButtonProps={{ disabled: !importFile }}
         onOk={handleSubmitResignedImport}
-        onCancel={resetImportModal}
+        okButtonProps={{ disabled: !importFile }}
+        cancelButtonProps={{ disabled: importSubmitting }}
+        onCancel={() => { if (!importSubmitting) resetResignedImport(); }}
         destroyOnHidden
       >
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
@@ -1636,12 +1644,8 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
           />
           <Upload
             maxCount={1}
+            disabled={importSubmitting}
             accept=".xlsx,.csv"
-            fileList={
-              importFile
-                ? [{ uid: `${month}-${importFile.name}`, name: importFile.name, status: 'done' }]
-                : []
-            }
             beforeUpload={file => {
               setImportFile(file);
               setImportError(null);
@@ -1654,6 +1658,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
           <Input.TextArea
             rows={2}
             placeholder="选填：导入说明（如 上线前 11 月离职职能人员飞书后台导出补录）"
+            disabled={importSubmitting}
             value={importNote}
             onChange={e => setImportNote(e.target.value)}
             maxLength={500}

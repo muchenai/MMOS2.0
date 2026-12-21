@@ -185,6 +185,18 @@ DESCRIPTIONS = {
         "独立维护五险参保档案与调基、同步两轮增减员待办、上传受控回执凭证确认办结、"
         "批量导入重庆/成都双模板实缴明细与税票、核验关闭 5 类对账预警及推送提醒。"
     ),
+    "hr.view_contract_templates": (
+        "独立查看合同模板不可变版本、发送规则与签约主体电子签配置；"
+        "不包含员工敏感资料或员工合同列表查看权限。"
+    ),
+    "hr.manage_contract_templates": (
+        "独立上传、体检、发布与停用合同模板版本，维护多维发送规则与签约主体电子签配置；"
+        "不包含员工敏感资料或员工合同列表查看权限。"
+    ),
+    "hr.dispatch_contracts": (
+        "用于批量发合同、外部合同认领及获取员工催签链接；"
+        "需配合对应业务范围权限使用，不得绕过签约主体与防重校验。"
+    ),
     "hr.manage_people": "人员基础资料维护配置，不包含工资、薪资明细或完整简历权限。",
     "hr.manage_assignment": (
         "主任职维护配置，涉及部门、职位、主管及任职历史；不等于人员离职处理。"
@@ -194,6 +206,11 @@ DESCRIPTIONS = {
     "iam.view_permission_management": (
         "查看权限配置与授权来源，不授予发布权限；当前配置发布仍限有效超级管理员。"
     ),
+    "approval.view_project_team_history": "查看项目团队共享历史，仍需单据查看权限和有效项目范围。",
+    "approval.view_hr_team_history": "查看人事共享历史，仍按人员和单据范围过滤。",
+    "approval.view_finance_team_history": "查看财务共享工作项，仍需财务及开票查看范围。",
+    "audit.view_businessoperation": "在审计中心查阅业务操作与受控差异，另需审计入口权限。",
+    "audit.export_businessoperation": "导出已获查看权限的业务操作摘要，敏感原值不导出。",
     "audit.view_auditevent": ("安全日志查看配置；具体可见范围以业务实际接入及授权校验为准。"),
     "audit.view_all_audit_events": ("全量安全日志查看配置，可能包含其他人员的安全操作记录。"),
 }

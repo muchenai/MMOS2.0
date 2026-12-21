@@ -60,25 +60,40 @@ def enqueue_project_group(request_id):
         row = ProjectGroupRequest.objects.select_for_update().get(pk=request_id)
         if row.state != "PENDING" or row.attempt_started_at or row.delivery_attempts >= 3:
             return
+        # An earlier successful publication can still be waiting on the worker.
+        # A member-read retry starts a new round after that delivery was consumed.
+        retrying = row.reason_code == "member_status_retry_pending"
+        queued = row.delivery_at is not None and not retrying and not row.delivery_error
         if (
-            row.reason_code == "member_status_retry_pending"
+            (retrying or queued)
             and row.delivery_at
             and row.delivery_at > now - timedelta(minutes=5)
         ):
             return
         row.delivery_attempts += 1
         row.delivery_at = now
+        row.delivery_error = False
         row.reason_code = ""
-        row.save(update_fields=["delivery_attempts", "delivery_at", "reason_code", "updated_at"])
+        row.save(
+            update_fields=[
+                "delivery_attempts",
+                "delivery_at",
+                "delivery_error",
+                "reason_code",
+                "updated_at",
+            ]
+        )
     try:
         execute_project_group_task.delay(str(request_id))
     except Exception:
-        ProjectGroupRequest.objects.filter(pk=request_id, state="PENDING").update(
-            delivery_error=True
-        )
+        if not queued:
+            ProjectGroupRequest.objects.filter(
+                pk=request_id,
+                state="PENDING",
+                delivery_attempts=row.delivery_attempts,
+                reason_code="",
+            ).update(delivery_error=True)
         logger.warning("Project group queue delivery failed request=%s", request_id)
-    else:
-        ProjectGroupRequest.objects.filter(pk=request_id).update(delivery_error=False)
 
 
 @transaction.atomic
@@ -433,11 +448,17 @@ def recover_project_group_deliveries(*, limit=100):
     for row in (
         ProjectGroupRequest.objects.filter(state="PENDING", attempt_started_at__isnull=True)
         .filter(Q(delivery_at__isnull=True) | Q(delivery_at__lt=stale))
+        .filter(Q(delivery_attempts__lt=3) | Q(delivery_error=True))
         .order_by("created_at")[:limit]
     ):
         if row.delivery_attempts >= 3:
             ProjectGroupRequest.objects.filter(
-                pk=row.pk, state="PENDING", attempt_started_at__isnull=True
+                pk=row.pk,
+                state="PENDING",
+                attempt_started_at__isnull=True,
+                delivery_error=True,
+                delivery_attempts=row.delivery_attempts,
+                delivery_at=row.delivery_at,
             ).update(state="FAILED", reason_code="delivery_exhausted")
         else:
             enqueue_project_group(row.pk)

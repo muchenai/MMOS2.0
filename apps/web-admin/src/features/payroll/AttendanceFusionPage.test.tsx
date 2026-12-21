@@ -1,5 +1,5 @@
-import { ConfigProvider } from 'antd';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ConfigProvider } from 'antd';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../app/AppRoutes';
 import { buildNavigation } from '../../app/navigation';
@@ -330,7 +330,7 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     expect(screen.getByText('免打卡/休息日')).toBeInTheDocument();
   });
 
-  it('disables fusion export when fusion_row_count is 0 and formats functional import created_at in Beijing time', async () => {
+  function mockEmptyFusion() {
     get.mockImplementation((path: string) => {
       if (path === '/api/v1/payroll/attendance-fusion/overview') {
         return Promise.resolve(
@@ -410,7 +410,38 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
       }
       return Promise.resolve(ok({ month: '2026-08', total: 0, items: [] }));
     });
+  }
 
+  it('discards an unsubmitted file and its note when closing the resigned import', async () => {
+    mockEmptyFusion();
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <AttendanceFusionPage />
+      </ConfigProvider>,
+    );
+    await screen.findByText(/尚未核查本月考勤/);
+    fireEvent.click(screen.getByRole('tab', { name: '飞书打卡与离职补录' }));
+    const open = () => fireEvent.click(screen.getByRole('button', { name: '导入历史离职考勤表' }));
+    open();
+    const submit = await screen.findByRole('button', { name: '开始校验并导入' });
+    expect(submit).toBeDisabled();
+    const file = new File(['测试'], 'discarded.csv', { type: 'text/csv' });
+    const input = document.querySelector<HTMLInputElement>('input[type=file]');
+    if (!input) throw new Error('缺少文件选择框');
+    fireEvent.change(input, { target: { files: [file] } });
+    await screen.findByText(file.name);
+    fireEvent.change(screen.getByPlaceholderText(/导入说明/), { target: { value: '取消本次' } });
+    expect(submit).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    open();
+    expect(await screen.findByRole('button', { name: '开始校验并导入' })).toBeDisabled();
+    expect(screen.queryByText(file.name)).toBeNull();
+    expect(screen.getByPlaceholderText(/导入说明/)).toHaveValue('');
+  });
+
+  it('disables fusion export when fusion_row_count is 0 and formats functional import created_at in Beijing time', async () => {
+    mockEmptyFusion();
     render(<AttendanceFusionPage />);
     await screen.findByText(/尚未核查本月考勤/);
 
@@ -536,5 +567,74 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it('does not render green precheck passed banner when company calendar is incomplete', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/api/v1/payroll/attendance-fusion/overview') {
+        return Promise.resolve(
+          ok({
+            month: '2026-12',
+            status: 'COLLECTING',
+            version: 1,
+            calendar_ready: false,
+            calendar_working_days: 0,
+            calendar_missing_days: ['2026-12-01', '2026-12-02'],
+            precheck_run_seq: 1,
+            last_precheck_at: '2026-12-17T10:00:00+08:00',
+            blocking_issue_count: 0,
+            warning_issue_count: 0,
+            pending_late_review_count: 0,
+            baseline_frozen: false,
+            baseline_frozen_at: null,
+            sealed_at: null,
+            fusion_generated_at: null,
+            fusion_row_count: 0,
+            latest_push: null,
+            latest_functional_import: null,
+            can_manage: true,
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/precheck/issues') {
+        return Promise.resolve(
+          ok({
+            month: '2026-12',
+            cycle_status: 'COLLECTING',
+            run_seq: 1,
+            last_precheck_at: '2026-12-17T10:00:00+08:00',
+            blocking_count: 0,
+            warning_count: 0,
+            normal_count: 0,
+            groups: [],
+            items: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/baseline/diff') {
+        return Promise.resolve(
+          ok({
+            month: '2026-12',
+            baseline_frozen: false,
+            baseline_frozen_at: null,
+            added_count: 0,
+            modified_count: 0,
+            removed_count: 0,
+            unchanged_count: 0,
+            pending_late_changes: [],
+            items: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/functional/imports') {
+        return Promise.resolve(ok({ month: '2026-12', items: [] }));
+      }
+      return Promise.resolve(ok({ month: '2026-12', total: 0, items: [] }));
+    });
+
+    render(<AttendanceFusionPage />);
+    expect(await screen.findByText(/企业工作日历尚未配置完整/)).toBeInTheDocument();
+    expect(await screen.findByText(/请先补齐 .* 企业工作日历后再执行核查与封口/)).toBeInTheDocument();
+    expect(screen.queryByText(/考勤核查已通过/)).not.toBeInTheDocument();
   });
 });

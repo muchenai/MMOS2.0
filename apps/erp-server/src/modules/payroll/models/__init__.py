@@ -5,9 +5,11 @@ from .benefit_coverage import (
     CoverageBill,
     CoverageBillLine,
     CoverageEvidence,
+    CoverageIncidentRecord,
     CoverageNotice,
     CoverageOperation,
     CoverageProfile,
+    CoverageRuleConfig,
     CoverageTask,
 )
 from .benefit_coverage import (
@@ -19,6 +21,7 @@ from .benefit_coverage import (
 from .close_sources import (
     PayrollClosingNotice,
     PayrollNativeInputs,
+    PayrollRateApproval,
 )
 from .close_sources import (
     PayrollCompanyBorneSocial as PayrollCompanyBorneSocial,
@@ -41,6 +44,7 @@ from .commissions import (
     ProfitCommissionResult,
     ProfitCommissionRevision,
 )
+from .filing import PayrollEntityScope, TaxFilingExport, TaxFilingVersion
 from .foundation import (
     CostGradeRateChange,
     MonthlyCostLabelRate,
@@ -124,6 +128,9 @@ from .source_claims import PayrollSourceClaim
 from .tax_split import PayrollTaxSegmentPosting, PayrollWholeTaxRevision
 
 __all__ = [
+    "PayrollEntityScope",
+    "TaxFilingExport",
+    "TaxFilingVersion",
     "PayrollArrearsImport",
     "PayrollArrearsImportLine",
     "PayrollTaxSegmentPosting",
@@ -133,6 +140,7 @@ __all__ = [
     "PayrollCompanyBorneSocial",
     "PayrollClosingNotice",
     "PayrollNativeInputs",
+    "PayrollRateApproval",
     "PayrollSourceClaim",
     "PayrollApprovedCost",
     "PayrollCalculation",
@@ -144,9 +152,11 @@ __all__ = [
     "CoverageBill",
     "CoverageBillLine",
     "CoverageEvidence",
+    "CoverageIncidentRecord",
     "CoverageNotice",
     "CoverageOperation",
     "CoverageProfile",
+    "CoverageRuleConfig",
     "CoverageTask",
     "ProfitCommissionAllocation",
     "ProfitCommissionBatch",

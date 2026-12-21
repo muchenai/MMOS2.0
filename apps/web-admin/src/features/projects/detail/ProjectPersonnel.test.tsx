@@ -305,3 +305,33 @@ it.each(["external:1", "candidate:1"])("never treats %s as an employee with the 
   expect(dialog.queryByText(/薪资|银行卡|身份证|联系电话/)).not.toBeInTheDocument();
   expect(profileApi).not.toHaveBeenCalled();
 });
+
+
+it("shows the authorized month rate only for the current project and clears it after switching", async () => {
+  const row = { ...rows[0], roster_employment_type: "线上实习生", monthly_cost_label: { month: "2026-12-01", label: "L2", pending: false } };
+  personnel.mockResolvedValueOnce([{...row, roster_cost: { month: "2026-12-01", daily_rate: "457.73" }}])
+    .mockResolvedValueOnce([{...row, roster_cost: null, roster_is_part_time: true}]);
+  const { rerender } = render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
+  const current = within(await screen.findByRole("group", {name:"在项人员"}));
+  expect(current.getByText("线上实习生")).toBeVisible();
+  fireEvent.focus(current.getByRole("button",{name:"L2"}));
+  await waitFor(() => expect(screen.getByText(/2026-12 · 457.73 元/)).toBeVisible());
+  rerender(<ProjectPersonnel projectId={2} onDenied={vi.fn()} />);
+  expect(await screen.findByText("内部 · 兼职")).toBeVisible();
+  expect(screen.queryByRole("button",{name:"L2"})).not.toBeInTheDocument();
+  expect(screen.queryByText(/457.73/)).not.toBeInTheDocument();
+});
+
+it("keeps part-time out of employment-type in the person profile drawer", async () => {
+  personnel.mockResolvedValue([{ ...rows[0], roster_employment_type: "", roster_is_part_time: true }]);
+  profileApi.mockResolvedValue({ ...masterProfile, employment_type: "PART_TIME", roster_employment_type: "", roster_is_part_time: true });
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    <ProjectPersonnel projectId={1} onDenied={vi.fn()} />
+  </ConfigProvider>);
+  fireEvent.click(within(await screen.findByRole("group", { name: "在项人员" })).getByRole("button", { name: "参与人员" }));
+  const dialogEl = await screen.findByRole("dialog");
+  await waitFor(() => expect(within(dialogEl).getByText("交付部")).toBeVisible());
+  const basicScope = within(dialogEl.querySelector(".person-detail__basic") as HTMLElement);
+  expect(basicScope.getByText("人员身份", { selector: ".ant-descriptions-item-label" }).closest(".ant-descriptions-item-container")).toHaveTextContent("人员身份内部 · 兼职");
+  expect(basicScope.getByText("用工类型", { selector: ".ant-descriptions-item-label" }).closest(".ant-descriptions-item-container")).toHaveTextContent("用工类型—");
+});

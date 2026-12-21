@@ -50,13 +50,6 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
   const amount = cashInputCents(cumulative);
   const previous = cashCents(invoice.received_amount);
   const delta = amount === null || previous === null || amount < previous ? null : amount - previous;
-  const combinableIncomeRows = (income.data ?? []).filter(row => {
-    const avail = cashCents(row.unallocated_amount);
-    return avail !== null && avail > 0n;
-  });
-  const combinedAvailable = combinableIncomeRows.reduce((acc, row) => acc + (cashCents(row.unallocated_amount) ?? 0n), 0n);
-  const hasSingleCandidate = delta !== null && delta > 0n && combinableIncomeRows.some(row => (cashCents(row.unallocated_amount) ?? 0n) >= delta);
-  const hasCombinedCandidate = delta !== null && delta > 0n && !hasSingleCandidate && combinableIncomeRows.length > 1 && combinedAvailable >= delta;
   useLayoutEffect(() => { authority.current = allowed; return () => { authority.current = false; }; }, [allowed]);
   if (open && !allowed) setOpen(false);
   if (!allowed) return null;
@@ -98,20 +91,9 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
           return;
         }
         if (next > current && !values.income_source) {
-          const need = next - current;
-          const singleCandidate = income.data?.some(row => (cashCents(row.unallocated_amount) ?? 0n) >= need);
-          const positiveRows = (income.data ?? []).filter(row => {
-            const avail = cashCents(row.unallocated_amount);
-            return avail !== null && avail > 0n;
-          });
-          const totalAvailable = positiveRows.reduce((acc, row) => acc + (cashCents(row.unallocated_amount) ?? 0n), 0n);
-          const combinedCandidate = !singleCandidate && positiveRows.length > 1 && totalAvailable >= need;
-          if (income.loading || income.error || !income.data || singleCandidate || combinedCandidate) {
-            setValidation(
-              combinedCandidate
-                ? `同账户同日已有 ${positiveRows.length} 笔可组合分配收入（合计剩余 ${cashMoney(totalAvailable)} 元），请分次关联已有收入或选择「确认新增一笔收入」`
-                : "请选择已有收入或确认新增一笔交易",
-            );
+          const available = income.data?.reduce((total, row) => total + (cashCents(row.unallocated_amount) ?? 0n), 0n);
+          if (income.loading || income.error || available === undefined || available >= next - current) {
+            setValidation("请选择已有收入或确认新增一笔交易");
             return;
           }
         }
@@ -143,7 +125,6 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
               if (entry) form.setFieldsValue({ payer: entry.payer ?? "", summary: entry.summary ?? "" });
             }} />
         </Form.Item>}
-        {hasCombinedCandidate && !selected && <Alert type="warning" showIcon title={`同账户同日已有 ${combinableIncomeRows.length} 笔未分配收入合计剩余 ${cashMoney(combinedAvailable)} 元，可覆盖本次回款 ${cashMoney(delta)} 元；建议分次登记并关联已有收入，或明确选择「确认新增一笔收入」`} />}
         {income.error && <Alert type="error" title={income.error.message} action={<Button onClick={income.reload}>重试</Button>} />}
         <Form.Item name="payer" label="付款人" rules={[{ required: true, whitespace: true, message: "请填写付款人" }]}><Input maxLength={200} disabled={mutation.pending || !!selectedIncome?.payer} /></Form.Item>
         <Form.Item name="summary" label="回款摘要" rules={[{ required: true, whitespace: true, message: "请填写回款摘要" }]}><Input maxLength={1000} disabled={mutation.pending || !!selectedIncome?.summary} /></Form.Item>

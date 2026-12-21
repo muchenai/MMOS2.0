@@ -554,9 +554,7 @@ def test_fee_or_approval_alone_never_zeros_ordinary_missing_attendance(
     assert not rates.approved_exception_people(sealed)
 
 
-def test_bank_and_tax_consume_same_actual_split_not_the_workday_cutpoint(
-    identity, sealed, absence, settings
-):
+def test_latest_bank_entity_and_independent_actual_tax_split(identity, sealed, absence, settings):
     from modules.payroll.use_cases.close_attribution import allocations, prepare_entity_context
 
     user, actor, _ = identity
@@ -597,11 +595,13 @@ def test_bank_and_tax_consume_same_actual_split_not_the_workday_cutpoint(
     statutory_post(user, p, old, "FUND", 0, employer=0)
     (item,) = _build_trial_rows(sealed, rates.month_versions(START, END), [p], START, END)
     result = allocations(item, p, START, prepare_entity_context(START, [p.pk]))
-    for side in ("BANK", "TAX"):
-        assert {row["entity_id"]: D(row["columns"]["AU"]) for row in result[side]} == {
-            old.payroll_entity_id: 1050,
-            second.pk: 2100,
-        }
+    assert item["columns"]["F"] == second.name
+    (payment,) = result["BANK"]
+    assert payment["entity_id"] == second.pk and D(payment["columns"]["AU"]) == 3150
+    assert {row["entity_id"]: D(row["columns"]["AU"]) for row in result["TAX"]} == {
+        old.payroll_entity_id: 1050,
+        second.pk: 2100,
+    }
 
 
 def test_part_time_default_zero_needs_agreement_not_assumed_from_unpaid_leave(

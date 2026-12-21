@@ -8,6 +8,7 @@ from uuid import UUID
 
 from cryptography.fernet import Fernet
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
@@ -26,6 +27,8 @@ from ..models import (
     PayrollWholeTaxRevision,
 )
 from ..models.benefit_coverage import CoverageFundContribution, CoverageFundSource
+from .filed_tax import active_results, bind_results, hint_for, prior_ids
+from .filing_access import permitted_entities, require_entity
 from .monthly_adjustments import touch_draft, writable_draft
 from .payroll_access import require_payroll_permission
 from .payroll_audit import record_payroll_sensitive_audit
@@ -53,7 +56,7 @@ from .statutory_import import (
     StatutoryFile,
     precheck_statutory_import,
 )
-from .statutory_import_workbooks import MAX_FILE_BYTES
+from .statutory_import_workbooks import MAX_FILE_BYTES, read_template
 from .whole_tax import (
     CORRECT,
     correctable_postings,
@@ -211,6 +214,8 @@ def _persist_precheck(batch, checked, config, signature):
                     issue=r.issue or "",
                     person_id=r.person_id,
                     sealed=r.sealed,
+                    income_project=r.income_project,
+                    filing_hints=r.filing_hints,
                     reported_tax=r.reported_tax,
                     reported_wage=r.reported_wage,
                     reported_personal=r.reported_personal,
@@ -245,6 +250,15 @@ def stage_statutory_batch(
     if fund_contribution_type is not None and fund_contribution_type not in ("NORMAL", "BACKPAY"):
         raise HttpError(422, "公积金缴存分类无效")
     sources, signature = _read_files(entity_id, files)
+    if entity_id not in permitted_entities(user, MANAGE):
+        # 仅纯公积金批次沿用原范围。不能通过前端选择缴存分类夹带税单。
+        try:
+            if not all(
+                read_template(s.filename, s.content).template.startswith("FUND_") for s in sources
+            ):
+                raise PermissionDenied
+        except ImportProblem:
+            raise PermissionDenied from None
     if corrects_version is not None and not non_negative(corrects_version):
         raise HttpError(422, "要更正的工资版本无效")
     args = [str(salary), str(fee), entity_id, signature]
@@ -330,15 +344,19 @@ def stage_statutory_batch(
     return batch_detail(user, batch, fresh=evidence)
 
 
-def _lock_batch(batch_id, version, user, key, payload):
+def _lock_batch(batch_id, version, user, key, payload, code, *, correction=False):
     if not positive(batch_id) or not positive(version):
         raise HttpError(422, "批次或预期版本无效")
+    target = get_object_or_404(
+        PayrollStatutoryBatch.objects.only("salary_month", "entity_id"), pk=batch_id
+    )
+    if target.files.exclude(template__startswith="FUND_").exists():
+        require_entity(user, code, target.entity_id)
+    if correction:
+        require_entity(user, CORRECT, target.entity_id)
     if old := _replay(user, key, payload):
         return None, old
-    month = get_object_or_404(
-        PayrollStatutoryBatch.objects.only("salary_month"), pk=batch_id
-    ).salary_month
-    draft = writable_draft(month)
+    draft = writable_draft(target.salary_month)
     if old := _replay(user, key, payload):
         return None, old
     batch = PayrollStatutoryBatch.objects.select_for_update().get(pk=batch_id)
@@ -363,20 +381,34 @@ def _fresh(draft, batch):
 @sensitive_variables()
 @transaction.atomic
 def review_statutory_row(
-    actor, batch_id, *, row_id, expected_version, decision, person_id=None, reason, idempotency_key
+    actor,
+    batch_id,
+    *,
+    row_id,
+    expected_version,
+    decision,
+    person_id=None,
+    filing_part_id=None,
+    reason,
+    idempotency_key,
 ):
     user = require_payroll_permission(actor, MANAGE)
     if (
         not positive(row_id)
         or (person_id is not None and not positive(person_id))
-        or decision not in ("SELECT_CANDIDATE", "MERGE_TAX_SLIPS")
+        or decision
+        not in ("SELECT_CANDIDATE", "MERGE_TAX_SLIPS", "VERIFY_TAX_SLIPS", "SELECT_PART")
+        or (decision == "SELECT_PART") != (filing_part_id is not None)
     ):
         raise HttpError(422, "复核参数无效")
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
         raise HttpError(422, "必须填写有效复核依据")
     key = _key(idempotency_key)
-    payload = digest("review", [batch_id, row_id, expected_version, decision, person_id, reason])
-    draft, batch = _lock_batch(batch_id, expected_version, user, key, payload)
+    args = [batch_id, row_id, expected_version, decision, person_id, reason]
+    if filing_part_id is not None:
+        args.append(filing_part_id)
+    payload = digest("review", args)
+    draft, batch = _lock_batch(batch_id, expected_version, user, key, payload, MANAGE)
     if draft is None:
         return batch_detail(user, batch)
     evidence = _fresh(draft, batch)
@@ -397,7 +429,30 @@ def review_statutory_row(
         "source_sha256": row.file.fingerprint,
         "previous_version": batch.version,
     }
-    if decision == "SELECT_CANDIDATE":
+    if decision == "SELECT_PART":
+        hint = hint_for(row)
+        selected = next((p for p in hint["parts"] if p["id"] == filing_part_id), None)
+        if not selected or (person_id is not None and person_id != row.person_id):
+            raise HttpError(409, "请选择本行已核实的申报分项")
+        row.filing_part_id = filing_part_id
+        row.income_project = selected["project"] or selected["tax_type"]
+        hint.update(part_id=filing_part_id, amount=selected["amount"], project=row.income_project)
+        row.issue = ""
+        row.merge_approved = False
+        row.save(
+            update_fields=(
+                "issue",
+                "filing_hints",
+                "filing_part_id",
+                "income_project",
+                "merge_approved",
+            )
+        )
+        PayrollStatutoryRow.objects.filter(
+            file__batch=batch, person=row.person, merge_approved=True
+        ).update(merge_approved=False, issue="multiple_tax_slips")
+        detail["filing_part_id"] = filing_part_id
+    elif decision == "SELECT_CANDIDATE":
         if person_id not in eligible:
             raise HttpError(409, "请选择首次检查时匹配到的劳务人员")
         row.person_id, row.issue = person_id, ""
@@ -422,7 +477,15 @@ def review_statutory_row(
             "tax_group", [(r.pk, r.file.fingerprint, r.number) for r in group]
         )
         row.issue, row.merge_approved = "", True
-        row.save(update_fields=("issue", "merge_approved"))
+        if hint := hint_for(row):
+            prior = active_results([hint["version"]])[hint["version"]]
+            hint.update(
+                reviewed_ids=prior_ids(prior),
+                decision=decision,
+                reviewed_file=row.file.reverified_from_id,
+            )
+            detail["prior_count"] = len(prior)
+        row.save(update_fields=("issue", "merge_approved", "filing_hints"))
     batch.version += 1
     batch.save(update_fields=("version",))
     _record(
@@ -454,7 +517,9 @@ def confirm_statutory_batch(
         raise HttpError(422, "请指定要更正的原工资版本")
     key = _key(idempotency_key)
     payload = digest("confirm", args)
-    draft, batch = _lock_batch(batch_id, expected_version, user, key, payload)
+    draft, batch = _lock_batch(
+        batch_id, expected_version, user, key, payload, CONFIRM, correction=is_correction
+    )
     if draft is None:
         return batch_detail(user, batch)
     if batch.corrects_version != corrects_version:
@@ -486,6 +551,14 @@ def confirm_statutory_batch(
         draft.closed_versions.order_by("-version").values_list("version", flat=True).first() or 0
     ) + 1
     roster = {c.person_id: c for c in evidence.roster}
+    filed = []
+    active = active_results(
+        [
+            roster[pid].filing["version"]
+            for pid, kind in groups
+            if kind == "TAX" and pid in roster and roster[pid].filing
+        ]
+    )
     for (pid, kind), group in groups.items():
         c = roster.get(pid)
         if not c or not c.document_number or any(pid not in r.candidate_ids for r in group):
@@ -493,6 +566,10 @@ def confirm_statutory_batch(
         if kind == "TAX":
             if not c.tax_scope_verified or not c.on_payroll or c.tax_entity_id != batch.entity_id:
                 raise HttpError(409, "当前报税档案归属未经核定")
+            if c.filing:
+                bind_results(batch, group, c, evidence.config, active[c.filing["version"]])
+                filed.extend(group)
+                continue
             for r in group:
                 if r.file.template in ("TAX_B2", "TAX_B3") and (
                     c.taxable_wage is None
@@ -619,6 +696,20 @@ def confirm_statutory_batch(
             if is_correction:
                 batch.correction_draft_revision = draft.revision
                 batch.save(update_fields=("correction_draft_revision",))
+            if filed:
+                PayrollStatutoryRow.objects.bulk_update(
+                    filed,
+                    ["filing_version", "filing_part_id", "filing_predecessor"],
+                    batch_size=500,
+                )
+            rechecked = [f for f in files if f.reverified_from_id]
+            if rechecked:
+                PayrollStatutoryFile.objects.bulk_update(rechecked, ["reverified_from"])
+                retained = [r for r in rows if r.filing_hints.get("retained")]
+                if retained:
+                    PayrollStatutoryRow.objects.bulk_update(
+                        retained, ["filing_hints"], batch_size=500
+                    )
             batch.files.update(claimed=True)
             PayrollStatutoryPosting.objects.bulk_create(postings, batch_size=500)
             PayrollWholeTaxRevision.objects.bulk_create(whole_taxes, batch_size=500)
@@ -627,6 +718,9 @@ def confirm_statutory_batch(
     except IntegrityError as exc:
         if getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None) in {
             "stat_file_claim_once",
+            "stat_file_reverified_once",
+            "stat_filing_part_original",
+            "payroll_payrollstatutoryrow_filing_predecessor_id_key",
             "stat_once_per_salary_month",
             "stat_once_per_fee_month",
             "whole_tax_post_version",
@@ -664,7 +758,9 @@ def confirm_statutory_batch(
             "posting_count": len(postings)
             + (len(whole_taxes) if is_correction else 0)
             + len(tax_segments)
+            + len(filed)
             + sum(r.contribution_type == "BACKPAY" for r in fund_lines),
+            "filed_tax_count": len(filed),
             "tax_segment_count": len(tax_segments),
             "tax_segments_digest": digest(
                 "tax_segment_confirm", [(s.pk, s.basis_digest) for s in tax_segments]

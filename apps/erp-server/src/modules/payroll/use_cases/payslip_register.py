@@ -3,7 +3,7 @@
 from collections import Counter
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import DataError, IntegrityError, transaction
 from django.db.models import Q
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
@@ -19,14 +19,18 @@ from ..models.payslips import (
     PayslipVersion,
 )
 from .monthly_adjustments import draft_month
-from .payroll_access import require_any_payroll_permission, require_payroll_permission
+from .payroll_access import (
+    has_payroll_permission,
+    require_any_payroll_permission,
+    require_payroll_permission,
+)
 from .payroll_audit import record_payroll_sensitive_audit
 from .payslip_projection import fingerprints, project
 
 VIEW = "payroll.view_payslips"
 MANAGE = "payroll.manage_payslips"
 EXPORT = "payroll.export_payslips"
-SETTLE = "payroll.export_salary_settlement"
+SETTLE = "payroll.export_salary_bank"
 SUMMARY = "payroll.view_payslip_summary"
 State = PayslipEligibility.State
 
@@ -34,7 +38,8 @@ State = PayslipEligibility.State
 def snapshot(month, **kwargs):
     from .. import services
 
-    return services.locked_salary_snapshot(month, **kwargs)
+    snap = services.locked_salary_snapshot(month, **kwargs)
+    return snap if snap and snap["archived"] else None
 
 
 def lock_current(close_id):
@@ -74,88 +79,188 @@ def receipt(actor, close_id, key, action, params, perform):
     return {"receipt_id": r.pk, **result}
 
 
-def _open_dispute_people(month, max_close_version, person_ids=None):
-    qs = PayslipDispute.objects.filter(
-        eligibility__month=month,
-        eligibility__close_version__lte=max_close_version,
-    )
-    if person_ids is not None:
-        qs = qs.filter(eligibility__person_id__in=person_ids)
-    latest = {}
-    for pid, action in qs.order_by("created_at", "pk").values_list(
-        "eligibility__person_id", "action"
-    ):
-        latest[pid] = action
-    return {pid for pid, action in latest.items() if action == "OPEN"}
-
-
 @transaction.atomic
-@sensitive_variables()
 def open_generation(close_id):
-    """锁账四联动之一：只写资格和差异，不生成文件、不投递任务。"""
+    """归档事务只登记待处理人员。提交后出具，回滚不会生成工资条。"""
     snap = lock_current(close_id)
-    month, version = snap["month"], snap["version"]
-    if PayslipEligibility.objects.filter(close_id=close_id).exists():
+    existing = PayslipEligibility.objects.filter(close_id=close_id)
+    if existing.exists():
+        # 升级前试算已冻结、尚未出具的记录，收到真实终审后补齐。已出具或已失败者不再自动处理。
+        if existing.filter(slip=None, generation_error="").exists():
+            transaction.on_commit(lambda: _issue_archived(close_id), robust=True)
         return
-    open_disputes = _open_dispute_people(month, version) if version > 1 else set()
-    history = PayslipEligibility.objects.filter(month=month, close_version__lt=version)
-    issued = {
-        e.person_id: e
-        for e in history.filter(slip__isnull=False)
-        .select_related("slip")
-        .order_by("person_id", "-close_version")
-        .distinct("person_id")
-    }
-    # 从未出具过才与首次资格比较；中途多次重锁不能取消待出的更正。
-    first_eligible = (
-        dict(
-            history.filter(close_version=1, slip__isnull=True).values_list(
-                "person_id", "fingerprint"
-            )
-        )
-        if version > 1
-        else {}
-    )
-    entries = []
-    for row in snap["rows"]:
-        pid = row["person_id"]
-        groups, as_difference = project(row)
-        by_group, fingerprint = fingerprints(groups, as_difference)
-        prev = issued.get(pid)
-        same = bool(prev and prev.fingerprint == fingerprint)
-        changed = []
-        if not same and version > 1:
-            if prev:
-                prior, _ = fingerprints(prev.slip.employee_groups, prev.slip.as_difference)
-                changed = [
-                    k for k in dict.fromkeys([*by_group, *prior]) if by_group.get(k) != prior.get(k)
-                ]
-            elif first_eligible.get(pid) != fingerprint:
-                changed = ["本月核准明细"]
-        entries.append(
+    PayslipEligibility.objects.bulk_create(
+        [
             PayslipEligibility(
                 close_id=close_id,
-                month=month,
-                close_version=version,
-                person_id=pid,
+                month=snap["month"],
+                close_version=snap["version"],
+                person_id=row["person_id"],
                 employee_no=row["employee_no"],
                 name=row["name"],
                 department=row.get("department") or "",
                 employment_status=row.get("employment_status") or "",
-                fingerprint=fingerprint,
-                changed_groups=changed,
-                slip_id=prev.slip_id if same else None,
-                state=(
-                    (State.DISPUTED if pid in open_disputes else prev.state)
-                    if same
-                    else State.PENDING
+            )
+            for row in snap["rows"]
+        ],
+        batch_size=250,
+    )
+    transaction.on_commit(lambda: _issue_archived(close_id), robust=True)
+
+
+def _issue_archived(close_id):
+    try:
+        with transaction.atomic():
+            snap = lock_current(close_id)
+            actor = PayrollCloseVersion.objects.get(pk=close_id).locked_by
+            _issue(actor, snap, retry=False)
+    except Exception:
+        # 整批持久化失败后仍保留可操作的失败项。异常可能包含工资或卡号，不写入日志。
+        failed = PayslipEligibility.objects.filter(close_id=close_id, slip=None).update(
+            generation_error="工资条生成未完成，请重试"
+        )
+        if failed:
+            audit(
+                PayrollCloseVersion.objects.get(pk=close_id).locked_by,
+                "payslip.generate_failed",
+                "PayrollCloseVersion",
+                close_id,
+                detail={"count": failed},
+            )
+
+
+@sensitive_variables()
+def _issue(user, snap, *, retry):
+    close_id = snap["id"]
+    waiting = PayslipEligibility.objects.filter(close_id=close_id, slip=None)
+    waiting = waiting.exclude(generation_error="") if retry else waiting.filter(generation_error="")
+    entries = list(waiting.order_by("person_id"))
+    if not entries:
+        return {"count": 0}
+    rows = {row["person_id"]: row for row in snap["rows"]}
+    history = (
+        PayslipEligibility.objects.filter(
+            month=snap["month"], close_version__lt=snap["version"], slip__isnull=False
+        )
+        .select_related("slip")
+        .order_by("person_id", "-close_version")
+        .distinct("person_id")
+    )
+    previous = {entry.person_id: entry for entry in history}
+    pending = []
+    failed = []
+    for entry in entries:
+        prior = previous.get(entry.person_id)
+        try:
+            groups, difference = project(rows[entry.person_id])
+            by_group, fingerprint = fingerprints(groups)
+            old = fingerprints(prior.slip.employee_groups)[0] if prior else {}
+            changed = (
+                [
+                    title
+                    for title in dict.fromkeys([*by_group, *old])
+                    if by_group.get(title) != old.get(title)
+                ]
+                if prior
+                else []
+            )
+        except Exception:
+            entry.generation_error = "工资条明细生成失败，请核对归档数据后重试"
+            failed.append(entry.person_id)
+            continue
+        entry.as_difference = difference
+        entry.fingerprint = fingerprint
+        entry.generation_error = ""
+        if prior and not changed:
+            entry.slip_id = prior.slip_id
+            entry.state = prior.state
+            entry.redelivery = prior.redelivery
+            continue
+        if prior and not snap["reason"].strip():
+            entry.generation_error = "更正版缺少核准原因"
+            failed.append(entry.person_id)
+            continue
+        pending.append(
+            (
+                entry,
+                prior,
+                changed,
+                PayslipVersion(
+                    close_id=close_id,
+                    person_id=entry.person_id,
+                    month=entry.month,
+                    version=prior.slip.version + 1 if prior else 1,
+                    employee_groups=groups,
+                    as_difference=difference,
+                    correction_reason=snap["reason"] if prior else "",
+                    employee_reason="更正版，已重新核准：" + "、".join(changed) if prior else "",
+                    generated_by=user,
                 ),
             )
         )
-    PayslipEligibility.objects.bulk_create(entries)
+    generated = []
+    for offset in range(0, len(pending), 250):
+        batch = pending[offset : offset + 250]
+        try:
+            # 正常按批写入，出现坏行才回退到逐人保存点，避免长时间占用工资月行锁。
+            with transaction.atomic():
+                PayslipVersion.objects.bulk_create([slip for _, _, _, slip in batch])
+        except (DataError, IntegrityError):
+            for entry, _, _, slip in batch:
+                try:
+                    with transaction.atomic():
+                        slip.save(force_insert=True)
+                except (DataError, IntegrityError):
+                    entry.generation_error = "工资条保存失败，请重试"
+                    failed.append(entry.person_id)
+        for entry, prior, changed, slip in batch:
+            if entry.generation_error:
+                continue
+            entry.slip_id = slip.pk
+            entry.state = State.GENERATED
+            entry.changed_groups = changed
+            entry.redelivery = bool(
+                prior and (prior.redelivery or prior.state in {State.DELIVERED, State.DISPUTED})
+            )
+            generated.append({"previous": prior.slip_id if prior else None, "slip": slip.pk})
+    PayslipEligibility.objects.bulk_update(
+        entries,
+        [
+            "fingerprint",
+            "as_difference",
+            "generation_error",
+            "slip",
+            "state",
+            "changed_groups",
+            "redelivery",
+        ],
+        batch_size=250,
+    )
+    audit(
+        user,
+        "payslip.retry_generation" if retry else "payslip.generate",
+        "PayrollCloseVersion",
+        close_id,
+        detail={"generated": len(generated), "versions": generated, "failed": failed},
+    )
+    return {"count": len(generated)}
 
 
-def resolve_close_id(actor, *, close_id=None, month=None, reason="", materialize=False):
+@transaction.atomic
+def retry_generation(actor, *, close_id, idempotency_key):
+    user = require_payroll_permission(actor, MANAGE)
+    snap = lock_current(close_id)
+    return receipt(
+        user,
+        close_id,
+        idempotency_key,
+        "retry-generation",
+        {},
+        lambda: _issue(user, snap, retry=True),
+    )
+
+
+def resolve_close_id(*, close_id=None, month=None):
     if close_id is not None:
         return close_id
     if not month:
@@ -163,17 +268,13 @@ def resolve_close_id(actor, *, close_id=None, month=None, reason="", materialize
     snap = snapshot(month)
     if snap:
         return snap["id"]
-    if materialize:
-        from .. import services
-
-        return services.materialize_calculated_close(actor, month=month, reason=reason)
     raise HttpError(409, "本月暂无有效的工资条记录")
 
 
 def period(actor, month):
     from .. import services
 
-    require_any_payroll_permission(actor, VIEW, MANAGE, EXPORT, SETTLE, SUMMARY)
+    require_any_payroll_permission(actor, VIEW, MANAGE, EXPORT, SUMMARY)
     start = draft_month(month)
     draft = MonthlyPayrollDraft.objects.filter(cycle__month=start).first()
     snap = snapshot(month)
@@ -206,84 +307,42 @@ def period(actor, month):
     }
 
 
-@transaction.atomic
 @sensitive_variables()
-def generate(actor, *, close_id=None, month=None, reason="", idempotency_key, all_staff=False):
-    user = require_payroll_permission(actor, MANAGE)
-    close_id = resolve_close_id(
-        user, close_id=close_id, month=month, reason=reason, materialize=True
-    )
-    snap = lock_current(close_id)
+def _trial_ledger(user, month, department, search, employment_status, offset, limit):
+    from .. import services
 
-    def perform():
-        rows = {r["person_id"]: r for r in snap["rows"]}
-        entries = list(PayslipEligibility.objects.filter(close_id=close_id).select_related("slip"))
-        if {e.person_id for e in entries} != rows.keys():
-            raise HttpError(409, "工资条资格未完整开放")
-        pending = []
-        versions = []
-        for e in entries:
-            if e.slip_id and (not all_staff or e.slip.close_id == close_id):
-                continue
-            if e.close_version > 1 and not all_staff and not e.changed_groups:
-                # 即便此前尚未出具过，无变动人员也不自动收到更正版。可显式按全员出具。
-                continue
-            groups, as_difference = project(rows[e.person_id])
-            if fingerprints(groups, as_difference)[1] != e.fingerprint:
-                raise HttpError(409, "工资明细与可生成工资条的人员不一致")
-            corrected = snap["version"] > 1
-            if corrected and not snap["reason"].strip():
-                raise HttpError(409, "更正版缺少核准原因")
-            # 锁账内部原因可含其他人的薪资或证件；员工只看到本人的具体变动分组。
-            employee_reason = (
-                (
-                    "已重新核准：" + "、".join(e.changed_groups)
-                    if e.changed_groups
-                    else "本次重新核准后统一出具，个人明细未变。"
-                )
-                if corrected
-                else ""
-            )
-            versions.append(
-                PayslipVersion(
-                    close_id=close_id,
-                    person_id=e.person_id,
-                    month=e.month,
-                    version=e.close_version,
-                    employee_groups=groups,
-                    as_difference=as_difference,
-                    correction_reason=snap["reason"] if corrected else "",
-                    employee_reason=employee_reason,
-                    generated_by=user,
-                )
-            )
-            pending.append(e)
-        # PostgreSQL 批量 INSERT RETURNING，避免锁住整个工资月时逐人往返两次。
-        PayslipVersion.objects.bulk_create(versions, batch_size=250)
-        open_disputes = (
-            _open_dispute_people(snap["month"], snap["version"], [e.person_id for e in pending])
-            if pending
-            else set()
-        )
-        for entry, slip in zip(pending, versions, strict=True):
-            entry.slip_id = slip.pk
-            entry.state = (
-                State.DISPUTED
-                if entry.state == State.DISPUTED or entry.person_id in open_disputes
-                else State.GENERATED
-            )
-        PayslipEligibility.objects.bulk_update(pending, ["slip", "state"], batch_size=250)
-        count = len(pending)
-        audit(
-            user,
-            "payslip.generate",
-            "PayrollCloseVersion",
-            close_id,
-            detail={"generated": count, "all_staff": all_staff},
-        )
-        return {"count": count}
-
-    return receipt(user, close_id, idempotency_key, "generate", {"all_staff": all_staff}, perform)
+    trial = services.calculated_salary_snapshot(month)
+    if not trial or snapshot(month):
+        raise HttpError(409, "当月暂无可预览的试算记录")
+    query = search.strip().casefold()
+    rows = [
+        row
+        for row in trial["rows"]
+        if (not department or row.get("department") == department)
+        and (not employment_status or row.get("employment_status") == employment_status)
+        and (not query or query in row["name"].casefold() or query in row["employee_no"].casefold())
+    ]
+    rows.sort(key=lambda row: (row["employee_no"], row["person_id"]))
+    audit(user, "payslip.trial_preview", "PayrollCalculation", trial["id"])
+    return {
+        "count": len(rows),
+        "items": [
+            {
+                "id": row["person_id"],
+                "person_id": row["person_id"],
+                "employee_no": row["employee_no"],
+                "name": row["name"],
+                "department": row.get("department") or "",
+                "employment_status": row.get("employment_status") or "",
+                "close_version": trial["version"],
+                "slip_id": None,
+                "version": None,
+                "state": "TRIAL",
+                "trial_groups": project(row)[0],
+            }
+            for row in rows[offset : offset + limit]
+        ],
+    }
 
 
 def ledger(
@@ -291,20 +350,28 @@ def ledger(
     *,
     month,
     version=None,
+    trial=False,
     department="",
     search="",
     employment_status="",
     offset=0,
     limit=30,
 ):
-    if version is not None:
-        require_payroll_permission(actor, MANAGE)
-    else:
-        require_any_payroll_permission(actor, VIEW, MANAGE)
+    user = require_any_payroll_permission(actor, VIEW, MANAGE)
+    if trial:
+        if version is not None:
+            raise HttpError(422, "试算预览不支持正式工资条版本筛选")
+        return _trial_ledger(user, month, department, search, employment_status, offset, limit)
+    internal = has_payroll_permission(user, MANAGE)
     snap = snapshot(month) if version is None else None
     qs = PayslipEligibility.objects.filter(month=month).select_related("slip")
     if version is not None:
-        qs = qs.filter(close_version=version)
+        latest = (
+            qs.filter(slip__version=version)
+            .order_by("person_id", "-close_version")
+            .distinct("person_id")
+        )
+        qs = qs.filter(pk__in=latest.values("pk"))
     elif snap:
         qs = qs.filter(close_id=snap["id"])
     else:
@@ -329,6 +396,13 @@ def ledger(
                 "slip_id": e.slip_id,
                 "version": e.slip.version if e.slip else None,
                 "state": e.state,
+                "redelivery": e.redelivery,
+                "generation_error": e.generation_error,
+                "correction_reason": (
+                    e.slip.correction_reason if internal else e.slip.employee_reason
+                )
+                if e.slip
+                else "",
             }
             for e in qs.order_by("employee_no", "person_id")[offset : offset + limit]
         ],
@@ -357,21 +431,14 @@ def _view(slip):
 def preview(actor, entry_id):
     user = require_any_payroll_permission(actor, VIEW, MANAGE)
     e = _entry(entry_id)
-    lock_current(e.close_id)
-    e = _entry(entry_id)
     audit(user, "payslip.preview", "PayslipVersion", e.slip_id)
     return _view(e.slip)
 
 
 def reconcile(actor, entry_id):
-    user = require_payroll_permission(actor, MANAGE)
+    user = require_any_payroll_permission(actor, MANAGE, SUMMARY, SETTLE)
     e = _entry(entry_id)
-    # 历史也可核对：可回溯本人同工资月截至当前锁账版本的全部办理与异议，但不混入后续锁账版本的记录。
-    q = Q(
-        eligibility__month=e.month,
-        eligibility__person_id=e.person_id,
-        eligibility__close_version__lte=e.close_version,
-    )
+    q = Q(slip_id=e.slip_id, eligibility__close_version__lte=e.close_version)
     events = [
         (
             event.pk,
@@ -388,7 +455,7 @@ def reconcile(actor, entry_id):
     audit(user, "payslip.reconcile", "PayslipVersion", e.slip_id)
     return {
         **_view(e.slip),
-        "as_difference": e.slip.as_difference,
+        "as_difference": e.as_difference if e.as_difference is not None else e.slip.as_difference,
         "internal_reason": e.slip.correction_reason,
         "state": e.state,
         "events": [item for _, item in sorted(events, key=lambda pair: (pair[1]["at"], pair[0]))],
@@ -405,22 +472,26 @@ def summary(actor, month):
         if not calc:
             raise HttpError(409, "当月尚未完成试算核对")
         totals = {
-            k: format(sum((Decimal(r["columns"][k]) for r in calc["rows"]), Decimal(0)), ".2f")
-            for k in ("AU", "BA", "BB")
+            k: format(
+                sum((Decimal(r["columns"].get(k) or "0") for r in calc["rows"]), Decimal(0)), ".2f"
+            )
+            for k in ("AU", "AS", "BA", "BB")
         }
         return {
             "month": month,
             "version": calc["version"],
             "people": len(calc["rows"]),
-            "states": {"PENDING": len(calc["rows"])} if calc["rows"] else {},
+            "states": {"TRIAL": len(calc["rows"])} if calc["rows"] else {},
             **totals,
         }
     entries = PayslipEligibility.objects.filter(close_id=snap["id"])
     states = Counter(entries.values_list("state", flat=True))
     # 固定整月唯一范围；不开放按姓名/工号/部门筛选或任意下钻。
     totals = {
-        k: format(sum((Decimal(r["columns"][k]) for r in snap["rows"]), Decimal(0)), ".2f")
-        for k in ("AU", "BA", "BB")
+        k: format(
+            sum((Decimal(r["columns"].get(k) or "0") for r in snap["rows"]), Decimal(0)), ".2f"
+        )
+        for k in ("AU", "AS", "BA", "BB")
     }
     return {
         "month": month,
@@ -456,15 +527,10 @@ def register(actor, entry_id, *, expected_slip_id, action, note, idempotency_key
         if e.state != allowed:
             raise HttpError(409, "当前送达或异议状态不允许该操作")
         if action == "RESOLVE":
-            # 全员重出会更换工资条 ID。同内容可继承送达，但导出仍须对应本份工资条。
             delivery_actions = set(
-                PayslipDeliveryLog.objects.filter(
-                    Q(slip_id=e.slip_id)
-                    | Q(action="DELIVERED", eligibility__fingerprint=e.fingerprint),
-                    eligibility__month=e.month,
-                    eligibility__person_id=e.person_id,
-                    eligibility__close_version__lte=e.close_version,
-                ).values_list("action", flat=True)
+                PayslipDeliveryLog.objects.filter(slip_id=e.slip_id).values_list(
+                    "action", flat=True
+                )
             )
             if "DELIVERED" in delivery_actions:
                 next_state = State.DELIVERED
@@ -477,7 +543,9 @@ def register(actor, entry_id, *, expected_slip_id, action, note, idempotency_key
             eligibility=e, slip_id=e.slip_id, actor=user, action=action, note=note
         )
         e.state = next_state
-        e.save(update_fields=["state"])
+        if action == "DELIVERED":
+            e.redelivery = False
+        e.save(update_fields=["state", "redelivery"])
         audit(
             user,
             "payslip." + action.lower(),

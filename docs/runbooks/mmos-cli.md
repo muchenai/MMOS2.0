@@ -73,7 +73,7 @@ E2E 使用 Pytest 创建的专属数据库、合成 SSO Session、随机 Django/
 
 ## 2026-11-12 M1b 与 M2 更新
 
-M1b 扩展需求、申请、项目历史和汇总、试标、报价、验收、结算、审批待办读取与受控文件下载，提供有界分页及项目经营快捷查询。M2 开放设计 5.2 的 15 项普通项目受控写入，字段和适用工作流以 `schema ID` 为准。需求客户选项使用 `requirement options`，返回 id、label 与分页信息。
+M1b 扩展需求、申请、项目历史和汇总、试标、报价、验收、结算、审批待办读取与受控文件下载，提供有界分页及项目经营快捷查询。M2 开放设计 5.2 的 15 项主项目受控写入，字段和适用工作流以 `schema ID` 为准。需求客户选项使用 `requirement options`，返回 id、label 与分页信息。
 
 1. 执行 `mmos-cli auth logout` 退出已有委托，再执行 `mmos-cli auth login --no-wait --scopes requirement:read,requirement:write,requirement:submit`。逗号分隔的 scopes 是本次请求的完整列表。
 2. 打开 verification_uri，核对确认码、员工与写入能力，勾选所需范围后明确授权，再运行 `auth wait`。
@@ -125,8 +125,8 @@ mmos-cli schema settlement.invoice.register-receipt          # 查看选定入�
 
 | 旧入口 | 如何选择正式入口 |
 | --- | --- |
-| `project.create` | 第 7 版起普通项目由 PM 承接需求，核对申请的项目名、开始日和用途后提交审批。子项目用 `subproject.inheritance` 取得 `parent_id`、`parent_version` 和 `inheritance_token`。PM 新建草稿时另填 `project_name`，PMO 还须选定合格的 `pm_id`，再调用 `subproject.application.save`。编辑草稿时带原 `application_id` 和当前 `version`。从项目详情创建的草稿不能更换来源或父项目，原来源字段可省略。保存后按 `can_submit` 或 `can_direct_initiate` 选择提交或直接立项。提交后由审批人用 `approval.subproject.approve` 办理。 |
-| `acceptance.group.approve` | 从 `approval.pending-inbox` 取单张待办的 `approval.id`，用 `approval.get` 读取 `acceptance.version`。普通项目向 `approval.acceptance.approve` 提供待办 ID 和验收版本。子项目由办理人在 ERP 的“我的待办”中打开相应审批待办。 |
+| `project.create` | 主项目和子项目统一用 `application.unified`。`action=SAVE` 保存草稿，PM 用 `SUBMIT` 送审，PMO 用 `initiation_entry=PMO` 和 `DIRECT` 确认立项。已有申请携带 `application_id` 和当前 `version`。历史申请按原版本及可用操作办理，旧版子项目沿用 `subproject.inheritance`、`subproject.application.save` 与对应的提交或直接立项命令。 |
+| `acceptance.group.approve` | 从 `approval.pending-inbox` 取单张待办的 `approval.id`，用 `approval.get` 读取 `acceptance.version`。主项目和第 7 版起的子项目向 `approval.acceptance.approve` 提供待办 ID 和验收版本。早期子项目请在 ERP 的“我的待办”中办理。 |
 
 收入登记及整票累计回款须提供有效 `bank_account_id`。收入登记支持成对填写 `transaction_reference` 和 `reference_scope`。预览、执行、回执和重放均遵守当前财务字段权限，隐藏字段返回空值，结果含 `field_access`。立项修改可显式传入 `company_id`，联系人须属于该公司。
 

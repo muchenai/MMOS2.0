@@ -50,6 +50,45 @@ class SalaryAdjustmentOut(SalaryAdjustmentDetails):
     version: int
 
 
+class RateSegmentOut(Schema):
+    segment_key: str
+    version_id: int
+    version_no: int
+    kind: str
+    starts_on: str
+    ends_on: str
+    working_capacity: str
+    paid_capacity: str
+
+
+class RateApprovalIn(StrictSchema):
+    month: MonthText
+    expected_version: int = Field(ge=0, le=2_147_483_646)
+    idempotency_key: UUID
+    mode: Literal["REGULAR", "ARREARS_ONLY", "FEES_ONLY"] = "REGULAR"
+    source_ref: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+    reason: str = Field(min_length=1, max_length=500)
+    paid_days: dict[str, str] | None = None
+    overtime_days: dict[str, str] | None = None
+    monthly_equivalents: dict[str, dict[str, str]] | None = None
+    annual_policy: Literal["PRE_CHANGE", "LEAVE_SEGMENTS"] | None = None
+    annual_dates: dict[str, str] | None = None
+    part_time_default_zero: bool | None = None
+    fact_ref: str | None = Field(default=None, max_length=200)
+    exit_date: str | None = Field(default=None, max_length=16)
+
+
+class RateApprovalOut(Schema):
+    id: int
+    person_id: int
+    month: str
+    version: int
+    mode: str
+    source_ref: str
+    basis_digest: str
+    reason: str
+
+
 class MonthlySalaryTrialRow(Schema):
     person_id: int
     employee_no: str
@@ -58,6 +97,8 @@ class MonthlySalaryTrialRow(Schema):
     profile_versions: list[int]
     adjustment_version: int
     adjustment: SalaryAdjustmentOut | None
+    rate_approval_version: int = 0
+    rate_segments: list[RateSegmentOut] = Field(default_factory=list)
     missing_columns: list[str]
     source_refs: dict[str, str]
     columns: dict[str, str | None]

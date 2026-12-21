@@ -43,9 +43,12 @@ def test_phase1_registry_coverage_and_security_invariants():
     cmds = manifest["commands"]
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
-    # Exact Phase 1 adapter counts: 51 + 55 + 65 + 24 = 195 new commands (at least 262 total)
-    assert len(cli_project_extra.operations()) == 51
-    assert len(cli_execution.operations()) == 55
+    # Exact Phase 1 adapter counts: 52 + 57 + 65 + 24 = 198 new commands (at least 262 total)
+    assert len(cli_project_extra.operations()) == 52
+    assert by_id["trial.failure-decision"]["scope"] == "trial:failure-decision"
+    assert len(cli_execution.operations()) == 57
+    assert by_id["application.new-people-options"]["scope"] == "application:read"
+    assert by_id["application.unified"]["scope"] == "application:unified"
     assert len(cli_output_attendance.operations()) == 65
     assert len(cli_operating.operations()) == 24
     assert len(cmds) >= 262
@@ -115,6 +118,11 @@ def test_phase1_registry_coverage_and_security_invariants():
         return re.sub(r"\{[^}]+\}", "{_}", ref)
 
     covered = {norm(cmd["http_reference"]) for cmd in cmds}
+    from modules.assistant.registry import EQUIVALENT_FILE_ENDPOINTS
+
+    for path, command in EQUIVALENT_FILE_ENDPOINTS.items():
+        assert by_id[command]["availability"] == "available"
+        covered.add(path)
     uncovered = []
     for path, methods in schema["paths"].items():
         if not path.startswith("/api/v1/annotation-projects/"):

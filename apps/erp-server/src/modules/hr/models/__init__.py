@@ -130,6 +130,33 @@ __all__ = [
     "PersonBankAccount",
     "PersonBankAccountSource",
 ]
+from .contract_dispatch import (
+    ContractDispatchBatch,
+    ContractDispatchBatchItem,
+    OfferCompensationSnapshot,
+)
+from .contract_scenarios import (
+    InternRetentionContractDraft,
+    PartTimeContractExceptionRequest,
+)
+from .contract_templates import (
+    ContractDispatchRule,
+    ContractSigningEntityConfig,
+    ContractTemplate,
+    ContractTemplateVersion,
+)
 from .renewal_execution import RenewalNotification, RenewalSigningAttempt
 
-__all__ += ["RenewalNotification", "RenewalSigningAttempt"]
+__all__ += [
+    "ContractDispatchBatch",
+    "ContractDispatchBatchItem",
+    "ContractDispatchRule",
+    "ContractSigningEntityConfig",
+    "ContractTemplate",
+    "ContractTemplateVersion",
+    "InternRetentionContractDraft",
+    "OfferCompensationSnapshot",
+    "PartTimeContractExceptionRequest",
+    "RenewalNotification",
+    "RenewalSigningAttempt",
+]

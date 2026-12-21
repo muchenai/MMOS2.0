@@ -2,12 +2,10 @@
 
 from decimal import Decimal
 from hashlib import sha256
-from io import BytesIO
 from uuid import uuid4
 
 import pytest
 from ninja.errors import HttpError
-from openpyxl import load_workbook
 from tests.granular_helpers import grant_operation
 from tests.test_salary_closing import MONTH, START, prep
 from tests.test_salary_closing import prepared_case as prepared_case
@@ -19,7 +17,6 @@ from modules.payroll.tests.test_benefit_coverage import DAY, generate, set_fund,
 from modules.payroll.tests.test_statutory_import import chengdu
 from modules.payroll.use_cases import coverage_tasks, funding_estimates
 from modules.payroll.use_cases.close_notice_preflight import Kind, inspect_month
-from modules.payroll.use_cases.payslip_settlement import settlement_file
 
 pytest_plugins = ["tests.test_monthly_salary_trial"]
 pytestmark = pytest.mark.django_db
@@ -144,18 +141,9 @@ def test_receipted_backpay_to_forecast_salary_cost_and_tax_sheet(
     assert services.approved_pay_facts([p.pk], [START])["monthly"][p.pk, START] == Decimal(
         "7882.95"
     )
-    columns = ["document_number", "AU", "AV", "AW", "AX", "AY", "AZ", "fund_fee_month"]
-    conf = {
-        "approval_ref": "fixture-only",
-        "layout": "SHEETS",
-        "fields": [{"key": code, "title": code} for code in columns],
-    }
-    _, data = settlement_file(
-        snap, "TAX", conf, services.locked_export_identities(actor, closed["reference"], [p.pk])
-    )
-    workbook = load_workbook(BytesIO(data))
-    values = list(workbook.active.values)
-    assert values[1][0] == "PASS001234" and values[1][-2:] == (7, MONTH)
+    assert snap["id"] == closed["reference"]
+    assert row["fee_months"]["fund"] == MONTH
+    assert row["settlement_allocations"]["TAX"][0]["columns"]["AZ"] == "7.00"
 
 
 @pytest.mark.parametrize("prepared_case", [("FUND", "TAX")], indirect=True)

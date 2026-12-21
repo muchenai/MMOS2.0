@@ -80,6 +80,17 @@ class AcceptanceReviewInput(ReviewInput):
     period_end: date | None = None
 
 
+class InitiationReviewInput(ReviewInput):
+    business_changes: dict | None = None
+    edit_reason: str = Field(default="", max_length=1000)
+
+
+def _review_input(kind):
+    if kind in {"application", "subproject"}:
+        return InitiationReviewInput
+    return AcceptanceReviewInput if kind == "acceptance" else ReviewInput
+
+
 class ReviewResult(Schema):
     task_id: int
     type: str
@@ -111,7 +122,7 @@ def operations():
             command,
             tuple(command.split(".")),
             command.replace(".", ":"),
-            AcceptanceReviewInput if kind == "acceptance" else ReviewInput,
+            _review_input(kind),
             ReviewResult,
             f"POST {_PREFIX}todos/{{task_id}}/review",
             domain="approval",
@@ -306,7 +317,7 @@ def preview(actor, command_id, params, *, lock=False):
         return _preview_governance(actor, command_id, params, lock=lock)
 
     kind, decision = COMMANDS[command_id]
-    schema = AcceptanceReviewInput if kind == "acceptance" else ReviewInput
+    schema = _review_input(kind)
     canonical = schema.model_validate(params).model_dump(mode="json")
     task = _task(command_id, canonical["task_id"])
     if task.status != "PENDING" or task.instance.status != "PENDING":
@@ -316,7 +327,11 @@ def preview(actor, command_id, params, *, lock=False):
     if task.round != task.instance.current_round:
         raise HttpError(409, "审批轮次已更新")
 
-    if kind in CORE_KINDS:
+    if (
+        kind in CORE_KINDS
+        or kind == "subproject"
+        and (canonical.get("business_changes") or canonical.get("edit_reason"))
+    ):
         # Domain preflight obtains structure -> parent -> child locks first.
         domain = annotation.cli_approval_preview(
             actor, kind, task.instance.object_id, canonical, decision=decision, lock=lock

@@ -115,7 +115,7 @@ it('rechecks the decision amounts without posting and clears previous approval',
   expect(post.mock.calls[0][1].body.review_only).toBe(true);
   expect(post.mock.calls[0][1].body.decisions[0].confirmed_system_balance).toBeUndefined();
   expect(screen.getByRole('checkbox', { name: '已核对余额差异' })).not.toBeChecked();
-  expect(screen.getByRole('button', { name: '确认入账' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: '确认入账' })).toBeDisabled();
   expect(changed).not.toHaveBeenCalled();
 });
 
@@ -130,4 +130,25 @@ it('allows cancellation but no row decisions on expired previews', async () => {
   fireEvent.change(await screen.findByLabelText('撤销原因'), { target: { value: '重新校验' } });
   fireEvent.click(screen.getByRole('button', { name: /^撤\s*销$/ }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-imports/{batch_id}/cancel', expect.objectContaining({ body: expect.objectContaining({ reason: '重新校验' }) })));
+});
+
+it('collects the reason when a new duplicate appears during review', async () => {
+  const original = { ...batch, rows: [row] };
+  open(original);
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '第2行处理' }));
+  fireEvent.click(screen.getByText('入账', { selector: '.ant-select-item-option-content' }));
+  post.mockResolvedValueOnce({
+    data: { ...original, rows: [{ ...row, status: 'SUSPECT', message: '疑似重复，请核对', candidate_entry_ids: [21] }] },
+    response: new Response(),
+  });
+  fireEvent.click(screen.getByRole('button', { name: '核对余额' }));
+  const reason = await screen.findByLabelText('第2行原因');
+  const submit = screen.getByRole('button', { name: /确认入账/ });
+  await waitFor(() => expect(reason).toBeEnabled());
+  expect(submit).toBeDisabled();
+  fireEvent.change(reason, { target: { value: '同额不同笔' } });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[1][1].body.decisions).toEqual([{ row_id: row.id, action: 'POST', reason: '同额不同笔' }]);
 });

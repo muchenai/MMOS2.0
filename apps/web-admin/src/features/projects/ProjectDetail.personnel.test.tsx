@@ -187,6 +187,40 @@ it("does not expose the basics editor to progress-only permissions", async () =>
 });
 
 
+it("keeps project detail and personnel tab intact for a member-only reader when reconcile capabilities returns 404", async () => {
+  current = {
+    ...initial,
+    can_edit: false,
+    can_edit_basics: false,
+    can_update_progress: false,
+    can_view_history: false,
+    member_only_read: true,
+    member_actions: ["project_read", "output_read", "recruitment_read"],
+  };
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/external-people/reconcile-capabilities")) {
+      return { error: { detail: "Not Found" }, response: new Response(null, { status: 404 }) };
+    }
+    if (path.endsWith("/personnel")) {
+      return ok([
+        { key: "pm", employee_no: "E001", name: current.pm_name, position: "经理", roles: ["PM"], sources: ["职责配置"] },
+        { key: "qa", employee_no: "MCE00000436", name: "成员甲", position: "质检", roles: ["QA"], sources: ["职责配置"] },
+      ]);
+    }
+    if (path.endsWith("/children")) return ok({ count: 0, items: [] });
+    if (path.endsWith("/candidates")) return ok({ counts: { all: 0, pending: 0, training: 0, passed: 0, eliminated: 0, abandoned: 0 }, is_terminal: false, total: 0, items: [] });
+    if (path.endsWith("/training-policy")) return ok({ days: 3, version: 1, can_configure: false });
+    return ok(current);
+  });
+  render(detail({ ...caps, operations: { "annotation.view_project": true } }));
+  await peopleTab();
+  expect(await within(await screen.findByRole("group", { name: "项目管理人员" })).findByText("成员甲")).toBeVisible();
+  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith("/external-people/reconcile-capabilities"))).toBe(true));
+  expect(screen.getByRole("heading", { name: current.project_name })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "历史外部人员补齐" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/当前无权访问或记录不存在/)).not.toBeInTheDocument();
+});
+
 it.each([true, false])("offers quotation maintenance without signing access only with amendment authority (%s)", async permitted => {
   current.quotation_summary = { quote_id: 9, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false, pricing_method: "计件", unit_price: "1.25" };
   const navigate = vi.fn();

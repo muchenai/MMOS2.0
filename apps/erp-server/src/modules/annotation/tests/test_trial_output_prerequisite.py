@@ -47,6 +47,7 @@ def test_startup_creates_only_management_and_explicit_repair(output_fixture):
 
 def test_trial_source_save_completes_same_item_and_preserves_result_evidence(output_fixture):
     from modules.annotation.models import ProjectTrial
+    from modules.annotation.schemas import TrialResultInput
     from modules.annotation.use_cases.trial_output import ensure_trial_output_work
     from modules.annotation.use_cases.trial_revision7 import save_trial_result
 
@@ -66,7 +67,12 @@ def test_trial_source_save_completes_same_item_and_preserves_result_evidence(out
         f.actor,
         f.project,
         trial,
-        {"version": trial.version, "result": "FAILURE", "failure_reason": "失败"},
+        TrialResultInput(
+            version=trial.version,
+            result="FAILURE",
+            failure_reason_code="SELF_QUALITY_FAIL",
+            responsibility_code="DELIVERY",
+        ).model_dump(),
     )
     evidence = trial.result_revisions.get().output_binding
     assert evidence["source_version"] == 1

@@ -67,13 +67,15 @@ def pack(book, entity):
     return StatutoryFile(filename="合成.xlsx", content=stream.getvalue(), entity_id=entity)
 
 
-def tax_sheet(sheet, kind, *, rows, gross_column=6):
+def tax_sheet(sheet, kind, *, rows, gross_column=None):
     # 除原文实证列外，使用无业务含义的合成列名；不冒充官方完整税表表头。
     title, width, tax_column, tax_label = {
         "B1": ("正常工资明细表", 35, 33, "应补（退）税额"),
         "B2": ("劳务报酬（一般劳务、其他劳务）", 11, 9, "应（补）退税额"),
         "B3": ("Sheet1", 17, 15, "应补（退）税额"),
     }[kind]
+    gross_column = gross_column or (5 if kind == "B3" else 4)
+    project_column = 4 if kind == "B3" else 5
     sheet.title = title
     sheet.cell(1, 1, "合成工资申报单")
     header = 4 if kind == "B1" else 3
@@ -87,9 +89,15 @@ def tax_sheet(sheet, kind, *, rows, gross_column=6):
     sheet.cell(header, 4 if kind == "B1" else gross_column).value = (
         "证件号码" if kind == "B1" else "劳务报酬"
     )
+    if kind != "B1":
+        sheet.cell(header, project_column).value = "所得项目"
     for n, values in enumerate(rows, header + 1):
         if values is not None:
             name, doc_or_wage, tax = values
+            if kind != "B1":
+                sheet.cell(
+                    n, project_column, "其他连续劳务报酬" if kind == "B3" else "一般劳务报酬所得"
+                )
             for col, value in [
                 (2, name),
                 (4 if kind == "B1" else gross_column, doc_or_wage),
@@ -101,7 +109,7 @@ def tax_sheet(sheet, kind, *, rows, gross_column=6):
     return sheet
 
 
-def tax_file(kind, *, rows=None, entity=20, gross_column=6, mutate=None):
+def tax_file(kind, *, rows=None, entity=20, gross_column=None, mutate=None):
     book = Workbook()
     if rows is None:
         rows = [(NAME, DOC if kind == "B1" else "1,234.50", "18.37")]
@@ -271,7 +279,7 @@ class TaxPrecheckTests(TestCase):
     def test_b2_and_b3_match_only_current_roster_subject_type_name_and_au(self):
         for k, right, wrong, col in [
             ("B2", "非连续劳务", "连续劳务", 4),
-            ("B3", "连续劳务", "非连续劳务", 10),
+            ("B3", "连续劳务", "非连续劳务", 5),
         ]:
             with self.subTest(kind=k):
                 people = [
@@ -341,7 +349,7 @@ class TaxPrecheckTests(TestCase):
     def test_fixed_headers_positions_width_sheet_and_unique_gross_column(self):
         mutations = [
             ("B1", lambda s: setattr(s["D4"], "value", "其他号码"), "header_mismatch"),
-            ("B2", lambda s: setattr(s["F3"], "value", "收入"), "remuneration_header_unconfirmed"),
+            ("B2", lambda s: setattr(s["D3"], "value", "收入"), "remuneration_header_unconfirmed"),
             (
                 "B3",
                 lambda s: setattr(s["C3"], "value", "劳务报酬"),

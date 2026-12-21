@@ -429,7 +429,7 @@ def test_a07_delayed_transfer_blocks_instead_of_exiting_later_joined_third_proje
     set_date(monkeypatch, TOMORROW + timedelta(days=2))
     out = personnel_transfers.activate_personnel_transfer(transfer.pk, version=transfer.version)
     assert out["status"] == "BLOCKED"
-    assert out["error_code"] == "LATER_PROJECT_MEMBERSHIP"
+    assert out["error_code"] == "FUTURE_PROJECT_MEMBERSHIP"
     third_member.refresh_from_db()
     assert third_member.status == "ACTIVE"
     assert third_member.exited_at is None

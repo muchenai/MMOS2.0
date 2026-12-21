@@ -84,13 +84,14 @@ it("links an existing bank income by id and version without creating a second re
 });
 
 
-it.each(["loading", "error", "partial"])("does not silently add income while existing credits are %s", async state => {
+it.each(["loading", "error", "partial", "split"])("does not silently add income while existing credits are %s", async state => {
   get.mockImplementation(async (path: string) => {
     if (path.endsWith("/cash-journal")) {
       if (state === "loading") return new Promise(() => {});
       if (state === "error") throw new Error("候选收入读取失败");
+      const amounts = state === "split" ? ["0.30", "0.50"] : ["1.00"];
       return {
-        data: { items: [{ id: 31, version: 3, income: "1.00", unallocated_amount: "1.00", payer: "银行付款", field_access: fullFinanceAccess("cash") }], total: 1 },
+        data: { items: amounts.map((amount, i) => ({ id: 31 + i, version: 3, income: amount, unallocated_amount: amount, payer: "银行付款", field_access: fullFinanceAccess("cash") })), total: amounts.length },
         response: new Response(),
       };
     }
@@ -141,9 +142,8 @@ it("blocks silent new income when multiple existing credits together cover the d
   fireEvent.mouseDown(screen.getByLabelText("银行账户"));
   fireEvent.click(await screen.findByText(/测试账户/, { selector: ".ant-select-item-option-content" }));
   const source = await screen.findByLabelText("收入流水");
-  await screen.findByText(/同账户同日已有 2 笔未分配收入合计剩余 0.20 元/);
   fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
-  await screen.findByText(/可组合分配收入/);
+  await screen.findByText("请选择已有收入或确认新增一笔交易");
   expect(post).not.toHaveBeenCalled();
   fireEvent.mouseDown(source);
   fireEvent.click(await screen.findByText("确认新增一笔收入", { selector: ".ant-select-item-option-content" }));

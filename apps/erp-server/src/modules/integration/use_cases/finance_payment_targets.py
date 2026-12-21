@@ -187,9 +187,9 @@ def _cash_approval(actor, record_id, *, lock):
     return actor, row
 
 
-def require_cash_approval_release(actor, record_id):
+def require_cash_approval_release(actor, record_id, *, lock=True):
     # Revoked approvals cannot receive money but previous links must remain reversible.
-    _cash_approval(actor, record_id, lock=True)
+    _cash_approval(actor, record_id, lock=lock)
 
 
 def finance_payment_target_for_cash_write(actor, record_id, *, lock=False, allow_revoked=False):

@@ -91,12 +91,12 @@ _CD_HEADERS = (
     "月缴存额合计",
     "设立日期",
 )
-# 仅登记 §4.5 实证给出的列。劳务报酬列在 R3 的唯一同名表头处读取，绝不猜列号。
+# 仅登记 §4.5 实证给出的列。两类劳务结果表的收入与所得项目列位置相反。
 _TAX_HEADERS = {
     Template.TAX_A: (52, 5, 7, {1: "姓名", 3: "身份证件号码", 50: "应补/退税额"}),
     Template.TAX_B1: (35, 3, 4, {1: "姓名", 3: "证件号码", 32: "应补（退）税额"}),
-    Template.TAX_B2: (11, 3, 3, {1: "姓名", 8: "应（补）退税额"}),
-    Template.TAX_B3: (17, 3, 3, {1: "姓名", 14: "应补（退）税额"}),
+    Template.TAX_B2: (11, 3, 3, {1: "姓名", 4: "所得项目", 8: "应（补）退税额"}),
+    Template.TAX_B3: (17, 3, 3, {1: "姓名", 3: "所得项目", 14: "应补（退）税额"}),
 }
 
 
@@ -149,9 +149,9 @@ def _validate_headers(template: Template, rows: tuple[tuple, ...]) -> TemplateSh
         remuneration = None
         if template in (Template.TAX_B2, Template.TAX_B3):
             positions = [col for col, text in enumerate(headers[0]) if text == "劳务报酬"]
-            if len(positions) != 1:
+            remuneration = 3 if template == Template.TAX_B2 else 4
+            if positions != [remuneration]:
                 raise ImportProblem("remuneration_header_unconfirmed")
-            remuneration = positions[0]
         first = end + 1
         if template == Template.TAX_A:
             if (
@@ -193,16 +193,27 @@ def _check_zip(content: bytes) -> None:
                     raise ImportProblem("unsupported_workbook_content")
 
 
+def _looks_like_tax_b3(rows: tuple[tuple, ...]) -> bool:
+    markers = {"姓名", "所得项目", "劳务报酬", "应补（退）税额", "应（补）退税额"}
+    for row in rows[:5]:
+        for cell in row:
+            if isinstance(cell, str) and cell.strip() in markers:
+                return True
+    return False
+
+
 def _read_xlsx(content: bytes) -> TemplateSheet:
     _check_zip(content)
     book = load_workbook(BytesIO(content), read_only=True, data_only=False, keep_links=False)
     try:
         if len(book.sheetnames) > 16:
             raise ImportProblem("sheet_count_exceeded")
-        # 不能因另一工作表可识别而忽略同文件中表头已损坏的目标工作表。
-        found = []
+        # 不能因另一工作表可识别而忽略同文件中表头已损坏的目标工作表；
+        # 但若同文件已有明确命名模板工作表，且默认 Sheet1 无任何税表表头特征，则忽略该附带 Sheet1。
+        candidates: list[tuple[str, Template, tuple[tuple, ...]]] = []
         for ws in book.worksheets:
-            template = _XLSX_SHEETS.get(ws.title.strip())
+            title = ws.title.strip()
+            template = _XLSX_SHEETS.get(title)
             if template is None:
                 continue
             if (ws.max_row or 0) > MAX_ROWS or (ws.max_column or 0) > MAX_COLUMNS:
@@ -213,7 +224,13 @@ def _read_xlsx(content: bytes) -> TemplateSheet:
                 for row in ws.iter_rows()
             )
             if rows:
-                found.append(_validate_headers(template, rows))
+                candidates.append((title, template, rows))
+        has_named_sheet = any(title != "Sheet1" for title, _, _ in candidates)
+        found = []
+        for title, template, rows in candidates:
+            if has_named_sheet and title == "Sheet1" and not _looks_like_tax_b3(rows):
+                continue
+            found.append(_validate_headers(template, rows))
             if len(found) > 1:
                 raise ImportProblem("ambiguous_template")
         if not found:
@@ -274,6 +291,11 @@ def read_template(filename: str, content: bytes) -> TemplateSheet:
     ext = PurePath(filename).suffix.lower()
     if ext not in {".xlsx", ".xls"}:
         raise ImportProblem("unsupported_extension")
+    if content.startswith(_OLE):
+        from .filing_templates import is_filing_template
+
+        if is_filing_template(content):
+            raise ImportProblem("filing_template_instead_of_result")
     signature = b"PK\x03\x04" if ext == ".xlsx" else _OLE
     if not content.startswith(signature):
         raise ImportProblem("file_format_mismatch")

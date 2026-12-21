@@ -15,8 +15,8 @@ from tests.test_salary_closing import prepared_case as prepared_case
 from modules.hr import services as hr
 from modules.payroll import models as m
 from modules.payroll import services
-from modules.payroll.tests.test_payslip_files import config
 from modules.payroll.tests.test_statutory_import import chengdu, tax_file
+from modules.payroll.use_cases import payroll_profiles
 from modules.payroll.use_cases.monthly_salary_trial import taxable_wages_for_people
 from modules.payroll.use_cases.payroll_identity import save_person_identity
 
@@ -24,17 +24,22 @@ pytestmark = pytest.mark.django_db
 
 
 def test_profile_outdates_preapproval_bankfile(prepared_case, identity, settings):
-    user, p, _, _ = prepared_case
+    user, p, _, evidence = prepared_case
     for code in ("view_salary_profiles", "manage_salary_profiles"):
         grant_operation(identity[1], "payroll." + code, scope="all")
-    settings.PAYROLL_FINAL_EXPORT_CONFIG = {"BANK": config("BANK", "SHEETS")}
-    prep(user)
-    old = services.payslips.request_export(
-        user, month=MONTH, kind="BANK", formal=True, idempotency_key=uuid4()
-    )
-    services.payslips.render_job(old["id"])
-    assert services.payslips.status(user, old["id"], formal=True)["state"] == "READY"
-    amount = services.locked_salary_snapshot(MONTH)["rows"][0]["columns"]["AU"]
+    args = prep(user)
+    entity_id = services.payslips.bank_options(user, MONTH)["items"][0]["entity_id"]
+    with pytest.raises(HttpError):
+        services.payslips.request_export(
+            user,
+            month=MONTH,
+            entity_id=entity_id,
+            kind="BANK",
+            formal=True,
+            idempotency_key=uuid4(),
+        )
+    assert not m.PayrollCloseVersion.objects.exists()
+    amount = services.calculated_salary_snapshot(MONTH)["rows"][0]["columns"]["AU"]
     profile = m.PayrollPersonProfile.objects.get(person=p)
     services.create_payroll_profile_version(
         user,
@@ -51,8 +56,18 @@ def test_profile_outdates_preapproval_bankfile(prepared_case, identity, settings
     assert D(row["columns"]["AU"]) == D(amount) + 1000
     assert row["columns"]["AV"] is None and row["columns"]["BB"] is None
     assert services.close_dashboard(user, month=MONTH)["state"] != "CALCULATED"
+    evidence["old"] = {"digest": args["digest"]}
     with pytest.raises(HttpError) as rejected:
-        services.payslips.download(user, old["id"], formal=True)
+        services.payslips.request_export(
+            user,
+            month=MONTH,
+            entity_id=entity_id,
+            kind="BANK",
+            formal=True,
+            calculation_id=args["calculation_id"],
+            approval_ref="old",
+            idempotency_key=uuid4(),
+        )
     assert rejected.value.status_code == 409
 
 
@@ -196,7 +211,6 @@ def test_mid_month_unmatched_latest_contract(identity, settings, unresolved):
         other.save()
     with pytest.raises(HttpError) as exc:
         prep(user)
-        services.materialize_calculated_close(user, month=MONTH)
     assert exc.value.status_code == 409
 
 
@@ -233,8 +247,7 @@ def test_mid_month_historical_affiliation_owns_the_whole_bank_payment(identity, 
     )
     register_historical_contract(identity, settings, p, target.name, date(2026, 12, 10))
     prep(user)
-    services.materialize_calculated_close(user, month=MONTH)
-    row = services.locked_salary_snapshot(MONTH)["rows"][0]
+    row = services.calculated_salary_snapshot(MONTH)["rows"][0]
     bank = row["settlement_allocations"]["BANK"]
     assert len(bank) == 1 and bank[0]["entity_id"] == target.pk
     assert bank[0]["columns"]["BB"] == row["columns"]["BB"]
@@ -371,6 +384,7 @@ def test_unresolved_pm_guarantee_not_finalized(identity, settings):
         change_type="MANUAL_ADJUSTMENT",
         expected_version=profile.version,
         pm_guaranteed_performance=D("2000"),
+        reason="重核保底",
         **base,
     )
     assert (
@@ -398,3 +412,212 @@ def test_unresolved_pm_guarantee_not_finalized(identity, settings):
     )
     services.calculate_commissions_for_month(user, month=MONTH)
     assert results.get().final_commission == D("2000")
+
+
+def test_backfill_inherits_effective_standard_and_restores_future_line(
+    identity, settings, monkeypatch
+):
+    user, person, initial = setup_person(identity, settings, create_default=True)
+    monkeypatch.setattr(payroll_profiles, "_today_beijing", lambda: date(2026, 12, 18))
+    future = m.PayrollEntity.objects.create(code="FUTURE", name="次年合成主体")
+
+    def change(day, **overrides):
+        initial.profile.refresh_from_db()
+        return services.create_payroll_profile_version(
+            user,
+            person.pk,
+            expected_version=initial.profile.version,
+            effective_from=day,
+            change_type="MANUAL_ADJUSTMENT",
+            reason="合成调薪",
+            **overrides,
+        )
+
+    change(
+        date(2027, 1, 1),
+        payroll_entity_id=future.pk,
+        tax_type="NON_CONTINUOUS_LABOR",
+        salary_line="PROJECT",
+        p_amount=D("9000"),
+        probation_months=3,
+    )
+    detail = change(START, salary_line="FUNCTIONAL", p_amount=D("7000"), m_amount=D("0"))
+    now = detail["as_of_version"]
+    assert now["payroll_entity_id"] == initial.payroll_entity_id
+    assert now["tax_type"] == initial.tax_type
+    assert now["probation_months"] is None
+    assert now["a_amount"] == "1000.00" and now["m_amount"] == "0.00"
+    assert detail["salary_line"] == "FUNCTIONAL"
+    assert detail["payroll_entity_id"] == initial.payroll_entity_id
+    assert detail["line_segments"][0]["effective_from"] == "2027-01-01"
+    assert detail["line_segments"][0]["salary_line"] == "PROJECT"
+    page = services.list_payroll_profiles(
+        user,
+        search=person.employee_no,
+        payroll_entity_id=initial.payroll_entity_id,
+        salary_line="FUNCTIONAL",
+    )
+    assert page["total"] == 1
+    assert page["items"][0]["p_amount"] == "7000.00"
+    assert page["items"][0]["payroll_entity_id"] == initial.payroll_entity_id
+    assert services.list_payroll_profiles(user, payroll_entity_id=future.pk)["total"] == 0
+    assert services.list_payroll_profiles(user, search=future.name)["total"] == 0
+    assert (
+        services.payroll_person_profile_summary(user, person.pk)["summary"]["salary_line"]
+        == "FUNCTIONAL"
+    )
+    assert (
+        services.payroll_profile_detail(user, person.pk, as_of=date(2027, 1, 1))["probation_months"]
+        == 3
+    )
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_raise_does_not_reset_contract_priority(identity, settings, explicit):
+    user, person, initial = setup_person(identity, settings, create_default=True)
+    target = m.PayrollEntity.objects.create(code="HISTORICAL", name="合成乙公司")
+    register_historical_contract(identity, settings, person, target.name, date(2026, 12, 10))
+    services.create_payroll_profile_version(
+        user,
+        person.pk,
+        expected_version=initial.profile.version,
+        effective_from=date(2026, 12, 16),
+        change_type="PROMOTION",
+        approval_ref="TEST-1",
+        p_amount=D("7000"),
+        payroll_entity_id=initial.payroll_entity_id if explicit else None,
+    )
+    expected = initial.payroll_entity if explicit else target
+    assert (
+        services.monthly_salary_trial(user, month=MONTH)["items"][0]["columns"]["F"]
+        == expected.name
+    )
+    confirm(user, initial.payroll_entity, fund(person, 120))
+    confirm(
+        user,
+        initial.payroll_entity,
+        tax_file(
+            "B1", rows=[(person.name, "PASSSYNTH9", "10.00")], entity=initial.payroll_entity_id
+        ),
+    )
+    prep(user)
+    posting = services.calculated_salary_snapshot(MONTH)["rows"][0]["settlement_allocations"][
+        "BANK"
+    ]
+    assert [row["entity_id"] for row in posting] == [expected.pk]
+
+
+def test_change_needs_amounts_units_and_basis(identity, settings, client):
+    _, person, version = setup_person(identity, settings, create_default=True)
+    url = f"/api/v1/payroll/profiles/{person.pk}/versions"
+    cmd = dict(
+        expected_version=version.profile.version,
+        change_type="TRANSFER",
+        effective_from="2026-12-01",
+        payroll_entity_id=version.payroll_entity_id,
+    )
+    assert (
+        client.post(
+            url, data={**cmd, "reason": "变更主体"}, content_type="application/json"
+        ).status_code
+        == 422
+    )
+    cmd.update(
+        p_amount="6000.00",
+        p_unit="MONTHLY",
+        a_amount="0.00",
+        a_unit="MONTHLY",
+        m_amount="0.00",
+        m_unit="MONTHLY",
+    )
+    assert (
+        client.post(
+            url, data={**cmd, "reason": " ", "approval_ref": "  "}, content_type="application/json"
+        ).status_code
+        == 422
+    )
+    assert version.profile.versions.count() == 1
+    assert (
+        client.post(
+            url, data={**cmd, "approval_ref": "A-1"}, content_type="application/json"
+        ).status_code
+        == 200
+    )
+
+
+@pytest.mark.parametrize("kind", ["STUDENT_INTERN", "FORMER_INTERN"])
+def test_intern_unit_checked_at_hire_and_ordinary_change(identity, settings, kind):
+    user, actor, company, _ = _setup_month_env(identity, settings)
+    for code in ("view_salary_profiles", "manage_salary_profiles"):
+        grant_operation(actor, "payroll." + code, scope="all")
+    from modules.hr.models import EmploymentAssignment, Person
+
+    person = Person.objects.create(
+        employee_no="MCE-INTERN",
+        name="合成实习",
+        company=company,
+        employment_type=kind,
+        employment_status="EMPLOYED",
+        hire_date=START,
+    )
+    EmploymentAssignment.objects.create(
+        person=person,
+        company=company,
+        organization=company,
+        employment_type=kind,
+        effective_from=START,
+    )
+    with pytest.raises(HttpError, match="实习生底薪"):
+        services.create_payroll_profile(
+            user, person_id=person.pk, effective_from=START, p_unit="MONTHLY"
+        )
+    profile = services.create_payroll_profile(
+        user, person_id=person.pk, effective_from=START, p_amount=D("100")
+    )
+    assert profile["versions"][0]["p_unit"] == "DAILY"
+    args = dict(
+        person_id=person.pk,
+        effective_from=date(2026, 12, 18),
+        expected_version=profile["version"],
+        p_unit="MONTHLY",
+        p_amount=D("6500"),
+        reason="变动",
+    )
+    with pytest.raises(HttpError, match="实习生底薪"):
+        services.create_payroll_profile_version(user, change_type="PROMOTION", **args)
+    changed = services.create_payroll_profile_version(user, change_type="INTERN_RETENTION", **args)
+    assert changed["versions"][0]["p_unit"] == "MONTHLY"
+
+
+def test_cli_version_preserves_explicit_zero_and_checks_change_basis(identity, settings):
+    from pydantic import ValidationError
+
+    from modules.payroll.cli import cli_write, cli_write_result
+    from modules.payroll.cli_foundation import ProfileVersionCreateCliInput
+
+    actor, person, version = setup_person(identity, settings, create_default=True)
+    change = dict(
+        person_id=person.pk,
+        effective_from=START,
+        expected_version=version.profile.version,
+        change_type="PROMOTION",
+    )
+    with pytest.raises(ValidationError):
+        ProfileVersionCreateCliInput.model_validate(change)
+    change.update(
+        p_amount=D("8000"),
+        a_amount=D("0"),
+        m_amount=D("0"),
+        p_unit="MONTHLY",
+        a_unit="MONTHLY",
+        m_unit="MONTHLY",
+    )
+    args = ProfileVersionCreateCliInput.model_validate(change).model_dump(exclude_unset=True)
+    command = "payroll.profile.version.create"
+    with pytest.raises(HttpError, match="变动说明"):
+        cli_write(actor, command, args)
+    ref, detail = cli_write(actor, command, {**args, "reason": "核定标准"})
+    assert ref == {"person_id": person.pk}
+    assert detail["versions"][0]["a_amount"] == "0.00"
+    assert detail["versions"][0]["m_amount"] == "0.00"
+    assert cli_write_result(actor, command, ref)["version"] == detail["version"]

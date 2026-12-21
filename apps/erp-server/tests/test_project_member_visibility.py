@@ -4,7 +4,7 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 
-from granular_helpers import activate_granular_permissions, create_ready_actor
+from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation import services
 from modules.annotation.models import Customer, Project
 
@@ -94,3 +94,49 @@ def test_subproject_membership_does_not_disclose_or_search_unassigned_parent(set
     parent.role_assignments.create(person=qa, role="QA")
     assert services.project_detail(user, child.pk)["parent"]["project_id"] == parent.pk
     assert services.projects(user, search=parent.project_name)["count"] == 2
+
+
+@pytest.mark.django_db
+def test_member_project_detail_sub_reads_honor_membership_and_action_grants(settings):
+    activate_granular_permissions()
+    qa, member = create_ready_actor(settings, suffix="detail-qa")
+    _, owner = create_ready_actor(settings, suffix="detail-pm")
+    grant_operation(member, "annotation.view_project", "self")
+    customer = Customer.objects.create(customer_name="Detail member scope")
+    assigned = Project.objects.create(
+        project_code="MEMBER-ASSIGNED",
+        project_name="Assigned detail project",
+        customer=customer,
+        pm=owner,
+        project_origin="HISTORICAL_IMPORT",
+        is_legacy=False,
+    )
+    unassigned = Project.objects.create(
+        project_code="MEMBER-UNASSIGNED",
+        project_name="Unassigned detail project",
+        customer=customer,
+        pm=owner,
+        project_origin="HISTORICAL_IMPORT",
+        is_legacy=False,
+    )
+    role = assigned.role_assignments.create(role="QA", person=member)
+
+    assert services.external_people_reconcile_capabilities(qa, assigned.pk) == {
+        "can_reconcile": False
+    }
+    assert services.execution_recruitment_demands(qa, assigned.pk) == []
+
+    for read in (
+        lambda: services.external_people_reconcile_capabilities(qa, unassigned.pk),
+        lambda: services.execution_recruitment_demands(qa, unassigned.pk),
+    ):
+        with pytest.raises(Http404):
+            read()
+
+    role.permission_overrides = {"recruitment_read": False}
+    role.save(update_fields=["permission_overrides"])
+    assert services.external_people_reconcile_capabilities(qa, assigned.pk) == {
+        "can_reconcile": False
+    }
+    with pytest.raises(PermissionDenied):
+        services.execution_recruitment_demands(qa, assigned.pk)

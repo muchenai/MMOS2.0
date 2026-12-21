@@ -7,8 +7,23 @@ from ninja.errors import HttpError
 
 from .cli import cli_operations as cli_operations
 from .cli import cli_read as cli_read
+from .context import audit_request as audit_request
 from .context import cli_audit_context as cli_audit_context
+from .context import request_fields as request_fields
 from .models import AuditEvent, BusinessOperation
+from .use_cases.deliveries import (
+    deliver_card as deliver_card,
+)
+from .use_cases.deliveries import (
+    operation_notifications as operation_notifications,
+)
+from .use_cases.deliveries import (
+    read_operation_notifications as read_operation_notifications,
+)
+from .use_cases.deliveries import (
+    recover_deliveries as recover_deliveries,
+)
+from .use_cases.operations import actor_snapshot as actor_snapshot
 
 _SHANGHAI = ZoneInfo("Asia/Shanghai")
 _CLI_SUCCESS_ACTIONS = ("cli_plan_created", "cli_plan_confirmed", "cli_command")
@@ -76,6 +91,7 @@ def security_event_page(
 
 
 SECURITY_ACTIONS = {
+    "business_request_rejected",
     "cli_pairing_created",
     "cli_consent",
     "cli_tokens_issued",
@@ -159,6 +175,12 @@ BUSINESS_FIELDS = {
         "requested_at",
         "provider_status",
         "status",
+        "batch_id",
+        "error_code",
+        "cross_page_seal_applied",
+        "pdf_sha256",
+        "company_id",
+        "already_signed",
     },
     "contract_renewal": {
         "stage",
@@ -596,6 +618,17 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_initiation_request": {
+        "file_ids",
+        "application_id",
+        "supplement",
+        "price_changed",
+        "auto_create_feishu_group",
+        "requires_trial",
+        "quotation_timing",
+        "group_decision",
+        "requirement_id",
+        "source_requirement_id",
+        "edit_reason",
         "quotation_policy",
         "project_fields",
         "pm_id",
@@ -614,6 +647,23 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_trial": {
+        "started_at",
+        "failure_flow",
+        "failure_description",
+        "evidence_text",
+        "evidence_url",
+        "confirmation_round",
+        "failure_revision",
+        "project_id",
+        "pm_id",
+        "failure_category",
+        "failure_reason_code",
+        "responsibility_code",
+        "failure_explanation",
+        "round",
+        "revision",
+        "revision_id",
+        "flow_revision",
         "responsibility",
         "status",
         "result",
@@ -765,6 +815,7 @@ BUSINESS_ACTIONS = {
     "onboarding.local_materials_verified",
     "onboarding.local_contract_receipt",
     "onboarding.direct_signature_applied",
+    "onboarding.word_pdf_signature_applied",
     "onboarding.contract_terminated",
     "onboarding.signing_table_observed",
     "onboarding.signing_table_applied",
@@ -896,10 +947,20 @@ BUSINESS_ACTIONS = {
     "application.returned",
     "application.approved",
     "application.submitted",
+    "application.draft_saved",
+    "application.withdrawn",
     "project.trial_result_recorded",
     "project.trial_retrospective_started",
     "project.trial_retrospective_completed",
     "project.trial_result_corrected",
+    "trial.cost_transferred",
+    "trial.cost_reversed",
+    "trial.failure_registered",
+    "trial.failure_resubmitted",
+    "trial.failure_withdrawn",
+    "trial.failure_approved",
+    "trial.failure_returned",
+    "trial.failure_reviewed",
     "trial.result_recorded",
     "trial.retrospective_started",
     "trial.retrospective_completed",
@@ -1064,10 +1125,97 @@ BUSINESS_ACTIONS.update(
         "project_training.reminder_created",
     }
 )
+BUSINESS_FIELDS["contract_template"] = {
+    "code",
+    "name",
+    "contract_type",
+    "status",
+    "version_no",
+    "uploaded_version_no",
+    "current_version_id",
+    "enable_cross_page_seal",
+    "publish_immediately",
+    "file_sha256",
+}
+BUSINESS_FIELDS["contract_dispatch_rule"] = {
+    "name",
+    "scene",
+    "trigger_mode",
+    "priority",
+    "is_enabled",
+    "template_id",
+    "condition_fingerprint",
+}
+BUSINESS_FIELDS["contract_signing_entity_config"] = {
+    "company_id",
+    "silent_sign_enabled",
+    "is_enabled",
+    "default_seal_id_set",
+    "ok",
+    "code",
+}
+BUSINESS_FIELDS["contract_dispatch_batch"] = {
+    "entry_source",
+    "selection_mode",
+    "total_count",
+    "queued_count",
+    "skipped_count",
+    "preview_fingerprint",
+}
+BUSINESS_FIELDS["intern_retention_draft"] = {
+    "person_id",
+    "status",
+    "attendance_source",
+    "suggested_probation_display",
+    "confirmed_probation_months",
+}
+BUSINESS_FIELDS["part_time_exception_request"] = {
+    "project_id",
+    "status",
+    "company_id",
+    "has_external_subject",
+}
+BUSINESS_ACTIONS.update(
+    {
+        "contract_template.created",
+        "contract_template.version_uploaded",
+        "contract_template.updated",
+        "contract_template.published",
+        "contract_template.disabled",
+        "contract_dispatch_rule.created",
+        "contract_dispatch_rule.updated",
+        "contract_dispatch_rule.toggled",
+        "contract_signing_entity.created",
+        "contract_signing_entity.updated",
+        "contract_signing_entity.verified",
+        "contract_dispatch_batch.created",
+        "contract_scenario.cross_company_resign_dispatched",
+        "intern_retention_draft.created",
+        "intern_retention_draft.updated",
+        "part_time_exception.submitted",
+        "part_time_exception.reviewed",
+        "employment_contract.word_pdf_launched",
+        "employment_contract.word_pdf_failed",
+        "employment_contract.word_pdf_needs_review",
+        "employment_contract.word_pdf_archived",
+        "employment_contract.external_fadada_claimed",
+        "employment_contract.signing_url_fetched",
+        "employment_contract.superseded_by_replacement",
+        "employment_contract.terminated_by_agreement",
+        "employment_contract.social_security_confirmation_created",
+        "company_calendar.statutory_paid_saved",
+    }
+)
+BUSINESS_FIELDS["company_calendar"] |= {
+    "month",
+    "paid_dates",
+    "source_ref",
+    "calendar_digest",
+}
 
 
 def record_business_operation(
-    *, actor, action, object_type, object_id, before=None, after=None, reason=""
+    *, actor, action, object_type, object_id, before=None, after=None, reason="", attribution=None
 ):
     import json
 
@@ -1075,6 +1223,9 @@ def record_business_operation(
 
     before, after = before or {}, after or {}
     if actor is None and (action, object_type) not in {
+        ("approval.work_completed", "project_work_item"),
+        ("trial.cost_transferred", "project_trial"),
+        ("trial.cost_reversed", "project_trial"),
         ("person.monthly_cost_label_imported", "person_monthly_cost_label"),
         ("training_checkout.submitted", "training_checkout"),
         ("training_checkout.updated", "training_checkout"),
@@ -1098,6 +1249,7 @@ def record_business_operation(
         ("onboarding.material_match_changed", "onboarding_material_receipt"),
         ("onboarding.material_submitted", "onboarding_material_intake"),
         ("onboarding.direct_signature_applied", "pending_onboarding"),
+        ("onboarding.word_pdf_signature_applied", "pending_onboarding"),
         ("onboarding.contract_terminated", "pending_onboarding"),
         ("onboarding.signing_table_observed", "pending_onboarding"),
         ("onboarding.signing_table_applied", "pending_onboarding"),
@@ -1133,6 +1285,12 @@ def record_business_operation(
         ("employment_contract.exit_link_recorded", "employment_contract"),
         ("employment_contract.exit_link_failed", "employment_contract"),
         ("employment_contract.direct_launch_claimed", "employment_contract"),
+        ("employment_contract.word_pdf_launched", "employment_contract"),
+        ("employment_contract.word_pdf_failed", "employment_contract"),
+        ("employment_contract.word_pdf_needs_review", "employment_contract"),
+        ("employment_contract.word_pdf_archived", "employment_contract"),
+        ("employment_contract.superseded_by_replacement", "employment_contract"),
+        ("employment_contract.terminated_by_agreement", "employment_contract"),
         ("feishu_mapping.saved", "feishu_person_mapping"),
         ("person_identity_link.previewed", "person_identity_link"),
         ("person_identity_link.confirmed", "person_identity_link"),
@@ -1143,10 +1301,10 @@ def record_business_operation(
     allowed = BUSINESS_FIELDS.get(object_type, set())
     if action not in BUSINESS_ACTIONS or not (set(before) | set(after)) <= allowed:
         raise ValueError("Unapproved business audit fields or action")
-    from .context import cli_audit_fields
+    from .use_cases.operations import append_operation
 
-    return BusinessOperation.objects.create(
-        **cli_audit_fields(),
+    return append_operation(
+        attribution=attribution,
         actor=actor,
         action=action,
         object_type=object_type,
@@ -1829,6 +1987,8 @@ BUSINESS_ACTIONS.add("payroll.arrears.imported")
 BUSINESS_FIELDS["payroll_arrears_import"] = {"draft_id", "row_count", "audit_log_id"}
 BUSINESS_ACTIONS.add("payroll.monthly_adjustment.revised")
 BUSINESS_FIELDS["monthly_salary_adjustment"] = {"draft_id", "version", "audit_log_id"}
+BUSINESS_ACTIONS.add("payroll.rate_approval.saved")
+BUSINESS_FIELDS["payroll_rate_approval"] = {"cycle_id", "version", "audit_log_id"}
 BUSINESS_FIELDS["payroll_entity"] = {"code", "name", "is_enabled", "version", "change_id"}
 BUSINESS_FIELDS["payroll_profile"] = {
     "person_id",
@@ -2033,3 +2193,49 @@ BUSINESS_FIELDS["payroll_social_security"] = {
     "include_plaintext_id",
     "source_type",
 }
+
+
+BUSINESS_ACTIONS.update(
+    {"approval.work_completed", "approval.decided", "application.review_edited"}
+)
+BUSINESS_FIELDS["project_work_item"] = {
+    "project_id",
+    "kind",
+    "source_key",
+    "completed_at",
+    "status",
+    "reason",
+}
+BUSINESS_FIELDS["approval_task"].update(
+    {"round", "status", "project_id", "application_id", "approval_type", "object_id"}
+)
+
+
+def operation_page(actor, criteria, *, export=False):
+    from .use_cases.history import operation_page as execute
+
+    return execute(actor, criteria, export=export)
+
+
+BUSINESS_ACTIONS.update({"requirement.attachments_bound", "requirement.ocr_extracted"})
+BUSINESS_FIELDS["requirement"].update({"file_ids", "supplement", "application_id"})
+
+BUSINESS_ACTIONS.update({"audit.exported", "project.output_configured"})
+BUSINESS_FIELDS["business_audit"] = {"count", "source"}
+
+
+def record_rejected_request(request, status):
+    """Record a denial after its domain transaction has exited, without request data."""
+    user = getattr(request, "auth", None)
+    if not user or not getattr(user, "is_authenticated", False):
+        return
+    match = request.resolver_match
+    operation = (match.url_name or match.func.__name__) if match else "unknown"
+    pk = next((str(v) for v in (match.kwargs.values() if match else []) if str(v).isdecimal()), "")
+    record_security_event(
+        "business_request_rejected",
+        f"{status}:{request.method}:{operation}:{pk}"[:64],
+        actor=user,
+        request_id=request.request_id,
+        client_source="web",
+    )

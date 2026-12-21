@@ -1,4 +1,4 @@
-"""工资条及两类正式底表 DTO；员工版与内部核对版永不共用响应模型。"""
+"""工资条与正式发薪表 DTO；员工版与内部核对版永不共用响应模型。"""
 
 from datetime import datetime
 from typing import Literal
@@ -26,12 +26,24 @@ class SlipPeriodOut(Schema):
 
 
 class SlipQuery(SlipMonthIn):
+    trial: bool = False
     version: PositiveId | None = None
     department: str = Field(default="", max_length=300)
     search: str = Field(default="", max_length=100)
     employment_status: str = Field(default="", max_length=64)
     offset: int = Field(default=0, ge=0, le=1000000)
     limit: int = Field(default=30, ge=1, le=100)
+
+
+class SlipItemOut(Schema):
+    key: str
+    label: str
+    value: str
+
+
+class SlipGroupOut(Schema):
+    title: str
+    items: list[SlipItemOut]
 
 
 class SlipEntryOut(Schema):
@@ -45,6 +57,10 @@ class SlipEntryOut(Schema):
     slip_id: int | None
     version: int | None
     state: str
+    trial_groups: list[SlipGroupOut] = Field(default_factory=list)
+    generation_error: str = ""
+    redelivery: bool = False
+    correction_reason: str = ""
 
 
 class SlipLedgerOut(Schema):
@@ -56,17 +72,8 @@ class SlipKeyIn(StrictSchema):
     idempotency_key: UUID
 
 
-class SlipGenerateIn(SlipKeyIn):
-    close_id: PositiveId | None = None
-    month: MonthText | None = None
-    reason: str | None = Field(default=None, max_length=500)
-    all_staff: bool = False
-
-    @model_validator(mode="after")
-    def _require_target(self):
-        if self.close_id is None and self.month is None:
-            raise ValueError("close_id 与 month 至少提供一个")
-        return self
+class SlipRetryGenerationIn(SlipKeyIn):
+    close_id: PositiveId
 
 
 class SlipCountOut(Schema):
@@ -78,17 +85,6 @@ class SlipRegisterIn(SlipKeyIn):
     expected_slip_id: PositiveId
     action: Literal["DELIVERED", "OPEN", "RESOLVE"]
     note: str = Field(default="", max_length=500)
-
-
-class SlipItemOut(Schema):
-    key: str
-    label: str
-    value: str
-
-
-class SlipGroupOut(Schema):
-    title: str
-    items: list[SlipItemOut]
 
 
 class EmployeeSlipOut(Schema):
@@ -118,6 +114,7 @@ class SlipSummaryOut(Schema):
     people: int
     states: dict[str, int]
     AU: str
+    AS: str = "0.00"
     BA: str
     BB: str
 
@@ -137,16 +134,50 @@ class SlipExportIn(SlipKeyIn):
         return self
 
 
+class BankRowOut(Schema):
+    person_id: int
+    employee_no: str
+    name: str
+    bank_name: str
+    bank_last4: str
+    amount: str
+
+
+class BankOptionOut(Schema):
+    entity_id: int
+    entity_name: str
+    month: str
+    version: int
+    close_id: int | None
+    calculation_id: int | None
+    people: int
+    total: str
+    historical: bool
+    issues: list[str]
+    rows: list[BankRowOut]
+
+
+class BankOptionsOut(Schema):
+    items: list[BankOptionOut]
+
+
 class SalarySettlementIn(SlipKeyIn):
+    kind: Literal["BANK"]
+    entity_id: PositiveId
+    historical: bool = False
     close_id: PositiveId | None = None
     month: MonthText | None = None
+    calculation_id: PositiveId | None = None
+    approval_ref: str = Field(default="", pattern=r"^[a-zA-Z0-9_-]{0,128}$")
     reason: str | None = Field(default=None, max_length=500)
-    kind: Literal["BANK", "TAX"]
 
     @model_validator(mode="after")
     def _require_target(self):
-        if self.close_id is None and self.month is None:
-            raise ValueError("close_id 与 month 至少提供一个")
+        if self.close_id is None and (
+            self.historical
+            or not (self.month and self.calculation_id and self.approval_ref.strip())
+        ):
+            raise ValueError("确认发薪需提供工资月、当前试算批次和飞书终审单号")
         return self
 
 
@@ -160,6 +191,11 @@ class SlipExportOut(Schema):
     error_code: str
     people: int
     attempts: int
+    entity_id: int | None
+    version: int
+    historical: bool
+    total: str
+    available: bool
 
 
 class SlipExportListOut(Schema):

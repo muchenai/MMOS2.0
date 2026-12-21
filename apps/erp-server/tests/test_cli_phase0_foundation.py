@@ -57,10 +57,11 @@ def test_registry_integrity_and_unified_scope_catalog(client, employee):
     ):
         file_id_schema = by_id[command_id]["input_schema"]["properties"][key]
         assert set(file_id_schema["x-allowed-file-purposes"]) == allowed_purposes
-    assert (
-        set(by_id["file.upload"]["input_schema"]["properties"]["purpose"]["enum"])
-        == allowed_purposes
-    )
+    assert set(
+        by_id["file.upload"]["input_schema"]["properties"]["purpose"]["enum"]
+    ) == allowed_purposes | {"REQUIREMENT_ATTACHMENT"}
+    assert "submission_round" in by_id["file.download"]["input_schema"]["properties"]
+    assert "submission_round" in by_id["application.get"]["input_schema"]["properties"]
 
     preset_map = {item["name"]: item for item in scope_presets()}
     assert "all:read" in preset_map
@@ -133,6 +134,16 @@ def test_generic_command_download_and_upload_endpoints(client, employee, mocker)
     assert downloaded.status_code == 200
     assert b"".join(downloaded.streaming_content) == b"hello-phase0"
     assert downloaded["Cache-Control"] == "private, no-store"
+
+    for ref in ({"application_id": 1}, {"requirement_id": 1}):
+        denied = post(
+            client,
+            "/api/v1/assistant/commands/file.download/download",
+            {"params": {"id": 42, **ref}, "operation_revision": "1"},
+            **headers,
+        )
+        assert denied.status_code == 403
+        assert denied.json()["error"]["code"] == "SCOPE_DENIED"
 
     # Non-download command rejected by generic download endpoint
     wrong_download = post(

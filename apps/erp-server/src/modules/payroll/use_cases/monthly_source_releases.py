@@ -188,6 +188,41 @@ def _release(group, month):
         candidate = commissions_services.confirmed_performance(month=month)
         if candidate["state"] == "CONFIRMED":
             data = candidate
+        elif group not in registry:
+            from ..models import (
+                PayrollCommissionBatch,
+                PayrollCommissionFinalResult,
+                ProfitCommissionBatch,
+            )
+
+            if not ProfitCommissionBatch.objects.filter(month=month).exists():
+                p1_batch = (
+                    PayrollCommissionBatch.objects.filter(month=month, status="ACTIVE")
+                    .order_by("-batch_version", "-pk")
+                    .first()
+                )
+                p1_rows = (
+                    list(PayrollCommissionFinalResult.objects.filter(month=month))
+                    if p1_batch is not None
+                    else []
+                )
+                if p1_batch is not None and p1_rows:
+                    data = {
+                        "state": "CONFIRMED",
+                        "source_ref": f"phase1-commission:{p1_batch.pk}",
+                        "version": p1_batch.batch_version,
+                        "salary_month": period,
+                        "rows": {
+                            r.person_id: {"AH": format(r.final_commission, ".2f")} for r in p1_rows
+                        },
+                        "row_versions": {r.person_id: p1_batch.batch_version for r in p1_rows},
+                        "basis_digests": {
+                            r.person_id: hashlib.sha256(
+                                f"p1-comm:{p1_batch.pk}:{r.person_id}:{r.final_commission:.2f}".encode()
+                            ).hexdigest()
+                            for r in p1_rows
+                        },
+                    }
     if group == "insurance":
         from .social_security import confirmed_social_security_release
 

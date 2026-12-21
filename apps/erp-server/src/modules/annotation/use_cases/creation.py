@@ -24,6 +24,8 @@ from ..models import (
     Project,
     ProjectCodeSequence,
     ProjectInitiationRequest,
+    ProjectQuote,
+    ProjectQuoteEvent,
     ProjectRequirement,
     ProjectStatusHistory,
     ProjectTrial,
@@ -97,7 +99,24 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
     require_current_customer(customer.pk)
     if not customer.project_prefix:
         raise HttpError(409, "客户须已配置项目编号前缀")
+    return materialize_application(actor, application, customer, trial_started_at, direct=direct)
+
+
+def materialize_application(actor, application, customer, at, *, direct):
+    """Write a fully authorized, locked effective application exactly once."""
+    snapshot = application.snapshot
+    requirement = application.requirement or application.source_requirement
     pm = valid_pm(application.responsible_pm_id)
+    unified = bool(application.initiation_source)
+    trial = snapshot["requires_trial"] if unified else True
+    timing = snapshot["quotation_timing"] if unified else ""
+    status = (
+        ProjectStatus.TRIAL
+        if trial
+        else ProjectStatus.WAITING_START
+        if application.quotation or timing == "DEFERRED_BEFORE_ACCEPTANCE"
+        else ProjectStatus.WAITING_QUOTE
+    )
     name = validate_project_name(snapshot.get("project_name", snapshot.get("name", "")))
     with project_name_write():
         project = Project.objects.create(
@@ -108,10 +127,16 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
             customer=customer,
             pm=pm,
             project_code=next_code(customer.project_prefix),
-            status=ProjectStatus.TRIAL,
+            status=status,
+            project_type=application.project_type,
+            parent_id=application.parent_id,
+            requires_trial=trial if unified else None,
+            quotation_timing=timing,
+            execution_plan=snapshot.get("execution_plan") or "",
             is_legacy=False,
             commercial_workflow_version=2,
-            business_type=snapshot.get("task_type", requirement.business_type),
+            business_type=snapshot.get("task_type")
+            or (requirement.business_type if requirement else ""),
             confidentiality_level=snapshot.get("security_level") or "",
             risk_level=snapshot.get("risk_level") or None,
             started_on=snapshot.get("start_date"),
@@ -136,36 +161,70 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
     application.status = "APPROVED"
     application.version += 1
     application.save(update_fields=["project", "status", "version", "updated_at"])
-    requirement.status = "CLAIMED"
-    requirement.version += 1
-    requirement.save(update_fields=["status", "version", "updated_at"])
-    record_business_operation(
-        actor=actor,
-        action="requirement.claim_completed",
-        object_type="requirement",
-        object_id=requirement.pk,
-        before={"status": "CLAIMING", "version": requirement.version - 1},
-        after={
-            "status": "CLAIMED",
-            "version": requirement.version,
-            "application_id": application.pk,
-            "project_id": project.pk,
-        },
-    )
+    if application.requirement_id:
+        requirement.status = "CLAIMED"
+        requirement.version += 1
+        requirement.save(update_fields=["status", "version", "updated_at"])
+        record_business_operation(
+            actor=actor,
+            action="requirement.claim_completed",
+            object_type="requirement",
+            object_id=requirement.pk,
+            before={"status": "CLAIMING", "version": requirement.version - 1},
+            after={
+                "status": "CLAIMED",
+                "version": requirement.version,
+                "application_id": application.pk,
+                "project_id": project.pk,
+            },
+        )
     ProjectStatusHistory.objects.create(
         project=project,
-        to_status=ProjectStatus.TRIAL,
+        to_status=status,
         changed_by_id=actor.pk,
-        reason="PMO直接立项并进入试标" if direct else "PMO审核通过并进入试标",
+        reason=("PMO直接立项" if direct else "PMO审核通过") + ("并进入试标" if trial else ""),
     )
-    trial = ProjectTrial.objects.create(
-        project=project,
-        status="IN_PROGRESS",
-        started_at=trial_started_at,
-    )
-    from .trial_output import ensure_trial_output_work
+    if trial:
+        from .trial_output import ensure_trial_output_work
 
-    ensure_trial_output_work(trial)
+        ensure_trial_output_work(
+            ProjectTrial.objects.create(
+                project=project,
+                status="IN_PROGRESS",
+                started_at=at,
+            )
+        )
+    else:
+        from ..services import sync_project_quotation_work
+        from .project_startup import evaluate_project_startup
+        from .quotation_queries import source_for_project
+
+        if application.quotation:
+            quote = ProjectQuote.objects.create(
+                project=project,
+                source_application=application,
+                source="SUBPROJECT" if application.parent_id else "INITIATION",
+                status="SUCCEEDED",
+                round=1,
+                is_legacy=False,
+                created_by=actor,
+                submitted_by=actor,
+                updated_by=actor,
+                submitted_at=at,
+                project_plan=project.execution_plan,
+                details={"source": source_for_project(project)},
+                **application.quotation,
+            )
+            application.details["confirmed_quote_id"] = quote.pk
+            ProjectQuoteEvent.objects.create(
+                quote=quote,
+                actor=actor,
+                action="INITIATION",
+                after={"source_application_id": application.pk, **application.quotation},
+            )
+        sync_project_quotation_work(project)
+        if status == ProjectStatus.WAITING_START:
+            evaluate_project_startup(project.pk)
     record_business_operation(
         actor=actor,
         action="project.created_from_application",

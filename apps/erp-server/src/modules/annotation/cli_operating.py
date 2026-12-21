@@ -91,7 +91,11 @@ class OperatingExplanationsInput(OperatingFilterBase):
     limit: Annotated[int, Field(ge=1, le=100)] = 20
 
 
-class OperatingDashboardReadInput(OperatingFilterBase):
+class OperatingSummaryInput(OperatingFilterBase):
+    include_actual: bool = False
+
+
+class OperatingDashboardReadInput(OperatingSummaryInput):
     trend_project_ids: Annotated[str, Field(max_length=1000)] | None = None
     include_trend: bool = True
     granularity: Annotated[str, Field(max_length=32)] = "day"
@@ -198,7 +202,7 @@ READ_SPECS: tuple[OperationSpec, ...] = (
     read_spec(
         "operating.summary",
         "operating:read",
-        OperatingFilterBase,
+        OperatingSummaryInput,
         OperatingSummaryOut,
         f"GET {_PREFIX}operations/summary",
         group="operating",

@@ -54,7 +54,7 @@ def _setup_month_env(identity, settings):
         "manage_payslips",
         "view_payslip_summary",
         "export_payslips",
-        "export_salary_settlement",
+        "export_salary_bank",
     ):
         grant_operation(actor, "payroll." + code, scope="all")
     for key, lookup in [
@@ -331,9 +331,8 @@ def test_item3_mid_month_switch_consolidates_latest_entity_and_aggregates_cross_
     services.prepare_salary(
         user, month=MONTH, expected_revision=dash["revision"], idempotency_key=uuid4()
     )
-    close_id = services.materialize_calculated_close(user, month=MONTH)
-    snap = services.locked_salary_snapshot(MONTH)
-    assert snap["id"] == close_id and len(snap["rows"]) == 1
+    snap = services.calculated_salary_snapshot(MONTH)
+    assert len(snap["rows"]) == 1 and not m.PayrollCloseVersion.objects.exists()
     frozen_row = snap["rows"][0]
     assert frozen_row["entity_id"] == chengchen.pk
     assert frozen_row["columns"]["F"] == "重庆橙晨"
@@ -349,7 +348,7 @@ def test_item3_mid_month_switch_consolidates_latest_entity_and_aggregates_cross_
 
 
 def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_archive(
-    identity, settings, monkeypatch
+    identity, settings, monkeypatch, django_capture_on_commit_callbacks
 ):
     user, _, company, cycle = _setup_month_env(identity, settings)
     settings.PAYROLL_STATUTORY_IMPORT_CONFIG = {}
@@ -361,14 +360,9 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
     v2.payroll_entity_name_snapshot = v1.payroll_entity.name
     v2.save(update_fields=["payroll_entity", "payroll_entity_name_snapshot"])
 
-    from modules.payroll.tests.test_payslip_files import config as settlement_export_config
-
     # release() 会修改这个字典，不能把合成的应急提成记录带到后续测试。
     settings.PAYROLL_MONTHLY_SOURCE_RELEASES = {}
     settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.InMemoryStorage"}}
-    settings.PAYROLL_FINAL_EXPORT_CONFIG = {
-        kind: settlement_export_config(kind, "SHEETS") for kind in ("BANK", "TAX")
-    }
     for idx, (person, doc, card_no) in enumerate(
         [(p1, "PASS220001", "6222000000000221"), (p2, "PASS220002", "6222000000000222")],
         start=1,
@@ -469,9 +463,78 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
     assert period_state["state"] == "CALCULATED"
     assert period_state["close_id"] is None and period_state["version"] == 1
 
-    # 2. 不点人工「锁账」，直接生成工资条并导出底表，原子固化 V1 快照与四项联动。
-    gen_v1 = services.payslips.generate(user, month=MONTH, idempotency_key=uuid4())
-    assert gen_v1["count"] == 2
+    preview = services.payslips.ledger(user, month=MONTH, trial=True)
+    assert preview["count"] == 2 and all(item["state"] == "TRIAL" for item in preview["items"])
+    assert preview["items"][0]["trial_groups"] and not m.PayslipVersion.objects.exists()
+    digest = services.calculated_salary_snapshot(MONTH)["digest"]
+    settings.FEISHU_FINANCE_APP_ID = "synthetic-finance"
+    settings.FEISHU_FINANCE_APP_SECRET = "test-only"
+    settings.FEISHU_FINANCE_APPROVAL_TENANT_KEY = "test-tenant"
+    settings.PAYROLL_CLOSE_CONFIG = {
+        "approval": {
+            "application": "finance",
+            "app_id": "synthetic-finance",
+            "tenant_key": "test-tenant",
+            "definition_code": "salary-approved",
+            "correction_code": "correction-approved",
+            "month_control": "month",
+            "digest_control": "digest",
+        }
+    }
+
+    def transport(req):
+        if req.method == "POST":
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "synthetic-token"})
+        ref = req.url.path.rsplit("/", 1)[-1]
+        template = {
+            "FEISHU-APPROVED-001": "salary-approved",
+            "FEISHU-CORRECTION-002": "correction-approved",
+            "FEISHU-APPROVED-002": "salary-approved",
+            "FEISHU-CORRECTION-003": "correction-approved",
+        }[ref]
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {
+                    "instance_code": ref,
+                    "approval_code": template,
+                    "status": "APPROVED",
+                    "reverted": False,
+                    "serial_number": "SIM-217",
+                    "end_time": str(int(timezone.now().timestamp() * 1000)),
+                    "form": json.dumps(
+                        [
+                            {"id": "month", "type": "input", "value": MONTH},
+                            {"id": "digest", "type": "input", "value": digest},
+                        ]
+                    ),
+                },
+            },
+        )
+
+    monkeypatch.setattr(
+        integration,
+        "read_payroll_terminal_approval",
+        lambda ref, **kwargs: read_payroll_terminal_approval(
+            ref, **kwargs, transport=httpx.MockTransport(transport)
+        ),
+    )
+    from modules.payroll.payslips_tasks import render_payroll_export
+
+    monkeypatch.setattr(render_payroll_export, "delay", lambda pk: None)
+    with django_capture_on_commit_callbacks(execute=True):
+        bank_job = services.payslips.request_export(
+            user,
+            month=MONTH,
+            entity_id=v1.payroll_entity_id,
+            calculation_id=period_state["calculation_id"],
+            approval_ref="FEISHU-APPROVED-001",
+            kind="BANK",
+            formal=True,
+            idempotency_key=uuid4(),
+        )
+    assert m.PayslipVersion.objects.count() == 2
     period_v1 = services.payslips.period(user, MONTH)
     v1_close_id = period_v1["close_id"]
     assert v1_close_id is not None and period_v1["version"] == 1
@@ -486,17 +549,25 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
     hr.switch_person_payroll_bank_card(
         p1.pk, bank_name="新卡银行", branch_name="新支行", account_number="6222000000009999"
     )
-    frozen_ids = services.locked_export_identities(user, v1_close_id, [p1.pk])
+    frozen_ids = services.locked_export_identities(
+        user, v1_close_id, [p1.pk], entity_id=v1.payroll_entity_id
+    )
     assert frozen_ids[p1.pk]["bank_number"] == "6222000000000221"
 
-    bank_job = services.payslips.request_export(
-        user, month=MONTH, kind="BANK", formal=True, idempotency_key=uuid4()
-    )
     assert bank_job["close_id"] == v1_close_id
     services.payslips.render_job(bank_job["id"])
     assert services.payslips.status(user, bank_job["id"], formal=True)["state"] == "READY"
 
-    # 资格更正必须立即停用本次试算及已准备的正式文件，不能等后续手工调整触发。
+    # 审批更正后停用原版下载，保留原版工资条和原卡号历史。
+    services.reopen_salary_month(
+        user,
+        month=MONTH,
+        expected_revision=services.close_dashboard(user, month=MONTH)["revision"],
+        version=1,
+        reason="试算更正",
+        approval_ref="FEISHU-CORRECTION-002",
+        idempotency_key=uuid4(),
+    )
     set_retention_subsidy_status(
         person_id=p1.pk, active=False, clear_qualification=True, actor=user
     )
@@ -541,10 +612,20 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
 
     rev1 = services.close_dashboard(user, month=MONTH)["revision"]
     services.prepare_salary(user, month=MONTH, expected_revision=rev1, idempotency_key=uuid4())
-    gen_v2 = services.payslips.generate(user, month=MONTH, idempotency_key=uuid4())
-    # 仅变动员工 p1 生成 V2 更正版工资条，未变动员工 p2 保持 V1。
-    assert gen_v2["count"] == 1
-
+    dash_pending = services.close_dashboard(user, month=MONTH)
+    assert dash_pending["state"] == "CALCULATED"
+    assert m.PayslipVersion.objects.count() == 2
+    digest = dash_pending["digest"]
+    settings.PAYROLL_CLOSE_CONFIG["approval"]["callback_enabled"] = True
+    with django_capture_on_commit_callbacks(execute=True):
+        services.bind_salary_approval(
+            user,
+            month=MONTH,
+            expected_revision=dash_pending["revision"],
+            approval_ref="FEISHU-APPROVED-002",
+            idempotency_key=uuid4(),
+        )
+    assert m.PayslipVersion.objects.count() == 3
     pay.refresh_from_db()
     assert pay.downstream_locked_at is None
     v2_costs = approved_pay_facts([p1.pk, p2.pk], [START])
@@ -558,97 +639,14 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
     assert "as_difference" not in services.payslips.preview(user, entries_v2[p1.pk]["id"])
     assert services.payslips.reconcile(user, entries_v2[p1.pk]["id"])["as_difference"] == "12.5"
 
-    # 4. 关联飞书审批单：未终审仅登记单号；终审 APPROVED 时自动归档为 LOCKED。
-    dash_before_link = services.close_dashboard(user, month=MONTH)
-    services.bind_salary_approval(
-        user,
-        month=MONTH,
-        expected_revision=dash_before_link["revision"],
-        approval_ref="FEISHU-PENDING-001",
-        idempotency_key=uuid4(),
-    )
-    dash_pending = services.close_dashboard(user, month=MONTH)
-    assert dash_pending["state"] == "CALCULATED"
-    assert dash_pending["linked_approval_ref"] == "FEISHU-PENDING-001"
-    assert dash_pending["history"] == dash_before_link["history"]
-    for item in dash_pending["history"]:
-        assert item["mode"] == "CALCULATED_SNAPSHOT"
-        assert item["approval_ref"].startswith(f"CALC-{MONTH}-V{item['version']}-")
-
-    settings.FEISHU_FINANCE_APP_ID = "synthetic-finance"
-    settings.FEISHU_FINANCE_APP_SECRET = "test-only"
-    settings.FEISHU_FINANCE_APPROVAL_TENANT_KEY = "test-tenant"
-    settings.PAYROLL_CLOSE_CONFIG = {
-        "lock_user_ids": [user.pk],
-        "approval": {
-            "application": "finance",
-            "app_id": "synthetic-finance",
-            "tenant_key": "test-tenant",
-            "definition_code": "salary-approved",
-            "correction_code": "correction-approved",
-            "month_control": "month",
-            "digest_control": "digest",
-        },
-    }
-
-    def transport(req):
-        if req.method == "POST":
-            return httpx.Response(200, json={"code": 0, "tenant_access_token": "synthetic-token"})
-        ref = req.url.path.rsplit("/", 1)[-1]
-        template = {
-            "FEISHU-APPROVED-002": "salary-approved",
-            "FEISHU-CORRECTION-003": "correction-approved",
-        }[ref]
-        return httpx.Response(
-            200,
-            json={
-                "code": 0,
-                "data": {
-                    "instance_code": ref,
-                    "approval_code": template,
-                    "status": "APPROVED",
-                    "reverted": False,
-                    "serial_number": "SIM-217",
-                    "end_time": str(int(timezone.now().timestamp() * 1000)),
-                    "form": json.dumps(
-                        [
-                            {"id": "month", "type": "input", "value": MONTH},
-                            {"id": "digest", "type": "input", "value": dash_pending["digest"]},
-                        ]
-                    ),
-                },
-            },
-        )
-
-    monkeypatch.setattr(
-        integration,
-        "read_payroll_terminal_approval",
-        lambda ref, **kwargs: read_payroll_terminal_approval(
-            ref, **kwargs, transport=httpx.MockTransport(transport)
-        ),
-    )
-    services.bind_salary_approval(
-        user,
-        month=MONTH,
-        expected_revision=dash_pending["revision"],
-        approval_ref="FEISHU-APPROVED-002",
-        idempotency_key=uuid4(),
-    )
     dash_archived = services.close_dashboard(user, month=MONTH)
     assert dash_archived["state"] == "LOCKED"
     assert dash_archived["active_version"] == 2
     assert [h["version"] for h in dash_archived["history"]] == [2, 1]
     approved, previous = dash_archived["history"]
-    assert previous == dash_pending["history"][1]
-    assert approved == {
-        **dash_pending["history"][0],
-        "mode": "ARCHIVED",
-        "approval_ref": "FEISHU-APPROVED-002",
-    }
+    assert previous == dash_pending["history"][0]
+    assert approved["mode"] == "ARCHIVED" and approved["approval_ref"] == "FEISHU-APPROVED-002"
     assert services.locked_salary_snapshot(MONTH)["approval_ref"] == approved["approval_ref"]
-    original = m.PayrollCloseVersion.objects.get(pk=approved["id"])
-    assert original.approval_ref == dash_pending["history"][0]["approval_ref"]
-    assert original.approval_evidence["mode"] == "CALCULATED_SNAPSHOT"
 
     # 更正审批改变本月可编辑状态，保留旧版实际终审单号和未获批试算记录。
     services.reopen_salary_month(
@@ -667,8 +665,8 @@ def test_item2_no_manual_lock_snapshot_evolution_four_linkages_and_feishu_auto_a
     services.prepare_salary(
         user, month=MONTH, expected_revision=reopened["revision"], idempotency_key=uuid4()
     )
-    services.payslips.generate(user, month=MONTH, idempotency_key=uuid4())
     new = services.close_dashboard(user, month=MONTH)
-    assert new["history"][0]["approval_ref"].startswith(f"CALC-{MONTH}-V3-")
-    assert new["history"][1:] == dash_archived["history"]
+    assert new["history"] == dash_archived["history"]
     assert not new["linked_approval_ref"]
+    assert services.payslips.ledger(user, month=MONTH, trial=True)["count"] == 2
+    assert m.PayslipVersion.objects.count() == 3

@@ -65,6 +65,7 @@ export function PayrollProfileDetailDrawer({
   const [versionModalOpen, setVersionModalOpen] = useState(false);
   const [versionForm] = Form.useForm();
   const [versionSubmitting, setVersionSubmitting] = useState(false);
+  const editedFields = useRef(new Set<string>());
 
   // Conflict modal
   const [conflictDate, setConflictDate] = useState<string | null>(null);
@@ -199,40 +200,49 @@ export function PayrollProfileDetailDrawer({
     return base;
   }, [entities, detail]);
 
+  function fillVersionDefaults(day: string) {
+    if (!detail) return;
+    const covers = (row: { effective_from: string; effective_to?: string | null }) =>
+      row.effective_from <= day && (!row.effective_to || row.effective_to >= day);
+    const current = detail.versions.find(row => row.status === 'EFFECTIVE' && covers(row));
+    const line = detail.line_segments?.find(covers);
+    const defaults = {
+      payroll_entity_id: current?.payroll_entity_id,
+      tax_type: current?.tax_type,
+      salary_line: line?.salary_line ?? current?.salary_line,
+      p_amount: current ? Number(current.p_amount) : undefined,
+      p_unit: current?.p_unit,
+      a_amount: current ? Number(current.a_amount) : undefined,
+      a_unit: current?.a_unit,
+      m_amount: current ? Number(current.m_amount) : undefined,
+      m_unit: current?.m_unit,
+      is_probation: current?.is_probation ?? false,
+      probation_ratio: Number(current?.probation_ratio ?? '0.8'),
+      probation_months: current?.probation_months ?? undefined,
+      probation_end_date: current?.probation_end_date ? dayjs(current.probation_end_date) : null,
+      position_grade: current?.position_grade ?? '',
+      default_performance_plan: current?.default_performance_plan ?? '',
+      pm_guaranteed_performance: current?.pm_guaranteed_performance != null ? Number(current.pm_guaranteed_performance) : undefined,
+      pm_guaranteed_until: current?.pm_guaranteed_until ? dayjs(current.pm_guaranteed_until) : null,
+    };
+    // 切换生效日只更新默认值，保留本次手动修改的字段。
+    versionForm.setFieldsValue(Object.fromEntries(
+      Object.entries(defaults).filter(([key]) => !editedFields.current.has(key)),
+    ));
+  }
+
   function openVersionModal() {
     if (!detail) return;
-    const base = detail.as_of_version ?? detail.versions[0];
+    const today = dayjs();
+    editedFields.current.clear();
     versionForm.setFieldsValue({
-      effective_from: dayjs(),
+      effective_from: today,
       change_type: 'PROMOTION',
-      payroll_entity_id: base?.payroll_entity_id ?? detail.payroll_entity_id,
-      tax_type: base?.tax_type ?? detail.tax_type,
-      salary_line: base?.salary_line ?? detail.salary_line,
-      p_amount: base ? Number(base.p_amount) : 0,
-      p_unit: base?.p_unit ?? 'MONTHLY',
-      a_amount: base ? Number(base.a_amount) : 0,
-      a_unit: base?.a_unit ?? 'MONTHLY',
-      m_amount: base ? Number(base.m_amount) : 0,
-      m_unit: base?.m_unit ?? 'MONTHLY',
-      is_probation: base?.is_probation ?? detail.is_probation,
-      probation_ratio: Number((base?.probation_ratio ?? detail.probation_ratio) || '0.8'),
-      probation_months: detail.probation_months ?? undefined,
-      probation_end_date: (base ? base.probation_end_date : detail.probation_end_date)
-        ? dayjs(base ? base.probation_end_date : detail.probation_end_date)
-        : null,
-      intern_probation_offset_days: base?.intern_probation_offset_days ?? 0,
-      position_grade: base?.position_grade ?? detail.position_grade,
-      default_performance_plan: base?.default_performance_plan ?? detail.default_performance_plan,
-      pm_guaranteed_performance:
-        (base ? base.pm_guaranteed_performance : detail.pm_guaranteed_performance) != null
-          ? Number(base ? base.pm_guaranteed_performance : detail.pm_guaranteed_performance)
-          : undefined,
-      pm_guaranteed_until: (base ? base.pm_guaranteed_until : detail.pm_guaranteed_until)
-        ? dayjs(base ? base.pm_guaranteed_until : detail.pm_guaranteed_until)
-        : null,
+      intern_probation_offset_days: 0,
       approval_ref: '',
       reason: '',
     });
+    fillVersionDefaults(today.format('YYYY-MM-DD'));
     setVersionModalOpen(true);
   }
 
@@ -245,7 +255,8 @@ export function PayrollProfileDetailDrawer({
         effective_from: v.effective_from.format('YYYY-MM-DD'),
         change_type: v.change_type,
         expected_version: detail.version,
-        payroll_entity_id: v.payroll_entity_id,
+        // 未手动指定时让后端继承原主体生效日，调薪不能自动覆盖新签合同。
+        ...(editedFields.current.has('payroll_entity_id') ? { payroll_entity_id: v.payroll_entity_id } : {}),
         tax_type: v.tax_type,
         salary_line: v.salary_line,
         p_amount: Number(v.p_amount ?? 0).toFixed(2),
@@ -271,7 +282,7 @@ export function PayrollProfileDetailDrawer({
       if (updated.conflict_dates.length > 0) {
         message.warning('检测到同日多条薪资变动，系统已暂停自动覆盖并标记为「同日冲突待核」，请人工确认排序');
       } else {
-        message.success('新薪资标准版本已生效并自动重算成本标签');
+        message.success('薪资版本已保存');
       }
       onChanged();
       loadAuditLogs(detail.person_id);
@@ -911,7 +922,14 @@ export function PayrollProfileDetailDrawer({
         onCancel={() => setVersionModalOpen(false)}
         destroyOnHidden
       >
-        <Form form={versionForm} layout="vertical">
+        <Form
+          form={versionForm}
+          layout="vertical"
+          onValuesChange={changed => {
+            for (const name of Object.keys(changed)) editedFields.current.add(name);
+            if (changed.effective_from) fillVersionDefaults(changed.effective_from.format('YYYY-MM-DD'));
+          }}
+        >
           <Space style={{ width: '100%' }} size={12} align="start" wrap>
             <Form.Item name="effective_from" label="生效日期" rules={[{ required: true, message: '请选择生效日期' }]}>
               <DatePicker />
@@ -928,6 +946,7 @@ export function PayrollProfileDetailDrawer({
               <Select
                 style={{ width: 180 }}
                 options={entitySelectOptions}
+                onSelect={() => editedFields.current.add('payroll_entity_id')}
               />
             </Form.Item>
             <Form.Item name="tax_type" label="报税类型" rules={[{ required: true }]}>
@@ -1006,7 +1025,17 @@ export function PayrollProfileDetailDrawer({
               <Input style={{ width: 180 }} placeholder="选填" maxLength={128} />
             </Form.Item>
           </Space>
-          <Form.Item name="reason" label="变动说明">
+          <Form.Item
+            name="reason"
+            label="变动说明"
+            dependencies={['approval_ref']}
+            rules={[({ getFieldValue }) => ({
+              validator: (_, value?: string) =>
+                value?.trim() || getFieldValue('approval_ref')?.trim()
+                  ? Promise.resolve()
+                  : Promise.reject(new Error('请填写关联审批单号或变动说明')),
+            })]}
+          >
             <Input.TextArea rows={2} maxLength={500} placeholder="说明本次调薪/转正/晋升/调岗/实习留任依据" />
           </Form.Item>
         </Form>

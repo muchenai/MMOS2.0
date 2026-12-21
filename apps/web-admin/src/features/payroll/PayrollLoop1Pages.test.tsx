@@ -514,6 +514,32 @@ describe('Payroll Phase 1 Loop 1 Frontend', () => {
     expect(screen.getByText('社保与公积金')).toBeInTheDocument();
   });
 
+  it('hides Feishu legacy salary section in PersonBenefitsPanel when canViewPayrollProfile is false', () => {
+    render(
+      <PersonBenefitsPanel
+        personId={10}
+        canViewPayrollProfile={false}
+        data={{
+          benefits: {
+            salary: '18000 元/月',
+            subsidy: '2000 元/月',
+            standby: '是',
+            social_start: '2026-01-01',
+            social_end: '',
+            social_unit: '沐晨',
+            housing: '是',
+            insurance: '',
+            star_cost: '',
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText(/未授予独立薪资档案权限/)).toBeInTheDocument();
+    expect(screen.queryByText('18000 元/月')).not.toBeInTheDocument();
+    expect(screen.queryByText('当前薪资')).not.toBeInTheDocument();
+    expect(screen.getByText('社保与公积金')).toBeInTheDocument();
+  });
+
   it.each([403, 404])(
     'clears revealed plaintext and detail when refreshing the same person fails with %s',
     async status => {
@@ -738,13 +764,16 @@ describe('Payroll Phase 1 Loop 1 Frontend', () => {
       />,
     );
     fireEvent.click(await screen.findByRole('button', { name: '新增薪资变动' }));
+    fireEvent.change(
+      await screen.findByPlaceholderText('说明本次调薪/转正/晋升/调岗/实习留任依据'),
+      { target: { value: 'S06 回归测试调薪' } },
+    );
     fireEvent.click(await screen.findByRole('button', { name: '保存新版本' }));
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(
         '/api/v1/payroll/profiles/{person_id}/versions',
         expect.objectContaining({
           body: expect.objectContaining({
-            payroll_entity_id: 1,
             tax_type: 'WAGES_SALARIES',
             salary_line: 'PROJECT',
             p_amount: '6000.00',
@@ -754,7 +783,6 @@ describe('Payroll Phase 1 Loop 1 Frontend', () => {
       ),
     );
   });
-
   it('dispatches AUTH_EXPIRED_EVENT on 401 from payroll multipart upload helpers', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       new Response(JSON.stringify({ detail: '登录已过期' }), {

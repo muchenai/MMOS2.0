@@ -63,11 +63,18 @@ def test_canonical_daily_intern_counts_without_title(identity, settings, kind):
     assert v.profile.retention_subsidy_effective_month == START and D(row["columns"]["AN"]) == 500
 
 
-def test_replaying_december_after_january_exit_does_not_cancel_december(identity, settings):
+@pytest.mark.parametrize("late_november", [False, True])
+def test_replaying_december_after_january_exit_does_not_cancel_december(
+    identity, settings, late_november
+):
     user, p, v = case(identity, settings, "INTERN")
-    sync_early_months(user)
-    v.profile.refresh_from_db()
-    assert v.profile.retention_subsidy_effective_month == START
+    if late_november:
+        for month in ("2026-09", "2026-10"):
+            services.sync_retention_month(user, month=month)
+    else:
+        sync_early_months(user)
+        v.profile.refresh_from_db()
+        assert v.profile.retention_subsidy_effective_month == START
     p.employment_status = "LEFT"
     p.save(update_fields=["employment_status"])
     exit_time = datetime(2027, 1, 12, tzinfo=timezone(timedelta(hours=8)))
@@ -85,12 +92,22 @@ def test_replaying_december_after_january_exit_does_not_cancel_december(identity
         status="CLOSED", effective_to=exit_time.date()
     )
     assert hr.payroll_confirmed_exits([p.pk])[p.pk] == date(2027, 1, 11)
+    if late_november:
+        services.sync_retention_month(user, month="2026-11")
+        v.profile.refresh_from_db()
+        assert not v.profile.retention_subsidy_active
+        assert v.profile.retention_subsidy_effective_month == START
+        assert m.PayrollRetentionTenure.objects.get(person=p).cumulative_days == 50
     before = services.monthly_salary_trial(user, month=MONTH)["items"][0]["columns"]["AN"]
     assert D(before) == 500
     services.sync_retention_month(user, month=MONTH)
     after = services.monthly_salary_trial(user, month=MONTH)["items"][0]["columns"]["AN"]
     v.profile.refresh_from_db()
-    assert D(after) == 500 and v.profile.retention_subsidy_cancelled_month is None
+    assert D(after) == 500
+    if late_november:
+        assert v.profile.retention_subsidy_cancelled_month == date(2027, 1, 1)
+    else:
+        assert v.profile.retention_subsidy_cancelled_month is None
     m.PayrollAttendanceCycle.objects.create(
         month=date(2027, 2, 1), status="SEALED", sealed_at=exit_time
     )
@@ -119,3 +136,39 @@ def test_future_conversion_should_not_remove_earlier_daily_months(identity, sett
     sync_early_months(user)
     v.profile.refresh_from_db()
     assert v.profile.retention_subsidy_effective_month == START
+
+
+@pytest.mark.parametrize(("cutoff", "days"), [("2026-08", "50"), ("2026-11", "5,0")])
+def test_opening_requires_current_employment_and_valid_days(identity, settings, cutoff, days):
+    from tests.test_payroll_phase1_loop4 import _build_xlsx
+
+    user, person, _ = case(identity, settings, "INTERN")
+    content = _build_xlsx(
+        [
+            ["员工编号", "姓名", "期初累计出勤天数"],
+            [person.employee_no, person.name, days],
+        ]
+    )
+    batch = services.import_retention_opening_days(
+        user, cutoff_month=cutoff, filename="opening.xlsx", raw_bytes=content
+    )
+    assert batch["error_count"] == 1
+    assert not m.PayrollRetentionTenure.objects.filter(person=person).exists()
+
+
+def test_conversion_in_previous_employment_cannot_cancel_new_tenure(identity, settings):
+    user, person, version = case(identity, settings, "INTERN")
+    m.PayrollProfileVersion.objects.create(
+        profile=version.profile,
+        version_no=2,
+        effective_from=date(2026, 6, 1),
+        effective_to=date(2026, 8, 10),
+        payroll_entity=version.payroll_entity,
+        salary_line="PROJECT",
+        change_type="INTERN_RETENTION",
+        p_amount="6000",
+        p_unit="MONTHLY",
+    )
+    sync_early_months(user)
+    tenure = m.PayrollRetentionTenure.objects.get(person=person)
+    assert tenure.cumulative_days == 50 and tenure.effective_month == START

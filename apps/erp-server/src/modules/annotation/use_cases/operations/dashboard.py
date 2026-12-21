@@ -578,6 +578,7 @@ def confirmation_counts(entries):
 def summary(
     actor,
     *,
+    include_actual=False,
     kind="week",
     selected_date=None,
     custom_end=None,
@@ -598,18 +599,54 @@ def summary(
     )
     report_reads = _ReportReads(projects, [period.query_range, *windows.values()])
     return summary_projection(
-        _summary(projects, period, windows, report_reads),
+        _summary(
+            projects,
+            period,
+            windows,
+            report_reads,
+            actor=actor,
+            auth=auth,
+            include_actual=include_actual,
+            company=pm_id is None,
+        ),
         subtotal_permissions(actor, projects, auth=auth),
     )
 
 
-def _summary(projects, period, windows, report_reads):
+def _summary(projects, period, windows, report_reads, *, actor, auth, include_actual, company):
     entries = _period_entries(projects, period.query_range, report_reads=report_reads)
     quick = {
         key: scoped_totals(_period_entries(projects, window, report_reads=report_reads), projects)
         for key, window in windows.items()
     }
+    actual = {}
+    if include_actual:
+        from .actual_costs import actual_period
+
+        missing = {
+            report.project_id
+            for report in _period_reports(projects, period.query_range, report_reads=report_reads)
+            if report.source_reconciliation_only
+            or any(
+                issue in report.result.get("issues", ())
+                for issue in (
+                    "incomplete:output_date_coverage",
+                    "missing:configured_output_source",
+                    "missing:attendance_hours",
+                    "missing:project_week_source",
+                )
+            )
+        }
+        actual["actual"] = actual_period(
+            actor,
+            projects,
+            period.query_range,
+            auth=auth,
+            missing_sources=missing,
+            company=company,
+        )
     return {
+        **actual,
         "period": asdict(period.query_range),
         "totals": scoped_totals(entries, projects),
         "quick": quick,
@@ -934,6 +971,7 @@ def _comparison_projects(authorized, projects, mode, selected_project_ids):
 def dashboard_read(
     actor,
     *,
+    include_actual=False,
     kind="week",
     selected_date=None,
     custom_end=None,
@@ -987,7 +1025,16 @@ def dashboard_read(
     )
     return {
         "summary": summary_projection(
-            _summary(projects, period, windows, reads),
+            _summary(
+                projects,
+                period,
+                windows,
+                reads,
+                actor=actor,
+                auth=auth,
+                include_actual=include_actual,
+                company=pm_id is None,
+            ),
             subtotal_permissions(actor, projects, auth=auth),
         ),
         "trend": trend_projection(

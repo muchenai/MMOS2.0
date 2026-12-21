@@ -153,7 +153,7 @@ def test_p1_04_next_month_resignation_and_future_conversion_preserve_prior_month
     )
     assert (
         _converted_to_full_time_month(
-            person, date(2026, 12, 1), list(profile.versions.all()), "FULL_TIME"
+            person, date(2026, 12, 1), list(profile.versions.all()), "FULL_TIME", person.hire_date
         )
         is None
     )
@@ -285,6 +285,41 @@ def test_p1_06_and_07_sub_yuan_repeating_decimal_and_legacy_employee_no():
     assert _employee_no("EMP0088", doc="EMP0088") is None
 
 
+def _seed_legacy_calculated_snapshot(draft, calc, snap, private, *, user, approval_ref):
+    """构造 rev 39 之前历史遗留的 CALCULATED_SNAPSHOT 试算快照行以验证兼容性清理与升级。"""
+    from modules.payroll.models import PayrollCloseRow, PayrollCloseVersion
+    from modules.payroll.use_cases.salary_closing import freeze_identity, reserve_training
+
+    close = PayrollCloseVersion.objects.create(
+        draft=draft,
+        calculation=calc,
+        month=draft.cycle.month,
+        version=calc.version,
+        digest=calc.digest,
+        approval_ref=approval_ref,
+        approval_evidence={"mode": "CALCULATED_SNAPSHOT"},
+        reason="历史预锁快照测试",
+        totals=snap["totals"],
+        locked_by=user,
+    )
+    rows = []
+    for entry in snap["rows"]:
+        pid = entry["person_id"]
+        key_version, cipher = freeze_identity(*private[pid])
+        rows.append(
+            PayrollCloseRow(
+                close=close,
+                person_id=pid,
+                snapshot=entry,
+                identity_ciphertext=cipher,
+                key_version=key_version,
+            )
+        )
+    PayrollCloseRow.objects.bulk_create(rows, batch_size=200)
+    reserve_training(close, rows)
+    return close
+
+
 def test_p1_08_withdrawn_snapshot_releases_source_claims_and_reopen_releases_training_hold(
     prepared_case, identity, settings
 ):
@@ -307,8 +342,17 @@ def test_p1_08_withdrawn_snapshot_releases_source_claims_and_reopen_releases_tra
         idempotency_key=uuid4(),
     )
     _social(settings, person, MONTH, ["SYN-P108-PAY:1"])
-    prep(user)
-    payroll_services.materialize_calculated_close(user, month=MONTH)
+    # 1) 历史未终审 CALCULATED_SNAPSHOT 不写入不可变明细占用，撤回草稿立即释放培训锁定
+    from modules.payroll.models import PayrollCalculation
+    from modules.payroll.use_cases.salary_closing import _assemble
+
+    args = prep(user)
+    draft = writable_draft(START)
+    calc = PayrollCalculation.objects.get(pk=args["calculation_id"])
+    snap, private = _assemble(draft, lock=True)
+    _seed_legacy_calculated_snapshot(
+        draft, calc, snap, private, user=user, approval_ref=f"CALC-{MONTH}-V1-SYN"
+    )
     payable.refresh_from_db()
     assert not PayrollSourceClaim.objects.filter(detail_key="SYN-P108-PAY:1").exists()
     assert PayrollTrainingReservation.objects.filter(payable=payable).exists()
@@ -320,7 +364,7 @@ def test_p1_08_withdrawn_snapshot_releases_source_claims_and_reopen_releases_tra
     assert not PayrollTrainingReservation.objects.filter(payable=payable).exists()
     assert payable.downstream_locked_at is None
 
-    # 正式锁账（close_salary_month）写入不可变认领并锁定培训补贴；解锁重开立即释放培训锁定
+    # 2) 正式锁账（close_salary_month）写入不可变认领并锁定培训补贴；解锁重开立即释放培训锁定
     args = prep(user)
     ev["syn-close-p108"] = {"digest": args["digest"]}
     payroll_services.close_salary_month(user, **args, approval_ref="syn-close-p108")
@@ -807,7 +851,17 @@ def test_n01_same_person_same_month_relock_after_snapshot_approval_reopen(
     args = prep(user)
     ev["n01-first-approval"] = {"digest": args["digest"]}
     if via_snapshot:
-        payroll_services.materialize_calculated_close(user, month=MONTH)
+        from tests.test_monthly_salary_batch2 import START
+
+        from modules.payroll.models import PayrollCalculation
+        from modules.payroll.use_cases.salary_closing import _assemble
+
+        draft = writable_draft(START)
+        calc = PayrollCalculation.objects.get(pk=args["calculation_id"])
+        snap, private = _assemble(draft, lock=True)
+        _seed_legacy_calculated_snapshot(
+            draft, calc, snap, private, user=user, approval_ref=f"CALC-{MONTH}-V1-N01"
+        )
         payroll_services.bind_salary_approval(
             user,
             month=MONTH,
@@ -866,8 +920,18 @@ def test_n02_withdraw_recalculated_snapshot_releases_training_hold(
             idempotency_key=uuid4(),
         )
 
-    prep(user)
-    payroll_services.materialize_calculated_close(user, month=MONTH)
+    from tests.test_monthly_salary_batch2 import START
+
+    from modules.payroll.models import PayrollCalculation
+    from modules.payroll.use_cases.salary_closing import _assemble
+
+    args2 = prep(user)
+    draft = writable_draft(START)
+    calc = PayrollCalculation.objects.get(pk=args2["calculation_id"])
+    snap, private = _assemble(draft, lock=True)
+    _seed_legacy_calculated_snapshot(
+        draft, calc, snap, private, user=user, approval_ref=f"CALC-{MONTH}-V{calc.version}-N02"
+    )
     assert PayrollTrainingReservation.objects.filter(payable=payable).exists()
 
     for perm in ("view_salary_profiles", "manage_salary_profiles", "change_payroll_bank_card"):
@@ -967,8 +1031,10 @@ def test_n03_native_social_alert_blocks_trial_even_when_legacy_release_exists(
     assert exc.value.status_code == 409
 
 
-def test_n09_adding_current_month_contract_invalidates_stale_bank_export(identity, settings):
-    """[N09] 未终审生成银行发薪文件后补录当月新主合同，旧公司银行文件下载必须被 409 拦下。"""
+def test_n09_adding_current_month_contract_invalidates_stale_bank_export(
+    identity, settings, monkeypatch
+):
+    """[N09] 试算完成后补录当月新主合同，草稿必须撤回 COLLECTING 并阻止旧批次继续导出银行文件。"""
     from ninja.errors import HttpError
     from tests.test_monthly_salary_batch2 import MONTH
     from tests.test_payroll_entity_and_close_guards import (
@@ -980,7 +1046,7 @@ def test_n09_adding_current_month_contract_invalidates_stale_bank_export(identit
     )
     from tests.test_salary_closing import prep
 
-    from modules.payroll.tests.test_payslip_files import config as export_config
+    from modules.payroll.use_cases import salary_closing as sc
 
     user, person, version = setup_person(identity, settings, create_default=False)
     target = PayrollEntity.objects.create(code="SYN-N09-NEW", name="合成乙公司N09")
@@ -992,18 +1058,36 @@ def test_n09_adding_current_month_contract_invalidates_stale_bank_export(identit
             "B1", rows=[(person.name, "PASSSYNTH9", "10.00")], entity=version.payroll_entity_id
         ),
     )
-    settings.PAYROLL_FINAL_EXPORT_CONFIG = {"BANK": export_config("BANK", "SHEETS")}
-    prep(user)
-    job = payroll_services.payslips.request_export(
-        user, month=MONTH, kind="BANK", formal=True, idempotency_key=uuid4()
-    )
-    payroll_services.payslips.render_job(job["id"])
-    assert payroll_services.payslips.status(user, job["id"], formal=True)["state"] == "READY"
+    args = prep(user)
+    assert payroll_services.close_dashboard(user, month=MONTH)["state"] == "CALCULATED"
 
     register_historical_contract(identity, settings, person, target.name, date(2026, 12, 10))
     assert payroll_services.close_dashboard(user, month=MONTH)["state"] == "COLLECTING"
+    monkeypatch.setattr(
+        sc,
+        "_verify",
+        lambda *a, **kw: {
+            "application": "finance",
+            "app_id": "syn-app",
+            "tenant_key": "syn-tenant",
+            "definition_code": "salary-approved",
+            "serial_number": "SN-N09",
+            "approved_at": timezone.now().isoformat(),
+            "month": MONTH,
+            "digest": args["digest"],
+        },
+    )
     with pytest.raises(HttpError) as exc:
-        payroll_services.payslips.download(user, job["id"], formal=True)
+        payroll_services.payslips.request_export(
+            user,
+            month=MONTH,
+            entity_id=version.payroll_entity_id,
+            calculation_id=args["calculation_id"],
+            approval_ref="n09-stale-approval",
+            kind="BANK",
+            formal=True,
+            idempotency_key=uuid4(),
+        )
     assert exc.value.status_code == 409
 
 
@@ -1091,6 +1175,7 @@ def test_s20_partial_transfer_version_preserves_existing_pam_amounts(identity, s
     target = PayrollEntity.objects.create(code="SYN-S20-NEW", name="合成调岗乙公司")
     client = authenticated_client(user)
 
+    # 1) HTTP 接口省略 P/A/M 必须被 422 拒收，绝不静默写成 0.00
     res = client.post(
         f"/api/v1/payroll/profiles/{person.pk}/versions",
         data={
@@ -1102,27 +1187,35 @@ def test_s20_partial_transfer_version_preserves_existing_pam_amounts(identity, s
         },
         content_type="application/json",
     )
-    assert res.status_code == 200, res.content
+    assert res.status_code == 422
+
+    # 2) 服务层局部变更（省略 P/A/M）继承当前生效标准，绝不清零
+    payroll_services.create_payroll_profile_version(
+        user,
+        person.pk,
+        effective_from=START,
+        change_type="TRANSFER",
+        expected_version=v1.profile.version,
+        payroll_entity_id=target.pk,
+        reason="S20 服务层仅变更发薪主体",
+    )
     v2 = PayrollProfileVersion.objects.get(profile=v1.profile, effective_from=START)
     assert (v2.p_amount, v2.a_amount, v2.m_amount) == (v1.p_amount, v1.a_amount, v1.m_amount)
     assert (v2.p_unit, v2.a_unit, v2.m_unit) == (v1.p_unit, v1.a_unit, v1.m_unit)
     assert v2.payroll_entity_id == target.pk
 
-    # 显式传入 0.00 时应尊重显式赋值
+    # 3) 显式传入 0.00 时应尊重显式赋值
     v1.profile.refresh_from_db()
-    res_zero = client.post(
-        f"/api/v1/payroll/profiles/{person.pk}/versions",
-        data={
-            "expected_version": v1.profile.version,
-            "change_type": "MANUAL_ADJUSTMENT",
-            "effective_from": date(2027, 1, 1).isoformat(),
-            "a_amount": "0.00",
-            "m_amount": "0.00",
-            "reason": "S20 显式取消补贴",
-        },
-        content_type="application/json",
+    payroll_services.create_payroll_profile_version(
+        user,
+        person.pk,
+        effective_from=date(2027, 1, 1),
+        change_type="MANUAL_ADJUSTMENT",
+        expected_version=v1.profile.version,
+        a_amount=Decimal("0.00"),
+        m_amount=Decimal("0.00"),
+        reason="S20 显式取消补贴",
     )
-    assert res_zero.status_code == 200, res_zero.content
     v3 = PayrollProfileVersion.objects.get(profile=v1.profile, effective_from=date(2027, 1, 1))
     assert (v3.p_amount, v3.a_amount, v3.m_amount) == (
         v2.p_amount,
@@ -1177,7 +1270,6 @@ def test_s06_backdated_version_inherits_prior_version_not_future_head(identity, 
 def test_s07_raise_only_version_preserves_latest_main_contract_entity(identity, settings):
     """[S07] 月中换新主合同后仅调薪（省略主体），发薪底表仍须归属新合同主体。"""
     from tests.granular_helpers import grant_operation
-    from tests.test_monthly_salary_batch2 import MONTH
     from tests.test_payroll_entity_and_close_guards import (
         confirm,
         fund,
@@ -1191,8 +1283,6 @@ def test_s07_raise_only_version_preserves_latest_main_contract_entity(identity, 
     v1.refresh_from_db()
     for perm in ("view_salary_profiles", "manage_salary_profiles"):
         grant_operation(identity[1], "payroll." + perm, scope="all")
-    v1.entity_explicitly_set = False
-    v1.save(update_fields=["entity_explicitly_set"])
     target = PayrollEntity.objects.create(code="SYN-S07-HIST", name="合同乙公司S07")
     register_historical_contract(identity, settings, person, target.name, date(2026, 12, 10))
     prof = PayrollPersonProfile.objects.get(person=person)
@@ -1211,9 +1301,10 @@ def test_s07_raise_only_version_preserves_latest_main_contract_entity(identity, 
         v1.payroll_entity,
         tax_file("B1", rows=[(person.name, "PASSSYNTH9", "10.00")], entity=v1.payroll_entity_id),
     )
-    prep(user)
-    payroll_services.materialize_calculated_close(user, month=MONTH)
-    row = payroll_services.locked_salary_snapshot(MONTH)["rows"][0]
+    from modules.payroll.models import PayrollCalculation
+
+    args = prep(user)
+    row = PayrollCalculation.objects.get(pk=args["calculation_id"]).snapshot["rows"][0]
     bank = row["settlement_allocations"]["BANK"]
     assert len(bank) == 1 and bank[0]["entity_id"] == target.pk
 

@@ -113,6 +113,36 @@ def test_approved_job_publishes_two_groups_once_and_cached_file_id_survives_rech
     assert plan.version == 1
 
 
+@pytest.mark.parametrize("missing", [True, False])
+def test_recheck_restores_missing_attachment_but_never_overwrites_other_bytes(
+    source, job, monkeypatch, missing
+):
+    fake_reader(monkeypatch)
+    runtime.process_job(job.pk)
+    file = ProjectIncentiveAttachment.objects.get(group="rules")
+    if missing:
+        default_storage.delete(file.storage_key)
+    else:
+        with default_storage.open(file.storage_key, "wb") as stream:
+            stream.write(b"different bytes")
+    job.refresh_from_db()
+    job.next_attempt_at = timezone.now() - timedelta(seconds=1)
+    job.save()
+    monkeypatch.setattr(runtime, "poll_source", lambda pk: None)
+    assert runtime.recover_jobs()["queued"] == 1
+    runtime.process_job(job.pk)
+    job.refresh_from_db()
+    file.refresh_from_db()
+    assert file.current
+    with default_storage.open(file.storage_key, "rb") as stream:
+        if missing:
+            assert (job.state, file.status) == ("SUCCEEDED", "READY")
+            assert stream.read() == b"synthetic file"
+        else:
+            assert (job.state, file.status) == ("FAILED", "FAILED")
+            assert stream.read() == b"different bytes"
+
+
 def test_same_slot_changed_content_archives_old_bytes_and_never_reuses_wrong_cache(
     source, job, monkeypatch
 ):
@@ -280,6 +310,32 @@ def test_backfill_is_preview_only_until_explicit_current_confirmation(ctx, sourc
     assert confirmed["state"] == "CONFIRMED" and ProjectIncentiveJob.objects.count() == 1
     history.confirm(ctx.actor, row.pk, request_id)
     assert ProjectIncentiveJob.objects.count() == 1
+
+
+def test_confirmed_backfill_rechecks_a_published_approval_once(ctx, source, job, monkeypatch):
+    from modules.integration.use_cases import project_incentive_backfill as history
+
+    fake_reader(monkeypatch)
+    runtime.process_job(job.pk)
+    assert ProjectIncentivePlan.objects.get().is_current
+    grant_operation(ctx.person, "integration.manage_project_incentive_sync")
+    reader = fake_reader(monkeypatch, status="CANCELED")
+    monkeypatch.setattr(history, "FeishuProjectIncentiveClient", reader)
+    monkeypatch.setattr(history, "_send", lambda pk: None)
+    queued = []
+    monkeypatch.setattr(history, "_enqueue", queued.append)
+    start = timezone.now() - timedelta(days=3)
+    pk = history.create_preview(ctx.actor, source.pk, start, start + timedelta(hours=6))["id"]
+    history.process_preview(pk)
+    request_id = uuid4()
+    history.confirm(ctx.actor, pk, request_id)
+    history.confirm(ctx.actor, pk, request_id)
+    assert queued == [job.pk]
+    runtime.process_job(job.pk)
+    job.refresh_from_db()
+    assert (job.state, job.source_status) == ("SUCCEEDED", "CANCELED")
+    assert not ProjectIncentivePlan.objects.get().is_current
+    assert not ProjectIncentiveAttachment.objects.filter(current=True).exists()
 
 
 def test_backfill_generation_change_requires_new_preview(ctx, source, monkeypatch):

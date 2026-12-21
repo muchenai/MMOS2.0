@@ -205,6 +205,7 @@ export function PersonBenefitsPanel({
   source,
   personId,
   canViewPayrollProfile = false,
+  canViewLegacySalary = false,
   canViewSocialSecurity = false,
   navigate,
 }: {
@@ -212,6 +213,7 @@ export function PersonBenefitsPanel({
   source?: Schema['PersonFeishuSource'] | null;
   personId?: number;
   canViewPayrollProfile?: boolean;
+  canViewLegacySalary?: boolean;
   canViewSocialSecurity?: boolean;
   navigate?: (path: string) => void;
 }) {
@@ -491,11 +493,12 @@ export function PersonBenefitsPanel({
         {benefitSections.map(({ title, fields }) => {
           if (
             title === '薪资档案' &&
-            canViewPayrollProfile &&
-            (payrollLoading ||
-              payrollError ||
-              Boolean(authoritative) ||
-              (activeSummary != null && !activeSummary.authorized))
+            ((!canViewPayrollProfile && !canViewLegacySalary) ||
+              (canViewPayrollProfile &&
+                (payrollLoading ||
+                  payrollError ||
+                  authoritative ||
+                  (activeSummary != null && !activeSummary.authorized))))
           ) {
             return null;
           }

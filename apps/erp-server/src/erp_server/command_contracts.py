@@ -62,9 +62,11 @@ SCOPE_LABELS: dict[str, str] = {
     "approval:acceptance:approve": "通过验收审批",
     "approval:acceptance:return": "退回验收审批",
     "file:write": "上传项目受控文件",
+    "requirement:ocr": "识别本人上传的需求原图",
     "requirement:write": "创建和修改需求、承接需求",
     "requirement:submit": "提交需求",
     "application:write": "修改和撤回立项申请",
+    "application:unified": "提交或确认统一立项申请",
     "application:submit": "提交立项申请",
     "quotation:write": "创建和修改报价",
     "quotation:submit": "提交报价",
@@ -87,6 +89,7 @@ SCOPE_LABELS: dict[str, str] = {
     "project:company:change": "变更项目开票客户主体",
     "project:signing:write": "维护项目签单状态",
     "application:force-withdraw": "强制撤回立项申请",
+    "trial:failure-decision": "确认、驳回或撤回试标外因",
     "trial:correction": "更正试标结果",
     "quotation:signing:confirm": "确认报价签单",
     "quotation:amendment:submit": "提交或直接生效报价变更",
@@ -239,8 +242,12 @@ SCOPE_LABELS: dict[str, str] = {
     "payroll:payslips:reconcile-read": "读取内部核对差额（受限）",
     "payroll:payslips:export": "生成受控工资条文件",
     "payroll:payslips:export-read": "读取本人受控工资条导出（受限）",
-    "payroll:settlement:export": "生成受控发薪报税文件",
-    "payroll:settlement:export-read": "读取本人受控发薪报税文件（受限）",
+    "payroll:settlement:export": "生成受控发薪表",
+    "payroll:settlement:export-read": "读取本人受控发薪表（受限）",
+    "payroll:tax-filings:read": "核对本月申报准备和任务状态（受限）",
+    "payroll:tax-filings:confirm": "确认或更正收入分项与单报金额",
+    "payroll:tax-filings:prepare": "按报税主体生成申报底表",
+    "payroll:tax-filings:download": "按报税主体下载申报底表（受限）",
     "payroll:arrears:template": "下载标准补发表空模板（受限）",
     "payroll:arrears:import": "导入已核标准补发表",
     "payroll:monthly-trial:read": "读取月薪试算与对账（受限）",
@@ -295,6 +302,24 @@ SCOPE_LABELS: dict[str, str] = {
     "hr:contract:original:read": "下载与批量导出员工签约合同原件（敏感只读）",
     "hr:contract:write": "补录或更正历史合同台账",
     "hr:contract:manage": "恢复/重发/终止入职合同及删除或恢复历史合同",
+    "hr:contract-template:read": (
+        "读取合同模板版本、白名单变量、发送规则、模拟匹配与签约主体电子签配置"
+    ),
+    "hr:contract-template:manage": (
+        "上传发布停用合同模板、维护多维发送规则与签约主体电子签配置及连通性校验"
+    ),
+    "hr:contract-batch:read": (
+        "查询批量发合同批次、逐人明细、已发布模板选项、发单预检、样例预览与名单解析"
+    ),
+    "hr:contract-batch:dispatch": (
+        "确认并异步批量发送法大大电子合同、外部法大大认领与获取催签链接"
+    ),
+    "hr:contract-scenario:read": (
+        "查询合同主体反查、跨公司换签预检、实习留任草稿、纯兼职例外、缺主合同提醒与社保专项确认书"
+    ),
+    "hr:contract-scenario:write": (
+        "办理跨公司换签双文书、实习留任草稿核定、纯兼职例外提报审核、历史合同批量补录与社保专项确认书"
+    ),
     "hr:renewal:read": "读取合同续签列表与详情",
     "hr:renewal:original:read": "下载合同续签原件 PDF（敏感只读）",
     "hr:renewal:write": "扫描发现续签与指派续签确认人",
@@ -342,6 +367,8 @@ SCOPE_LABELS: dict[str, str] = {
     "iam:authorization:write": "发布保存或删除细粒度业务权限配置",
     "iam:person-link:read": "查询系统登录账号与人员关联候选列表",
     "iam:person-link:write": "绑定系统登录账号与人员主档",
+    "audit:operations:read": "查询业务操作与委托记录",
+    "audit:operations:export": "导出脱敏业务操作记录",
     "audit:security-events:read": "查询安全审计事件日志",
 }
 

@@ -55,6 +55,7 @@ from .external_people_schemas import (
     ExternalPersonVerify,
     ExternalProjectConflictInput,
 )
+from .initiation_schemas import UnifiedApplicationInput
 from .notification_api import NoticeReadOut, ProjectNoticeList
 from .notification_center_api import NotificationPage, NotificationReadOut, NotificationUnreadCount
 from .personnel_schemas import (
@@ -294,6 +295,12 @@ CliSubprojectQuotation = strict_input_from(
     SubprojectQuotation,
     strict_money_fields=("unit_price",),
 )
+UnifiedApplicationCliInput = strict_input_from(
+    "CliUnifiedApplicationInput",
+    UnifiedApplicationInput,
+    exclude=("idempotency_key", "quotation"),
+    extra_fields={"quotation": (CliSubprojectQuotation | None, None)},
+)
 SubprojectDraftCliInput = strict_input_from(
     "CliSubprojectDraftInput",
     SubprojectDraftInput,
@@ -372,7 +379,7 @@ READ_SPECS: tuple[OperationSpec, ...] = (
         paged_output(SubprojectParentPage),
         f"GET {_PREFIX}subprojects/parent-options",
         group="execution",
-        title_zh="读取子项目可选父项目",
+        title_zh="读取可选所属主项目",
     ),
     read_spec(
         "subproject.inheritance",
@@ -381,7 +388,7 @@ READ_SPECS: tuple[OperationSpec, ...] = (
         SubprojectInheritanceOut,
         f"GET {_PREFIX}subprojects/parents/{{parent_id}}/inheritance",
         group="execution",
-        title_zh="读取父项目继承快照与令牌",
+        title_zh="读取所属主项目继承快照与令牌",
     ),
     read_spec(
         "project.children",
@@ -469,6 +476,15 @@ READ_SPECS: tuple[OperationSpec, ...] = (
         f"GET {_PREFIX}projects/{{project_id}}/people-options",
         group="execution",
         title_zh="读取项目人员候选项",
+    ),
+    read_spec(
+        "application.new-people-options",
+        "application:read",
+        SearchPageInput,
+        paged_output(Options),
+        f"GET {_PREFIX}applications/new/people-options",
+        group="execution",
+        title_zh="读取新建立项人员候选项",
     ),
     read_spec(
         "application.people-options",
@@ -770,6 +786,18 @@ WRITE_SPECS: tuple[OperationSpec, ...] = (
 
 SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
     write_spec(
+        "application.unified",
+        "application:unified",
+        UnifiedApplicationCliInput,
+        InitiationApplicationOut,
+        f"POST {_PREFIX}applications/unified",
+        group="execution",
+        title_zh="统一立项草稿、送审或确认",
+        confirmation_mode="session",
+        domain_idempotency_parameter="idempotency_key",
+        domain_idempotency_mapping="uuid5(command_id + ':' + outer_key)",
+    ),
+    write_spec(
         "subproject.application.save",
         "subproject:write",
         SubprojectDraftCliInput,
@@ -939,6 +967,8 @@ def cli_read(actor, command_id: str, params: dict):
         data = dict(params)
         project_id = data.pop("project_id")
         return with_pagination(services.project_people_options(actor, project_id, **data), params)
+    if command_id == "application.new-people-options":
+        return with_pagination(services.new_initiation_people(actor, **params), params)
     if command_id == "application.people-options":
         data = dict(params)
         app_id = data.pop("application_id")
@@ -1137,6 +1167,12 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     canonical = to_json_safe(params)
 
+    if command_id == "application.unified":
+        from .use_cases.unified_initiation import preview_unified
+
+        facts = preview_unified(actor, {**params, "idempotency_key": uuid.UUID(int=0)}, lock=lock)
+        return SensitivePreview(canonical, facts, {"action": command_id, **facts})
+
     if command_id == "subproject.application.save":
         from erp_server.business import validated
 
@@ -1324,6 +1360,11 @@ def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepare
     from . import services
 
     data = dict(params)
+    if command_id == "application.unified":
+        result = services.write_unified_application(
+            actor, {**data, "idempotency_key": _derived_uuid(command_id, key)}
+        )
+        return {"id": result["id"]}, result
     if command_id == "subproject.application.save":
         data["idempotency_key"] = _derived_key(command_id, key)
         result = services.save_subproject_application(actor, data)
@@ -1386,7 +1427,7 @@ def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepare
 def sensitive_result(actor, command_id: str, reference: dict):
     from . import services
 
-    if command_id.startswith("subproject.application."):
+    if command_id == "application.unified" or command_id.startswith("subproject.application."):
         return services.application_detail(actor, reference["id"])
     if command_id == "scheduling.action":
         from .use_cases.access import project_for_actor

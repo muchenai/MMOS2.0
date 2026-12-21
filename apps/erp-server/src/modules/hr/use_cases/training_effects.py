@@ -65,9 +65,30 @@ def _claim(pk):
     )
     if row is None:
         return None
+    if CandidateTrainingWriteback.objects.filter(
+        candidate_id=row.candidate_id, revision__gt=row.revision
+    ).exists():
+        row.state = "superseded"
+        row.error_code = ""
+        row.lease_token = row.lease_until = None
+        row.save()
+        record_business_operation(
+            actor=None,
+            action="project_training.writeback",
+            object_type="candidate_training_writeback",
+            object_id=row.pk,
+            after={
+                "candidate_id": row.candidate_id,
+                "version": row.revision,
+                "state": row.state,
+                "error_code": row.error_code,
+            },
+        )
+        return None
     if row.attempt_count >= ATTEMPTS:
         row.state = "failed"
         row.error_code = "training_attempts_exhausted"
+        row.lease_token = row.lease_until = None
     else:
         row.state = "running"
         row.attempt_count += 1
@@ -83,46 +104,49 @@ def write_candidate_training(pk):
     claimed = _claim(pk)
     if claimed is None:
         return
-    # The candidate row serializes the bounded provider request with assessments.
-    # A final assessment cannot be committed before an older in-flight write ends.
+    # Execute the Feishu HTTP write outside any DB transaction/row lock; lease_token
+    # and revision checks fence stale completions during the short commit transaction.
+    write_error = None
+    try:
+        write_candidate_training_source(claimed.source, claimed.record_id, claimed.values)
+    except ValueError as exc:
+        write_error = exc
     with transaction.atomic():
         Candidate.objects.select_for_update().get(pk=claimed.candidate_id)
         row = CandidateTrainingWriteback.objects.select_for_update().get(pk=pk)
-        if row.lease_token != claimed.lease_token or row.lease_until <= timezone.now():
+        if (
+            row.lease_token != claimed.lease_token
+            or row.lease_until is None
+            or row.lease_until <= timezone.now()
+        ):
             return
         if CandidateTrainingWriteback.objects.filter(
             candidate_id=row.candidate_id, revision__gt=row.revision
         ).exists():
             row.state = "superseded"
+            row.error_code = ""
+        elif write_error is not None:
+            code = str(write_error)
+            row.error_code = (
+                code
+                if code.startswith("training_") and code.replace("_", "").isalnum()
+                else "training_source_unavailable"
+            )
+            blocked = row.error_code in {
+                "training_write_disabled",
+                "training_mapping_unavailable",
+                "training_configuration_changed",
+            }
+            row.state = (
+                "blocked" if blocked else "pending" if row.attempt_count < ATTEMPTS else "failed"
+            )
+            row.next_attempt_at = timezone.now() + timedelta(minutes=5 if blocked else 1)
+            if blocked:
+                row.attempt_count -= 1
         else:
-            try:
-                write_candidate_training_source(row.source, row.record_id, row.values)
-            except ValueError as exc:
-                code = str(exc)
-                row.error_code = (
-                    code
-                    if code.startswith("training_") and code.replace("_", "").isalnum()
-                    else "training_source_unavailable"
-                )
-                blocked = row.error_code in {
-                    "training_write_disabled",
-                    "training_mapping_unavailable",
-                    "training_configuration_changed",
-                }
-                row.state = (
-                    "blocked"
-                    if blocked
-                    else "pending"
-                    if row.attempt_count < ATTEMPTS
-                    else "failed"
-                )
-                row.next_attempt_at = timezone.now() + timedelta(minutes=5 if blocked else 1)
-                if blocked:
-                    row.attempt_count -= 1
-            else:
-                row.state = "succeeded"
-                row.error_code = ""
-                row.completed_at = timezone.now()
+            row.state = "succeeded"
+            row.error_code = ""
+            row.completed_at = timezone.now()
         row.lease_token = row.lease_until = None
         row.save()
         record_business_operation(

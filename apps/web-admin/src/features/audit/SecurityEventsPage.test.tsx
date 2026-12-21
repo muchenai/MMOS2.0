@@ -67,8 +67,8 @@ it("persists audit page across remounts, keeps table mounted while loading, and 
   expect(await screen.findByText("第一页事件")).toBeInTheDocument();
 });
 
-it("maps all 18 security actions and classifies approved / CLI plan / command outcomes as success vs denied / login_failed as error", async () => {
-  expect(Object.keys(SECURITY_ACTION_LABELS)).toHaveLength(18);
+it("maps all 19 security actions and classifies approved / CLI plan / command outcomes as success vs denied / login_failed as error", async () => {
+  expect(Object.keys(SECURITY_ACTION_LABELS)).toHaveLength(19);
   const allActions = Object.keys(SECURITY_ACTION_LABELS);
   const items = allActions.map((action, index) => ({
     id: index + 1,
@@ -182,4 +182,18 @@ it("supports actor, action, outcome filters, refresh button, and copyable full r
       }),
     ),
   );
+});
+
+
+it("separates delegated and CLI audit queries and shows only permitted changes",async()=>{
+  get.mockImplementation(async (path:string)=>({response:new Response(),data:path.endsWith("security-events")?{total:0,items:[]}:
+    {total:1,can_export:false,items:[{id:8,actor_name:"操作助理",owner_name:"项目负责人",acting_mode:"PA_DELEGATED",channel:"CLI",action:"登记试标失败",label:"试标项目",
+      created_at:"2026-12-19T00:01:00Z",basis:{permission:"trial_fail"},changes:[{field:"status",before:"进行中",after:"复盘中"}],deliveries:[]}]}}));
+  render(<AppProviders><SecurityEventsPage/></AppProviders>);
+  fireEvent.click(screen.getByRole("tab",{name:"业务操作与代操作审计"}));
+  expect(await screen.findByText("操作助理")).toBeVisible();
+  expect(screen.queryByRole("button",{name:/导出 CSV/})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab",{name:"CLI 委托执行追踪"}));
+  await waitFor(()=>expect(get).toHaveBeenLastCalledWith("/api/v1/audit/operations",expect.objectContaining({params:{query:expect.objectContaining({source:"CLI"})}})));
+  expect(await screen.findByText("项目负责人")).toBeVisible();
 });

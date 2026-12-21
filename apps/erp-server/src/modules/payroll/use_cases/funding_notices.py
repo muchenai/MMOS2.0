@@ -10,11 +10,12 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.iam.models import User
+from modules.iam.services import read_scope
 from modules.integration import services as integration
 
 from ..models.funding import FundingEstimate, FundingNotice
 from .funding_totals import GENERATE, LOCK, VIEW, previous
-from .payroll_access import has_payroll_permission
+from .payroll_access import has_payroll_permission, payroll_permission_recipient_user_ids
 
 MAX_ATTEMPTS = settings.PAYROLL_FUNDING_NOTICE_ATTEMPTS
 
@@ -51,17 +52,29 @@ def _enqueue(notice_id):
 
 @transaction.atomic
 def create_notices(month, kind, digest=""):
-    created = 0
-    for actor in (
-        User.objects.filter(is_active=True, is_integration_principal=False).only("pk").iterator()
-    ):
-        if eligible(actor, kind):
-            notice, new = FundingNotice.objects.get_or_create(
-                month=month, recipient=actor, kind=kind, digest=digest
+    if kind == FundingNotice.Kind.APPROVAL:
+        allowed = settings.PAYROLL_CLOSE_CONFIG.get("lock_user_ids")
+        if not (isinstance(allowed, list) and all(type(i) is int and i > 0 for i in allowed)):
+            return 0
+        with read_scope():
+            recipient_ids = sorted(
+                actor.pk
+                for actor in User.objects.filter(
+                    pk__in=allowed, is_active=True, is_integration_principal=False
+                ).only("pk", "is_superuser", "is_active", "is_integration_principal")
+                if eligible(actor, kind)
             )
-            if new:
-                created += 1
-                transaction.on_commit(lambda pk=notice.pk: _enqueue(pk), robust=True)
+    else:
+        recipient_ids = payroll_permission_recipient_user_ids(GENERATE, VIEW)
+
+    created = 0
+    for recipient_id in recipient_ids:
+        notice, new = FundingNotice.objects.get_or_create(
+            month=month, recipient_id=recipient_id, kind=kind, digest=digest
+        )
+        if new:
+            created += 1
+            transaction.on_commit(lambda pk=notice.pk: _enqueue(pk), robust=True)
     return created
 
 
@@ -80,7 +93,7 @@ def _message(notice):
         snapshot = services.calculated_salary_snapshot(notice.month)
         if not snapshot or snapshot["digest"] != notice.digest:
             return None
-        return f"{period} 核对附件已导出。飞书终审后请核对试算摘要、回填审批单号并锁账。"
+        return f"{period} 核对附件已导出。飞书终审后请核对试算摘要、关联飞书审批单完成归档。"
     latest = (
         FundingEstimate.objects.filter(month=notice.month)
         .only("version", "summary")

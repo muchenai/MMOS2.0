@@ -24,14 +24,17 @@ def terminal_failure(job):
     transaction.on_commit(lambda: enqueue_output_notification(job.pk))
 
 
-def enqueue_output_sync(job_id):
+def enqueue_output_sync(job_id, *, recovery_version=None):
     from ..tasks import execute_output_sync_task
 
     with transaction.atomic():
         initial = ProjectOutputSyncJob.objects.get(pk=job_id)
         Project.objects.select_for_update().get(pk=initial.project_id)
         job = ProjectOutputSyncJob.objects.select_for_update().get(pk=job_id)
-        if job.status != "QUEUED":
+        if job.status != "QUEUED" or job.dispatch_status != "PENDING":
+            return False
+        reservation = job.version if job.dispatched_at is not None else None
+        if reservation != recovery_version:
             return False
         if job.dispatch_attempt >= MAX_ATTEMPTS or job.attempt >= MAX_ATTEMPTS:
             terminal_failure(job)
@@ -97,8 +100,25 @@ def recover_output_sync_jobs(*, stale_seconds=300, limit=100):
             job.lease_token = ""
             job.lease_expires_at = None
             job.version += 1
-            job.save(update_fields=["status", "lease_token", "lease_expires_at", "version"])
-            transaction.on_commit(lambda job_id=pk: enqueue_output_sync(job_id))
+            # Reserve before commit. Another recovery scan must not take the same
+            # dispatch slot while the first callback is waiting to run.
+            job.dispatch_status = "PENDING"
+            job.dispatched_at = now
+            job.save(
+                update_fields=[
+                    "status",
+                    "lease_token",
+                    "lease_expires_at",
+                    "version",
+                    "dispatch_status",
+                    "dispatched_at",
+                ]
+            )
+            transaction.on_commit(
+                lambda job_id=pk, version=job.version: enqueue_output_sync(
+                    job_id, recovery_version=version
+                )
+            )
         recovered += 1
     return recovered
 

@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from modules.iam.services import authorization_read_scope
 
 from ..models import ApprovalTask
+from . import progress
 from .business_tasks import FIXED_BUSINESS_OBJECTS
 
 _SUPERVISION_MANAGER_CHUNK = 50
@@ -41,6 +42,8 @@ OUTPUT_PERMISSION_CODES = (
 
 
 READ_PERMISSION_CODES = (
+    "annotation.approve_acceptance",
+    "annotation.return_acceptance",
     "hr.view_recruitment_requests",
     "hr.review_recruitment_request",
     # Superset of the application detail projection delegated below.
@@ -112,7 +115,9 @@ def _old_initiation_query(actor, tab, authorization, query):
                 "annotation.view_application",
                 owner_field="responsible_pm_id",
             ),
-            Q(project_type="ORDINARY", requirement__isnull=False) | Q(project_type="SUBPROJECT"),
+            Q(project_type="ORDINARY", requirement__isnull=False)
+            | Q(project_type="SUBPROJECT")
+            | Q(initiation_source="DIRECT_INITIATION"),
             responsible_pm__isnull=False,
         )
         if tab == "PENDING":
@@ -438,6 +443,17 @@ def _todo_query(
             instance__object_id__in=hr_services.onboarding_followup_scope(actor),
             status="PENDING",
         )
+    if tab == "HANDLED" and (task_types is None or "HR_ONBOARDING_FOLLOWUP" in task_types):
+        completed = ApprovalTask.objects.filter(
+            instance__approval_type="HR_ONBOARDING_FOLLOWUP", handled_by=actor
+        ).exclude(status="PENDING")
+        if completed.exists():
+            onboarding = completed.filter(
+                instance__object_id__in=hr_services.onboarding_followup_scope(actor, history=True)
+            )
+    trials = ApprovalTask.objects.none()
+    if task_types is None or "TRIAL_FAILURE_CONFIRM" in task_types:
+        trials = progress.trial_tasks(actor, tab, authorization)
     if task_id is not None:
         renewals = renewals.filter(pk=task_id)
     return ApprovalTask.objects.filter(
@@ -458,6 +474,7 @@ def _todo_query(
         | Q(pk__in=renewals.values("pk"))
         | Q(instance__approval_type="HR_PROJECT_TRAINING", pk__in=training)
         | Q(pk__in=onboarding.values("pk"))
+        | Q(pk__in=trials.values("pk"))
     ).select_related("instance", "quotation_policy_version__policy")
 
 
@@ -597,8 +614,10 @@ def _apply_approval_filters(query, *, actor=None, search="", task_type=""):
             details__snapshot__project_type="SUBPROJECT",
         )
     elif kind == "PROJECT_INITIATION":
+        # A missing JSON key is SQL NULL; negating equality alone drops ordinary snapshots.
         query = query.filter(instance__approval_type="PROJECT_INITIATION").exclude(
-            details__snapshot__project_type="SUBPROJECT"
+            details__snapshot__project_type__isnull=False,
+            details__snapshot__project_type="SUBPROJECT",
         )
     elif kind:
         query = query.filter(instance__approval_type=kind)
@@ -670,6 +689,7 @@ def _todo_result(actor, task, *, can_review, authorization, onboarding_meta=None
     )
     return {
         **task_assignment_metadata(actor, task, authorization=authorization),
+        **progress.display(task),
         "type": (
             "PROJECT_SUBPROJECT"
             if task.instance.approval_type == "PROJECT_INITIATION"
@@ -722,18 +742,72 @@ def _todo_result(actor, task, *, can_review, authorization, onboarding_meta=None
     }
 
 
-def todos(actor, *, tab="PENDING", offset=0, limit=50, search="", task_type=""):
+def todos(
+    actor,
+    *,
+    tab="PENDING",
+    offset=0,
+    limit=50,
+    search="",
+    task_type="",
+    handler="",
+    result="",
+    initiator="",
+    date_from=None,
+    date_to=None,
+):
+    from ninja.errors import HttpError
+
     authorization = _read_authorization(actor)
+    if date_from and date_to and date_from > date_to:
+        raise HttpError(422, "起始日期不能晚于结束日期")
+    if tab == "TEAM_HANDLED":
+        rows = progress.team_history(actor, authorization)
+    else:
+        rows = _todo_query(actor, tab, authorization)
+    if tab == "INITIATED":
+        delegated = progress.represented_tasks(actor, authorization)
+        rows = ApprovalTask.objects.filter(
+            Q(pk__in=rows.values("pk")) | Q(pk__in=delegated.values("pk"))
+        ).select_related("instance", "quotation_policy_version__policy")
+    if handler:
+        rows = rows.filter(progress__handled_by_name__icontains=handler)
+    if result:
+        rows = rows.filter(status=result)
+    if initiator:
+        rows = rows.filter(details__snapshot__initiator_name__icontains=initiator)
+    when = "handled_at" if tab in ("TEAM_HANDLED", "HANDLED") else "created_at"
+    if date_from:
+        rows = rows.filter(**{f"{when}__date__gte": date_from})
+    if date_to:
+        rows = rows.filter(**{f"{when}__date__lte": date_to})
     query = _apply_approval_filters(
-        _todo_query(actor, tab, authorization),
+        rows,
         actor=actor,
         search=search,
         task_type=task_type,
     ).order_by("-id")
-    count = query.count()
-    page = list(query[offset : offset + limit])
+    extras = {}
+    if tab in {"HANDLED", "TEAM_HANDLED"}:
+        count, page, extras = progress.combined_history(
+            actor,
+            query,
+            tab=tab,
+            offset=offset,
+            limit=limit,
+            search=search,
+            task_type=task_type,
+            handler=handler,
+            initiator=initiator,
+            result=result,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    else:
+        count = query.count()
+        page = list(query[offset : offset + limit])
     onboarding_meta = _hydrate_onboarding_meta(page)
-    return {
+    result_page = {
         "count": count,
         # The pending query already applies current reviewer eligibility, data
         # scope and self-review exclusion for both fixed business types.
@@ -748,6 +822,9 @@ def todos(actor, *, tab="PENDING", offset=0, limit=50, search="", task_type=""):
             for row in page
         ],
     }
+    for index, work in extras.items():
+        result_page["items"].insert(index, work)
+    return result_page
 
 
 _EXTRA_INBOX_TYPES = {
@@ -836,7 +913,9 @@ def pending_inbox(actor, *, offset=0, limit=50, search="", task_type=""):
                     "kind": "APPROVAL",
                     "title": approval["title"],
                     "created_at": approval["created_at"],
-                    "target_url": f"/todos/{pk}",
+                    "target_url": f"/trials/{approval['project_id']}"
+                    if approval["type"] == "TRIAL_FAILURE_CONFIRM"
+                    else f"/todos/{pk}",
                     "approval": approval,
                     "project_name": "",
                     "person_name": "",
@@ -1094,6 +1173,22 @@ def _task_review_history(task):
     return attach_user_names(rows, id_field="reviewer_id", name_field="reviewer_name")
 
 
+def _readonly_progress(actor, task, authorization):
+    from ..models import ApprovalAction
+
+    action = ApprovalAction.objects.filter(instance=task.instance, round=task.round).first()
+    result = _todo_result(actor, task, can_review=False, authorization=authorization)
+    return {
+        **result,
+        "application": None,
+        "history_only": True,
+        "submitted_snapshot": {},
+        "candidates": [],
+        "can_reassign": False,
+        "decision_reason": action.reason if action else "",
+    }
+
+
 def _get_todo_task(task_id):
     return get_object_or_404(
         ApprovalTask.objects.select_related("instance"),
@@ -1109,6 +1204,36 @@ def todo_detail(actor, task_id, *, for_cli=False):
 
     task = _get_todo_task(task_id)
     authorization = _read_authorization(actor)
+    if (
+        authorization["person_id"]
+        and task.progress.get("represented_pm_id") == authorization["person_id"]
+        and progress.represented_tasks(actor, authorization).filter(pk=task.pk).exists()
+    ):
+        return _readonly_progress(actor, task, authorization)
+    if task.status != "PENDING" and task.instance.approval_type != "HR_CONTRACT_RENEWAL":
+        handled_followup = (
+            task.instance.approval_type == "HR_ONBOARDING_FOLLOWUP"
+            and task.handled_by_id == actor.pk
+        )
+        if handled_followup or (task.initiator_id != actor.pk and task.handled_by_id != actor.pk):
+            history = progress.team_history(actor, authorization, task_id=task_id).exists()
+            if handled_followup:
+                from modules.hr import services as hr_services
+
+                history = (
+                    hr_services.onboarding_followup_scope(actor, history=True)
+                    .filter(pk=task.instance.object_id)
+                    .exists()
+                )
+            if history:
+                return _readonly_progress(actor, task, authorization)
+    if task.instance.approval_type == "TRIAL_FAILURE_CONFIRM":
+        if not any(
+            progress.trial_tasks(actor, tab, authorization).filter(pk=task_id).exists()
+            for tab in ("PENDING", "HANDLED", "INITIATED")
+        ):
+            raise PermissionDenied
+        return _readonly_progress(actor, task, authorization)
     if task.instance.approval_type == "HR_ONBOARDING_FOLLOWUP":
         from modules.hr import services as hr_services
 
@@ -1185,6 +1310,8 @@ def todo_detail(actor, task_id, *, for_cli=False):
         for tab in ("HANDLED", "INITIATED")
     ):
         raise PermissionDenied
+    if not pending and task.progress.get("represented_pm_id") and task.handled_by_id != actor.pk:
+        return _readonly_progress(actor, task, authorization)
     can_review = (
         pending
         if authorization["granular"]
@@ -1265,6 +1392,12 @@ def review_todo(actor, task_id, data):
     from django.core.exceptions import PermissionDenied
 
     task = _get_todo_task(task_id)
+    if task.instance.approval_type != "PROJECT_INITIATION" and (
+        data.get("business_changes") is not None or data.get("edit_reason")
+    ):
+        from ninja.errors import HttpError
+
+        raise HttpError(422, "仅立项审核可修改申请资料")
     if task.instance.approval_type == "RECRUITMENT_REQUEST":
         from modules.hr import services as hr_services
 
@@ -1324,8 +1457,16 @@ def review_todo(actor, task_id, data):
                 actor,
                 task.instance.object_id,
                 {
-                    key: data.get(key)
-                    for key in ("version", "decision", "reason", "idempotency_key")
+                    key: data[key]
+                    for key in (
+                        "version",
+                        "decision",
+                        "reason",
+                        "idempotency_key",
+                        "business_changes",
+                        "edit_reason",
+                    )
+                    if key in data and data[key] is not None
                 },
                 task_id=task_id,
             )
@@ -1394,6 +1535,71 @@ def review_todo(actor, task_id, data):
     return annotation_services.review_application(
         actor,
         detail["application_id"],
-        {key: data[key] for key in ("version", "decision", "reason")},
+        {
+            key: data[key]
+            for key in (
+                "version",
+                "decision",
+                "reason",
+                "idempotency_key",
+                "business_changes",
+                "edit_reason",
+            )
+            if key in data and data[key] is not None
+        },
         task_id=task_id,
     )
+
+
+@authorization_read_scope
+def approval_progress(actor, *, kind, object_id):
+    """Object pages share the same live task checks as notification links."""
+    from django.core.exceptions import PermissionDenied
+
+    from modules.annotation import services as projects
+    from modules.annotation.models import ProjectTrial
+
+    auth = _read_authorization(actor)
+    rows = (
+        ApprovalTask.objects.filter(instance__approval_type=kind, instance__object_id=object_id)
+        .select_related("instance", "quotation_policy_version__policy")
+        .order_by("-round")
+    )
+    if not rows.exists():
+        return {"count": 0, "items": []}
+    if kind == "TRIAL_FAILURE_CONFIRM":
+        project_id = get_object_or_404(ProjectTrial, pk=object_id).project_id
+        projects.trial_detail(actor, project_id)
+    else:
+        checks = {
+            "PROJECT_INITIATION": projects.application_detail,
+            "PROJECT_QUOTATION": projects.quotation_detail,
+            "PROJECT_ACCEPTANCE": projects.acceptance_detail,
+            "PM_MONTH_ATTENDANCE": projects.attendance_month_change_detail,
+        }
+        if kind not in checks:
+            raise PermissionDenied
+        checks[kind](actor, object_id)
+    items = []
+    for task in rows:
+        if (
+            task.initiator_id != actor.pk
+            and task.handled_by_id != actor.pk
+            and not (
+                auth["person_id"]
+                and auth["person_id"]
+                in {task.progress.get("owner_pm_id"), task.progress.get("represented_pm_id")}
+            )
+        ):
+            if task.status == "PENDING":
+                permitted = (
+                    progress.trial_tasks(actor, "PENDING", auth)
+                    if kind == "TRIAL_FAILURE_CONFIRM"
+                    else _todo_query(actor, "PENDING", auth, task_id=task.pk)
+                )
+                if not permitted.filter(pk=task.pk).exists():
+                    continue
+            elif not progress.team_history(actor, auth, task_id=task.pk).exists():
+                continue
+        items.append(_readonly_progress(actor, task, auth))
+    return {"count": len(items), "items": items}

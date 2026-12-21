@@ -8,6 +8,7 @@ from erp_server.business import ERRORS, Error, PositiveId
 from . import services
 from .schemas_monthly_trial import MonthText
 from .schemas_payslips import (
+    BankOptionsOut,
     EmployeeSlipOut,
     InternalSlipOut,
     SalarySettlementIn,
@@ -16,12 +17,12 @@ from .schemas_payslips import (
     SlipExportListOut,
     SlipExportOut,
     SlipExportReceiptOut,
-    SlipGenerateIn,
     SlipKeyIn,
     SlipLedgerOut,
     SlipPeriodOut,
     SlipQuery,
     SlipRegisterIn,
+    SlipRetryGenerationIn,
     SlipSummaryOut,
 )
 
@@ -58,9 +59,9 @@ def payslip_summary(request, response: HttpResponse, month: MonthText):
     return private(response).summary(request.auth, month)
 
 
-@router.post("generate", response={200: SlipCountOut, **_FAILURES})
-def payslip_generate(request, response: HttpResponse, payload: SlipGenerateIn):
-    return private(response).generate(request.auth, **payload.model_dump())
+@router.post("retry-generation", response={200: SlipCountOut, **_FAILURES})
+def payslip_retry_generation(request, response: HttpResponse, payload: SlipRetryGenerationIn):
+    return private(response).retry_generation(request.auth, **payload.model_dump())
 
 
 @router.get("entries/{entry_id}/preview", response={200: EmployeeSlipOut, **_FAILURES})
@@ -105,6 +106,11 @@ def payslip_export_retry(request, response: HttpResponse, job_id: PositiveId, pa
 @router.get("exports/{job_id}/download", response={200: None, **_FAILURES}, openapi_extra=_BINARY)
 def payslip_export_download(request, job_id: PositiveId):
     return services.payslips.download(request.auth, job_id, formal=False)
+
+
+@router.get("bank-options", response={200: BankOptionsOut, **_FAILURES})
+def bank_options(request, response: HttpResponse, month: MonthText):
+    return private(response).bank_options(request.auth, month)
 
 
 @router.post("settlements", response={200: SlipExportReceiptOut, **_FAILURES})

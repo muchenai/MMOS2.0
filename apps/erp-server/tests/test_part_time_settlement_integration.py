@@ -422,8 +422,17 @@ def test_retry_replaces_residual_file_without_digest_before_publishing_archive(c
 
     assert archive.state == "ARCHIVED"
     assert archive.content_digest == hashlib.sha256(new_content).hexdigest()
-    with storage.open("residual.xlsx", "rb") as handle:
+    assert archive.storage_name != "residual.xlsx"
+    with storage.open(archive.storage_name, "rb") as handle:
         assert handle.read() == new_content
+    with storage.open("residual.xlsx", "rb") as handle:
+        assert handle.read() == old_content
+    assert (
+        finance_approval_archive.read_part_time_attachment(
+            row.pk, archive.occurrence_key, generation=row.approved_generation
+        )
+        == new_content
+    )
 
 
 @pytest.mark.parametrize("ambiguous", [False, True])

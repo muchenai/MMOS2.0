@@ -29,6 +29,8 @@ class FileObject(models.Model):
         max_length=32,
         choices=[
             ("PROJECT", "PROJECT"),
+            ("REQUIREMENT_STAGING", "需求暂存"),
+            ("REQUIREMENT", "需求"),
             ("POSITION_COST_IMPORT", "POSITION_COST_IMPORT"),
             ("PAYROLL_SOCIAL_RECEIPT", "PAYROLL_SOCIAL_RECEIPT"),
         ],
@@ -54,6 +56,14 @@ class FileObject(models.Model):
                     & ~models.Q(purpose="")
                     & (
                         models.Q(owner_kind="PROJECT", project__isnull=False)
+                        | (
+                            models.Q(
+                                owner_kind__in=["REQUIREMENT_STAGING", "REQUIREMENT"],
+                                project__isnull=True,
+                                purpose="REQUIREMENT_ATTACHMENT",
+                            )
+                            & ~models.Q(owner_reference="")
+                        )
                         | (
                             models.Q(
                                 owner_kind="POSITION_COST_IMPORT",

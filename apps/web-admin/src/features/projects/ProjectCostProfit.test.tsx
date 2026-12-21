@@ -500,3 +500,25 @@ it('merges external worker rows by external subject ID, shows EXT code, separate
   expect(within(valExtA.closest('tr')!).getByText('220.00')).toBeVisible();
   expect(within(valuePanel.getByText('EXT0000000964').closest('tr')!).getByText('50.00')).toBeVisible();
 });
+
+it('shows approved income separately from invoiced value and company-borne actual cost', async () => {
+  get.mockResolvedValue(ok({ ...data, actual: {
+    acceptance_net: metric('2000'), invoiced_net: metric('1500'), cost: metric('800'),
+    company_borne_cost: metric('200'), profit: metric('1200'),
+  } }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('tab', { name: '期间真实利润' }));
+  const panel = within(await screen.findByRole('region', { name: '期间真实利润' }));
+  expect(panel.getByText('1,200.00')).toBeVisible();
+  expect(panel.getByText('1,500.00')).toBeVisible();
+  expect(panel.getByText('公司承担成本')).toBeVisible();
+});
+
+it('marks deferred pricing without hiding known costs or displaying zero revenue', async () => {
+  const deferred = { ...metric(null), issues: ['missing:deferred_quote'] };
+  get.mockResolvedValue(ok({ ...data, totals: { ...data.totals, value: deferred, profit: deferred } }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  expect(await screen.findAllByText('待补报价')).toHaveLength(2);
+  expect(screen.getByText('600.00')).toBeVisible();
+  expect(screen.queryByRole('tab', { name: '期间真实利润' })).not.toBeInTheDocument();
+});

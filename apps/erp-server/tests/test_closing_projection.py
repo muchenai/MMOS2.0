@@ -1,6 +1,7 @@
 """正式归档的经营投影只使用冻结的跨项目分摊，退回更正期间不投影旧成本。"""
 
 from decimal import Decimal
+from fractions import Fraction
 from uuid import uuid4
 
 import pytest
@@ -99,6 +100,15 @@ def test_frozen_project_cost_cannot_follow_post_close_worklogs(prepared_case):
     parts = services.approved_project_costs([p.pk for p in projects], START, START)
     for p in projects:
         assert result[p.pk, START].known == parts[p.pk, START]
+    # 2.19 只按冻结应发分摊，改变工时后仍是 3:5；单选不截断分母。
+    columns = m.PayrollCloseRow.objects.get(person=person).snapshot["columns"]
+    expected = Fraction(columns["AU"]) - Fraction(columns["AS"])
+    assert expected != sum(parts.values())
+    for project, hours in zip(projects, (3, 5), strict=True):
+        selected = actual_costs([project], DateRange(START, START), wages_only=True)
+        amount = selected[project.pk, START]
+        assert amount.known == expected * hours / 8
+        assert not amount.issues
     evidence["project-correct"] = {"digest": args["digest"], "code": "correction-approved"}
     services.reopen_salary_month(
         user,
@@ -110,6 +120,10 @@ def test_frozen_project_cost_cannot_follow_post_close_worklogs(prepared_case):
         idempotency_key=uuid4(),
     )
     assert not services.approved_project_costs([p.pk for p in projects], START, START)
+    omitted = actual_costs(projects, DateRange(START, START), wages_only=True)
+    for project in projects:
+        assert omitted[project.pk, START].issues == {"missing:approved_pay"}
+        assert omitted[project.pk, START].known == 0
     assert services.approved_pay_facts([person.pk], [START])["status"] == "NOT_AVAILABLE"
     assert (
         services.locked_salary_snapshot(MONTH, version=1, current_only=False)["rows"][0][
@@ -124,6 +138,7 @@ def test_uses_current_department_and_only_signed_main_contract(prepared_case, id
     person.organization = identity[1].organization
     person.position = identity[1].position
     person.save(update_fields=["organization", "position"])
+    entity = m.PayrollPersonProfile.objects.get(person=person).payroll_entity
     for i, category in enumerate(["MAIN", "AUXILIARY"]):
         EmploymentContract.objects.create(
             status="ACTIVE",
@@ -132,6 +147,7 @@ def test_uses_current_department_and_only_signed_main_contract(prepared_case, id
                 "state": "signed",
                 "signing_status": "signed",
                 "contract_category": category,
+                "signing_company": entity.name if category == "MAIN" else "合成附属合同主体",
                 "terms": {"starts_on": f"2026-10-0{i + 1}"},
             },
         )

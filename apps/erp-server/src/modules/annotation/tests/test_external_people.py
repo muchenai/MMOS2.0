@@ -737,12 +737,53 @@ def test_reconcile_capability_only_needs_project_read_and_checks_sync(registry):
     activate_granular_permissions()
     grant_operation(f.person, "annotation.view_project", "self")
     assert services.external_people_reconcile_capabilities(f.actor, f.project.pk) == {
-        "can_reconcile": False
+        "can_reconcile": False,
+        "can_submit_part_time_exception": True,
     }
     grant_operation(f.person, "annotation.sync_project_output", "self")
     assert services.external_people_reconcile_capabilities(f.actor, f.project.pk) == {
-        "can_reconcile": True
+        "can_reconcile": True,
+        "can_submit_part_time_exception": True,
     }
+
+
+def test_reconcile_capability_allows_project_members_without_granting_reconcile(registry, settings):
+    f = registry
+    activate_granular_permissions()
+    qa, qa_person = create_ready_actor(settings, suffix="reconcile-cap-qa")
+    pa, pa_person = create_ready_actor(settings, suffix="reconcile-cap-pa")
+    member_only, member_only_person = create_ready_actor(settings, suffix="reconcile-cap-member")
+    grant_operation(qa_person, "annotation.view_project", "self")
+    grant_operation(pa_person, "annotation.view_project", "self")
+    grant_operation(pa_person, "annotation.sync_project_output", "self")
+    f.project.role_assignments.create(role="QA", person=qa_person)
+    f.project.role_assignments.create(role="PA", person=pa_person)
+    f.project.role_assignments.create(role="QA", person=member_only_person)
+    other = new_project(f, code="OUT-OF-SCOPE", pm=f.project.pm)
+
+    assert services.external_people_reconcile_capabilities(qa, f.project.pk) == {
+        "can_reconcile": False,
+        "can_submit_part_time_exception": False,
+    }
+    assert services.external_people_reconcile_capabilities(pa, f.project.pk) == {
+        "can_reconcile": False,
+        "can_submit_part_time_exception": False,
+    }
+    assert services.external_people_reconcile_capabilities(member_only, f.project.pk) == {
+        "can_reconcile": False,
+        "can_submit_part_time_exception": False,
+    }
+    # Reconcile execution still requires direct project visibility, matching can_reconcile=False.
+    with pytest.raises(Http404):
+        services.reconcile_external_people(pa, f.project.pk, {"apply": False})
+
+    for member in (qa, pa, member_only):
+        with pytest.raises(Http404):
+            services.external_people_reconcile_capabilities(member, other.pk)
+
+    grant_operation(qa_person, "annotation.view_project", "all", effect="deny")
+    with pytest.raises((PermissionDenied, Http404)):
+        services.external_people_reconcile_capabilities(qa, f.project.pk)
 
 
 def test_revoked_user_and_manage_denial_block_registry_commands(registry):

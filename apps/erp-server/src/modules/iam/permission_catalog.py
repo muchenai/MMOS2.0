@@ -171,6 +171,21 @@ BUSINESS_CATALOG = {
     "approval.configure_project_approval": PermissionDefinition(
         "配置项目审批", "project_approval", "configure", ("all",), "integrated"
     ),
+    "approval.view_project_team_history": PermissionDefinition(
+        "查看项目团队已处理", "project_approval", "view_project_history", ("all",), "integrated"
+    ),
+    "approval.view_hr_team_history": PermissionDefinition(
+        "查看人事团队已处理", "project_approval", "view_hr_history", ("all",), "integrated"
+    ),
+    "approval.view_finance_team_history": PermissionDefinition(
+        "查看财务团队已处理", "project_approval", "view_finance_history", ("all",), "integrated"
+    ),
+    "audit.view_businessoperation": PermissionDefinition(
+        "查看业务操作记录", "audit_event", "view_business", ("self", "all"), "integrated"
+    ),
+    "audit.export_businessoperation": PermissionDefinition(
+        "导出脱敏业务操作记录", "audit_event", "export", ("all",), "integrated"
+    ),
     "approval.reassign_project_approval": PermissionDefinition(
         "转派项目审批", "project_approval", "reassign", ("all",), "integrated"
     ),
@@ -361,6 +376,15 @@ BUSINESS_CATALOG = {
     },
     "hr.export_employmentcontracts": PermissionDefinition(
         "下载或导出人员合同原件", "employment_contract", "export", ("all",), "integrated"
+    ),
+    "hr.view_contract_templates": PermissionDefinition(
+        "查看合同模板与规则", "contract_template", "view", ("all",), "integrated"
+    ),
+    "hr.manage_contract_templates": PermissionDefinition(
+        "管理合同模板与规则", "contract_template", "manage", ("all",), "integrated"
+    ),
+    "hr.dispatch_contracts": PermissionDefinition(
+        "批量发合同与外部认领", "contract_dispatch", "dispatch", ("all",), "integrated"
     ),
     "hr.issue_onboarding_material_links": PermissionDefinition(
         "发放Offer入职资料链接", "onboarding_material", "issue_link", ("all",), "integrated"
@@ -720,6 +744,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         "hr.retry_recruitment_request",
     }:
         return ("hr.view_recruitment_requests",)
+    if permission_code == "hr.manage_contract_templates":
+        return ("hr.view_contract_templates",)
     if permission_code == "hr.record_renewal_salary":
         return (
             "hr.view_people",

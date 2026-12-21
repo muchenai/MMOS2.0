@@ -17,7 +17,8 @@ class StatutoryBatchListQuery(StrictSchema):
 class StatutoryRowReviewIn(StrictSchema):
     row_id: int = Field(gt=0)
     expected_version: int = Field(gt=0)
-    decision: Literal["SELECT_CANDIDATE", "MERGE_TAX_SLIPS"]
+    decision: Literal["SELECT_CANDIDATE", "MERGE_TAX_SLIPS", "VERIFY_TAX_SLIPS", "SELECT_PART"]
+    filing_part_id: str | None = Field(default=None, min_length=1, max_length=64)
     person_id: int | None = Field(default=None, gt=0)
     reason: str = Field(min_length=1, max_length=500)
     idempotency_key: str = Field(min_length=1, max_length=128)
@@ -36,6 +37,23 @@ class StatutoryCandidateOut(Schema):
     document_tail: str | None
     taxable_wage: str | None
     selectable: bool
+    filing_amount: str | None = None
+
+
+class StatutoryPartOut(Schema):
+    id: str
+    tax_type: str
+    project: str
+    amount: str
+
+
+class RelatedTaxSlipOut(Schema):
+    batch_id: int
+    entity_id: int
+    template: str
+    project: str
+    amount: str
+    tax: str
 
 
 class StatutoryRowOut(Schema):
@@ -47,7 +65,15 @@ class StatutoryRowOut(Schema):
     issue: str | None
     person_id: int | None
     candidates: list[StatutoryCandidateOut]
-    allowed_decisions: list[Literal["SELECT_CANDIDATE", "MERGE_TAX_SLIPS"]]
+    allowed_decisions: list[
+        Literal["SELECT_CANDIDATE", "MERGE_TAX_SLIPS", "VERIFY_TAX_SLIPS", "SELECT_PART"]
+    ]
+    filing_part_id: str | None = None
+    filing_parts: list[StatutoryPartOut] = Field(default_factory=list)
+    related_slips: list[RelatedTaxSlipOut] = Field(default_factory=list)
+    income_project: str | None = None
+    filing_difference: str | None = None
+    retained: bool = False
     sealed: bool
     reported_wage: str | None
     reported_tax: str | None

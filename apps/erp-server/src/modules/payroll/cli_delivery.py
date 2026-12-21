@@ -1,9 +1,25 @@
 """薪资各子域共享一个 CLI 域，所有命令回到各自公开服务；不扩大旧委托的授权范围。"""
 
 from . import cli as legacy
-from . import cli_arrears, cli_closing, cli_commissions, cli_coverage, cli_funding, cli_payslips
+from . import (
+    cli_arrears,
+    cli_closing,
+    cli_commissions,
+    cli_coverage,
+    cli_filings,
+    cli_funding,
+    cli_payslips,
+)
 
-FEATURES = (cli_arrears, cli_closing, cli_commissions, cli_coverage, cli_funding, cli_payslips)
+FEATURES = (
+    cli_arrears,
+    cli_closing,
+    cli_commissions,
+    cli_coverage,
+    cli_funding,
+    cli_payslips,
+    cli_filings,
+)
 OWNERS = {s.command_id: mod for mod in FEATURES for s in mod.SPECS}
 
 

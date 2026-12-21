@@ -495,6 +495,26 @@ def test_mixed_payment_reports_only_supported_refunds(config, finance):
     )
     assert (initial, after) == ((True, "40.00", True, "60.00"), (False, "0.00", True, "60.00"))
 
+    # The repaid loan is no longer eligible for payment. Its reversal must not
+    # lock the other approval's refund or free the original loan allocation.
+    loan.conclusion = "REVERTED"
+    loan.save(update_fields=["conclusion"])
+    updated = services.cash_entry(finance, row["id"])
+    assert updated["can_refund"] and not updated["can_repay"]
+    other = CashJournalAllocation.objects.get(entry_id=row["id"], finance_approval=expense)
+    command = dict(
+        data,
+        idempotency_key="expense-return",
+        kind="REFUND",
+        amount="60.00",
+        return_allocations=[dict(original_allocation_id=str(other.pk), amount="60.00")],
+    )
+    refund = services.cash_refund_entry(finance, row["id"], command)
+    assert refund["income"] == "60.00"
+    assert services.cash_refund_entry(finance, row["id"], command)["id"] == refund["id"]
+    assert not services.cash_entry(finance, row["id"])["can_refund"]
+    assert CashJournalAllocation.objects.get(pk=line.pk).is_active
+
 
 def test_revoked_approval_can_release_payment_but_cannot_receive_more(finance, config, debts):
     first, _, entry = setup_payment(finance, config, debts)

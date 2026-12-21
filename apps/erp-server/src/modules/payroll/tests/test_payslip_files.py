@@ -95,30 +95,6 @@ def fake_slip(row):
     )
 
 
-def config(kind, layout):
-    fields = (
-        ["employee_no", "name", "bank_number", "bank_name", "branch_name", "BB"]
-        if kind == "BANK"
-        else [
-            "employee_no",
-            "entity_name",
-            "tax_type",
-            "document_number",
-            "AU",
-            "AV",
-            "AW",
-            "AX",
-            "AY",
-            "AZ",
-        ]
-    )
-    return {
-        "approval_ref": "仅合成测试",
-        "layout": layout,
-        "fields": [{"key": k, "title": k} for k in fields],
-    }
-
-
 def test_ten_groups_are_allowlisted_and_empty_details_do_not_leak():
     r = fake_row()
     groups, difference = projection.project(r)
@@ -170,62 +146,49 @@ def test_missing_local_font_fails_closed(settings):
         files.slip_file(fake_slip(fake_row()), "PDF")
 
 
-@pytest.mark.parametrize("kind", ["BANK", "TAX"])
-@pytest.mark.parametrize("layout", ["FILES", "SHEETS"])
-def test_formal_workbooks_partition_locked_company_and_tax_class_without_losing_text(kind, layout):
-    a, b, c = fake_row(), fake_row(2, tax="连续劳务"), fake_row(3, tax="非连续劳务")
-    a["settlement_allocations"]["BANK"] = [
-        {"entity_id": eid, "entity_name": "同名/主体", "columns": {"BB": amount}}
-        for eid, amount in [(8, "50"), (9, "37.50")]
+def test_bank_file_uses_exact_four_columns_and_text_card_numbers():
+    a, b, c = fake_row(), fake_row(2), fake_row(3)
+    c["settlement_allocations"]["BANK"][0]["entity_id"] = 9
+    a["columns"].update(AU="12000.00", AS="300", BA="900", BB="10800.00")
+    a["settlement_allocations"]["BANK"][0]["columns"]["BB"] = "10800.00"
+    b["columns"]["E"] = b["name"] = "=1+2"
+    snap = {"rows": [a, b, c], "month": "2027-01", "id": 1, "version": 3}
+    accounts = {p: {"bank_number": "00000000000000000088"} for p in (1, 2)}
+    name, data = settlement.bank_file(snap, 8, accounts)
+    assert "2027-01-V3" in name and "/" not in name and name.endswith(".xlsx")
+    book = load_workbook(BytesIO(data))
+    assert book.sheetnames == ["发薪表"]
+    ws = book.active
+    assert list(ws.values) == [
+        ("人员姓名", "银行", "卡号", "金额"),
+        ("合成甲", "合成银行", "00000000000000000088", 10800),
+        ("=1+2", "合成银行", "00000000000000000088", 87.5),
     ]
-    rows = [a, b, c]
-    identities = {
-        r["person_id"]: {"bank_number": "00000000000012345678", "document_number": "00SYN-PASSPORT"}
-        for r in rows
-    }
-    filename, data = settlement.settlement_file(
-        {"rows": rows, "month": "2027-01", "version": 1}, kind, config(kind, layout), identities
-    )
-    if layout == "FILES":
-        assert filename.endswith(".zip")
-        with ZipFile(BytesIO(data)) as z:
-            sheets = [load_workbook(BytesIO(z.read(n))).active for n in z.namelist()]
-    else:
-        assert filename.endswith(".xlsx")
-        sheets = list(load_workbook(BytesIO(data)).worksheets)
-    assert len(sheets) == (2 if kind == "BANK" else 3)
-    assert sum(s.max_row - 1 for s in sheets) == (4 if kind == "BANK" else 3)
-    if kind == "BANK":
-        assert all(
-            s.cell(2, 3).value == "00000000000012345678" and s.cell(2, 3).data_type == "s"
-            for s in sheets
-        )
-        assert sum(r[5].value for s in sheets for r in list(s.rows)[1:]) == 262.5
-    else:
-        assert {s.cell(2, 3).value for s in sheets} == {"工资薪金", "连续劳务", "非连续劳务"}
-        assert all(
-            s.cell(2, 2).value == "报税主体" and s.cell(2, 4).value == "00SYN-PASSPORT"
-            for s in sheets
-        )
+    assert ws["C2"].data_type == ws["A3"].data_type == "s"
+    assert ws["D2"].data_type == "n" and ws["D2"].number_format == "0.00"
+    assert not any(dim.hidden for dim in ws.column_dimensions.values())
 
 
-def test_formal_export_blocks_absent_config_and_mismatched_allocations(settings):
-    settings.PAYROLL_FINAL_EXPORT_CONFIG = {}
-    with pytest.raises(HttpError, match="核准配置"):
-        settlement.configuration("BANK")
-    cfg = config("TAX", "SHEETS")
-    settings.PAYROLL_FINAL_EXPORT_CONFIG = {"TAX": {**cfg, "fields": cfg["fields"][:-1]}}
-    with pytest.raises(HttpError, match="核准配置"):
-        settlement.configuration("TAX")
-    r = fake_row()
-    r["settlement_allocations"]["TAX"][0]["columns"]["AU"] = "109.99"
-    with pytest.raises(files.FileUnavailable, match="UNBALANCED_ALLOCATION"):
-        settlement.settlement_file(
-            {"rows": [r], "month": "2027-01", "version": 1},
-            "TAX",
-            cfg,
-            {1: {"document_number": "SYN"}},
+@pytest.mark.parametrize(
+    "problem", ["missing_card", "short", "tail", "bank", "duplicate", "mismatch"]
+)
+def test_bank_file_rejects_inconsistent_frozen_data(problem):
+    row = fake_row()
+    accounts = {1: {"bank_number": "00000000000000000088"}}
+    if problem == "missing_card":
+        accounts = {}
+    elif problem == "short":
+        accounts[1]["bank_number"] = "0088"
+    elif problem == "tail":
+        accounts[1]["bank_number"] = "0123456789012345"
+    elif problem == "bank":
+        row["bank_name"] = ""
+    elif problem == "duplicate":
+        row["settlement_allocations"]["BANK"] *= 2
+    else:
+        row["settlement_allocations"]["BANK"][0]["columns"]["BB"] = "0"
+    with pytest.raises(HttpError) as exc:
+        settlement.bank_file(
+            {"rows": [row], "month": "2027-01", "version": 1, "id": 1}, 8, accounts
         )
-    r.pop("settlement_allocations")
-    with pytest.raises(files.FileUnavailable, match="MISSING_ALLOCATION"):
-        settlement.settlement_file({"rows": [r], "month": "2027-01", "version": 1}, "TAX", cfg, {})
+    assert "00000000000000000088" not in str(exc.value)

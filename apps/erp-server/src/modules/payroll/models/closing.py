@@ -117,6 +117,9 @@ class PayrollTrainingReservation(models.Model):
 
 
 class PayrollTaxWaiver(models.Model):
+    filing_version = models.ForeignKey(
+        "payroll.TaxFilingVersion", null=True, on_delete=models.PROTECT, related_name="+"
+    )
     draft = models.ForeignKey("payroll.MonthlyPayrollDraft", on_delete=models.PROTECT)
     person = models.ForeignKey("hr.Person", on_delete=models.PROTECT)
     taxable = models.DecimalField(max_digits=22, decimal_places=2)

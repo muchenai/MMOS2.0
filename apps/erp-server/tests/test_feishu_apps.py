@@ -105,6 +105,57 @@ def test_bot_rejects_cross_app_openid_before_network(applications):
         )
 
 
+@pytest.mark.parametrize("status_code", [400, 403])
+def test_bot_4xx_feishu_rejection_is_classified_as_rejected_not_unconfirmed(
+    applications, status_code
+):
+    from modules.integration.feishu import bot_client
+
+    def respond(request):
+        if request.url.path.endswith("tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "hr-token"})
+        return httpx.Response(
+            status_code,
+            json={"code": 230013, "msg": "user not in bot visibility scope"},
+        )
+
+    with pytest.raises(FeishuError, match="bot_send_rejected") as exc_info:
+        bot_client.FeishuBotClient("hr", httpx.MockTransport(respond)).send_text(
+            "u_test", "续签提醒", message_key="notice-4xx"
+        )
+    assert not isinstance(exc_info.value, bot_client.MessageDeliveryUnconfirmed)
+
+
+@pytest.mark.parametrize(
+    ("status_code", "body", "raise_timeout"),
+    [
+        (500, {"code": 50000, "msg": "internal"}, False),
+        (429, {"code": 99991400, "msg": "rate limited"}, False),
+        (400, "not-json-html", False),
+        (400, {"code": 0, "data": {"message_id": "om_fake"}}, False),
+        (None, None, True),
+    ],
+)
+def test_bot_5xx_429_timeout_and_invalid_body_remain_delivery_unconfirmed(
+    applications, status_code, body, raise_timeout
+):
+    from modules.integration.feishu import bot_client
+
+    def respond(request):
+        if request.url.path.endswith("tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "hr-token"})
+        if raise_timeout:
+            raise httpx.ReadTimeout("upstream timed out", request=request)
+        if isinstance(body, str):
+            return httpx.Response(status_code, text=body)
+        return httpx.Response(status_code, json=body)
+
+    with pytest.raises(bot_client.MessageDeliveryUnconfirmed):
+        bot_client.FeishuBotClient("hr", httpx.MockTransport(respond)).send_text(
+            "u_test", "续签提醒", message_key="notice-unconfirmed"
+        )
+
+
 def test_batch_identity_lookup_requires_exact_coverage(applications):
     from modules.integration.feishu.apps import business_app
     from modules.integration.feishu.contact_client import FeishuContactClient

@@ -35,6 +35,34 @@ describe('月薪试算', () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it('只有单报确认或旧底表授权不应开放申报入口，发薪表权限仅开放工资条菜单', () => {
+    const menu = (code: string) => buildNavigation({ capabilities: caps(false, { [`payroll.${code}`]: true }), canReadAudit: false })
+      .find(x => x.key === 'payroll-management')?.children?.map(x => x.key);
+    for (const code of ['confirm_tax_compensation', 'export_salary_settlement']) {
+      expect(menu(code)).not.toContain('/payroll/monthly-trial');
+      expect(menu(code)).not.toContain('/payroll/payslips');
+    }
+    expect(menu('export_salary_bank')).toContain('/payroll/payslips');
+    expect(menu('export_salary_bank')).not.toContain('/payroll/monthly-trial');
+    expect(menu('prepare_tax_filing')).not.toContain('/payroll/closing');
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('报税工资超过 5,000 且未回填才强提醒，低于阈值、已回零税和财务豁免分开显示', async () => {
+    get.mockResolvedValue(reply({ ...trial, total: 4, items: [
+      { ...row, columns: { AU: '5000.01', AV: null } },
+      { ...row, person_id: 2, employee_no: 'SYN2', columns: { AU: '5000.00', AV: null } },
+      { ...row, person_id: 3, employee_no: 'SYN3', columns: { AU: '5100.00', AV: '0.00' } },
+      { ...row, person_id: 4, employee_no: 'SYN4', columns: { AU: '5200.00', AV: '0.00' }, source_refs: { tax_waiver: '21' } },
+    ] }));
+    render(<MonthlySalaryTrialPage capabilities={caps()} />);
+    const high = await screen.findByText('报税工资超过 5,000 元，个税未回填');
+    expect(high.closest('tr')).toHaveTextContent('MCE_TEST_1');
+    expect(screen.getByText('个税待回填').closest('tr')).toHaveTextContent('SYN2');
+    expect(screen.getByText('0.00').closest('tr')).toHaveTextContent('SYN3');
+    expect(screen.getByText('已豁免').closest('tr')).toHaveTextContent('SYN4');
+  });
+
   it('未封口不显示工资或正式动作', async () => {
     get.mockResolvedValue(reply({ ...trial, state: 'NOT_SEALED', total: 0, items: [] }));
     render(<MonthlySalaryTrialPage capabilities={caps()} />);
@@ -51,7 +79,7 @@ describe('月薪试算', () => {
     expect(screen.getByText('0.0000')).toBeVisible();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     expect(screen.getByText('尚无五险实缴')).toBeVisible();
-    expect(screen.queryByRole('tab', { name: '个税与公积金导入' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: '个税结果与公积金导入' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '调整薪资' })).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByText('MCE_TEST_1').closest('tr')!).getByRole('button'));
     expect(await screen.findByText('待补充项：实发工资')).toBeVisible();
@@ -142,5 +170,39 @@ describe('月薪试算', () => {
     await act(async () => finish(reply(trial)));
     expect(screen.queryByText('MCE_TEST_1')).not.toBeInTheDocument();
     expect(get.mock.calls[1][1].signal.aborted).toBe(true);
+  });
+
+  it('存在多段薪档时提供分段计薪核定弹窗并提交各段计薪天数', async () => {
+    const segmented = {
+      ...row,
+      columns: { ...row.columns, O: '13.5' },
+      rate_approval_version: 0,
+      rate_segments: [
+        { segment_key: '101', version_id: 101, version_no: 1, kind: 'FULL_TIME', starts_on: '2026-12-01', ends_on: '2026-12-10', working_capacity: '8', paid_capacity: '8' },
+        { segment_key: '102', version_id: 102, version_no: 2, kind: 'FULL_TIME', starts_on: '2026-12-11', ends_on: '2026-12-31', working_capacity: '13', paid_capacity: '13' },
+      ],
+    };
+    get.mockResolvedValueOnce(reply({ ...trial, items: [segmented] })).mockResolvedValue(reply(trial));
+    post.mockResolvedValue(reply({ id: 5, person_id: 1, month: '2026-12', version: 1, mode: 'REGULAR', source_ref: 'RATE-2026-12-1', basis_digest: 'd'.repeat(64), reason: '请假发生在前段' }));
+    render(<MonthlySalaryTrialPage capabilities={caps(true, adjustments)} />);
+    fireEvent.click(await screen.findByRole('button', { name: '分段计薪核定' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText(/V1（2026-12-01/), { target: { value: '4.5' } });
+    fireEvent.change(dialog.getByLabelText(/V2（2026-12-11/), { target: { value: '9' } });
+    fireEvent.change(dialog.getByLabelText('核定说明'), { target: { value: '请假发生在前段' } });
+    fireEvent.click(dialog.getByRole('button', { name: '保存分段核定' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(
+      '/api/v1/payroll/monthly-trial/rate-approvals/{person_id}',
+      expect.objectContaining({
+        params: { path: { person_id: 1 } },
+        body: expect.objectContaining({
+          month: '2026-12',
+          expected_version: 0,
+          mode: 'REGULAR',
+          paid_days: { '101': '4.5', '102': '9' },
+          reason: '请假发生在前段',
+        }),
+      }),
+    ));
   });
 });

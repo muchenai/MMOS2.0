@@ -209,7 +209,12 @@ MENU_PAGES = (
         "hr_contracts",
         ("人事管理", "人员合同管理"),
         "/hr/contracts",
-        entry=(("hr.view_onboarding_cases",), ("hr.view_employmentcontract",)),
+        entry=(
+            ("hr.view_onboarding_cases",),
+            ("hr.view_employmentcontract",),
+            ("hr.view_contract_templates",),
+            ("hr.dispatch_contracts",),
+        ),
     ),
     MenuPage("people", ("人事管理", "人员主库"), "/people", entry=(("hr.view_people",),)),
     MenuPage(
@@ -304,7 +309,11 @@ MENU_PAGES = (
         "monthly_salary_trial",
         ("薪资管理", "月薪试算"),
         "/payroll/monthly-trial",
-        entry=(("payroll.view_monthly_salary_trial",),),
+        entry=(
+            ("payroll.view_monthly_salary_trial",),
+            ("payroll.prepare_tax_filing",),
+            ("payroll.export_tax_filing",),
+        ),
     ),
     MenuPage(
         "salary_closing",
@@ -340,7 +349,7 @@ MENU_PAGES = (
         entry=(
             ("payroll.view_payslips",),
             ("payroll.view_payslip_summary",),
-            ("payroll.export_salary_settlement", "payroll.view_monthly_salary_trial"),
+            ("payroll.export_salary_bank",),
         ),
     ),
     MenuPage(
@@ -488,6 +497,8 @@ OBJECT_PLACEMENTS = {
     "attendance_fusion": Placement("payroll_attendance_fusion"),
     "subsidy_ledger": Placement("payroll_subsidies"),
     "commission_ledger": Placement("payroll_commissions"),
+    "contract_template": Placement("hr_contracts", "合同模板与规则"),
+    "contract_dispatch": Placement("hr_contracts", "批量发合同"),
     "social_security": Placement("payroll_social_security", also=("people",)),
     "project": Placement("projects"),
     "project_approval": Placement("project_settings", "项目审批"),
@@ -552,6 +563,11 @@ CODE_PLACEMENTS = {
     "annotation.link_project_incentive_plans": Placement(
         "project_settings", "专项激励同步", ("projects",)
     ),
+    "approval.view_project_team_history": Placement("todos", "团队已处理 · 项目"),
+    "approval.view_hr_team_history": Placement("todos", "团队已处理 · 人事"),
+    "approval.view_finance_team_history": Placement("todos", "团队已处理 · 财务"),
+    "audit.view_businessoperation": Placement("audit", "业务操作与代操作审计"),
+    "audit.export_businessoperation": Placement("audit", "业务操作与代操作审计"),
     "approval.reassign_project_approval": Placement(
         "applications", "审批任务转派", ("quotations", "todos")
     ),

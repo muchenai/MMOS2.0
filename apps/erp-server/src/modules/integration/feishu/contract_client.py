@@ -194,7 +194,7 @@ class BitableViewReader:
                 _TOKEN_CACHE[cache_key] = (token, time.monotonic() + _TOKEN_CACHE_TTL_SECONDS)
 
     @sensitive_variables()
-    def _pages(self, kind, names=None, *, filter=None):
+    def _pages(self, kind, names=None, *, filter=None, automatic_fields=False):
         self._authenticate()
         prefix = f"{_ROOT}bitable/v1/apps/{self.base}/tables/{self.table}/"
         is_metadata = kind == "fields"
@@ -215,6 +215,7 @@ class BitableViewReader:
                     kwargs["json"]["view_id"] = self.view
                 if filter is not None:
                     kwargs["json"]["filter"] = filter
+                if automatic_fields or filter is not None:
                     kwargs["json"]["automatic_fields"] = True
             data = self._request("GET" if is_metadata else "POST", url, **kwargs).get("data")
             if (
@@ -239,8 +240,8 @@ class BitableViewReader:
     def fields(self):
         return [field for page in self._pages("fields") for field in page]
 
-    def record_pages(self, names, *, filter=None):
-        return self._pages("records", names, filter=filter)
+    def record_pages(self, names, *, filter=None, automatic_fields=False):
+        return self._pages("records", names, filter=filter, automatic_fields=automatic_fields)
 
     @sensitive_variables()
     def download_attachment(self, token, field_id, record_id, *, max_bytes):

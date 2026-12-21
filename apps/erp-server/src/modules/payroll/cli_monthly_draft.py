@@ -21,6 +21,8 @@ from erp_server.command_contracts import SensitivePreview
 from .schemas_monthly_trial import (
     DraftEntityList,
     MonthText,
+    RateApprovalIn,
+    RateApprovalOut,
     SalaryAdjustmentIn,
     SalaryAdjustmentOut,
     SalaryReconciliationOut,
@@ -39,6 +41,7 @@ from .use_cases.payroll_access import (
 
 ROOT = "/api/v1/payroll/"
 ADJUST = "payroll.monthly-trial.adjust"
+RATE_APPROVE = "payroll.monthly-trial.rate-approve"
 RECONCILE = "payroll.monthly-trial.reconcile"
 ENTITIES = "payroll.statutory.entities"
 BATCHES = "payroll.statutory.list"
@@ -47,7 +50,7 @@ STAGE = "payroll.statutory.stage"
 REVIEW = "payroll.statutory.review"
 CONFIRM = "payroll.statutory.confirm"
 READS = {RECONCILE, ENTITIES, BATCHES, DETAIL}
-WRITES = {ADJUST, REVIEW}
+WRITES = {ADJUST, RATE_APPROVE, REVIEW}
 
 
 class MonthIn(StrictSchema):
@@ -65,6 +68,10 @@ class ConfirmIn(BatchIn):
 
 
 class AdjustmentCommandIn(SalaryAdjustmentIn):
+    person_id: PositiveId
+
+
+class RateApprovalCommandIn(RateApprovalIn):
     person_id: PositiveId
 
 
@@ -143,6 +150,16 @@ DRAFT_SPECS = (
         idempotency_key_schema=UUID_IDEMPOTENCY_KEY_SCHEMA,
     ),
     _spec(
+        write_spec,
+        RATE_APPROVE,
+        "payroll:monthly-adjustment:write",
+        RateApprovalCommandIn,
+        RateApprovalOut,
+        "POST @monthly-trial/rate-approvals/{person_id}",
+        "核定月中变动分段计薪天数",
+        idempotency_key_schema=UUID_IDEMPOTENCY_KEY_SCHEMA,
+    ),
+    _spec(
         upload_spec,
         STAGE,
         "payroll:statutory:review",
@@ -197,6 +214,9 @@ def draft_write(actor, command, params):
     if command == ADJUST:
         out = services.save_monthly_adjustment(actor, **params)
         return {"revision_id": out["id"]}, out
+    if command == RATE_APPROVE:
+        out = services.save_monthly_rate_approval(actor, **params)
+        return {"approval_id": out["id"]}, out
     if command == REVIEW:
         out = services.review_statutory_row(actor, **params)
         return {"batch_id": out["id"]}, out
@@ -208,6 +228,8 @@ def draft_result(actor, command, reference):
 
     if command == ADJUST:
         return services.adjustment_receipt(actor, reference["revision_id"])
+    if command == RATE_APPROVE:
+        return services.rate_approval_receipt(actor, reference["approval_id"])
     require_payroll_permission(
         actor, PERM_CONFIRM_STATUTORY if command == CONFIRM else PERM_MANAGE_STATUTORY
     )

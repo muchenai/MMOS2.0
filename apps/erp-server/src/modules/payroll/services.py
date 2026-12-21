@@ -4,7 +4,11 @@ from . import commissions_services as commissions
 from . import coverage_services as coverage
 from . import funding_services as funding
 from . import payslips_services as payslips
-from .use_cases.close_costs import approved_pay_facts, approved_project_costs
+from .use_cases.close_costs import (
+    approved_pay_facts,
+    approved_project_costs,
+    approved_project_wages,
+)
 from .use_cases.close_notices import (
     deliver_close_notice,
     recover_close_notices,
@@ -66,10 +70,10 @@ from .use_cases.salary_closing import (
     is_active_close,
     locked_export_identities,
     locked_salary_snapshot,
-    materialize_calculated_close,
     prepare_salary,
     reopen_salary_month,
     set_tax_waiver,
+    sync_salary_approval,
 )
 
 __all__ = [
@@ -113,7 +117,7 @@ __all__ = [
 ]
 
 
-__all__ += ["approved_pay_facts", "approved_project_costs"]
+__all__ += ["approved_pay_facts", "approved_project_costs", "approved_project_wages"]
 
 
 def position_cost_reminder_company_scope(actor):
@@ -279,8 +283,8 @@ __all__ += [
     "payslips",
     "calculated_salary_snapshot",
     "is_active_close",
-    "materialize_calculated_close",
     "bind_salary_approval",
+    "sync_salary_approval",
     "locked_salary_snapshot",
     "locked_export_identities",
     "close_dashboard",
@@ -301,6 +305,7 @@ from .use_cases.monthly_adjustments import (  # noqa: E402
 )
 from .use_cases.monthly_reconciliation import monthly_salary_reconciliation  # noqa: E402
 from .use_cases.monthly_salary_trial import monthly_salary_trial  # noqa: E402
+from .use_cases.rate_evidence import rate_approval_receipt, save_monthly_rate_approval  # noqa: E402
 
 
 def confirmed_benefits_for_monthly_salary(*, month, person_ids):
@@ -402,6 +407,8 @@ __all__ += [
     "monthly_salary_trial",
     "save_monthly_adjustment",
     "adjustment_receipt",
+    "save_monthly_rate_approval",
+    "rate_approval_receipt",
     "inspect_statutory_template",
     "StatutoryTemplateError",
     "STATUTORY_MAX_FILES",
@@ -932,8 +939,12 @@ from .cli_delivery import (  # noqa: E402
 from .cli_delivery import (  # noqa: E402
     cli_write_result as cli_write_result,
 )
+from .use_cases import tax_filings as tax_filings  # noqa: E402
+from .use_cases.filing_access import set_payroll_entity_scope  # noqa: E402
 
 __all__ += [
+    "tax_filings",
+    "set_payroll_entity_scope",
     "cli_operations",
     "cli_read",
     "cli_write",

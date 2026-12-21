@@ -28,7 +28,7 @@ EXIT_SOURCE_RESIGNATION = "resignation_link"
 EXIT_SOURCE_LATE_SIGNATURE = "resignation_link_late_signature"
 
 MAIN_KINDS = ("劳动", "劳务", "实习")
-# 保密、竞业、知识产权等约定独立于劳动关系，按各自期限与终止事实继续判断。
+# 保密、竞业、知识产权、解除/终止、专项确认、补充协议等均非主合同。
 AUXILIARY_KINDS = (
     "保密",
     "NDA",
@@ -38,6 +38,13 @@ AUXILIARY_KINDS = (
     "著作权",
     "培训服务期",
     "培训协议",
+)
+NON_MAIN_KINDS = (
+    "解除",
+    "终止",
+    "确认",
+    "补充",
+    *AUXILIARY_KINDS,
 )
 
 SIGNED_STATES = {"signed", "archived"}
@@ -52,11 +59,14 @@ def is_main_contract(details: dict) -> bool | None:
     """主合同判定；None 表示依据不足，须保留核对原因而不能默认终止。"""
     if not isinstance(details, dict):
         return None
-    category = details.get("contract_category")
-    if category in {"MAIN", "AUXILIARY"}:
-        return category == "MAIN"
-    text = str(details.get("contract_type") or "")
-    if any(word in text for word in AUXILIARY_KINDS):
+    category = str(details.get("contract_category") or "").strip().upper()
+    if category == "MAIN":
+        return True
+    if category in {"AUXILIARY", "TERMINATION", "SPECIAL_CONFIRMATION"}:
+        return False
+    text = str(details.get("contract_type") or "").strip()
+    text_upper = text.upper()
+    if any(word.upper() in text_upper for word in NON_MAIN_KINDS):
         return False
     if any(word in text for word in MAIN_KINDS):
         return True

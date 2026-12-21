@@ -18,7 +18,6 @@ from modules.hr import services as hr
 from modules.hr.models import EmploymentAssignment, Person
 from modules.payroll import models as m
 from modules.payroll import services
-from modules.payroll.tests.test_payslip_files import config
 from modules.payroll.use_cases.payroll_identity import save_person_identity
 
 pytest_plugins = ["tests.test_monthly_salary_trial"]
@@ -269,15 +268,16 @@ def test_phase1_social_security_native_ledger_feeds_phase2_monthly_salary_and_cl
         "payment_details": [],
     }
 
-    prep(user)
-    close_id = services.materialize_calculated_close(user, month=MONTH)
+    args = prep(user)
+    ev = prepared_case[3]
+    ev["syn-p02-social-lock"] = {"digest": args["digest"]}
+    services.close_salary_month(user, **args, approval_ref="syn-p02-social-lock")
     snap_rows = {r["person_id"]: r for r in services.locked_salary_snapshot(MONTH)["rows"]}
     assert snap_rows[p.pk]["columns"]["AW"] == "400.00"
     assert snap_rows[p.pk]["columns"]["AX"] == "105.00"
     assert snap_rows[p.pk]["columns"]["AY"] == "25.00"
     assert snap_rows[p.pk]["cost_allocations"][0]["employer_social"] == "800.00"
     assert snap_rows[intern.pk]["columns"]["AW"] == "0.00"
-    assert close_id == services.locked_salary_snapshot(MONTH)["id"]
 
 
 def test_bank_card_switch_and_identity_update_invalidate_prelock_snapshot_and_exports(
@@ -290,21 +290,13 @@ def test_bank_card_switch_and_identity_update_invalidate_prelock_snapshot_and_ex
         "change_payroll_bank_card",
     ):
         grant_operation(identity[1], "payroll." + code, scope="all")
-    settings.PAYROLL_FINAL_EXPORT_CONFIG = {
-        "BANK": config("BANK", "SHEETS"),
-        "TAX": config("TAX", "SHEETS"),
-    }
+    profile = m.PayrollPersonProfile.objects.get(person=p)
 
-    # 1. 试算核对并生成 V1 发薪底表导出文件（同时物化 V1 CALCULATED_SNAPSHOT）
-    prep(user)
-    bank_job_v1 = services.payslips.request_export(
-        user, month=MONTH, kind="BANK", formal=True, idempotency_key=uuid4()
-    )
-    services.payslips.render_job(bank_job_v1["id"])
-    assert services.payslips.status(user, bank_job_v1["id"], formal=True)["state"] == "READY"
-    assert services.locked_salary_snapshot(MONTH)["rows"][0]["columns"]["BC"] == "****0016"
+    # 1. 试算核对进入 CALCULATED 态
+    args_v1 = prep(user)
+    assert services.close_dashboard(user, month=MONTH)["state"] == "CALCULATED"
 
-    # 2. 切换发薪银行卡 -> 必须立即撤回 CALCULATED 状态并使旧快照与旧导出文件失效（409 拒下旧卡）
+    # 2. 切换发薪银行卡 -> 必须立即撤回 CALCULATED 状态并使旧试算批次不可导出
     services.switch_payroll_card(
         user,
         p.pk,
@@ -316,32 +308,32 @@ def test_bank_card_switch_and_identity_update_invalidate_prelock_snapshot_and_ex
     assert services.close_dashboard(user, month=MONTH)["state"] == "COLLECTING"
     assert services.close_dashboard(user, month=MONTH)["active_close_id"] is None
     assert services.locked_salary_snapshot(MONTH) is None
-    with pytest.raises(HttpError) as exc_bank:
-        services.payslips.download(user, bank_job_v1["id"], formal=True)
-    assert exc_bank.value.status_code == 409
+    ev["syn-stale-v1"] = {"digest": args_v1["digest"]}
+    with pytest.raises(HttpError) as exc_stale_v1:
+        services.payslips.request_export(
+            user,
+            month=MONTH,
+            entity_id=profile.payroll_entity_id,
+            calculation_id=args_v1["calculation_id"],
+            approval_ref="syn-stale-v1",
+            kind="BANK",
+            formal=True,
+            idempotency_key=uuid4(),
+        )
+    assert exc_stale_v1.value.status_code == 409
 
-    # 3. 重新执行算薪核对并生成 V2 报税底表，随后更新员工证件号 -> 同样立即失效 V2 快照与报税导出
+    # 3. 重新执行算薪核对，随后更新员工证件号 -> 同样立即撤回 CALCULATED 状态
     prep(user)
-    tax_job_v2 = services.payslips.request_export(
-        user, month=MONTH, kind="TAX", formal=True, idempotency_key=uuid4()
-    )
-    services.payslips.render_job(tax_job_v2["id"])
-    assert services.payslips.status(user, tax_job_v2["id"], formal=True)["state"] == "READY"
-    snap_v2 = services.locked_salary_snapshot(MONTH)
-    assert snap_v2["version"] == 2
-    assert snap_v2["rows"][0]["columns"]["BC"] == "****9999"
+    assert services.close_dashboard(user, month=MONTH)["state"] == "CALCULATED"
 
-    # 更新证件号立即撤回 CALCULATED 状态并使已就绪的 V2 导出失效
+    # 更新证件号立即撤回 CALCULATED 状态
     services.update_payroll_person_identity(
         user, p.pk, id_number=VALID_ID_UPDATED, reason="核正居民身份证号"
     )
     assert services.close_dashboard(user, month=MONTH)["state"] == "COLLECTING"
     assert services.locked_salary_snapshot(MONTH) is None
-    with pytest.raises(HttpError) as exc_tax:
-        services.payslips.download(user, tax_job_v2["id"], formal=True)
-    assert exc_tax.value.status_code == 409
 
-    # 4. 恢复匹配已确认税单的证件号并走飞书终审正式归档（LOCKED）后，员工再换卡不影响已归档版本
+    # 4. 恢复匹配税单的证件号并终审正式归档（LOCKED）后，再换卡不影响已归档版本与导出
     services.update_payroll_person_identity(
         user, p.pk, id_number="PASS001234", reason="与已核税单证件对齐"
     )
@@ -349,7 +341,17 @@ def test_bank_card_switch_and_identity_update_invalidate_prelock_snapshot_and_ex
     ev["syn-lock-v3"] = {"digest": prepared_v3["digest"]}
     services.close_salary_month(user, **prepared_v3, approval_ref="syn-lock-v3")
     locked_snap = services.locked_salary_snapshot(MONTH)
-    assert locked_snap["version"] == 3 and locked_snap["rows"][0]["columns"]["BC"] == "****9999"
+    assert locked_snap["version"] == 1 and locked_snap["rows"][0]["columns"]["BC"] == "****9999"
+    bank_job = services.payslips.request_export(
+        user,
+        close_id=locked_snap["id"],
+        entity_id=profile.payroll_entity_id,
+        kind="BANK",
+        formal=True,
+        idempotency_key=uuid4(),
+    )
+    services.payslips.render_job(bank_job["id"])
+    assert services.payslips.status(user, bank_job["id"], formal=True)["state"] == "READY"
     services.switch_payroll_card(
         user,
         p.pk,
@@ -368,7 +370,6 @@ def test_line_segment_and_profile_creation_withdraw_calculated_draft(
     for code in ("view_salary_profiles", "manage_salary_profiles"):
         grant_operation(identity[1], "payroll." + code, scope="all")
     prep(user)
-    services.materialize_calculated_close(user, month=MONTH)
     assert services.close_dashboard(user, month=MONTH)["state"] == "CALCULATED"
 
     profile = m.PayrollPersonProfile.objects.get(person=p)
@@ -437,7 +438,6 @@ def test_initial_commission_confirm_withdraws_calculated_draft_and_refuses_locke
 
     # 模拟提成试算快照已就绪，工资草稿在过渡配置下曾进入 CALCULATED
     prep(user)
-    services.materialize_calculated_close(user, month=MONTH)
     assert services.close_dashboard(user, month=MONTH)["state"] == "CALCULATED"
 
     settings.PAYROLL_MONTHLY_SOURCE_RELEASES[MONTH].pop("performance", None)

@@ -156,13 +156,14 @@ def cli_sensitive_preview(actor, command_id, params, *, lock=False):
 
 def cli_sensitive_prepare(actor, command_id, params):
     from .models import PayrollCalculation, PayrollCloseVersion
-    from .use_cases.salary_closing import _verify
+    from .use_cases.salary_closing import _allow_operator, _verify
 
     k, (_, perm, _) = _action(command_id)
     require_payroll_permission(actor, perm)
     if k == "tax-waiver":
         return None
     if k == "lock":
+        _allow_operator(actor)
         calc = PayrollCalculation.objects.filter(
             pk=params["calculation_id"],
             digest=params["digest"],

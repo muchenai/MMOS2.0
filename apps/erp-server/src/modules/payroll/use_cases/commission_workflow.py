@@ -117,6 +117,19 @@ def _snapshot(month, inputs):
     if controls.keys() - pids:
         raise HttpError(422, "期初只能提供给当期实际承担项目的 PM")
     previous = _past(first, pids)
+    missing_opening_pids = pids - previous.keys() - controls.keys()
+    phase1_previous = {}
+    if missing_opening_pids:
+        from ..models import PayrollPmLossMonthlyEntry
+
+        phase1_previous = {
+            r.person_id: r
+            for r in PayrollPmLossMonthlyEntry.objects.filter(
+                person_id__in=missing_opening_pids, month__lt=first
+            )
+            .order_by("person_id", "-month")
+            .distinct("person_id")
+        }
     legacy = _legacy_months()
     if pids:
         pending = (
@@ -148,6 +161,8 @@ def _snapshot(month, inputs):
         if pid in controls:
             item = controls[pid]
             return Decimal(item["balance"]), item["basis"]
+        if not after_manual and (p1 := phase1_previous.get(pid)) is not None:
+            return Decimal(p1.ending_balance), f"phase1-loss:{p1.pk}:{p1.month:%Y-%m}"
         return None, "应急导入后须重新核定余额" if after_manual else "缺少期初"
 
     projects, losses, allocations, amounts = calculate(lines, inputs, opening, issues)
@@ -332,6 +347,38 @@ def _view(month, rev=None):
             and timezone.localdate(timezone.now(), ZONE) >= end
             and not batch.revisions.filter(version__gt=rev.version).exists()
         )
+    out_data = {k: snap.get(k, []) for k in keys}
+    if rev and (out_data["losses"] or out_data["allocations"]):
+        person_lookup = {
+            r["person_id"]: (r.get("employee_no", ""), r.get("name", ""))
+            for r in out_data["results"]
+            if "person_id" in r
+        }
+        unresolved = {
+            r["person_id"]
+            for group in ("losses", "allocations")
+            for r in out_data[group]
+            if r.get("person_id") and r["person_id"] not in person_lookup
+        }
+        if unresolved:
+            from modules.hr.models import Person
+
+            for pid, emp_no, pname in Person.objects.filter(pk__in=unresolved).values_list(
+                "pk", "employee_no", "name"
+            ):
+                person_lookup[pid] = (emp_no or "", pname or "")
+        for group in ("losses", "allocations"):
+            enriched = []
+            for row in out_data[group]:
+                emp_no, pname = person_lookup.get(row.get("person_id"), ("", ""))
+                enriched.append(
+                    {
+                        **row,
+                        "employee_no": row.get("employee_no") or emp_no,
+                        "name": row.get("name") or pname,
+                    }
+                )
+            out_data[group] = enriched
     return {
         "month": month,
         "period_start": str(start),
@@ -342,7 +389,7 @@ def _view(month, rev=None):
         "project_version": project_version,
         "fingerprint": rev.fingerprint if rev else "",
         "inputs": rev.inputs if rev else CommissionInputs().model_dump(),
-        **{k: snap.get(k, []) for k in keys},
+        **out_data,
         "can_confirm": can_confirm,
     }
 

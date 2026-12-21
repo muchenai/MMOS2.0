@@ -87,6 +87,8 @@ def upload_file(actor, project_id, purpose, upload, *, cli_registration=None):
 
 def canonical_owner_reference(owner_kind, owner_reference):
     reference = str(owner_reference)
+    if owner_kind == "REQUIREMENT_STAGING" and len(reference) <= 64:
+        return reference
     if owner_kind in {"PROJECT", "PAYROLL_SOCIAL_RECEIPT"}:
         if (
             not reference.isascii()
@@ -106,6 +108,10 @@ def canonical_owner_reference(owner_kind, owner_reference):
 
 def _owner(actor, *, owner_kind, owner_reference, purpose, write=False, lock=False, file_id=None):
     reference = canonical_owner_reference(owner_kind, owner_reference)
+    if owner_kind == "REQUIREMENT_STAGING" and purpose == "REQUIREMENT_ATTACHMENT" and write:
+        from modules.annotation.services import authorize_requirement_upload
+
+        return authorize_requirement_upload(actor, reference)
     if owner_kind == "PROJECT" and purpose in PURPOSES:
         return _project(
             actor,

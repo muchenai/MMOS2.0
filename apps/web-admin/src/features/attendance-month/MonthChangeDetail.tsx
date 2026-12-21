@@ -1,3 +1,4 @@
+import { ApprovalHistory } from "../todos/ApprovalProgress";
 import { useMonthMutation as useMutation } from "./useMonthMutation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DetailPageHeader, useStickyStack } from "@mmos/ui";
@@ -181,6 +182,7 @@ function ChangeContent({
   const applied = ["APPLIED", "APPROVED"].includes(change.status);
   return (
     <Space orientation="vertical" className="attendance-change-content" style={{ width: "100%" }}>
+      <ApprovalHistory objectType="attendance_month_change" objectId={change.id}/>
       {!inWorkspace && (
         <div className="attendance-change-heading">
           <h2>{previewing ? "校验与变更预览" : "提报详情"}</h2>

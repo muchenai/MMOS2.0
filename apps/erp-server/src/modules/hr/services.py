@@ -65,6 +65,13 @@ from .use_cases.company_backfill import (
     company_backfill_inventory,
     lock_company_backfill,
 )
+from .use_cases.contract_dispatch_rules import (
+    create_contract_dispatch_rule,
+    list_contract_dispatch_rules,
+    simulate_contract_dispatch_rule,
+    toggle_contract_dispatch_rule,
+    update_contract_dispatch_rule,
+)
 from .use_cases.contract_renewals import (
     complete_contract_renewal_from_contract,
     contract_renewal_decision_preview,
@@ -78,6 +85,22 @@ from .use_cases.contract_renewals import (
     restart_contract_renewal,
     transfer_contract_renewal_to_hr,
 )
+from .use_cases.contract_signing_entities import (
+    create_contract_signing_entity,
+    list_contract_signing_entities,
+    update_contract_signing_entity,
+    verify_contract_signing_entity,
+)
+from .use_cases.contract_templates import (
+    create_contract_template,
+    download_contract_template_version,
+    get_contract_template_detail,
+    get_contract_template_variables,
+    list_contract_templates,
+    preview_contract_template_version_pdf,
+    update_contract_template,
+    upload_contract_template_version,
+)
 from .use_cases.directory_person import import_directory_person
 from .use_cases.display_names import person_display_names
 from .use_cases.employment_sync import (
@@ -86,6 +109,7 @@ from .use_cases.employment_sync import (
 )
 from .use_cases.employment_types import (
     contract_template_blocker,
+    employment_type_display,
     normalize_onboarding_employment_type,
     resolve_contract_type,
     scheduling_employment_category,
@@ -125,6 +149,9 @@ from .use_cases.payroll_closing import (
     payroll_latest_contract_companies as payroll_latest_contract_companies,
 )
 from .use_cases.payroll_closing import payroll_period_assignments as payroll_period_assignments
+from .use_cases.payroll_closing import (
+    payroll_trial_person_meta as payroll_trial_person_meta,
+)
 from .use_cases.payroll_closing import (
     verified_training_payroll_owners as verified_training_payroll_owners,
 )
@@ -458,6 +485,12 @@ def project_candidates(actor, project_id, *, q="", status="", page=1, page_size=
     from .use_cases.project_training import project_candidates as execute
 
     return execute(actor, project_id, q=q, status=status, page=page, page_size=page_size)
+
+
+def training_task_candidate(actor, project_id):
+    from .use_cases.project_training_periods import assessment_project_ids
+
+    return project_id in assessment_project_ids(actor)
 
 
 def training_task_ids(actor, *, tab):
@@ -1201,10 +1234,10 @@ def list_onboarding_handoffs(actor, *, project_id=None, onboarding_id=None):
     return execute(actor, project_id=project_id, onboarding_id=onboarding_id)
 
 
-def onboarding_followup_scope(actor):
+def onboarding_followup_scope(actor, *, history=False):
     from .use_cases.onboarding_anomalies import onboarding_followup_scope as execute
 
-    return execute(actor).values("pk")
+    return execute(actor, history=history).values("pk")
 
 
 def onboarding_followup_detail(actor, dispatch_id):
@@ -1731,7 +1764,143 @@ def is_person_in_training_on(person_id: int, day) -> bool:
     return False
 
 
+def apply_offer_compensation_snapshots(records):
+    from .use_cases.offer_compensation import apply_offer_compensation_snapshots as execute
+
+    return execute(records)
+
+
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    StageARetryableError as StageARetryableError,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    claim_external_fadada_contract as claim_external_fadada_contract,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    dispatch_contract_batch as dispatch_contract_batch,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    get_contract_batch_detail as get_contract_batch_detail,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    get_contract_signing_url as get_contract_signing_url,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    list_contract_batches as list_contract_batches,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    list_dispatchable_contract_template_options as list_dispatchable_contract_template_options,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    mark_contract_dispatch_item_stage_a_failed as mark_contract_dispatch_item_stage_a_failed,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    preflight_contract_batch as preflight_contract_batch,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    preview_contract_batch_pdf as preview_contract_batch_pdf,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    process_contract_dispatch_item as process_contract_dispatch_item,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    process_word_pdf_contract_followup as process_word_pdf_contract_followup,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    queue_word_pdf_contract_followups as queue_word_pdf_contract_followups,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    request_word_pdf_contract_followup as request_word_pdf_contract_followup,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    resolve_contract_batch_people as resolve_contract_batch_people,
+)
+from .use_cases.contract_company_resolution import (  # noqa: E402
+    resolve_contract_company_for_event as resolve_contract_company_for_event,
+)
+from .use_cases.contract_company_resolution import (  # noqa: E402
+    validate_template_fixed_company_consistency as validate_template_fixed_company_consistency,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    batch_backfill_historical_contracts as batch_backfill_historical_contracts,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    compute_intern_probation_deduction as compute_intern_probation_deduction,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    create_intern_retention_draft as create_intern_retention_draft,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    create_social_security_confirmation as create_social_security_confirmation,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    dispatch_cross_company_resign as dispatch_cross_company_resign,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_contract_scenario_options as list_contract_scenario_options,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_intern_retention_drafts as list_intern_retention_drafts,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_missing_main_contracts as list_missing_main_contracts,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_part_time_exception_requests as list_part_time_exception_requests,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_social_security_confirmations as list_social_security_confirmations,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    preflight_cross_company_resign as preflight_cross_company_resign,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    resolve_contract_company_api as resolve_contract_company_api,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    review_part_time_exception_request as review_part_time_exception_request,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    submit_part_time_exception_requests as submit_part_time_exception_requests,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    update_intern_retention_draft as update_intern_retention_draft,
+)
+
 __all__ += [
+    "resolve_contract_company_for_event",
+    "validate_template_fixed_company_consistency",
+    "resolve_contract_company_api",
+    "list_contract_scenario_options",
+    "preflight_cross_company_resign",
+    "dispatch_cross_company_resign",
+    "compute_intern_probation_deduction",
+    "list_intern_retention_drafts",
+    "create_intern_retention_draft",
+    "update_intern_retention_draft",
+    "submit_part_time_exception_requests",
+    "list_part_time_exception_requests",
+    "review_part_time_exception_request",
+    "batch_backfill_historical_contracts",
+    "list_missing_main_contracts",
+    "create_social_security_confirmation",
+    "list_social_security_confirmations",
+    "apply_offer_compensation_snapshots",
+    "StageARetryableError",
+    "preflight_contract_batch",
+    "preview_contract_batch_pdf",
+    "dispatch_contract_batch",
+    "list_contract_batches",
+    "list_dispatchable_contract_template_options",
+    "mark_contract_dispatch_item_stage_a_failed",
+    "get_contract_batch_detail",
+    "claim_external_fadada_contract",
+    "get_contract_signing_url",
+    "resolve_contract_batch_people",
+    "process_contract_dispatch_item",
+    "process_word_pdf_contract_followup",
+    "request_word_pdf_contract_followup",
+    "queue_word_pdf_contract_followups",
     "PersonManagerSyncError",
     "cli_download_command",
     "cli_operations",
@@ -1749,16 +1918,35 @@ __all__ += [
     "cli_write_result",
     "contract_template_blocker",
     "is_person_in_training_on",
+    "employment_type_display",
     "normalize_onboarding_employment_type",
     "require_people_admin",
     "resolve_contract_type",
     "apply_payroll_monthly_cost_label",
     "auto_initialize_person_payroll_bank_card",
     "is_cmb_bank_name",
+    "payroll_trial_person_meta",
     "person_payroll_bank_cards",
     "reveal_person_payroll_bank_card_number",
     "switch_person_payroll_bank_card",
     "sync_person_fields_from_verified_facts",
     "update_person_manager_for_project_transfer",
     "validate_person_manager_for_project_transfer",
+    "get_contract_template_variables",
+    "list_contract_templates",
+    "get_contract_template_detail",
+    "create_contract_template",
+    "upload_contract_template_version",
+    "update_contract_template",
+    "download_contract_template_version",
+    "preview_contract_template_version_pdf",
+    "list_contract_dispatch_rules",
+    "create_contract_dispatch_rule",
+    "update_contract_dispatch_rule",
+    "toggle_contract_dispatch_rule",
+    "simulate_contract_dispatch_rule",
+    "list_contract_signing_entities",
+    "create_contract_signing_entity",
+    "update_contract_signing_entity",
+    "verify_contract_signing_entity",
 ]

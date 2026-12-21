@@ -152,6 +152,11 @@ class FadadaClient:
     def process_file(self, token: str, payload: dict) -> dict:
         return self._post("/file/process", token, payload)
 
+    def get_keyword_positions(self, token: str, payload: dict) -> dict:
+        """Query exact (pageNo, x, y) coordinates for anchor keywords in a processed PDF."""
+
+        return self._post("/file/get-keyword-positions", token, payload)
+
     def create_task(self, token: str, payload: dict) -> dict:
         """Create a sign task from processed files, without any Fadada template."""
 
@@ -316,6 +321,8 @@ class FadadaClient:
         data = envelope.get("data")
         if data is None and path == "/sign-task/start":
             return {}
+        if isinstance(data, list) and path == "/file/get-keyword-positions":
+            return {"items": data}
         if not isinstance(data, dict):
             raise FadadaError("Invalid Fadada response data", request_id=request_id)
         return data

@@ -10,13 +10,13 @@ import pytest
 from django.test import Client
 from django.utils import timezone
 from openpyxl import load_workbook
-
-from granular_helpers import (
+from tests.granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
     create_ready_actor,
     grant_operation,
 )
+
 from modules.iam.models import FeishuIdentity
 from modules.iam.services import business_permission_dependencies
 from modules.payroll import services

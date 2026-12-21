@@ -19,6 +19,8 @@ import { canViewFinanceHome } from "../features/finance-home/access";
 import {
   canViewAttendanceFusion,
   canViewCommissionLedgers,
+  canOpenMonthlyTrial,
+  canOpenPayslips,
   canViewMonthlyTrial,
   canViewPayrollEntities,
   canViewSalaryProfiles,
@@ -49,8 +51,7 @@ const SecurityEventsPage = lazy(() =>
 );
 const OutputAttendancePage = lazy(() => import("../features/output-attendance/OutputAttendancePage"));
 const ContractsPage = lazy(() => import('../features/contracts/ContractsPage'));
-const OnboardingContracts = lazy(() => import('../features/contracts/ContractsPage').then(module => ({ default: module.OnboardingContracts })));
-const HistoricalContractsDrawer = lazy(() => import('../features/contracts/HistoricalContractsDrawer').then(module => ({ default: module.HistoricalContractsDrawer })));
+const HrContractsWorkspace = lazy(() => import('../features/contracts/HrContractsWorkspace').then(module => ({ default: module.HrContractsWorkspace })));
 const ContractRenewalsPage = lazy(() => import('../features/hr/ContractRenewalsPage'));
 const ClosingPage = lazy(() => import('../features/payroll/closing/ClosingPage'));
 const FundingPage = lazy(() => import('../features/payroll/funding/FundingPage'));
@@ -176,17 +177,34 @@ export function AppRoutes({
   }
   if (path === '/hr/contracts') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    const canViewOnboarding = hasBusinessAccess(capabilities, "hr.view_onboarding_cases");
     const canReadHistory = hasBusinessAccess(capabilities, "hr.view_employmentcontract");
-    if (hasBusinessAccess(capabilities, "hr.view_onboarding_cases")) {
-      return <OnboardingContracts key={`hr-contracts:${user.id}`} navigate={navigate} canReadHistory={canReadHistory} />;
+    const canViewTemplates = hasBusinessAccess(capabilities, "hr.view_contract_templates");
+    const canManageTemplates = hasBusinessAccess(capabilities, "hr.manage_contract_templates");
+    const canDispatchContracts = hasBusinessAccess(capabilities, "hr.dispatch_contracts");
+    const canAddHistorical = hasBusinessAccess(capabilities, "hr.add_employmentcontract");
+    if (!canViewOnboarding && !canReadHistory && !canViewTemplates && !canDispatchContracts) {
+      return <PageState state="forbidden" />;
     }
-    return canReadHistory ? <HistoricalContractsDrawer key={user.id} close={() => navigate("/")} /> : <PageState state="forbidden" />;
+    return (
+      <HrContractsWorkspace
+        key={`hr-contracts:${user.id}`}
+        navigate={navigate}
+        canViewOnboarding={canViewOnboarding}
+        canReadHistory={canReadHistory}
+        canViewTemplates={canViewTemplates}
+        canManageTemplates={canManageTemplates}
+        canDispatchContracts={canDispatchContracts}
+        canAddHistorical={canAddHistorical}
+      />
+    );
   }
   if (path === '/hr/renewals') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return canOpenRenewalManagement(capabilities) ? <ContractRenewalsPage key={user.id}
       canManage={hasBusinessAccess(capabilities, "hr.change_employmentcontract")}
-      canViewOriginal={hasBusinessAccess(capabilities, "hr.view_employmentcontract_original")} /> : <PageState state="forbidden" />;
+      canViewOriginal={hasBusinessAccess(capabilities, "hr.view_employmentcontract_original")}
+      canDispatchContracts={hasBusinessAccess(capabilities, "hr.dispatch_contracts")} /> : <PageState state="forbidden" />;
   }
   if (/^\/directory-sync(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
@@ -214,13 +232,13 @@ export function AppRoutes({
       '/payroll/funding': (op('payroll.view_funding_estimates') || op('payroll.export_salary_approval_attachment')) && <FundingPage key={user.id} capabilities={capabilities} />,
       '/payroll/profit-commissions': op('payroll.view_profit_commissions') && <ProfitCommissionsPage key={user.id} capabilities={capabilities} />,
       '/payroll/coverage': (op('payroll.view_housing_fund') || op('payroll.view_intern_liability')) && <PayrollCoveragePage key={user.id} capabilities={capabilities} />,
-      '/payroll/payslips': (op('payroll.view_payslips') || op('payroll.view_payslip_summary') || op('payroll.export_salary_settlement')) && <PayslipsPage key={user.id} capabilities={capabilities} />,
+      '/payroll/payslips': canOpenPayslips(capabilities) && <PayslipsPage key={user.id} capabilities={capabilities} />,
     };
     return pages[path] || <PageState state="forbidden" />;
   }
   if (path === '/payroll/monthly-trial') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return canViewMonthlyTrial(capabilities) ? <MonthlySalaryTrialPage key={user.id} capabilities={capabilities} /> : <PageState state="forbidden" />;
+    return canOpenMonthlyTrial(capabilities) ? <MonthlySalaryTrialPage key={user.id} capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
   if (path === '/payroll/subsidies') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

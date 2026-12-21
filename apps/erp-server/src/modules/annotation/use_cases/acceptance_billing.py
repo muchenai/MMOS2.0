@@ -198,6 +198,18 @@ def sync_single_billing_work(request):
         work.completed_at = timezone.now() if target == "DONE" else None
         work.evidence = single_billing_work_evidence(request)
         work.save(update_fields=["status", "completed_at", "evidence"])
+        if target == "DONE":
+            from .project_work_items import record_shared_completion
+
+            allocation = (
+                InvoiceAllocation.objects.filter(batch=request.batch, invoice__status="ISSUED")
+                .select_related("invoice__actor")
+                .order_by("-pk")
+                .first()
+            )
+            record_shared_completion(
+                work, request.completed_by or (allocation.invoice.actor if allocation else None)
+            )
     else:
         evidence = single_billing_work_evidence(request)
         if work.evidence != evidence:

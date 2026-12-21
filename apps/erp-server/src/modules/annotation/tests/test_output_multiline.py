@@ -220,6 +220,83 @@ def test_conflicting_base_record_id_with_invalid_identity_never_overwrites(
     assert not models.ProjectOutputFact.objects.exists()
 
 
+@pytest.mark.parametrize("partial", ["outside", "other_error", "shared"])
+def test_singleton_date_move_without_absence_proof_does_not_double_count(
+    sync_fixture, monkeypatch, partial
+):
+    f = sync_fixture
+    f.sync([f.row()])
+    rows = [f.row(日期="2026-10-11")]
+    if partial == "other_error":
+        rows.append(f.row(日期="2026-10-12", 产出量="bad"))
+    elif partial == "shared":
+        rows.append(f.row(项目名称="其他项目"))
+    snapshot = ProjectTableSnapshot(
+        tuple(OUTPUT_COLUMNS), tuple(rows), True, "SOURCE", (), deletion_verified=True
+    )
+    monkeypatch.setattr(
+        output_sources.integration, "read_project_table_source", lambda *a, **kw: snapshot
+    )
+    job = f.job()
+    if partial == "outside":
+        job.date_from = job.date_to = date(2026, 10, 11)
+        job.save()
+    services.execute_output_sync(job.pk)
+    job.refresh_from_db()
+    assert job.status == "FAILED" and job.error_code == "row_reconciliation_unverified"
+    assert models.ProjectOutputFact.objects.get().work_date == date(2026, 10, 10)
+    assert totals()["hours"] == Decimal("8")
+
+
+def test_rejected_original_date_is_still_present_when_next_day_is_valid(sync_fixture):
+    f = sync_fixture
+    original = f.sync([f.row()])
+    job = f.sync([f.row(产出量="bad"), f.row(日期="2026-10-11", 产出量="7")])
+    assert job.status == "PARTIAL" and job.deleted_count == 0
+    previous, current = models.ProjectOutputFact.objects.order_by("work_date")
+    assert previous.work_date == date(2026, 10, 10) and previous.last_job_id == original.pk
+    assert job.row_errors.get().source_record_key == previous.business_key
+    assert current.work_date == date(2026, 10, 11) and current.output_quantity == 7
+
+
+def test_singleton_date_move_with_source_proof_and_separate_consecutive_days(sync_fixture):
+    f = sync_fixture
+    f.sync([f.row()])
+    moved = f.row(日期="2026-10-11")
+    job = f.sync([moved])
+    assert job.status == "SUCCEEDED" and job.deleted_count == 1
+    assert models.ProjectOutputFact.objects.get().work_date == date(2026, 10, 11)
+    assert totals()["hours"] == Decimal("8")
+    job = f.sync([f.row(), moved])
+    assert job.status == "SUCCEEDED" and job.deleted_count == 0
+    assert totals()["hours"] == Decimal("16")
+
+
+def test_earlier_mapping_history_is_not_a_date_move(sync_fixture, monkeypatch):
+    f = sync_fixture
+    f.sync([f.row()])
+    f.config.sync_effective_from = date(2026, 10, 11)
+    f.config.save()
+    snapshot = ProjectTableSnapshot(
+        tuple(OUTPUT_COLUMNS),
+        (f.row(日期="2026-10-11"),),
+        True,
+        "SOURCE",
+        (),
+        deletion_verified=True,
+    )
+    monkeypatch.setattr(
+        output_sources.integration, "read_project_table_source", lambda *a, **kw: snapshot
+    )
+    job = f.job()
+    job.date_from = f.config.sync_effective_from
+    job.save()
+    services.execute_output_sync(job.pk)
+    job.refresh_from_db()
+    assert job.status == "SUCCEEDED" and job.deleted_count == 0
+    assert totals()["hours"] == Decimal("16")
+
+
 def test_multiline_date_move_with_verified_source_replaces_old_date_atomically(sync_fixture):
     f = sync_fixture
     f.sync(split_rows(f))
