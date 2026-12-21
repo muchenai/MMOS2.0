@@ -1754,7 +1754,67 @@ def is_person_in_training_on(person_id: int, day) -> bool:
     return False
 
 
+def apply_offer_compensation_snapshots(records):
+    from .use_cases.offer_compensation import apply_offer_compensation_snapshots as execute
+
+    return execute(records)
+
+
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    StageARetryableError as StageARetryableError,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    claim_external_fadada_contract as claim_external_fadada_contract,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    dispatch_contract_batch as dispatch_contract_batch,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    get_contract_batch_detail as get_contract_batch_detail,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    get_contract_signing_url as get_contract_signing_url,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    list_contract_batches as list_contract_batches,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    preflight_contract_batch as preflight_contract_batch,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    preview_contract_batch_pdf as preview_contract_batch_pdf,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    process_contract_dispatch_item as process_contract_dispatch_item,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    process_word_pdf_contract_followup as process_word_pdf_contract_followup,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    queue_word_pdf_contract_followups as queue_word_pdf_contract_followups,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    request_word_pdf_contract_followup as request_word_pdf_contract_followup,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    resolve_contract_batch_people as resolve_contract_batch_people,
+)
+
 __all__ += [
+    "apply_offer_compensation_snapshots",
+    "StageARetryableError",
+    "preflight_contract_batch",
+    "preview_contract_batch_pdf",
+    "dispatch_contract_batch",
+    "list_contract_batches",
+    "get_contract_batch_detail",
+    "claim_external_fadada_contract",
+    "get_contract_signing_url",
+    "resolve_contract_batch_people",
+    "process_contract_dispatch_item",
+    "process_word_pdf_contract_followup",
+    "request_word_pdf_contract_followup",
+    "queue_word_pdf_contract_followups",
     "PersonManagerSyncError",
     "cli_download_command",
     "cli_operations",

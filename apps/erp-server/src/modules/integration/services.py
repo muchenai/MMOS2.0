@@ -2053,7 +2053,50 @@ def sync_project_master_record(
     )
 
 
+def sync_offer_compensation_snapshots(config=None, *, check_only=False, transport=None):
+    from .use_cases.onboarding_offer_sync import sync_offer_compensation_snapshots as execute
+
+    return execute(config, check_only=check_only, transport=transport)
+
+
+def read_offer_compensation_snapshots(config, *, transport=None):
+    from .feishu.offer_compensation_reader import read_offer_compensation_snapshots as execute
+
+    return execute(config, transport=transport)
+
+
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    FadadaWordPdfError as FadadaWordPdfError,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    fadada_create_word_pdf_sign_task as fadada_create_word_pdf_sign_task,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    fadada_download_signed_pdf as fadada_download_signed_pdf,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    fadada_get_signing_url as fadada_get_signing_url,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    fadada_get_task_detail as fadada_get_task_detail,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    fadada_upload_and_query_keywords as fadada_upload_and_query_keywords,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    notify_contract_needs_review as notify_contract_needs_review,
+)
+
 __all__ += [
+    "sync_offer_compensation_snapshots",
+    "read_offer_compensation_snapshots",
+    "FadadaWordPdfError",
+    "fadada_upload_and_query_keywords",
+    "fadada_create_word_pdf_sign_task",
+    "fadada_get_task_detail",
+    "fadada_get_signing_url",
+    "fadada_download_signed_pdf",
+    "notify_contract_needs_review",
     "upload_social_security_receipt",
     "SpecialSubsidyReadError",
     "configured_special_subsidy_approval_codes",

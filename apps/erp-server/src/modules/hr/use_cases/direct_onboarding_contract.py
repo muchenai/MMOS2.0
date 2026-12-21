@@ -121,10 +121,11 @@ def _queue_pending_direct_launches(now):
 
 @transaction.atomic
 def queue_direct_contract_followups():
-    from ..services import request_direct_onboarding_contract
+    from ..services import queue_word_pdf_contract_followups, request_direct_onboarding_contract
 
+    word_pdf_queued = queue_word_pdf_contract_followups()
     if not settings.FADADA_ONBOARDING_PROVIDER_FACTORY:
-        return 0
+        return word_pdf_queued
     # The flag is advisory: a broken factory path must not take the polling task
     # down, so an unusable provider falls back to the widest sweep scope.
     try:
@@ -195,7 +196,7 @@ def queue_direct_contract_followups():
         )
     for contract in contracts:
         request_direct_onboarding_contract(int(contract.case_key), followup_only=True)
-    return len(contracts) + _queue_pending_direct_launches(now)
+    return word_pdf_queued + len(contracts) + _queue_pending_direct_launches(now)
 
 
 def _contract_step(onboarding_id, contract_id, step, action, *args):

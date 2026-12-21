@@ -2072,6 +2072,26 @@
         "title": "AdjustmentAmounts",
         "type": "object"
       },
+      "AmbiguousBatchPersonOut": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ResolvedBatchPersonOut"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "AmbiguousBatchPersonOut",
+        "type": "object"
+      },
       "ApiRootSchema": {
         "properties": {
           "docs": {
@@ -25476,6 +25496,660 @@
         "title": "ContractAttachment",
         "type": "object"
       },
+      "ContractBatchDispatchIn": {
+        "properties": {
+          "default_template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Template Id"
+          },
+          "entry_source": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Entry Source",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractBatchItemIn"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "preview_fingerprint": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Preview Fingerprint",
+            "type": "string"
+          },
+          "sample_person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Person Id"
+          },
+          "selection_mode": {
+            "default": "RULE_MATCHED",
+            "maxLength": 24,
+            "title": "Selection Mode",
+            "type": "string"
+          },
+          "skip_blocked": {
+            "default": false,
+            "title": "Skip Blocked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "preview_fingerprint",
+          "entry_source"
+        ],
+        "title": "ContractBatchDispatchIn",
+        "type": "object"
+      },
+      "ContractBatchFieldMetaOut": {
+        "properties": {
+          "empty_display": {
+            "default": "",
+            "title": "Empty Display",
+            "type": "string"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "boolean"
+          },
+          "overridden": {
+            "title": "Overridden",
+            "type": "boolean"
+          },
+          "personal_unique": {
+            "title": "Personal Unique",
+            "type": "boolean"
+          },
+          "readonly": {
+            "title": "Readonly",
+            "type": "boolean"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "resolved_value": {
+            "title": "Resolved Value",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "system_value": {
+            "title": "System Value",
+            "type": "string"
+          },
+          "var": {
+            "title": "Var",
+            "type": "string"
+          }
+        },
+        "required": [
+          "var",
+          "source",
+          "required",
+          "readonly",
+          "personal_unique",
+          "system_value",
+          "resolved_value",
+          "overridden",
+          "missing"
+        ],
+        "title": "ContractBatchFieldMetaOut",
+        "type": "object"
+      },
+      "ContractBatchItemIn": {
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Overrides",
+            "type": "object"
+          },
+          "item_key": {
+            "default": "",
+            "title": "Item Key",
+            "type": "string"
+          },
+          "onboarding_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Id"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene"
+          },
+          "skip": {
+            "default": false,
+            "title": "Skip",
+            "type": "boolean"
+          },
+          "skip_reason": {
+            "default": "",
+            "title": "Skip Reason",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "template_switch_reason": {
+            "default": "",
+            "title": "Template Switch Reason",
+            "type": "string"
+          }
+        },
+        "title": "ContractBatchItemIn",
+        "type": "object"
+      },
+      "ContractBatchPreflightIn": {
+        "properties": {
+          "default_template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Template Id"
+          },
+          "entry_source": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Entry Source",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractBatchItemIn"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "selection_mode": {
+            "default": "RULE_MATCHED",
+            "maxLength": 24,
+            "title": "Selection Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry_source"
+        ],
+        "title": "ContractBatchPreflightIn",
+        "type": "object"
+      },
+      "ContractBatchPreflightItemOut": {
+        "properties": {
+          "blocked": {
+            "default": false,
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "default": "",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "contract_type": {
+            "default": "",
+            "title": "Contract Type",
+            "type": "string"
+          },
+          "department_name": {
+            "default": "",
+            "title": "Department Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_type": {
+            "default": "",
+            "title": "Employment Type",
+            "type": "string"
+          },
+          "field_metas": {
+            "items": {
+              "$ref": "#/components/schemas/ContractBatchFieldMetaOut"
+            },
+            "title": "Field Metas",
+            "type": "array"
+          },
+          "field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Overrides",
+            "type": "object"
+          },
+          "item_key": {
+            "title": "Item Key",
+            "type": "string"
+          },
+          "matched_rule_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Rule Id"
+          },
+          "matched_rule_name": {
+            "default": "",
+            "title": "Matched Rule Name",
+            "type": "string"
+          },
+          "missing_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Fields",
+            "type": "array"
+          },
+          "onboarding_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Id"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "default": "",
+            "title": "Position Name",
+            "type": "string"
+          },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
+          },
+          "resolved_fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Resolved Fields",
+            "type": "object"
+          },
+          "scene": {
+            "title": "Scene",
+            "type": "string"
+          },
+          "signing_entity_config_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Entity Config Id"
+          },
+          "skip": {
+            "default": false,
+            "title": "Skip",
+            "type": "boolean"
+          },
+          "skip_reason": {
+            "default": "",
+            "title": "Skip Reason",
+            "type": "string"
+          },
+          "system_fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "System Fields",
+            "type": "object"
+          },
+          "template_code": {
+            "default": "",
+            "title": "Template Code",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "template_name": {
+            "default": "",
+            "title": "Template Name",
+            "type": "string"
+          },
+          "template_switch_reason": {
+            "default": "",
+            "title": "Template Switch Reason",
+            "type": "string"
+          },
+          "template_switched": {
+            "default": false,
+            "title": "Template Switched",
+            "type": "boolean"
+          },
+          "template_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version Id"
+          },
+          "template_version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version No"
+          }
+        },
+        "required": [
+          "item_key",
+          "scene"
+        ],
+        "title": "ContractBatchPreflightItemOut",
+        "type": "object"
+      },
+      "ContractBatchPreflightOut": {
+        "properties": {
+          "all_variables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "All Variables",
+            "type": "array"
+          },
+          "blocked_count": {
+            "title": "Blocked Count",
+            "type": "integer"
+          },
+          "default_template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Template Id"
+          },
+          "editable_variables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Editable Variables",
+            "type": "array"
+          },
+          "entry_source": {
+            "title": "Entry Source",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractBatchPreflightItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "personal_unique_variables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Personal Unique Variables",
+            "type": "array"
+          },
+          "preflight_fingerprint": {
+            "title": "Preflight Fingerprint",
+            "type": "string"
+          },
+          "readonly_variables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Readonly Variables",
+            "type": "array"
+          },
+          "selection_mode": {
+            "title": "Selection Mode",
+            "type": "string"
+          },
+          "sendable_count": {
+            "title": "Sendable Count",
+            "type": "integer"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entry_source",
+          "selection_mode",
+          "total_count",
+          "sendable_count",
+          "blocked_count",
+          "skipped_count",
+          "preflight_fingerprint"
+        ],
+        "title": "ContractBatchPreflightOut",
+        "type": "object"
+      },
+      "ContractBatchPreviewPdfIn": {
+        "properties": {
+          "default_template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Template Id"
+          },
+          "entry_source": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Entry Source",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractBatchItemIn"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "sample_item_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Item Key"
+          },
+          "sample_person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Person Id"
+          },
+          "selection_mode": {
+            "default": "RULE_MATCHED",
+            "maxLength": 24,
+            "title": "Selection Mode",
+            "type": "string"
+          },
+          "skip_blocked": {
+            "default": false,
+            "title": "Skip Blocked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entry_source"
+        ],
+        "title": "ContractBatchPreviewPdfIn",
+        "type": "object"
+      },
       "ContractCapabilities": {
         "properties": {
           "configure": {
@@ -25838,6 +26512,451 @@
           "field"
         ],
         "title": "ContractDiagnostic",
+        "type": "object"
+      },
+      "ContractDispatchBatchDetailOut": {
+        "properties": {
+          "confirmed_scope_summary": {
+            "additionalProperties": true,
+            "title": "Confirmed Scope Summary",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "default": "—",
+            "title": "Created By Name",
+            "type": "string"
+          },
+          "default_template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Template Id"
+          },
+          "default_template_name": {
+            "default": "",
+            "title": "Default Template Name",
+            "type": "string"
+          },
+          "dispatched_count": {
+            "title": "Dispatched Count",
+            "type": "integer"
+          },
+          "entry_source": {
+            "title": "Entry Source",
+            "type": "string"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractDispatchBatchItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "needs_review_count": {
+            "title": "Needs Review Count",
+            "type": "integer"
+          },
+          "preview_fingerprint": {
+            "default": "",
+            "title": "Preview Fingerprint",
+            "type": "string"
+          },
+          "queued_count": {
+            "title": "Queued Count",
+            "type": "integer"
+          },
+          "sample_person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Person Id"
+          },
+          "selection_mode": {
+            "title": "Selection Mode",
+            "type": "string"
+          },
+          "signed_count": {
+            "default": 0,
+            "title": "Signed Count",
+            "type": "integer"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "idempotency_key",
+          "entry_source",
+          "selection_mode",
+          "total_count",
+          "queued_count",
+          "dispatched_count",
+          "failed_count",
+          "needs_review_count",
+          "skipped_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ContractDispatchBatchDetailOut",
+        "type": "object"
+      },
+      "ContractDispatchBatchItemOut": {
+        "properties": {
+          "can_get_signing_url": {
+            "default": false,
+            "title": "Can Get Signing Url",
+            "type": "boolean"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "default": "",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Id"
+          },
+          "contract_state": {
+            "default": "",
+            "title": "Contract State",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "error_code": {
+            "default": "",
+            "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "item_status": {
+            "title": "Item Status",
+            "type": "string"
+          },
+          "onboarding_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Id"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
+          },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
+          },
+          "scene": {
+            "title": "Scene",
+            "type": "string"
+          },
+          "task_id": {
+            "default": "",
+            "title": "Task Id",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "template_name": {
+            "default": "",
+            "title": "Template Name",
+            "type": "string"
+          },
+          "template_switch_reason": {
+            "default": "",
+            "title": "Template Switch Reason",
+            "type": "string"
+          },
+          "template_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version Id"
+          },
+          "template_version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version No"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scene",
+          "item_status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ContractDispatchBatchItemOut",
+        "type": "object"
+      },
+      "ContractDispatchBatchListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractDispatchBatchSummaryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "offset",
+          "limit",
+          "items"
+        ],
+        "title": "ContractDispatchBatchListOut",
+        "type": "object"
+      },
+      "ContractDispatchBatchSummaryOut": {
+        "properties": {
+          "confirmed_scope_summary": {
+            "additionalProperties": true,
+            "title": "Confirmed Scope Summary",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "default": "—",
+            "title": "Created By Name",
+            "type": "string"
+          },
+          "default_template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Template Id"
+          },
+          "default_template_name": {
+            "default": "",
+            "title": "Default Template Name",
+            "type": "string"
+          },
+          "dispatched_count": {
+            "title": "Dispatched Count",
+            "type": "integer"
+          },
+          "entry_source": {
+            "title": "Entry Source",
+            "type": "string"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "needs_review_count": {
+            "title": "Needs Review Count",
+            "type": "integer"
+          },
+          "preview_fingerprint": {
+            "default": "",
+            "title": "Preview Fingerprint",
+            "type": "string"
+          },
+          "queued_count": {
+            "title": "Queued Count",
+            "type": "integer"
+          },
+          "sample_person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Person Id"
+          },
+          "selection_mode": {
+            "title": "Selection Mode",
+            "type": "string"
+          },
+          "signed_count": {
+            "default": 0,
+            "title": "Signed Count",
+            "type": "integer"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "idempotency_key",
+          "entry_source",
+          "selection_mode",
+          "total_count",
+          "queued_count",
+          "dispatched_count",
+          "failed_count",
+          "needs_review_count",
+          "skipped_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ContractDispatchBatchSummaryOut",
         "type": "object"
       },
       "ContractDispatchRuleCreateIn": {
@@ -29545,6 +30664,29 @@
           "steps"
         ],
         "title": "ContractSigningEntityVerifyOut",
+        "type": "object"
+      },
+      "ContractSigningUrlOut": {
+        "properties": {
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "signing_url": {
+            "title": "Signing Url",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_id",
+          "task_id",
+          "signing_url"
+        ],
+        "title": "ContractSigningUrlOut",
         "type": "object"
       },
       "ContractSourceConfiguration": {
@@ -37143,6 +38285,138 @@
           "reason"
         ],
         "title": "ExpenseLoanOffsetReverse",
+        "type": "object"
+      },
+      "ExternalFadadaClaimIn": {
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "contract_type": {
+            "default": "",
+            "title": "Contract Type",
+            "type": "string"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "onboarding_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Id"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
+          },
+          "sign_task_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Sign Task Id",
+            "type": "string"
+          },
+          "starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts On"
+          }
+        },
+        "required": [
+          "person_id",
+          "sign_task_id",
+          "reason"
+        ],
+        "title": "ExternalFadadaClaimIn",
+        "type": "object"
+      },
+      "ExternalFadadaClaimOut": {
+        "properties": {
+          "archived": {
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "render_mode": {
+            "title": "Render Mode",
+            "type": "string"
+          },
+          "sign_task_id": {
+            "title": "Sign Task Id",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_id",
+          "person_id",
+          "sign_task_id",
+          "company_id",
+          "state",
+          "archived",
+          "render_mode"
+        ],
+        "title": "ExternalFadadaClaimOut",
         "type": "object"
       },
       "ExternalPeoplePage": {
@@ -82108,6 +83382,122 @@
           "version"
         ],
         "title": "RequirementUpdate",
+        "type": "object"
+      },
+      "ResolveBatchPeopleIn": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "query": {
+            "default": "",
+            "title": "Query",
+            "type": "string"
+          },
+          "raw_lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Raw Lines",
+            "type": "array"
+          }
+        },
+        "title": "ResolveBatchPeopleIn",
+        "type": "object"
+      },
+      "ResolveBatchPeopleOut": {
+        "properties": {
+          "ambiguous": {
+            "items": {
+              "$ref": "#/components/schemas/AmbiguousBatchPersonOut"
+            },
+            "title": "Ambiguous",
+            "type": "array"
+          },
+          "duplicate_count": {
+            "default": 0,
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "matched": {
+            "items": {
+              "$ref": "#/components/schemas/ResolvedBatchPersonOut"
+            },
+            "title": "Matched",
+            "type": "array"
+          },
+          "unmatched": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unmatched",
+            "type": "array"
+          }
+        },
+        "title": "ResolveBatchPeopleOut",
+        "type": "object"
+      },
+      "ResolvedBatchPersonOut": {
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "default": "",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "department_name": {
+            "default": "",
+            "title": "Department Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "default": "",
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "employment_type": {
+            "default": "",
+            "title": "Employment Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "position_name": {
+            "default": "",
+            "title": "Position Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "name"
+        ],
+        "title": "ResolvedBatchPersonOut",
         "type": "object"
       },
       "RetentionListOut": {
@@ -145962,6 +147352,576 @@
         ]
       }
     },
+    "/api/v1/hr/contract-batches": {
+      "get": {
+        "operationId": "listContractBatches",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entry_source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entry Source"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDispatchBatchListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Contract Batches",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-batches/dispatch": {
+      "post": {
+        "operationId": "dispatchContractBatch",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractBatchDispatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDispatchBatchDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Dispatch Contract Batch",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-batches/preflight": {
+      "post": {
+        "operationId": "preflightContractBatch",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractBatchPreflightIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractBatchPreflightOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preflight Contract Batch",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-batches/preview-pdf": {
+      "post": {
+        "operationId": "previewContractBatchPdf",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractBatchPreviewPdfIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "format": "binary",
+                  "title": "Response",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview Contract Batch Pdf",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-batches/resolve-people": {
+      "post": {
+        "operationId": "resolveContractBatchPeople",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveBatchPeopleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolveBatchPeopleOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Resolve Contract Batch People",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-batches/{batch_id}": {
+      "get": {
+        "operationId": "getContractBatchDetail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "item_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Item Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDispatchBatchDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Get Contract Batch Detail",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/contract-dispatch-rules": {
       "get": {
         "operationId": "listContractDispatchRules",
@@ -148898,6 +150858,180 @@
           }
         ],
         "summary": "Preview Contract Template Version Pdf",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contracts/claim-external-fadada": {
+      "post": {
+        "operationId": "claimExternalFadadaContract",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalFadadaClaimIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalFadadaClaimOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Claim External Fadada Contract",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contracts/{contract_id}/signing-url": {
+      "post": {
+        "operationId": "getContractSigningUrl",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contract_id",
+            "required": true,
+            "schema": {
+              "title": "Contract Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSigningUrlOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Get Contract Signing Url",
         "tags": [
           "hr"
         ]

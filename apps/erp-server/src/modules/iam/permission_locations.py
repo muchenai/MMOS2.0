@@ -213,6 +213,7 @@ MENU_PAGES = (
             ("hr.view_onboarding_cases",),
             ("hr.view_employmentcontract",),
             ("hr.view_contract_templates",),
+            ("hr.dispatch_contracts",),
         ),
     ),
     MenuPage("people", ("人事管理", "人员主库"), "/people", entry=(("hr.view_people",),)),

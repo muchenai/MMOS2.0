@@ -168,3 +168,33 @@ def maintain_renewal_execution_task():
     from .services import maintain_renewal_execution
 
     return maintain_renewal_execution()
+
+
+_STAGE_A_RETRY_COUNTDOWNS = (10, 30, 90)
+
+
+@shared_task(
+    ignore_result=True,
+    queue="contract_signing",
+    rate_limit="30/m",
+    acks_late=True,
+    reject_on_worker_lost=True,
+    bind=True,
+    max_retries=3,
+)
+def process_contract_dispatch_item_task(self, item_id):
+    from .services import StageARetryableError, process_contract_dispatch_item
+
+    try:
+        return process_contract_dispatch_item(item_id)
+    except StageARetryableError as exc:
+        retry_idx = min(int(self.request.retries), len(_STAGE_A_RETRY_COUNTDOWNS) - 1)
+        countdown = _STAGE_A_RETRY_COUNTDOWNS[retry_idx]
+        raise self.retry(exc=exc, countdown=countdown) from None
+
+
+@shared_task(ignore_result=True, acks_late=True, reject_on_worker_lost=True)
+def process_word_pdf_contract_followup_task(contract_id):
+    from .services import process_word_pdf_contract_followup
+
+    return process_word_pdf_contract_followup(contract_id)

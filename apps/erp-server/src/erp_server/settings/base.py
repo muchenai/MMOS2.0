@@ -661,6 +661,17 @@ CELERY_BEAT_SCHEDULE["recover-project-feishu-master-syncs"] = {
 # An approved company provider maps verified onboarding evidence and FASC results.
 # Keep the provider factory empty until the private UAT/production configuration and
 # template/actor mapping have passed the integration preflight.
+CONTRACT_SIGNING_MODE = os.getenv("CONTRACT_SIGNING_MODE", "hybrid").strip().lower() or "hybrid"
+if CONTRACT_SIGNING_MODE not in {"hybrid", "legacy_template", "word_pdf"}:
+    raise ValueError("CONTRACT_SIGNING_MODE must be one of: hybrid, legacy_template, word_pdf")
+FEISHU_CONTRACT_ALERT_CHAT_ID = os.getenv("FEISHU_CONTRACT_ALERT_CHAT_ID", "")
+
+CELERY_TASK_ROUTES = {
+    "modules.hr.tasks.process_contract_dispatch_item_task": {
+        "queue": "contract_signing",
+    },
+}
+
 FADADA_ONBOARDING_PROVIDER_FACTORY = os.getenv("FADADA_ONBOARDING_PROVIDER_FACTORY", "")
 FADADA_SERVICE_URL = os.getenv("FADADA_SERVICE_URL", "https://uat-api.fadada.com/api/v5").rstrip(
     "/"
@@ -687,7 +698,7 @@ FADADA_DOWNLOAD_MAX_BYTES = int(os.getenv("FADADA_DOWNLOAD_MAX_BYTES", str(50 * 
 # the vendor status, so an unauthenticated request cannot forge a signed contract; the
 # token still keeps unknown senders from driving vendor calls.
 FADADA_CALLBACK_TOKEN = os.getenv("FADADA_CALLBACK_TOKEN", "")
-if FADADA_ONBOARDING_PROVIDER_FACTORY:
+if FADADA_ONBOARDING_PROVIDER_FACTORY or CONTRACT_SIGNING_MODE in {"hybrid", "word_pdf"}:
     CELERY_BEAT_SCHEDULE["follow-up-onboarding-contracts"] = {
         "task": "modules.hr.tasks.queue_direct_contract_followups_task",
         "schedule": 300.0,
@@ -815,6 +826,11 @@ if HR_ONBOARDING_ENABLED and FEISHU_ONBOARDING_SIGNING_SOURCE:
 FEISHU_ONBOARDING_OFFER_SOURCE = (
     env_object("FEISHU_ONBOARDING_OFFER_SOURCE")
     if os.getenv("FEISHU_ONBOARDING_OFFER_SOURCE")
+    else {}
+)
+FEISHU_OFFER_COMPENSATION_SOURCE = (
+    env_object("FEISHU_OFFER_COMPENSATION_SOURCE")
+    if os.getenv("FEISHU_OFFER_COMPENSATION_SOURCE")
     else {}
 )
 ONBOARDING_MATERIALS_ENABLED = env_bool("ONBOARDING_MATERIALS_ENABLED") or bool(

@@ -305,6 +305,10 @@ SCOPE_LABELS: dict[str, str] = {
     "hr:contract-template:manage": (
         "上传发布停用合同模板、维护多维发送规则与签约主体电子签配置及连通性校验"
     ),
+    "hr:contract-batch:read": "查询批量发合同批次列表与逐人发送明细",
+    "hr:contract-batch:dispatch": (
+        "批量发合同预检、样例预览、确认发送、人员名单解析、外部法大大认领与获取催签链接"
+    ),
     "hr:renewal:read": "读取合同续签列表与详情",
     "hr:renewal:original:read": "下载合同续签原件 PDF（敏感只读）",
     "hr:renewal:write": "扫描发现续签与指派续签确认人",

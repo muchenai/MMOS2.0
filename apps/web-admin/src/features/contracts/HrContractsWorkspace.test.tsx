@@ -463,3 +463,33 @@ it('disables AUTO_DISPATCH in rule modal for non-intern configurations', async (
   });
   expect(autoOpt.closest('.ant-select-item-option')).toHaveClass('ant-select-item-option-disabled');
 });
+
+it('allows dispatch-only role into batches tab without falling into HistoricalContractsDrawer', async () => {
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/hr/contract-batches') {
+      return Promise.resolve({
+        data: { total: 0, offset: 0, limit: 20, items: [] },
+        response: new Response(),
+      });
+    }
+    return Promise.resolve({ data: {}, response: new Response() });
+  });
+
+  render(
+    <AppProviders>
+      <HrContractsWorkspace
+        navigate={vi.fn()}
+        canViewOnboarding={false}
+        canReadHistory={false}
+        canViewTemplates={false}
+        canManageTemplates={false}
+        canDispatchContracts
+      />
+    </AppProviders>,
+  );
+
+  expect(screen.getByRole('tab', { name: '批量发送批次' })).toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: '合同模板库' })).not.toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: '批量发送合同' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '认领法大大外部合同' })).toBeInTheDocument();
+});

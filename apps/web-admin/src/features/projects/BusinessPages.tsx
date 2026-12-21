@@ -84,6 +84,7 @@ function BusinessRoute({
   if (onboarding && can("hr.view_onboarding_cases")) {
     return <LocalOnboardingPage key="hr-onboarding" initialId={onboarding[1] ? Number(onboarding[1]) : undefined}
       navigate={navigate}
+      canDispatchContracts={can("hr.dispatch_contracts")}
       onCloseInitial={() => navigate("/hr/onboarding")} />;
   }
   if (path === "/hr/onboarding-materials") {

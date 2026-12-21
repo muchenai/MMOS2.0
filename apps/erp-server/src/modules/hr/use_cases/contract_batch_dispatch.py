@@ -1,0 +1,2579 @@
+"""MMOS 2.18.0 闭环 B：批量发合同预检、样例预览、两段式静默签、归档、外部认领与催签链接。"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Any
+from uuid import uuid4
+
+from django.conf import settings
+from django.core.exceptions import PermissionDenied
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.db import IntegrityError, transaction
+from django.db.models import F, Q
+from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
+from ninja.errors import HttpError
+
+from modules.audit import services as audit_services
+from modules.iam import services as iam
+from modules.integration import services as integration_services
+from modules.organization.models import Organization
+
+from ..material_intake_form import effective_material_fields
+from ..models import (
+    Candidate,
+    ContractDispatchBatch,
+    ContractDispatchBatchItem,
+    ContractDispatchRule,
+    ContractRenewal,
+    ContractSigningEntityConfig,
+    ContractTemplate,
+    ContractTemplateVersion,
+    EmploymentContract,
+    OfferCompensationSnapshot,
+    OnboardingMaterialIntake,
+    OnboardingMaterialReceipt,
+    PendingOnboarding,
+    Person,
+)
+from .contract_dispatch_rules import (
+    _canonical_employment_type,
+    _department_ancestor_ids,
+    _evaluate_rule,
+)
+from .contract_docx_render import (
+    CONTRACT_VARIABLE_REGISTRY,
+    ContractRenderError,
+    amount_to_rmb_upper,
+    compute_contract_term_dates,
+    convert_docx_to_pdf,
+    format_cn_date,
+    format_decimal_compact,
+    normalize_sign_anchors,
+    render_docx_bytes,
+)
+from .contract_exit import apply_late_signature_exit, is_main_contract
+from .onboarding_access import permits_contract_action, permits_contract_template_action
+from .person_dossier import _verified_intake
+from .personnel_summary import confirmed_candidate_dates
+
+logger = logging.getLogger("modules.hr.contract_batch_dispatch")
+
+MAX_BATCH_SIZE = 100
+WORD_PDF_SOURCE = "fadada_word_pdf"
+FOLLOWUP_INTERVAL = timedelta(minutes=5)
+FOLLOWUP_BATCH_SIZE = 100
+
+IN_FLIGHT_CONTRACT_STATES = frozenset({"launch_pending", "launched", "signing", "needs_review"})
+SIGNED_CONTRACT_STATES = frozenset({"signed", "archived"})
+ACTIVE_DISPATCH_ITEM_STATUSES = frozenset(
+    {
+        ContractDispatchBatchItem.ItemStatus.QUEUED,
+        ContractDispatchBatchItem.ItemStatus.RENDERING,
+        ContractDispatchBatchItem.ItemStatus.SENT_TO_FADADA,
+        ContractDispatchBatchItem.ItemStatus.NEEDS_REVIEW,
+    }
+)
+
+# 2.18.0 §8.3 受控字段（服务端和前端均禁止人工覆盖）
+CONTROLLED_READONLY_FIELDS = frozenset({"员工姓名", "公司名称", "法定代表人", "公司注册地址"})
+# 2.18.0 §8.3 个人唯一字段（禁止多人同值填充）
+PERSONAL_UNIQUE_FIELDS = frozenset({"手机号", "身份证号", "员工编号"})
+
+_ENTRY_DEFAULT_SCENE = {
+    ContractDispatchBatch.EntrySource.ONBOARDING_LIST: ContractDispatchRule.Scene.ONBOARDING,
+    ContractDispatchBatch.EntrySource.RENEWAL_LIST: ContractDispatchRule.Scene.RENEWAL,
+    ContractDispatchBatch.EntrySource.CONTRACT_MANAGEMENT: ContractDispatchRule.Scene.ONBOARDING,
+}
+
+_CN_DATE_RE = re.compile(r"^(\d{4})年(\d{1,2})月(\d{1,2})日$")
+_ISO_DATE_RE = re.compile(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$")
+
+
+def _require_dispatch(actor) -> None:
+    if not permits_contract_template_action(actor, "hr.dispatch_contracts"):
+        raise PermissionDenied
+
+
+def _require_batch_view(actor) -> None:
+    if permits_contract_template_action(actor, "hr.dispatch_contracts"):
+        return
+    if permits_contract_action(actor, "hr.view_employmentcontract"):
+        return
+    raise PermissionDenied
+
+
+def _visible_people_queryset(actor):
+    """Return Person queryset scoped by actor's people or contract visibility permissions."""
+
+    qs = Person.objects.select_related(
+        "company", "organization", "position", "work_location_ref"
+    ).filter(status="ACTIVE")
+    if iam.business_permissions_enabled():
+        if iam.business_permission_scope(actor, "hr.view_people") != "none":
+            scope = iam.business_object_scope(actor, "hr.view_people")
+            return qs.filter(scope.people_filter())
+        if iam.business_permission_scope(actor, "hr.view_employmentcontract") != "none":
+            scope = iam.business_object_scope(actor, "hr.view_employmentcontract")
+            return qs.filter(scope.people_filter())
+        raise PermissionDenied
+    if not (
+        actor.has_perm("hr.manage_people")
+        or actor.has_perm("hr.view_people")
+        or actor.has_perm("hr.view_employmentcontract")
+        or actor.has_perm("hr.dispatch_contracts")
+    ):
+        raise PermissionDenied
+    return qs
+
+
+def _parse_date_flexible(raw: Any) -> date | None:
+    if raw is None:
+        return None
+    if isinstance(raw, date):
+        return raw
+    text = str(raw).strip()
+    if not text:
+        return None
+    m = _CN_DATE_RE.fullmatch(text)
+    if m:
+        try:
+            return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            return None
+    m = _ISO_DATE_RE.fullmatch(text)
+    if m:
+        try:
+            return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            return None
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def _parse_decimal_or_none(raw: Any) -> Decimal | None:
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text or text in {"/", "-", "无", "免试用"}:
+        return None
+    try:
+        dec = Decimal(text)
+    except InvalidOperation:
+        return None
+    return dec if dec.is_finite() else None
+
+
+def _resolve_training_start_date(
+    *,
+    onboarding: PendingOnboarding | None,
+    person: Person | None,
+) -> date | None:
+    """Read confirmed training start date only; never fall back to hire/activation/today."""
+
+    candidate: Candidate | None = None
+    if onboarding is not None:
+        details = onboarding.details if isinstance(onboarding.details, dict) else {}
+        explicit = _parse_date_flexible(details.get("training_start_date"))
+        if explicit is not None:
+            return explicit
+        cand_id = details.get("local_training_candidate_id") or getattr(
+            onboarding, "candidate_id", None
+        )
+        if isinstance(cand_id, int):
+            candidate = Candidate.objects.filter(pk=cand_id).first()
+        if candidate is None and details.get("formal_candidate_source"):
+            candidate = Candidate.objects.filter(
+                source_key=details["formal_candidate_source"]
+            ).first()
+        if candidate is not None:
+            dt = confirmed_candidate_dates(candidate)
+            if dt is not None:
+                return dt
+    if person is not None and onboarding is None:
+        case = (
+            PendingOnboarding.objects.filter(person_id=person.pk, status="ACTIVE")
+            .order_by("-pk")
+            .first()
+        )
+        if case is not None:
+            return _resolve_training_start_date(onboarding=case, person=None)
+    return None
+
+
+@sensitive_variables()
+def _resolve_person_contact_identity(
+    *,
+    person: Person | None,
+    onboarding: PendingOnboarding | None,
+) -> dict[str, str]:
+    """Read mobile, id_number, and address from onboarding materials or personnel source."""
+
+    mobile = ""
+    id_number = ""
+    address = ""
+
+    # 1. Verified intake on person
+    if person is not None:
+        dossier = _verified_intake(person.pk)
+        if dossier.intake is not None:
+            mat = effective_material_fields(dossier.intake)
+            mobile = str(mat.get("phone") or "").strip()
+            id_number = str(mat.get("identity_number") or "").strip()
+            address = str(mat.get("address") or "").strip()
+
+    # 2. Onboarding material intake linked directly to onboarding case (or person's active case)
+    effective_onboarding = onboarding
+    if effective_onboarding is None and person is not None:
+        effective_onboarding = (
+            PendingOnboarding.objects.filter(person_id=person.pk, status="ACTIVE")
+            .order_by("-pk")
+            .first()
+        )
+    if effective_onboarding is not None and not (mobile and id_number and address):
+        receipt = (
+            OnboardingMaterialReceipt.objects.filter(onboarding_id=effective_onboarding.pk)
+            .order_by("-pk")
+            .first()
+        )
+        if receipt is not None:
+            intake = (
+                OnboardingMaterialIntake.objects.filter(receipt_id=receipt.pk)
+                .order_by("-pk")
+                .first()
+            )
+            if intake is not None:
+                mat = effective_material_fields(intake)
+                mobile = mobile or str(mat.get("phone") or "").strip()
+                id_number = id_number or str(mat.get("identity_number") or "").strip()
+                address = address or str(mat.get("address") or "").strip()
+        details = (
+            effective_onboarding.details if isinstance(effective_onboarding.details, dict) else {}
+        )
+        mobile = mobile or str(details.get("mobile") or details.get("phone") or "").strip()
+        id_number = (
+            id_number
+            or str(details.get("id_number") or details.get("identity_number") or "").strip()
+        )
+        address = address or str(details.get("address") or "").strip()
+
+    # 3. Personnel contract source fallback for existing employees
+    if person is not None and not (mobile and id_number and address):
+        try:
+            source = integration_services.personnel_contract_source(person.pk)
+        except Exception:
+            source = None
+        if isinstance(source, dict) and isinstance(source.get("fields"), dict):
+            fields = source["fields"]
+            mobile = (
+                mobile
+                or str(
+                    fields.get("手机号")
+                    or fields.get("联系电话")
+                    or fields.get("当前联系电话")
+                    or ""
+                ).strip()
+            )
+            id_number = (
+                id_number or str(fields.get("身份证号") or fields.get("证件号码") or "").strip()
+            )
+            address = (
+                address
+                or str(
+                    fields.get("通讯地址")
+                    or fields.get("联系地址")
+                    or fields.get("当前联系地址")
+                    or ""
+                ).strip()
+            )
+
+    return {"mobile": mobile, "id_number": id_number, "address": address}
+
+
+def _resolve_offer_snapshot(
+    *,
+    onboarding: PendingOnboarding | None,
+    person: Person | None,
+) -> OfferCompensationSnapshot | None:
+    case = onboarding
+    if case is None and person is not None:
+        case = (
+            PendingOnboarding.objects.filter(person_id=person.pk, status="ACTIVE")
+            .order_by("-pk")
+            .first()
+        )
+    if case is None:
+        return None
+    details = case.details if isinstance(case.details, dict) else {}
+    rn = str(details.get("recruitment_number") or "").strip()
+    if not rn:
+        return None
+    return OfferCompensationSnapshot.objects.filter(
+        recruitment_number=rn, approval_status="通过"
+    ).first()
+
+
+def _format_pam_component(value: Decimal | None, empty_display: str) -> str:
+    if value is None or value == Decimal("0"):
+        return empty_display if empty_display in {"0", "/"} else "0"
+    return format_decimal_compact(value)
+
+
+def _employment_checkboxes(employment_type: str) -> dict[str, str]:
+    et = _canonical_employment_type(employment_type)
+    return {
+        "全职勾选": "☑" if et == "FULL_TIME" else "☐",
+        "实习勾选": "☑" if et in {"STUDENT_INTERN", "FORMER_INTERN"} else "☐",
+        "兼职勾选": "☑" if et == "PART_TIME_LABOR" else "☐",
+        "劳务勾选": "☑" if et in {"CONTRACTOR", "REEMPLOYED"} else "☐",
+    }
+
+
+def _has_in_flight_or_signed_duplicate(
+    *,
+    entry_source: str,
+    person_id: int | None,
+    onboarding_id: int | None,
+    renewal_id: int | None,
+    contract_type: str,
+) -> str | None:
+    """Enforce §9.2 in-flight deduplication redlines across all 3 entries."""
+
+    if entry_source == ContractDispatchBatch.EntrySource.ONBOARDING_LIST and onboarding_id:
+        existing_contracts = EmploymentContract.objects.filter(
+            status="ACTIVE",
+            details__onboarding_id=onboarding_id,
+        ).only("id", "details")
+        for c in existing_contracts:
+            state = str((c.details or {}).get("state") or "")
+            if state in IN_FLIGHT_CONTRACT_STATES or state in SIGNED_CONTRACT_STATES:
+                return "该入职单已存在在途或已签署主合同，禁止重复发起"
+        if ContractDispatchBatchItem.objects.filter(
+            onboarding_id=onboarding_id,
+            item_status__in=ACTIVE_DISPATCH_ITEM_STATUSES
+            | {ContractDispatchBatchItem.ItemStatus.SIGNED},
+        ).exists():
+            return "该入职单已存在在途或已签署批次发单记录，禁止重复发起"
+
+    if entry_source == ContractDispatchBatch.EntrySource.RENEWAL_LIST and renewal_id:
+        existing_contracts = EmploymentContract.objects.filter(
+            status="ACTIVE",
+            details__renewal_id=renewal_id,
+        ).only("id", "details")
+        for c in existing_contracts:
+            state = str((c.details or {}).get("state") or "")
+            if state in IN_FLIGHT_CONTRACT_STATES or state in SIGNED_CONTRACT_STATES:
+                return "该续签单已存在在途或已签署续签合同，禁止重复发起"
+        if ContractDispatchBatchItem.objects.filter(
+            renewal_id=renewal_id,
+            item_status__in=ACTIVE_DISPATCH_ITEM_STATUSES
+            | {ContractDispatchBatchItem.ItemStatus.SIGNED},
+        ).exists():
+            return "该续签单已存在在途或已签署批次发单记录，禁止重复发起"
+
+    if (
+        entry_source == ContractDispatchBatch.EntrySource.CONTRACT_MANAGEMENT
+        and person_id
+        and contract_type
+    ):
+        existing_contracts = EmploymentContract.objects.filter(
+            status="ACTIVE",
+            details__person_id=person_id,
+            details__contract_type=contract_type,
+        ).only("id", "details")
+        for c in existing_contracts:
+            state = str((c.details or {}).get("state") or "")
+            if state in IN_FLIGHT_CONTRACT_STATES:
+                return f"该员工已有在途的「{contract_type}」签署任务，禁止同类型并行重发"
+        if ContractDispatchBatchItem.objects.filter(
+            person_id=person_id,
+            template_version__template__contract_type=contract_type,
+            item_status__in=ACTIVE_DISPATCH_ITEM_STATUSES,
+        ).exists():
+            return f"该员工已有排队或发送中的「{contract_type}」发单任务，禁止同类型并行重发"
+
+    return None
+
+
+def _compute_preflight_fingerprint(
+    *,
+    entry_source: str,
+    selection_mode: str,
+    default_template_id: int | None,
+    items: list[dict[str, Any]],
+) -> str:
+    canonical = {
+        "entry_source": entry_source,
+        "selection_mode": selection_mode,
+        "default_template_id": default_template_id,
+        "items": [
+            {
+                "item_key": row["item_key"],
+                "person_id": row["person_id"],
+                "onboarding_id": row["onboarding_id"],
+                "renewal_id": row["renewal_id"],
+                "scene": row["scene"],
+                "company_id": row["company_id"],
+                "signing_entity_config_id": row["signing_entity_config_id"],
+                "template_version_id": row["template_version_id"],
+                "skip": row["skip"],
+                "blocked": row["blocked"],
+                "template_switch_reason": row["template_switch_reason"],
+                "resolved_fields": row["resolved_fields"],
+            }
+            for row in items
+        ],
+    }
+    raw = json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+@sensitive_variables()
+def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
+    """Run full preflight validation, rule matching, field resolution, and fingerprint hashing."""
+
+    _require_dispatch(actor)
+
+    entry_source = str(payload.get("entry_source") or "").strip().upper()
+    if entry_source not in ContractDispatchBatch.EntrySource.values:
+        raise HttpError(422, "不支持的批量发合同来源入口")
+
+    selection_mode = (
+        str(payload.get("selection_mode") or ContractDispatchBatch.SelectionMode.RULE_MATCHED)
+        .strip()
+        .upper()
+    )
+    if selection_mode not in ContractDispatchBatch.SelectionMode.values:
+        raise HttpError(422, "不支持的模板选择模式")
+
+    raw_items = payload.get("items") or []
+    if not isinstance(raw_items, list) or len(raw_items) == 0:
+        raise HttpError(422, "请至少选择 1 名发送人员")
+    if len(raw_items) > MAX_BATCH_SIZE:
+        raise HttpError(422, f"单批最多 {MAX_BATCH_SIZE} 人，当前 {len(raw_items)} 人，请分批发送")
+
+    default_template_id = payload.get("default_template_id")
+    default_template: ContractTemplate | None = None
+    if default_template_id is not None:
+        default_template = (
+            ContractTemplate.objects.select_related("current_version")
+            .filter(pk=default_template_id)
+            .first()
+        )
+        if default_template is None:
+            raise HttpError(404, "所选默认合同模板不存在")
+    if selection_mode == ContractDispatchBatch.SelectionMode.UNIFIED_TEMPLATE and (
+        default_template is None
+        or default_template.status != ContractTemplate.Status.PUBLISHED
+        or not default_template.current_version_id
+    ):
+        raise HttpError(422, "统一模板模式必须选择一个已发布且含有效版本的合同模板")
+
+    # Preload active rules & signing entity configs to avoid N+1 queries
+    all_rules = list(
+        ContractDispatchRule.objects.select_related("template", "template__current_version")
+        .filter(
+            is_enabled=True,
+            template__status=ContractTemplate.Status.PUBLISHED,
+            template__current_version__isnull=False,
+        )
+        .order_by("priority", "id")
+    )
+    entity_configs_by_company = {
+        cfg.company_id: cfg
+        for cfg in ContractSigningEntityConfig.objects.select_related("company").all()
+    }
+    templates_cache: dict[int, ContractTemplate] = {}
+    if default_template is not None:
+        templates_cache[default_template.pk] = default_template
+
+    def _get_template(tid: int) -> ContractTemplate | None:
+        if tid not in templates_cache:
+            tpl = ContractTemplate.objects.select_related("current_version").filter(pk=tid).first()
+            if tpl is not None:
+                templates_cache[tid] = tpl
+        return templates_cache.get(tid)
+
+    preflight_rows: list[dict[str, Any]] = []
+    all_vars_order: list[str] = []
+    all_vars_seen: set[str] = set()
+
+    for idx, raw_item in enumerate(raw_items):
+        item_key = str(raw_item.get("item_key") or f"row-{idx}").strip()
+        person_id = raw_item.get("person_id")
+        onboarding_id = raw_item.get("onboarding_id")
+        renewal_id = raw_item.get("renewal_id")
+        scene = str(raw_item.get("scene") or _ENTRY_DEFAULT_SCENE[entry_source]).strip().upper()
+        if scene not in ContractDispatchRule.Scene.values:
+            scene = _ENTRY_DEFAULT_SCENE[entry_source]
+        skip = bool(raw_item.get("skip", False))
+        skip_reason = str(raw_item.get("skip_reason") or "").strip()[:255]
+        template_switch_reason = str(raw_item.get("template_switch_reason") or "").strip()[:255]
+        raw_overrides = (
+            dict(raw_item.get("field_overrides"))
+            if isinstance(raw_item.get("field_overrides"), dict)
+            else {}
+        )
+        field_overrides = {
+            str(k).strip(): str(v)
+            for k, v in raw_overrides.items()
+            if isinstance(k, str) and k.strip() and v is not None
+        }
+
+        blockers: list[str] = []
+        missing_fields: list[str] = []
+
+        onboarding: PendingOnboarding | None = None
+        if onboarding_id is not None:
+            onboarding = (
+                PendingOnboarding.objects.select_related(
+                    "person",
+                    "person__company",
+                    "person__organization",
+                    "person__position",
+                    "person__work_location_ref",
+                    "work_location",
+                )
+                .filter(pk=onboarding_id)
+                .first()
+            )
+            if onboarding is None:
+                blockers.append("入职记录不存在")
+
+        renewal: ContractRenewal | None = None
+        if renewal_id is not None:
+            renewal = ContractRenewal.objects.filter(pk=renewal_id).first()
+            if renewal is None:
+                blockers.append("续签记录不存在")
+
+        person: Person | None = None
+        if person_id is not None:
+            person = (
+                Person.objects.select_related(
+                    "company", "organization", "position", "work_location_ref"
+                )
+                .filter(pk=person_id)
+                .first()
+            )
+        elif onboarding is not None and onboarding.person_id:
+            person = onboarding.person
+        elif renewal is not None:
+            r_pid = (renewal.details or {}).get("person_id")
+            if isinstance(r_pid, int):
+                person = (
+                    Person.objects.select_related(
+                        "company", "organization", "position", "work_location_ref"
+                    )
+                    .filter(pk=r_pid)
+                    .first()
+                )
+
+        if person is None and onboarding is None:
+            blockers.append("未找到目标员工档案")
+
+        # Determine company, org, position, employment_type
+        company_id: int | None = raw_item.get("company_id")
+        if company_id is None and person is not None:
+            company_id = person.company_id
+        if company_id is None and renewal is not None:
+            rc = (renewal.details or {}).get("company_id")
+            if isinstance(rc, int):
+                company_id = rc
+        if company_id is None and onboarding is not None:
+            oc = (onboarding.details or {}).get("company_id")
+            if isinstance(oc, int):
+                company_id = oc
+
+        company_obj: Organization | None = None
+        if company_id is not None:
+            if (
+                person is not None
+                and person.company_id == company_id
+                and person.company is not None
+            ):
+                company_obj = person.company
+            else:
+                company_obj = Organization.objects.filter(pk=company_id).first()
+
+        # Signing entity config check (NEVER fall back to default parent company seal)
+        entity_cfg = entity_configs_by_company.get(company_id) if company_id else None
+        if company_id is None or company_obj is None:
+            blockers.append("缺少签约主体公司信息，无法确定合同甲方")
+        elif (
+            entity_cfg is None
+            or not entity_cfg.is_enabled
+            or not entity_cfg.silent_sign_enabled
+            or not (entity_cfg.fadada_corp_open_id or "").strip()
+            or not (entity_cfg.default_seal_id or "").strip()
+        ):
+            blockers.append(
+                f"签约主体「{company_obj.organization_name}」未启用法大大电子签或未授权静默盖章，"
+                "请先在签约主体配置页完成授权（严禁回退母公司公章）"
+            )
+
+        department_id = person.organization_id if person else None
+        department_name = (
+            person.organization.organization_name if person and person.organization_id else ""
+        )
+        position_id = person.position_id if person else None
+        position_name = person.position.position_name if person and person.position_id else ""
+        employment_type = _canonical_employment_type(person.employment_type if person else "")
+        if not employment_type and onboarding is not None:
+            employment_type = _canonical_employment_type(
+                (onboarding.details or {}).get("employment_type")
+            )
+        work_location = ""
+        if person is not None:
+            work_location = (
+                person.work_location_ref.name
+                if person.work_location_ref_id
+                else (person.work_location or "")
+            )
+        elif onboarding is not None and onboarding.work_location_id:
+            work_location = onboarding.work_location.name
+
+        # Offer compensation vs Renewal salary
+        offer_snap: OfferCompensationSnapshot | None = None
+        renewal_salary_snap: dict[str, Any] = {}
+        pay_unit = ""
+        rule_salary_amount: Decimal | None = None
+
+        if scene == ContractDispatchRule.Scene.RENEWAL:
+            # STRICT REDLINE: Renewal NEVER reuses initial Offer compensation snapshot
+            if renewal is not None and isinstance(renewal.details, dict):
+                raw_sal = renewal.details.get("salary_snapshot")
+                if isinstance(raw_sal, dict):
+                    renewal_salary_snap = raw_sal
+                    unit_raw = str(raw_sal.get("unit") or "")
+                    if "天" in unit_raw or "日" in unit_raw or unit_raw.upper() == "DAILY":
+                        pay_unit = "DAILY"
+                    elif "时" in unit_raw or unit_raw.upper() == "HOURLY":
+                        pay_unit = "HOURLY"
+                    elif unit_raw:
+                        pay_unit = "MONTHLY"
+                    rule_salary_amount = _parse_decimal_or_none(
+                        raw_sal.get("regular_base_salary") or raw_sal.get("amount")
+                    )
+        else:
+            offer_snap = _resolve_offer_snapshot(onboarding=onboarding, person=person)
+            if offer_snap is not None:
+                pay_unit = offer_snap.inferred_pay_unit or ""
+                rule_salary_amount = (
+                    offer_snap.regular_base_salary
+                    if offer_snap.regular_base_salary is not None
+                    else offer_snap.probation_base_salary
+                )
+                if offer_snap.salary_parse_error:
+                    blockers.append(f"Offer 薪酬清洗异常：{offer_snap.salary_parse_error}")
+
+        # Template & rule resolution
+        matched_rule: ContractDispatchRule | None = None
+        chosen_template: ContractTemplate | None = None
+        template_switched = False
+        row_template_id = raw_item.get("template_id")
+
+        if selection_mode == ContractDispatchBatch.SelectionMode.UNIFIED_TEMPLATE:
+            chosen_template = (
+                _get_template(row_template_id) if row_template_id else default_template
+            )
+            if (
+                chosen_template is None
+                or chosen_template.status != ContractTemplate.Status.PUBLISHED
+                or not chosen_template.current_version_id
+            ):
+                blockers.append("所选合同模板未发布或无有效版本")
+        else:
+            dept_ancestors = _department_ancestor_ids(department_id)
+            for rule in all_rules:
+                if rule.scene != scene:
+                    continue
+                ok, _ = _evaluate_rule(
+                    rule,
+                    company_id=company_id,
+                    employment_type=employment_type,
+                    department_ancestors=dept_ancestors,
+                    position_id=position_id,
+                    position_name=position_name,
+                    pay_unit=pay_unit,
+                    salary_amount=rule_salary_amount,
+                )
+                if ok:
+                    matched_rule = rule
+                    break
+            if row_template_id is not None:
+                override_tpl = _get_template(row_template_id)
+                if (
+                    override_tpl is None
+                    or override_tpl.status != ContractTemplate.Status.PUBLISHED
+                    or not override_tpl.current_version_id
+                ):
+                    blockers.append("手动改选的合同模板未发布或无有效版本")
+                else:
+                    chosen_template = override_tpl
+                    if matched_rule is None or matched_rule.template_id != override_tpl.pk:
+                        template_switched = True
+                        if not template_switch_reason:
+                            blockers.append("切换非规则匹配模板必须填写切换原因")
+            elif matched_rule is not None:
+                chosen_template = matched_rule.template
+            else:
+                blockers.append(
+                    "UNMATCHED：未命中任何已启用合同发送规则，请配置规则或手动改选模板（严禁回退旧模板）"
+                )
+
+        template_version: ContractTemplateVersion | None = (
+            chosen_template.current_version if chosen_template else None
+        )
+        contract_type = chosen_template.contract_type if chosen_template else ""
+
+        # In-flight deduplication (§9.2)
+        dup_err = _has_in_flight_or_signed_duplicate(
+            entry_source=entry_source,
+            person_id=person.pk if person else None,
+            onboarding_id=onboarding.pk if onboarding else None,
+            renewal_id=renewal.pk if renewal else None,
+            contract_type=contract_type,
+        )
+        if dup_err:
+            blockers.append(dup_err)
+
+        # Build base system_fields
+        contact_id = _resolve_person_contact_identity(person=person, onboarding=onboarding)
+        person_name = (
+            person.name
+            if person
+            else str((onboarding.details or {}).get("name") or "")
+            if onboarding
+            else ""
+        )
+        employee_no = (person.employee_no or "") if person else ""
+
+        mapping_by_var: dict[str, dict[str, Any]] = {}
+        declared_vars: list[str] = []
+        if template_version is not None:
+            declared_vars = list(template_version.declared_variables or [])
+            for m in template_version.field_mappings or []:
+                if isinstance(m, dict) and isinstance(m.get("var"), str):
+                    mapping_by_var[m["var"].strip()] = m
+
+        # Term & start date resolution (§4.2 / §4.4)
+        term_cfg = (
+            dict(template_version.default_term_config_snapshot or {})
+            if template_version is not None
+            else {}
+        )
+        default_term_type = str(term_cfg.get("term_type") or "fixed")
+        default_years = term_cfg.get("contract_years", 3)
+        default_probation = term_cfg.get("probation_months", 3)
+
+        base_start_date: date | None = None
+        if scene == ContractDispatchRule.Scene.RENEWAL:
+            if renewal is not None and isinstance(renewal.details, dict):
+                base_start_date = _parse_date_flexible(renewal.details.get("renewal_starts_on"))
+                if base_start_date is None:
+                    orig = renewal.details.get("original_contract") or {}
+                    orig_end = _parse_date_flexible(
+                        orig.get("ends_on") if isinstance(orig, dict) else None
+                    )
+                    if orig_end is not None:
+                        base_start_date = orig_end + timedelta(days=1)
+        else:
+            # ONBOARDING: STRICTLY training start date only (never hire_date/activation/today)
+            base_start_date = _resolve_training_start_date(onboarding=onboarding, person=person)
+
+        # Compute base system term values
+        system_fields: dict[str, str] = {
+            "公司名称": company_obj.organization_name if company_obj else "",
+            "法定代表人": (entity_cfg.legal_representative or "") if entity_cfg else "",
+            "公司注册地址": (entity_cfg.registered_address or "") if entity_cfg else "",
+            "公司联系电话": (entity_cfg.contact_phone or "") if entity_cfg else "",
+            "员工姓名": person_name,
+            "员工编号": employee_no,
+            "手机号": contact_id["mobile"],
+            "身份证号": contact_id["id_number"],
+            "通讯地址": contact_id["address"],
+            "岗位名称": position_name,
+            "所属部门": department_name,
+            "工作地点": work_location,
+            "入职日期": format_cn_date(person.hire_date) if person and person.hire_date else "",
+            **_employment_checkboxes(employment_type),
+        }
+
+        if base_start_date is not None:
+            term_res = compute_contract_term_dates(
+                start_date=base_start_date,
+                contract_years=None if default_term_type == "open_ended" else default_years,
+                probation_months=default_probation,
+                term_type=default_term_type,
+            )
+            system_fields["合同开始日期"] = format_cn_date(term_res["contract_start_date"])
+            system_fields["合同结束日期"] = format_cn_date(term_res["contract_end_date"])
+            system_fields["合同年限"] = (
+                ""
+                if term_res["term_type"] == "open_ended"
+                else format_decimal_compact(default_years)
+            )
+            system_fields["试用期月数"] = term_res["probation_months_display"]
+            system_fields["试用期开始日期"] = (
+                format_cn_date(term_res["probation_start_date"])
+                if term_res["probation_start_date"]
+                else "/"
+            )
+            system_fields["试用期结束日期"] = (
+                format_cn_date(term_res["probation_end_date"])
+                if term_res["probation_end_date"]
+                else "/"
+            )
+        else:
+            system_fields["合同开始日期"] = ""
+            system_fields["合同结束日期"] = ""
+            system_fields["合同年限"] = (
+                ""
+                if default_term_type == "open_ended" or default_years is None
+                else format_decimal_compact(default_years)
+            )
+            system_fields["试用期月数"] = (
+                "/"
+                if default_probation is None or Decimal(str(default_probation)) <= 0
+                else format_decimal_compact(default_probation)
+            )
+            system_fields["试用期开始日期"] = "/" if system_fields["试用期月数"] == "/" else ""
+            system_fields["试用期结束日期"] = "/" if system_fields["试用期月数"] == "/" else ""
+
+        # Compensation population
+        p_empty = str(mapping_by_var.get("P基础底薪", {}).get("empty_display", "0") or "0")
+        a_empty = str(mapping_by_var.get("A能力补贴", {}).get("empty_display", "0") or "0")
+        m_empty = str(mapping_by_var.get("M管理责任补贴", {}).get("empty_display", "0") or "0")
+
+        if scene == ContractDispatchRule.Scene.RENEWAL:
+            sal_amt = _parse_decimal_or_none(
+                renewal_salary_snap.get("regular_base_salary") or renewal_salary_snap.get("amount")
+            )
+            prob_amt = _parse_decimal_or_none(renewal_salary_snap.get("probation_base_salary"))
+            if sal_amt is not None and sal_amt > 0:
+                if pay_unit == "DAILY":
+                    system_fields["日薪"] = format_decimal_compact(sal_amt)
+                elif pay_unit == "HOURLY":
+                    system_fields["时薪"] = format_decimal_compact(sal_amt)
+                else:
+                    system_fields["转正基本工资"] = format_decimal_compact(sal_amt)
+                    system_fields["转正基本工资大写"] = amount_to_rmb_upper(sal_amt)
+            if prob_amt is not None and prob_amt > 0:
+                system_fields["试用期基本工资"] = format_decimal_compact(prob_amt)
+                system_fields["试用期基本工资大写"] = amount_to_rmb_upper(prob_amt)
+        elif offer_snap is not None and not offer_snap.salary_parse_error:
+            if offer_snap.regular_base_salary is not None:
+                if offer_snap.regular_base_salary > 0:
+                    system_fields["转正基本工资"] = format_decimal_compact(
+                        offer_snap.regular_base_salary
+                    )
+                    system_fields["转正基本工资大写"] = amount_to_rmb_upper(
+                        offer_snap.regular_base_salary
+                    )
+                    if offer_snap.inferred_pay_unit == "DAILY":
+                        system_fields["日薪"] = format_decimal_compact(
+                            offer_snap.regular_base_salary
+                        )
+                    elif offer_snap.inferred_pay_unit == "HOURLY":
+                        system_fields["时薪"] = format_decimal_compact(
+                            offer_snap.regular_base_salary
+                        )
+                elif "转正基本工资" in declared_vars:
+                    blockers.append("Offer 转正基本工资合计必须大于 0")
+            if offer_snap.probation_base_salary is not None:
+                if offer_snap.probation_base_salary > 0:
+                    system_fields["试用期基本工资"] = format_decimal_compact(
+                        offer_snap.probation_base_salary
+                    )
+                    system_fields["试用期基本工资大写"] = amount_to_rmb_upper(
+                        offer_snap.probation_base_salary
+                    )
+                elif "试用期基本工资" in declared_vars:
+                    blockers.append("Offer 试用期基本工资合计必须大于 0")
+            system_fields["P基础底薪"] = _format_pam_component(offer_snap.regular_p, p_empty)
+            system_fields["A能力补贴"] = _format_pam_component(offer_snap.regular_a, a_empty)
+            system_fields["M管理责任补贴"] = _format_pam_component(offer_snap.regular_m, m_empty)
+
+        # Fill default_value from field_mappings for manual/custom vars if not yet set
+        for var_name in declared_vars:
+            if var_name not in system_fields:
+                m_cfg = mapping_by_var.get(var_name, {})
+                system_fields[var_name] = str(m_cfg.get("default_value") or "")
+
+        # Enforce server-side readonly guard on controlled fields
+        for k, v in field_overrides.items():
+            if k in CONTROLLED_READONLY_FIELDS and v != system_fields.get(k, ""):
+                raise HttpError(
+                    422,
+                    f"受控字段「{k}」为系统锁定只读字段，禁止人工覆盖",
+                )
+
+        # Apply overrides & dynamic recalculations (TC-05 term date联动)
+        resolved_fields = dict(system_fields)
+        for k, v in field_overrides.items():
+            if k not in CONTROLLED_READONLY_FIELDS:
+                resolved_fields[k] = v
+
+        # Recompute term dates when any term input was overridden
+        term_inputs_changed = any(
+            k in field_overrides for k in ("合同开始日期", "合同年限", "试用期月数")
+        )
+        if term_inputs_changed:
+            eff_start = _parse_date_flexible(resolved_fields.get("合同开始日期"))
+            eff_years_raw = resolved_fields.get("合同年限", "")
+            eff_years = _parse_decimal_or_none(eff_years_raw)
+            eff_prob_raw = resolved_fields.get("试用期月数", "")
+            eff_prob = _parse_decimal_or_none(eff_prob_raw)
+            if eff_start is not None:
+                try:
+                    recalc = compute_contract_term_dates(
+                        start_date=eff_start,
+                        contract_years=eff_years,
+                        probation_months=eff_prob,
+                        term_type="open_ended" if eff_years is None else "fixed",
+                    )
+                    resolved_fields["合同开始日期"] = format_cn_date(recalc["contract_start_date"])
+                    if "合同结束日期" not in field_overrides:
+                        resolved_fields["合同结束日期"] = format_cn_date(
+                            recalc["contract_end_date"]
+                        )
+                    resolved_fields["试用期月数"] = recalc["probation_months_display"]
+                    if "试用期开始日期" not in field_overrides:
+                        resolved_fields["试用期开始日期"] = (
+                            format_cn_date(recalc["probation_start_date"])
+                            if recalc["probation_start_date"]
+                            else "/"
+                        )
+                    if "试用期结束日期" not in field_overrides:
+                        resolved_fields["试用期结束日期"] = (
+                            format_cn_date(recalc["probation_end_date"])
+                            if recalc["probation_end_date"]
+                            else "/"
+                        )
+                except ValueError as exc:
+                    blockers.append(str(exc))
+
+        # Recompute RMB uppercase when salary amount was overridden manually
+        if "转正基本工资" in field_overrides and "转正基本工资大写" not in field_overrides:
+            reg_dec = _parse_decimal_or_none(resolved_fields.get("转正基本工资"))
+            if reg_dec is not None and reg_dec >= 0:
+                resolved_fields["转正基本工资大写"] = amount_to_rmb_upper(reg_dec)
+        if "试用期基本工资" in field_overrides and "试用期基本工资大写" not in field_overrides:
+            prob_dec = _parse_decimal_or_none(resolved_fields.get("试用期基本工资"))
+            if prob_dec is not None and prob_dec >= 0:
+                resolved_fields["试用期基本工资大写"] = amount_to_rmb_upper(prob_dec)
+
+        # Restrict resolved_fields & system_fields to declared template variables
+        target_vars = declared_vars if declared_vars else list(system_fields.keys())
+        field_metas: list[dict[str, Any]] = []
+        scoped_system: dict[str, str] = {}
+        scoped_resolved: dict[str, str] = {}
+
+        for var_name in target_vars:
+            if var_name not in all_vars_seen:
+                all_vars_seen.add(var_name)
+                all_vars_order.append(var_name)
+            m_cfg = mapping_by_var.get(var_name, {})
+            spec = CONTRACT_VARIABLE_REGISTRY.get(var_name)
+            source_type = str(m_cfg.get("source") or (spec.source_type if spec else "manual"))
+            required = bool(m_cfg.get("required", spec.default_required if spec else True))
+            empty_display = str(
+                m_cfg.get("empty_display")
+                if "empty_display" in m_cfg
+                else (spec.default_empty_display if spec else "")
+            )
+            readonly = var_name in CONTROLLED_READONLY_FIELDS
+            personal_unique = var_name in PERSONAL_UNIQUE_FIELDS
+
+            sys_val = str(system_fields.get(var_name, ""))
+            res_val = str(resolved_fields.get(var_name, ""))
+            is_missing = required and not res_val.strip()
+            if is_missing:
+                missing_fields.append(var_name)
+            scoped_system[var_name] = sys_val
+            scoped_resolved[var_name] = res_val
+            field_metas.append(
+                {
+                    "var": var_name,
+                    "source": source_type,
+                    "required": required,
+                    "readonly": readonly,
+                    "personal_unique": personal_unique,
+                    "system_value": sys_val,
+                    "resolved_value": res_val,
+                    "overridden": var_name in field_overrides and res_val != sys_val,
+                    "missing": is_missing,
+                    "empty_display": empty_display,
+                }
+            )
+
+        if missing_fields:
+            blockers.append(f"缺少必填字段：{'、'.join(missing_fields)}")
+
+        # Keep signer mobile in resolved_fields for Stage B Fadada call
+        if contact_id["mobile"] and "手机号" not in scoped_resolved:
+            scoped_resolved["手机号"] = contact_id["mobile"]
+        if not (scoped_resolved.get("手机号") or contact_id["mobile"]) and (
+            "手机号" not in missing_fields
+        ):
+            blockers.append("缺少员工手机号，无法通过法大大发送电子签署通知")
+
+        blocked = len(blockers) > 0
+        preflight_rows.append(
+            {
+                "item_key": item_key,
+                "person_id": person.pk if person else None,
+                "employee_no": employee_no,
+                "person_name": person_name,
+                "onboarding_id": onboarding.pk if onboarding else None,
+                "renewal_id": renewal.pk if renewal else None,
+                "scene": scene,
+                "company_id": company_id,
+                "company_name": company_obj.organization_name if company_obj else "",
+                "signing_entity_config_id": entity_cfg.pk if entity_cfg else None,
+                "employment_type": employment_type,
+                "department_name": department_name,
+                "position_name": position_name,
+                "matched_rule_id": matched_rule.pk if matched_rule else None,
+                "matched_rule_name": matched_rule.name if matched_rule else "",
+                "template_id": chosen_template.pk if chosen_template else None,
+                "template_code": chosen_template.code if chosen_template else "",
+                "template_name": chosen_template.name if chosen_template else "",
+                "contract_type": contract_type,
+                "template_version_id": template_version.pk if template_version else None,
+                "template_version_no": template_version.version_no if template_version else None,
+                "template_switched": template_switched,
+                "template_switch_reason": template_switch_reason,
+                "skip": skip,
+                "skip_reason": skip_reason,
+                "blocked": blocked,
+                "blockers": blockers,
+                "missing_fields": missing_fields,
+                "system_fields": scoped_system,
+                "field_overrides": field_overrides,
+                "resolved_fields": scoped_resolved,
+                "field_metas": field_metas,
+            }
+        )
+
+    skipped_count = sum(1 for r in preflight_rows if r["skip"])
+    blocked_count = sum(1 for r in preflight_rows if not r["skip"] and r["blocked"])
+    sendable_count = sum(1 for r in preflight_rows if not r["skip"] and not r["blocked"])
+
+    fingerprint = _compute_preflight_fingerprint(
+        entry_source=entry_source,
+        selection_mode=selection_mode,
+        default_template_id=default_template_id,
+        items=preflight_rows,
+    )
+
+    readonly_vars = [v for v in all_vars_order if v in CONTROLLED_READONLY_FIELDS]
+    editable_vars = [v for v in all_vars_order if v not in CONTROLLED_READONLY_FIELDS]
+    personal_unique_vars = [v for v in all_vars_order if v in PERSONAL_UNIQUE_FIELDS]
+
+    return {
+        "entry_source": entry_source,
+        "selection_mode": selection_mode,
+        "default_template_id": default_template_id,
+        "total_count": len(preflight_rows),
+        "sendable_count": sendable_count,
+        "blocked_count": blocked_count,
+        "skipped_count": skipped_count,
+        "preflight_fingerprint": fingerprint,
+        "all_variables": all_vars_order,
+        "editable_variables": editable_vars,
+        "readonly_variables": readonly_vars,
+        "personal_unique_variables": personal_unique_vars,
+        "items": preflight_rows,
+    }
+
+
+@sensitive_variables()
+def preview_contract_batch_pdf(
+    actor,
+    payload: dict[str, Any],
+    *,
+    converter=None,
+) -> tuple[bytes, int, str, int | None, str]:
+    """Render first sendable (or sample) person's real DOCX->PDF preview without Fadada."""
+
+    preflight = preflight_contract_batch(actor, payload)
+    sendable_rows = [row for row in preflight["items"] if not row["skip"] and not row["blocked"]]
+    if not sendable_rows:
+        raise HttpError(422, "当前无可预览的可发送人员，请先补齐异常字段")
+
+    sample_item_key = (payload.get("sample_item_key") or "").strip()
+    sample_person_id = payload.get("sample_person_id")
+    target = None
+    if sample_item_key:
+        target = next((r for r in sendable_rows if r["item_key"] == sample_item_key), None)
+    if target is None and sample_person_id is not None:
+        target = next((r for r in sendable_rows if r["person_id"] == sample_person_id), None)
+    if target is None:
+        target = sendable_rows[0]
+
+    version = ContractTemplateVersion.objects.filter(pk=target["template_version_id"]).first()
+    if version is None:
+        raise HttpError(404, "样例人员对应的合同模板版本不存在")
+
+    with default_storage.open(version.source_file_path, "rb") as fh:
+        source_bytes = fh.read()
+    try:
+        filled_docx = render_docx_bytes(source_bytes, target["resolved_fields"])
+        pdf_bytes, page_count, _ = convert_docx_to_pdf(filled_docx, converter=converter)
+    except ContractRenderError as exc:
+        raise HttpError(422, exc.message) from None
+
+    return (
+        pdf_bytes,
+        page_count,
+        preflight["preflight_fingerprint"],
+        target["person_id"],
+        target["item_key"],
+    )
+
+
+def _refresh_batch_counts(batch_id: int) -> None:
+    items = list(
+        ContractDispatchBatchItem.objects.filter(batch_id=batch_id).values_list(
+            "item_status", flat=True
+        )
+    )
+    queued = sum(
+        1
+        for st in items
+        if st
+        in {
+            ContractDispatchBatchItem.ItemStatus.QUEUED,
+            ContractDispatchBatchItem.ItemStatus.RENDERING,
+        }
+    )
+    dispatched = sum(
+        1
+        for st in items
+        if st
+        in {
+            ContractDispatchBatchItem.ItemStatus.SENT_TO_FADADA,
+            ContractDispatchBatchItem.ItemStatus.SIGNED,
+        }
+    )
+    failed = sum(1 for st in items if st == ContractDispatchBatchItem.ItemStatus.FAILED)
+    needs_review = sum(1 for st in items if st == ContractDispatchBatchItem.ItemStatus.NEEDS_REVIEW)
+    skipped = sum(1 for st in items if st == ContractDispatchBatchItem.ItemStatus.SKIPPED)
+    ContractDispatchBatch.objects.filter(pk=batch_id).update(
+        total_count=len(items),
+        queued_count=queued,
+        dispatched_count=dispatched,
+        failed_count=failed,
+        needs_review_count=needs_review,
+        skipped_count=skipped,
+        updated_at=timezone.now(),
+    )
+
+
+def _enqueue_dispatch_items(item_ids: list[int]) -> None:
+    from ..tasks import process_contract_dispatch_item_task
+
+    for item_id in item_ids:
+        process_contract_dispatch_item_task.delay(item_id)
+
+
+@sensitive_variables()
+def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
+    """Confirm and persist a batch dispatch atomically, then enqueue isolated Celery tasks."""
+
+    _require_dispatch(actor)
+
+    idempotency_key = str(payload.get("idempotency_key") or "").strip()
+    preview_fingerprint = str(payload.get("preview_fingerprint") or "").strip()
+    skip_blocked = bool(payload.get("skip_blocked", False))
+    if not idempotency_key:
+        raise HttpError(422, "缺少幂等键 idempotency_key")
+    if not preview_fingerprint:
+        raise HttpError(422, "必须先完成首人样例 PDF 预览再确认发送")
+
+    # Idempotent replay (TC-18)
+    existing = ContractDispatchBatch.objects.filter(idempotency_key=idempotency_key).first()
+    if existing is not None:
+        return get_contract_batch_detail(actor, existing.pk)
+
+    preflight = preflight_contract_batch(actor, payload)
+    if preflight["preflight_fingerprint"] != preview_fingerprint:
+        raise HttpError(
+            409,
+            "PREVIEW_STALE：预览后名单、模板或字段已发生变化，请返回重新预览样例 PDF 后再确认发送",
+        )
+
+    if preflight["blocked_count"] > 0 and not skip_blocked:
+        raise HttpError(
+            422,
+            f"存在 {preflight['blocked_count']} 条未通过预检的异常记录，"
+            "请先修正或勾选「跳过异常行」后再发送",
+        )
+
+    sendable_rows = [r for r in preflight["items"] if not r["skip"] and not r["blocked"]]
+    if not sendable_rows:
+        raise HttpError(422, "当前可发送人数为 0，无法提交发送批次")
+
+    sample_person_id = payload.get("sample_person_id") or sendable_rows[0]["person_id"]
+    skipped_summary = [
+        {
+            "item_key": r["item_key"],
+            "person_id": r["person_id"],
+            "reason": r["skip_reason"] or "；".join(r["blockers"]) or "人工跳过",
+        }
+        for r in preflight["items"]
+        if r["skip"] or r["blocked"]
+    ]
+
+    queued_item_ids: list[int] = []
+    try:
+        with transaction.atomic():
+            # Re-check idempotency inside transaction
+            existing_locked = ContractDispatchBatch.objects.filter(
+                idempotency_key=idempotency_key
+            ).first()
+            if existing_locked is not None:
+                return get_contract_batch_detail(actor, existing_locked.pk)
+
+            batch = ContractDispatchBatch.objects.create(
+                idempotency_key=idempotency_key,
+                entry_source=preflight["entry_source"],
+                selection_mode=preflight["selection_mode"],
+                default_template_id=preflight["default_template_id"],
+                sample_person_id=sample_person_id,
+                preview_fingerprint=preview_fingerprint,
+                confirmed_scope_summary={
+                    "sample_person_id": sample_person_id,
+                    "sendable_count": len(sendable_rows),
+                    "skipped_count": len(skipped_summary),
+                    "skipped_items": skipped_summary,
+                },
+                total_count=len(preflight["items"]),
+                queued_count=len(sendable_rows),
+                skipped_count=len(skipped_summary),
+                created_by=actor,
+            )
+
+            for row in preflight["items"]:
+                if row["skip"] or row["blocked"]:
+                    reason = (
+                        row["skip_reason"]
+                        if row["skip"] and row["skip_reason"]
+                        else ("；".join(row["blockers"]) if row["blocked"] else "人工跳过")
+                    )
+                    ContractDispatchBatchItem.objects.create(
+                        batch=batch,
+                        person_id=row["person_id"],
+                        onboarding_id=row["onboarding_id"],
+                        renewal_id=row["renewal_id"],
+                        scene=row["scene"],
+                        company_id=row["company_id"],
+                        signing_entity_config_id=row["signing_entity_config_id"],
+                        template_version_id=row["template_version_id"],
+                        matched_rule_id=row["matched_rule_id"],
+                        system_fields=row["system_fields"],
+                        field_overrides=row["field_overrides"],
+                        resolved_fields=row["resolved_fields"],
+                        template_switch_reason=row["template_switch_reason"],
+                        item_status=ContractDispatchBatchItem.ItemStatus.SKIPPED,
+                        error_code="BLOCKED_SKIPPED" if row["blocked"] else "USER_SKIPPED",
+                        error_message=reason[:500],
+                    )
+                    continue
+
+                starts_on = _parse_date_flexible(row["resolved_fields"].get("合同开始日期"))
+                ends_on = _parse_date_flexible(row["resolved_fields"].get("合同结束日期"))
+                is_main = is_main_contract({"contract_type": row["contract_type"]})
+                contract_details: dict[str, Any] = {
+                    "source": WORD_PDF_SOURCE,
+                    "state": "launch_pending",
+                    "person_id": row["person_id"],
+                    "onboarding_id": row["onboarding_id"],
+                    "renewal_id": row["renewal_id"],
+                    "scene": row["scene"],
+                    "company_id": row["company_id"],
+                    "signing_entity_config_id": row["signing_entity_config_id"],
+                    "contract_category": "MAIN" if is_main is not False else "AUXILIARY",
+                    "contract_type": row["contract_type"],
+                    "template_code": row["template_code"],
+                    "template_version_no": row["template_version_no"],
+                    "rendered_fields": row["resolved_fields"],
+                    "manual_override_keys": sorted(row["field_overrides"].keys()),
+                    "template_switch_reason": row["template_switch_reason"],
+                    "terms": {
+                        "term_type": "fixed" if ends_on else "open_ended",
+                        "starts_on": starts_on.isoformat() if starts_on else None,
+                        "ends_on": ends_on.isoformat() if ends_on else None,
+                    },
+                }
+                contract = EmploymentContract.objects.create(
+                    status="ACTIVE",
+                    render_mode="word_pdf",
+                    template_version_id=row["template_version_id"],
+                    dispatch_rule_id=row["matched_rule_id"],
+                    dispatch_batch=batch,
+                    details=contract_details,
+                )
+                item = ContractDispatchBatchItem.objects.create(
+                    batch=batch,
+                    person_id=row["person_id"],
+                    onboarding_id=row["onboarding_id"],
+                    renewal_id=row["renewal_id"],
+                    scene=row["scene"],
+                    company_id=row["company_id"],
+                    signing_entity_config_id=row["signing_entity_config_id"],
+                    template_version_id=row["template_version_id"],
+                    matched_rule_id=row["matched_rule_id"],
+                    contract=contract,
+                    system_fields=row["system_fields"],
+                    field_overrides=row["field_overrides"],
+                    resolved_fields=row["resolved_fields"],
+                    template_switch_reason=row["template_switch_reason"],
+                    item_status=ContractDispatchBatchItem.ItemStatus.QUEUED,
+                )
+                queued_item_ids.append(item.pk)
+
+            # Audit without any PII or salary values
+            audit_services.record_business_operation(
+                actor=actor,
+                action="contract_dispatch_batch.created",
+                object_type="contract_dispatch_batch",
+                object_id=str(batch.pk),
+                after={
+                    "entry_source": batch.entry_source,
+                    "selection_mode": batch.selection_mode,
+                    "total_count": batch.total_count,
+                    "queued_count": batch.queued_count,
+                    "skipped_count": batch.skipped_count,
+                    "preview_fingerprint": batch.preview_fingerprint,
+                },
+            )
+            transaction.on_commit(lambda: _enqueue_dispatch_items(list(queued_item_ids)))
+    except IntegrityError:
+        existing_after = ContractDispatchBatch.objects.filter(
+            idempotency_key=idempotency_key
+        ).first()
+        if existing_after is not None:
+            return get_contract_batch_detail(actor, existing_after.pk)
+        raise
+
+    return get_contract_batch_detail(actor, batch.pk)
+
+
+def _serialize_batch_summary(
+    batch: ContractDispatchBatch,
+    *,
+    names: dict[int, str],
+    signed_counts: dict[int, int],
+) -> dict[str, Any]:
+    return {
+        "id": batch.pk,
+        "idempotency_key": batch.idempotency_key,
+        "entry_source": batch.entry_source,
+        "selection_mode": batch.selection_mode,
+        "default_template_id": batch.default_template_id,
+        "default_template_name": batch.default_template.name if batch.default_template_id else "",
+        "sample_person_id": batch.sample_person_id,
+        "preview_fingerprint": batch.preview_fingerprint,
+        "confirmed_scope_summary": batch.confirmed_scope_summary or {},
+        "total_count": batch.total_count,
+        "queued_count": batch.queued_count,
+        "dispatched_count": batch.dispatched_count,
+        "failed_count": batch.failed_count,
+        "needs_review_count": batch.needs_review_count,
+        "skipped_count": batch.skipped_count,
+        "signed_count": signed_counts.get(batch.pk, 0),
+        "created_by_name": names.get(batch.created_by_id, "—") if batch.created_by_id else "—",
+        "created_at": batch.created_at,
+        "updated_at": batch.updated_at,
+    }
+
+
+def list_contract_batches(
+    actor,
+    *,
+    entry_source: str | None = None,
+    offset: int = 0,
+    limit: int = 20,
+) -> dict[str, Any]:
+    _require_batch_view(actor)
+    qs = ContractDispatchBatch.objects.select_related("default_template").order_by(
+        "-created_at", "-id"
+    )
+    if entry_source:
+        qs = qs.filter(entry_source=entry_source.strip().upper())
+    total = qs.count()
+    rows = list(qs[offset : offset + limit])
+    batch_ids = [b.pk for b in rows]
+    signed_counts: dict[int, int] = {}
+    if batch_ids:
+        for bid in ContractDispatchBatchItem.objects.filter(
+            batch_id__in=batch_ids,
+            item_status=ContractDispatchBatchItem.ItemStatus.SIGNED,
+        ).values_list("batch_id", flat=True):
+            signed_counts[bid] = signed_counts.get(bid, 0) + 1
+    names = iam.user_display_names({b.created_by_id for b in rows if b.created_by_id})
+    return {
+        "total": total,
+        "offset": offset,
+        "limit": limit,
+        "items": [
+            _serialize_batch_summary(b, names=names, signed_counts=signed_counts) for b in rows
+        ],
+    }
+
+
+def get_contract_batch_detail(
+    actor,
+    batch_id: int,
+    *,
+    item_status: str | None = None,
+) -> dict[str, Any]:
+    _require_batch_view(actor)
+    batch = (
+        ContractDispatchBatch.objects.select_related("default_template").filter(pk=batch_id).first()
+    )
+    if batch is None:
+        raise HttpError(404, "合同发送批次不存在")
+
+    items_qs = (
+        ContractDispatchBatchItem.objects.select_related(
+            "person",
+            "company",
+            "template_version",
+            "template_version__template",
+            "contract",
+        )
+        .filter(batch_id=batch.pk)
+        .order_by("id")
+    )
+    all_items = list(items_qs)
+    signed_count = sum(
+        1 for it in all_items if it.item_status == ContractDispatchBatchItem.ItemStatus.SIGNED
+    )
+    if item_status:
+        st = item_status.strip().upper()
+        visible_items = [it for it in all_items if it.item_status == st]
+    else:
+        visible_items = all_items
+
+    names = iam.user_display_names([batch.created_by_id] if batch.created_by_id else [])
+    summary = _serialize_batch_summary(batch, names=names, signed_counts={batch.pk: signed_count})
+
+    serialized_items: list[dict[str, Any]] = []
+    for it in visible_items:
+        c_details = (
+            it.contract.details if it.contract_id and isinstance(it.contract.details, dict) else {}
+        )
+        c_state = str(c_details.get("state") or "")
+        task_id = str(c_details.get("task_id") or "")
+        can_url = bool(
+            it.contract_id
+            and task_id
+            and it.item_status == ContractDispatchBatchItem.ItemStatus.SENT_TO_FADADA
+            and c_state in {"launched", "signing"}
+        )
+        serialized_items.append(
+            {
+                "id": it.pk,
+                "person_id": it.person_id,
+                "employee_no": (it.person.employee_no or "") if it.person_id else "",
+                "person_name": (
+                    it.person.name
+                    if it.person_id
+                    else str((it.resolved_fields or {}).get("员工姓名") or "")
+                ),
+                "onboarding_id": it.onboarding_id,
+                "renewal_id": it.renewal_id,
+                "scene": it.scene,
+                "company_id": it.company_id,
+                "company_name": it.company.organization_name if it.company_id else "",
+                "template_id": it.template_version.template_id if it.template_version_id else None,
+                "template_name": (
+                    it.template_version.template.name if it.template_version_id else ""
+                ),
+                "template_version_id": it.template_version_id,
+                "template_version_no": (
+                    it.template_version.version_no if it.template_version_id else None
+                ),
+                "contract_id": it.contract_id,
+                "contract_state": c_state,
+                "task_id": task_id,
+                "item_status": it.item_status,
+                "error_code": it.error_code,
+                "error_message": it.error_message,
+                "template_switch_reason": it.template_switch_reason,
+                "can_get_signing_url": can_url,
+                "created_at": it.created_at,
+                "updated_at": it.updated_at,
+            }
+        )
+
+    return {**summary, "items": serialized_items}
+
+
+# ---------------------------------------------------------------------------
+# 两段式执行器（Stage A 纯准备可重试 / Stage B 单次发射绝不重试）
+# ---------------------------------------------------------------------------
+
+
+def _build_fadada_create_payload(
+    *,
+    contract: EmploymentContract,
+    item: ContractDispatchBatchItem,
+    entity_cfg: ContractSigningEntityConfig,
+    version: ContractTemplateVersion,
+    file_id: str,
+    anchor_positions: dict[str, list[dict[str, Any]]],
+    page_count: int,
+    page_size: tuple[float, float],
+    launch_reference: str,
+) -> tuple[dict[str, Any], bool]:
+    anchors = normalize_sign_anchors(version.sign_anchors_snapshot or version.template.sign_anchors)
+    resolved = item.resolved_fields if isinstance(item.resolved_fields, dict) else {}
+    employee_name = str(
+        resolved.get("员工姓名") or (item.person.name if item.person_id else "")
+    ).strip()
+    employee_mobile = str(resolved.get("手机号") or "").strip()
+
+    employee_fields: list[dict[str, Any]] = []
+    corp_fields: list[dict[str, Any]] = []
+
+    for anchor_key in ("person_sign", "person_date", "corp_seal", "corp_date"):
+        cfg = anchors[anchor_key]
+        kw = cfg["keyword"]
+        hits = anchor_positions.get(kw) or []
+        match_mode = str(cfg.get("match_mode") or "all").lower()
+        selected_hits = (
+            hits[:1] if match_mode == "first" else (hits[-1:] if match_mode == "last" else hits)
+        )
+        offset_x = float(cfg.get("offset_x") or 0)
+        offset_y = float(cfg.get("offset_y") or 0)
+        field_type = str(cfg.get("field_type") or anchor_key)
+        order_no = int(cfg.get("order_no") or (1 if anchor_key.startswith("person_") else 2))
+
+        for hit_idx, hit in enumerate(selected_hits, start=1):
+            field_obj: dict[str, Any] = {
+                "fieldId": f"{anchor_key}_{hit_idx}",
+                "fieldType": field_type,
+                "fieldDocId": "1",
+                "position": {
+                    "positionMode": "pixel",
+                    "positionPageNo": int(hit["pageNo"]),
+                    "positionX": round(float(hit["x"]) + offset_x, 2),
+                    "positionY": round(float(hit["y"]) + offset_y, 2),
+                },
+            }
+            if anchor_key == "corp_seal":
+                field_obj["sealId"] = entity_cfg.default_seal_id
+            if order_no == 1:
+                employee_fields.append(field_obj)
+            else:
+                corp_fields.append(field_obj)
+
+    # Dynamic cross-page seal (TC-07)
+    cross_page_seal_applied = False
+    if version.enable_cross_page_seal_snapshot:
+        if page_count >= 2:
+            seal_id = (entity_cfg.cross_page_seal_id or "").strip() or entity_cfg.default_seal_id
+            cp_cfg = version.cross_page_seal_config_snapshot or {}
+            y_ratio = float(cp_cfg.get("position_y_ratio", 0.5))
+            page_range = str(cp_cfg.get("page_range") or "all")
+            page_w, page_h = page_size
+            corp_fields.append(
+                {
+                    "fieldId": "corp_seal_cross_page_1",
+                    "fieldType": "corp_seal_cross_page",
+                    "fieldDocId": "1",
+                    "sealId": seal_id,
+                    "position": {
+                        "positionMode": "pixel",
+                        "positionPageNo": page_range,
+                        "positionX": round(max(10.0, page_w - 20.0), 2),
+                        "positionY": round(page_h * y_ratio, 2),
+                    },
+                }
+            )
+            cross_page_seal_applied = True
+        else:
+            logger.info(
+                "contract_cross_page_seal_skipped contract_id=%s item_id=%s page_count=%s",
+                contract.pk,
+                item.pk,
+                page_count,
+            )
+
+    subject = f"{version.template.name}-{employee_name}"[:100]
+    payload: dict[str, Any] = {
+        "signTaskSubject": subject,
+        "initiator": {
+            "idType": "corp",
+            "openId": entity_cfg.fadada_corp_open_id,
+        },
+        "signInOrder": True,
+        "autoStart": True,
+        "autoFinish": True,
+        "transReferenceId": launch_reference,
+        "docs": [
+            {
+                "docId": "1",
+                "docName": f"{version.template.name}.pdf",
+                "docFileId": file_id,
+            }
+        ],
+        "actors": [
+            {
+                "actor": {
+                    "actorId": "employee",
+                    "actorType": "person",
+                    "actorName": employee_name,
+                    "permissions": ["sign"],
+                    "notification": {
+                        "sendNotification": True,
+                        "notifyWay": "mobile",
+                        "notifyAddress": employee_mobile,
+                    },
+                },
+                "signFields": employee_fields,
+                "signConfigInfo": {
+                    "orderNo": 1,
+                },
+            },
+            {
+                "actor": {
+                    "actorId": "company",
+                    "actorType": "corp",
+                    "actorOpenId": entity_cfg.fadada_corp_open_id,
+                    "actorName": entity_cfg.company.organization_name,
+                    "permissions": ["sign"],
+                },
+                "signFields": corp_fields,
+                "signConfigInfo": {
+                    "orderNo": 2,
+                    "freeLogin": True,
+                },
+            },
+        ],
+    }
+    return payload, cross_page_seal_applied
+
+
+class StageARetryableError(RuntimeError):
+    """Raised ONLY in Stage A (before /sign-task/create) so Celery can backoff-retry 10s/30s/90s."""
+
+
+@sensitive_variables()
+def process_contract_dispatch_item(
+    item_id: int,
+    *,
+    converter=None,
+    fadada_client=None,
+) -> dict[str, Any]:
+    """Execute Stage A (idempotent prepare) and Stage B (single-shot create_task, never retry)."""
+
+    item = (
+        ContractDispatchBatchItem.objects.select_related(
+            "batch",
+            "person",
+            "company",
+            "template_version",
+            "template_version__template",
+            "contract",
+        )
+        .filter(pk=item_id)
+        .first()
+    )
+    if item is None or item.contract_id is None or item.template_version_id is None:
+        return {"status": "missing"}
+    if item.item_status not in {
+        ContractDispatchBatchItem.ItemStatus.QUEUED,
+        ContractDispatchBatchItem.ItemStatus.RENDERING,
+    }:
+        return {"status": "ignored", "item_status": item.item_status}
+
+    contract = item.contract
+    c_details = contract.details if isinstance(contract.details, dict) else {}
+    if c_details.get("task_id"):
+        return {"status": "already_launched", "task_id": c_details["task_id"]}
+
+    entity_cfg = (
+        ContractSigningEntityConfig.objects.select_related("company")
+        .filter(pk=item.signing_entity_config_id, is_enabled=True, silent_sign_enabled=True)
+        .first()
+    )
+    if entity_cfg is None:
+        _mark_item_failed(
+            item.pk,
+            contract.pk,
+            item.batch_id,
+            error_code="ENTITY_CONFIG_INVALID",
+            error_message="签约主体电子签配置已失效或未启用静默签",
+        )
+        return {"status": "failed", "error_code": "ENTITY_CONFIG_INVALID"}
+
+    # Transition to RENDERING
+    ContractDispatchBatchItem.objects.filter(
+        pk=item.pk, item_status=ContractDispatchBatchItem.ItemStatus.QUEUED
+    ).update(item_status=ContractDispatchBatchItem.ItemStatus.RENDERING, updated_at=timezone.now())
+
+    # ---------------- Stage A: Pure idempotent preparation ----------------
+    version = item.template_version
+    try:
+        with default_storage.open(version.source_file_path, "rb") as fh:
+            source_bytes = fh.read()
+        filled_docx = render_docx_bytes(source_bytes, item.resolved_fields or {})
+        pdf_bytes, page_count, page_size = convert_docx_to_pdf(filled_docx, converter=converter)
+    except ContractRenderError as exc:
+        if exc.code in {"PDF_CONVERT_TIMEOUT", "PREVIEW_BUSY"}:
+            raise StageARetryableError(exc.message) from None
+        _mark_item_failed(
+            item.pk,
+            contract.pk,
+            item.batch_id,
+            error_code=exc.code,
+            error_message=exc.message,
+        )
+        return {"status": "failed", "error_code": exc.code}
+
+    anchors = normalize_sign_anchors(version.sign_anchors_snapshot or version.template.sign_anchors)
+    anchor_keywords = [cfg["keyword"] for cfg in anchors.values()]
+    try:
+        prep = integration_services.fadada_upload_and_query_keywords(
+            pdf_bytes=pdf_bytes,
+            file_name=f"{version.template.code}_v{version.version_no}.pdf",
+            keywords=anchor_keywords,
+            client=fadada_client,
+        )
+    except integration_services.FadadaWordPdfError as exc:
+        if exc.retryable:
+            raise StageARetryableError(exc.message) from None
+        _mark_item_failed(
+            item.pk,
+            contract.pk,
+            item.batch_id,
+            error_code=exc.code,
+            error_message=exc.message,
+        )
+        return {"status": "failed", "error_code": exc.code}
+
+    file_id = prep["file_id"]
+    positions = prep["positions"]
+    missing_anchors = [
+        f"{cfg.get('label') or key}（{cfg['keyword']}）"
+        for key, cfg in anchors.items()
+        if len(positions.get(cfg["keyword"]) or []) < 1
+    ]
+    if missing_anchors:
+        # 0 hits -> FAILED immediately; DO NOT call /sign-task/create (0 quota consumed)
+        _mark_item_failed(
+            item.pk,
+            contract.pk,
+            item.batch_id,
+            error_code="ANCHOR_NOT_FOUND",
+            error_message=f"法大大未能在 PDF 中找到必需签章锚点：{'、'.join(missing_anchors)}",
+        )
+        return {"status": "failed", "error_code": "ANCHOR_NOT_FOUND"}
+
+    # ---------------- Stage B: Single-shot /sign-task/create (NEVER auto-retry) ----------------
+    with transaction.atomic():
+        locked_contract = EmploymentContract.objects.select_for_update(of=("self",)).get(
+            pk=contract.pk
+        )
+        locked_item = ContractDispatchBatchItem.objects.select_for_update(of=("self",)).get(
+            pk=item.pk
+        )
+        locked_details = (
+            dict(locked_contract.details) if isinstance(locked_contract.details, dict) else {}
+        )
+        if locked_details.get("state") != "launch_pending" or locked_details.get("task_id"):
+            return {"status": "already_processed", "state": locked_details.get("state")}
+        launch_reference = str(locked_details.get("launch_reference") or uuid4().hex)
+        create_payload, cross_page_seal_applied = _build_fadada_create_payload(
+            contract=locked_contract,
+            item=locked_item,
+            entity_cfg=entity_cfg,
+            version=version,
+            file_id=file_id,
+            anchor_positions=positions,
+            page_count=page_count,
+            page_size=page_size,
+            launch_reference=launch_reference,
+        )
+        locked_details.update(
+            launch_reference=launch_reference,
+            fadada_file_id=file_id,
+            page_count=page_count,
+            cross_page_seal_applied=cross_page_seal_applied,
+            launch_attempted_at=timezone.now().isoformat(),
+        )
+        locked_contract.details = locked_details
+        locked_contract.save(update_fields=["details", "updated_at"])
+
+    # Execute /sign-task/create outside transaction; NEVER auto-retry on any error
+    try:
+        created = integration_services.fadada_create_word_pdf_sign_task(
+            create_payload,
+            client=fadada_client,
+        )
+    except integration_services.FadadaWordPdfError as exc:
+        if exc.outcome_unknown:
+            _mark_item_needs_review(
+                item.pk,
+                contract.pk,
+                item.batch_id,
+                item.person_id,
+                error_code=exc.code,
+                error_message=exc.message,
+            )
+            return {"status": "needs_review", "error_code": exc.code}
+        _mark_item_failed(
+            item.pk,
+            contract.pk,
+            item.batch_id,
+            error_code=exc.code,
+            error_message=exc.message,
+        )
+        return {"status": "failed", "error_code": exc.code}
+    except Exception:
+        _mark_item_needs_review(
+            item.pk,
+            contract.pk,
+            item.batch_id,
+            item.person_id,
+            error_code="FADADA_CREATE_UNKNOWN",
+            error_message="调用法大大创建签署任务时发生未知异常，已停止自动重发，请人工核对",
+        )
+        return {"status": "needs_review", "error_code": "FADADA_CREATE_UNKNOWN"}
+
+    sign_task_id = created["sign_task_id"]
+    now = timezone.now()
+    with transaction.atomic():
+        locked_contract = EmploymentContract.objects.select_for_update(of=("self",)).get(
+            pk=contract.pk
+        )
+        locked_item = ContractDispatchBatchItem.objects.select_for_update(of=("self",)).get(
+            pk=item.pk
+        )
+        next_details = dict(locked_contract.details or {})
+        next_details.update(
+            task_id=sign_task_id,
+            state="launched",
+            provider_status=created.get("raw_status") or "launched",
+            launched_at=now.isoformat(),
+        )
+        locked_contract.details = next_details
+        locked_contract.next_followup_at = now + FOLLOWUP_INTERVAL
+        locked_contract.save(update_fields=["details", "next_followup_at", "updated_at"])
+
+        locked_item.item_status = ContractDispatchBatchItem.ItemStatus.SENT_TO_FADADA
+        locked_item.error_code = ""
+        locked_item.error_message = ""
+        locked_item.save(update_fields=["item_status", "error_code", "error_message", "updated_at"])
+        _refresh_batch_counts(item.batch_id)
+        audit_services.record_business_operation(
+            actor=None,
+            action="employment_contract.word_pdf_launched",
+            object_type="employment_contract",
+            object_id=str(locked_contract.pk),
+            after={
+                "batch_id": item.batch_id,
+                "person_id": item.person_id,
+                "has_task": True,
+                "cross_page_seal_applied": cross_page_seal_applied,
+            },
+        )
+    return {
+        "status": "sent",
+        "task_id": sign_task_id,
+        "cross_page_seal_applied": cross_page_seal_applied,
+    }
+
+
+def _mark_item_failed(
+    item_id: int,
+    contract_id: int,
+    batch_id: int,
+    *,
+    error_code: str,
+    error_message: str,
+) -> None:
+    with transaction.atomic():
+        contract = EmploymentContract.objects.select_for_update(of=("self",)).get(pk=contract_id)
+        item = ContractDispatchBatchItem.objects.select_for_update(of=("self",)).get(pk=item_id)
+        details = dict(contract.details or {})
+        details.update(state="failed", error_code=error_code)
+        contract.details = details
+        contract.save(update_fields=["details", "updated_at"])
+
+        item.item_status = ContractDispatchBatchItem.ItemStatus.FAILED
+        item.error_code = error_code[:64]
+        item.error_message = error_message[:500]
+        item.save(update_fields=["item_status", "error_code", "error_message", "updated_at"])
+        _refresh_batch_counts(batch_id)
+        audit_services.record_business_operation(
+            actor=None,
+            action="employment_contract.word_pdf_failed",
+            object_type="employment_contract",
+            object_id=str(contract.pk),
+            after={"batch_id": batch_id, "error_code": error_code},
+        )
+
+
+def _mark_item_needs_review(
+    item_id: int,
+    contract_id: int,
+    batch_id: int,
+    person_id: int | None,
+    *,
+    error_code: str,
+    error_message: str,
+) -> None:
+    with transaction.atomic():
+        contract = EmploymentContract.objects.select_for_update(of=("self",)).get(pk=contract_id)
+        item = ContractDispatchBatchItem.objects.select_for_update(of=("self",)).get(pk=item_id)
+        details = dict(contract.details or {})
+        details.update(state="needs_review", error_code=error_code)
+        contract.details = details
+        contract.save(update_fields=["details", "updated_at"])
+
+        item.item_status = ContractDispatchBatchItem.ItemStatus.NEEDS_REVIEW
+        item.error_code = error_code[:64]
+        item.error_message = error_message[:500]
+        item.save(update_fields=["item_status", "error_code", "error_message", "updated_at"])
+        _refresh_batch_counts(batch_id)
+        audit_services.record_business_operation(
+            actor=None,
+            action="employment_contract.word_pdf_needs_review",
+            object_type="employment_contract",
+            object_id=str(contract.pk),
+            after={"batch_id": batch_id, "person_id": person_id, "error_code": error_code},
+        )
+    integration_services.notify_contract_needs_review(
+        contract_id=contract_id,
+        batch_id=batch_id,
+        person_id=person_id,
+        error_code=error_code,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 回调与 5 分钟轮询归档闭环
+# ---------------------------------------------------------------------------
+
+
+def _extract_task_status(detail: dict[str, Any]) -> str:
+    return (
+        str(detail.get("signTaskStatus") or detail.get("taskStatus") or detail.get("status") or "")
+        .strip()
+        .lower()
+    )
+
+
+def _advance_linked_business_state_on_signed(contract: EmploymentContract) -> None:
+    """Safely advance onboarding or renewal state on archived signature."""
+
+    details = contract.details if isinstance(contract.details, dict) else {}
+    person_id = details.get("person_id")
+    person = (
+        Person.objects.select_for_update(of=("self",)).filter(pk=person_id).first()
+        if isinstance(person_id, int)
+        else None
+    )
+
+    onboarding_id = details.get("onboarding_id")
+    if isinstance(onboarding_id, int):
+        case = (
+            PendingOnboarding.objects.select_for_update(of=("self",))
+            .filter(pk=onboarding_id, status="ACTIVE")
+            .first()
+        )
+        if case is not None:
+            c_det = dict(case.details or {})
+            if not c_det.get("local_exit") and not (c_det.get("local_account") or {}).get(
+                "abandoned_at"
+            ):
+                if c_det.get("direct_contract_status") != "signed":
+                    c_det["direct_contract_status"] = "signed"
+                    case.details = c_det
+                    case.save(update_fields=["details", "updated_at"])
+                if person is not None:
+                    if person.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING:
+                        person.employment_status = Person.EmploymentStatus.EMPLOYED
+                        person.save(update_fields=["employment_status", "updated_at"])
+                    elif person.employment_status in {
+                        Person.EmploymentStatus.LEAVING,
+                        Person.EmploymentStatus.LEFT,
+                    }:
+                        apply_late_signature_exit(contract)
+
+    renewal_id = details.get("renewal_id")
+    if isinstance(renewal_id, int):
+        renewal = (
+            ContractRenewal.objects.select_for_update(of=("self",))
+            .filter(pk=renewal_id, status="ACTIVE")
+            .first()
+        )
+        if renewal is not None:
+            r_det = dict(renewal.details or {})
+            if r_det.get("stage") in {"待人事办理", "人事办理中"}:
+                r_det["stage"] = "已完成"
+                r_det["new_contract_id"] = contract.pk
+                r_det["signed_at"] = details.get("signed_at")
+                renewal.details = r_det
+                renewal.save(update_fields=["details", "updated_at"])
+
+
+def _archive_signed_pdf_idempotent(
+    contract_id: int,
+    *,
+    pdf_bytes: bytes,
+    provider_status: str,
+    signed_at_iso: str,
+    contract_number: str = "",
+) -> bool:
+    """Persist signed PDF to TOS & update contract/batch/business state idempotently."""
+
+    # Pre-check outside storage write to avoid duplicate TOS uploads
+    current = EmploymentContract.objects.filter(pk=contract_id).only("id", "details").first()
+    if current is None:
+        return False
+    cur_details = current.details if isinstance(current.details, dict) else {}
+    if cur_details.get("state") == "archived" and cur_details.get("pdf_path"):
+        return False
+
+    pdf_sha256 = hashlib.sha256(pdf_bytes).hexdigest()
+    target_path = f"hr/contracts/word-pdf/{contract_id}/{pdf_sha256[:16]}.pdf"
+    saved_path = default_storage.save(target_path, ContentFile(pdf_bytes))
+
+    with transaction.atomic():
+        locked = EmploymentContract.objects.select_for_update(of=("self",)).get(pk=contract_id)
+        details = dict(locked.details or {})
+        if details.get("state") == "archived" and details.get("pdf_path"):
+            return False
+        details.update(
+            state="archived",
+            signing_status="signed",
+            provider_status=provider_status,
+            signed_at=signed_at_iso,
+            pdf_path=saved_path,
+            pdf_sha256=pdf_sha256,
+            archived_at=timezone.now().isoformat(),
+        )
+        if contract_number:
+            details["contract_number"] = contract_number
+        locked.details = details
+        locked.next_followup_at = None
+        locked.save(update_fields=["details", "next_followup_at", "updated_at"])
+
+        item = (
+            ContractDispatchBatchItem.objects.select_for_update(of=("self",))
+            .filter(contract_id=locked.pk)
+            .first()
+        )
+        if item is not None:
+            item.item_status = ContractDispatchBatchItem.ItemStatus.SIGNED
+            item.error_code = ""
+            item.error_message = ""
+            item.save(update_fields=["item_status", "error_code", "error_message", "updated_at"])
+            _refresh_batch_counts(item.batch_id)
+
+        _advance_linked_business_state_on_signed(locked)
+        audit_services.record_business_operation(
+            actor=None,
+            action="employment_contract.word_pdf_archived",
+            object_type="employment_contract",
+            object_id=str(locked.pk),
+            after={
+                "person_id": details.get("person_id"),
+                "pdf_sha256": pdf_sha256,
+            },
+        )
+    return True
+
+
+@sensitive_variables()
+def process_word_pdf_contract_followup(
+    contract_id: int,
+    *,
+    fadada_client=None,
+) -> dict[str, Any]:
+    """Read authoritative Fadada status for a word_pdf/external_claimed contract."""
+
+    contract = EmploymentContract.objects.filter(pk=contract_id, status="ACTIVE").first()
+    if contract is None:
+        return {"status": "missing"}
+    details = contract.details if isinstance(contract.details, dict) else {}
+    if details.get("state") == "archived" and details.get("pdf_path"):
+        return {"status": "already_archived"}
+    task_id = str(details.get("task_id") or "").strip()
+    if not task_id:
+        return {"status": "no_task_id"}
+
+    detail = integration_services.fadada_get_task_detail(task_id, client=fadada_client)
+    provider_status = _extract_task_status(detail)
+    signed_at_iso = str(
+        detail.get("finishTime") or detail.get("signedAt") or timezone.now().isoformat()
+    )
+    contract_number = str(detail.get("businessId") or detail.get("contractNo") or "").strip()
+
+    if provider_status in {"sign_completed", "finished"}:
+        owner_corp_open_id = ""
+        cfg_id = details.get("signing_entity_config_id")
+        if isinstance(cfg_id, int):
+            owner_corp_open_id = (
+                ContractSigningEntityConfig.objects.filter(pk=cfg_id)
+                .values_list("fadada_corp_open_id", flat=True)
+                .first()
+                or ""
+            )
+        pdf_bytes = integration_services.fadada_download_signed_pdf(
+            sign_task_id=task_id,
+            owner_corp_open_id=owner_corp_open_id,
+            client=fadada_client,
+        )
+        archived_now = _archive_signed_pdf_idempotent(
+            contract.pk,
+            pdf_bytes=pdf_bytes,
+            provider_status=provider_status,
+            signed_at_iso=signed_at_iso,
+            contract_number=contract_number,
+        )
+        return {"status": "archived" if archived_now else "already_archived"}
+
+    if provider_status in {"task_terminated", "expired", "revoked", "abolished"}:
+        with transaction.atomic():
+            locked = EmploymentContract.objects.select_for_update(of=("self",)).get(pk=contract.pk)
+            next_det = dict(locked.details or {})
+            next_det.update(
+                state="failed",
+                provider_status=provider_status,
+                provider_terminal=True,
+            )
+            locked.details = next_det
+            locked.next_followup_at = None
+            locked.save(update_fields=["details", "next_followup_at", "updated_at"])
+            item = (
+                ContractDispatchBatchItem.objects.select_for_update(of=("self",))
+                .filter(contract_id=locked.pk)
+                .first()
+            )
+            if item is not None:
+                item.item_status = ContractDispatchBatchItem.ItemStatus.FAILED
+                item.error_code = f"FADADA_{provider_status.upper()}"[:64]
+                item.error_message = f"法大大签署任务已终止（{provider_status}）"
+                item.save(
+                    update_fields=["item_status", "error_code", "error_message", "updated_at"]
+                )
+                _refresh_batch_counts(item.batch_id)
+        return {"status": "terminal_unsigned", "provider_status": provider_status}
+
+    # Still in progress -> schedule next 5-minute followup
+    EmploymentContract.objects.filter(pk=contract.pk).update(
+        next_followup_at=timezone.now() + FOLLOWUP_INTERVAL,
+        updated_at=timezone.now(),
+    )
+    return {"status": "pending", "provider_status": provider_status}
+
+
+def request_word_pdf_contract_followup(contract_id: int) -> bool:
+    from ..tasks import process_word_pdf_contract_followup_task
+
+    process_word_pdf_contract_followup_task.delay(contract_id)
+    return True
+
+
+@transaction.atomic
+def queue_word_pdf_contract_followups() -> int:
+    """5-minute sweep for in-flight word_pdf and external_claimed contracts."""
+
+    if getattr(settings, "CONTRACT_SIGNING_MODE", "hybrid") == "legacy_template":
+        return 0
+    now = timezone.now()
+    contracts = list(
+        EmploymentContract.objects.filter(
+            status="ACTIVE",
+            render_mode__in=["word_pdf", "external_claimed"],
+            details__state__in=["launched", "signing", "signed"],
+        )
+        .filter(Q(details__has_key="task_id") & ~Q(details__task_id__in=[None, ""]))
+        .filter(Q(next_followup_at__isnull=True) | Q(next_followup_at__lte=now))
+        .order_by(F("next_followup_at").asc(nulls_first=True), "pk")
+        .select_for_update(of=("self",), skip_locked=True)[:FOLLOWUP_BATCH_SIZE]
+    )
+    if not contracts:
+        return 0
+    ids = [c.pk for c in contracts]
+    EmploymentContract.objects.filter(pk__in=ids).update(next_followup_at=now + FOLLOWUP_INTERVAL)
+    transaction.on_commit(lambda: [request_word_pdf_contract_followup(cid) for cid in ids])
+    return len(ids)
+
+
+# ---------------------------------------------------------------------------
+# 外部法大大合同认领（三要素强校验）与催签链接（TC-08）
+# ---------------------------------------------------------------------------
+
+
+def _extract_corp_open_id_from_detail(detail: dict[str, Any]) -> str:
+    for container_key in ("ownerId", "initiator"):
+        obj = detail.get(container_key)
+        if isinstance(obj, dict) and obj.get("openId"):
+            return str(obj["openId"]).strip()
+    if detail.get("corpOpenId"):
+        return str(detail["corpOpenId"]).strip()
+    for actor in detail.get("actors") or []:
+        if not isinstance(actor, dict):
+            continue
+        inner = actor.get("actor") if isinstance(actor.get("actor"), dict) else actor
+        if str(inner.get("actorType") or "").lower() == "corp" and inner.get("actorOpenId"):
+            return str(inner["actorOpenId"]).strip()
+    return ""
+
+
+@sensitive_variables()
+def _extract_person_signers_from_detail(detail: dict[str, Any]) -> list[tuple[str, str]]:
+    signers: list[tuple[str, str]] = []
+    for actor in detail.get("actors") or []:
+        if not isinstance(actor, dict):
+            continue
+        inner = actor.get("actor") if isinstance(actor.get("actor"), dict) else actor
+        actor_type = str(inner.get("actorType") or "").lower()
+        if actor_type and actor_type != "person":
+            continue
+        name = str(
+            inner.get("actorName") or inner.get("signName") or actor.get("actorName") or ""
+        ).strip()
+        notif = inner.get("notification") if isinstance(inner.get("notification"), dict) else {}
+        mobile = str(
+            inner.get("accountName")
+            or inner.get("mobile")
+            or notif.get("notifyAddress")
+            or notif.get("sendTarget")
+            or actor.get("mobile")
+            or ""
+        ).strip()
+        if name or mobile:
+            signers.append((name, mobile))
+    return signers
+
+
+@sensitive_variables()
+def claim_external_fadada_contract(
+    actor,
+    payload: dict[str, Any],
+    *,
+    fadada_client=None,
+) -> dict[str, Any]:
+    """Claim an externally created Fadada sign task after strict 3-factor verification."""
+
+    _require_dispatch(actor)
+
+    person_id = int(payload["person_id"])
+    sign_task_id = str(payload.get("sign_task_id") or "").strip()
+    reason = str(payload.get("reason") or "").strip()
+    if not sign_task_id or not reason:
+        raise HttpError(422, "请填写法大大任务编号和认领原因")
+
+    person = Person.objects.select_related("company").filter(pk=person_id, status="ACTIVE").first()
+    if person is None:
+        raise HttpError(404, "目标员工不存在")
+
+    # Check #2 (early): global uniqueness of sign_task_id (409)
+    if EmploymentContract.objects.filter(details__task_id=sign_task_id).exists():
+        raise HttpError(409, "该法大大任务编号已绑定系统合同，禁止重复认领")
+
+    # Query authoritative Fadada task detail
+    try:
+        detail = integration_services.fadada_get_task_detail(sign_task_id, client=fadada_client)
+    except integration_services.FadadaWordPdfError as exc:
+        raise HttpError(502, exc.message) from None
+
+    # Check #1: corp_open_id matches an enabled ContractSigningEntityConfig
+    corp_open_id = _extract_corp_open_id_from_detail(detail)
+    cfg_qs = ContractSigningEntityConfig.objects.select_related("company").filter(
+        fadada_corp_open_id=corp_open_id,
+        is_enabled=True,
+    )
+    requested_company_id = payload.get("company_id")
+    if requested_company_id is not None:
+        cfg_qs = cfg_qs.filter(company_id=requested_company_id)
+    entity_cfg = cfg_qs.first() if corp_open_id else None
+    if entity_cfg is None:
+        raise HttpError(
+            422,
+            "三要素核验失败：该法大大任务的归属企业与系统已启用签约主体配置不一致",
+        )
+
+    # Check #3: signer name & mobile match target Person
+    onboarding = (
+        PendingOnboarding.objects.filter(pk=payload["onboarding_id"]).first()
+        if payload.get("onboarding_id")
+        else None
+    )
+    contact = _resolve_person_contact_identity(person=person, onboarding=onboarding)
+    expected_mobile = contact["mobile"]
+    signers = _extract_person_signers_from_detail(detail)
+    matched_signer = any(
+        s_name == person.name and expected_mobile and s_mobile == expected_mobile
+        for s_name, s_mobile in signers
+    )
+    if not matched_signer:
+        raise HttpError(
+            422,
+            "三要素核验失败：法大大任务签署人姓名或手机号与目标员工档案不一致",
+        )
+
+    provider_status = _extract_task_status(detail)
+    is_signed = provider_status in {"sign_completed", "finished"}
+    signed_at_iso = str(
+        detail.get("finishTime") or detail.get("signedAt") or timezone.now().isoformat()
+    )
+    contract_number = str(detail.get("businessId") or detail.get("contractNo") or "").strip()
+
+    pdf_bytes: bytes | None = None
+    if is_signed:
+        try:
+            pdf_bytes = integration_services.fadada_download_signed_pdf(
+                sign_task_id=sign_task_id,
+                owner_corp_open_id=entity_cfg.fadada_corp_open_id,
+                client=fadada_client,
+            )
+        except integration_services.FadadaWordPdfError as exc:
+            raise HttpError(502, exc.message) from None
+
+    starts_on = payload.get("starts_on")
+    ends_on = payload.get("ends_on")
+    contract_type = str(payload.get("contract_type") or "劳动合同").strip()
+
+    with transaction.atomic():
+        if (
+            EmploymentContract.objects.select_for_update()
+            .filter(details__task_id=sign_task_id)
+            .exists()
+        ):
+            raise HttpError(409, "该法大大任务编号已绑定系统合同，禁止重复认领")
+
+        contract = EmploymentContract.objects.create(
+            status="ACTIVE",
+            render_mode="external_claimed",
+            next_followup_at=None if is_signed else timezone.now() + FOLLOWUP_INTERVAL,
+            details={
+                "source": WORD_PDF_SOURCE,
+                "state": "launched",
+                "task_id": sign_task_id,
+                "person_id": person.pk,
+                "company_id": entity_cfg.company_id,
+                "signing_entity_config_id": entity_cfg.pk,
+                "onboarding_id": payload.get("onboarding_id"),
+                "renewal_id": payload.get("renewal_id"),
+                "contract_category": (
+                    "MAIN"
+                    if is_main_contract({"contract_type": contract_type}) is not False
+                    else "AUXILIARY"
+                ),
+                "contract_type": contract_type,
+                "provider_status": provider_status,
+                "claim_reason": reason,
+                "claimed_by_id": getattr(actor, "pk", None),
+                "claimed_at": timezone.now().isoformat(),
+                "terms": {
+                    "term_type": "fixed" if ends_on else "open_ended",
+                    "starts_on": starts_on.isoformat() if starts_on else None,
+                    "ends_on": ends_on.isoformat() if ends_on else None,
+                },
+            },
+        )
+        audit_services.record_business_operation(
+            actor=actor,
+            action="employment_contract.external_fadada_claimed",
+            object_type="employment_contract",
+            object_id=str(contract.pk),
+            after={
+                "person_id": person.pk,
+                "company_id": entity_cfg.company_id,
+                "has_task": True,
+                "already_signed": is_signed,
+            },
+            reason=reason,
+        )
+
+    archived = False
+    if is_signed and pdf_bytes is not None:
+        archived = _archive_signed_pdf_idempotent(
+            contract.pk,
+            pdf_bytes=pdf_bytes,
+            provider_status=provider_status,
+            signed_at_iso=signed_at_iso,
+            contract_number=contract_number,
+        )
+
+    contract.refresh_from_db()
+    return {
+        "contract_id": contract.pk,
+        "person_id": person.pk,
+        "sign_task_id": sign_task_id,
+        "company_id": entity_cfg.company_id,
+        "state": str((contract.details or {}).get("state") or "launched"),
+        "archived": archived,
+        "render_mode": contract.render_mode,
+    }
+
+
+@sensitive_variables()
+def get_contract_signing_url(
+    actor,
+    contract_id: int,
+    *,
+    fadada_client=None,
+) -> dict[str, Any]:
+    """Fetch employee H5 signing URL for an active in-flight contract and audit the call."""
+
+    _require_dispatch(actor)
+
+    contract = EmploymentContract.objects.filter(pk=contract_id, status="ACTIVE").first()
+    if contract is None:
+        raise HttpError(404, "合同记录不存在")
+    details = contract.details if isinstance(contract.details, dict) else {}
+    task_id = str(details.get("task_id") or "").strip()
+    state = str(details.get("state") or "")
+    if not task_id:
+        raise HttpError(409, "该合同尚未生成法大大签署任务，无法获取催签链接")
+    if state in {"archived", "signed", "failed"}:
+        raise HttpError(409, "该合同已归档或已终止，无需获取催签链接")
+
+    try:
+        signing_url = integration_services.fadada_get_signing_url(
+            sign_task_id=task_id,
+            actor_id="employee",
+            client=fadada_client,
+        )
+    except integration_services.FadadaWordPdfError as exc:
+        raise HttpError(502, exc.message) from None
+
+    audit_services.record_business_operation(
+        actor=actor,
+        action="employment_contract.signing_url_fetched",
+        object_type="employment_contract",
+        object_id=str(contract.pk),
+        after={"person_id": details.get("person_id"), "has_task": True},
+    )
+    return {
+        "contract_id": contract.pk,
+        "task_id": task_id,
+        "signing_url": signing_url,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 人员搜索与粘贴名单解析（去重 / 同名工号消歧 / 未匹配单列）
+# ---------------------------------------------------------------------------
+
+
+def _serialize_resolved_person(p: Person) -> dict[str, Any]:
+    return {
+        "person_id": p.pk,
+        "employee_no": p.employee_no or "",
+        "name": p.name,
+        "company_id": p.company_id,
+        "company_name": p.company.organization_name if p.company_id else "",
+        "department_name": p.organization.organization_name if p.organization_id else "",
+        "position_name": p.position.position_name if p.position_id else "",
+        "employment_type": p.employment_type or "",
+        "employment_status": p.employment_status or "",
+    }
+
+
+def resolve_contract_batch_people(actor, payload: dict[str, Any]) -> dict[str, Any]:
+    """Search or resolve pasted employee names/numbers with deduplication & disambiguation."""
+
+    _require_dispatch(actor)
+    qs = _visible_people_queryset(actor)
+
+    query = str(payload.get("query") or "").strip()
+    raw_lines = payload.get("raw_lines") or []
+    limit = min(max(int(payload.get("limit") or 50), 1), 200)
+
+    if not raw_lines:
+        if query:
+            qs = qs.filter(Q(name__icontains=query) | Q(employee_no__icontains=query))
+        people = list(qs.order_by("person_id")[:limit])
+        return {
+            "matched": [_serialize_resolved_person(p) for p in people],
+            "ambiguous": [],
+            "unmatched": [],
+            "duplicate_count": 0,
+        }
+
+    # Parse pasted lines: each line can be "张三", "MCE00001", or "张三 MCE00001" / "张三,MCE00001"
+    cleaned_lines = [str(line).strip() for line in raw_lines if str(line).strip()]
+    if not cleaned_lines:
+        return {"matched": [], "ambiguous": [], "unmatched": [], "duplicate_count": 0}
+
+    all_visible = list(qs.order_by("person_id"))
+    by_emp_no: dict[str, Person] = {
+        (p.employee_no or "").strip().upper(): p
+        for p in all_visible
+        if (p.employee_no or "").strip()
+    }
+    by_name: dict[str, list[Person]] = {}
+    for p in all_visible:
+        by_name.setdefault(p.name.strip(), []).append(p)
+
+    matched_map: dict[int, Person] = {}
+    matched_order: list[int] = []
+    ambiguous: list[dict[str, Any]] = []
+    unmatched: list[str] = []
+    duplicate_count = 0
+
+    for line in cleaned_lines:
+        parts = [tok.strip() for tok in re.split(r"[\s,，\t/]+", line) if tok.strip()]
+        found: Person | None = None
+        # 1. Try exact employee_no match on any token (disambiguates same-name lines!)
+        for tok in parts:
+            cand = by_emp_no.get(tok.upper())
+            if cand is not None:
+                found = cand
+                break
+
+        if found is not None:
+            if found.pk in matched_map:
+                duplicate_count += 1
+            else:
+                matched_map[found.pk] = found
+                matched_order.append(found.pk)
+            continue
+
+        # 2. Try exact name match
+        name_candidates = by_name.get(line) or (by_name.get(parts[0]) if parts else None) or []
+        if len(name_candidates) == 1:
+            p = name_candidates[0]
+            if p.pk in matched_map:
+                duplicate_count += 1
+            else:
+                matched_map[p.pk] = p
+                matched_order.append(p.pk)
+        elif len(name_candidates) > 1:
+            ambiguous.append(
+                {
+                    "token": line,
+                    "candidates": [_serialize_resolved_person(p) for p in name_candidates],
+                }
+            )
+        else:
+            unmatched.append(line)
+
+    return {
+        "matched": [_serialize_resolved_person(matched_map[pid]) for pid in matched_order],
+        "ambiguous": ambiguous,
+        "unmatched": unmatched,
+        "duplicate_count": duplicate_count,
+    }
