@@ -219,16 +219,20 @@ def _period(value: object) -> date | None:
     return date(int(year), number, 1) if 1 <= number <= 12 else None
 
 
-def _employee_no(value: object) -> str | None:
-    # 复核提示接受合规员工编号（含非 MCE 前缀工号），不回显疑似填错到工号栏的证件号。
+def _employee_no(value: object, *, doc: str | None = None) -> str | None:
+    # 复核提示接受合规员工编号（含 2.8.1 历史非 MCE 编号），但拒绝空白、身份证号或本人证件号。
     if not isinstance(value, str):
         return None
-    code = value.strip()
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{1,42}", code) or re.fullmatch(
-        r"[0-9]{15}|[0-9]{17}[0-9Xx]", code
-    ):
+    clean = value.strip()
+    if not clean or len(clean) > 64:
         return None
-    return code
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", clean):
+        return None
+    if re.fullmatch(r"\d{15}|\d{17}[\dXx]", clean):
+        return None
+    if doc and clean.upper() == doc.upper():
+        return None
+    return clean
 
 
 def _positive_id(value: object) -> bool:
@@ -239,7 +243,7 @@ def _hint(candidate: StatutoryCandidate) -> CandidateHint:
     doc = _document(candidate.document_number)
     wage = candidate.taxable_wage
     return CandidateHint(
-        _employee_no(candidate.employee_no),
+        _employee_no(candidate.employee_no, doc=doc),
         doc[-4:] if len(doc) > 4 else None,
         wage if isinstance(wage, Decimal) and wage.is_finite() else None,
         candidate.person_id,
@@ -391,7 +395,7 @@ class _Roster:
             return "tax_scope_unconfirmed", pool
         if (
             not _positive_id(c.person_id)
-            or not _employee_no(c.employee_no)
+            or not _employee_no(c.employee_no, doc=_document(c.document_number))
             or not _document(c.document_number)
         ):
             return "candidate_identity_incomplete", pool
@@ -536,7 +540,7 @@ def _row_check(
                 for c in pool[:20]
                 if c.tax_scope_verified
                 and _positive_id(c.person_id)
-                and _employee_no(c.employee_no)
+                and _employee_no(c.employee_no, doc=_document(c.document_number))
                 and _document(c.document_number)
                 and (entity, _document(c.document_number)) not in roster.conflicting_tax_docs
                 and c.person_id in verified

@@ -176,7 +176,7 @@ def cash_targets(actor, *, direction, search="", offset=0, limit=50):
     return {"total": rows.count(), "items": items, "field_access": projection.access("cash")}
 
 
-def resolve_links(actor, lines, *, income, lock=True):
+def resolve_links(actor, lines, *, income, lock=True, allow_revoked=False):
     """Authorize every target even on replay; amounts are checked after replay detection."""
     targets, keys = [], set()
     invoice_ids = set()
@@ -216,7 +216,9 @@ def resolve_links(actor, lines, *, income, lock=True):
         else:
             from modules.integration.services import finance_payment_target_for_cash_write
 
-            row = finance_payment_target_for_cash_write(actor, approval_id, lock=lock)
+            row = finance_payment_target_for_cash_write(
+                actor, approval_id, lock=lock, allow_revoked=allow_revoked
+            )
             if row["currency"] != "CNY":
                 raise HttpError(422, "本期仅支持人民币收支，外币审批不能关联人民币日记账")
             targets.append((line, row))

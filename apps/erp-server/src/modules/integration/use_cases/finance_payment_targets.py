@@ -142,7 +142,7 @@ PAYMENT_TARGET_FIELDS = (
 )
 
 
-def finance_payment_target_error(row, *, config_validity=None):
+def finance_payment_target_error(row, *, config_validity=None, allow_revoked=False):
     """Read-only source eligibility shared by the affordance and cash command."""
     if row.approval_type not in PAYMENT_TYPES:
         return (422, "该审批类型不能关联支出")
@@ -152,6 +152,8 @@ def finance_payment_target_error(row, *, config_validity=None):
         return (409, "审批来源配置已变化，请核对后重新读取")
     if row.currency != "CNY":
         return (422, "本期仅支持人民币收支，外币审批不能关联人民币日记账")
+    if allow_revoked:
+        return None
     if row.approval_type == FinanceApprovalRecord.ApprovalType.PROJECT_PAYMENT and (
         row.conclusion != "APPROVED"
         or row.approved_amount is None
@@ -190,14 +192,14 @@ def require_cash_approval_release(actor, record_id, *, lock=True):
     _cash_approval(actor, record_id, lock=lock)
 
 
-def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
+def finance_payment_target_for_cash_write(actor, record_id, *, lock=False, allow_revoked=False):
     actor, row = _cash_approval(actor, record_id, lock=lock)
-    error = finance_payment_target_error(row)
+    error = finance_payment_target_error(row, allow_revoked=allow_revoked)
     if error:
         raise HttpError(*error)
     paid = finance_payment_totals([row.pk]).get(row.pk, ZERO)
     result = _target_out(row, paid)
-    if row.approval_type == "EXPENSE_CLAIM":
+    if row.approval_type == "EXPENSE_CLAIM" and not allow_revoked:
         from modules.annotation.services import (
             expense_loan_offset_totals,
             finance_approval_net_cash_totals,

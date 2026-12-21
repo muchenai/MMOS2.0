@@ -436,6 +436,8 @@ def set_historical_contract_deleted(actor, contract_id, *, deleted, reason, expe
             contract.status = "ACTIVE"
             fields.append("status")
         contract.save(update_fields=fields)
+        if not deleted:
+            apply_historical_contract_exit(contract, _ledger_facts(contract))
         record_business_operation(
             actor=actor,
             action=(
@@ -701,6 +703,9 @@ def add_historical_contract(actor, payload, upload):
                 contract.details = {**contract.details, "pdf_path": saved_path}
                 contract.save(update_fields=["details", "updated_at"])
             apply_historical_contract_exit(contract, contract.details)
+            from modules.payroll import services as payroll_services
+
+            payroll_services.withdraw_person_calculated_drafts(person.pk)
             record_business_operation(
                 actor=actor,
                 action="employment_contract.historical_added",
@@ -771,6 +776,44 @@ def update_historical_contract(actor, contract_id, payload, upload):
                 and terms.get("starts_on") != facts["replacement_effective_on"]
             ):
                 raise HttpError(409, "续签合同开始日须与已登记的替代生效日一致")
+            if not provider_managed and not next_fields.get("signed_at"):
+                from ..models import ContractRenewal
+
+                linked_completed_renewal = bool(
+                    facts.get("replaces_contract_id")
+                    or ContractRenewal.objects.filter(
+                        status="ACTIVE",
+                        details__new_contract_id=contract.pk,
+                        details__stage="已完成",
+                    ).exists()
+                )
+                if linked_completed_renewal:
+                    raise HttpError(
+                        409, "已完成续签替代的合同不可清空签署时间，请核对续签与替代关系"
+                    )
+            cleared_stale_exit_link = False
+            exit_link = original_facts.get("exit_link") or {}
+            if (
+                payload.termination_effective_on is None
+                and exit_link.get("state") == "applied"
+                and exit_link.get("effective_on")
+                and terms.get("termination_effective_on") == exit_link.get("effective_on")
+            ):
+                auto_term = exit_link["effective_on"]
+                new_start = terms.get("starts_on")
+                new_end = terms.get("ends_on")
+                if (isinstance(new_start, str) and new_start > auto_term) or (
+                    isinstance(new_end, str) and new_end < auto_term
+                ):
+                    terms = dict(terms)
+                    prev_auto = exit_link.get("previous_termination")
+                    if isinstance(prev_auto, dict) and prev_auto.get("termination_effective_on"):
+                        terms.update(prev_auto)
+                    else:
+                        terms.pop("termination_effective_on", None)
+                        terms.pop("termination_source", None)
+                    next_fields["terms"] = terms
+                    cleared_stale_exit_link = True
             if payload.termination_effective_on is not None and not provider_managed:
                 exit_link = facts.get("exit_link") or {}
                 if (
@@ -791,6 +834,8 @@ def update_historical_contract(actor, contract_id, payload, upload):
                 ):
                     raise HttpError(422, "终止日期必须在已核验的合同有效期内")
             changed = [key for key in next_fields if next_fields[key] != facts.get(key)]
+            if cleared_stale_exit_link and "terms" not in changed:
+                changed.append("terms")
             if "contract_number" in changed and _number_is_in_use(
                 person_id, next_fields["contract_number"], excluding=contract_id
             ):
@@ -798,6 +843,17 @@ def update_historical_contract(actor, contract_id, payload, upload):
             previous_path = _ledger_pdf_path(contract)
             current_path = previous_path
             updated = dict(original_facts)
+            if cleared_stale_exit_link:
+                updated.pop("exit_link", None)
+                if isinstance(updated.get("terms"), dict):
+                    raw_terms = dict(updated["terms"])
+                    prev_auto = exit_link.get("previous_termination")
+                    if isinstance(prev_auto, dict) and prev_auto.get("termination_effective_on"):
+                        raw_terms.update(prev_auto)
+                    else:
+                        raw_terms.pop("termination_effective_on", None)
+                        raw_terms.pop("termination_source", None)
+                    updated["terms"] = raw_terms
             if provider_managed:
                 if changed:
                     # Store corrected dates independently of past and future signing receipts.
@@ -827,6 +883,9 @@ def update_historical_contract(actor, contract_id, payload, upload):
                 if not apply_historical_contract_exit(contract, _ledger_facts(contract)):
                     updated["historical_revision"] = revision + 1
                     contract.save(update_fields=["details", "updated_at"])
+                from modules.payroll import services as payroll_services
+
+                payroll_services.withdraw_person_calculated_drafts(person_id)
                 before, after = _historical_delta(
                     facts, _ledger_facts(contract), previous_path, current_path
                 )

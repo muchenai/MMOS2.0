@@ -83,6 +83,8 @@ def is_main_contract(details: dict) -> bool | None:
 
 def _signed(contract) -> bool:
     details = contract.details if isinstance(contract.details, dict) else {}
+    if details.get("terminal_result_conflict") is True:
+        return False
     # 法大大直签写 state，历史手工台账可能只写 signing_status，两种口径都要认。
     return (
         details.get("state") in SIGNED_STATES
@@ -229,13 +231,18 @@ def terminate_main_contracts_for_exit(
         "unknown": 0,
         "failed": 0,
     }
+    from .historical_contracts import _ledger_facts
+
     for contract in _person_contracts(person_id):
         details = contract.details if isinstance(contract.details, dict) else {}
+        if details.get("ledger_deleted") is True:
+            continue
         # JSON 过滤可能命中字符串或驼峰键，按对象值再核对一次，避免误改他人合同。
         stored_person = details.get("person_id", details.get("personId"))
         if stored_person != person_id and str(stored_person) != str(person_id):
             continue
-        main = is_main_contract(details)
+        projected = _ledger_facts(contract)
+        main = is_main_contract(projected)
         if main is None:
             result["unknown"] += 1
             continue
@@ -249,6 +256,9 @@ def terminate_main_contracts_for_exit(
                     source=EXIT_SOURCE_RESIGNATION,
                     change_id=change_id,
                     reason=reason,
+                    ledger_terms=projected.get("terms")
+                    if isinstance(projected.get("terms"), dict)
+                    else None,
                 )
         except Exception as error:  # noqa: BLE001 - 单份合同失败不得影响其他合同与离职
             logger.exception(
@@ -302,16 +312,63 @@ def apply_historical_contract_exit(contract, facts) -> bool:
     return outcome in {"applied", "already_terminated"}
 
 
+def _parse_contract_anchor_date(details: dict) -> date | None:
+    """提取合同生效/签署基准日，用于按任期匹配对应的历史离职事实（兼容复聘）。"""
+    from contextlib import suppress
+
+    from django.utils.dateparse import parse_datetime
+
+    candidates: list[date] = []
+    terms = details.get("terms")
+    if isinstance(terms, dict):
+        raw_start = terms.get("starts_on")
+        if isinstance(raw_start, str) and raw_start:
+            with suppress(ValueError):
+                candidates.append(date.fromisoformat(raw_start))
+    raw_signed = details.get("signed_at")
+    if isinstance(raw_signed, str) and raw_signed:
+        parsed_dt = parse_datetime(raw_signed)
+        if parsed_dt is not None:
+            if timezone.is_aware(parsed_dt):
+                candidates.append(timezone.localtime(parsed_dt, BJ).date())
+            else:
+                candidates.append(parsed_dt.date())
+        else:
+            with suppress(ValueError):
+                candidates.append(date.fromisoformat(raw_signed[:10]))
+    return min(candidates) if candidates else None
+
+
 def apply_late_signature_exit(contract, *, person_id, reason: str) -> str | None:
-    """签署或合同记录迟到时，重新应用该人员已生效的离职事实。"""
+    """签署或合同记录迟到时，按合同对应任职区间重新应用已生效的离职事实（兼容同档复聘）。"""
     person = Person.objects.filter(pk=person_id).only("employment_status").first()
-    if person is None or person.employment_status != Person.EmploymentStatus.LEFT:
+    if person is None:
         return None
-    resignation = (
-        Resignation.objects.filter(person_id=person_id, status="APPLIED")
-        .order_by("-last_working_date", "-pk")
-        .first()
-    )
+    from .historical_contracts import _ledger_facts
+
+    raw_details = contract.details if isinstance(contract.details, dict) else {}
+    if raw_details.get("ledger_deleted") is True:
+        return None
+    projected = _ledger_facts(contract) if isinstance(contract.details, dict) else {}
+    anchor_date = _parse_contract_anchor_date(projected)
+    if anchor_date is not None:
+        resignation = (
+            Resignation.objects.filter(
+                person_id=person_id,
+                status="APPLIED",
+                last_working_date__gte=anchor_date,
+            )
+            .order_by("last_working_date", "pk")
+            .first()
+        )
+    elif person.employment_status == Person.EmploymentStatus.LEFT:
+        resignation = (
+            Resignation.objects.filter(person_id=person_id, status="APPLIED")
+            .order_by("-last_working_date", "-pk")
+            .first()
+        )
+    else:
+        resignation = None
     if resignation is None or resignation.last_working_date is None:
         return None
     effective_on = resignation.last_working_date + timedelta(days=1)
@@ -324,6 +381,9 @@ def apply_late_signature_exit(contract, *, person_id, reason: str) -> str | None
                 source=EXIT_SOURCE_LATE_SIGNATURE,
                 change_id=change_id,
                 reason=reason,
+                ledger_terms=projected.get("terms")
+                if isinstance(projected.get("terms"), dict)
+                else None,
             )
     except Exception as error:  # noqa: BLE001 - 归档与终止分别判断
         logger.exception(

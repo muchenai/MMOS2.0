@@ -74,6 +74,85 @@ def unreconciled_import_accounts(accounts, *, ledgers=None):
         .values("pk", "account_id", "confirmed_at")
         .annotate(latest=Max("rows__transaction_at"))
     )
+    # 即使批次确认时因已有入账跳过重复行而未标记 completeness_pending，
+    # 一旦原入账批次被撤销或对应日记账被作废/非 POSTED，该跳过行即形成未核对缺口。
+    skipped_candidates = list(
+        BankImportRow.objects.filter(
+            batch__account_id__in=account_versions,
+            batch__status="CONFIRMED",
+            status="SKIPPED",
+        )
+        .exclude(reliable_reference="")
+        .values(
+            "batch_id",
+            "batch__account_id",
+            "batch__format",
+            "batch__confirmed_at",
+            "reliable_reference",
+            "transaction_at",
+        )
+    )
+    if skipped_candidates:
+        ref_keys = {
+            (row["batch__account_id"], f"{row['batch__format']}:{row['reliable_reference']}")
+            for row in skipped_candidates
+        }
+        identity_map = {}
+        for item in BankImportIdentity.objects.filter(
+            account_id__in=account_versions,
+            reference__in={ref for _, ref in ref_keys},
+        ).values(
+            "account_id",
+            "reference",
+            "row__status",
+            "row__batch__status",
+            "row__batch__cancelled_at",
+            "row__entry__status",
+            "row__entry__inclusion_state",
+            "row__entry__updated_at",
+        ):
+            identity_map[(item["account_id"], item["reference"])] = item
+        gap_by_batch = {b["pk"]: b for b in batches}
+        for row in skipped_candidates:
+            key = (row["batch__account_id"], f"{row['batch__format']}:{row['reliable_reference']}")
+            ident = identity_map.get(key)
+            covered = bool(
+                ident
+                and ident["row__status"] in {"POSTED", "MATCHED"}
+                and ident["row__batch__status"] == "CONFIRMED"
+                and ident["row__entry__status"] == "ACTIVE"
+                and ident["row__entry__inclusion_state"] == "POSTED"
+            )
+            if covered:
+                continue
+            invalidated_at = None
+            if ident:
+                invalidated_at = (
+                    ident["row__batch__cancelled_at"] or ident["row__entry__updated_at"]
+                )
+            eff_confirmed = row["batch__confirmed_at"]
+            if invalidated_at and (eff_confirmed is None or invalidated_at > eff_confirmed):
+                eff_confirmed = invalidated_at
+            existing_gap = gap_by_batch.get(row["batch_id"])
+            if existing_gap is None:
+                entry = {
+                    "pk": row["batch_id"],
+                    "account_id": row["batch__account_id"],
+                    "confirmed_at": eff_confirmed,
+                    "latest": row["transaction_at"],
+                }
+                batches.append(entry)
+                gap_by_batch[row["batch_id"]] = entry
+            else:
+                if eff_confirmed and (
+                    existing_gap["confirmed_at"] is None
+                    or eff_confirmed > existing_gap["confirmed_at"]
+                ):
+                    existing_gap["confirmed_at"] = eff_confirmed
+                if row["transaction_at"] and (
+                    existing_gap["latest"] is None or row["transaction_at"] > existing_gap["latest"]
+                ):
+                    existing_gap["latest"] = row["transaction_at"]
     if not batches:
         return set()
 

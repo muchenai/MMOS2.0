@@ -274,7 +274,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   const { message } = App.useApp();
   const attendance = approvalType === 'LEAVE' || approvalType === 'OVERTIME';
   const isReadOnlyCategory = Boolean(approvalType && READ_ONLY_APPROVAL_TYPES.has(approvalType));
-  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, resetKey: `${approvalType ?? ''}:${personId ?? ''}` });
   const currentPage = Math.floor((query.offset ?? 0) / 20) + 1;
   const handleClampPage = useCallback((nextPage: number) => {
     const nextOffset = (nextPage - 1) * 20;

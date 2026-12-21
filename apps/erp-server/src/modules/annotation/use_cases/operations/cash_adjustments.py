@@ -110,6 +110,7 @@ def _source_permissions(actor, entry, *, correcting=False, lock=True, return_ids
             typed,
             income=bool(entry.original_entry.income if entry.original_entry_id else entry.income),
             lock=lock,
+            allow_revoked=not returned,
         )
         refunds = [
             (target, returned[line["finance_approval_id"]])

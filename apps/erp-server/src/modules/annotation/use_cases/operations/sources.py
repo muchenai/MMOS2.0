@@ -273,7 +273,6 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
             facts, scope=getattr(source_reads, "output_acceptance_scope", None)
         )
     from ..output_type_rejections import (
-        TYPE_REJECTION_CODES,
         TYPE_REJECTION_STALE,
         rejected_type_issues,
     )
@@ -289,7 +288,6 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
             .filter(
                 Q(date_from__lte=cutoff, date_to__gte=start)
                 | Q(
-                    row_errors__code__in=TYPE_REJECTION_CODES,
                     row_errors__source_record_key__in={
                         key
                         for fact in facts
@@ -324,6 +322,7 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         cutoff,
         trial_only=is_trial_project(project),
         jobs=type_jobs,
+        include_number_errors=True,
     )
     rejected_fact_ids = {pk for issue in type_issues for pk in issue["_fact_ids"]}
     # Later overlapping reads replace earlier coverage, including row failures.

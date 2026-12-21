@@ -361,11 +361,13 @@ def _rows(*, include_source=True):
             cash_returned_allocated=Subquery(returned_splits),
             cash_returned_income=Sum(
                 "returns__income",
-                filter=Q(returns__status="ACTIVE", returns__inclusion_state="POSTED"),
+                filter=Q(returns__status="ACTIVE", returns__inclusion_state="POSTED")
+                & ~Q(returns__source_kind="QUOTATION_REFUND"),
             ),
             cash_returned_expense=Sum(
                 "returns__expense",
-                filter=Q(returns__status="ACTIVE", returns__inclusion_state="POSTED"),
+                filter=Q(returns__status="ACTIVE", returns__inclusion_state="POSTED")
+                & ~Q(returns__source_kind="QUOTATION_REFUND"),
             ),
         )
         .order_by("-business_date", "-id")
@@ -392,8 +394,10 @@ def returned_unallocated_cash(entry):
         )
     from django.db.models import Sum
 
-    totals = entry.returns.filter(status="ACTIVE", inclusion_state="POSTED").aggregate(
-        income=Sum("income"), expense=Sum("expense")
+    totals = (
+        entry.returns.filter(status="ACTIVE", inclusion_state="POSTED")
+        .exclude(source_kind="QUOTATION_REFUND")
+        .aggregate(income=Sum("income"), expense=Sum("expense"))
     )
     from ...models.cash_journal import CashJournalAllocation
 

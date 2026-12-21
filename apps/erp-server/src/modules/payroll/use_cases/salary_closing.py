@@ -730,13 +730,14 @@ def _create_close_version(
             )
         )
     PayrollCloseRow.objects.bulk_create(rows, batch_size=200)
-    reserve_source_details(close, rows)
-    from ..models import PayrollCompanyBorneSocial, PayrollSocialOverdueCompanyExpense
-
     is_snapshot = (
         isinstance(close.approval_evidence, dict)
         and close.approval_evidence.get("mode") == "CALCULATED_SNAPSHOT"
     )
+    if not is_snapshot:
+        reserve_source_details(close, rows)
+    from ..models import PayrollCompanyBorneSocial, PayrollSocialOverdueCompanyExpense
+
     for r in rows:
         borne_amount = Decimal(r.snapshot["company_borne_social"])
         if borne_amount > 0:
@@ -1021,6 +1022,9 @@ def bind_salary_approval(
         if fingerprint([start.isoformat(), calc.version, snap]) != calc.digest:
             raise HttpError(409, "来源或核算依据已变化，请先重新执行算薪核对")
         if proof:
+            require_payroll_permission(user, LOCK)
+            if settings.PAYROLL_CLOSE_CONFIG.get("lock_user_ids") is not None:
+                _allow_operator(user)
             ev = _evidence(proof, user, calc, approval_ref, False)
             if _event_id:
                 ev["event_id"] = _event_id
@@ -1031,6 +1035,10 @@ def bind_salary_approval(
                     .exists()
                 ):
                     raise HttpError(409, "审批单已绑定其他归档版本")
+                reserve_source_details(
+                    latest_close,
+                    list(PayrollCloseRow.objects.filter(close=latest_close).order_by("pk")),
+                )
                 draft.state = "LOCKED"
                 draft.revision += 1
                 draft.save(update_fields=("state", "revision"))

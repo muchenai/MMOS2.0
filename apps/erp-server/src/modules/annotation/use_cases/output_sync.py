@@ -347,7 +347,27 @@ def execute_output_sync(job_id):
             "scope": snapshot.scope,
         }
         if kind == "BASE":
-            # Only explicit original-table absent IDs prove deletion; forbidden IDs are unresolved.
+            # Only explicit original-table absent IDs or records observed moving out of
+            # this project / trial scope prove removal; forbidden IDs remain unresolved.
+            from .output_normalization import (
+                RowError,
+                project_row_matches,
+                trial_row_matches,
+            )
+
+            moved_out_keys = []
+            for row in snapshot.rows:
+                rkey = row.record_key
+                if not rkey or rkey not in existing:
+                    continue
+                try:
+                    if not project_row_matches(job.project, row) or not trial_row_matches(
+                        job.project, row
+                    ):
+                        moved_out_keys.append(rkey)
+                except RowError:
+                    pass
+            moved_out_set = set(moved_out_keys)
             try:
                 candidates = [
                     key
@@ -358,11 +378,14 @@ def execute_output_sync(job_id):
                     integration.ProjectTableLocator(**job.frozen_source["locator"]), candidates
                 )
                 rejected_keys = {row.record_key for _, row, _ in errors}
+                absent = sorted(
+                    (set(proof.absent_record_ids) | (moved_out_set & set(candidates)))
+                    - rejected_keys
+                )
                 evidence = {
                     "kind": kind,
-                    "absent_keys": [
-                        key for key in proof.absent_record_ids if key not in rejected_keys
-                    ],
+                    "absent_keys": absent,
+                    "moved_out_keys": sorted(moved_out_set - rejected_keys),
                     "unresolved_keys": sorted(set(proof.unresolved_record_ids) | rejected_keys),
                     "valid": True,
                     "complete": True,

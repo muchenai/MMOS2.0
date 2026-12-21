@@ -292,17 +292,14 @@ def _detail_hashes(identity: str, amount: Decimal) -> tuple[str, str]:
 def _parse_rate_cell(value: object) -> Decimal:
     if value is None or value == "":
         return Decimal("0.000000")
-    text = _cell_to_exact_text(value).replace(",", "").strip()
-    if not text or text in {"-", "—"}:
+    raw = _cell_to_exact_text(value).strip()
+    if not raw or raw in {"-", "—"}:
         return Decimal("0.000000")
-    is_pct = text.endswith("%")
+    is_pct = raw.endswith("%")
     if is_pct:
-        text = text[:-1].strip()
-    try:
-        dec = Decimal(text)
-    except InvalidOperation:
-        return Decimal("0.000000")
-    if not dec.is_finite() or dec < Decimal("0"):
+        raw = raw[:-1].strip()
+    dec = import_decimal(raw, money=False)
+    if dec is None or not dec.is_finite() or dec < Decimal("0"):
         return Decimal("0.000000")
     if is_pct:
         dec = dec / Decimal("100")
@@ -885,33 +882,33 @@ def upsert_social_security_profile(
             .filter(person_id=person.pk)
             .first()
         )
-        # 若该员工存在未办结的增减员任务，严禁通过改档案跳过回执直接改为在保或已停保
+        # 若该员工存在未办结（或最近一次办理失败尚未通过回执办结）的增减员任务，
+        # 严禁通过改档案跳过回执直接改为在保或已停保
         if status in {
             PayrollSocialSecurityProfile.Status.INSURED,
             PayrollSocialSecurityProfile.Status.STOPPED,
         } and (existing is None or existing.status != status):
             target_types = (
-                [PayrollSocialChangeTask.TaskType.ADD]
+                [
+                    PayrollSocialChangeTask.TaskType.ADD,
+                    PayrollSocialChangeTask.TaskType.ENTITY_TRANSFER,
+                ]
                 if status == PayrollSocialSecurityProfile.Status.INSURED
                 else [PayrollSocialChangeTask.TaskType.REMOVE]
             )
-            has_open_task = (
-                PayrollSocialChangeTask.objects.filter(
-                    person_id=person.pk,
-                    task_type__in=target_types,
-                    status__in=[
-                        PayrollSocialChangeTask.Status.PENDING,
-                        PayrollSocialChangeTask.Status.SUBMITTED,
-                        PayrollSocialChangeTask.Status.FAILED,
-                    ],
-                )
-                .exclude(batch_round=PayrollSocialChangeTask.BatchRound.MERGED_NEXT_FIRST_HALF)
-                .exists()
-            )
+            has_open_task = PayrollSocialChangeTask.objects.filter(
+                person_id=person.pk,
+                task_type__in=target_types,
+                status__in=[
+                    PayrollSocialChangeTask.Status.PENDING,
+                    PayrollSocialChangeTask.Status.SUBMITTED,
+                    PayrollSocialChangeTask.Status.FAILED,
+                ],
+            ).exists()
             if has_open_task:
                 raise HttpError(
                     409,
-                    "该员工存在未办结的增减员任务，请通过任务上传受控回执凭证确认办结，"
+                    "该员工存在未办结或办理失败的增减员任务，请通过任务上传受控回执凭证确认办结，"
                     "禁止跳过回执直接修改参保状态",
                 )
 
@@ -1180,14 +1177,9 @@ def sync_social_change_tasks(actor, *, month: str, entity_id: int | None = None)
                 )
 
             sal_prof = salary_profiles.get(p.pk)
+            sal_entity = sal_prof.payroll_entity if sal_prof is not None else None
             target_entity = (
-                prof.payroll_entity
-                if prof is not None
-                else (
-                    sal_prof.payroll_entity
-                    if sal_prof and sal_prof.payroll_entity_id
-                    else default_entity
-                )
+                prof.payroll_entity if prof is not None else (sal_entity or default_entity)
             )
             if target_entity is None:
                 continue
@@ -1664,6 +1656,65 @@ def _check_social_task_period(task, effective_month, profile):
         or (profile.stop_month and profile.stop_month >= cutoff)
     ):
         raise HttpError(409, "该任务与档案中的参保起止月份冲突，请先核对")
+    if task.task_type in {
+        PayrollSocialChangeTask.TaskType.ADD,
+        PayrollSocialChangeTask.TaskType.ENTITY_TRANSFER,
+    }:
+        person = task.person
+        latest_resign = (
+            Resignation.objects.filter(person_id=task.person_id)
+            .exclude(status__in=["CANCELLED", "VOIDED"])
+            .order_by("-last_working_date", "-id")
+            .first()
+        )
+        resign_date = latest_resign.last_working_date if latest_resign else None
+        rehired_after_resign = bool(
+            person.employment_status != Person.EmploymentStatus.LEFT
+            and hire is not None
+            and resign_date is not None
+            and hire > resign_date
+        )
+        if profile is not None and profile.status == PayrollSocialSecurityProfile.Status.STOPPED:
+            rehired_after_stop = bool(
+                person.employment_status != Person.EmploymentStatus.LEFT
+                and hire is not None
+                and profile.stop_month is not None
+                and hire > _month_end(profile.stop_month)
+                and cutoff >= hire.replace(day=1)
+                and (trigger is None or trigger >= hire)
+            )
+            if not rehired_after_stop:
+                raise HttpError(409, "该员工当前已停保且未形成后续复聘，失效任务不可办理，请核对")
+        if person.employment_status == Person.EmploymentStatus.LEFT:
+            if (
+                (profile is not None and profile.stop_month is not None)
+                or resign_date is None
+                or effective_month > resign_date.replace(day=1)
+            ):
+                raise HttpError(409, "该员工已离职，失效增员或转主体任务不可继续办理，请核对")
+        elif (
+            resign_date is not None
+            and not rehired_after_resign
+            and effective_month > resign_date.replace(day=1)
+        ):
+            raise HttpError(409, "该员工已登记早于生效月的离职记录，任务已失效，请核对")
+        if task.task_type == PayrollSocialChangeTask.TaskType.ENTITY_TRANSFER:
+            has_versions = PayrollProfileVersion.objects.filter(
+                profile__person_id=task.person_id,
+                status=PayrollProfileVersion.Status.EFFECTIVE,
+            ).exists()
+            if has_versions:
+                eff_ver = (
+                    PayrollProfileVersion.objects.filter(
+                        profile__person_id=task.person_id,
+                        status=PayrollProfileVersion.Status.EFFECTIVE,
+                        effective_from__lte=_month_end(effective_month),
+                    )
+                    .order_by("-effective_from", "-sort_order", "-version_no")
+                    .first()
+                )
+                if eff_ver is None or eff_ver.payroll_entity_id != task.payroll_entity_id:
+                    raise HttpError(409, "目标发薪主体在所选生效月尚未生效，请核对薪资版本生效日期")
     # 同月先增后减合法。已生效的同事项或更晚期间回执不能被较早任务覆盖。
     succeeded = PayrollSocialChangeTask.objects.filter(
         person_id=task.person_id, status=PayrollSocialChangeTask.Status.SUCCEEDED
@@ -4514,7 +4565,7 @@ def confirmed_social_security_release(*, month: date) -> dict | None:
         )
     )
     has_summaries = PayrollSocialMonthlySummary.objects.filter(fee_month=fee_date).exists()
-    if not has_summaries:
+    if not batch_ids and not has_summaries:
         return None
 
     if PayrollSocialReconciliationAlert.objects.filter(

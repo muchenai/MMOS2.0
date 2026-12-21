@@ -30,7 +30,14 @@ def verify_output_source_deletions(job_id):
         config = ProjectOutputConfiguration.objects.filter(project_id=job.project_id).first()
         evidence = job.deletion_evidence
         eligible = bool(
-            job.status in {"SUCCEEDED", "PARTIAL"}
+            (
+                job.status in {"SUCCEEDED", "PARTIAL"}
+                or (
+                    job.status == "FAILED"
+                    and job.error_code == "row_errors"
+                    and evidence.get("kind") == "BASE"
+                )
+            )
             and source_current(job, config)
             and evidence.get("trial_only", False) == is_trial_project(project)
             and evidence.get("valid")
@@ -50,17 +57,26 @@ def verify_output_source_deletions(job_id):
             job.deletion_status = "PENDING_VERIFICATION"
             job.save(update_fields=["deletion_status"])
             return {"deleted_count": job.deleted_count, "deletion_status": job.deletion_status}
-        facts = ProjectOutputFact.objects.filter(
+        from django.db.models import Q
+
+        base_facts = ProjectOutputFact.objects.filter(
             project_id=job.project_id,
             logical_source_id=job.logical_source_id,
-            work_date__range=(job.date_from, job.date_to),
             last_job__requested_at__lte=job.requested_at,
         )
-        facts = (
-            facts.filter(source_record_key__in=evidence["absent_keys"])
-            if evidence["kind"] == "BASE"
-            else facts.exclude(source_record_key__in=evidence["keys"])
-        )
+        if evidence["kind"] == "BASE":
+            moved_out = evidence.get("moved_out_keys") or []
+            facts = base_facts.filter(
+                Q(
+                    work_date__range=(job.date_from, job.date_to),
+                    source_record_key__in=evidence["absent_keys"],
+                )
+                | Q(source_record_key__in=moved_out)
+            )
+        else:
+            facts = base_facts.filter(work_date__range=(job.date_from, job.date_to)).exclude(
+                source_record_key__in=evidence["keys"]
+            )
         if evidence.get("trial_only"):
             facts = facts.filter(work_type="试标")
         count = facts.count()

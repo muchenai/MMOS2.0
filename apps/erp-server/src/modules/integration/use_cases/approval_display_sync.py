@@ -88,6 +88,13 @@ def _record(config, detail):
             and (not latest.payload_hash or latest.payload_hash == payload_hash)
         ):
             return latest, False
+        if (
+            latest
+            and (latest.approval_status or "").upper() in {"REVERTED", "CANCELED", "DELETED"}
+            and status == "APPROVED"
+            and observed_version < (latest.event_version or 0)
+        ):
+            return latest, False
         if existing and latest:
             # A later webhook is a prompt to verify the current provider state.
             # A historical receipt with the same status cannot replace that read.

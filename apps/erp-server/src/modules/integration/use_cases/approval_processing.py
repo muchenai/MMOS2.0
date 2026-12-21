@@ -15,7 +15,7 @@ from modules.organization.services import lock_structure_mutation
 from ..feishu.approval_client import ApprovalReadError
 from ..feishu.approval_subject import ApprovalSubjectError
 from ..feishu.oauth_client import FeishuError
-from ..models import IntegrationInboxEvent, IntegrationSyncFailure
+from ..models import ApprovalEvidence, IntegrationInboxEvent, IntegrationSyncFailure
 from .approval_evidence import (
     authority_for,
     read_approval,
@@ -174,13 +174,26 @@ def process_approval_inbox_event(event_id, *, due=False):
                     change = hr.stage_approval_change(evidence.pk)
                     change = hr.apply_approval_change(change.pk, evidence.pk)
                 else:
-                    evidence = record_revocation_evidence(current, grant, detail)
-                    if evidence is not None:
-                        change = (
-                            hr.reconcile_personal_information_change(evidence.pk)
-                            if evidence.change_type == KIND
-                            else hr.reconcile_revoked_approval(evidence.pk)
-                        )
+                    definitive_revocation = bool(
+                        detail.reverted
+                        or detail.status in {"REVERTED", "CANCELED", "DELETED", "REJECTED"}
+                    )
+                    if not definitive_revocation:
+                        if ApprovalEvidence.objects.filter(
+                            event__config_id=current.config_id,
+                            event__instance_code=current.instance_code,
+                            event__approval_code=current.approval_code,
+                            approval_status="APPROVED",
+                        ).exists():
+                            raise ApprovalReadError("approval_detail_not_current", retryable=True)
+                    else:
+                        evidence = record_revocation_evidence(current, grant, detail)
+                        if evidence is not None:
+                            change = (
+                                hr.reconcile_personal_information_change(evidence.pk)
+                                if evidence.change_type == KIND
+                                else hr.reconcile_revoked_approval(evidence.pk)
+                            )
                 current.status = "PROCESSED"
                 # 接收与到期复核是独立轮次；总尝试和失败回执仍保留。
                 current.round_attempt_count = current.enqueue_attempts = 0

@@ -95,8 +95,11 @@ def _enqueue(job_id):
             .get(pk=job_id)
         )
         now = timezone.now()
+        mapping = _mapping(job.approval_code)
         if (
             not _active(job.policy)
+            or not mapping
+            or mapping.approval_type not in (job.policy.enabled_types or [])
             or not _can_redispatch(job)
             or job.state not in {"PENDING", "FAILED", "WAITING", "PENDING_APPROVAL", "APPLIED"}
             or job.lease_until
@@ -513,11 +516,66 @@ def recover_approval_execution_jobs(limit=100):
     if not _runtime_enabled():
         return 0
     now = timezone.now()
-    query = ApprovalExecutionJob.objects.filter(policy__enabled=True)
+    active_policies = list(
+        ApprovalExecutionPolicy.objects.filter(
+            enabled=True,
+            started_at__isnull=False,
+            principal__isnull=False,
+            valid_until__gt=now,
+            config__app_id=approval_app().app_id,
+            config__read_enabled=True,
+            config__tenant__status="ACTIVE",
+        ).values_list("pk", "enabled_types")
+    )
+    active_policy_ids = {pk for pk, _ in active_policies}
+    active_job_q = Q(pk__in=[])
+    for policy_id, enabled_types in active_policies:
+        codes = [MAPPINGS[t].approval_code for t in (enabled_types or []) if t in MAPPINGS]
+        if codes:
+            active_job_q |= Q(policy_id=policy_id, approval_code__in=codes)
     expired = Q(state="RUNNING", lease_until__lte=now)
     due = Q(state="PENDING") | Q(
         state__in=["FAILED", "WAITING", "PENDING_APPROVAL", "APPLIED"], next_attempt_at__lte=now
     )
+    # 停用或授权到期策略下已 APPLIED 的作业仅停止生效后轮询，绝不回滚为 FAILED；
+    # 未生效作业转为 REVIEW_REQUIRED 并释放队首槽位，防止阻塞其他活跃主体恢复。
+    stale_applied_ids = list(
+        ApprovalExecutionJob.objects.filter(state="APPLIED", next_attempt_at__lte=now)
+        .exclude(active_job_q)
+        .order_by("pk")
+        .values_list("pk", flat=True)[:limit]
+    )
+    if stale_applied_ids:
+        ApprovalExecutionJob.objects.filter(pk__in=stale_applied_ids, state="APPLIED").update(
+            next_attempt_at=None, fence=None, lease_until=None, updated_at=now
+        )
+    stale_inflight = (
+        ApprovalExecutionJob.objects.filter(due | expired)
+        .exclude(state="APPLIED")
+        .exclude(active_job_q)
+        .filter(
+            Q(policy__valid_until__lte=now)
+            | Q(policy__enabled=False)
+            | Q(policy_id__in=active_policy_ids)
+            | Q(policy__config__read_enabled=False)
+            | ~Q(policy__config__tenant__status="ACTIVE")
+        )
+    )
+    for pk in list(stale_inflight.order_by("pk").values_list("pk", flat=True)[:limit]):
+        with transaction.atomic():
+            lock_structure_mutation()
+            job = (
+                stale_inflight.select_for_update(of=("self",))
+                .select_related("policy__config__tenant")
+                .filter(pk=pk)
+                .first()
+            )
+            if job is not None:
+                err_code = (
+                    "approval_type_disabled" if _active(job.policy) else "approval_policy_expired"
+                )
+                _stop_execution(job, "REVIEW_REQUIRED", err_code)
+    query = ApprovalExecutionJob.objects.filter(active_job_q)
     budget = Q(round_attempt_count__lt=MAX_ATTEMPTS, enqueue_attempts__lt=MAX_ATTEMPTS)
     # The last publish can still be in transit. Allow a full lease for it to be
     # claimed, but never leave an expired worker or a lost delivery stuck forever.
@@ -529,7 +587,13 @@ def recover_approval_execution_jobs(limit=100):
             # A worker or an explicit retry may have won the race since the scan.
             job = exhausted.select_for_update(of=("self",)).filter(pk=pk).first()
             if job is not None:
-                _stop_execution(job, "FAILED", "approval_retry_exhausted")
+                if job.state == "APPLIED":
+                    job.next_attempt_at = job.fence = job.lease_until = None
+                    job.save(
+                        update_fields=["next_attempt_at", "fence", "lease_until", "updated_at"]
+                    )
+                else:
+                    _stop_execution(job, "FAILED", "approval_retry_exhausted")
     ids = list(
         query.filter(budget, due | expired)
         .order_by("next_attempt_at", "pk")

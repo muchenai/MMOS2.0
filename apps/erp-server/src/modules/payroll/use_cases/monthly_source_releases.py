@@ -223,7 +223,7 @@ def _release(group, month):
                             for r in p1_rows
                         },
                     }
-    if group == "insurance" and group not in registry:
+    if group == "insurance":
         from .social_security import confirmed_social_security_release
 
         try:

@@ -911,12 +911,39 @@ def _record_result(contract_id, onboarding_id, result: DirectContractResult):
     verified = bool(details.get("signed_at")) and (
         not formal or details.get("formal_task_completed") is True
     )
-    archive_only = (
-        verified
-        and details["state"] in {"signed", "archived"}
-        and row.person.employment_status
-        in {Person.EmploymentStatus.LEAVING, Person.EmploymentStatus.LEFT}
-    )
+    exited = row.person.employment_status in {
+        Person.EmploymentStatus.LEAVING,
+        Person.EmploymentStatus.LEFT,
+    }
+    archive_only = verified and details["state"] in {"signed", "archived"} and exited
+    if formal and not archive_only and exited and result.completed_at is not None:
+        receipt = row.signing_receipt
+        same_verified_receipt = bool(
+            receipt is not None
+            and receipt.state == "signed"
+            and receipt.applied_at is not None
+            and receipt.superseded_at is None
+            and receipt.task_id == result.task_id
+        )
+        if same_verified_receipt:
+            from zoneinfo import ZoneInfo
+
+            from ..models import Resignation
+
+            completed_day = timezone.localtime(
+                result.completed_at, ZoneInfo("Asia/Shanghai")
+            ).date()
+            latest_exit = (
+                Resignation.objects.filter(person_id=row.person_id, status="APPLIED")
+                .order_by("-last_working_date", "-pk")
+                .first()
+            )
+            if (
+                latest_exit is None
+                or latest_exit.last_working_date is None
+                or completed_day <= latest_exit.last_working_date
+            ):
+                archive_only = True
     if formal:
         from .formal_onboarding_signing import eligible_direct_result
 
@@ -976,14 +1003,14 @@ def _record_result(contract_id, onboarding_id, result: DirectContractResult):
         contract.details = {**next_details, "result_read_at": timezone.now().isoformat()}
         contract.save(update_fields=["details", "updated_at"])
     if result.completed_at:
-        _apply_verified_signature(row, contract)
-        if row.person.employment_status == Person.EmploymentStatus.LEFT:
-            # 2.10.0 §4.7：签署结果迟到时重新应用已生效的离职与终止事实。
-            apply_late_signature_exit(
-                contract,
-                person_id=row.person_id,
-                reason="离职生效后收到迟到签署结果，按离职生效日结束合同执行",
-            )
+        if not archive_only:
+            _apply_verified_signature(row, contract)
+        # 2.10.0 §4.7：签署结果迟到时（含离职后补档与同档复聘），按对应任职离职生效日结束合同执行。
+        apply_late_signature_exit(
+            contract,
+            person_id=row.person_id,
+            reason="离职生效后收到迟到签署结果，按对应任职离职生效日结束合同执行",
+        )
     return state
 
 
