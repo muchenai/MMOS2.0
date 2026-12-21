@@ -66,10 +66,10 @@ from .use_cases.salary_closing import (
     is_active_close,
     locked_export_identities,
     locked_salary_snapshot,
-    materialize_calculated_close,
     prepare_salary,
     reopen_salary_month,
     set_tax_waiver,
+    sync_salary_approval,
 )
 
 __all__ = [
@@ -279,8 +279,8 @@ __all__ += [
     "payslips",
     "calculated_salary_snapshot",
     "is_active_close",
-    "materialize_calculated_close",
     "bind_salary_approval",
+    "sync_salary_approval",
     "locked_salary_snapshot",
     "locked_export_identities",
     "close_dashboard",
@@ -927,8 +927,12 @@ from .cli_delivery import (  # noqa: E402
 from .cli_delivery import (  # noqa: E402
     cli_write_result as cli_write_result,
 )
+from .use_cases import tax_filings as tax_filings  # noqa: E402
+from .use_cases.filing_access import set_payroll_entity_scope  # noqa: E402
 
 __all__ += [
+    "tax_filings",
+    "set_payroll_entity_scope",
     "cli_operations",
     "cli_read",
     "cli_write",

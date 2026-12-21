@@ -13,6 +13,24 @@ from .apps import business_app
 from .finance_approval_client import FeishuFinanceApprovalClient
 
 
+def payroll_notification_code(domain, app_id, tenant):
+    config = settings.PAYROLL_CLOSE_CONFIG.get("approval") or {}
+    if not isinstance(config, dict) or config.get("callback_enabled") is not True:
+        return None
+    if (config.get("application"), config.get("app_id"), config.get("tenant_key")) != (
+        domain,
+        app_id,
+        tenant,
+    ):
+        return None
+    template = config.get("definition_code")
+    return (
+        template
+        if isinstance(template, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", template)
+        else None
+    )
+
+
 class PayrollApprovalClient(FeishuFinanceApprovalClient):
     allowed_types = frozenset({"SALARY_CLOSE"})
 

@@ -10,10 +10,16 @@ type Decision = ReviewInput['decision'];
 type Intent = { kind: 'review'; row: BatchRow; decision: Decision } | { kind: 'confirm' };
 type DetailProps = { id: number; canManage: boolean; canConfirm: boolean; canCorrect: boolean; onClose: () => void;
   onDenied: OnPayrollDenied; onChanged: () => void; onConfirmed: (id: number) => void };
-const decisions: Record<Decision, string> = { SELECT_CANDIDATE: '选择候选人员', MERGE_TAX_SLIPS: '合并多张税单' };
-const money = (value: string | null) => value ?? '—';
+const decisions: Record<Decision, string> = { SELECT_CANDIDATE: '选择候选人员', SELECT_PART: '选择申报分项', MERGE_TAX_SLIPS: '合并汇总', VERIFY_TAX_SLIPS: '分拆核对' };
+const money = (value: string | null | undefined) => value ?? '—';
 const templates: Record<string, string> = { TAX_A: '个税 A', TAX_B1: '个税 B1', TAX_B2: '个税 B2', TAX_B3: '个税 B3', FUND_CHONGQING: '重庆公积金', FUND_CHENGDU: '成都公积金' };
 const issues: Record<string, string> = {
+  filing_recheck_required: '申报分项已变更，请核对原税单',
+  filing_part_ambiguous: '请选择本张税单对应的已核实申报分项',
+  filing_unconfirmed: '申报分项未确认或已失效', filing_total_mismatch: '各主体申报收入合计与整月报税工资不符',
+  filing_part_mismatch: '申报分项或收入金额不符', filing_project_missing: '缺少所得项目',
+  filing_part_duplicate: '同一申报分项重复导入',
+  filing_template_instead_of_result: '这是报税底表，请选择含应补退税额的个税结果表',
   ambiguous_person: '匹配到多名人员', person_not_found: '未找到匹配人员', multiple_tax_slips: '同一人有多张税单', duplicate_fund_record: '重复缴存记录',
   name_mismatch: '姓名不符', taxable_wage_mismatch: '报税工资不符', tax_type_mismatch: '报税类型不符', tax_type_unconfirmed: '报税类型待核',
   candidate_identity_incomplete: '候选人员身份资料不全', entity_mismatch: '主体与模板不符', invalid_document: '证件信息无法核验',
@@ -47,28 +53,46 @@ function importErrorText(message: string) {
 
 function candidateLabel(candidate: BatchRow['candidates'][number]) {
   const tail = candidate.document_tail ? ` · 证件尾号 ${candidate.document_tail.slice(-4)}` : '';
-  return `${candidate.employee_no || `人员 #${candidate.person_id}`}${tail} · 报税工资 ${money(candidate.taxable_wage)}`;
+  return `${candidate.employee_no || `人员 #${candidate.person_id}`}${tail} · 分项金额 ${money(candidate.filing_amount)} · 整月报税工资 ${money(candidate.taxable_wage)}`;
+}
+
+type Part = NonNullable<BatchRow['filing_parts']>[number];
+const partLabel = (p: Part) => [p.tax_type, p.project, p.amount].filter(Boolean).join(' · ');
+
+function TaxEvidence({ row }: { row: BatchRow }) {
+  return <>
+    {!!row.filing_parts?.length && <ul aria-label="申报分项明细">{row.filing_parts.map(p =>
+      <li key={p.id}>{p.id === row.filing_part_id && '已选择 · '}{partLabel(p)}</li>)}</ul>}
+    {!!row.related_slips?.length && <ul aria-label="已确认税单">{row.related_slips.map((s, i) =>
+      <li key={i}>批次 #{s.batch_id} · 主体 #{s.entity_id} · {templates[s.template] ?? s.template} {s.project} · 收入 {s.amount} · 应补退税额 {s.tax}</li>)}</ul>}
+  </>;
 }
 
 function BatchAction({ batch, intent, draftRevision, onCancel, onDenied, onApplied, onReload }: {
   batch: Batch; intent: Intent; draftRevision?: number; onCancel: () => void; onDenied: OnPayrollDenied; onApplied: (result: Batch) => void; onReload: () => void;
 }) {
   const [personId, setPersonId] = useState<number>();
+  const [partId, setPartId] = useState<string>();
   const [reason, setReason] = useState('');
   const action = usePayrollAction(onDenied);
   const row = intent.kind === 'review' ? intent.row : undefined;
+  const siblingSlips = row?.person_id ? batch.rows.filter(peer =>
+    peer.id !== row.id && peer.person_id === row.person_id && peer.template.startsWith('TAX_')) : [];
   const choosePerson = intent.kind === 'review' && intent.decision === 'SELECT_CANDIDATE';
+  const choosePart = intent.kind === 'review' && intent.decision === 'SELECT_PART';
+  const parts = row?.filing_parts ?? [];
   const candidates = row?.candidates.filter(candidate => candidate.selectable) ?? [];
   const conflict = action.error instanceof ApiError && action.error.status === 409;
   const valid = batch.status === 'REVIEW' && (intent.kind === 'confirm' ? batch.can_confirm :
-    row?.allowed_decisions.includes(intent.decision) && reason.trim() && (!choosePerson || candidates.some(candidate => candidate.person_id === personId)));
+    row?.allowed_decisions.includes(intent.decision) && reason.trim() && (!choosePerson || candidates.some(candidate => candidate.person_id === personId)) &&
+    (!choosePart || parts.some(part => part.id === partId)));
   function submit() {
     if (!valid || conflict) return;
     void action.run(idempotency_key => {
       const receipt = { expected_version: batch.version, idempotency_key };
       if (intent.kind === 'confirm') return monthlyTrialApi.confirm(batch.id, { ...receipt, ...(batch.corrects_version != null ? {corrects_version: batch.corrects_version, expected_draft_revision: draftRevision} : {}) });
       return monthlyTrialApi.review(batch.id, { ...receipt, row_id: intent.row.id, decision: intent.decision,
-        ...(choosePerson ? { person_id: personId } : {}), reason: reason.trim() });
+        ...(choosePerson ? { person_id: personId } : {}), ...(choosePart ? { filing_part_id: partId } : {}), reason: reason.trim() });
     }, onApplied);
   }
   return <Modal open title={intent.kind === 'confirm' ? `确认导入批次 #${batch.id}` : `${decisions[intent.decision]} · 文件 ${intent.row.file_index} 第 ${intent.row.number} 行`}
@@ -78,6 +102,15 @@ function BatchAction({ batch, intent, draftRevision, onCancel, onDenied, onAppli
     {batch.corrects_version != null && <Alert type="warning" showIcon title={`${batch.corrects_version ? `替换原版本 V${batch.corrects_version}` : '归档前更正税单'}${draftRevision === undefined ? '' : `（当前修改次数 ${draftRevision}）`}`} description="新税单会单独保存，原工资版本保持不变，不会自动归档。" />}
     {intent.kind === 'confirm' ? <Alert type="info" showIcon title="请确认已逐行核对本批数据。" description="确认后，核对通过的代扣数据会更新到本月月薪试算，不会触发归档或打款。" /> :
       <Form layout="vertical" disabled={action.pending || conflict}>
+        {intent.row.template.startsWith('TAX_') && <>
+          <div>{templates[intent.row.template]} {intent.row.income_project} · 收入 {money(intent.row.reported_wage)} · 应补退税额 {money(intent.row.reported_tax)}</div>
+          {!!siblingSlips.length && <ul aria-label="同批其他税单">{siblingSlips.map(peer => <li key={peer.id}>
+            文件 {peer.file_index} 第 {peer.number} 行 · {templates[peer.template]} {peer.income_project} · 收入 {money(peer.reported_wage)} · 应补退税额 {money(peer.reported_tax)}
+          </li>)}</ul>}
+          <TaxEvidence row={intent.row} />
+        </>}
+        {choosePart && <Form.Item label="申报分项" required><Select aria-label="申报分项" value={partId}
+          onChange={(id: string) => { action.reset(); setPartId(id); }} options={parts.map(p => ({ value: p.id, label: partLabel(p) }))} /></Form.Item>}
         {choosePerson && <Form.Item label="候选人员" required><Select aria-label="候选人员" placeholder="选择已核实的人员" value={personId}
           onChange={(id: number) => { action.reset(); setPersonId(id); }} options={candidates.map(c => ({ value: c.person_id, label: candidateLabel(c) }))} /></Form.Item>}
         <Form.Item label="复核原因" required><Input.TextArea aria-label="复核原因" rows={3} value={reason} maxLength={500}
@@ -130,20 +163,25 @@ function BatchWorkspace({ initial, canManage, canConfirm, canCorrect, onClose, o
         { title: '文件问题', render: (_, file) => [...new Set([...(file.issue ? [file.issue] : []), ...file.issues])].map(issueText).join('；') || '无' },
       ]} />
       <Typography.Text strong>逐行核对明细</Typography.Text>
-      <Table<BatchRow> size="small" rowKey="id" scroll={{ x: 1030 }} pagination={{ pageSize: 20, showSizeChanger: false }} dataSource={batch.rows}
+      <Table<BatchRow> size="small" rowKey="id" scroll={{ x: 1280 }} pagination={{ pageSize: 20, showSizeChanger: false }} dataSource={batch.rows}
         locale={{ emptyText: '本批暂无明细' }} columns={[
           { title: '文件 / 行', key: 'source', render: (_, r) => `${r.file_index} / ${r.number}` },
           { title: '人员编号', key: 'person', render: (_, r) => r.person_id ?? '待匹配' },
-          { title: '申报报酬', dataIndex: 'reported_wage', render: money }, { title: '申报个税', dataIndex: 'reported_tax', render: money },
+          { title: '所得项目', dataIndex: 'income_project', render: text => text || '—' },
+          { title: '申报收入', dataIndex: 'reported_wage', render: money },
+          { title: '整月收入差额', dataIndex: 'filing_difference', render: money },
+          { title: '应补退税额', dataIndex: 'reported_tax', render: money },
           { title: '个人缴存', dataIndex: 'reported_personal', render: money }, { title: '单位缴存', dataIndex: 'reported_employer', render: money },
-          { title: '核验结果', key: 'issue', render: (_, r) => `${r.sealed ? '封存 · ' : ''}${r.issue ? issueText(r.issue) : '本行无异常'}` },
+          { title: '核验结果', key: 'issue', render: (_, r) => `${r.sealed ? '封存 · ' : ''}${r.retained ? '保留原单' : r.issue ? issueText(r.issue) : '本行无异常'}` },
           ...(canManage && reviewing ? [{ title: '人工复核', key: 'actions', render: (_: unknown, r: BatchRow) => {
-            const options = r.allowed_decisions.filter(d => Object.hasOwn(decisions, d) && (d !== 'SELECT_CANDIDATE' || r.candidates.some(c => c.selectable)));
+            if (r.retained) return '—';
+            const options = r.allowed_decisions.filter(d => Object.hasOwn(decisions, d) && (d !== 'SELECT_PART' || r.filing_parts?.length) && (d !== 'SELECT_CANDIDATE' || r.candidates.some(c => c.selectable)));
             return options.length ? <Space wrap>{options.map(decision => <Button key={decision} size="small"
-              onClick={() => setIntent({ kind: 'review', row: r, decision })}>{decisions[decision]}</Button>)}</Space> : r.issue ? '需修改原表后重新上传' : '—';
+              onClick={() => setIntent({ kind: 'review', row: r, decision })}>{decisions[decision]}</Button>)}</Space> : r.issue?.startsWith('filing_') ? '需核对申报资料' : r.issue ? '需修改原表后重新上传' : '—';
           } }] : []),
-        ]} expandable={{ rowExpandable: r => Boolean(r.original_issue || r.candidates.length), expandedRowRender: r => <>
+        ]} expandable={{ rowExpandable: r => Boolean(r.original_issue || r.candidates.length || r.filing_parts?.length || r.related_slips?.length), expandedRowRender: r => <>
           {r.original_issue && <div>初检问题：{issueText(r.original_issue)}</div>}
+          <TaxEvidence row={r} />
           {r.candidates.length > 0 && <ul aria-label="候选人员提示">{r.candidates.map(c => <li key={c.person_id}>{candidateLabel(c)}{!c.selectable && '（仅供核对）'}</li>)}</ul>}
         </> }} />
     </Space>

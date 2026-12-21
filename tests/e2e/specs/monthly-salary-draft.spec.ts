@@ -16,8 +16,8 @@ test('财务显式确认后刷新工资草稿，整月汇总核对不把未齐�
   await page.route('**/api/v1/payroll/monthly-trial/reconciliation?*',route=>route.fulfill({json:{month:'2026-12',state:'INCOMPLETE',can_lock:false,company:{entity_id:null,name:'全公司',people:2,ready_people:1,totals:null,difference:null},entities:[{entity_id:2,name:'合成主体',people:2,ready_people:1,totals:null,difference:null}]}}));
   await page.goto('/payroll/monthly-trial');
   await expect(page.getByRole('cell',{name:'MCE-EXAMPLE'})).toBeVisible();
-  await page.getByRole('tab',{name:'个税与公积金导入'}).click();
-  await expect(page.getByRole('button',{name:'上传个税/公积金表'})).toHaveCount(0);
+  await page.getByRole('tab',{name:'个税结果与公积金导入'}).click();
+  await expect(page.getByRole('button',{name:'上传个税结果/公积金表'})).toHaveCount(0);
   await page.getByRole('button',{name:'查看明细'}).click();
   await page.getByRole('button',{name:'确认导入',exact:true}).click();
   expect(confirms).toBe(0);

@@ -31,3 +31,14 @@ export function usePayrollAction(onDenied: OnPayrollDenied) {
     });
   return { pending: mutation.pending, error: mutation.error, reset, run };
 }
+
+export function usePayrollCommand(onDenied: OnPayrollDenied) {
+  const mutation = useMutation(onDenied);
+  const last = useRef<{ signature: string; key: string } | undefined>(undefined);
+  const send = <T,>(signature: string, fn: (key: string) => Promise<T>, success: (out: T) => void) => {
+    if (last.current?.signature !== signature) last.current = { signature, key: createUuid() };
+    const key = last.current.key;
+    return mutation.run(() => fn(key), data => { last.current = undefined; success(data); });
+  };
+  return { ...mutation, send };
+}

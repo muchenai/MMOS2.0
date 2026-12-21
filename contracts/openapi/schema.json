@@ -11934,6 +11934,105 @@
         "title": "BankOpeningPage",
         "type": "object"
       },
+      "BankOptionOut": {
+        "properties": {
+          "calculation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculation Id"
+          },
+          "close_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Id"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "entity_name": {
+            "title": "Entity Name",
+            "type": "string"
+          },
+          "historical": {
+            "title": "Historical",
+            "type": "boolean"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "people": {
+            "title": "People",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BankRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entity_id",
+          "entity_name",
+          "month",
+          "version",
+          "close_id",
+          "calculation_id",
+          "people",
+          "total",
+          "historical",
+          "issues",
+          "rows"
+        ],
+        "title": "BankOptionOut",
+        "type": "object"
+      },
+      "BankOptionsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BankOptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BankOptionsOut",
+        "type": "object"
+      },
       "BankOut": {
         "properties": {
           "field_access": {
@@ -12229,6 +12328,44 @@
           "count"
         ],
         "title": "BankReconciliationPage",
+        "type": "object"
+      },
+      "BankRowOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "bank_last4": {
+            "title": "Bank Last4",
+            "type": "string"
+          },
+          "bank_name": {
+            "title": "Bank Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "name",
+          "bank_name",
+          "bank_last4",
+          "amount"
+        ],
+        "title": "BankRowOut",
         "type": "object"
       },
       "BankSummaryOut": {
@@ -35757,6 +35894,620 @@
           "preview_kind"
         ],
         "title": "FilePreviewInfo",
+        "type": "object"
+      },
+      "FilingDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "compensation": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compensation"
+          },
+          "compensation_entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compensation Entity Id"
+          },
+          "compensation_project": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Compensation Project",
+            "type": "string"
+          },
+          "compensation_tax_type": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compensation Tax Type"
+          },
+          "document_type": {
+            "maxLength": 40,
+            "title": "Document Type",
+            "type": "string"
+          },
+          "expected_version": {
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/FilingPart"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Parts",
+            "type": "array"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Source Digest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "person_id",
+          "expected_version",
+          "source_digest",
+          "document_type",
+          "compensation",
+          "compensation_entity_id",
+          "parts",
+          "idempotency_key"
+        ],
+        "title": "FilingDecision",
+        "type": "object"
+      },
+      "FilingEntity": {
+        "properties": {
+          "can_confirm_compensation": {
+            "title": "Can Confirm Compensation",
+            "type": "boolean"
+          },
+          "can_export": {
+            "title": "Can Export",
+            "type": "boolean"
+          },
+          "can_prepare": {
+            "title": "Can Prepare",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "can_prepare",
+          "can_export",
+          "can_confirm_compensation"
+        ],
+        "title": "FilingEntity",
+        "type": "object"
+      },
+      "FilingFile": {
+        "properties": {
+          "digest": {
+            "title": "Digest",
+            "type": "string"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "people": {
+            "title": "People",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "PENDING",
+              "READY",
+              "EXPORTED"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tax_type": {
+            "enum": [
+              "工资薪金",
+              "连续劳务",
+              "非连续劳务",
+              "一次性补偿"
+            ],
+            "title": "Tax Type",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity_id",
+          "tax_type",
+          "state",
+          "people",
+          "total",
+          "issues",
+          "digest",
+          "job_id"
+        ],
+        "title": "FilingFile",
+        "type": "object"
+      },
+      "FilingHistory": {
+        "properties": {
+          "aq": {
+            "title": "Aq",
+            "type": "string"
+          },
+          "au": {
+            "title": "Au",
+            "type": "string"
+          },
+          "compensation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compensation"
+          },
+          "confirmed_at": {
+            "format": "date-time",
+            "title": "Confirmed At",
+            "type": "string"
+          },
+          "confirmed_by_id": {
+            "title": "Confirmed By Id",
+            "type": "integer"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/FilingPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_digest": {
+            "title": "Source Digest",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "confirmed_by_id",
+          "confirmed_at",
+          "au",
+          "aq",
+          "compensation",
+          "parts",
+          "reason",
+          "source_digest"
+        ],
+        "title": "FilingHistory",
+        "type": "object"
+      },
+      "FilingJob": {
+        "properties": {
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "READY",
+              "FAILED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "error"
+        ],
+        "title": "FilingJob",
+        "type": "object"
+      },
+      "FilingLedger": {
+        "properties": {
+          "document_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Document Types",
+            "type": "array"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/FilingEntity"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FilingFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FilingRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "projects": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Projects",
+            "type": "object"
+          }
+        },
+        "required": [
+          "month",
+          "entities",
+          "document_types",
+          "projects",
+          "items",
+          "files"
+        ],
+        "title": "FilingLedger",
+        "type": "object"
+      },
+      "FilingPart": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "maxLength": 16,
+            "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "entity_id": {
+            "exclusiveMinimum": 0,
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Project",
+            "type": "string"
+          },
+          "tax_type": {
+            "enum": [
+              "工资薪金",
+              "连续劳务",
+              "非连续劳务"
+            ],
+            "title": "Tax Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity_id",
+          "tax_type",
+          "amount"
+        ],
+        "title": "FilingPart",
+        "type": "object"
+      },
+      "FilingReceipt": {
+        "properties": {
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "FilingReceipt",
+        "type": "object"
+      },
+      "FilingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "entity_id": {
+            "exclusiveMinimum": 0,
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "tax_type": {
+            "enum": [
+              "工资薪金",
+              "连续劳务",
+              "非连续劳务",
+              "一次性补偿"
+            ],
+            "title": "Tax Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "entity_id",
+          "tax_type",
+          "digest",
+          "idempotency_key"
+        ],
+        "title": "FilingRequest",
+        "type": "object"
+      },
+      "FilingRow": {
+        "properties": {
+          "aq": {
+            "title": "Aq",
+            "type": "string"
+          },
+          "au": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Au"
+          },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "compensation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compensation"
+          },
+          "compensation_entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compensation Entity Id"
+          },
+          "compensation_project": {
+            "title": "Compensation Project",
+            "type": "string"
+          },
+          "compensation_tax_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compensation Tax Type"
+          },
+          "document_tail": {
+            "title": "Document Tail",
+            "type": "string"
+          },
+          "document_type": {
+            "title": "Document Type",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/FilingHistory"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/FilingPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_digest": {
+            "title": "Source Digest",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "STALE"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tax_type": {
+            "title": "Tax Type",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "history",
+          "person_id",
+          "name",
+          "employee_no",
+          "document_tail",
+          "document_type",
+          "entity_id",
+          "tax_type",
+          "au",
+          "aq",
+          "compensation",
+          "compensation_entity_id",
+          "compensation_tax_type",
+          "compensation_project",
+          "parts",
+          "version",
+          "source_digest",
+          "state",
+          "issues",
+          "can_edit",
+          "reason"
+        ],
+        "title": "FilingRow",
         "type": "object"
       },
       "FinanceApprovalApplication": {
@@ -77835,6 +78586,44 @@
         "title": "RefreshInput",
         "type": "object"
       },
+      "RelatedTaxSlipOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "tax": {
+            "title": "Tax",
+            "type": "string"
+          },
+          "template": {
+            "title": "Template",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch_id",
+          "entity_id",
+          "template",
+          "project",
+          "amount",
+          "tax"
+        ],
+        "title": "RelatedTaxSlipOut",
+        "type": "object"
+      },
       "ReminderOut": {
         "properties": {
           "action_label": {
@@ -81015,6 +81804,24 @@
       "SalarySettlementIn": {
         "additionalProperties": false,
         "properties": {
+          "approval_ref": {
+            "default": "",
+            "pattern": "^[a-zA-Z0-9_-]{0,128}$",
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "calculation_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculation Id"
+          },
           "close_id": {
             "anyOf": [
               {
@@ -81027,16 +81834,23 @@
             ],
             "title": "Close Id"
           },
+          "entity_id": {
+            "exclusiveMinimum": 0,
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "historical": {
+            "default": false,
+            "title": "Historical",
+            "type": "boolean"
+          },
           "idempotency_key": {
             "format": "uuid",
             "title": "Idempotency Key",
             "type": "string"
           },
           "kind": {
-            "enum": [
-              "BANK",
-              "TAX"
-            ],
+            "const": "BANK",
             "title": "Kind",
             "type": "string"
           },
@@ -81067,7 +81881,8 @@
         },
         "required": [
           "idempotency_key",
-          "kind"
+          "kind",
+          "entity_id"
         ],
         "title": "SalarySettlementIn",
         "type": "object"
@@ -86373,6 +87188,11 @@
             "title": "Close Version",
             "type": "integer"
           },
+          "correction_reason": {
+            "default": "",
+            "title": "Correction Reason",
+            "type": "string"
+          },
           "department": {
             "title": "Department",
             "type": "string"
@@ -86383,6 +87203,11 @@
           },
           "employment_status": {
             "title": "Employment Status",
+            "type": "string"
+          },
+          "generation_error": {
+            "default": "",
+            "title": "Generation Error",
             "type": "string"
           },
           "id": {
@@ -86396,6 +87221,11 @@
           "person_id": {
             "title": "Person Id",
             "type": "integer"
+          },
+          "redelivery": {
+            "default": false,
+            "title": "Redelivery",
+            "type": "boolean"
           },
           "slip_id": {
             "anyOf": [
@@ -86411,6 +87241,13 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "trial_groups": {
+            "items": {
+              "$ref": "#/components/schemas/SlipGroupOut"
+            },
+            "title": "Trial Groups",
+            "type": "array"
           },
           "version": {
             "anyOf": [
@@ -86567,9 +87404,24 @@
             "title": "Attempts",
             "type": "integer"
           },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
           "close_id": {
             "title": "Close Id",
             "type": "integer"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
           },
           "error_code": {
             "title": "Error Code",
@@ -86578,6 +87430,10 @@
           "filename": {
             "title": "Filename",
             "type": "string"
+          },
+          "historical": {
+            "title": "Historical",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -86598,6 +87454,14 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -86609,7 +87473,12 @@
           "sha256",
           "error_code",
           "people",
-          "attempts"
+          "attempts",
+          "entity_id",
+          "version",
+          "historical",
+          "total",
+          "available"
         ],
         "title": "SlipExportOut",
         "type": "object"
@@ -86620,9 +87489,24 @@
             "title": "Attempts",
             "type": "integer"
           },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
           "close_id": {
             "title": "Close Id",
             "type": "integer"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
           },
           "error_code": {
             "title": "Error Code",
@@ -86631,6 +87515,10 @@
           "filename": {
             "title": "Filename",
             "type": "string"
+          },
+          "historical": {
+            "title": "Historical",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -86655,6 +87543,14 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -86667,65 +87563,14 @@
           "error_code",
           "people",
           "attempts",
+          "entity_id",
+          "version",
+          "historical",
+          "total",
+          "available",
           "receipt_id"
         ],
         "title": "SlipExportReceiptOut",
-        "type": "object"
-      },
-      "SlipGenerateIn": {
-        "additionalProperties": false,
-        "properties": {
-          "all_staff": {
-            "default": false,
-            "title": "All Staff",
-            "type": "boolean"
-          },
-          "close_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Close Id"
-          },
-          "idempotency_key": {
-            "format": "uuid",
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "month": {
-            "anyOf": [
-              {
-                "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Month"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          }
-        },
-        "required": [
-          "idempotency_key"
-        ],
-        "title": "SlipGenerateIn",
         "type": "object"
       },
       "SlipGroupOut": {
@@ -86906,6 +87751,11 @@
             "title": "Search",
             "type": "string"
           },
+          "trial": {
+            "default": false,
+            "title": "Trial",
+            "type": "boolean"
+          },
           "version": {
             "anyOf": [
               {
@@ -86960,6 +87810,27 @@
           "action"
         ],
         "title": "SlipRegisterIn",
+        "type": "object"
+      },
+      "SlipRetryGenerationIn": {
+        "additionalProperties": false,
+        "properties": {
+          "close_id": {
+            "exclusiveMinimum": 0,
+            "title": "Close Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "close_id"
+        ],
+        "title": "SlipRetryGenerationIn",
         "type": "object"
       },
       "SlipSummaryOut": {
@@ -90429,6 +91300,17 @@
             ],
             "title": "Employee No"
           },
+          "filing_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Amount"
+          },
           "person_id": {
             "title": "Person Id",
             "type": "integer"
@@ -90524,13 +91406,43 @@
         "title": "StatutoryFileOut",
         "type": "object"
       },
+      "StatutoryPartOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "tax_type": {
+            "title": "Tax Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tax_type",
+          "project",
+          "amount"
+        ],
+        "title": "StatutoryPartOut",
+        "type": "object"
+      },
       "StatutoryRowOut": {
         "properties": {
           "allowed_decisions": {
             "items": {
               "enum": [
                 "SELECT_CANDIDATE",
-                "MERGE_TAX_SLIPS"
+                "MERGE_TAX_SLIPS",
+                "VERIFY_TAX_SLIPS",
+                "SELECT_PART"
               ],
               "type": "string"
             },
@@ -90548,9 +91460,49 @@
             "title": "File Index",
             "type": "integer"
           },
+          "filing_difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Difference"
+          },
+          "filing_part_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Part Id"
+          },
+          "filing_parts": {
+            "items": {
+              "$ref": "#/components/schemas/StatutoryPartOut"
+            },
+            "title": "Filing Parts",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "income_project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Project"
           },
           "issue": {
             "anyOf": [
@@ -90588,6 +91540,13 @@
               }
             ],
             "title": "Person Id"
+          },
+          "related_slips": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedTaxSlipOut"
+            },
+            "title": "Related Slips",
+            "type": "array"
           },
           "reported_employer": {
             "anyOf": [
@@ -90633,6 +91592,11 @@
             ],
             "title": "Reported Wage"
           },
+          "retained": {
+            "default": false,
+            "title": "Retained",
+            "type": "boolean"
+          },
           "sealed": {
             "title": "Sealed",
             "type": "boolean"
@@ -90667,7 +91631,9 @@
           "decision": {
             "enum": [
               "SELECT_CANDIDATE",
-              "MERGE_TAX_SLIPS"
+              "MERGE_TAX_SLIPS",
+              "VERIFY_TAX_SLIPS",
+              "SELECT_PART"
             ],
             "title": "Decision",
             "type": "string"
@@ -90676,6 +91642,19 @@
             "exclusiveMinimum": 0,
             "title": "Expected Version",
             "type": "integer"
+          },
+          "filing_part_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Part Id"
           },
           "idempotency_key": {
             "maxLength": 128,
@@ -180079,6 +181058,105 @@
         ]
       }
     },
+    "/api/v1/payroll/payslips/bank-options": {
+      "get": {
+        "operationId": "modules_payroll_payslips_api_bank_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Bank Options",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/payslips/entries": {
       "get": {
         "operationId": "modules_payroll_payslips_api_payslip_ledger",
@@ -180091,6 +181169,16 @@
               "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
               "title": "Month",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trial",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Trial",
+              "type": "boolean"
             }
           },
           {
@@ -181062,104 +182150,6 @@
         ]
       }
     },
-    "/api/v1/payroll/payslips/generate": {
-      "post": {
-        "operationId": "modules_payroll_payslips_api_payslip_generate",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SlipGenerateIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SlipCountOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "ErpSessionAuth": []
-          }
-        ],
-        "summary": "Payslip Generate",
-        "tags": [
-          "payroll",
-          "payroll"
-        ]
-      }
-    },
     "/api/v1/payroll/payslips/period": {
       "get": {
         "operationId": "modules_payroll_payslips_api_payslip_period",
@@ -181253,6 +182243,104 @@
           }
         ],
         "summary": "Payslip Period",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/payslips/retry-generation": {
+      "post": {
+        "operationId": "modules_payroll_payslips_api_payslip_retry_generation",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlipRetryGenerationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlipCountOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payslip Retry Generation",
         "tags": [
           "payroll",
           "payroll"
@@ -190183,6 +191271,450 @@
         ],
         "summary": "Payroll Subsidies Training Export",
         "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/tax-filings": {
+      "get": {
+        "operationId": "modules_payroll_filing_api_tax_filing_ledger",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingLedger"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Tax Filing Ledger",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/tax-filings/confirm": {
+      "post": {
+        "operationId": "modules_payroll_filing_api_tax_filing_confirm",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilingDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingReceipt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Tax Filing Confirm",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/tax-filings/exports": {
+      "post": {
+        "operationId": "modules_payroll_filing_api_tax_filing_export",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Tax Filing Export",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/tax-filings/exports/{job_id}": {
+      "get": {
+        "operationId": "modules_payroll_filing_api_tax_filing_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Tax Filing Status",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/tax-filings/exports/{job_id}/download": {
+      "get": {
+        "operationId": "modules_payroll_filing_api_tax_filing_download",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Tax Filing Download",
+        "tags": [
+          "payroll",
           "payroll"
         ]
       }

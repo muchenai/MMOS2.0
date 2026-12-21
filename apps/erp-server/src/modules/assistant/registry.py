@@ -59,6 +59,8 @@ RESTRICTED_READ_SCOPES = frozenset(
         "payroll:payslips:reconcile-read",
         "payroll:payslips:export-read",
         "payroll:settlement:export-read",
+        "payroll:tax-filings:read",
+        "payroll:tax-filings:download",
         "payroll:arrears:template",
         "payroll:monthly-trial:read",
         "payroll:statutory:read",

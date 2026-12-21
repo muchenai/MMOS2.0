@@ -66,7 +66,8 @@ def period_policy(month):
         **entry,
         "source_ref": entry.get("source_ref") or "default-latest-entity-2026-12-17",
         "cost_basis": cost_basis,
-        "bank": entry["bank"] if "bank" in entry else dict(DEFAULT_SWITCH_POLICY),
+        # §6.4 发薪全月归于最新主体，旧分段配置仅可继续用于报税。
+        "bank": dict(DEFAULT_SWITCH_POLICY),
         "tax": entry["tax"] if "tax" in entry else dict(DEFAULT_SWITCH_POLICY),
     }
 
@@ -189,27 +190,36 @@ def allocations(row, person, month, context):
             {"approved_rate_days": row["approved_rate_days"]} if "approved_rate_days" in row else {}
         )
         side_policy = cfg.get(side)
-        weights = entity_weights(
-            side,
-            side_policy,
-            person_versions,
-            person,
-            month,
-            end,
-            payday,
-            entities,
-            working,
-            row["columns"],
-            paid_dates=ft_paid,
-            hire_start=hire_start,
-            exit_date=exit_date,
-            contract_entity_id=contract_entity_id if side == "bank" else None,
-            **evidence,
-        )
+        declared = row.get("filing_income_by_part") if side == "tax" else None
+        if declared:
+            if any(
+                owner not in entities or amount < 0 for (owner, _), amount in declared.items()
+            ) or sum(declared.values(), ZERO) != Decimal(row["columns"]["AU"]):
+                raise HttpError(409, "申报主体或分项合计与本次工资不符，请重新核对")
+            weights = declared if any(declared.values()) else dict.fromkeys(declared, Decimal(1))
+        else:
+            weights = entity_weights(
+                side,
+                side_policy,
+                person_versions,
+                person,
+                month,
+                end,
+                payday,
+                entities,
+                working,
+                row["columns"],
+                paid_dates=ft_paid,
+                hire_start=hire_start,
+                exit_date=exit_date,
+                contract_entity_id=contract_entity_id if side == "bank" else None,
+                **evidence,
+            )
         keys = list(weights)
         cols = row["columns"]
         if (
             side == "tax"
+            and not declared
             and isinstance(side_policy, dict)
             and side_policy.get("switch") == "NEW_ENTITY"
             and side_policy.get("basis") == "PAYROLL_PROFILE"
@@ -249,7 +259,9 @@ def allocations(row, person, month, context):
             for k in keys
         ]
         for code in ("AU", "AS", "AV", "AW", "AX", "AY", "AZ"):
-            if side == "tax" and code == "AV" and "actual_tax_by_part" in row:
+            if declared and code == "AU":
+                amounts = [declared[key] for key in keys]
+            elif side == "tax" and code == "AV" and "actual_tax_by_part" in row:
                 actual = row["actual_tax_by_part"]
                 if set(actual) != set(keys) or sum(actual.values(), ZERO) != Decimal(cols["AV"]):
                     raise HttpError(409, "报税主体或税类与已核税单不一致，不能用合计税额代替分段")

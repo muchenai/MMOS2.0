@@ -20,6 +20,7 @@ from ..feishu.event_verifier import (
 )
 from ..feishu.outing import OUTING_CODES
 from ..feishu.outing_pilot import pilot_profile
+from ..feishu.payroll_approval import payroll_notification_code
 from ..models import FeishuSyncConfig, IntegrationInboxEvent
 from .approval_inbox import PROVIDER, scoped_digest
 
@@ -105,32 +106,11 @@ def observe_approval_event(body: bytes):
             cursor.execute("SET LOCAL statement_timeout = '1500ms'")
             cursor.execute("SET LOCAL lock_timeout = '1000ms'")
         config = _config(lock=True)
-        event_key = scoped_digest(event.app_id, event.tenant_key, event.event_id)
-        row, created = IntegrationInboxEvent.objects.get_or_create(
-            event_id=f"feishu-approval:{event_key}",
-            defaults=dict(
-                config=config,
-                config_version=config.version,
-                app_id=event.app_id,
-                tenant=config.tenant,
-                external_event_id=event.event_id,
-                instance_code=event.instance_code,
-                approval_code=event.approval_code,
-                approval_status=event.status,
-                event_key=event_key,
-                provider=PROVIDER,
-                transport="SDK_WEBSOCKET",
-                event_type="approval_instance",
-                correlation_key=scoped_digest(event.app_id, event.tenant_key, event.instance_code),
-                event_version=event.operation_time,
-                payload_hash=event.payload_hash,
-                verified_at=timezone.now(),
-                occurred_at=datetime.fromtimestamp(event.operation_time / 1000, UTC),
-                status="OBSERVED",
-            ),
-        )
-        if not created and (row.provider != PROVIDER or row.payload_hash != event.payload_hash):
-            raise VerificationError("approval_observation_conflict")
+        row, created = record_approval_observation(event, config)
+        if event.approval_code == payroll_notification_code("hr", event.app_id, event.tenant_key):
+            if created:
+                schedule_salary_verification(row)
+            return row
         profile = pilot_profile()
         att_codes = set(attendance_codes())
         executable_codes = {mapping.approval_code for mapping in MAPPINGS.values()}
@@ -156,3 +136,90 @@ def observe_approval_event(body: bytes):
         ):
             transaction.on_commit(lambda: _dispatch_execution_observation(row.pk), robust=True)
         return row
+
+
+def record_approval_observation(event, config):
+    event_key = scoped_digest(event.app_id, event.tenant_key, event.event_id)
+    row, created = IntegrationInboxEvent.objects.get_or_create(
+        event_id=f"feishu-approval:{event_key}",
+        defaults=dict(
+            config=config,
+            config_version=config.version,
+            app_id=event.app_id,
+            tenant=config.tenant,
+            external_event_id=event.event_id,
+            instance_code=event.instance_code,
+            approval_code=event.approval_code,
+            approval_status=event.status,
+            event_key=event_key,
+            provider=PROVIDER,
+            transport="SDK_WEBSOCKET",
+            event_type="approval_instance",
+            correlation_key=scoped_digest(event.app_id, event.tenant_key, event.instance_code),
+            event_version=event.operation_time,
+            payload_hash=event.payload_hash,
+            verified_at=timezone.now(),
+            occurred_at=datetime.fromtimestamp(event.operation_time / 1000, UTC),
+            status="OBSERVED",
+        ),
+    )
+    if not created and (row.provider != PROVIDER or row.payload_hash != event.payload_hash):
+        raise VerificationError("approval_observation_conflict")
+    return row, created
+
+
+def schedule_salary_verification(row):
+    if row.approval_status != "APPROVED":
+        return
+
+    def dispatch():
+        from ..tasks import verify_salary_approval_task as task
+
+        try:
+            with task.app.connection_for_write(connect_timeout=0.5) as broker:
+                broker.transport_options = {
+                    **broker.transport_options,
+                    "socket_connect_timeout": 0.5,
+                    "socket_timeout": 0.5,
+                    "retry_on_timeout": False,
+                }
+                task.apply_async(args=[row.pk], connection=broker, retry=False)
+        except Exception:
+            logger.warning("salary_approval_queue_unavailable receipt=%s", row.pk)
+
+    transaction.on_commit(dispatch, robust=True)
+
+
+def verify_salary_approval(event_id):
+    """SDK 事件仅提示回查。必须另行核验飞书当前终审详情及对应版本。"""
+    from modules.payroll import services as payroll
+
+    row = (
+        IntegrationInboxEvent.objects.select_related("tenant", "config")
+        .filter(
+            pk=event_id,
+            provider=PROVIDER,
+            transport="SDK_WEBSOCKET",
+            status="OBSERVED",
+            approval_status="APPROVED",
+            verified_at__isnull=False,
+            tenant__status="ACTIVE",
+            config__read_enabled=True,
+            config__approval_enabled=True,
+            config__company__status="ACTIVE",
+        )
+        .first()
+    )
+    if (
+        not row
+        or row.config.version != row.config_version
+        or row.config.app_id != row.app_id
+        or row.config.tenant_id != row.tenant_id
+    ):
+        return False
+    if not any(
+        row.approval_code == payroll_notification_code(domain, row.app_id, row.tenant.tenant_key)
+        for domain in ("hr", "finance")
+    ):
+        return False
+    return payroll.sync_salary_approval(row.instance_code, event_id=row.pk)

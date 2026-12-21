@@ -21,13 +21,16 @@ class PayslipVersion(models.Model):
         default_permissions = ()
         permissions = [
             ("view_payslips", "查看个人脱敏工资条"),
-            ("manage_payslips", "核对并生成工资条、登记送达和异议"),
+            ("manage_payslips", "核对工资条及登记送达和异议"),
             ("export_payslips", "受控导出员工工资条文件"),
             ("export_salary_settlement", "受控导出锁账发薪与报税底表"),
             ("view_payslip_summary", "查看工资条全月汇总（不含个人）"),
         ]
         constraints = [
-            models.UniqueConstraint(fields=["close", "person_id"], name="pay_slip_version_uniq")
+            models.UniqueConstraint(fields=["close", "person_id"], name="pay_slip_version_uniq"),
+            models.UniqueConstraint(
+                fields=["month", "person_id", "version"], name="pay_slip_person_ver_uniq"
+            ),
         ]
 
     def __str__(self):
@@ -53,6 +56,9 @@ class PayslipEligibility(models.Model):
     department = models.CharField(max_length=300, blank=True)
     employment_status = models.CharField(max_length=64, blank=True)
     fingerprint = models.CharField(max_length=64)
+    generation_error = models.CharField(max_length=120, blank=True)
+    redelivery = models.BooleanField(default=False)
+    as_difference = models.CharField(max_length=64, null=True)
     changed_groups = models.JSONField(default=list)
     slip = models.ForeignKey(PayslipVersion, on_delete=models.PROTECT, null=True, related_name="+")
     state = models.CharField(max_length=16, choices=State, default=State.PENDING)
@@ -103,6 +109,9 @@ class PayslipExport(models.Model):
     kind = models.CharField(max_length=16)
     file_format = models.CharField(max_length=8)
     selection = models.JSONField()  # [person_id, slip_id]；正式底表的第二列为空。
+    entity_id = models.PositiveBigIntegerField(null=True)
+    historical = models.BooleanField(default=False)
+    total = models.CharField(max_length=64, blank=True)
     config_digest = models.CharField(max_length=64, blank=True)
     state = models.CharField(max_length=16, choices=State, default=State.QUEUED)
     error_code = models.CharField(max_length=48, blank=True)

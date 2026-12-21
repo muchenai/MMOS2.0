@@ -16,9 +16,9 @@ const caps = (manage: boolean, confirm: boolean, correct = false) => ({ ...EMPTY
 const ok = (data: unknown) => ({ data, response: new Response() });
 const fail = (status: number, detail: string) => ({ error: { detail }, response: new Response(null, { status }) });
 const trial = { month: '2026-12', state: 'EMPTY', items: [], cycle_version: 2, total: 0, sealed_at: null, missing_sources: [], can_lock: false };
-const row: BatchRow = { id: 70, file_index: 1, template: 'TAX_B2', number: 6, original_issue: 'ambiguous_person', issue: 'ambiguous_person', person_id: null,
+const row: BatchRow = { id: 70, retained: false, file_index: 1, template: 'TAX_B2', number: 6, original_issue: 'ambiguous_person', issue: 'ambiguous_person', person_id: null,
   allowed_decisions: ['SELECT_CANDIDATE'], candidates: [
-    { person_id: 11, employee_no: 'MCE_CHOICE', document_tail: '4400', taxable_wage: '920.00', selectable: true },
+    { person_id: 11, employee_no: 'MCE_CHOICE', document_tail: '4400', taxable_wage: '1520.00', filing_amount: '920.00', selectable: true },
     { person_id: 12, employee_no: 'MCE_HINT', document_tail: '仅允许尾号6612', taxable_wage: null, selectable: false },
   ], sealed: false, reported_wage: '920.00', reported_tax: '33.25', reported_personal: null, reported_employer: null };
 const batch: Batch = { id: 37, salary_month: '2026-12', fee_month: '2027-01', entity_id: 8, status: 'REVIEW', version: 4, file_count: 1, row_count: 1,
@@ -45,7 +45,7 @@ async function openFinance(manage: boolean, confirm: boolean, current = batch, c
   const view = render(<MonthlySalaryTrialPage capabilities={caps(manage, confirm, correct)} />, {
     wrapper: ({ children }) => <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider>,
   });
-  fireEvent.click(await screen.findByRole('tab', { name: '个税与公积金导入' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '个税结果与公积金导入' }));
   await screen.findByRole('button', { name: '查看明细' });
   return view;
 }
@@ -61,11 +61,11 @@ async function choose(label: string, text: RegExp) {
 beforeEach(() => { get.mockReset(); post.mockReset(); vi.setSystemTime(new Date(2027, 0, 15)); });
 afterEach(() => vi.useRealTimers());
 
-describe('个税与公积金导入', () => {
+describe('个税结果与公积金导入', () => {
   it('默认预填费款所属月为工资归属月 M，也支持切换费款月或选择公积金补缴分类；多文件同批预检不夹带名单或本地文件名', async () => {
     post.mockResolvedValueOnce(fail(503, '预检回执未知')).mockResolvedValueOnce(ok(batch));
     await openFinance(true, false);
-    fireEvent.click(screen.getByRole('button', { name: '上传个税/公积金表' }));
+    fireEvent.click(screen.getByRole('button', { name: '上传个税结果/公积金表' }));
     const modal = within(await screen.findByRole('dialog'));
     const monthInput = await modal.findByLabelText('费款所属月');
     expect(monthInput).toHaveValue('2026-12');
@@ -98,9 +98,10 @@ describe('个税与公积金导入', () => {
     const first = within(detail.getByText('1 / 6').closest('tr')!);
     fireEvent.click(first.getAllByRole('button')[0]);
     await waitFor(() => expect(detail.getByText(/MCE_HINT.*6612/)).toBeVisible());
+    expect(detail.getByText(/MCE_CHOICE.*分项金额 920.00.*整月报税工资 1520.00/)).toBeVisible();
     expect(detail.queryByText(/仅允许尾号/)).not.toBeInTheDocument();
-    expect(within(detail.getByText('1 / 7').closest('tr')!).queryByRole('button', { name: /选择候选人员|合并多张税单/ })).not.toBeInTheDocument();
-    expect(detail.queryByRole('button', { name: '合并多张税单' })).not.toBeInTheDocument();
+    expect(within(detail.getByText('1 / 7').closest('tr')!).queryByRole('button', { name: /选择候选人员|合并汇总/ })).not.toBeInTheDocument();
+    expect(detail.queryByRole('button', { name: '合并汇总' })).not.toBeInTheDocument();
     fireEvent.click(first.getByRole('button', { name: '选择候选人员' }));
     const form = within(await screen.findByRole('dialog', { name: /选择候选人员/ }));
     expect(form.getByRole('button', { name: '提交本行复核' })).toBeDisabled();
@@ -114,13 +115,69 @@ describe('个税与公积金导入', () => {
     expect(screen.queryByText(/已确认导入/)).not.toBeInTheDocument();
   });
 
-  it('合并多张税单只传这一行的决定。确认需要第二次点击，提交新版本，只有 CONFIRMED 才切回试算', async () => {
+  it('误传申报底表按文件提示个税结果表用途，分项异常不放行', async () => {
+    await openFinance(true, true, { ...batch, files: [{ ...batch.files[0], issue: 'filing_template_instead_of_result' }],
+      rows: [{ ...row, income_project: '其他连续劳务报酬', filing_difference: '-600.00', issue: 'filing_total_mismatch', allowed_decisions: [] }] });
+    const detail = await openDetail();
+    await waitFor(() => expect(detail.getByText(/请选择含应补退税额的个税结果表/)).toBeVisible());
+    expect(detail.getByText('其他连续劳务报酬')).toBeVisible();
+    expect(detail.getByText('-600.00')).toBeVisible();
+    expect(detail.getByText('各主体申报收入合计与整月报税工资不符')).toBeVisible();
+    expect(detail.getByRole('button', { name: '确认导入' })).toBeDisabled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('同人多分项先选择本张税单的分项，核对已确认的其他税单与补偿后再逐行分拆核对', async () => {
+    const partRow: BatchRow = { ...row, template: 'TAX_A', candidates: [], issue: 'filing_part_ambiguous', person_id: 11,
+      allowed_decisions: ['SELECT_PART'], filing_parts: [
+        { id: 'first', tax_type: '工资薪金', project: '', amount: '920.00' },
+        { id: 'second', tax_type: '一次性补偿', project: '', amount: '600.00' },
+      ], related_slips: [{ batch_id: 35, entity_id: 9, template: 'TAX_B2', project: '其他连续劳务报酬', amount: '1200.00', tax: '88.50' }] };
+    post.mockResolvedValueOnce(ok({ ...batch, version: 5, rows: [{ ...partRow, issue: 'multiple_tax_slips', filing_part_id: 'first', allowed_decisions: ['VERIFY_TAX_SLIPS'] }] }))
+      .mockResolvedValueOnce(ok({ ...ready, version: 6 }));
+    await openFinance(true, true, { ...batch, row_count: 2, rows: [partRow, {
+      ...row, id: 74, file_index: 2, number: 8, person_id: 11, issue: null, candidates: [], allowed_decisions: [],
+      income_project: '同批项目', reported_wage: '490.00', reported_tax: '11.00',
+    }] });
+    const detail = await openDetail();
+    fireEvent.click(detail.getByRole('button', { name: '选择申报分项' }));
+    const select = within(await screen.findByRole('dialog', { name: /选择申报分项/ }));
+    expect(select.getByText(/文件 2 第 8 行.*同批项目.*490.00.*11.00/)).toBeInTheDocument();
+    fireEvent.change(select.getByLabelText('复核原因'), { target: { value: '核实收入' } });
+    expect(select.getByRole('button', { name: '提交本行复核' })).toBeDisabled();
+    await choose('申报分项', /工资薪金/);
+    fireEvent.click(select.getByRole('button', { name: '提交本行复核' }));
+    fireEvent.click(await screen.findByRole('button', { name: '分拆核对' }));
+    expect(post.mock.calls[0][1].body).toEqual({ expected_version: 4, row_id: 70, decision: 'SELECT_PART', filing_part_id: 'first', reason: '核实收入', idempotency_key: expect.stringMatching(uuid) });
+    const verify = within(await screen.findByRole('dialog', { name: /分拆核对/ }));
+    await waitFor(() => expect(verify.getByText(/已选择.*工资薪金/)).toBeVisible());
+    expect(verify.getByText(/一次性补偿.*600.00/)).toBeVisible();
+    expect(verify.getByText(/批次 #35.*主体 #9.*其他连续劳务报酬.*1200.00.*88.50/)).toBeVisible();
+    fireEvent.change(verify.getByLabelText('复核原因'), { target: { value: '已核对补偿' } });
+    fireEvent.click(verify.getByRole('button', { name: '提交本行复核' }));
+    await screen.findByText('V6');
+    expect(post.mock.calls[1][1].body).toEqual({ expected_version: 5, row_id: 70, decision: 'VERIFY_TAX_SLIPS', reason: '已核对补偿', idempotency_key: expect.stringMatching(uuid) });
+  });
+
+  it('原批次仅变更人员待重核，保留原单的行没有重复复核入口', async () => {
+    await openFinance(true, true, { ...batch, row_count: 2, rows: [
+      { ...row, person_id: 11, candidates: [], issue: 'filing_recheck_required', allowed_decisions: ['VERIFY_TAX_SLIPS'] },
+      { ...row, id: 71, number: 7, person_id: 12, candidates: [], retained: true, issue: null, allowed_decisions: [] },
+    ] });
+    const detail = await openDetail();
+    await waitFor(() => expect(detail.getByText('申报分项已变更，请核对原税单')).toBeVisible());
+    expect(detail.getByText('保留原单').closest('tr')).toHaveTextContent('1 / 7');
+    expect(detail.getByRole('button', { name: '分拆核对' }).closest('tr')).toHaveTextContent('1 / 6');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('合并汇总只传这一行的决定。确认需要第二次点击，提交新版本，只有 CONFIRMED 才切回试算', async () => {
     const merge = { ...batch, rows: [{ ...row, issue: 'multiple_tax_slips', person_id: 11, candidates: [], allowed_decisions: ['MERGE_TAX_SLIPS' as const] }] };
     post.mockResolvedValueOnce(ok(ready)).mockResolvedValueOnce(ok({ ...ready, status: 'CONFIRMED' }));
     await openFinance(true, true, merge);
     const detail = await openDetail();
     expect(detail.getByRole('button', { name: '确认导入' })).toBeDisabled();
-    fireEvent.click(detail.getByRole('button', { name: '合并多张税单' }));
+    fireEvent.click(detail.getByRole('button', { name: '合并汇总' }));
     fireEvent.change(await screen.findByLabelText('复核原因'), { target: { value: '核准同人分拆申报' } });
     fireEvent.click(screen.getByRole('button', { name: '提交本行复核' }));
     await screen.findByText('V5');
@@ -154,7 +211,7 @@ describe('个税与公积金导入', () => {
   it('只有确认权限时不能预检或复核；HTTP 成功但批次仍有阻断时，不宣告入账或刷新试算', async () => {
     post.mockResolvedValueOnce(ok({ ...batch, issues: ['来源快照已变更'], version: 6 }));
     await openFinance(false, true, ready);
-    expect(screen.queryByRole('button', { name: '上传个税/公积金表' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '上传个税结果/公积金表' })).not.toBeInTheDocument();
     const detail = await openDetail();
     expect(detail.queryByText('人工复核')).not.toBeInTheDocument();
     fireEvent.click(detail.getByRole('button', { name: '确认导入' }));
@@ -196,7 +253,7 @@ describe('个税与公积金导入', () => {
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     view.rerender(<MonthlySalaryTrialPage capabilities={caps(false, false)} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: '个税与公积金导入' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: '个税结果与公积金导入' })).not.toBeInTheDocument();
     await act(async () => finish(ok({ ...ready, status: 'CONFIRMED' })));
     expect(screen.queryByText(/已确认导入/)).not.toBeInTheDocument();
   });

@@ -144,7 +144,6 @@ def project(row):
     return groups, number_text(cols.get("AS")) or "0"
 
 
-def fingerprints(groups, as_difference):
+def fingerprints(groups):
     by_group = {g["title"]: facts_digest(g["items"]) for g in groups}
-    by_group["补发与扣款"] = facts_digest([by_group.get("补发与扣款"), as_difference])
     return by_group, facts_digest(by_group)

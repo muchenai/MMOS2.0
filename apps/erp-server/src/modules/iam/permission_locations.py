@@ -304,7 +304,11 @@ MENU_PAGES = (
         "monthly_salary_trial",
         ("薪资管理", "月薪试算"),
         "/payroll/monthly-trial",
-        entry=(("payroll.view_monthly_salary_trial",),),
+        entry=(
+            ("payroll.view_monthly_salary_trial",),
+            ("payroll.prepare_tax_filing",),
+            ("payroll.export_tax_filing",),
+        ),
     ),
     MenuPage(
         "salary_closing",
@@ -340,7 +344,7 @@ MENU_PAGES = (
         entry=(
             ("payroll.view_payslips",),
             ("payroll.view_payslip_summary",),
-            ("payroll.export_salary_settlement", "payroll.view_monthly_salary_trial"),
+            ("payroll.export_salary_bank",),
         ),
     ),
     MenuPage(

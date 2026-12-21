@@ -19,6 +19,8 @@ import { canViewFinanceHome } from "../features/finance-home/access";
 import {
   canViewAttendanceFusion,
   canViewCommissionLedgers,
+  canOpenMonthlyTrial,
+  canOpenPayslips,
   canViewMonthlyTrial,
   canViewPayrollEntities,
   canViewSalaryProfiles,
@@ -214,13 +216,13 @@ export function AppRoutes({
       '/payroll/funding': (op('payroll.view_funding_estimates') || op('payroll.export_salary_approval_attachment')) && <FundingPage key={user.id} capabilities={capabilities} />,
       '/payroll/profit-commissions': op('payroll.view_profit_commissions') && <ProfitCommissionsPage key={user.id} capabilities={capabilities} />,
       '/payroll/coverage': (op('payroll.view_housing_fund') || op('payroll.view_intern_liability')) && <PayrollCoveragePage key={user.id} capabilities={capabilities} />,
-      '/payroll/payslips': (op('payroll.view_payslips') || op('payroll.view_payslip_summary') || op('payroll.export_salary_settlement')) && <PayslipsPage key={user.id} capabilities={capabilities} />,
+      '/payroll/payslips': canOpenPayslips(capabilities) && <PayslipsPage key={user.id} capabilities={capabilities} />,
     };
     return pages[path] || <PageState state="forbidden" />;
   }
   if (path === '/payroll/monthly-trial') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return canViewMonthlyTrial(capabilities) ? <MonthlySalaryTrialPage key={user.id} capabilities={capabilities} /> : <PageState state="forbidden" />;
+    return canOpenMonthlyTrial(capabilities) ? <MonthlySalaryTrialPage key={user.id} capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
   if (path === '/payroll/subsidies') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

@@ -35,6 +35,34 @@ describe('月薪试算', () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it('只有单报确认或旧底表授权不应开放申报入口，发薪表权限仅开放工资条菜单', () => {
+    const menu = (code: string) => buildNavigation({ capabilities: caps(false, { [`payroll.${code}`]: true }), canReadAudit: false })
+      .find(x => x.key === 'payroll-management')?.children?.map(x => x.key);
+    for (const code of ['confirm_tax_compensation', 'export_salary_settlement']) {
+      expect(menu(code)).not.toContain('/payroll/monthly-trial');
+      expect(menu(code)).not.toContain('/payroll/payslips');
+    }
+    expect(menu('export_salary_bank')).toContain('/payroll/payslips');
+    expect(menu('export_salary_bank')).not.toContain('/payroll/monthly-trial');
+    expect(menu('prepare_tax_filing')).not.toContain('/payroll/closing');
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('报税工资超过 5,000 且未回填才强提醒，低于阈值、已回零税和财务豁免分开显示', async () => {
+    get.mockResolvedValue(reply({ ...trial, total: 4, items: [
+      { ...row, columns: { AU: '5000.01', AV: null } },
+      { ...row, person_id: 2, employee_no: 'SYN2', columns: { AU: '5000.00', AV: null } },
+      { ...row, person_id: 3, employee_no: 'SYN3', columns: { AU: '5100.00', AV: '0.00' } },
+      { ...row, person_id: 4, employee_no: 'SYN4', columns: { AU: '5200.00', AV: '0.00' }, source_refs: { tax_waiver: '21' } },
+    ] }));
+    render(<MonthlySalaryTrialPage capabilities={caps()} />);
+    const high = await screen.findByText('报税工资超过 5,000 元，个税未回填');
+    expect(high.closest('tr')).toHaveTextContent('MCE_TEST_1');
+    expect(screen.getByText('个税待回填').closest('tr')).toHaveTextContent('SYN2');
+    expect(screen.getByText('0.00').closest('tr')).toHaveTextContent('SYN3');
+    expect(screen.getByText('已豁免').closest('tr')).toHaveTextContent('SYN4');
+  });
+
   it('未封口不显示工资或正式动作', async () => {
     get.mockResolvedValue(reply({ ...trial, state: 'NOT_SEALED', total: 0, items: [] }));
     render(<MonthlySalaryTrialPage capabilities={caps()} />);
@@ -51,7 +79,7 @@ describe('月薪试算', () => {
     expect(screen.getByText('0.0000')).toBeVisible();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     expect(screen.getByText('尚无五险实缴')).toBeVisible();
-    expect(screen.queryByRole('tab', { name: '个税与公积金导入' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: '个税结果与公积金导入' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '调整薪资' })).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByText('MCE_TEST_1').closest('tr')!).getByRole('button'));
     expect(await screen.findByText('待补充项：实发工资')).toBeVisible();
