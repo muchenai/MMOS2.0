@@ -34,6 +34,9 @@ export interface BatchDispatchSeedPerson {
   personId?: number | null;
   onboardingId?: number | null;
   renewalId?: number | null;
+  internRetentionDraftId?: number | null;
+  partTimeExceptionRequestId?: number | null;
+  replacesContractId?: number | null;
   companyId?: number | null;
   name: string;
   employeeNo?: string;
@@ -224,6 +227,9 @@ function ContractBatchDispatchModalBody({
           person_id: p.personId ?? null,
           onboarding_id: p.onboardingId ?? null,
           renewal_id: p.renewalId ?? null,
+          intern_retention_draft_id: p.internRetentionDraftId ?? null,
+          part_time_exception_request_id: p.partTimeExceptionRequestId ?? null,
+          replaces_contract_id: p.replacesContractId ?? null,
           company_id: p.companyId ?? null,
           scene: p.scene ?? null,
           template_id: tplOv?.templateId ?? null,

@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Space, Tabs, Typography } from 'antd';
 import type { TabsProps } from 'antd';
-import { ContractBatchDispatchModal } from './ContractBatchDispatchModal';
+import {
+  ContractBatchDispatchModal,
+  type BatchDispatchSeedPerson,
+} from './ContractBatchDispatchModal';
 import { ContractDispatchBatchesTab } from './ContractDispatchBatchesTab';
 import { ContractDispatchRulesTab } from './ContractDispatchRulesTab';
+import { ContractInternRetentionTab } from './ContractInternRetentionTab';
+import { ContractPartTimeExceptionsTab } from './ContractPartTimeExceptionsTab';
 import { ContractSigningEntitiesTab } from './ContractSigningEntitiesTab';
+import { ContractSpecialScenariosTab } from './ContractSpecialScenariosTab';
 import { ContractTemplatesTab } from './ContractTemplatesTab';
 import { OnboardingContracts } from './ContractsPage';
 import { ExternalFadadaClaimModal } from './ExternalFadadaClaimModal';
@@ -49,6 +55,7 @@ export function HrContractsWorkspace({
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [batchInitialTemplateId, setBatchInitialTemplateId] = useState<number | null>(null);
+  const [batchInitialPeople, setBatchInitialPeople] = useState<BatchDispatchSeedPerson[]>([]);
   const [claimModalOpen, setClaimModalOpen] = useState(false);
   const [batchesVersion, setBatchesVersion] = useState(0);
 
@@ -67,6 +74,7 @@ export function HrContractsWorkspace({
             canDispatchContracts={canDispatchContracts}
             onOpenBatchDispatch={() => {
               setBatchInitialTemplateId(null);
+              setBatchInitialPeople([]);
               setBatchModalOpen(true);
             }}
             onOpenExternalClaim={() => setClaimModalOpen(true)}
@@ -84,12 +92,48 @@ export function HrContractsWorkspace({
             canDispatch={canDispatchContracts}
             onOpenNewBatch={() => {
               setBatchInitialTemplateId(null);
+              setBatchInitialPeople([]);
               setBatchModalOpen(true);
             }}
             onOpenExternalClaim={() => setClaimModalOpen(true)}
           />
         ),
       });
+      tabs.push(
+        {
+          key: 'intern-retentions',
+          label: '实习留任草稿',
+          children: (
+            <ContractInternRetentionTab
+              canDispatch={canDispatchContracts}
+              onDispatchDraft={seed => {
+                setBatchInitialTemplateId(null);
+                setBatchInitialPeople([seed]);
+                setBatchModalOpen(true);
+              }}
+            />
+          ),
+        },
+        {
+          key: 'part-time-exceptions',
+          label: '兼职例外待审',
+          children: (
+            <ContractPartTimeExceptionsTab
+              canDispatch={canDispatchContracts}
+              onDispatchException={seed => {
+                setBatchInitialTemplateId(null);
+                setBatchInitialPeople([seed]);
+                setBatchModalOpen(true);
+              }}
+            />
+          ),
+        },
+        {
+          key: 'special-scenarios',
+          label: '专项办理与补录',
+          children: <ContractSpecialScenariosTab canDispatch={canDispatchContracts} />,
+        },
+      );
     }
     if (canViewTemplates) {
       tabs.push(
@@ -102,6 +146,7 @@ export function HrContractsWorkspace({
               canDispatch={canDispatchContracts}
               onBatchDispatchTemplate={tpl => {
                 setBatchInitialTemplateId(tpl.id);
+                setBatchInitialPeople([]);
                 setBatchModalOpen(true);
               }}
             />
@@ -206,7 +251,11 @@ export function HrContractsWorkspace({
             open={batchModalOpen}
             entrySource="CONTRACT_MANAGEMENT"
             initialTemplateId={batchInitialTemplateId}
-            onClose={() => setBatchModalOpen(false)}
+            initialPeople={batchInitialPeople}
+            onClose={() => {
+              setBatchModalOpen(false);
+              setBatchInitialPeople([]);
+            }}
             onDispatched={() => {
               setBatchesVersion(v => v + 1);
             }}

@@ -81,6 +81,30 @@ from .contract_dispatch_schemas import (
     ResolveBatchPeopleIn,
     ResolveBatchPeopleOut,
 )
+from .contract_scenarios_schemas import (
+    ContractScenarioOptionsOut,
+    CrossCompanyResignDispatchIn,
+    CrossCompanyResignDispatchOut,
+    CrossCompanyResignPreflightIn,
+    CrossCompanyResignPreflightOut,
+    HistoricalBackfillBatchIn,
+    HistoricalBackfillBatchOut,
+    InternRetentionDraftCreateIn,
+    InternRetentionDraftListOut,
+    InternRetentionDraftOut,
+    InternRetentionDraftUpdateIn,
+    MissingMainContractListOut,
+    PartTimeExceptionBatchSubmitIn,
+    PartTimeExceptionBatchSubmitOut,
+    PartTimeExceptionListOut,
+    PartTimeExceptionOut,
+    PartTimeExceptionReviewIn,
+    ResolveContractCompanyIn,
+    ResolveContractCompanyOut,
+    SocialSecurityConfirmationCreateIn,
+    SocialSecurityConfirmationListOut,
+    SocialSecurityConfirmationOut,
+)
 from .contract_template_schemas import (
     ContractDispatchRuleCreateIn,
     ContractDispatchRuleListOut,
@@ -2052,3 +2076,192 @@ def claim_external_fadada_contract(request, payload: ExternalFadadaClaimIn):
 @sensitive_variables()
 def get_contract_signing_url(request, contract_id: int):
     return services.get_contract_signing_url(request.auth, contract_id)
+
+
+# ---------------------------------------------------------------------------
+# MMOS 2.18.0 闭环 C：主体反查、跨公司换签双文书、实习留任草稿、纯兼职例外、批量补录与社保专项确认书
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "contract-scenarios/options",
+    response={200: ContractScenarioOptionsOut, **ERRORS},
+    operation_id="listContractScenarioOptions",
+)
+def list_contract_scenario_options(request):
+    return services.list_contract_scenario_options(request.auth)
+
+
+@router.post(
+    "contract-scenarios/resolve-company",
+    response={200: ResolveContractCompanyOut, **ERRORS},
+    operation_id="resolveContractCompany",
+)
+def resolve_contract_company(request, payload: ResolveContractCompanyIn):
+    return services.resolve_contract_company_api(request.auth, payload.model_dump())
+
+
+@router.post(
+    "contract-scenarios/cross-company-resign/preflight",
+    response={200: CrossCompanyResignPreflightOut, **ERRORS},
+    operation_id="preflightCrossCompanyResign",
+)
+@sensitive_variables()
+def preflight_cross_company_resign(request, payload: CrossCompanyResignPreflightIn):
+    return services.preflight_cross_company_resign(request.auth, payload.model_dump())
+
+
+@router.post(
+    "contract-scenarios/cross-company-resign/dispatch",
+    response={200: CrossCompanyResignDispatchOut, **ERRORS},
+    operation_id="dispatchCrossCompanyResign",
+)
+@sensitive_variables()
+def dispatch_cross_company_resign(request, payload: CrossCompanyResignDispatchIn):
+    return services.dispatch_cross_company_resign(request.auth, payload.model_dump())
+
+
+@router.get(
+    "contract-scenarios/intern-retentions",
+    response={200: InternRetentionDraftListOut, **ERRORS},
+    operation_id="listInternRetentionDrafts",
+)
+def list_intern_retention_drafts(
+    request,
+    status: str | None = None,
+    search: str = "",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return services.list_intern_retention_drafts(
+        request.auth,
+        status=status,
+        search=search.strip()[:200],
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.post(
+    "contract-scenarios/intern-retentions",
+    response={200: InternRetentionDraftOut, **ERRORS},
+    operation_id="createInternRetentionDraft",
+)
+@sensitive_variables()
+def create_intern_retention_draft(request, payload: InternRetentionDraftCreateIn):
+    return services.create_intern_retention_draft(request.auth, payload.model_dump())
+
+
+@router.patch(
+    "contract-scenarios/intern-retentions/{int:draft_id}",
+    response={200: InternRetentionDraftOut, **ERRORS},
+    operation_id="updateInternRetentionDraft",
+)
+@sensitive_variables()
+def update_intern_retention_draft(request, draft_id: int, payload: InternRetentionDraftUpdateIn):
+    return services.update_intern_retention_draft(
+        request.auth, draft_id, payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post(
+    "contract-scenarios/part-time-exceptions/submit",
+    response={200: PartTimeExceptionBatchSubmitOut, **ERRORS},
+    operation_id="submitPartTimeExceptionRequests",
+)
+@sensitive_variables()
+def submit_part_time_exception_requests(request, payload: PartTimeExceptionBatchSubmitIn):
+    return services.submit_part_time_exception_requests(request.auth, payload.model_dump())
+
+
+@router.get(
+    "contract-scenarios/part-time-exceptions",
+    response={200: PartTimeExceptionListOut, **ERRORS},
+    operation_id="listPartTimeExceptionRequests",
+)
+def list_part_time_exception_requests(
+    request,
+    project_id: int | None = None,
+    status: str | None = None,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return services.list_part_time_exception_requests(
+        request.auth,
+        project_id=project_id,
+        status=status,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.post(
+    "contract-scenarios/part-time-exceptions/{int:request_id}/review",
+    response={200: PartTimeExceptionOut, **ERRORS},
+    operation_id="reviewPartTimeExceptionRequest",
+)
+@sensitive_variables()
+def review_part_time_exception_request(
+    request, request_id: int, payload: PartTimeExceptionReviewIn
+):
+    return services.review_part_time_exception_request(
+        request.auth, request_id, payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post(
+    "contract-scenarios/historical-backfill",
+    response={200: HistoricalBackfillBatchOut, **ERRORS},
+    operation_id="batchBackfillHistoricalContracts",
+)
+@sensitive_variables()
+def batch_backfill_historical_contracts(request, payload: HistoricalBackfillBatchIn):
+    return services.batch_backfill_historical_contracts(request.auth, payload.model_dump())
+
+
+@router.get(
+    "contract-scenarios/missing-main-contracts",
+    response={200: MissingMainContractListOut, **ERRORS},
+    operation_id="listMissingMainContracts",
+)
+def list_missing_main_contracts(
+    request,
+    search: str = "",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return services.list_missing_main_contracts(
+        request.auth,
+        search=search.strip()[:200],
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.get(
+    "contract-scenarios/social-security-confirmations",
+    response={200: SocialSecurityConfirmationListOut, **ERRORS},
+    operation_id="listSocialSecurityConfirmations",
+)
+def list_social_security_confirmations(
+    request,
+    person_id: int | None = None,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return services.list_social_security_confirmations(
+        request.auth,
+        person_id=person_id,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.post(
+    "contract-scenarios/social-security-confirmations",
+    response={200: SocialSecurityConfirmationOut, **ERRORS},
+    operation_id="createSocialSecurityConfirmation",
+)
+@sensitive_variables()
+def create_social_security_confirmation(request, payload: SocialSecurityConfirmationCreateIn):
+    return services.create_social_security_confirmation(request.auth, payload.model_dump())

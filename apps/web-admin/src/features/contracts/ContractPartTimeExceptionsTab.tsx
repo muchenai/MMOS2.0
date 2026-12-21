@@ -1,0 +1,353 @@
+import { useCallback, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Drawer,
+  Form,
+  Input,
+  InputNumber,
+  Pagination,
+  Radio,
+  Select,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { ResourceState } from '../projects/ResourceState';
+import { useMutation, useResource } from '../projects/useResource';
+import type { BatchDispatchSeedPerson } from './ContractBatchDispatchModal';
+import { contractScenariosApi, type PartTimeException } from './contractScenariosApi';
+
+const STATUS_META: Record<string, { label: string; color: string }> = {
+  PENDING_HR_REVIEW: { label: '待人事审核', color: 'gold' },
+  APPROVED: { label: '已批准待发单', color: 'blue' },
+  REJECTED: { label: '已驳回', color: 'red' },
+  DISPATCHED: { label: '已发起签约', color: 'green' },
+};
+
+const PAY_UNIT_LABELS: Record<string, string> = {
+  DAILY: '日薪',
+  HOURLY: '时薪',
+  MONTHLY: '月薪',
+};
+
+export interface ContractPartTimeExceptionsTabProps {
+  canDispatch: boolean;
+  onDispatchException: (seed: BatchDispatchSeedPerson) => void;
+}
+
+interface ReviewFormValues {
+  decision: 'APPROVE' | 'REJECT';
+  company_id?: number;
+  signer_name?: string;
+  signer_mobile?: string;
+  signer_id_number?: string;
+  signer_address?: string;
+  pay_unit?: 'DAILY' | 'HOURLY' | 'MONTHLY';
+  salary_amount?: number | null;
+  review_note?: string;
+}
+
+export function ContractPartTimeExceptionsTab({
+  canDispatch,
+  onDispatchException,
+}: ContractPartTimeExceptionsTabProps) {
+  const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+
+  const [reviewing, setReviewing] = useState<PartTimeException | null>(null);
+  const [form] = Form.useForm<ReviewFormValues>();
+  const decision = Form.useWatch('decision', form);
+  const reviewMut = useMutation();
+
+  const loadList = useCallback(
+    (signal: AbortSignal) =>
+      contractScenariosApi.listPartTimeExceptions(
+        { status: statusFilter, offset: (page - 1) * pageSize, limit: pageSize },
+        signal,
+      ),
+    [statusFilter, page],
+  );
+  const listState = useResource(loadList, { refreshOnPermissionsChanged: true });
+
+  const loadOptions = useCallback(
+    (signal: AbortSignal) => contractScenariosApi.options(signal),
+    [],
+  );
+  const optionsState = useResource(loadOptions, { refreshOnPermissionsChanged: true });
+
+  function openReview(row: PartTimeException) {
+    setReviewing(row);
+    form.setFieldsValue({
+      decision: 'APPROVE',
+      company_id: row.company_id ?? undefined,
+      signer_name: row.signer_name,
+      signer_address: row.signer_address,
+      pay_unit:
+        row.pay_unit === 'HOURLY' || row.pay_unit === 'MONTHLY' ? row.pay_unit : 'DAILY',
+      salary_amount: row.salary_amount ? Number(row.salary_amount) : undefined,
+      review_note: row.review_note || '',
+    });
+  }
+
+  async function handleReview(values: ReviewFormValues) {
+    if (!reviewing) return;
+    await reviewMut.run(
+      () =>
+        contractScenariosApi.reviewPartTimeException(reviewing.id, {
+          decision: values.decision,
+          company_id: values.company_id ?? null,
+          signer_name: values.signer_name,
+          signer_mobile: values.signer_mobile || undefined,
+          signer_id_number: values.signer_id_number || undefined,
+          signer_address: values.signer_address,
+          pay_unit: values.pay_unit,
+          salary_amount: values.salary_amount ?? null,
+          review_note: values.review_note ?? '',
+        }),
+      () => {
+        message.success(
+          values.decision === 'APPROVE' ? '已批准该纯兼职例外提报' : '已驳回该纯兼职例外提报',
+        );
+        setReviewing(null);
+        listState.reload();
+      },
+    );
+  }
+
+  const columns: ColumnsType<PartTimeException> = [
+    { title: '提报项目', dataIndex: 'project_name', width: 170, ellipsis: true },
+    { title: '外部签署人', dataIndex: 'signer_name', width: 110 },
+    {
+      title: '外部人员编号',
+      dataIndex: 'external_subject_code',
+      width: 130,
+      render: v => v || <Typography.Text type="secondary">填表提报</Typography.Text>,
+    },
+    {
+      title: '身份核验',
+      width: 140,
+      render: (_, row) =>
+        row.has_verified_identity ? (
+          <Tag color="green">已核验 ({row.signer_mobile_masked})</Tag>
+        ) : (
+          <Tag color="warning">待补齐证件/手机</Tag>
+        ),
+    },
+    { title: '拟签首签甲方', dataIndex: 'company_name', width: 170, render: v => v || '待人事指定' },
+    {
+      title: '报酬标准',
+      width: 130,
+      render: (_, row) =>
+        row.salary_amount
+          ? `${PAY_UNIT_LABELS[row.pay_unit] ?? row.pay_unit} ¥${row.salary_amount}`
+          : PAY_UNIT_LABELS[row.pay_unit] ?? row.pay_unit,
+    },
+    { title: '提报原因', dataIndex: 'reason', width: 200, ellipsis: true },
+    { title: '提报人', dataIndex: 'submitted_by_name', width: 100 },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 120,
+      render: (st: string) => {
+        const meta = STATUS_META[st] ?? { label: st, color: 'default' };
+        return <Tag color={meta.color}>{meta.label}</Tag>;
+      },
+    },
+    {
+      title: '操作',
+      fixed: 'right',
+      width: 180,
+      render: (_, row) => (
+        <div style={{ display: 'inline-flex', gap: 6, whiteSpace: 'nowrap' }}>
+          {canDispatch && row.status !== 'DISPATCHED' && (
+            <Button type="link" size="small" style={{ padding: 0 }} onClick={() => openReview(row)}>
+              审核核实
+            </Button>
+          )}
+          {canDispatch && row.status === 'APPROVED' && (
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0 }}
+              onClick={() =>
+                onDispatchException({
+                  itemKey: `pt-exc-${row.id}`,
+                  partTimeExceptionRequestId: row.id,
+                  companyId: row.company_id ?? null,
+                  name: row.signer_name,
+                  employeeNo: row.external_subject_code || '',
+                  scene: 'ONBOARDING',
+                })
+              }
+            >
+              发起兼职协议
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const companies = (optionsState.data?.companies ?? []) as Array<{ id: number; name: string }>;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
+      <Alert
+        type="info"
+        showIcon
+        title="纯兼职例外签约审批红线"
+        description="纯兼职默认不自动签合同；仅由项目经理在所辖项目内提报后，由人事核实外部人员身份与首签甲方公司并批准，再发起兼职协议（绝不创建假内部候选人或内部员工档案）。"
+      />
+
+      <Card size="small">
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 12,
+          }}
+        >
+          <Select
+            aria-label="筛选兼职例外状态"
+            placeholder="提报状态"
+            allowClear
+            style={{ width: 160 }}
+            value={statusFilter}
+            onChange={v => {
+              setPage(1);
+              setStatusFilter(v);
+            }}
+            options={Object.entries(STATUS_META).map(([value, meta]) => ({
+              value,
+              label: meta.label,
+            }))}
+          />
+          <Button onClick={() => listState.reload()}>刷新</Button>
+        </div>
+
+        {listState.error ? (
+          <ResourceState error={listState.error} reload={listState.reload} />
+        ) : (
+          <>
+            <Table<PartTimeException>
+              rowKey="id"
+              size="small"
+              bordered
+              loading={listState.loading}
+              dataSource={listState.data?.items ?? []}
+              columns={columns}
+              scroll={{ x: 'max-content' }}
+              pagination={false}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+              <Pagination
+                current={page}
+                pageSize={pageSize}
+                total={listState.data?.total ?? 0}
+                showSizeChanger={false}
+                onChange={setPage}
+              />
+            </div>
+          </>
+        )}
+      </Card>
+
+      <Drawer
+        open={Boolean(reviewing)}
+        title={reviewing ? `审核纯兼职例外提报：${reviewing.signer_name}` : '审核纯兼职例外提报'}
+        size={520}
+        onClose={() => {
+          if (!reviewMut.pending) setReviewing(null);
+        }}
+        destroyOnHidden
+        extra={
+          <Button type="primary" loading={reviewMut.pending} onClick={() => form.submit()}>
+            提交审核结果
+          </Button>
+        }
+      >
+        {reviewMut.error && (
+          <Alert
+            type="error"
+            showIcon
+            title={reviewMut.error.message}
+            style={{ marginBottom: 12 }}
+          />
+        )}
+        <Form form={form} layout="vertical" disabled={reviewMut.pending} onFinish={handleReview}>
+          <Form.Item label="审核决定" name="decision" rules={[{ required: true }]}>
+            <Radio.Group
+              options={[
+                { value: 'APPROVE', label: '核实通过并批准' },
+                { value: 'REJECT', label: '驳回提报' },
+              ]}
+            />
+          </Form.Item>
+          {decision === 'APPROVE' && (
+            <>
+              <Form.Item
+                label="首签甲方公司（必填，严禁回退母公司）"
+                name="company_id"
+                rules={[{ required: true, message: '请选择首签甲方公司' }]}
+              >
+                <Select
+                  placeholder="请选择首签甲方公司"
+                  options={companies.map(c => ({ value: c.id, label: c.name }))}
+                />
+              </Form.Item>
+              <Form.Item label="签署人姓名" name="signer_name" rules={[{ required: true }]}>
+                <Input />
+              </Form.Item>
+              <Form.Item
+                label="签署人手机号（若已脱敏留存可留空保持原值）"
+                name="signer_mobile"
+              >
+                <Input placeholder="11 位手机号" />
+              </Form.Item>
+              <Form.Item
+                label="签署人身份证号（若已脱敏留存可留空保持原值）"
+                name="signer_id_number"
+              >
+                <Input placeholder="身份证号码" />
+              </Form.Item>
+              <Form.Item label="通讯地址" name="signer_address">
+                <Input />
+              </Form.Item>
+              <Form.Item label="计薪方式" name="pay_unit">
+                <Select
+                  options={[
+                    { value: 'DAILY', label: '日薪' },
+                    { value: 'HOURLY', label: '时薪' },
+                    { value: 'MONTHLY', label: '月薪' },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item label="报酬金额" name="salary_amount">
+                <InputNumber min={1} precision={2} style={{ width: '100%' }} />
+              </Form.Item>
+            </>
+          )}
+          <Form.Item
+            label="审核说明"
+            name="review_note"
+            rules={
+              decision === 'REJECT'
+                ? [{ required: true, whitespace: true, message: '驳回时必须填写驳回原因' }]
+                : undefined
+            }
+          >
+            <Input.TextArea rows={3} maxLength={500} placeholder="填写核实说明或驳回原因" />
+          </Form.Item>
+        </Form>
+      </Drawer>
+    </div>
+  );
+}

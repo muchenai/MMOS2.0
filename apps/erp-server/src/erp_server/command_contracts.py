@@ -311,6 +311,12 @@ SCOPE_LABELS: dict[str, str] = {
     "hr:contract-batch:dispatch": (
         "确认并异步批量发送法大大电子合同、外部法大大认领与获取催签链接"
     ),
+    "hr:contract-scenario:read": (
+        "查询合同主体反查、跨公司换签预检、实习留任草稿、纯兼职例外、缺主合同提醒与社保专项确认书"
+    ),
+    "hr:contract-scenario:write": (
+        "办理跨公司换签双文书、实习留任草稿核定、纯兼职例外提报审核、历史合同批量补录与社保专项确认书"
+    ),
     "hr:renewal:read": "读取合同续签列表与详情",
     "hr:renewal:original:read": "下载合同续签原件 PDF（敏感只读）",
     "hr:renewal:write": "扫描发现续签与指派续签确认人",

@@ -37,11 +37,18 @@ from ..models import (
     ContractTemplate,
     ContractTemplateVersion,
     EmploymentContract,
+    InternRetentionContractDraft,
     OfferCompensationSnapshot,
     OnboardingMaterialIntake,
     OnboardingMaterialReceipt,
+    PartTimeContractExceptionRequest,
     PendingOnboarding,
     Person,
+)
+from .contract_company_resolution import (
+    EVENT_SAME_COMPANY_RENEWAL,
+    resolve_contract_company_for_event,
+    validate_template_fixed_company_consistency,
 )
 from .contract_dispatch_rules import (
     _canonical_employment_type,
@@ -414,8 +421,29 @@ def _has_in_flight_or_signed_duplicate(
     onboarding_id: int | None,
     renewal_id: int | None,
     contract_type: str,
+    part_time_exception_request_id: int | None = None,
+    external_signer_identifier: str = "",
 ) -> str | None:
-    """Enforce §9.2 in-flight deduplication redlines across all 3 entries."""
+    """Enforce §9.2 / §9.4 in-flight deduplication redlines across all entries."""
+
+    if (
+        part_time_exception_request_id
+        and ContractDispatchBatchItem.objects.filter(
+            part_time_exception_request_id=part_time_exception_request_id,
+            item_status__in=ACTIVE_DISPATCH_ITEM_STATUSES
+            | {ContractDispatchBatchItem.ItemStatus.SIGNED},
+        ).exists()
+    ):
+        return "该纯兼职例外提报单已存在在途或已签署发单记录，禁止重复发起"
+    if external_signer_identifier:
+        existing_ext = EmploymentContract.objects.filter(
+            status="ACTIVE",
+            details__external_signer_identifier=external_signer_identifier,
+        ).only("id", "details")
+        for c in existing_ext:
+            state = str((c.details or {}).get("state") or "")
+            if state in IN_FLIGHT_CONTRACT_STATES:
+                return "该外部兼职人员已有在途签署任务，禁止并行重复发起"
 
     if entry_source == ContractDispatchBatch.EntrySource.ONBOARDING_LIST and onboarding_id:
         existing_contracts = EmploymentContract.objects.filter(
@@ -490,6 +518,9 @@ def _compute_preflight_fingerprint(
                 "person_id": row["person_id"],
                 "onboarding_id": row["onboarding_id"],
                 "renewal_id": row["renewal_id"],
+                "intern_retention_draft_id": row.get("intern_retention_draft_id"),
+                "part_time_exception_request_id": row.get("part_time_exception_request_id"),
+                "replaces_contract_id": row.get("replaces_contract_id"),
                 "scene": row["scene"],
                 "company_id": row["company_id"],
                 "signing_entity_config_id": row["signing_entity_config_id"],
@@ -584,9 +615,14 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
         person_id = raw_item.get("person_id")
         onboarding_id = raw_item.get("onboarding_id")
         renewal_id = raw_item.get("renewal_id")
+        intern_retention_draft_id = raw_item.get("intern_retention_draft_id")
+        part_time_exception_request_id = raw_item.get("part_time_exception_request_id")
+        replaces_contract_id = raw_item.get("replaces_contract_id")
         if entry_source == ContractDispatchBatch.EntrySource.RENEWAL_LIST:
             # 续签入口强制锁定 RENEWAL 场景，禁止篡改 scene 读取入职 Offer 薪酬
             scene = ContractDispatchRule.Scene.RENEWAL
+        elif intern_retention_draft_id is not None:
+            scene = ContractDispatchRule.Scene.CONVERSION
         else:
             scene = str(raw_item.get("scene") or _ENTRY_DEFAULT_SCENE[entry_source]).strip().upper()
             if scene not in ContractDispatchRule.Scene.values:
@@ -660,6 +696,56 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                 if isinstance(r_pid_match, int) and r_pid_match != person_id:
                     raise HttpError(422, "续签记录与目标员工不匹配")
 
+        retention_draft: InternRetentionContractDraft | None = None
+        if intern_retention_draft_id is not None:
+            retention_draft = (
+                InternRetentionContractDraft.objects.select_related(
+                    "person",
+                    "person__company",
+                    "person__organization",
+                    "person__position",
+                    "person__work_location_ref",
+                    "target_company",
+                    "source_intern_contract",
+                )
+                .filter(pk=intern_retention_draft_id)
+                .first()
+            )
+            if retention_draft is None:
+                blockers.append("实习留任草稿不存在")
+            else:
+                _assert_person_visible(visible_people_qs, retention_draft.person_id)
+                if person_id is None:
+                    person_id = retention_draft.person_id
+                elif person_id != retention_draft.person_id:
+                    raise HttpError(422, "实习留任草稿与目标员工不匹配")
+                if retention_draft.status == InternRetentionContractDraft.Status.CANCELLED:
+                    blockers.append("该实习留任草稿已取消，不可发单")
+                elif retention_draft.status == InternRetentionContractDraft.Status.DISPATCHED:
+                    blockers.append("该实习留任草稿已转批量发单，禁止重复发起")
+                elif retention_draft.status != InternRetentionContractDraft.Status.READY:
+                    blockers.append(
+                        "实习留任草稿尚未完成人事核定（薪资/试用期/开始日），禁止自动发单"
+                    )
+                if replaces_contract_id is None and retention_draft.source_intern_contract_id:
+                    replaces_contract_id = retention_draft.source_intern_contract_id
+
+        pt_exception: PartTimeContractExceptionRequest | None = None
+        if part_time_exception_request_id is not None:
+            pt_exception = (
+                PartTimeContractExceptionRequest.objects.select_related(
+                    "project", "external_subject", "company"
+                )
+                .filter(pk=part_time_exception_request_id)
+                .first()
+            )
+            if pt_exception is None:
+                blockers.append("纯兼职例外提报单不存在")
+            elif pt_exception.status == PartTimeContractExceptionRequest.Status.DISPATCHED:
+                blockers.append("该纯兼职例外提报单已发起签约，禁止重复发送")
+            elif pt_exception.status != PartTimeContractExceptionRequest.Status.APPROVED:
+                blockers.append("纯兼职例外提报单尚未经人事批准，禁止发单")
+
         person: Person | None = None
         if person_id is not None:
             person = visible_people_qs.filter(pk=person_id).first()
@@ -670,11 +756,60 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
             if isinstance(r_pid, int):
                 person = visible_people_qs.filter(pk=r_pid).first()
 
-        if person is None and onboarding is None:
+        if person is None and onboarding is None and pt_exception is None:
             blockers.append("未找到目标员工档案")
+
+        # TC-10: 入职首签账号激活校验
+        if onboarding is not None and scene == ContractDispatchRule.Scene.ONBOARDING:
+            ob_det = onboarding.details if isinstance(onboarding.details, dict) else {}
+            feishu_acc = ob_det.get("feishu_account")
+            local_acc = ob_det.get("local_account")
+            has_activation_tracking = (
+                isinstance(feishu_acc, dict)
+                or isinstance(local_acc, dict)
+                or "account_activated" in ob_det
+                or bool(ob_det.get("formal_candidate_source"))
+            )
+            if has_activation_tracking:
+                activated = (
+                    (
+                        isinstance(feishu_acc, dict)
+                        and feishu_acc.get("activation_status") == "activated"
+                    )
+                    or (isinstance(local_acc, dict) and local_acc.get("status") == "activated")
+                    or ob_det.get("account_activated") is True
+                )
+                if not activated:
+                    blockers.append(
+                        "入职账号尚未激活，请等待员工完成飞书/系统账号激活后再发放入职首签合同"
+                    )
+
+        # TC-14: 续签发单强校验双同意（员工同意续签 + PM 确认同意）
+        if renewal is not None and scene == ContractDispatchRule.Scene.RENEWAL:
+            r_det = renewal.details if isinstance(renewal.details, dict) else {}
+            emp_dec = str(
+                r_det.get("employee_decision") or r_det.get("employee_opinion") or ""
+            ).strip()
+            pm_dec = str(r_det.get("pm_decision") or r_det.get("manager_decision") or "").strip()
+            agree_vals = {"同意续签", "同意", "renew", "approve"}
+            if emp_dec not in agree_vals:
+                blockers.append("续签尚未取得员工「同意续签」确认，禁止发起续签合同")
+            if pm_dec not in agree_vals:
+                blockers.append("续签尚未取得项目经理/直属主管「同意续签」确认，禁止发起续签合同")
+            orig_meta = r_det.get("original_contract")
+            if (
+                replaces_contract_id is None
+                and isinstance(orig_meta, dict)
+                and isinstance(orig_meta.get("id"), int)
+            ):
+                replaces_contract_id = int(orig_meta["id"])
 
         # Determine company, org, position, employment_type
         company_id: int | None = raw_item.get("company_id")
+        if company_id is None and pt_exception is not None:
+            company_id = pt_exception.company_id
+        if company_id is None and retention_draft is not None:
+            company_id = retention_draft.target_company_id
         if company_id is None and person is not None:
             company_id = person.company_id
         if company_id is None and renewal is not None:
@@ -685,6 +820,24 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
             oc = (onboarding.details or {}).get("company_id")
             if isinstance(oc, int):
                 company_id = oc
+
+        # TC-14 / §1.3 同公司续签核对原主合同甲方一致性
+        if (
+            scene == ContractDispatchRule.Scene.RENEWAL
+            and person is not None
+            and replaces_contract_id is not None
+            and company_id is not None
+        ):
+            same_co = resolve_contract_company_for_event(
+                person.pk,
+                event_type=EVENT_SAME_COMPANY_RENEWAL,
+                as_of_date=timezone.localdate(),
+                explicit_company_id=company_id,
+                source_contract_id=replaces_contract_id,
+                require_signing_entity=False,
+            )
+            if not same_co["ok"] and same_co["error_code"] == "COMPANY_MISMATCH":
+                blockers.append(same_co["error_message"])
 
         company_obj: Organization | None = None
         if company_id is not None:
@@ -720,9 +873,21 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
         position_id = person.position_id if person else None
         position_name = person.position.position_name if person and person.position_id else ""
         employment_type = _canonical_employment_type(person.employment_type if person else "")
+        if not employment_type and pt_exception is not None:
+            employment_type = "PART_TIME_LABOR"
         if not employment_type and onboarding is not None:
             employment_type = _canonical_employment_type(
                 (onboarding.details or {}).get("employment_type")
+            )
+        # TC-12: 纯兼职默认免签，无已批准例外提报单禁止进入入职发单流程
+        if (
+            employment_type == "PART_TIME_LABOR"
+            and pt_exception is None
+            and scene == ContractDispatchRule.Scene.ONBOARDING
+            and entry_source == ContractDispatchBatch.EntrySource.ONBOARDING_LIST
+        ):
+            blockers.append(
+                "纯兼职（PART_TIME_LABOR）默认免签，须由项目经理提报「纯兼职例外签约」并经人事批准后方可发起"
             )
         work_location = ""
         if person is not None:
@@ -756,6 +921,13 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     rule_salary_amount = _parse_decimal_or_none(
                         raw_sal.get("regular_base_salary") or raw_sal.get("amount")
                     )
+        elif retention_draft is not None:
+            # TC-15: 实习留任严禁沿用实习日薪或 Offer 快照，必须使用人事核定薪资
+            pay_unit = "MONTHLY"
+            rule_salary_amount = retention_draft.confirmed_regular_salary
+        elif pt_exception is not None:
+            pay_unit = pt_exception.pay_unit or "DAILY"
+            rule_salary_amount = pt_exception.salary_amount
         else:
             offer_snap = _resolve_offer_snapshot(onboarding=onboarding, person=person)
             if offer_snap is not None:
@@ -828,27 +1000,52 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
         )
         contract_type = chosen_template.contract_type if chosen_template else ""
 
-        # In-flight deduplication (§9.2)
+        # TC-16: 模板正文固定公司落款一致性硬校验
+        if template_version is not None and company_id is not None and company_obj is not None:
+            sig_ok, sig_err = validate_template_fixed_company_consistency(
+                template_version,
+                expected_company_id=company_id,
+                expected_company_name=company_obj.organization_name,
+            )
+            if not sig_ok:
+                blockers.append(sig_err)
+
+        # In-flight deduplication (§9.2 / §9.4)
         dup_err = _has_in_flight_or_signed_duplicate(
             entry_source=entry_source,
             person_id=person.pk if person else None,
             onboarding_id=onboarding.pk if onboarding else None,
             renewal_id=renewal.pk if renewal else None,
             contract_type=contract_type,
+            part_time_exception_request_id=pt_exception.pk if pt_exception else None,
+            external_signer_identifier=pt_exception.signer_identifier if pt_exception else "",
         )
         if dup_err:
             blockers.append(dup_err)
 
         # Build base system_fields
-        contact_id = _resolve_person_contact_identity(person=person, onboarding=onboarding)
-        person_name = (
-            person.name
-            if person
-            else str((onboarding.details or {}).get("name") or "")
-            if onboarding
-            else ""
-        )
-        employee_no = (person.employee_no or "") if person else ""
+        if pt_exception is not None and person is None:
+            contact_id = {
+                "mobile": (pt_exception.signer_mobile or "").strip(),
+                "id_number": (pt_exception.signer_id_number or "").strip(),
+                "address": (pt_exception.signer_address or "").strip(),
+            }
+            person_name = (pt_exception.signer_name or "").strip()
+            employee_no = (
+                pt_exception.external_subject.subject_code
+                if pt_exception.external_subject_id
+                else ""
+            )
+        else:
+            contact_id = _resolve_person_contact_identity(person=person, onboarding=onboarding)
+            person_name = (
+                person.name
+                if person
+                else str((onboarding.details or {}).get("name") or "")
+                if onboarding
+                else ""
+            )
+            employee_no = (person.employee_no or "") if person else ""
 
         mapping_by_var: dict[str, dict[str, Any]] = {}
         declared_vars: list[str] = []
@@ -869,7 +1066,16 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
         default_probation = term_cfg.get("probation_months", 3)
 
         base_start_date: date | None = None
-        if scene == ContractDispatchRule.Scene.RENEWAL:
+        if retention_draft is not None:
+            base_start_date = retention_draft.agreed_start_date
+            if retention_draft.confirmed_probation_months:
+                if retention_draft.confirmed_probation_months.strip() in {"/", "0", "0.0", "0.00"}:
+                    default_probation = 0
+                else:
+                    parsed_prob = _parse_decimal_or_none(retention_draft.confirmed_probation_months)
+                    if parsed_prob is not None:
+                        default_probation = parsed_prob
+        elif scene == ContractDispatchRule.Scene.RENEWAL:
             if renewal is not None and isinstance(renewal.details, dict):
                 base_start_date = _parse_date_flexible(renewal.details.get("renewal_starts_on"))
                 if base_start_date is None:
@@ -879,6 +1085,8 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     )
                     if orig_end is not None:
                         base_start_date = orig_end + timedelta(days=1)
+        elif pt_exception is not None:
+            base_start_date = _parse_date_flexible(field_overrides.get("合同开始日期"))
         else:
             # ONBOARDING: STRICTLY training start date only (never hire_date/activation/today)
             base_start_date = _resolve_training_start_date(onboarding=onboarding, person=person)
@@ -947,7 +1155,47 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
         a_empty = str(mapping_by_var.get("A能力补贴", {}).get("empty_display", "0") or "0")
         m_empty = str(mapping_by_var.get("M管理责任补贴", {}).get("empty_display", "0") or "0")
 
-        if scene == ContractDispatchRule.Scene.RENEWAL:
+        if retention_draft is not None:
+            if (
+                retention_draft.confirmed_regular_salary is not None
+                and retention_draft.confirmed_regular_salary > 0
+            ):
+                system_fields["转正基本工资"] = format_decimal_compact(
+                    retention_draft.confirmed_regular_salary
+                )
+                system_fields["转正基本工资大写"] = amount_to_rmb_upper(
+                    retention_draft.confirmed_regular_salary
+                )
+            if (
+                retention_draft.confirmed_probation_salary is not None
+                and retention_draft.confirmed_probation_salary > 0
+            ):
+                system_fields["试用期基本工资"] = format_decimal_compact(
+                    retention_draft.confirmed_probation_salary
+                )
+                system_fields["试用期基本工资大写"] = amount_to_rmb_upper(
+                    retention_draft.confirmed_probation_salary
+                )
+            for fk, fv in (retention_draft.field_overrides or {}).items():
+                if isinstance(fk, str) and fk not in CONTROLLED_READONLY_FIELDS and fv is not None:
+                    system_fields[fk] = str(fv)
+            system_fields.setdefault("P基础底薪", p_empty)
+            system_fields.setdefault("A能力补贴", a_empty)
+            system_fields.setdefault("M管理责任补贴", m_empty)
+        elif pt_exception is not None:
+            if pt_exception.salary_amount is not None and pt_exception.salary_amount > 0:
+                if pt_exception.pay_unit == PartTimeContractExceptionRequest.PayUnit.DAILY:
+                    system_fields["日薪"] = format_decimal_compact(pt_exception.salary_amount)
+                elif pt_exception.pay_unit == PartTimeContractExceptionRequest.PayUnit.HOURLY:
+                    system_fields["时薪"] = format_decimal_compact(pt_exception.salary_amount)
+                else:
+                    system_fields["转正基本工资"] = format_decimal_compact(
+                        pt_exception.salary_amount
+                    )
+                    system_fields["转正基本工资大写"] = amount_to_rmb_upper(
+                        pt_exception.salary_amount
+                    )
+        elif scene == ContractDispatchRule.Scene.RENEWAL:
             sal_amt = _parse_decimal_or_none(
                 renewal_salary_snap.get("regular_base_salary") or renewal_salary_snap.get("amount")
             )
@@ -1133,6 +1381,13 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                 "person_name": person_name,
                 "onboarding_id": onboarding.pk if onboarding else None,
                 "renewal_id": renewal.pk if renewal else None,
+                "intern_retention_draft_id": retention_draft.pk if retention_draft else None,
+                "part_time_exception_request_id": pt_exception.pk if pt_exception else None,
+                "external_subject_id": pt_exception.external_subject_id if pt_exception else None,
+                "external_signer_identifier": pt_exception.signer_identifier
+                if pt_exception
+                else "",
+                "replaces_contract_id": replaces_contract_id,
                 "scene": scene,
                 "company_id": company_id,
                 "company_name": company_obj.organization_name if company_obj else "",
@@ -1453,6 +1708,8 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     onboarding_id=row["onboarding_id"],
                     renewal_id=row["renewal_id"],
                     contract_type=row["contract_type"],
+                    part_time_exception_request_id=row.get("part_time_exception_request_id"),
+                    external_signer_identifier=row.get("external_signer_identifier", ""),
                 )
                 if dup_err:
                     raise HttpError(
@@ -1515,11 +1772,17 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     "person_id": row["person_id"],
                     "onboarding_id": row["onboarding_id"],
                     "renewal_id": row["renewal_id"],
+                    "intern_retention_draft_id": row.get("intern_retention_draft_id"),
+                    "part_time_exception_request_id": row.get("part_time_exception_request_id"),
+                    "external_subject_id": row.get("external_subject_id"),
+                    "external_signer_identifier": row.get("external_signer_identifier") or None,
+                    "replaces_contract_id": row.get("replaces_contract_id"),
                     "scene": row["scene"],
                     "company_id": row["company_id"],
                     "signing_entity_config_id": row["signing_entity_config_id"],
                     "contract_category": "MAIN" if is_main is not False else "AUXILIARY",
                     "contract_type": row["contract_type"],
+                    "employment_type_snapshot": row.get("employment_type") or "",
                     "template_code": row["template_code"],
                     "template_version_no": row["template_version_no"],
                     "rendered_fields": row["resolved_fields"],
@@ -1544,6 +1807,8 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     person_id=row["person_id"],
                     onboarding_id=row["onboarding_id"],
                     renewal_id=row["renewal_id"],
+                    part_time_exception_request_id=row.get("part_time_exception_request_id"),
+                    external_subject_id=row.get("external_subject_id"),
                     scene=row["scene"],
                     company_id=row["company_id"],
                     signing_entity_config_id=row["signing_entity_config_id"],
@@ -1556,6 +1821,24 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     template_switch_reason=row["template_switch_reason"],
                     item_status=ContractDispatchBatchItem.ItemStatus.QUEUED,
                 )
+                if row.get("intern_retention_draft_id"):
+                    InternRetentionContractDraft.objects.filter(
+                        pk=row["intern_retention_draft_id"]
+                    ).update(
+                        status=InternRetentionContractDraft.Status.DISPATCHED,
+                        dispatch_batch=batch,
+                        dispatched_contract=contract,
+                        updated_by=actor,
+                        updated_at=timezone.now(),
+                    )
+                if row.get("part_time_exception_request_id"):
+                    PartTimeContractExceptionRequest.objects.filter(
+                        pk=row["part_time_exception_request_id"]
+                    ).update(
+                        status=PartTimeContractExceptionRequest.Status.DISPATCHED,
+                        dispatched_contract=contract,
+                        updated_at=timezone.now(),
+                    )
                 queued_item_ids.append(item.pk)
 
             # Audit without any PII or salary values
@@ -2017,6 +2300,21 @@ def process_contract_dispatch_item(
         try:
             with default_storage.open(version.source_file_path, "rb") as fh:
                 source_bytes = fh.read()
+            sig_ok, sig_err = validate_template_fixed_company_consistency(
+                version,
+                expected_company_id=entity_cfg.company_id,
+                expected_company_name=entity_cfg.company.organization_name,
+                docx_bytes=source_bytes,
+            )
+            if not sig_ok:
+                _mark_item_failed(
+                    item.pk,
+                    contract.pk,
+                    item.batch_id,
+                    error_code="SIGNATURE_COMPANY_MISMATCH",
+                    error_message=sig_err,
+                )
+                return {"status": "failed", "error_code": "SIGNATURE_COMPANY_MISMATCH"}
             filled_docx = render_docx_bytes(source_bytes, item.resolved_fields or {})
             pdf_bytes, page_count, page_size = convert_docx_to_pdf(filled_docx, converter=converter)
         except ContractRenderError as exc:
@@ -2391,12 +2689,20 @@ def _advance_linked_business_state_on_signed(contract: EmploymentContract) -> No
                         Person.EmploymentStatus.LEAVING,
                         Person.EmploymentStatus.LEFT,
                     }:
-                        apply_late_signature_exit(contract)
+                        apply_late_signature_exit(
+                            contract,
+                            person_id=person.pk,
+                            reason="合同延迟签署归档，按已生效离职事实联动终止主合同",
+                        )
             elif person is not None and person.employment_status in {
                 Person.EmploymentStatus.LEAVING,
                 Person.EmploymentStatus.LEFT,
             }:
-                apply_late_signature_exit(contract)
+                apply_late_signature_exit(
+                    contract,
+                    person_id=person.pk,
+                    reason="合同延迟签署归档，按已生效离职事实联动终止主合同",
+                )
 
     renewal_id = details.get("renewal_id")
     if isinstance(renewal_id, int):
@@ -2413,6 +2719,92 @@ def _advance_linked_business_state_on_signed(contract: EmploymentContract) -> No
                 r_det["signed_at"] = details.get("signed_at")
                 renewal.details = r_det
                 renewal.save(update_fields=["details", "updated_at"])
+
+    # TC-24 (§6.3): 新旧主合同无缝衔接 — 仅更新被关联的原主合同，绝不联动终止保密/竞业等附属协议
+    replaces_id = details.get("replaces_contract_id")
+    if (
+        isinstance(replaces_id, int)
+        and replaces_id != contract.pk
+        and is_main_contract(details) is True
+    ):
+        terms = details.get("terms") if isinstance(details.get("terms"), dict) else {}
+        new_starts_on = _parse_date_flexible(terms.get("starts_on"))
+        if new_starts_on is not None:
+            old_contract = (
+                EmploymentContract.objects.select_for_update(of=("self",))
+                .filter(pk=replaces_id, status="ACTIVE")
+                .first()
+            )
+            if old_contract is not None:
+                old_det = dict(old_contract.details or {})
+                old_pid = old_det.get("person_id")
+                if (
+                    person_id is None or old_pid == person_id or str(old_pid) == str(person_id)
+                ) and is_main_contract(old_det) is True:
+                    old_terms = dict(old_det.get("terms") or {})
+                    old_starts = _parse_date_flexible(old_terms.get("starts_on"))
+                    old_ends = _parse_date_flexible(old_terms.get("ends_on"))
+                    if (old_ends is None or new_starts_on <= old_ends) and (
+                        old_starts is None or new_starts_on > old_starts
+                    ):
+                        old_terms["replacement_effective_on"] = new_starts_on.isoformat()
+                        old_terms["revision"] = int(old_terms.get("revision") or 0) + 1
+                        old_det["terms"] = old_terms
+                        old_det["replaced_by_contract_id"] = contract.pk
+                        old_contract.details = old_det
+                        old_contract.save(update_fields=["details", "updated_at"])
+                        audit_services.record_business_operation(
+                            actor=None,
+                            action="employment_contract.superseded_by_replacement",
+                            object_type="employment_contract",
+                            object_id=str(old_contract.pk),
+                            after={
+                                "person_id": person_id,
+                                "effective_on": new_starts_on.isoformat(),
+                            },
+                        )
+
+    # 跨公司换签/解除协议签完归档：仅更新被解除的那份原主合同终止生效日，绝不触碰保密协议
+    terminates_id = details.get("terminates_contract_id")
+    if (
+        isinstance(terminates_id, int)
+        and terminates_id != contract.pk
+        and str(details.get("contract_category") or "").upper() == "TERMINATION"
+    ):
+        term_eff = _parse_date_flexible(details.get("termination_effective_on"))
+        if term_eff is not None:
+            old_contract = (
+                EmploymentContract.objects.select_for_update(of=("self",))
+                .filter(pk=terminates_id, status="ACTIVE")
+                .first()
+            )
+            if old_contract is not None:
+                old_det = dict(old_contract.details or {})
+                old_pid = old_det.get("person_id")
+                if (
+                    person_id is None or old_pid == person_id or str(old_pid) == str(person_id)
+                ) and is_main_contract(old_det) is True:
+                    old_terms = dict(old_det.get("terms") or {})
+                    old_ends = _parse_date_flexible(old_terms.get("ends_on"))
+                    if old_ends is None or term_eff <= old_ends:
+                        old_terms["termination_effective_on"] = term_eff.isoformat()
+                        old_terms["termination_source"] = "cross_company_termination"
+                        old_terms["revision"] = int(old_terms.get("revision") or 0) + 1
+                        old_det["terms"] = old_terms
+                        old_det["terminated_by_contract_id"] = contract.pk
+                        old_contract.details = old_det
+                        old_contract.save(update_fields=["details", "updated_at"])
+                        audit_services.record_business_operation(
+                            actor=None,
+                            action="employment_contract.terminated_by_agreement",
+                            object_type="employment_contract",
+                            object_id=str(old_contract.pk),
+                            after={
+                                "person_id": person_id,
+                                "termination_effective_on": term_eff.isoformat(),
+                                "termination_source": "cross_company_termination",
+                            },
+                        )
 
 
 def _archive_signed_pdf_idempotent(

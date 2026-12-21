@@ -149,6 +149,8 @@ def execute(request, spec, arguments, canonical_params, key):
             "hr.contract-batches.dispatch",
             "hr.contracts.claim-external-fadada",
             "hr.contracts.signing-url",
+            "hr.contract-scenarios.cross-company-resign.dispatch",
+            "hr.contract-scenarios.historical-backfill",
         }
         or (
             spec.command_id == "project.startup.submit-documents"

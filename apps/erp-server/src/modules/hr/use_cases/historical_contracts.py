@@ -24,6 +24,7 @@ from ninja.errors import HttpError
 from modules.audit.services import business_operations_for_object, record_business_operation
 from modules.iam import services as iam
 from modules.integration.services import validate_direct_contract_pdf
+from modules.organization.models import Organization
 
 from ..contract_execution_policy import contract_execution
 from ..models import EmploymentContract, PendingOnboarding, RenewalSigningAttempt
@@ -34,6 +35,9 @@ from .onboarding_access import permits_contract_action, permits_historical_contr
 HISTORICAL_SOURCE = "hr_historical_material"
 DIRECT_SOURCE = "fadada_direct"
 RENEWAL_SOURCE = "fadada_renewal"
+WORD_PDF_SOURCE = "fadada_word_pdf"
+EXTERNAL_CLAIMED_SOURCE = "external_claimed"
+VALID_CONTRACT_CATEGORIES = frozenset({"MAIN", "AUXILIARY", "TERMINATION", "SPECIAL_CONFIRMATION"})
 MAX_ORIGINAL_BYTES = 10 * 1024 * 1024
 
 
@@ -77,6 +81,16 @@ def _ledger_contracts():
                 )
                 | Q(details__source=RENEWAL_SOURCE, details__formal_task_completed=True)
                 & Q(Exists(renewal_receipt))
+                | (
+                    (
+                        Q(details__source__in=[WORD_PDF_SOURCE, EXTERNAL_CLAIMED_SOURCE])
+                        | Q(render_mode__in=["word_pdf", "external_claimed"])
+                    )
+                    & (
+                        Q(details__state__in=["signed", "archived"])
+                        | Q(details__signing_status="signed")
+                    )
+                )
             )
         )
     )
@@ -282,6 +296,21 @@ def list_historical_contracts(
     ordered = records.order_by("-pk")
     all_records = list(ordered if python_filter else ordered[offset : offset + 25])
     by_id = visible_people.in_bulk([int(contract.person_ref) for contract in all_records])
+    company_ids_needed = set()
+    for contract in all_records:
+        c_facts = _ledger_facts(contract)
+        cid_val = c_facts.get("company_id")
+        if isinstance(cid_val, int):
+            company_ids_needed.add(cid_val)
+    company_names = (
+        dict(
+            Organization.objects.filter(pk__in=company_ids_needed).values_list(
+                "organization_id", "organization_name"
+            )
+        )
+        if company_ids_needed
+        else {}
+    )
     today = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
     export_access = permits_contract_action(actor, "hr.export_employmentcontracts")
     has_original_perm = permits_contract_action(actor, "hr.view_employmentcontract_original")
@@ -325,6 +354,21 @@ def list_historical_contracts(
                 "contract_number": facts.get("contract_number"),
                 "contract_form": facts.get("contract_form") or "",
                 "affiliation": facts.get("affiliation") or "",
+                "company_id": facts.get("company_id")
+                if isinstance(facts.get("company_id"), int)
+                else None,
+                "company_name": company_names.get(facts.get("company_id"), "")
+                if isinstance(facts.get("company_id"), int)
+                else "",
+                "contract_category": str(facts.get("contract_category") or ""),
+                "replaces_contract_id": facts.get("replaces_contract_id")
+                if isinstance(facts.get("replaces_contract_id"), int)
+                else None,
+                "terminates_contract_id": facts.get("terminates_contract_id")
+                if isinstance(facts.get("terminates_contract_id"), int)
+                else None,
+                "pending_review": bool(facts.get("pending_review", False)),
+                "pending_review_reason": str(facts.get("pending_review_reason") or ""),
                 "signed_at": facts.get("signed_at"),
                 "execution": execution,
                 "contractual_ends_on": contract_execution(
@@ -523,7 +567,7 @@ def _validate_historical_material(payload, upload):
 
 
 def _historical_fields(payload):
-    return {
+    fields = {
         "contract_number": payload.contract_number.strip() or None,
         "contract_type": payload.contract_type.strip(),
         "contract_form": payload.contract_form.strip(),
@@ -535,6 +579,31 @@ def _historical_fields(payload):
             "ends_on": payload.ends_on.isoformat() if payload.ends_on else None,
         },
     }
+    company_id = getattr(payload, "company_id", None)
+    if company_id is not None:
+        if not Organization.objects.filter(pk=company_id).exists():
+            raise HttpError(422, "指定的签约主体公司不存在")
+        fields["company_id"] = int(company_id)
+    category = getattr(payload, "contract_category", None)
+    if category is not None:
+        cat_clean = str(category).strip().upper()
+        if cat_clean and cat_clean not in VALID_CONTRACT_CATEGORIES:
+            raise HttpError(422, "不支持的合同分类")
+        if cat_clean:
+            fields["contract_category"] = cat_clean
+    replaces_id = getattr(payload, "replaces_contract_id", None)
+    if replaces_id is not None:
+        fields["replaces_contract_id"] = int(replaces_id)
+    terminates_id = getattr(payload, "terminates_contract_id", None)
+    if terminates_id is not None:
+        fields["terminates_contract_id"] = int(terminates_id)
+    pending_review = getattr(payload, "pending_review", None)
+    if pending_review is not None:
+        fields["pending_review"] = bool(pending_review)
+    pending_reason = getattr(payload, "pending_review_reason", None)
+    if pending_reason is not None:
+        fields["pending_review_reason"] = str(pending_reason).strip()[:300]
+    return fields
 
 
 HISTORICAL_TERM_FIELDS = ("term_type", "starts_on", "ends_on", "termination_effective_on")
@@ -543,6 +612,8 @@ HISTORICAL_METADATA_FIELDS = (
     "contract_type",
     "contract_form",
     "affiliation",
+    "company_id",
+    "contract_category",
     "signed_at",
 )
 HISTORICAL_AUDIT_FIELDS = HISTORICAL_METADATA_FIELDS + HISTORICAL_TERM_FIELDS + ("status",)

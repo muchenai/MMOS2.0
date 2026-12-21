@@ -135,6 +135,10 @@ from .contract_dispatch import (
     ContractDispatchBatchItem,
     OfferCompensationSnapshot,
 )
+from .contract_scenarios import (
+    InternRetentionContractDraft,
+    PartTimeContractExceptionRequest,
+)
 from .contract_templates import (
     ContractDispatchRule,
     ContractSigningEntityConfig,
@@ -150,7 +154,9 @@ __all__ += [
     "ContractSigningEntityConfig",
     "ContractTemplate",
     "ContractTemplateVersion",
+    "InternRetentionContractDraft",
     "OfferCompensationSnapshot",
+    "PartTimeContractExceptionRequest",
     "RenewalNotification",
     "RenewalSigningAttempt",
 ]

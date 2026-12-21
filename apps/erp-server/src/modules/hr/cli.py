@@ -6,6 +6,7 @@ from erp_server.command_contracts import OperationSpec
 
 from . import (
     cli_contract_batches,
+    cli_contract_scenarios,
     cli_contract_templates,
     cli_onboarding_contracts,
     cli_people,
@@ -18,6 +19,7 @@ _SUBMODULES = (
     cli_people,
     cli_contract_templates,
     cli_contract_batches,
+    cli_contract_scenarios,
 )
 ALL_SPECS: tuple[OperationSpec, ...] = (
     cli_recruiting_training.SPECS
@@ -25,6 +27,7 @@ ALL_SPECS: tuple[OperationSpec, ...] = (
     + cli_people.SPECS
     + cli_contract_templates.SPECS
     + cli_contract_batches.SPECS
+    + cli_contract_scenarios.SPECS
 )
 
 

@@ -139,6 +139,14 @@ class ContractDispatchBatchItem(models.Model):
     )
     onboarding_id = models.BigIntegerField(null=True, blank=True, db_index=True)
     renewal_id = models.BigIntegerField(null=True, blank=True, db_index=True)
+    part_time_exception_request = models.ForeignKey(
+        "hr.PartTimeContractExceptionRequest",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="dispatch_items",
+    )
+    external_subject_id = models.BigIntegerField(null=True, blank=True, db_index=True)
     scene = models.CharField(max_length=24, default="ONBOARDING")
     company = models.ForeignKey(
         "organization.Organization",

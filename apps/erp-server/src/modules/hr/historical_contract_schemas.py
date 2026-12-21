@@ -19,6 +19,14 @@ class HistoricalContractInput(Schema):
     starts_on: date | None = None
     ends_on: date | None = None
     signed_at: datetime | None = None
+    company_id: int | None = None
+    contract_category: (
+        Literal["MAIN", "AUXILIARY", "TERMINATION", "SPECIAL_CONFIRMATION"] | None
+    ) = None
+    replaces_contract_id: int | None = None
+    terminates_contract_id: int | None = None
+    pending_review: bool = False
+    pending_review_reason: str = Field(default="", max_length=300)
     reason: str = Field(min_length=1, max_length=200)
 
 
@@ -33,6 +41,14 @@ class HistoricalContractUpdateInput(Schema):
     ends_on: date | None = None
     signed_at: datetime | None = None
     termination_effective_on: date | None = None
+    company_id: int | None = None
+    contract_category: (
+        Literal["MAIN", "AUXILIARY", "TERMINATION", "SPECIAL_CONFIRMATION"] | None
+    ) = None
+    replaces_contract_id: int | None = None
+    terminates_contract_id: int | None = None
+    pending_review: bool | None = None
+    pending_review_reason: str | None = Field(default=None, max_length=300)
     reason: str = Field(min_length=1, max_length=200)
 
 
@@ -53,6 +69,13 @@ class HistoricalContractRow(Schema):
     contract_type: str
     contract_form: str
     affiliation: str
+    company_id: int | None = None
+    company_name: str = ""
+    contract_category: str = ""
+    replaces_contract_id: int | None = None
+    terminates_contract_id: int | None = None
+    pending_review: bool = False
+    pending_review_reason: str = ""
     signed_at: datetime | None
     execution: LocalContractExecution
     contractual_ends_on: date | None = None
