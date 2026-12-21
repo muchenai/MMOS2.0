@@ -59,7 +59,7 @@ export function ApplicationCandidatesTable({
             onChange: setPage,
           }}
           columns={[
-            { title: "立项类型", width: 110, dataIndex: "project_type", render: value => value === "SUBPROJECT" ? "子项目立项" : "普通立项" },
+            { title: "立项类型", width: 110, dataIndex: "project_type", render: value => value === "SUBPROJECT" ? "子项目立项" : "主项目立项" },
             { title: "需求编号", width: 220, dataIndex: "requirement_code", render: (value: string | null) => <CodeValue value={value} /> },
             { title: "项目名称", width: 260, render: (_, row) => <ProjectNameCell name={row.project_name} subtitle={row.customer_name} icon={<FileTextOutlined />} onClick={() => navigate(row.kind === "REQUIREMENT" ? `/requirements/${row.requirement_id}` : `/applications/${row.application_id}`)} /> },
             { title: "客户", width: 140, dataIndex: "customer_name" },

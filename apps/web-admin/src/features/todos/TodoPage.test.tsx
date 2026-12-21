@@ -188,7 +188,7 @@ it("separates frozen quotation material from the decision without losing precise
 it("presents the quotation task's frozen routing policy and reassignment authority", async () => {
   get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, quotation: quotationFixture, routing_mode: "QUOTATION_POLICY", quotation_policy_kind: "ORDINARY_QUOTATION", quotation_policy_mode: "REQUIRED", can_reassign: true }));
   render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
-  expect(await screen.findByText(/本轮审批规则 · 普通项目首次报价 · 必须审批/)).toBeInTheDocument();
+  expect(await screen.findByText(/本轮审批规则 · 主项目首次报价 · 必须审批/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "改派" })).toBeEnabled();
 });
 it("presents amendment task candidates and reassignment under its own frozen rule", async () => {

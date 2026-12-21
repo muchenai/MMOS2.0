@@ -1,3 +1,4 @@
+import { OperationTimeline } from "../audit/BusinessAudit";
 import { requirementReturnTo } from "./requirementFilters";
 import { useReturnOrigin } from "../../shared/navigation/pilotNavigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +20,8 @@ import { recognizeRequirement } from "./recognizeRequirement";
 import { RemoteSelect } from "./RemoteSelect";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
+import { RequirementAttachments, RequirementFiles } from "./RequirementAttachments";
+import { checkRequirementUploads } from "./requirementUploadRules";
 import { RequirementOverview } from "./RequirementOverview";
 import { DateTimeValue } from "../../shared/presentation/DataValue";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -152,6 +155,7 @@ function RequirementForm({
             requirementGroups.flatMap((group) => group.fields),
             values,
           ),
+          ...(current ? { append_attachment_file_ids: values.append_attachment_file_ids ?? [] } : { attachment_file_ids: values.attachment_file_ids ?? [] }),
           customer_id: current?.customer_id ?? values.customer_id,
           source_text: current?.source_text ?? values.source_text ?? "",
           claim_deadline: current?.claim_deadline ?? values.claim_deadline ?? null,
@@ -192,6 +196,11 @@ function RequirementForm({
         </aside>
       )}
       <div className="requirement-fields-panel">
+        {current?.attachment_count ? <RequirementFiles requirementId={current.id} /> : null}
+        {(!current || ["DRAFT","INCOMPLETE","AVAILABLE","OFFLINE"].includes(current.status)) &&
+          <Form.Item name={current ? "append_attachment_file_ids" : "attachment_file_ids"} label={current ? "补充件" : "原始附件"} rules={[{ validator: checkRequirementUploads }]}>
+            <RequirementAttachments />
+          </Form.Item>}
         <Alert
           type="info"
           title="客户与需求 ID 创建后不可修改；密级仅为资料标记。"
@@ -367,6 +376,7 @@ export function RequirementDetail({
       {row.status === "AVAILABLE" && !canClaim && !canPmoInitiate && (
         <Alert type="info" title="无法发起立项，请核对权限和人员关联。" />
       )}
+      <OperationTimeline objectType="requirement" objectId={row.id}/>
       {claim.error && <Alert type="error" title={claim.error.message} />}
       {canPmoInitiate && pmoRequirement && <PmoApplicationPicker requirement={pmoRequirement} navigate={navigate} onClose={() => { setPmoRequirement(undefined); state.reload(); }} />}
       {relist.error && <Alert type="error" title={relist.error.message} />}
@@ -399,7 +409,10 @@ export function RequirementDetail({
           onDenied={state.deny}
         />
       ) : (
-        <RequirementOverview row={row} readOnly={readOnly} />
+        <>
+          <RequirementOverview row={row} readOnly={readOnly} />
+          {row.attachment_count ? <RequirementFiles requirementId={row.id} /> : null}
+        </>
       )}
     </ObjectDetailPage>
     </div>

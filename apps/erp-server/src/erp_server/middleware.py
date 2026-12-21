@@ -90,8 +90,15 @@ class RequestIdMiddleware:
 
     def __call__(self, request):
         # 不信任外部传入的身份或审计 request-id。
+        from modules.audit.services import audit_request, record_rejected_request
+
         request.request_id = uuid4()
-        response = self.get_response(request)
+        with audit_request(request):
+            response = self.get_response(request)
+            if response.status_code in {403, 409, 422} and request.path.startswith(
+                ("/api/v1/annotation-projects/", "/api/v1/approvals/", "/api/v1/audit/operations")
+            ):
+                record_rejected_request(request, response.status_code)
         response["X-Request-ID"] = str(request.request_id)
         if request.path.startswith("/api/"):
             from django.utils.cache import patch_cache_control

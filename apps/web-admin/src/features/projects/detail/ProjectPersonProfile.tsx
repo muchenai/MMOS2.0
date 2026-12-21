@@ -154,8 +154,8 @@ function UnlinkedProfileContent({ member, monthlyCostLabel }: { member: MemberRo
           layout="horizontal"
           column={{ xs: 1, sm: 2, lg: 3 }}
           items={[
-            { key: 'identity', label: '人员身份', children: member.member_type === 'EXTERNAL' ? '外部' : '内部' },
-            { key: 'position', label: '公司职位', children: member.position || '—' },
+            { key: 'identity', label: '人员身份', children: (member.member_type === 'EXTERNAL' ? '外部' : '内部') + (member.roster_is_part_time ? ' · 兼职' : '') },
+            { key: 'position', label: '用工类型', children: member.roster_employment_type || '—' },
             { key: 'cost-label', label: '人员成本级别', children: <MonthlyCostLabelValue record={monthlyCostLabel} /> },
             { key: 'plan', label: '特殊计划', children: renderSpecialPlans(member.special_plans, member.special_plan) },
           ]}
@@ -242,10 +242,17 @@ function LinkedPersonProfile({ projectId, member }: ProfileProps) {
                 layout="horizontal"
                 column={{ xs: 1, sm: 2, lg: 3 }}
                 items={[
+                  { key: 'identity', label: '人员身份', children: (member.member_type === 'EXTERNAL' ? '外部' : '内部') + ((profile.roster_is_part_time ?? member.roster_is_part_time) ? ' · 兼职' : '') },
                   { key: 'gender', label: '性别', children: profile.gender || '—' },
                   { key: 'cost-label', label: '人员成本级别', children: <MonthlyCostLabelValue record={costLabel} /> },
                   { key: 'level', label: '职级', children: profile.job_level || '—' },
-                  { key: 'employment-type', label: '用工类型', children: employmentTypeLabel(profile.employment_type) || '—' },
+                  {
+                    key: 'employment-type',
+                    label: '用工类型',
+                    children: (profile.roster_is_part_time ?? member.roster_is_part_time)
+                      ? '—'
+                      : (profile.roster_employment_type ?? member.roster_employment_type ?? (profile.employment_type === 'PART_TIME' ? '' : employmentTypeLabel(profile.employment_type))) || '—',
+                  },
                   { key: 'stage', label: '人员阶段', children: <PersonnelStage value={profile.personnel_stage} /> },
                   { key: 'special-plans', label: '特殊计划', children: renderSpecialPlans(profile.special_plans, member.special_plan) },
                   { key: 'hire-date', label: '入职日期', children: profile.hire_date || '—' },

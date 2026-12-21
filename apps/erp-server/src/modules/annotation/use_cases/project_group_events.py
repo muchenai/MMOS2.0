@@ -1,4 +1,4 @@
-"""Owning-module submission evidence and manual-approval outbox publication."""
+"""Project creation evidence and durable group delivery."""
 
 import logging
 
@@ -17,6 +17,7 @@ def capture_group_submission(application, actor):
         with transaction.atomic():
             return capture_project_group_audience(
                 actor=actor,
+                include_initiator=not application.initiation_source,
                 pm_id=application.responsible_pm_id,
                 roles={
                     **{
@@ -50,6 +51,31 @@ def event_snapshot(application, project):
         "project_code": project.project_code,
         "audience": frozen or {"error": "snapshot_missing"},
     }
+
+
+def emit_effective_group_event(application, actor):
+    """Freeze the final personnel. Direct creation has no review round."""
+    project = application.project
+    if not application.snapshot["auto_create_feishu_group"]:
+        application.details["group_decision"] = "已取消自动建群"
+        return
+    number = len(application.details.get("submissions", []))
+    snapshot = {
+        **event_snapshot(application, project),
+        "audience": capture_group_submission(application, actor),
+        "initiation_method": application.details["initiation"]["method"],
+    }
+    event_data = dict(application=application, project=project, actor=actor, snapshot=snapshot)
+    if application.project_type == "SUBPROJECT":
+        event = SubprojectApprovalEvent.objects.create(
+            **event_data,
+            quote_id=application.details.get("confirmed_quote_id"),
+        )
+    else:
+        event = ProjectGroupApprovalEvent.objects.create(**event_data, approval_round=number)
+    application.details["approval_event_id"] = str(event.pk)
+    application.details["group_decision"] = "自动建群"
+    queue_group_event(application.project_type, application.pk, number)
 
 
 def emit_ordinary_group_event(application, project, actor):
@@ -97,10 +123,21 @@ def project_group_approval_proof(kind, application_id, approval_round):
         or app.project_type != kind
         or app.status != "APPROVED"
         or app.project_id != event.project_id
-        or app.details.get("initiation", {}).get("method") != "REVIEW"
         or event.snapshot.get("approval_round") != approval_round
-        or event.actor_id == app.actor_id
     ):
+        raise HttpError(409, "建群审核事件不匹配")
+    initiation = app.details.get("initiation", {})
+    if (
+        app.initiation_source
+        and app.details.get("initiation_entry") == "PMO"
+        and initiation.get("method") == event.snapshot.get("initiation_method") == "DIRECT"
+        and initiation.get("basis")
+        and initiation.get("actor_id") == event.actor_id == app.actor_id
+        and app.snapshot.get("auto_create_feishu_group") is True
+        and approval_round == 0
+    ):
+        return {"event_id": str(event.pk), **event.snapshot}
+    if initiation.get("method") != "REVIEW" or event.actor_id == app.actor_id:
         raise HttpError(409, "建群审核事件不匹配")
     review = app.details.get("last_review", {})
     if (
@@ -156,6 +193,21 @@ def authorize_project_group_read(actor, project_id):
 
 
 def project_group_undelivered_result(project_id):
+    from ..models import ProjectInitiationRequest
+
+    if ProjectInitiationRequest.objects.filter(
+        project_id=project_id, details__group_decision="已取消自动建群"
+    ).exists():
+        return {
+            "request_id": None,
+            "state": None,
+            "group_name": "",
+            "chat_id": "",
+            "reason": "已取消自动建群",
+            "member_count": 0,
+            "verified_member_count": 0,
+            "owner_name": "",
+        }
     for model in (ProjectGroupApprovalEvent, SubprojectApprovalEvent):
         event = model.objects.filter(project_id=project_id, snapshot__group_feature=1).first()
         if event:

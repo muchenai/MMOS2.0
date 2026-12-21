@@ -140,7 +140,7 @@ def pending_startup_count(actor, *, authorization=None):
     return pending_startup_rows(actor, authorization=auth).count()
 
 
-def invoice_todo_rows(actor, *, authorization=None):
+def invoice_todo_rows(actor, *, authorization=None, history=False):
     from modules.iam.services import finance_field_access, finance_workspace_allowed
 
     from ..models import AcceptanceGroupHandoff
@@ -180,12 +180,15 @@ def invoice_todo_rows(actor, *, authorization=None):
         allowed |= Q(pk__in=applications.values("finance_work_item_id"), audience="FINANCE")
     except PermissionDenied:
         pass
-    return ProjectWorkItem.objects.filter(
-        project__in=projects,
-        kind__in=INVOICE_WORK_KINDS,
-        audience="FINANCE",
-        status="OPEN",
-    ).filter(allowed)
+    return (
+        ProjectWorkItem.objects.filter(
+            project__in=projects,
+            kind__in=INVOICE_WORK_KINDS,
+            audience="FINANCE",
+        )
+        .filter(allowed)
+        .filter(Q() if history else Q(status="OPEN"))
+    )
 
 
 def invoice_todo_count(actor, *, authorization=None):
@@ -512,3 +515,61 @@ def _target_url(row, *, evidence=None):
     if row.kind in {"STARTUP_MANAGEMENT", "STARTUP_OUTPUT"}:
         return f"/projects/{row.project_id}/startup/{row.kind.removeprefix('STARTUP_')}"
     return f"/projects/{row.project_id}"
+
+
+def record_shared_completion(item, actor):
+    from modules.audit.services import record_business_operation
+
+    record_business_operation(
+        actor=actor,
+        action="approval.work_completed",
+        object_type="project_work_item",
+        object_id=item.pk,
+        after={
+            "kind": item.kind,
+            "status": item.status,
+            "completed_at": item.completed_at,
+            "project_id": item.project_id,
+            "source_key": item.source_key,
+            "reason": item.evidence.get("close_reason", ""),
+        },
+        attribution={"delegation_basis": {"work_item_id": item.pk, "audience": item.audience}},
+    )
+
+
+def visible_shared_work(actor, *, team=True, search=""):
+    from modules.iam.services import business_has_permission, business_permissions_enabled
+
+    from .project_read_authorization import ProjectReadAuthorization
+    from .project_signing_management import signing_projects
+    from .quotation_queries import quotation_projects
+
+    def history_right(code):
+        return (
+            business_has_permission(actor, code)
+            if business_permissions_enabled()
+            else actor.has_perm(code)
+        )
+
+    auth = ProjectReadAuthorization(actor)
+    if team and not auth.routing_subject["ready"]:
+        return ProjectWorkItem.objects.none()
+    # Work items have no frozen approval candidates. Personal history is already filtered
+    # by the actual event actor, while shared history requires the corresponding team grant.
+    visible = Q(pk__in=[])
+    if not team or history_right("approval.view_finance_team_history"):
+        finance = invoice_todo_rows(actor, history=True, authorization=auth)
+        visible |= Q(pk__in=finance.values("pk"))
+    if not team or history_right("approval.view_project_team_history"):
+        signing = signing_projects(actor, authorization=auth)
+        visible |= Q(project__in=signing, kind="PROJECT_SIGNING", audience="PMO")
+        with suppress(PermissionDenied):
+            quotations = quotation_projects(actor)
+            visible |= Q(project__in=quotations, kind="PROJECT_QUOTATION", audience="PMO")
+    rows = ProjectWorkItem.objects.filter(visible)
+    term = search.strip()
+    if not term:
+        return rows
+    return _search_work(rows, term) | rows.filter(
+        Q(project__customer__customer_name__icontains=term)
+    )

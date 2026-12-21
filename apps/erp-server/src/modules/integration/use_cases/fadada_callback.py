@@ -106,11 +106,15 @@ def receive_callback(raw: bytes, content_type: str, headers) -> CallbackEvent:
     if not task_id:
         raise CallbackRejected("callback_without_task", 400)
 
+    from django.db.models import Q
+
     from modules.hr.models import EmploymentContract
 
     contract = (
         EmploymentContract.objects.filter(
-            details__source__in=["fadada_direct", "fadada_renewal"], details__task_id=task_id
+            Q(details__source__in=["fadada_direct", "fadada_renewal", "fadada_word_pdf"])
+            | Q(render_mode__in=["word_pdf", "external_claimed"]),
+            details__task_id=task_id,
         )
         .order_by("-pk")
         .first()
@@ -126,6 +130,26 @@ def receive_callback(raw: bytes, content_type: str, headers) -> CallbackEvent:
     if contract is None:
         return CallbackEvent(event=event, task_id=task_id, ignored="unknown_task")
     details = contract.details if isinstance(contract.details, dict) else {}
+    if details.get("source") == "fadada_word_pdf" or contract.render_mode in {
+        "word_pdf",
+        "external_claimed",
+    }:
+        from modules.hr.services import request_word_pdf_contract_followup
+
+        if event and event not in TASK_EVENTS:
+            return CallbackEvent(event=event, task_id=task_id, ignored="unhandled_event")
+        queued = request_word_pdf_contract_followup(contract.pk)
+        return CallbackEvent(
+            event=event,
+            task_id=task_id,
+            onboarding_id=(
+                details.get("onboarding_id")
+                if isinstance(details.get("onboarding_id"), int)
+                else None
+            ),
+            queued=queued,
+            provider={"contract_id": contract.pk, "state": details.get("state")},
+        )
     if details.get("source") == "fadada_renewal":
         from modules.hr.services import request_renewal_contract_followup
 

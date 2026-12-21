@@ -10,6 +10,7 @@ from ninja.errors import HttpError
 from ..models import Project, ProjectTrial, ProjectTrialResultRevision
 from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectWorkItem
 from .access import check_url
+from .trial_failures import apply_failure, current_failure_flow, success_target
 
 
 def _review_work_title(trial):
@@ -26,7 +27,7 @@ def reconcile_trial_review_titles(*, apply=False):
     """Explicit maintenance only: preview by default, never change workflow state."""
     changes = []
     pointers = (
-        ProjectTrial.objects.filter(project__flow_revision=7, result="FAILURE")
+        ProjectTrial.objects.filter(project__flow_revision=7, result="FAILURE", failure_flow="")
         .order_by("project_id", "pk")
         .values_list("pk", "project_id")
     )
@@ -60,7 +61,7 @@ def sync_trial_review_work(trial_id):
     pointer = ProjectTrial.objects.only("project_id").get(pk=trial_id)
     project = Project.objects.select_for_update().get(pk=pointer.project_id)
     trial = ProjectTrial.objects.select_for_update().get(pk=trial_id)
-    if project.flow_revision != 7 or trial.result != "FAILURE":
+    if project.flow_revision != 7 or trial.result != "FAILURE" or trial.failure_flow:
         return
     complete = trial.status == "FAILED" and bool(trial.responsibility and trial.material_url)
     item, _ = ProjectWorkItem.objects.get_or_create(
@@ -105,7 +106,7 @@ def retry_trial_review_work(actor, trial_id):
         raise PermissionDenied
     with transaction.atomic():
         project, trial = _locked_trial_for_actor(actor, trial_id, "complete_trial_retrospective")
-        if project.flow_revision != 7 or trial.result != "FAILURE":
+        if project.flow_revision != 7 or trial.result != "FAILURE" or trial.failure_flow:
             raise HttpError(409, "当前试标没有可修复的复盘事项")
     advance_trial_review(trial.pk)
     return _trial_result(trial, actor)
@@ -145,6 +146,14 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
         advance_trial_review(trial.pk)
         trial.project = project
         return _trial_result(trial, actor)
+    if (completing and trial.failure_flow) or (
+        not completing and payload["result"] == "FAILURE" and current_failure_flow()
+    ):
+        result = apply_failure(actor, project, trial, payload, completing=completing)
+        ProjectFlowCommand.objects.create(
+            project=project, actor=actor, operation=operation, key=key, payload_hash=digest
+        )
+        return result
     if completing:
         _check_trial_version(trial, payload["version"])
     else:
@@ -169,9 +178,7 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
         if not trial.failure_reason:
             raise HttpError(422, "请填写试标失败原因")
         check_url(trial.material_url)
-        # The current project lifecycle has one failure branch. The project
-        # enters retrospective as soon as failure evidence is recorded, then
-        # moves to ENDED only when the retrospective is complete.
+        # 仅历史登记使用无分组的复盘规则。
         if completing and trial.responsibility and trial.material_url:
             trial.status = "FAILED"
             trial.retrospective_completed_at = timezone.now()
@@ -182,7 +189,7 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
             target = "RETROSPECTIVE"
     else:
         trial.status = "SUCCEEDED"
-        target = "WAITING_QUOTE"
+        target = success_target(project)
     trial.result = result
     trial.first_result_at = trial.first_result_at or timezone.now()
     trial.version += 1
@@ -214,6 +221,12 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
             action="project.trial_result_recorded",
             ended_at=trial.retrospective_completed_at if target == "ENDED" else None,
         )
+    if target == "WAITING_START":
+        from .project_startup import evaluate_project_startup
+
+        evaluate_project_startup(project.pk)
+        project.refresh_from_db()
+    trial.project = project
     _audit_trial(actor, trial, action="trial.result_recorded", before=before)
     ProjectFlowCommand.objects.create(
         project=project, actor=actor, operation=operation, key=key, payload_hash=digest

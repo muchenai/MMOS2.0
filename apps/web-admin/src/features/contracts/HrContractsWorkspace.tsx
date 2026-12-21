@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Space, Tabs, Typography } from 'antd';
 import type { TabsProps } from 'antd';
-import { OnboardingContracts } from './ContractsPage';
+import { ContractBatchDispatchModal } from './ContractBatchDispatchModal';
+import { ContractDispatchBatchesTab } from './ContractDispatchBatchesTab';
 import { ContractDispatchRulesTab } from './ContractDispatchRulesTab';
 import { ContractSigningEntitiesTab } from './ContractSigningEntitiesTab';
 import { ContractTemplatesTab } from './ContractTemplatesTab';
+import { OnboardingContracts } from './ContractsPage';
+import { ExternalFadadaClaimModal } from './ExternalFadadaClaimModal';
 import { HistoricalContractsDrawer } from './HistoricalContractsDrawer';
 
 export interface HrContractsWorkspaceProps {
@@ -13,6 +16,7 @@ export interface HrContractsWorkspaceProps {
   canReadHistory: boolean;
   canViewTemplates: boolean;
   canManageTemplates: boolean;
+  canDispatchContracts?: boolean;
 }
 
 function readTabFromUrl(): string | null {
@@ -40,8 +44,15 @@ export function HrContractsWorkspace({
   canReadHistory,
   canViewTemplates,
   canManageTemplates,
+  canDispatchContracts = false,
 }: HrContractsWorkspaceProps) {
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [batchInitialTemplateId, setBatchInitialTemplateId] = useState<number | null>(null);
+  const [claimModalOpen, setClaimModalOpen] = useState(false);
+  const [batchesVersion, setBatchesVersion] = useState(0);
+
+  const showWorkspaceTabs = canViewTemplates || canDispatchContracts || canReadHistory;
 
   const items = useMemo<NonNullable<TabsProps['items']>>(() => {
     const tabs: NonNullable<TabsProps['items']> = [];
@@ -49,7 +60,35 @@ export function HrContractsWorkspace({
       tabs.push({
         key: 'onboarding',
         label: '入职合同',
-        children: <OnboardingContracts navigate={navigate} canReadHistory={canReadHistory} />,
+        children: (
+          <OnboardingContracts
+            navigate={navigate}
+            canReadHistory={canReadHistory}
+            canDispatchContracts={canDispatchContracts}
+            onOpenBatchDispatch={() => {
+              setBatchInitialTemplateId(null);
+              setBatchModalOpen(true);
+            }}
+            onOpenExternalClaim={() => setClaimModalOpen(true)}
+          />
+        ),
+      });
+    }
+    if (canDispatchContracts || canReadHistory) {
+      tabs.push({
+        key: 'batches',
+        label: '批量发送批次',
+        children: (
+          <ContractDispatchBatchesTab
+            key={batchesVersion}
+            canDispatch={canDispatchContracts}
+            onOpenNewBatch={() => {
+              setBatchInitialTemplateId(null);
+              setBatchModalOpen(true);
+            }}
+            onOpenExternalClaim={() => setClaimModalOpen(true)}
+          />
+        ),
       });
     }
     if (canViewTemplates) {
@@ -57,7 +96,16 @@ export function HrContractsWorkspace({
         {
           key: 'templates',
           label: '合同模板库',
-          children: <ContractTemplatesTab canManage={canManageTemplates} />,
+          children: (
+            <ContractTemplatesTab
+              canManage={canManageTemplates}
+              canDispatch={canDispatchContracts}
+              onBatchDispatchTemplate={tpl => {
+                setBatchInitialTemplateId(tpl.id);
+                setBatchModalOpen(true);
+              }}
+            />
+          ),
         },
         {
           key: 'rules',
@@ -71,7 +119,7 @@ export function HrContractsWorkspace({
         },
       );
     }
-    if (!canViewOnboarding && canReadHistory && canViewTemplates) {
+    if (!canViewOnboarding && canReadHistory && showWorkspaceTabs) {
       tabs.push({
         key: 'history',
         label: '历史合同',
@@ -105,15 +153,19 @@ export function HrContractsWorkspace({
     canReadHistory,
     canViewTemplates,
     canManageTemplates,
+    canDispatchContracts,
+    showWorkspaceTabs,
     historyDrawerOpen,
+    batchesVersion,
     navigate,
   ]);
 
   const defaultTabKey = useMemo(() => {
     if (canViewOnboarding) return 'onboarding';
+    if (canDispatchContracts && !canViewTemplates) return 'batches';
     if (canViewTemplates) return 'templates';
-    return items[0]?.key ?? 'templates';
-  }, [canViewOnboarding, canViewTemplates, items]);
+    return items[0]?.key ?? 'batches';
+  }, [canViewOnboarding, canDispatchContracts, canViewTemplates, items]);
 
   const [activeKey, setActiveKey] = useState<string>(() => {
     const fromUrl = readTabFromUrl();
@@ -126,11 +178,11 @@ export function HrContractsWorkspace({
   const resolvedKey = items.some(item => item.key === activeKey) ? activeKey : defaultTabKey;
 
   useEffect(() => {
-    if (!canViewTemplates) return;
+    if (!showWorkspaceTabs) return;
     syncTabToUrl(resolvedKey);
-  }, [canViewTemplates, resolvedKey]);
+  }, [showWorkspaceTabs, resolvedKey]);
 
-  if (!canViewTemplates) {
+  if (!showWorkspaceTabs) {
     if (canViewOnboarding) {
       return <OnboardingContracts navigate={navigate} canReadHistory={canReadHistory} />;
     }
@@ -148,6 +200,26 @@ export function HrContractsWorkspace({
         destroyOnHidden
         items={items}
       />
+      {canDispatchContracts && (
+        <>
+          <ContractBatchDispatchModal
+            open={batchModalOpen}
+            entrySource="CONTRACT_MANAGEMENT"
+            initialTemplateId={batchInitialTemplateId}
+            onClose={() => setBatchModalOpen(false)}
+            onDispatched={() => {
+              setBatchesVersion(v => v + 1);
+            }}
+          />
+          <ExternalFadadaClaimModal
+            open={claimModalOpen}
+            onClose={() => setClaimModalOpen(false)}
+            onClaimed={() => {
+              setBatchesVersion(v => v + 1);
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

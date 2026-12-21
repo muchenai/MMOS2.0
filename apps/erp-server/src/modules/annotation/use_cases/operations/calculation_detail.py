@@ -68,7 +68,9 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
             if source["monthly"] and report.first_submitted_at
             else None,
         )
-        if zero_revenue or is_cost_only_work(row.work_type):
+        if "missing:deferred_quote" in source["price_issues"]:
+            value = FormulaResult(None, ("missing:deferred_quote",))
+        elif zero_revenue or is_cost_only_work(row.work_type):
             value = FormulaResult(Fraction(0))
         quantities[row.source_id] = quantity if usable(quantity, row) else FormulaResult(None)
         costs[row.source_id] = cost if usable(cost, row) else FormulaResult(None)

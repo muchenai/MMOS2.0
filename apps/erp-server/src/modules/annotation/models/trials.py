@@ -5,6 +5,7 @@ from django.db import models
 
 class TrialStatus(models.TextChoices):
     IN_PROGRESS = "IN_PROGRESS", "试标中"
+    PENDING_PMO_CONFIRM = "PENDING_PMO_CONFIRM", "外因待确认"
     RETROSPECTIVE = "RETROSPECTIVE", "复盘中"
     SUCCEEDED = "SUCCEEDED", "试标成功"
     FAILED = "FAILED", "试标失败"
@@ -23,7 +24,24 @@ class ImmutableTrialResultRevisions(models.QuerySet):
         raise ValueError("Trial result revisions are immutable")
 
 
-class ProjectTrial(models.Model):
+class FailureFacts(models.Model):
+    # 旧记录为空。以首次失败登记时的规则为准，后续开关切换不改变在途决定。
+    failure_flow = models.CharField(max_length=16, blank=True)
+    failure_reason_code = models.CharField(max_length=48, blank=True)
+    responsibility_code = models.CharField(max_length=32, blank=True)
+    failure_category = models.CharField(max_length=32, blank=True)
+    failure_description = models.TextField(blank=True)
+    evidence_text = models.TextField(blank=True)
+    evidence_url = models.URLField(max_length=2000, blank=True)
+    confirmation_round = models.PositiveIntegerField(default=0)
+    # 试标内唯一的首次有效失败修订号。后续补证、复盘和冲回均关联此号。
+    failure_revision = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        abstract = True
+
+
+class ProjectTrial(FailureFacts):
     id = models.BigAutoField(primary_key=True)
     # 保留历史骨架的 ACTIVE 默认值；新流程始终显式写 IN_PROGRESS。
     status = models.CharField(max_length=32, default="ACTIVE")
@@ -66,7 +84,8 @@ class ProjectTrial(models.Model):
         return f"ProjectTrial:{self.pk}"
 
 
-class ProjectTrialResultRevision(models.Model):
+class ProjectTrialResultRevision(FailureFacts):
+    action = models.CharField(max_length=32, blank=True)
     output_binding = models.JSONField(default=dict)
     id = models.BigAutoField(primary_key=True)
     trial = models.ForeignKey(

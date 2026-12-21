@@ -14,6 +14,18 @@ from modules.integration.services import part_time_settlement_records
 from ...models import PartTimeApprovalCost
 
 
+def visible_settlements(actor):
+    try:
+        records = part_time_settlement_records(actor)
+        if not part_time_settlement_all_allowed(actor):
+            access = finance_field_access(actor, "finance_approval")
+            if any(access[key]["read"] != "full" for key in ("approved_amount", "currency")):
+                return None
+        return records
+    except PermissionDenied:
+        return None
+
+
 def approved_settlement_projection(actor, project, *, date_from=None, date_to=None):
     empty = {
         "value": None,
@@ -29,13 +41,8 @@ def approved_settlement_projection(actor, project, *, date_from=None, date_to=No
         "period_complete": False,
         "pending_count": 0,
     }
-    try:
-        records = part_time_settlement_records(actor)
-        if not part_time_settlement_all_allowed(actor):
-            access = finance_field_access(actor, "finance_approval")
-            if any(access[key]["read"] != "full" for key in ("approved_amount", "currency")):
-                return empty
-    except PermissionDenied:
+    records = visible_settlements(actor)
+    if records is None:
         return empty
     rows = PartTimeApprovalCost.objects.filter(
         project=project, record__project=project, record__conclusion="APPROVED", record__in=records

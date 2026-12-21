@@ -109,6 +109,7 @@ from .use_cases.employment_sync import (
 )
 from .use_cases.employment_types import (
     contract_template_blocker,
+    employment_type_display,
     normalize_onboarding_employment_type,
     resolve_contract_type,
     scheduling_employment_category,
@@ -484,6 +485,12 @@ def project_candidates(actor, project_id, *, q="", status="", page=1, page_size=
     from .use_cases.project_training import project_candidates as execute
 
     return execute(actor, project_id, q=q, status=status, page=page, page_size=page_size)
+
+
+def training_task_candidate(actor, project_id):
+    from .use_cases.project_training_periods import assessment_project_ids
+
+    return project_id in assessment_project_ids(actor)
 
 
 def training_task_ids(actor, *, tab):
@@ -1227,10 +1234,10 @@ def list_onboarding_handoffs(actor, *, project_id=None, onboarding_id=None):
     return execute(actor, project_id=project_id, onboarding_id=onboarding_id)
 
 
-def onboarding_followup_scope(actor):
+def onboarding_followup_scope(actor, *, history=False):
     from .use_cases.onboarding_anomalies import onboarding_followup_scope as execute
 
-    return execute(actor).values("pk")
+    return execute(actor, history=history).values("pk")
 
 
 def onboarding_followup_detail(actor, dispatch_id):
@@ -1757,7 +1764,75 @@ def is_person_in_training_on(person_id: int, day) -> bool:
     return False
 
 
+def apply_offer_compensation_snapshots(records):
+    from .use_cases.offer_compensation import apply_offer_compensation_snapshots as execute
+
+    return execute(records)
+
+
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    StageARetryableError as StageARetryableError,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    claim_external_fadada_contract as claim_external_fadada_contract,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    dispatch_contract_batch as dispatch_contract_batch,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    get_contract_batch_detail as get_contract_batch_detail,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    get_contract_signing_url as get_contract_signing_url,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    list_contract_batches as list_contract_batches,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    list_dispatchable_contract_template_options as list_dispatchable_contract_template_options,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    mark_contract_dispatch_item_stage_a_failed as mark_contract_dispatch_item_stage_a_failed,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    preflight_contract_batch as preflight_contract_batch,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    preview_contract_batch_pdf as preview_contract_batch_pdf,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    process_contract_dispatch_item as process_contract_dispatch_item,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    process_word_pdf_contract_followup as process_word_pdf_contract_followup,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    queue_word_pdf_contract_followups as queue_word_pdf_contract_followups,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    request_word_pdf_contract_followup as request_word_pdf_contract_followup,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    resolve_contract_batch_people as resolve_contract_batch_people,
+)
+
 __all__ += [
+    "apply_offer_compensation_snapshots",
+    "StageARetryableError",
+    "preflight_contract_batch",
+    "preview_contract_batch_pdf",
+    "dispatch_contract_batch",
+    "list_contract_batches",
+    "list_dispatchable_contract_template_options",
+    "mark_contract_dispatch_item_stage_a_failed",
+    "get_contract_batch_detail",
+    "claim_external_fadada_contract",
+    "get_contract_signing_url",
+    "resolve_contract_batch_people",
+    "process_contract_dispatch_item",
+    "process_word_pdf_contract_followup",
+    "request_word_pdf_contract_followup",
+    "queue_word_pdf_contract_followups",
     "PersonManagerSyncError",
     "cli_download_command",
     "cli_operations",
@@ -1775,6 +1850,7 @@ __all__ += [
     "cli_write_result",
     "contract_template_blocker",
     "is_person_in_training_on",
+    "employment_type_display",
     "normalize_onboarding_employment_type",
     "require_people_admin",
     "resolve_contract_type",

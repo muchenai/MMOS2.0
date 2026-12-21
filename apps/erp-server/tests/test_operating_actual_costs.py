@@ -101,11 +101,11 @@ def failed_trial(costs):
     return project
 
 
-def test_failed_trial_moves_all_approved_payments_to_company(
+def test_failed_trial_moves_only_approved_payments_in_window_to_company(
     failed_trial, settings, config, monkeypatch
 ):
     settings.FEISHU_ALLOWED_TENANT_KEYS = [finance_fixtures.TENANT]
-    for day in (15, 17, 18):  # Before, inside and after the Oct 16–17 trial window.
+    for day in (15, 16, 17, 18):  # 上海自然日含首尾，区间外保留在项目。
         work_day = date(2026, 10, day)
         record = approved(
             config,
@@ -116,7 +116,10 @@ def test_failed_trial_moves_all_approved_payments_to_company(
         )
         services.ensure_part_time_approval_cost(record.pk, generation=record.approved_generation)
         unit = actual_costs([failed_trial], DateRange(work_day, work_day))[failed_trial.pk, OCTOBER]
-        assert (unit.known, unit.company, unit.issues) == (0, 10000, set())
+        assert (unit.known, unit.company) == ((0, 10000) if day in (16, 17) else (10000, 0))
+        assert unit.issues == (
+            {"missing:approved_pay", "missing:external_settlement"} if day == 16 else set()
+        )
 
 
 def add_hours(job, person, day):

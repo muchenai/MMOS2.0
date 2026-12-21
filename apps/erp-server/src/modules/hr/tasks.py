@@ -168,3 +168,47 @@ def maintain_renewal_execution_task():
     from .services import maintain_renewal_execution
 
     return maintain_renewal_execution()
+
+
+_STAGE_A_RETRY_COUNTDOWNS = (10, 30, 90)
+
+
+@shared_task(
+    ignore_result=True,
+    queue="contract_signing",
+    rate_limit="30/m",
+    acks_late=True,
+    reject_on_worker_lost=True,
+    bind=True,
+    max_retries=3,
+)
+def process_contract_dispatch_item_task(self, item_id):
+    from celery.exceptions import MaxRetriesExceededError
+
+    from .services import (
+        StageARetryableError,
+        mark_contract_dispatch_item_stage_a_failed,
+        process_contract_dispatch_item,
+    )
+
+    try:
+        return process_contract_dispatch_item(item_id)
+    except StageARetryableError as exc:
+        retry_idx = min(int(self.request.retries), len(_STAGE_A_RETRY_COUNTDOWNS) - 1)
+        countdown = _STAGE_A_RETRY_COUNTDOWNS[retry_idx]
+        try:
+            raise self.retry(exc=exc, countdown=countdown) from None
+        except MaxRetriesExceededError:
+            mark_contract_dispatch_item_stage_a_failed(
+                item_id,
+                error_code="STAGE_A_MAX_RETRIES_EXCEEDED",
+                error_message=f"合同准备阶段多次重试仍未成功：{exc}",
+            )
+            return {"status": "failed", "error_code": "STAGE_A_MAX_RETRIES_EXCEEDED"}
+
+
+@shared_task(ignore_result=True, acks_late=True, reject_on_worker_lost=True)
+def process_word_pdf_contract_followup_task(contract_id):
+    from .services import process_word_pdf_contract_followup
+
+    return process_word_pdf_contract_followup(contract_id)

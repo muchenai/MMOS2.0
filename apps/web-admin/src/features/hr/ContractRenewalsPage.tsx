@@ -9,6 +9,8 @@ import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { hrApi, type ContractRenewalDetail, type ContractRenewalDiscoveryResult, type ContractRenewalManualCompleteInput, type ContractRenewalPage, type ContractRenewalQuery } from './api';
 import { RenewalExecutionActions } from './RenewalExecutionActions';
+import { ContractBatchDispatchModal, type BatchDispatchSeedPerson } from '../contracts/ContractBatchDispatchModal';
+import { MAX_BATCH_PEOPLE } from '../contracts/contractDispatchApi';
 
 type RenewalTab = 'intern' | 'full-time';
 type RenewalDates = [string | null, string | null] | null;
@@ -148,6 +150,7 @@ function RenewalList({
   onClearFilters,
   canManage,
   canViewOriginal,
+  canDispatchContracts = false,
 }: {
   tab: RenewalTab;
   filters: RenewalTabFilters;
@@ -155,6 +158,7 @@ function RenewalList({
   onClearFilters: () => void;
   canManage: boolean;
   canViewOriginal: boolean;
+  canDispatchContracts?: boolean;
 }) {
   const { search, stage, dates, page } = filters;
   const [prevSearch, setPrevSearch] = useState(search);
@@ -195,6 +199,9 @@ function RenewalList({
   }, [onFiltersChange]);
   useClampPage(data?.count, page, 20, handleClampPage);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedBatchRows, setSelectedBatchRows] = useState<Record<number, BatchDispatchSeedPerson>>({});
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const selectedBatchList = Object.values(selectedBatchRows);
   const discovery = useMutation();
   const [discoveryResult, setDiscoveryResult] = useState<ContractRenewalDiscoveryResult>();
   const hasFilters = Boolean(searchInput || search || stage || dates?.[0] || dates?.[1]);
@@ -259,13 +266,52 @@ function RenewalList({
         }}
         placeholder={['原合同到期起', '原合同到期止']}
       />
+      {canDispatchContracts && (
+        <Button
+          type="primary"
+          disabled={selectedBatchList.length === 0 || selectedBatchList.length > MAX_BATCH_PEOPLE}
+          onClick={() => setBatchModalOpen(true)}
+        >
+          {`批量发送续签合同${selectedBatchList.length > 0 ? ` (已选 ${selectedBatchList.length} 人)` : ''}`}
+        </Button>
+      )}
     </FilterPanel>
+    {canDispatchContracts && selectedBatchList.length > MAX_BATCH_PEOPLE && (
+      <Alert type="warning" showIcon title={`单批最多选择 ${MAX_BATCH_PEOPLE} 人，当前已选 ${selectedBatchList.length} 人。`} style={{ marginBottom: 12 }} />
+    )}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Table
       bordered
       size="small"
       rowKey="id"
       loading={state.loading}
       dataSource={data.items}
+      rowSelection={canDispatchContracts ? {
+        preserveSelectedRowKeys: true,
+        selectedRowKeys: Object.keys(selectedBatchRows).map(Number),
+        onChange: (keys, rows) => {
+          const keySet = new Set(keys.map(Number));
+          setSelectedBatchRows(prev => {
+            const next: Record<number, BatchDispatchSeedPerson> = {};
+            for (const [idStr, item] of Object.entries(prev)) {
+              const id = Number(idStr);
+              if (keySet.has(id)) next[id] = item;
+            }
+            for (const r of rows) {
+              if (r && keySet.has(r.id)) {
+                next[r.id] = {
+                  itemKey: `renewal-${r.id}`,
+                  renewalId: r.id,
+                  personId: r.person_id ?? null,
+                  name: r.person_name || r.employee_no || `续签#${r.id}`,
+                  employeeNo: r.employee_no || '',
+                  scene: 'RENEWAL',
+                };
+              }
+            }
+            return next;
+          });
+        },
+      } : undefined}
       pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: nextPage => onFiltersChange({ page: nextPage }) }}
       scroll={{ x: 1050 }}
       columns={[
@@ -323,6 +369,18 @@ function RenewalList({
         onChanged={state.reload}
         canManage={canManage}
         canViewOriginal={canViewOriginal}
+      />
+    )}
+    {canDispatchContracts && (
+      <ContractBatchDispatchModal
+        open={batchModalOpen}
+        entrySource="RENEWAL_LIST"
+        initialPeople={selectedBatchList}
+        onClose={() => setBatchModalOpen(false)}
+        onDispatched={() => {
+          setSelectedBatchRows({});
+          state.reload();
+        }}
       />
     )}
   </>;
@@ -676,7 +734,15 @@ function ManualCompletion({ canRecordSalary, pending, error, submit }: {
   </>;
 }
 
-export default function ContractRenewalsPage({ canManage = true, canViewOriginal = true }: { canManage?: boolean; canViewOriginal?: boolean }) {
+export default function ContractRenewalsPage({
+  canManage = true,
+  canViewOriginal = true,
+  canDispatchContracts = false,
+}: {
+  canManage?: boolean;
+  canViewOriginal?: boolean;
+  canDispatchContracts?: boolean;
+}) {
   const [pageState, setPageState] = usePersistedState<RenewalsPageState>(
     'hr.renewals',
     DEFAULT_RENEWALS_STATE,
@@ -711,6 +777,7 @@ export default function ContractRenewalsPage({ canManage = true, canViewOriginal
               onClearFilters={() => clearTabFilters('intern')}
               canManage={canManage}
               canViewOriginal={canViewOriginal}
+              canDispatchContracts={canDispatchContracts}
             />
           ),
         },
@@ -725,6 +792,7 @@ export default function ContractRenewalsPage({ canManage = true, canViewOriginal
               onClearFilters={() => clearTabFilters('full-time')}
               canManage={canManage}
               canViewOriginal={canViewOriginal}
+              canDispatchContracts={canDispatchContracts}
             />
           ),
         },

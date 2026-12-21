@@ -155,6 +155,9 @@ services:
       FEISHU_ONBOARDING_ACTIVATION_ENABLED: ${FEISHU_ONBOARDING_ACTIVATION_ENABLED:-false}
       FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED: ${FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED:-false}
       FADADA_ONBOARDING_PROVIDER_FACTORY: ${FADADA_ONBOARDING_PROVIDER_FACTORY:-}
+      CONTRACT_SIGNING_MODE: ${CONTRACT_SIGNING_MODE:-hybrid}
+      FEISHU_CONTRACT_ALERT_CHAT_ID: ${FEISHU_CONTRACT_ALERT_CHAT_ID:-}
+      FEISHU_OFFER_COMPENSATION_SOURCE: ${FEISHU_OFFER_COMPENSATION_SOURCE:-}
       FADADA_SERVICE_URL: ${FADADA_SERVICE_URL:-https://uat-api.fadada.com/api/v5}
       FADADA_APP_ID: ${FADADA_APP_ID:-}
       FADADA_APP_SECRET: ${FADADA_APP_SECRET:-}
@@ -179,6 +182,8 @@ services:
       FEISHU_DIRECTORY_ACCOUNTS_ENABLED: ${FEISHU_DIRECTORY_ACCOUNTS_ENABLED:-false}
       FEISHU_PERSON_AUTO_LINK_ENABLED: ${FEISHU_PERSON_AUTO_LINK_ENABLED:-true}
       FEISHU_PROJECT_GROUPS_ENABLED: ${FEISHU_PROJECT_GROUPS_ENABLED:-false}
+      PROJECT_UNIFIED_INITIATION_ENABLED: ${PROJECT_UNIFIED_INITIATION_ENABLED:-true}
+      TRIAL_FAILURE_FLOW: ${TRIAL_FAILURE_FLOW:-FULL}
       FEISHU_APPROVAL_PROCESSING_ENABLED: ${FEISHU_APPROVAL_PROCESSING_ENABLED:-false}
       FEISHU_APPROVAL_EXECUTION_ENABLED: ${FEISHU_APPROVAL_EXECUTION_ENABLED:-false}
       FEISHU_APPROVAL_WEBSOCKET_ENABLED: ${FEISHU_APPROVAL_WEBSOCKET_ENABLED:-false}
@@ -246,6 +251,33 @@ services:
     user: "65534:65534"
     environment: *erp-environment
     command: ["celery", "-A", "erp_server", "worker", "--loglevel=INFO", "--concurrency=2"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      erp-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  celery-contract-worker:
+    image: enterprise-erp-server:local
+    user: "65534:65534"
+    mem_limit: 1536m
+    environment: *erp-environment
+    command:
+      [
+        "celery",
+        "-A",
+        "erp_server",
+        "worker",
+        "-Q",
+        "contract_signing",
+        "--loglevel=INFO",
+        "--concurrency=2",
+        "--prefetch-multiplier=1",
+        "--max-tasks-per-child=50",
+      ]
     depends_on:
       postgres:
         condition: service_healthy

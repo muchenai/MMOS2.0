@@ -15,6 +15,8 @@ import { materialCheckLabels } from "./materialMatchIssues";
 import { OnboardingPreparationPanel } from "./OnboardingPreparationPanel";
 import { OnboardingRegistrationOptions } from "./OnboardingRegistrationOptions";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
+import { ContractBatchDispatchModal, type BatchDispatchSeedPerson } from "../contracts/ContractBatchDispatchModal";
+import { MAX_BATCH_PEOPLE } from "../contracts/contractDispatchApi";
 import "./local-onboarding.css";
 
 const labels = { pending: "待开通", created: "已创建、待激活", activated: "已激活" };
@@ -389,10 +391,12 @@ export function LocalOnboardingPage({
   initialId,
   onCloseInitial,
   navigate,
+  canDispatchContracts = false,
 }: {
   initialId?: number;
   onCloseInitial?: () => void;
   navigate?: (path: string) => void;
+  canDispatchContracts?: boolean;
 }) {
   const [filters, setFilters, resetFilters] = usePersistedState<OnboardingFiltersState>(
     "hr.onboarding",
@@ -462,6 +466,9 @@ export function LocalOnboardingPage({
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [preparationOpen, setPreparationOpen] = useState(false);
   const [exitReason, setExitReason] = useState<string>();
+  const [selectedBatchRows, setSelectedBatchRows] = useState<Record<number, BatchDispatchSeedPerson>>({});
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const selectedBatchList = Object.values(selectedBatchRows);
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [recruitmentReviewOpen, setRecruitmentReviewOpen] = useState(false);
   const [error, setError] = useState("");
@@ -650,11 +657,50 @@ export function LocalOnboardingPage({
       value={projectFilter} options={projects.map(value => ({ value }))}
       onChange={value => setFilters(prev => ({ ...prev, projectFilter: value, page: 1 }))} />
     <Button loading={refreshing} onClick={() => refresh("入职清单已刷新")}>刷新</Button>
+    {canDispatchContracts && (
+      <Button
+        type="primary"
+        disabled={selectedBatchList.length === 0 || selectedBatchList.length > MAX_BATCH_PEOPLE}
+        onClick={() => setBatchModalOpen(true)}
+      >
+        {`批量发送合同 (已选 ${selectedBatchList.length} 人)`}
+      </Button>
+    )}
     {state.data && !state.error && <Typography.Text type="secondary">共 {state.data.total} 条</Typography.Text>}
   </FilterPanel>}>
+    {canDispatchContracts && selectedBatchList.length > MAX_BATCH_PEOPLE && (
+      <Alert type="warning" showIcon title={`单批最多选择 ${MAX_BATCH_PEOPLE} 人，当前已选 ${selectedBatchList.length} 人。`} />
+    )}
     {state.error && <Alert type="error" title="无法读取入职清单" />}
     <Table<LocalOnboardingRow> sticky scroll={{ x: 1140 }} rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
       dataSource={pageItems}
+      rowSelection={canDispatchContracts ? {
+        preserveSelectedRowKeys: true,
+        selectedRowKeys: Object.keys(selectedBatchRows).map(Number),
+        onChange: (keys, rows) => {
+          const keySet = new Set(keys.map(Number));
+          setSelectedBatchRows(prev => {
+            const next: Record<number, BatchDispatchSeedPerson> = {};
+            for (const [idStr, item] of Object.entries(prev)) {
+              const id = Number(idStr);
+              if (keySet.has(id)) next[id] = item;
+            }
+            for (const r of rows) {
+              if (r && keySet.has(r.id)) {
+                next[r.id] = {
+                  itemKey: `onboarding-${r.id}`,
+                  onboardingId: r.id,
+                  personId: r.formal_registration?.person_id ?? null,
+                  name: r.person_name || r.recruitment_number || `入职#${r.id}`,
+                  employeeNo: r.employee_no || '',
+                  scene: 'ONBOARDING',
+                };
+              }
+            }
+            return next;
+          });
+        },
+      } : undefined}
       pagination={{
         current: page,
         pageSize: 20,
@@ -915,5 +961,17 @@ export function LocalOnboardingPage({
       <Input.TextArea aria-label="确认不入职的依据" value={exitReason} maxLength={200}
         onChange={event => setExitReason(event.target.value)} />
     </Modal>}
+    {canDispatchContracts && (
+      <ContractBatchDispatchModal
+        open={batchModalOpen}
+        entrySource="ONBOARDING_LIST"
+        initialPeople={selectedBatchList}
+        onClose={() => setBatchModalOpen(false)}
+        onDispatched={() => {
+          setSelectedBatchRows({});
+          reloadList();
+        }}
+      />
+    )}
   </EntityListPage>;
 }

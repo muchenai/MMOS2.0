@@ -41,9 +41,27 @@ _PREFIX = "/api/v1/approvals/"
 
 
 class TodoListInput(StrictSchema):
-    tab: Literal["PENDING", "HANDLED", "INITIATED"] = "PENDING"
+    tab: Literal["PENDING", "HANDLED", "INITIATED", "TEAM_HANDLED"] = "PENDING"
+    search: str = Field(default="", max_length=200)
+    task_type: str = Field(default="", max_length=64)
+    handler: str = Field(default="", max_length=100)
+    initiator: str = Field(default="", max_length=100)
+    result: str = Field(default="", max_length=32)
+    date_from: date | None = None
+    date_to: date | None = None
     offset: Annotated[int, Field(ge=0, le=100000)] = 0
     limit: Annotated[int, Field(ge=1, le=100)] = 50
+
+
+class ProgressInput(StrictSchema):
+    kind: Literal[
+        "PROJECT_INITIATION",
+        "TRIAL_FAILURE_CONFIRM",
+        "PROJECT_QUOTATION",
+        "PROJECT_ACCEPTANCE",
+        "PM_MONTH_ATTENDANCE",
+    ]
+    object_id: PositiveId
 
 
 class TodoGetInput(StrictSchema):
@@ -90,6 +108,17 @@ QuotationPolicyPreviewCliInput = strict_input_from(
 
 
 class CliTodo(Schema):
+    assignee_scope_mode: str = ""
+    current_node_name: str = ""
+    handled_by_name: str = ""
+    handled_by_department: str = ""
+    handled_channel: str = ""
+    pending_departments: list[str] = Field(default_factory=list)
+    pending_candidates: list[str] = Field(default_factory=list)
+    submitted_by_name: str = ""
+    history_only: bool = False
+    work_item_id: int | None = None
+    decision_reason: str = ""
     id: int
     type: str
     status: str
@@ -121,6 +150,11 @@ class CliTodoPage(Schema):
     truncated: bool = False
     pages_read: int = 1
     next_offset: int | None
+
+
+class CliProgressPage(Schema):
+    count: int
+    items: list[CliTodo]
 
 
 class CliTodoCount(Schema):
@@ -220,6 +254,16 @@ def cli_operations():
 
     return (
         *operations(),
+        read_spec(
+            "approval.progress",
+            "approval:read",
+            ProgressInput,
+            CliProgressPage,
+            f"GET {_PREFIX}progress",
+            domain="approval",
+            group="approval",
+            title_zh="查看审批进度",
+        ),
         OperationSpec(
             "approval.list",
             ("approval", "list"),
@@ -377,6 +421,8 @@ def cli_operations():
 def cli_read(actor, command_id, params):
     from . import services
 
+    if command_id == "approval.progress":
+        return services.approval_progress(actor, **params)
     if command_id == "approval.count":
         return services.todo_count(actor)
     if command_id == "approval.count-summary":

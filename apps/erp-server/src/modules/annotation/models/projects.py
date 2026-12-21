@@ -78,6 +78,15 @@ class Project(models.Model):
     is_legacy = models.BooleanField(default=True)
     commercial_workflow_version = models.PositiveSmallIntegerField(default=1)
     flow_revision = models.PositiveSmallIntegerField(default=1)
+    requires_trial = models.BooleanField(null=True)
+    quotation_timing = models.CharField(
+        max_length=32,
+        blank=True,
+        choices=[
+            ("BEFORE_START", "启动前报价"),
+            ("DEFERRED_BEFORE_ACCEPTANCE", "验收前补价"),
+        ],
+    )
     first_started_at = models.DateTimeField(null=True, blank=True)
     execution_plan = models.TextField(blank=True)
     terminal = models.CharField(max_length=200, blank=True)
@@ -147,14 +156,17 @@ class Project(models.Model):
                 & (
                     models.Q(is_legacy=True)
                     | models.Q(requirement__isnull=False, pm__isnull=False)
+                    | models.Q(requires_trial__isnull=False, parent__isnull=True, pm__isnull=False)
                     | models.Q(project_origin=ProjectOrigin.HISTORICAL_IMPORT, pm__isnull=False)
                 )
-                | models.Q(
-                    project_type=ProjectType.SUBPROJECT,
-                    is_legacy=False,
-                    requirement__isnull=True,
-                    parent__isnull=False,
-                    pm__isnull=False,
+                | (
+                    models.Q(
+                        project_type=ProjectType.SUBPROJECT,
+                        is_legacy=False,
+                        parent__isnull=False,
+                        pm__isnull=False,
+                    )
+                    & (models.Q(requirement__isnull=True) | models.Q(requires_trial__isnull=False))
                 ),
                 name="project_v1_required_links",
             ),
@@ -275,6 +287,16 @@ class ProjectRequirement(models.Model):
 
 class ProjectInitiationRequest(models.Model):
     id = models.BigAutoField(primary_key=True)
+    # Blank identifies pre-unification records. Referencing a prior requirement
+    # must not transfer its claim, which is keyed by the requirement FK below.
+    initiation_source = models.CharField(max_length=24, blank=True)
+    source_requirement = models.ForeignKey(
+        ProjectRequirement,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="referencing_applications",
+    )
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
     flow_revision = models.PositiveSmallIntegerField(default=1)
@@ -332,13 +354,18 @@ class ProjectInitiationRequest(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(project_type=ProjectType.ORDINARY)
-                | models.Q(
-                    project_type=ProjectType.SUBPROJECT,
-                    requirement__isnull=True,
-                    parent__isnull=False,
-                    responsible_pm__isnull=False,
-                    actor__isnull=False,
-                    parent_version__isnull=False,
+                | (
+                    models.Q(
+                        project_type=ProjectType.SUBPROJECT,
+                        parent__isnull=False,
+                        responsible_pm__isnull=False,
+                        actor__isnull=False,
+                        parent_version__isnull=False,
+                    )
+                    & (
+                        models.Q(requirement__isnull=True)
+                        | models.Q(initiation_source__in=["DIRECT_INITIATION", "REQUIREMENT_CLAIM"])
+                    )
                 ),
                 name="application_subproject_required_links",
             ),

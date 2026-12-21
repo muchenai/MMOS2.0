@@ -89,12 +89,14 @@ def quotation_write_decision(actor, project, *, authorization=None):
 
 def quotation_eligibility_decision(project, source, *, review=False):
     """Current project/source eligibility, without validating a command's input."""
-    if project.project_type == "SUBPROJECT":
+    from .quotation_timing import deferred_completion, needs_trial
+
+    if not needs_trial(project):
         if project.flow_revision >= 7:
             return (
                 ActionDecision(True)
                 if not review
-                and project.status == "WAITING_QUOTE"
+                and (project.status == "WAITING_QUOTE" or deferred_completion(project))
                 and source["initiation_status"] == "APPROVED"
                 else _denied("business.quotation_subproject_source")
             )
@@ -109,6 +111,7 @@ def quotation_eligibility_decision(project, source, *, review=False):
         return (
             ActionDecision(True)
             if project.status == (ProjectStatus.QUOTING if review else ProjectStatus.WAITING_QUOTE)
+            or (not review and deferred_completion(project))
             else _denied("business.quotation_project_state")
         )
     return _denied("business.quotation_legacy_state")

@@ -53,7 +53,7 @@ def allocate_net_amount(invoice, lines):
     return amounts, None
 
 
-def income_facts(project_ids, period):
+def income_facts(project_ids, period, *, selected_day=None):
     """内部门面，调用方负责项目及字段授权；不返回同票其他项目明细。"""
     project_ids = set(project_ids)
     rows = defaultdict(IncomeFacts)
@@ -73,6 +73,8 @@ def income_facts(project_ids, period):
             if b.workflow_version == 2
             else b.confirmed_on
         )
+        if selected_day and not selected_day(b.project_id, day):
+            continue
         facts = rows[b.project_id, day.replace(day=1)]
         net = None
         if b.tax_confirmed_at and b.tax_basis == "EXCLUSIVE":
@@ -113,6 +115,8 @@ def income_facts(project_ids, period):
         for line in lines:
             if line.batch.project_id not in project_ids or line.batch.status != "ACCEPTED":
                 continue
+            if selected_day and not selected_day(line.batch.project_id, invoice.issued_on):
+                continue
             facts = rows[line.batch.project_id, invoice.issued_on.replace(day=1)]
             facts.invoiced += line.amount
             if issue:
@@ -130,5 +134,6 @@ def income_facts(project_ids, period):
         receivable__batch__project_id__in=project_ids,
     ).values_list("receivable__batch__project_id", "receipt__received_on", "amount")
     for project_id, day, amount in receipts:
-        rows[project_id, day.replace(day=1)].received += amount
+        if not selected_day or selected_day(project_id, day):
+            rows[project_id, day.replace(day=1)].received += amount
     return rows

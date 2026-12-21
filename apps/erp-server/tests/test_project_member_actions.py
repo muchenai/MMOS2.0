@@ -95,14 +95,18 @@ def test_rev7_delegated_failure_and_review_are_independent():
         ).status_code
         == 403
     )
-    failed = _record_result(pa, trial, result="FAILURE", failure_reason="未通过")
+    failed = _record_result(
+        pa,
+        trial,
+        result="FAILURE",
+        failure_reason_code="SELF_QUALITY_FAIL",
+        responsibility_code="DELIVERY",
+    )
     assert failed.status_code == 200, failed.content
     assert failed.json()["status"] == "RETROSPECTIVE"
     assert complete(pa, trial, responsibility="需求方").status_code == 403
     delegate(pm, project, "trial_review")
-    finished = complete(
-        pa, trial, responsibility="需求方", material_url="https://example.com/review"
-    )
+    finished = complete(pa, trial, material_url="https://example.com/review")
     assert finished.status_code == 200, finished.content
     assert finished.json()["status"] == "FAILED"
 

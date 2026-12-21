@@ -244,8 +244,14 @@ def test_mixed_patch_is_atomic_and_progress_alone_succeeds(ctx):
     ctx.project.refresh_from_db()
     assert (ctx.project.remarks, ctx.project.terminal, ctx.project.version) == ("", "", 1)
     assert BusinessOperation.objects.count() == count
+    # An unchanged prohibited field still makes the whole request invalid.
+    with pytest.raises(PermissionDenied):
+        services.update_project(
+            ctx.actor, ctx.project.pk, {"version": 1, "remarks": "allowed", "project_name": "项目"}
+        )
+    assert BusinessOperation.objects.count() == count
     result = services.update_project(
-        ctx.actor, ctx.project.pk, {"version": 1, "remarks": "allowed", "project_name": "项目"}
+        ctx.actor, ctx.project.pk, {"version": 1, "remarks": "allowed"}
     )
     assert result["remarks"] == "allowed"
 
@@ -497,6 +503,13 @@ def test_trial_failure_requires_both_result_and_review_permissions(ctx, flow_rev
         "failure_reason": "failure",
         "retrospective_content": "review",
     }
+    if flow_revision == 7:
+        payload = {
+            "version": 1,
+            "result": "FAILURE",
+            "failure_reason_code": "SELF_QUALITY_FAIL",
+            "responsibility_code": "DELIVERY",
+        }
     with pytest.raises(PermissionDenied):
         services.record_trial_result(ctx.actor, ctx.trial.pk, payload)
     ctx.trial.refresh_from_db()

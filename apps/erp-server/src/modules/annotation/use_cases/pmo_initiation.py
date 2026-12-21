@@ -70,8 +70,22 @@ def selected_pm(person_id, *, lock=True):
     return person
 
 
-def pmo_pm_options(actor, *, search="", offset=0, limit=20):
-    require_pmo_initiator(actor)
+def pmo_pm_options(actor, *, search="", offset=0, limit=20, application_id=None):
+    if application_id is None:
+        require_pmo_initiator(actor)
+    else:
+        from .applications import _application_for_actor, application_review_allowed
+
+        row = _application_for_actor(actor, application_id)
+        if not (
+            row.initiation_source
+            and row.status == "SUBMITTED"
+            and any(
+                application_review_allowed(actor, row, operation)
+                for operation in ("approve_application", "return_application")
+            )
+        ):
+            raise PermissionDenied
     rows = (
         pm_candidates()
         .filter(pk__in=project_pm_candidate_ids())

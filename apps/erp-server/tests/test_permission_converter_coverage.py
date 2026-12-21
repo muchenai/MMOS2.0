@@ -39,7 +39,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.delete_department",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "hr-person-sensitive-explicit-grants.v31"
+    assert coverage["version"] == "team-history-explicit-grants.v32"
     assert set(
         coverage.get("manual_only_operations", [])
     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
@@ -140,6 +140,11 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "annotation.manage_cash_journal",
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
+        "approval.view_project_team_history",
+        "approval.view_hr_team_history",
+        "approval.view_finance_team_history",
+        "audit.view_businessoperation",
+        "audit.export_businessoperation",
         "annotation.bypass_quotation_review",
         "annotation.assign_application_pm",
         "annotation.view_project_signing",

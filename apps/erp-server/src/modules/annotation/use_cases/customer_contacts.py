@@ -682,6 +682,15 @@ def require_application_customer_selection(actor, application_id):
     from .pmo_initiation import require_pmo_initiator
 
     application = _application_for_actor(actor, application_id)
+    if application.initiation_source and application.status == "SUBMITTED":
+        from .applications import application_review_allowed
+
+        if not any(
+            application_review_allowed(actor, application, op)
+            for op in ("approve_application", "return_application")
+        ):
+            raise PermissionDenied
+        return
     require_application_operation(actor, application, "edit_application")
     if application.actor_id != actor.pk:
         raise PermissionDenied

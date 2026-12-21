@@ -5,6 +5,7 @@ from ninja import Schema
 from pydantic import Field
 
 from .operating_amount_schemas import OperatingAmountPermissions
+from .project_cost_schemas import ActualPeriodOut, ProjectCostMetric
 
 
 class OperatingStaleRange(Schema):
@@ -39,7 +40,14 @@ class OperatingDateRange(Schema):
     end: date
 
 
+class OperatingActualSummaryOut(ActualPeriodOut):
+    partial: bool
+    cost_including_company: ProjectCostMetric | None = None
+    profit_including_company: ProjectCostMetric | None = None
+
+
 class OperatingSummaryOut(Schema):
+    actual: OperatingActualSummaryOut | None = None
     amount_permissions: OperatingAmountPermissions = Field(
         default_factory=OperatingAmountPermissions
     )

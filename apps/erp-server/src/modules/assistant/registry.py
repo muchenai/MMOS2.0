@@ -33,6 +33,7 @@ VALID_TRANSPORTS = frozenset({"json", "multipart", "download", "export"})
 VALID_ASYNC_MODES = frozenset({"sync", "job"})
 RESTRICTED_READ_SCOPES = frozenset(
     {
+        "requirement:ocr",
         "project:personnel:education-attachment:read",
         "part-time-settlement:identity:read",
         "bank-import:source:read",
@@ -41,6 +42,7 @@ RESTRICTED_READ_SCOPES = frozenset(
         "hr:candidate:attachment:read",
         "hr:person:attachment:read",
         "hr:contract:original:read",
+        "hr:contract-batch:read",
         "hr:renewal:original:read",
         "integration:finance-approval:attachment:read",
         "integration:project-incentive:attachment:read",
@@ -48,6 +50,8 @@ RESTRICTED_READ_SCOPES = frozenset(
         "payroll:entity:read",
         "payroll:profile:read",
         "payroll:bank-card:read",
+        "audit:operations:read",
+        "audit:operations:export",
         "payroll:audit:read",
         "payroll:closing:read",
         "payroll:profit-commissions:read",
@@ -351,12 +355,27 @@ def _normalize_http_ref(ref: str) -> str:
     return re.sub(r"\{[^}]+\}", "{_}", ref)
 
 
+# CLI uploads and downloads use the controlled-file transport. The attachment
+# list is part of the authorized requirement projection, not a second query.
+EQUIVALENT_FILE_ENDPOINTS = {
+    "POST /api/v1/annotation-projects/requirement-attachments": "file.upload",
+    "GET /api/v1/annotation-projects/requirements/{_}/attachments": "requirement.get",
+    "GET /api/v1/annotation-projects/requirements/{_}/attachments/{_}": "file.download",
+    "GET /api/v1/annotation-projects/applications/{_}/attachments": "application.get",
+    "GET /api/v1/annotation-projects/applications/{_}/attachments/{_}": "file.download",
+}
+
+
 def find_uncovered_business_endpoints(schema: dict[str, object]) -> list[str]:
+    specs = all_command_specs()
     covered = {
-        _normalize_http_ref(spec.http_reference)
-        for spec in all_command_specs().values()
-        if spec.http_reference
+        _normalize_http_ref(spec.http_reference) for spec in specs.values() if spec.http_reference
     }
+    covered.update(
+        route
+        for route, command in EQUIVALENT_FILE_ENDPOINTS.items()
+        if command in specs and specs[command].availability == "available"
+    )
     paths = schema.get("paths") or {}
     if not isinstance(paths, dict):
         return []

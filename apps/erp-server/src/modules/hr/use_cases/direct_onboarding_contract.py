@@ -73,6 +73,10 @@ def may_retry_terminal_task(details):
 def _queue_pending_direct_launches(now):
     from ..services import request_direct_onboarding_contract
 
+    # 2.18.0 v1.1 §9.4：word_pdf 模式下禁止新建旧模板入职直签发起，在途老任务照常轮询归档。
+    if getattr(settings, "CONTRACT_SIGNING_MODE", "hybrid") == "word_pdf":
+        return 0
+
     later_case = PendingOnboarding.objects.filter(
         person_id=OuterRef("person_id"), status="ACTIVE", pk__gt=OuterRef("pk")
     )
@@ -121,10 +125,11 @@ def _queue_pending_direct_launches(now):
 
 @transaction.atomic
 def queue_direct_contract_followups():
-    from ..services import request_direct_onboarding_contract
+    from ..services import queue_word_pdf_contract_followups, request_direct_onboarding_contract
 
+    word_pdf_queued = queue_word_pdf_contract_followups()
     if not settings.FADADA_ONBOARDING_PROVIDER_FACTORY:
-        return 0
+        return word_pdf_queued
     # The flag is advisory: a broken factory path must not take the polling task
     # down, so an unusable provider falls back to the widest sweep scope.
     try:
@@ -195,7 +200,7 @@ def queue_direct_contract_followups():
         )
     for contract in contracts:
         request_direct_onboarding_contract(int(contract.case_key), followup_only=True)
-    return len(contracts) + _queue_pending_direct_launches(now)
+    return word_pdf_queued + len(contracts) + _queue_pending_direct_launches(now)
 
 
 def _contract_step(onboarding_id, contract_id, step, action, *args):
@@ -374,6 +379,9 @@ def _claim(onboarding_id, preparation):
             )
         ):
             return "needs_review", contract.pk, contract.details
+
+    if getattr(settings, "CONTRACT_SIGNING_MODE", "hybrid") == "word_pdf":
+        return "stopped", contract.pk if contract else None, contract.details if contract else None
 
     if preparation is None or preparation.person_id != row.person_id:
         return "waiting", None, None
@@ -1030,7 +1038,7 @@ def process_direct_onboarding_contract(onboarding_id, *, followup_only=False):
     if provider is None:
         return "unconfigured"
     preparation = None
-    if not followup_only:
+    if not followup_only and getattr(settings, "CONTRACT_SIGNING_MODE", "hybrid") != "word_pdf":
         contract_id = (
             PendingOnboarding.objects.filter(pk=onboarding_id)
             .values_list("details__direct_contract_id", flat=True)

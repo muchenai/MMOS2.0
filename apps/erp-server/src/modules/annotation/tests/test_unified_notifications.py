@@ -156,6 +156,7 @@ def test_unread_total_counts_all_authorized_sources_in_one_statement(sync_fixtur
             for key, rows in sources.items()
         }
         assert counts == {
+            "delegated": 0,
             "project": 1,
             "output": 1,
             "reminder": 1,

@@ -94,12 +94,13 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
   const can = (code: string) => Boolean(capabilities && hasBusinessAccess(capabilities, code));
   const currentRead = (granted: boolean, code: string) => granted && (!capabilities || can(code));
   const legacy = capabilities?.permissions_mode !== "GRANULAR";
-  const canEditBasics = canUseObjectAction(capabilities, "annotation.edit_project_basics", legacy ? project.can_edit : project.can_edit_basics);
-  const canEditProgress = canUseObjectAction(capabilities, "annotation.update_project_progress", legacy ? project.can_edit : project.can_update_progress);
+  const canEditBasics = project.editable_fields ? project.editable_fields.length > 0 : canUseObjectAction(capabilities, "annotation.edit_project_basics", legacy ? project.can_edit : project.can_edit_basics);
+  const canEditProgress = project.editable_fields ? project.editable_fields.includes("remarks") : canUseObjectAction(capabilities, "annotation.update_project_progress", legacy ? project.can_edit : project.can_update_progress);
   const modeAllowed = mode === "edit" ? canEditBasics : mode === "reassign" ? project.can_reassign : true;
   if (mode && !modeAllowed) setMode(null);
   const canViewAcceptance = currentRead(project.can_view_acceptance, "annotation.view_acceptance");
-  const canCreateAcceptance = project.can_create_acceptance && (memberAcceptance || !capabilities || can("annotation.create_acceptance"));
+  const pendingPrice = project.pending_deferred_price && ["WAITING_START", "OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED"].includes(project.status);
+  const canCreateAcceptance = !pendingPrice && project.can_create_acceptance && (memberAcceptance || !capabilities || can("annotation.create_acceptance"));
   const acceptanceSaved = (batch?: Acceptance) => {
     void message?.success(batch?.status === "SUBMITTED" ? "验收已提交" : "验收草稿已保存");
     refresh();
@@ -155,8 +156,9 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
             }}
         actions={
         <Space wrap className="pd-screen-actions">
-          {canEditBasics && <Button icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>{legacy ? "编辑资料" : "编辑基础信息"}</Button>}
-          {["WAITING_QUOTE", "QUOTING"].includes(project.status) && (!memberRead || can("annotation.view_quotation")) && <Button type={can("annotation.change_quotation") && !canCreateAcceptance ? "primary" : "default"} onClick={() => navigate(`/quotations/${id}`)}>{can("annotation.change_quotation") ? "提交项目报价" : "查看项目报价"}</Button>}
+          {canEditBasics && <Button icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>{project.editable_fields ? "编辑项目资料" : legacy ? "编辑资料" : "编辑基础信息"}</Button>}
+          {pendingPrice && <span>待补报价</span>}
+          {(["WAITING_QUOTE", "QUOTING"].includes(project.status) || (pendingPrice && can("annotation.view_quotation"))) && (!memberRead || can("annotation.view_quotation")) && <Button type={can("annotation.change_quotation") && !canCreateAcceptance ? "primary" : "default"} onClick={() => navigate(`/quotations/${id}`)}>{can("annotation.change_quotation") ? pendingPrice ? "补报价" : "提交项目报价" : "查看项目报价"}</Button>}
           {canCreateAcceptance && <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={memberAcceptance || !capabilities || legacy || can("annotation.submit_acceptance")} canViewSummary={canUseObjectAction(capabilities, "annotation.view_settlement_summary", project.can_view_settlement_summary === true)} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />}
           <ProjectDetailMoreActions key={`${id}:${project.version}`} id={id} version={project.version} flowRevision={project.flow_revision}
             canCreateChild={can("annotation.create_subproject") && ((capabilities?.flow_revision ?? 1) >= 7 || capabilities?.operations?.["annotation.assign_application_pm"] === true) && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}

@@ -39,6 +39,7 @@ const RequirementsList = lazy(() => import("./RequirementsList").then((module) =
 const ApplicationDetail = lazy(() => import("./ApplicationDetail").then((module) => ({ default: module.ApplicationDetail })));
 const SubprojectCreate = lazy(() => import("./SubprojectApplication").then(module => ({ default: module.SubprojectCreate })));
 const ApplicationList = lazy(() => import("./ApplicationList").then((module) => ({ default: module.ApplicationList })));
+const UnifiedApplication = lazy(() => import("./UnifiedApplication").then(module => ({ default: module.UnifiedApplication })));
 const TrialDetail = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialDetail })));
 const TrialsList = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialsList })));
 const BillingApplicationDetail = lazy(() => import("../settlement/BillingApplications").then(module => ({ default: module.BillingApplicationDetail })));
@@ -84,6 +85,7 @@ function BusinessRoute({
   if (onboarding && can("hr.view_onboarding_cases")) {
     return <LocalOnboardingPage key="hr-onboarding" initialId={onboarding[1] ? Number(onboarding[1]) : undefined}
       navigate={navigate}
+      canDispatchContracts={can("hr.dispatch_contracts")}
       onCloseInitial={() => navigate("/hr/onboarding")} />;
   }
   if (path === "/hr/onboarding-materials") {
@@ -162,11 +164,17 @@ function BusinessRoute({
         canViewApplications={can("annotation.view_application")}
       />
     );
+  const unified = capabilities.unified_initiation_enabled === true;
+  const direct = capabilities.operations?.["annotation.assign_application_pm"] === true;
+  const childEntry = /^\/applications\/(?:pmo\/)?subprojects\/new(?:\/parent\/(\d+))?$/.exec(path);
+  if (unified && can("annotation.view_application") && ((path === "/applications/new" && (direct || can("annotation.claim_requirement"))) || (path === "/projects/new" && direct) || (childEntry && can("annotation.create_subproject"))))
+    return <UnifiedApplication key={path} navigate={navigate} pmo={direct} child={!!childEntry} parentId={childEntry?.[1] ? Number(childEntry[1]) : undefined} allowChildren={can("annotation.create_subproject")}
+      canSubmitNew={can(direct ? "annotation.direct_create_project" : "annotation.submit_application")} />;
   if (path === "/applications" && can("annotation.view_application"))
-    return <ApplicationList navigate={navigate} canClaim={can("annotation.claim_requirement")} canCreateSubproject={can("annotation.create_subproject") && ((capabilities.flow_revision ?? 1) >= 7 || capabilities.operations?.["annotation.assign_application_pm"] === true)} canPmoInitiate={capabilities.can_pmo_ordinary_initiate} />;
-  if (path === "/applications/pmo/subprojects/new" && can("annotation.create_subproject") && ((capabilities.flow_revision ?? 1) >= 7 || capabilities.operations?.["annotation.assign_application_pm"] === true)) return <SubprojectCreate key={path} pmo navigate={navigate} />;
+    return <ApplicationList navigate={navigate} unified={unified} canClaim={can("annotation.claim_requirement")} canCreateSubproject={can("annotation.create_subproject") && (unified || direct)} canPmoInitiate={unified ? direct : capabilities.can_pmo_ordinary_initiate} />;
+  if (!unified && path === "/applications/pmo/subprojects/new" && can("annotation.create_subproject") && ((capabilities.flow_revision ?? 1) >= 7 || capabilities.operations?.["annotation.assign_application_pm"] === true)) return <SubprojectCreate key={path} pmo navigate={navigate} />;
   const childCreation = /^\/applications\/subprojects\/new(?:\/parent\/(\d+))?$/.exec(path);
-  if (childCreation && can("annotation.create_subproject") && ((capabilities.flow_revision ?? 1) >= 7 || capabilities.operations?.["annotation.assign_application_pm"] === true)) return <SubprojectCreate key={path} parentId={childCreation[1] ? Number(childCreation[1]) : undefined} navigate={navigate} />;
+  if (!unified && childCreation && can("annotation.create_subproject") && ((capabilities.flow_revision ?? 1) >= 7 || capabilities.operations?.["annotation.assign_application_pm"] === true)) return <SubprojectCreate key={path} parentId={childCreation[1] ? Number(childCreation[1]) : undefined} navigate={navigate} />;
   if (path === "/trials" && can("annotation.view_trial"))
     return <TrialsList navigate={navigate} canViewQuotation={capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : can("annotation.view_quotation")} />;
   if (path === "/acceptances" && capabilities.operations?.["annotation.manage_billing_applications"] === true)
@@ -207,7 +215,7 @@ function BusinessRoute({
     return <TrialDetail key={path} id={Number(trial[1])} navigate={navigate} canViewQuotation={capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : can("annotation.view_quotation")} />;
   const application = /^\/applications\/(\d+)$/.exec(path);
   if (application && can("annotation.view_application"))
-    return <ApplicationDetail key={path} id={Number(application[1])} navigate={navigate} />;
+    return <ApplicationDetail key={path} enableUnified={unified} id={Number(application[1])} navigate={navigate} allowChildren={can("annotation.create_subproject")} />;
   if (path === "/requirements/new" && can("annotation.create_requirement"))
     return <RequirementCreate navigate={navigate} canViewList={canViewRequirements(capabilities)} canViewCreatedRecord={can("annotation.view_all_requirements")} />;
   const requirement = /^\/requirements\/(\d+)$/.exec(path);

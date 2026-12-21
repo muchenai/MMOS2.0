@@ -148,6 +148,12 @@ def training_task_ids(actor, *, tab):
     if tab == "PENDING":
         rows = rows.filter(closed_at__isnull=True, task__status="PENDING")
         return rows.values_list("task_id", flat=True)
+    if tab == "TEAM_HANDLED":
+        return (
+            ApprovalTask.objects.filter(instance_id__in=rows.values("task__instance_id"))
+            .exclude(status="PENDING")
+            .values_list("pk", flat=True)
+        )
     if tab == "HANDLED":
         # The reminder points at the latest round only. Keep earlier decisions in history.
         return (

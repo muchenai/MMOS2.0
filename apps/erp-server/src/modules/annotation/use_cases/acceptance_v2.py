@@ -50,6 +50,7 @@ from .acceptance_tax import review_tax, tax_intent_hashes, tax_snapshot, validat
 from .acceptances import _event, _snapshot, _validate_edit_amount, _write_result
 from .access import check_url, manages_projects, project_for_actor, visible_projects
 from .customer_companies import basic_company_snapshot
+from .quotation_timing import require_acceptance_price
 from .quotations import lock_idempotency
 from .settlement_access import operation_rows, require_operation
 
@@ -81,63 +82,55 @@ def acceptance_source(project, *, quote=...):
 
 
 def acceptance_task_scope(actor, *, review, authorization=None):
-    if authorization is not None:
-        from ..models import Project
-        from .project_read_authorization import ProjectReadAuthorization
+    from ..models import Project
+    from .project_read_authorization import ProjectReadAuthorization
 
-        context = ProjectReadAuthorization(actor, snapshot=authorization)
-        projects = Project.objects.filter(is_legacy=False)
-        rows = AcceptanceBatch.objects.filter(project__in=projects, workflow_version=2)
-        if context.granular:
-            try:
-                rows = operation_rows(
-                    actor,
-                    rows,
-                    "annotation.view_acceptance",
-                    "project__pm_id",
-                    authorization=context,
-                )
-                if review:
-                    from .delivery import read_project_filter
-
-                    projects = projects.filter(
-                        read_project_filter(
-                            actor, "annotation.approve_acceptance", authorization=context
-                        )
-                        | read_project_filter(
-                            actor, "annotation.return_acceptance", authorization=context
-                        )
-                    )
-                    rows = rows.filter(project_id__in=projects.values("pk"))
-                return rows.values("pk")
-            except PermissionDenied:
-                return rows.none().values("pk")
-        projects = visible_projects(actor, authorization=context)
-        if review and not (context.manager and context.reviewer_eligible):
-            return rows.none().values("pk")
-        return rows.filter(project__in=projects).values("pk")
-    if business_permissions_enabled():
-        from ..models import Project
-
-        projects = Project.objects.filter(is_legacy=False)
-        rows = AcceptanceBatch.objects.filter(project__in=projects, workflow_version=2)
+    context = ProjectReadAuthorization(actor, snapshot=authorization)
+    projects = Project.objects.filter(is_legacy=False)
+    rows = AcceptanceBatch.objects.filter(project__in=projects, workflow_version=2)
+    if context.granular:
+        delegated = (
+            []
+            if review
+            else [
+                pk for pk, keys in context.member_permissions(actor).items() if "acceptance" in keys
+            ]
+        )
         try:
-            rows = operation_rows(actor, rows, "annotation.view_acceptance", "project__pm_id")
+            allowed = operation_rows(
+                actor,
+                rows,
+                "annotation.view_acceptance",
+                "project__pm_id",
+                authorization=context,
+            )
             if review:
                 from .delivery import read_project_filter
 
                 projects = projects.filter(
-                    read_project_filter(actor, "annotation.approve_acceptance")
-                    | read_project_filter(actor, "annotation.return_acceptance")
+                    read_project_filter(
+                        actor, "annotation.approve_acceptance", authorization=context
+                    )
+                    | read_project_filter(
+                        actor, "annotation.return_acceptance", authorization=context
+                    )
                 )
-                rows = rows.filter(project_id__in=projects.values("pk"))
-            return rows.values("pk")
+                allowed = allowed.filter(project_id__in=projects.values("pk"))
         except PermissionDenied:
-            return rows.none().values("pk")
-    projects = visible_projects(actor)
-    if review and not (manages_projects(actor) and project_reviewer_eligible(actor)):
-        return AcceptanceBatch.objects.none().values("pk")
-    return AcceptanceBatch.objects.filter(project__in=projects, workflow_version=2).values("pk")
+            allowed = rows.none()
+        if delegated:
+            try:
+                member_projects = visible_projects(
+                    actor, authorization=context, include_members=True
+                ).filter(pk__in=delegated)
+                allowed = allowed | rows.filter(project__in=member_projects)
+            except PermissionDenied:
+                pass
+        return allowed.values("pk")
+    projects = visible_projects(actor, authorization=context)
+    if review and not (context.manager and context.reviewer_eligible):
+        return rows.none().values("pk")
+    return rows.filter(project__in=projects).values("pk")
 
 
 def _actor(actor):
@@ -294,6 +287,7 @@ def acceptance_create_v2(actor, data):
         if existing.creation_hash not in intent_hashes:
             raise HttpError(409, "创建键已用于其他验收内容")
         return _write_result(actor, existing)
+    require_acceptance_price(project)
     if not creation_status_allowed(project):
         raise HttpError(409, "业务已完成，不可新增验收批次")
     if (
@@ -368,6 +362,7 @@ def acceptance_submit_v2(actor, acceptance_id, data):
     actor = _actor(actor)
     payload = validated(AcceptanceAction, data)
     batch = _locked(actor, acceptance_id, payload["version"], operation="submit_acceptance")
+    require_acceptance_price(batch.project)
     freeze_company(batch)
     if batch.status not in EDITABLE:
         raise HttpError(409, "当前验收状态不可提交")

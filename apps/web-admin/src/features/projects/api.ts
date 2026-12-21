@@ -94,8 +94,10 @@ export const api = {
     result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/member-financial-summary", { params: { path: { project_id } }, signal })),
   subprojectFieldOptions: (kind: "people" | "customers", query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/subprojects/field-options/{kind}", { params: { path: { kind }, query }, signal })),
   pmoRequirements: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/pmo/requirements", { params: { query }, signal })),
-  pmoPmOptions: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/pmo/pm-options", { params: { query }, signal })),
+  pmoPmOptions: (query: Query & { application_id?: number }, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/pmo/pm-options", { params: { query }, signal })),
   createPmoApplication: (body: Schema["PmoApplicationCreate"]) => result(erpApi.POST("/api/v1/annotation-projects/applications/pmo", { body })),
+  saveUnifiedApplication: (body: Schema["UnifiedApplicationInput"]) => result(erpApi.POST("/api/v1/annotation-projects/applications/unified", { body })),
+  newApplicationPeople: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/new/people-options", { params: { query }, signal })),
   directInitiateSubproject: (application_id: number, body: Schema["SubprojectAction"]) => result(erpApi.POST("/api/v1/annotation-projects/subprojects/applications/{application_id}/direct-initiate", { params: { path: { application_id } }, body })),
   subprojectParents: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/subprojects/parent-options", { params: { query }, signal })),
   subprojectInheritance: (parent_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/subprojects/parents/{parent_id}/inheritance", { params: { path: { parent_id } }, signal })),
@@ -175,12 +177,13 @@ export const api = {
         signal,
       }),
     ),
-  requirement: (requirement_id: number, signal: AbortSignal) =>
+  requirement: (requirement_id: number, signal: AbortSignal, refreshOnDenied = true) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/requirements/{requirement_id}", {
         params: { path: { requirement_id } },
         signal,
       }),
+      refreshOnDenied,
     ),
   saveRequirement: (
     body: Schema["RequirementCreateInput"],
@@ -237,6 +240,10 @@ export const api = {
   projectFilterOptions: (kind: ProjectFilterKind, search: string, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/filter-options/{kind}", {
       params: { path: { kind }, query: { search, offset: 0, limit: 100 } }, signal,
+    })),
+  trialFailureDecision: (trial_id: number, body: Schema["TrialFailureDecision"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/failure-decision", {
+      params: { path: { trial_id } }, body,
     })),
   recordTrialResult: (trial_id: number, body: Schema["TrialResultInput"]) =>
     result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/result", {

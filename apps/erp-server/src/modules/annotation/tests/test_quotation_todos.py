@@ -659,3 +659,59 @@ def test_startup_work_items_retire_stale_output_and_isolate_operating_from_proje
     assert "OPERATING_RECONCILE" not in project_cat_kinds
     assert "OPERATING_RECONCILE" in all_cat_kinds
     assert "STARTUP_MANAGEMENT" in project_cat_kinds
+
+
+@pytest.mark.parametrize(
+    "phase", ["WAITING_START", "OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED"]
+)
+def test_deferred_quote_does_not_rewind_project(settings, phase):
+    pm, owner, pmo, manager, project, trial = _rev7_trial_project(settings, suffix="deferred")
+    activate_granular_permissions()
+    _grant_granular_pm(owner)
+    _grant_granular_quoter(manager)
+    project.requires_trial = True
+    project.quotation_timing = "DEFERRED_BEFORE_ACCEPTANCE"
+    project.save()
+    _bind_output(pm, project)
+    services.record_trial_result(pm, trial.pk, {"version": trial.version, "result": "SUCCESS"})
+    project.refresh_from_db()
+    assert project.status == "WAITING_START"
+    assert services.project_startup(pm, project.pk)["missing_conditions"] == ["MANAGEMENT"]
+    work = ProjectWorkItem.objects.get(project=project, kind="PROJECT_QUOTATION")
+    assert work.is_deferred and work.status == "OPEN"
+    if phase != "WAITING_START":
+        services.submit_project_startup_link(
+            pm,
+            project.pk,
+            {
+                "kind": "MANAGEMENT",
+                "version": project.version,
+                "url": "https://example.org/doc",
+                "idempotency_key": str(uuid4()),
+            },
+        )
+        services.evaluate_project_startup(project.pk)
+        project.refresh_from_db()
+        assert project.status == "OPERATING"
+        if phase != "OPERATING":
+            Project.objects.filter(pk=project.pk).update(status=phase)
+    todo = services.quotations(pmo, stage="WAITING_QUOTE")
+    assert any(item["project_id"] == project.pk and item["is_deferred"] for item in todo["items"])
+    draft = services.quotation_create(
+        pmo,
+        {
+            "project_id": project.pk,
+            "idempotency_key": str(uuid4()),
+            "pricing_method": "计件",
+            "unit_price": "1.25",
+            "submit": False,
+        },
+    )
+    quote = services.quotation_submit(
+        pmo, draft["quote_id"], {"version": draft["version"], "idempotency_key": str(uuid4())}
+    )
+    assert quote["is_deferred_completion"] is True
+    work.refresh_from_db()
+    project.refresh_from_db()
+    assert project.status == phase
+    assert work.status == "DONE"

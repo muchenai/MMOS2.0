@@ -67,6 +67,36 @@ def project_operation(actor, project, operation, *, authorization=None):
     return change and (operation == "update_project_progress" or manages_projects(actor))
 
 
+BASIC_FIELDS = (
+    "project_name",
+    "business_type",
+    "confidentiality_level",
+    "started_on",
+    "ended_on",
+    "terminal",
+    "project_tag",
+    "risk_level",
+)
+PROGRESS_FIELDS = ("remarks", "management_document_url", "key_progress")
+PEOPLE_FIELDS = ("pa_ids", "qa_lead_ids", "deputy_pm_id", "mentor_pm_id")
+
+
+def editable_project_fields(actor, project, authorization):
+    if not actor.is_active or project.is_legacy or project.status in TERMINAL_PROJECT_STATUSES:
+        return []
+    basics = project_operation(actor, project, "edit_project_basics", authorization=authorization)
+    progress = project_operation(
+        actor, project, "update_project_progress", authorization=authorization
+    )
+    owner = authorization.person_id is not None and authorization.person_id == project.pm_id
+    # A scoped progress grant on another project never confers personnel administration.
+    return [
+        *(BASIC_FIELDS if basics else ()),
+        *(PROGRESS_FIELDS if progress else ()),
+        *(PEOPLE_FIELDS if basics or (owner and progress) else ()),
+    ]
+
+
 def require_project_operation(actor, project, operation):
     if not project_operation(actor, project, operation):
         raise PermissionDenied
@@ -519,7 +549,10 @@ def capabilities(actor):
         "manage_permission_management": actor.is_active and actor.is_superuser,
         "person_id": person_id,
     }
+    from ..flow_revision import unified_initiation_enabled
+
     result["flow_revision"] = new_flow_revision()
+    result["unified_initiation_enabled"] = unified_initiation_enabled()
     result["can_view_own_project_notifications"] = bool(
         result["person_id"]
         and scopes["annotation.view_project"] in {"all", "self"}
@@ -561,8 +594,8 @@ def capabilities(actor):
         ),
     )
     result["can_pmo_ordinary_initiate"] = (
-        new_flow_revision() < 7 and result["operations"]["annotation.assign_application_pm"]
-    )
+        new_flow_revision() < 7 or result["unified_initiation_enabled"]
+    ) and result["operations"]["annotation.assign_application_pm"]
     if new_flow_revision() < 7:
         result["operations"]["annotation.create_subproject"] &= (
             result["operations"]["annotation.assign_application_pm"]
@@ -599,7 +632,9 @@ def capabilities(actor):
         result["can_direct_create_project"] = result["operations"][
             "annotation.direct_create_project"
         ]
-    result["can_direct_create_project"] &= new_flow_revision() < 7
+    result["can_direct_create_project"] &= (
+        new_flow_revision() < 7 or result["can_pmo_ordinary_initiate"]
+    )
     from .finance_capabilities import finance_capabilities
 
     return finance_capabilities(actor, result, scopes=scopes)
@@ -877,6 +912,10 @@ def project_result(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     )
     result.update(
+        requires_trial=project.requires_trial,
+        quotation_timing=project.quotation_timing,
+        pending_deferred_price=getattr(project, "pending_deferred_price", False),
+        editable_fields=editable_project_fields(actor, project, authorization),
         project_origin=project.project_origin,
         historical_import_metadata=project.historical_import_metadata,
         commercial_workflow_version=project.commercial_workflow_version,
@@ -888,9 +927,13 @@ def project_result(
         project_id=project.pk,
         requirement_name=project.requirement.name if project.requirement_id else "",
         requirement_code=project.requirement.requirement_code if project.requirement_id else None,
-        non_applicable_stages=["REQUIREMENT", "TRIAL", "QUOTATION_REVIEW"]
-        if project.project_type == "SUBPROJECT"
-        else [],
+        non_applicable_stages=(
+            ["TRIAL"]
+            if project.requires_trial is False
+            else ["REQUIREMENT", "TRIAL", "QUOTATION_REVIEW"]
+            if project.project_type == "SUBPROJECT" and project.requires_trial is None
+            else []
+        ),
         customer_name=project.customer.customer_name,
         pm_name=project.pm.name,
         parent={
@@ -929,7 +972,9 @@ def project_result(
             can_reassign=mutable and operation(actor, project, "reassign_project"),
             can_void=False,
         )
-    if project.project_type == "SUBPROJECT":
+    if project.requires_trial is False or (
+        project.project_type == "SUBPROJECT" and project.requires_trial is None
+    ):
         result["can_view_trial"] = False
     elif member_actions & {"trial_read", "trial_pass", "trial_fail", "trial_review"}:
         result["can_view_trial"] = True

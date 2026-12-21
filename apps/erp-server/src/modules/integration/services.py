@@ -178,6 +178,21 @@ from .use_cases.personnel_source_preflight import (
     read_all_personnel_records,
     read_personnel_record,
 )
+from .use_cases.requirement_files import (
+    bind_requirement_files as bind_requirement_files,
+)
+from .use_cases.requirement_files import (
+    list_requirement_files as list_requirement_files,
+)
+from .use_cases.requirement_files import (
+    read_requirement_file as read_requirement_file,
+)
+from .use_cases.requirement_files import (
+    recognize_requirement_images as recognize_requirement_images,
+)
+from .use_cases.requirement_files import (
+    stage_requirement_file as stage_requirement_file,
+)
 from .use_cases.sso_person_mapping import (
     SsoMappingSyncResult,
     backfill_person_mappings_from_sso,
@@ -1092,6 +1107,9 @@ def store_owned_file(actor, **data):
 
 def cleanup_unpublished_files(*, limit=100):
     from .use_cases.controlled_files import cleanup_unpublished_files as execute
+    from .use_cases.requirement_files import expire_staged_files
+
+    expire_staged_files(limit)
 
     return execute(limit=limit)
 
@@ -1723,6 +1741,10 @@ class PersonnelDeliveryUnconfirmed(Exception):
 
 
 def send_personnel_schedule_digest(person_id, card, *, message_key):
+    return send_project_operation_card(person_id, card, message_key=message_key)
+
+
+def send_project_operation_card(person_id, card, *, message_key):
     from .feishu.bot_client import FeishuBotClient, MessageDeliveryUnconfirmed
 
     user_id = _personnel_schedule_recipient(person_id)
@@ -2053,7 +2075,50 @@ def sync_project_master_record(
     )
 
 
+def sync_offer_compensation_snapshots(config=None, *, check_only=False, transport=None):
+    from .use_cases.onboarding_offer_sync import sync_offer_compensation_snapshots as execute
+
+    return execute(config, check_only=check_only, transport=transport)
+
+
+def read_offer_compensation_snapshots(config, *, transport=None):
+    from .feishu.offer_compensation_reader import read_offer_compensation_snapshots as execute
+
+    return execute(config, transport=transport)
+
+
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    FadadaWordPdfError as FadadaWordPdfError,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    fadada_create_word_pdf_sign_task as fadada_create_word_pdf_sign_task,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    fadada_download_signed_pdf as fadada_download_signed_pdf,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    fadada_get_signing_url as fadada_get_signing_url,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    fadada_get_task_detail as fadada_get_task_detail,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    fadada_upload_and_query_keywords as fadada_upload_and_query_keywords,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
+    notify_contract_needs_review as notify_contract_needs_review,
+)
+
 __all__ += [
+    "sync_offer_compensation_snapshots",
+    "read_offer_compensation_snapshots",
+    "FadadaWordPdfError",
+    "fadada_upload_and_query_keywords",
+    "fadada_create_word_pdf_sign_task",
+    "fadada_get_task_detail",
+    "fadada_get_signing_url",
+    "fadada_download_signed_pdf",
+    "notify_contract_needs_review",
     "upload_social_security_receipt",
     "SpecialSubsidyReadError",
     "configured_special_subsidy_approval_codes",

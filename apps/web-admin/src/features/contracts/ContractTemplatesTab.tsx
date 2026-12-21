@@ -52,7 +52,15 @@ const CONTRACT_TYPE_FALLBACK = [
   '社保专项确认书',
 ];
 
-export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
+export function ContractTemplatesTab({
+  canManage,
+  canDispatch = false,
+  onBatchDispatchTemplate,
+}: {
+  canManage: boolean;
+  canDispatch?: boolean;
+  onBatchDispatchTemplate?: (template: ContractTemplateItem) => void;
+}) {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [typeFilter, setTypeFilter] = useState<string | undefined>();
   const [keyword, setKeyword] = useState('');
@@ -578,7 +586,7 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
               title: '操作',
               key: 'actions',
               fixed: 'right',
-              width: canManage ? 260 : 120,
+              width: canManage && canDispatch ? 320 : canManage ? 260 : canDispatch ? 190 : 120,
               render: (_, row) => (
                 <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
                   <Button
@@ -591,6 +599,18 @@ export function ContractTemplatesTab({ canManage }: { canManage: boolean }) {
                   >
                     查看与配置
                   </Button>
+                  {canDispatch &&
+                    row.status === 'PUBLISHED' &&
+                    row.allow_manual_select &&
+                    onBatchDispatchTemplate && (
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={() => onBatchDispatchTemplate(row)}
+                    >
+                      批量发送
+                    </Button>
+                  )}
                   {canManage && (
                     <>
                       <Button

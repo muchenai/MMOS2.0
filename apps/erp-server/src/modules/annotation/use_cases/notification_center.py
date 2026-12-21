@@ -28,6 +28,7 @@ CATEGORIES = {"output_sync": "output", "runtime": "system"}
 
 
 def _other_sources(actor, *, unread_only=False):
+    from modules.audit.services import operation_notifications
     from modules.hr.services import training_reminder_notifications
     from modules.payroll.services import (
         payroll_attendance_notifications,
@@ -52,6 +53,7 @@ def _other_sources(actor, *, unread_only=False):
         actor, unread_only=unread_only
     ).annotate(is_read=Case(When(read_at__isnull=False, then=Value(True)), default=Value(False)))
     return {
+        "delegated": operation_notifications(actor),
         "project": projects,
         "schedule": schedules,
         "training": training_reminder_notifications(actor),
@@ -211,6 +213,14 @@ def _item(source, row, actor, costs, output_auth, *, schedule_titles=None):
             reason = f"任务#{row.source_job_id} · {job_error_message(row.source_job)}"
         first, last, resolved = row.first_occurred_at, row.last_occurred_at, row.resolved_at
         severity = row.severity
+    elif source == "delegated":
+        category, project = "delegated", None
+        title = row.operation.summary_text
+        reason = f"共 {row.batch_count} 条" if row.batch_count > 1 else ""
+        kind = "delegated_operation"
+        first = last = row.created_at
+        resolved, severity = None, "info"
+        target = f"/todos?operation_batch={row.batch_key}"
     elif source == "schedule":
         category, project = "project", None
         title = (schedule_titles or {}).get(row.pk, row.title)
@@ -248,6 +258,7 @@ def _item(source, row, actor, costs, output_auth, *, schedule_titles=None):
             "PAUSE": "项目暂停",
             "RESUME": "恢复执行",
             "QUOTE_READY": "报价完成，准备启动",
+            "PROJECT_TRIAL_FAILED": "试标失败已完结",
         }.get(row.event, "项目动态")
         reason, kind = row.reason, row.event
         first = last = row.created_at
@@ -290,7 +301,7 @@ def _item(source, row, actor, costs, output_auth, *, schedule_titles=None):
 def notification_center_list(actor, *, status="all", category="all", offset=0, limit=20):
     if (
         status not in {"all", "open", "unread", "resolved"}
-        or category not in {"all", "project", "output", "operating", "system"}
+        or category not in {"all", "project", "output", "operating", "system", "delegated"}
         or type(offset) is not int
         or offset < 0
         or type(limit) is not int
@@ -399,6 +410,10 @@ def notification_center_read(actor, notification_id):
         from modules.payroll.services import read_payroll_social_security_notifications
 
         read_payroll_social_security_notifications(actor, [pk])
+    elif source == "delegated":
+        from modules.audit.services import read_operation_notifications
+
+        read_operation_notifications(actor, row.batch_key)
     elif source == "project":
         ProjectNotificationRead.objects.get_or_create(notification=row, user=actor)
     elif source == "schedule":
@@ -424,9 +439,13 @@ def notification_center_read_all(actor, *, category="all"):
         read_payroll_subsidy_notifications,
     )
 
-    if category not in {"all", "project", "output", "operating", "system"}:
+    if category not in {"all", "project", "output", "operating", "system", "delegated"}:
         raise HttpError(422, "通知分类参数无效")
     actor, sources, outputs, _, _ = _sources(actor)
+    if category in {"all", "delegated"}:
+        from modules.audit.services import read_operation_notifications
+
+        read_operation_notifications(actor)
     if category in {"all", "project"}:
         read_training_notifications(actor)
         ProjectNotificationRead.objects.bulk_create(

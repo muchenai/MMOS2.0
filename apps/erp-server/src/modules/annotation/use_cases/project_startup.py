@@ -25,13 +25,24 @@ from .access import check_url, check_version, project_for_actor
 from .output_binding import effective_output, output_link_projection
 from .project_attendance_evidence import latest_project_attendance_url
 from .project_work_items import ensure_startup_work_items
+from .quotation_timing import DEFERRED, effective_quote
+
+
+def _management_permission(actor, project, *, authorization=None):
+    granular = authorization.granular if authorization else business_permissions_enabled()
+    permitted = authorization.has_permission if authorization else project_has_permission
+    permission = "annotation.edit_project_basics" if granular else "annotation.change_project"
+    if (
+        granular
+        and project.quotation_timing
+        and permitted(actor, "annotation.update_project_progress", owner_person_id=project.pm_id)
+    ):
+        return True
+    return permitted(actor, permission, owner_person_id=project.pm_id)
 
 
 def _can_submit(actor, project, *, recovery=False, authorization=None):
-    granular = authorization.granular if authorization else business_permissions_enabled()
     person_id = authorization.person_id if authorization else active_person_id(actor)
-    permitted = authorization.has_permission if authorization else project_has_permission
-    permission = "annotation.edit_project_basics" if granular else "annotation.change_project"
     # Stage acceptance does not stop execution or maintenance of its documents.
     states = {"WAITING_START", "OPERATING", "PAUSED", "STAGE_DELIVERED"}
     if recovery:
@@ -42,17 +53,13 @@ def _can_submit(actor, project, *, recovery=False, authorization=None):
         and project.status in states
         and project.pm_id is not None
         and person_id == project.pm_id
-        and permitted(actor, permission, owner_person_id=project.pm_id)
+        and _management_permission(actor, project, authorization=authorization)
     )
 
 
 def _missing(project, links):
-    quote = (
-        ProjectQuote.objects.filter(project=project, status="SUCCEEDED", is_legacy=False)
-        .order_by("-round", "-id")
-        .first()
-    )
-    missing = [] if quote else ["QUOTATION"]
+    quote = effective_quote(project)
+    missing = [] if quote or project.quotation_timing == DEFERRED else ["QUOTATION"]
     if "MANAGEMENT" not in links:
         missing.append("MANAGEMENT")
     if not effective_output(project):
@@ -91,6 +98,8 @@ def _projection(actor, project):
         "can_submit_management": _can_submit(actor, project),
         "can_view_output": output_allowed(actor, project),
         "can_manage_output": can_manage_output,
+        "quotation_deferred": project.quotation_timing == DEFERRED,
+        "has_effective_quote": bool(effective_quote(project)),
         "missing_conditions": _missing(project, links) if project.flow_revision == 7 else [],
         "progression_status": event.status if event else "PENDING",
         "can_submit": _can_submit(actor, project),
@@ -161,6 +170,10 @@ def evaluate_project_startup(project_id):
             {"quote_id": quote.pk},
         )
     ensure_startup_work_items(project)
+    if project.quotation_timing:
+        from ..services import sync_project_quotation_work
+
+        sync_project_quotation_work(project)
     if quote and quote.submitted_by_id:
         from ..models.notifications import ProjectNotification
 
@@ -184,7 +197,7 @@ def evaluate_project_startup(project_id):
             project.first_started_at = timezone.now()
             project.save(update_fields=["first_started_at"])
         _transition(
-            actor, project, "OPERATING", "报价、管理文档及产出配置已满足", {"flow_revision": 7}
+            actor, project, "OPERATING", "报价时机、管理表及产出配置已满足", {"flow_revision": 7}
         )
         started = True
     if event:
@@ -296,12 +309,7 @@ def submit_project_startup_link(actor, project_id, data):
         project = project_for_actor(actor, project_id, lock=True)
         if active_person_id(actor) != project.pm_id or project.pm_id is None:
             raise PermissionDenied
-        permission = (
-            "annotation.edit_project_basics"
-            if business_permissions_enabled()
-            else "annotation.change_project"
-        )
-        if not project_has_permission(actor, permission, owner_person_id=project.pm_id):
+        if not _management_permission(actor, project):
             raise PermissionDenied
         command = ProjectFlowCommand.objects.filter(
             project=project, actor=actor, operation="STARTUP_LINK", key=key

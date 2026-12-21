@@ -563,6 +563,86 @@ def _complete_personnel(actor, entries):
             }
 
 
+def _roster_employment(raw, position, location):
+    kind, label = hr.employment_type_display(raw)
+    if kind in {"PART_TIME", "PART_TIME_LABOR"}:
+        return "", True
+    if "实习" in label or "INTERN" in raw.upper():
+        for source in (raw, position, location):
+            upper = source.upper()
+            online = any(tag in upper for tag in ("线上", "远程", "ONLINE", "REMOTE"))
+            offline = any(tag in upper for tag in ("线下", "现场", "OFFLINE", "ONSITE"))
+            if online or offline:
+                if online and offline:
+                    break
+                return ("线上实习生" if online else "线下实习生"), False
+        return "实习生", False
+    return ("" if kind == "unfilled" else label), False
+
+
+def _current_roster_fields(actor, project, entries):
+    from modules.payroll.services import monthly_cost_rates
+
+    from .external_people import current_part_time_subject_q
+    from .operations.access import _denied, authorization
+    from .operations.cost_visibility import cost_visibility_decision
+
+    current = [row for _, row in entries if row["current_member"]]
+    if not current:
+        return
+    auth = authorization(actor)
+    person_id = auth["routing_subject"]["person_id"]
+    roles = [r for r in project.role_assignments.all() if r.person_id == person_id]
+    denied = any(
+        _denied(auth, code, project.pm_id)
+        for code in ("view_project", "view_project_cost_details", "view_operating_cost")
+    ) or any(r.permission_overrides.get("cost") is False for r in roles)
+    can_read_cost = not denied and (
+        bool(roles) or cost_visibility_decision(actor, project, auth=auth).details.allowed
+    )
+    people = Person.objects.filter(pk__in=[r.get("person_id") for r in current])
+    locations = people.filter(
+        Q(work_location_ref__validity_mode="ALWAYS_ENABLED")
+        | Q(
+            work_location_ref__validity_mode="DATE_RANGE",
+            work_location_ref__valid_from__lte=timezone.localdate(),
+            work_location_ref__valid_until__gte=timezone.localdate(),
+        ),
+        work_location_ref__deleted_at=None,
+        work_location_ref__status="IN_USE",
+    )
+    places = dict(locations.values_list("pk", "work_location_ref__name"))
+    types = dict(people.values_list("pk", "employment_type"))
+    part_time = set(
+        ProjectMember.objects.filter(
+            current_part_time_subject_q(),
+            project=project,
+            external_subject__is_active=True,
+            external_subject_id__in=[
+                r["external_subject_id"] for r in current if r.get("external_subject_id")
+            ],
+        ).values_list("external_subject_id", flat=True)
+    )
+    rates = None
+    for row in current:
+        pk = row.get("person_id")
+        if pk in types:
+            row["roster_employment_type"], row["roster_is_part_time"] = _roster_employment(
+                types[pk], row["position"], places.get(pk, "")
+            )
+        else:
+            row["roster_is_part_time"] = row.get("external_subject_id") in part_time
+        label = row.get("monthly_cost_label")
+        if can_read_cost and label and label["label"]:
+            if rates is None:
+                rates = monthly_cost_rates(label["month"])
+            rate = rates.get(label["label"])
+            row["roster_cost"] = {
+                "month": label["month"],
+                "daily_rate": f"{rate:.2f}" if rate is not None else None,
+            }
+
+
 def project_personnel(actor, project_id):
     project = project_for_actor(actor, project_id, include_members=True)
     entries = [
@@ -571,6 +651,7 @@ def project_personnel(actor, project_id):
         for row in rows
     ]
     _complete_personnel(actor, entries)
+    _current_roster_fields(actor, project, entries)
     return [row for _, row in entries]
 
 
@@ -597,6 +678,8 @@ def project_personnel_profile(actor, project_id, key):
         "employee_no": row.get("employee_no") or (profile["employee_no"] or "" if profile else ""),
         "name": row["name"],
         "position": row.get("position") or "",
+        "roster_employment_type": row.get("roster_employment_type", ""),
+        "roster_is_part_time": row.get("roster_is_part_time", False),
         "member_type": row.get("member_type") or "INTERNAL",
         "identity_status": row.get("identity_status"),
         "current_member": bool(row.get("current_member")),

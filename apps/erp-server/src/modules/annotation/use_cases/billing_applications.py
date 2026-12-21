@@ -829,9 +829,14 @@ def sync_application_completion(application):
             before=before,
         )
         application.members.filter(active=True).update(active=False)
-    ProjectWorkItem.objects.filter(pk=application.finance_work_item_id).update(
+    from .project_work_items import record_shared_completion
+
+    if ProjectWorkItem.objects.filter(pk=application.finance_work_item_id, status="OPEN").update(
         status="DONE", completed_at=timezone.now(), evidence=application_work_evidence(application)
-    )
+    ):
+        record_shared_completion(
+            ProjectWorkItem.objects.get(pk=application.finance_work_item_id), invoice.actor
+        )
 
 
 def _release(actor, application, status, reason, key, digest):
@@ -842,11 +847,16 @@ def _release(actor, application, status, reason, key, digest):
     application.save(update_fields=["status", "closed_reason", "version"])
     application.members.filter(active=True).update(active=False)
     _event(actor, application, status, reason, key, digest, before=before)
-    ProjectWorkItem.objects.filter(pk=application.finance_work_item_id).update(
+    from .project_work_items import record_shared_completion
+
+    if ProjectWorkItem.objects.filter(pk=application.finance_work_item_id, status="OPEN").update(
         status="DONE" if status == "COMPLETED_ZERO" else "RETIRED",
         completed_at=timezone.now(),
         evidence=application_work_evidence(application),
-    )
+    ):
+        record_shared_completion(
+            ProjectWorkItem.objects.get(pk=application.finance_work_item_id), actor
+        )
 
 
 @transaction.atomic

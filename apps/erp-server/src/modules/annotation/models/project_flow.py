@@ -49,6 +49,7 @@ class ProjectWorkItem(models.Model):
     kind = models.CharField(max_length=32)
     source_key = models.CharField(max_length=160, unique=True)
     assignee = models.ForeignKey("hr.Person", null=True, blank=True, on_delete=models.PROTECT)
+    is_deferred = models.BooleanField(default=False)
     audience = models.CharField(max_length=16, default="PM")
     title = models.CharField(max_length=200)
     status = models.CharField(max_length=16, default="OPEN")
