@@ -1770,6 +1770,84 @@ def apply_offer_compensation_snapshots(records):
     return execute(records)
 
 
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    create_certificate_application as create_certificate_application,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    dispatch_certificate_batch as dispatch_certificate_batch,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    download_certificate_record_pdf as download_certificate_record_pdf,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    evaluate_resignation_certificate_readiness as evaluate_resignation_certificate_readiness,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    get_certificate_batch_detail as get_certificate_batch_detail,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    get_certificate_record_detail as get_certificate_record_detail,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    list_certificate_applications as list_certificate_applications,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    list_certificate_records as list_certificate_records,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    preflight_certificate_batch as preflight_certificate_batch,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    preview_certificate_batch_pdf as preview_certificate_batch_pdf,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    process_certificate_record_delivery as process_certificate_record_delivery,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    query_certificate_delivery_status as query_certificate_delivery_status,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    retry_certificate_delivery as retry_certificate_delivery,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
+    trigger_resignation_certificate_evaluation_api,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    create_certificate_baseplate as create_certificate_baseplate,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    create_certificate_template as create_certificate_template,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    download_certificate_template_version as download_certificate_template_version,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    get_certificate_template_detail as get_certificate_template_detail,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    get_certificate_variables as get_certificate_variables,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    list_certificate_baseplates as list_certificate_baseplates,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    list_certificate_templates as list_certificate_templates,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    list_dispatchable_certificate_template_options,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    preview_certificate_template_version_pdf as preview_certificate_template_version_pdf,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    update_certificate_baseplate_status as update_certificate_baseplate_status,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    update_certificate_template as update_certificate_template,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
+    upload_certificate_template_version as upload_certificate_template_version,
+)
 from .use_cases.contract_batch_dispatch import (  # noqa: E402
     StageARetryableError as StageARetryableError,
 )
@@ -1866,8 +1944,50 @@ from .use_cases.contract_scenarios import (  # noqa: E402
 from .use_cases.contract_scenarios import (  # noqa: E402
     update_intern_retention_draft as update_intern_retention_draft,
 )
+from .use_cases.school_documents import (  # noqa: E402
+    download_school_document_file as download_school_document_file,
+)
+from .use_cases.school_documents import (  # noqa: E402
+    list_school_documents as list_school_documents,
+)
+from .use_cases.school_documents import (  # noqa: E402
+    update_school_document_seal as update_school_document_seal,
+)
+from .use_cases.school_documents import (  # noqa: E402
+    upload_school_document as upload_school_document,
+)
 
 __all__ += [
+    "list_certificate_baseplates",
+    "create_certificate_baseplate",
+    "update_certificate_baseplate_status",
+    "get_certificate_variables",
+    "list_certificate_templates",
+    "list_dispatchable_certificate_template_options",
+    "get_certificate_template_detail",
+    "create_certificate_template",
+    "upload_certificate_template_version",
+    "update_certificate_template",
+    "preview_certificate_template_version_pdf",
+    "download_certificate_template_version",
+    "list_certificate_applications",
+    "create_certificate_application",
+    "preflight_certificate_batch",
+    "preview_certificate_batch_pdf",
+    "dispatch_certificate_batch",
+    "get_certificate_batch_detail",
+    "process_certificate_record_delivery",
+    "list_certificate_records",
+    "get_certificate_record_detail",
+    "download_certificate_record_pdf",
+    "query_certificate_delivery_status",
+    "retry_certificate_delivery",
+    "evaluate_resignation_certificate_readiness",
+    "trigger_resignation_certificate_evaluation_api",
+    "list_school_documents",
+    "upload_school_document",
+    "update_school_document_seal",
+    "download_school_document_file",
     "resolve_contract_company_for_event",
     "validate_template_fixed_company_consistency",
     "resolve_contract_company_api",

@@ -212,3 +212,17 @@ def process_word_pdf_contract_followup_task(contract_id):
     from .services import process_word_pdf_contract_followup
 
     return process_word_pdf_contract_followup(contract_id)
+
+
+@shared_task(
+    ignore_result=True,
+    queue="contract_signing",
+    rate_limit="30/m",
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def process_certificate_record_delivery_task(record_id, *, retry_of_attempt_id=None):
+    """证明 PDF 渲染合成与飞书机器人单聊推送（隔离队列 contract_signing，绝不自动重试回执不明）。"""
+    from .services import process_certificate_record_delivery
+
+    return process_certificate_record_delivery(record_id, retry_of_attempt_id=retry_of_attempt_id)

@@ -152,6 +152,10 @@ def execute(request, spec, arguments, canonical_params, key):
             "hr.contract-scenarios.cross-company-resign.dispatch",
             "hr.contract-scenarios.historical-backfill",
             "hr.contract-scenarios.social-security-confirmations.create",
+            "hr.certificate-templates.update",
+            "hr.certificate-batches.dispatch",
+            "hr.certificate-records.resignation-trigger",
+            "hr.certificate-records.retry-delivery",
         }
         or (
             spec.command_id == "project.startup.submit-documents"
@@ -213,6 +217,11 @@ def execute_upload(request, spec, arguments, canonical_params, key, upload):
         "payroll.social-security.tasks.complete",
         "hr.contract-templates.create",
         "hr.contract-templates.versions.upload",
+        "hr.certificate-baseplates.create",
+        "hr.certificate-templates.create",
+        "hr.certificate-templates.versions.upload",
+        "hr.school-documents.create",
+        "hr.school-documents.seal",
     }
     with command_receipt(request, spec, key, digest, staged=staged) as row:
         if row.result_reference is not None:

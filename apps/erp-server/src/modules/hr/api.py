@@ -67,6 +67,32 @@ from .candidate_sample_schemas import (
     SubmittedMaterial,
 )
 from .candidate_schemas import CandidateDetail, CandidatePage, CandidatePageQuery
+from .certificate_schemas import (
+    CertificateApplicationCreateIn,
+    CertificateApplicationListOut,
+    CertificateApplicationOut,
+    CertificateBaseplateListOut,
+    CertificateBaseplateOut,
+    CertificateBaseplateStatusUpdateIn,
+    CertificateBatchDetailOut,
+    CertificateBatchDispatchIn,
+    CertificateBatchPreflightIn,
+    CertificateBatchPreflightOut,
+    CertificateBatchPreviewPdfIn,
+    CertificateDeliveryQueryIn,
+    CertificateDispatchTemplateOptionsOut,
+    CertificateRecordListOut,
+    CertificateRecordOut,
+    CertificateTemplateDetailOut,
+    CertificateTemplateListOut,
+    CertificateTemplatePreviewIn,
+    CertificateTemplateUpdateIn,
+    CertificateVariableCatalogOut,
+    ResignationCertificateTriggerIn,
+    ResignationCertificateTriggerOut,
+    SchoolDocumentListOut,
+    SchoolDocumentOut,
+)
 from .contract_dispatch_schemas import (
     ContractBatchDispatchIn,
     ContractBatchPreflightIn,
@@ -2265,3 +2291,523 @@ def list_social_security_confirmations(
 @sensitive_variables()
 def create_social_security_confirmation(request, payload: SocialSecurityConfirmationCreateIn):
     return services.create_social_security_confirmation(request.auth, payload.model_dump())
+
+
+# ---------------------------------------------------------------------------
+# MMOS 2.18.0 闭环 D：证明模板库、预盖章底板、5 步批量发证明、飞书单聊推送与学校原件
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "certificate-baseplates",
+    response={200: CertificateBaseplateListOut, **ERRORS},
+    operation_id="listCertificateBaseplates",
+)
+def list_certificate_baseplates(
+    request,
+    company_id: int | None = None,
+    status: str | None = None,
+):
+    return services.list_certificate_baseplates(request.auth, company_id=company_id, status=status)
+
+
+@router.post(
+    "certificate-baseplates",
+    response={200: CertificateBaseplateOut, **ERRORS},
+    operation_id="createCertificateBaseplate",
+)
+def create_certificate_baseplate(
+    request,
+    company_id: Form[int],
+    code: Form[str],
+    name: Form[str],
+    file: File[UploadedFile],
+    auto_approve: Form[bool] = False,
+):
+    return services.create_certificate_baseplate(
+        request.auth,
+        company_id=company_id,
+        code=code,
+        name=name,
+        uploaded_file=file,
+        approve_immediately=auto_approve,
+    )
+
+
+@router.patch(
+    "certificate-baseplates/{int:baseplate_id}",
+    response={200: CertificateBaseplateOut, **ERRORS},
+    operation_id="updateCertificateBaseplateStatus",
+)
+def update_certificate_baseplate_status(
+    request,
+    baseplate_id: int,
+    payload: CertificateBaseplateStatusUpdateIn,
+):
+    return services.update_certificate_baseplate_status(
+        request.auth,
+        baseplate_id,
+        status=payload.status,
+        reason=payload.reason,
+    )
+
+
+@router.get(
+    "certificate-templates/variables",
+    response={200: CertificateVariableCatalogOut, **ERRORS},
+    operation_id="getCertificateVariables",
+)
+def get_certificate_variables(request):
+    return services.get_certificate_variables(request.auth)
+
+
+@router.get(
+    "certificate-templates/dispatch-options",
+    response={200: CertificateDispatchTemplateOptionsOut, **ERRORS},
+    operation_id="listDispatchableCertificateTemplateOptions",
+)
+def list_dispatchable_certificate_template_options(request):
+    return services.list_dispatchable_certificate_template_options(request.auth)
+
+
+@router.get(
+    "certificate-templates",
+    response={200: CertificateTemplateListOut, **ERRORS},
+    operation_id="listCertificateTemplates",
+)
+def list_certificate_templates(
+    request,
+    company_id: int | None = None,
+    certificate_type: str = "",
+    status: str | None = None,
+    keyword: str = "",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return services.list_certificate_templates(
+        request.auth,
+        company_id=company_id,
+        certificate_type=certificate_type.strip()[:64],
+        status=status,
+        keyword=keyword.strip()[:200],
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.post(
+    "certificate-templates",
+    response={200: CertificateTemplateDetailOut, **ERRORS},
+    operation_id="createCertificateTemplate",
+)
+def create_certificate_template(
+    request,
+    company_id: Form[int],
+    code: Form[str],
+    name: Form[str],
+    certificate_type: Form[str],
+    file: File[UploadedFile],
+    baseplate_id: Form[int | None] = None,
+    field_mappings_json: Form[str] = "",
+    allow_manual_select: Form[bool] = True,
+    change_note: Form[str] = "",
+):
+    return services.create_certificate_template(
+        request.auth,
+        company_id=company_id,
+        code=code,
+        name=name,
+        certificate_type=certificate_type,
+        uploaded_file=file,
+        baseplate_id=baseplate_id,
+        field_mappings_raw=field_mappings_json,
+        allow_manual_select=allow_manual_select,
+        change_note=change_note,
+    )
+
+
+@router.get(
+    "certificate-templates/{int:template_id}",
+    response={200: CertificateTemplateDetailOut, **ERRORS},
+    operation_id="getCertificateTemplateDetail",
+)
+def get_certificate_template_detail(request, template_id: int):
+    return services.get_certificate_template_detail(request.auth, template_id)
+
+
+@router.patch(
+    "certificate-templates/{int:template_id}",
+    response={200: CertificateTemplateDetailOut, **ERRORS},
+    operation_id="updateCertificateTemplate",
+)
+def update_certificate_template(
+    request,
+    template_id: int,
+    payload: CertificateTemplateUpdateIn,
+):
+    return services.update_certificate_template(
+        request.auth,
+        template_id,
+        payload.model_dump(exclude_unset=True),
+    )
+
+
+@router.post(
+    "certificate-templates/{int:template_id}/versions",
+    response={200: CertificateTemplateDetailOut, **ERRORS},
+    operation_id="uploadCertificateTemplateVersion",
+)
+def upload_certificate_template_version(
+    request,
+    template_id: int,
+    file: File[UploadedFile],
+    baseplate_id: Form[int | None] = None,
+    field_mappings_json: Form[str] = "",
+    change_note: Form[str] = "",
+    publish_immediately: Form[bool] = False,
+):
+    return services.upload_certificate_template_version(
+        request.auth,
+        template_id,
+        uploaded_file=file,
+        baseplate_id=baseplate_id,
+        field_mappings_raw=field_mappings_json,
+        change_note=change_note,
+        publish_immediately=publish_immediately,
+    )
+
+
+@router.get(
+    "certificate-templates/{int:template_id}/versions/{int:version_id}/download",
+    response=ERRORS,
+    operation_id="downloadCertificateTemplateVersion",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "schema": {"type": "string", "format": "binary"}
+                    }
+                }
+            }
+        }
+    },
+)
+def download_certificate_template_version(request, template_id: int, version_id: int):
+    return services.download_certificate_template_version(request.auth, template_id, version_id)
+
+
+@router.post(
+    "certificate-templates/{int:template_id}/versions/{int:version_id}/preview-pdf",
+    response={503: Error, **ERRORS},
+    operation_id="previewCertificateTemplateVersionPdf",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}
+            }
+        }
+    },
+)
+@sensitive_variables()
+def preview_certificate_template_version_pdf(
+    request,
+    template_id: int,
+    version_id: int,
+    payload: CertificateTemplatePreviewIn | None = None,
+):
+    body = payload.model_dump() if payload is not None else {}
+    pdf_bytes, page_count = services.preview_certificate_template_version_pdf(
+        request.auth,
+        template_id,
+        version_id,
+        field_overrides=body.get("field_overrides"),
+    )
+    response = HttpResponse(pdf_bytes, content_type="application/pdf")
+    response["Content-Disposition"] = 'inline; filename="certificate-template-preview.pdf"'
+    response["X-MMOS-Pdf-Pages"] = str(page_count)
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@router.get(
+    "certificate-applications",
+    response={200: CertificateApplicationListOut, **ERRORS},
+    operation_id="listCertificateApplications",
+)
+def list_certificate_applications(
+    request,
+    person_id: int | None = None,
+    certificate_type: str = "",
+    approval_status: str | None = None,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return services.list_certificate_applications(
+        request.auth,
+        person_id=person_id,
+        certificate_type=certificate_type.strip()[:64],
+        approval_status=approval_status,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.post(
+    "certificate-applications",
+    response={200: CertificateApplicationOut, **ERRORS},
+    operation_id="createCertificateApplication",
+)
+@sensitive_variables()
+def create_certificate_application(request, payload: CertificateApplicationCreateIn):
+    return services.create_certificate_application(request.auth, payload.model_dump())
+
+
+@router.post(
+    "certificate-batches/preflight",
+    response={200: CertificateBatchPreflightOut, **ERRORS},
+    operation_id="preflightCertificateBatch",
+)
+@sensitive_variables()
+def preflight_certificate_batch(request, payload: CertificateBatchPreflightIn):
+    return services.preflight_certificate_batch(request.auth, payload.model_dump())
+
+
+@router.post(
+    "certificate-batches/preview-pdf",
+    response={503: Error, **ERRORS},
+    operation_id="previewCertificateBatchPdf",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}
+            }
+        }
+    },
+)
+@sensitive_variables()
+def preview_certificate_batch_pdf(request, payload: CertificateBatchPreviewPdfIn):
+    pdf_bytes, page_count, fingerprint, sample_person_id, sample_item_key = (
+        services.preview_certificate_batch_pdf(request.auth, payload.model_dump())
+    )
+    response = HttpResponse(pdf_bytes, content_type="application/pdf")
+    response["Content-Disposition"] = 'inline; filename="certificate-batch-sample-preview.pdf"'
+    response["X-MMOS-Pdf-Pages"] = str(page_count)
+    response["X-MMOS-Preview-Fingerprint"] = fingerprint
+    response["X-MMOS-Sample-Person-Id"] = str(sample_person_id)
+    if sample_item_key:
+        response["X-MMOS-Sample-Item-Key"] = sample_item_key
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@router.post(
+    "certificate-batches/dispatch",
+    response={200: CertificateBatchDetailOut, **ERRORS},
+    operation_id="dispatchCertificateBatch",
+)
+@sensitive_variables()
+def dispatch_certificate_batch(request, payload: CertificateBatchDispatchIn):
+    return services.dispatch_certificate_batch(request.auth, payload.model_dump())
+
+
+@router.get(
+    "certificate-batches/{int:batch_id}",
+    response={200: CertificateBatchDetailOut, **ERRORS},
+    operation_id="getCertificateBatchDetail",
+)
+def get_certificate_batch_detail(request, batch_id: int):
+    return services.get_certificate_batch_detail(request.auth, batch_id)
+
+
+@router.post(
+    "certificate-records/resignation-trigger",
+    response={200: ResignationCertificateTriggerOut, **ERRORS},
+    operation_id="triggerResignationCertificateEvaluation",
+)
+@sensitive_variables()
+def trigger_resignation_certificate_evaluation(request, payload: ResignationCertificateTriggerIn):
+    return services.trigger_resignation_certificate_evaluation_api(
+        request.auth, payload.model_dump()
+    )
+
+
+@router.get(
+    "certificate-records",
+    response={200: CertificateRecordListOut, **ERRORS},
+    operation_id="listCertificateRecords",
+)
+def list_certificate_records(
+    request,
+    person_id: int | None = None,
+    certificate_type: str = "",
+    status: str | None = None,
+    search: str = "",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return services.list_certificate_records(
+        request.auth,
+        person_id=person_id,
+        certificate_type=certificate_type.strip()[:64],
+        status=status,
+        search=search.strip()[:200],
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.get(
+    "certificate-records/{int:record_id}",
+    response={200: CertificateRecordOut, **ERRORS},
+    operation_id="getCertificateRecordDetail",
+)
+def get_certificate_record_detail(request, record_id: int):
+    return services.get_certificate_record_detail(request.auth, record_id)
+
+
+@router.get(
+    "certificate-records/{int:record_id}/pdf",
+    response=ERRORS,
+    operation_id="downloadCertificateRecordPdf",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}
+            }
+        }
+    },
+)
+def download_certificate_record_pdf(request, record_id: int):
+    return services.download_certificate_record_pdf(request.auth, record_id)
+
+
+@router.post(
+    "certificate-records/{int:record_id}/query-delivery",
+    response={200: CertificateRecordOut, **ERRORS},
+    operation_id="queryCertificateDeliveryStatus",
+)
+def query_certificate_delivery_status(
+    request,
+    record_id: int,
+    payload: CertificateDeliveryQueryIn | None = None,
+):
+    body = payload.model_dump() if payload is not None else {}
+    return services.query_certificate_delivery_status(
+        request.auth,
+        record_id,
+        resolved_status=body.get("resolved_status"),
+        confirmed_message_id=body.get("confirmed_message_id", ""),
+        note=body.get("note", ""),
+    )
+
+
+@router.post(
+    "certificate-records/{int:record_id}/retry-delivery",
+    response={200: CertificateRecordOut, **ERRORS},
+    operation_id="retryCertificateDelivery",
+)
+@sensitive_variables()
+def retry_certificate_delivery(request, record_id: int):
+    return services.retry_certificate_delivery(request.auth, record_id)
+
+
+@router.get(
+    "school-documents",
+    response={200: SchoolDocumentListOut, **ERRORS},
+    operation_id="listSchoolDocuments",
+)
+def list_school_documents(
+    request,
+    person_id: int | None = None,
+    doc_type: str | None = None,
+    seal_status: str | None = None,
+    search: str = "",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return services.list_school_documents(
+        request.auth,
+        person_id=person_id,
+        doc_type=doc_type,
+        seal_status=seal_status,
+        search=search.strip()[:200],
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.post(
+    "school-documents",
+    response={200: SchoolDocumentOut, **ERRORS},
+    operation_id="uploadSchoolDocument",
+)
+def upload_school_document(
+    request,
+    person_id: Form[int],
+    doc_type: Form[str],
+    file: File[UploadedFile],
+    internship_period_start: Form[date | None] = None,
+    internship_period_end: Form[date | None] = None,
+    remark: Form[str] = "",
+):
+    return services.upload_school_document(
+        request.auth,
+        person_id=person_id,
+        doc_type=doc_type,
+        upload=file,
+        internship_period_start=internship_period_start,
+        internship_period_end=internship_period_end,
+        remark=remark,
+    )
+
+
+@router.post(
+    "school-documents/{int:doc_id}/seal",
+    response={200: SchoolDocumentOut, **ERRORS},
+    operation_id="updateSchoolDocumentSeal",
+)
+def update_school_document_seal(
+    request,
+    doc_id: int,
+    seal_requested: Form[bool | None] = None,
+    seal_status: Form[str | None] = None,
+    seal_approval_ref: Form[str | None] = None,
+    company_id: Form[int | None] = None,
+    remark: Form[str | None] = None,
+    file: File[UploadedFile] | None = None,
+):
+    return services.update_school_document_seal(
+        request.auth,
+        doc_id,
+        seal_requested=seal_requested,
+        seal_status=seal_status,
+        seal_approval_ref=seal_approval_ref,
+        company_id=company_id,
+        final_upload=file,
+        remark=remark,
+    )
+
+
+@router.get(
+    "school-documents/{int:doc_id}/file",
+    response=ERRORS,
+    operation_id="downloadSchoolDocumentFile",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {
+                    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+                }
+            }
+        }
+    },
+)
+def download_school_document_file(
+    request,
+    doc_id: int,
+    kind: Literal["original", "final"] = "original",
+):
+    return services.download_school_document_file(request.auth, doc_id, kind=kind)

@@ -159,9 +159,23 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     </> }] : []),
     ...(readApprovalRecords ? [{ key: 'approvals', label: '关联审批', children: <ApprovalListPage key={identityRevision} embedded personId={id} navigate={navigate} /> }] : []),
     ...(canReadChanges(capabilities) ? [{ key: 'changes', label: '人事变动', children: <PersonnelChangesPage embedded personId={id} navigate={navigate} capabilities={capabilities} /> }] : []),
-    ...(readOnboardingCases || readHistoricalContracts ? [{
+    ...(readOnboardingCases ||
+    readHistoricalContracts ||
+    hasBusinessAccess(capabilities, 'hr.issue_certificates') ||
+    hasBusinessAccess(capabilities, 'hr.view_certificate_templates') ||
+    hasBusinessAccess(capabilities, 'hr.manage_school_documents') ? [{
       key: 'contracts', label: '合同管理', children: <PersonContractsPanel key={id} personId={id}
-        readOnboarding={readOnboardingCases} readHistorical={readHistoricalContracts} />,
+        readOnboarding={readOnboardingCases}
+        readHistorical={readHistoricalContracts}
+        readCertificates={
+          hasBusinessAccess(capabilities, 'hr.issue_certificates') ||
+          hasBusinessAccess(capabilities, 'hr.view_certificate_templates') ||
+          readHistoricalContracts
+        }
+        readSchoolDocuments={
+          hasBusinessAccess(capabilities, 'hr.manage_school_documents') ||
+          readHistoricalContracts
+        } />,
     }] : []),
     {
       key: 'attendance', label: '飞书出勤记录',

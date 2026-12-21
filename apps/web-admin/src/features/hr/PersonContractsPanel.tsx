@@ -1,5 +1,10 @@
 import { useCallback, useState } from "react";
-import { Button, Descriptions, Flex, Modal, Table, Typography, type TableColumnsType } from "antd";
+import { Button, Descriptions, Flex, Modal, Table, Tag, Typography, type TableColumnsType } from "antd";
+import {
+  certificatesApi,
+  type CertificateRecordItem,
+  type SchoolDocumentItem,
+} from "../contracts/certificatesApi";
 import { executionLabels } from "../contracts/contractExecution";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ResourceState } from "../projects/ResourceState";
@@ -73,8 +78,121 @@ function ContractDetailModal({ row, onClose }: { row?: HistoricalContractRow | L
   </Modal>;
 }
 
-export function PersonContractsPanel({ personId, readOnboarding, readHistorical }: {
-  personId: number; readOnboarding: boolean; readHistorical: boolean;
+function PersonCertificates({ personId }: { personId: number }) {
+  const load = useCallback(
+    (signal: AbortSignal) => certificatesApi.listRecords({ person_id: personId, offset: 0, limit: 50 }, signal),
+    [personId],
+  );
+  const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  return state.error ? (
+    <ResourceState error={state.error} reload={state.reload} />
+  ) : (
+    <Table<CertificateRecordItem>
+      size="small"
+      loading={state.loading}
+      rowKey="id"
+      dataSource={state.data?.items ?? []}
+      scroll={{ x: 680 }}
+      pagination={{ pageSize: 10, hideOnSinglePage: true }}
+      locale={{ emptyText: "暂无证明记录" }}
+      columns={[
+        { title: "证明类型", dataIndex: "certificate_type", width: 120 },
+        { title: "归属主体", dataIndex: "company_name", width: 180 },
+        { title: "申请单号", dataIndex: "application_no", width: 130, render: v => v || "—" },
+        { title: "开具日期", dataIndex: "issue_date", width: 110 },
+        {
+          title: "推送状态",
+          width: 110,
+          render: (_, r) => <Tag color={r.status === "SENT" ? "success" : "default"}>{r.status}</Tag>,
+        },
+        {
+          title: "成品",
+          width: 100,
+          render: (_, r) =>
+            r.has_pdf ? (
+              <Button
+                type="link"
+                href={certificatesApi.recordPdfPath(r.id)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                下载 PDF
+              </Button>
+            ) : (
+              "—"
+            ),
+        },
+      ]}
+    />
+  );
+}
+
+function PersonSchoolDocuments({ personId }: { personId: number }) {
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      certificatesApi.listSchoolDocuments({ person_id: personId, offset: 0, limit: 50 }, signal),
+    [personId],
+  );
+  const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  return state.error ? (
+    <ResourceState error={state.error} reload={state.reload} />
+  ) : (
+    <Table<SchoolDocumentItem>
+      size="small"
+      loading={state.loading}
+      rowKey="id"
+      dataSource={state.data?.items ?? []}
+      scroll={{ x: 680 }}
+      pagination={{ pageSize: 10, hideOnSinglePage: true }}
+      locale={{ emptyText: "暂无学校原件" }}
+      columns={[
+        { title: "原件分类", dataIndex: "doc_type_label", width: 140 },
+        { title: "追溯主体", dataIndex: "company_name", width: 180, render: v => v || "待核对" },
+        { title: "原文件名", dataIndex: "original_file_name", width: 170 },
+        { title: "盖章状态", dataIndex: "seal_status", width: 120 },
+        {
+          title: "文件",
+          width: 150,
+          render: (_, r) => (
+            <div style={{ display: "inline-flex", gap: 4 }}>
+              <Button
+                type="link"
+                href={certificatesApi.schoolDocumentFilePath(r.id, "original")}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                原件
+              </Button>
+              {r.has_final_file && (
+                <Button
+                  type="link"
+                  href={certificatesApi.schoolDocumentFilePath(r.id, "final")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  盖章成品
+                </Button>
+              )}
+            </div>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+export function PersonContractsPanel({
+  personId,
+  readOnboarding,
+  readHistorical,
+  readCertificates = false,
+  readSchoolDocuments = false,
+}: {
+  personId: number;
+  readOnboarding: boolean;
+  readHistorical: boolean;
+  readCertificates?: boolean;
+  readSchoolDocuments?: boolean;
 }) {
   return <Flex vertical gap={20}>
     {readOnboarding && <section aria-label="入职合同">
@@ -84,6 +202,14 @@ export function PersonContractsPanel({ personId, readOnboarding, readHistorical 
     {readHistorical && <section aria-label="历史合同">
       <Typography.Title level={5}>历史合同</Typography.Title>
       <HistoricalContracts personId={personId} />
+    </section>}
+    {readCertificates && <section aria-label="证明记录">
+      <Typography.Title level={5}>证明办理记录（只读）</Typography.Title>
+      <PersonCertificates personId={personId} />
+    </section>}
+    {readSchoolDocuments && <section aria-label="学校原件">
+      <Typography.Title level={5}>学校原件归档（只读）</Typography.Title>
+      <PersonSchoolDocuments personId={personId} />
     </section>}
   </Flex>;
 }

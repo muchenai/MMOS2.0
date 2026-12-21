@@ -1,0 +1,1208 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Descriptions,
+  Drawer,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Spin,
+  Steps,
+  Switch,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import { formatDateTime } from '../../shared/presentation/dateTime';
+import { ResourceState } from '../projects/ResourceState';
+import { useMutation, useResource } from '../projects/useResource';
+import { TemplateFieldMappingsEditor } from './TemplateFieldMappingsEditor';
+import {
+  CERTIFICATE_LOCKED_SYSTEM_VARS,
+  normalizeFieldMappings,
+  type TemplateFieldMappingItem,
+} from './templateFieldMappings';
+import {
+  certificatesApi,
+  type CertificateBaseplateItem,
+  type CertificateTemplateDetail,
+  type CertificateTemplateItem,
+  type CertificateTemplateVersion,
+} from './certificatesApi';
+
+const BASEPLATE_STATUS: Record<string, { label: string; color: string }> = {
+  DRAFT: { label: '待核准', color: 'default' },
+  APPROVED: { label: '已核准', color: 'success' },
+  DISABLED: { label: '已停用', color: 'error' },
+};
+
+const TEMPLATE_STATUS: Record<string, { label: string; color: string }> = {
+  DRAFT: { label: '草稿', color: 'default' },
+  PUBLISHED: { label: '已发布（唯一生效）', color: 'success' },
+  DISABLED: { label: '已停用', color: 'error' },
+};
+
+const DEFAULT_CERT_TYPES = ['在职证明', '收入证明', '全职离职证明', '实习证明'];
+
+export function CertificateTemplatesTab({
+  canManage,
+  canIssue = false,
+  onBatchDispatchTemplate,
+}: {
+  canManage: boolean;
+  canIssue?: boolean;
+  onBatchDispatchTemplate?: (template: CertificateTemplateItem) => void;
+}) {
+  const [companyFilter, setCompanyFilter] = useState<number | undefined>();
+  const [statusFilter, setStatusFilter] = useState<string | undefined>();
+  const [keyword, setKeyword] = useState('');
+
+  const loadBaseplates = useCallback(
+    (signal: AbortSignal) => certificatesApi.listBaseplates(undefined, signal),
+    [],
+  );
+  const baseplateState = useResource(loadBaseplates, {
+    preserveDataOnReload: true,
+    refreshOnPermissionsChanged: true,
+  });
+
+  const loadTemplates = useCallback(
+    (signal: AbortSignal) =>
+      certificatesApi.listTemplates(
+        {
+          ...(companyFilter ? { company_id: companyFilter } : {}),
+          ...(statusFilter ? { status: statusFilter } : {}),
+          ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
+          offset: 0,
+          limit: 100,
+        },
+        signal,
+      ),
+    [companyFilter, statusFilter, keyword],
+  );
+  const templateState = useResource(loadTemplates, {
+    preserveDataOnReload: true,
+    refreshOnPermissionsChanged: true,
+  });
+
+  const loadVariables = useCallback(
+    (signal: AbortSignal) => certificatesApi.variables(signal),
+    [],
+  );
+  const varState = useResource(loadVariables, { refreshOnPermissionsChanged: true });
+
+  const companyOptions = useMemo(
+    () => baseplateState.data?.company_options ?? [],
+    [baseplateState.data],
+  );
+  const allBaseplates = useMemo(
+    () => baseplateState.data?.items ?? [],
+    [baseplateState.data],
+  );
+  const certTypes = useMemo(
+    () => varState.data?.default_certificate_types ?? DEFAULT_CERT_TYPES,
+    [varState.data],
+  );
+
+  // 上传预盖章底板弹窗
+  const [bpModalOpen, setBpModalOpen] = useState(false);
+  const [bpFile, setBpFile] = useState<File | null>(null);
+  const [bpInputKey, setBpInputKey] = useState(0);
+  const [bpForm] = Form.useForm();
+  const bpMut = useMutation();
+
+  // 3 步建库弹窗（上传体检 -> 字段映射与底板 -> 试填预览并发布）
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardStep, setWizardStep] = useState(0);
+  const [wizardFile, setWizardFile] = useState<File | null>(null);
+  const [wizardInputKey, setWizardInputKey] = useState(0);
+  const [wizardDetail, setWizardDetail] = useState<CertificateTemplateDetail | null>(null);
+  const [wizardMappings, setWizardMappings] = useState<TemplateFieldMappingItem[]>([]);
+  const [wizardBaseplateId, setWizardBaseplateId] = useState<number | undefined>();
+  const [wizardPreviewUrl, setWizardPreviewUrl] = useState<string | null>(null);
+  const [wizardPreviewPages, setWizardPreviewPages] = useState(0);
+  const [wizardForm] = Form.useForm();
+  const wizardMut = useMutation();
+  const wizardPreviewMut = useMutation();
+
+  // 上传新版弹窗
+  const [uploadTarget, setUploadTarget] = useState<CertificateTemplateItem | null>(null);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadInputKey, setUploadInputKey] = useState(0);
+  const [uploadForm] = Form.useForm();
+  const uploadMut = useMutation();
+
+  // 详情与配置抽屉
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const loadDetail = useCallback(
+    (signal: AbortSignal) =>
+      detailId ? certificatesApi.getTemplate(detailId, signal) : Promise.resolve(null),
+    [detailId],
+  );
+  const detailState = useResource(loadDetail, {
+    preserveDataOnReload: false,
+    refreshOnPermissionsChanged: true,
+  });
+  const [detailMappingsDraft, setDetailMappingsDraft] = useState<{
+    versionId: number;
+    items: TemplateFieldMappingItem[];
+  } | null>(null);
+  const [detailForm] = Form.useForm();
+  const saveMut = useMutation();
+
+  const currentDetailVersion = useMemo(() => {
+    const d = detailState.data;
+    if (!d) return null;
+    return d.versions.find(v => v.id === d.template.current_version_id) ?? d.versions[0] ?? null;
+  }, [detailState.data]);
+
+  const detailMappings = useMemo(() => {
+    if (!currentDetailVersion) return [];
+    if (detailMappingsDraft && detailMappingsDraft.versionId === currentDetailVersion.id) {
+      return detailMappingsDraft.items;
+    }
+    return normalizeFieldMappings(currentDetailVersion.field_mappings ?? []);
+  }, [currentDetailVersion, detailMappingsDraft]);
+
+  // 试填预览弹窗
+  const previewReqRef = useRef(0);
+  const [previewModal, setPreviewModal] = useState<{
+    templateId: number;
+    version: CertificateTemplateVersion;
+    blobUrl: string | null;
+    pages: number;
+  } | null>(null);
+  const previewMut = useMutation();
+
+  useEffect(() => {
+    const d = detailState.data;
+    if (!d) return;
+    detailForm.setFieldsValue({
+      name: d.template.name,
+      certificate_type: d.template.certificate_type,
+      baseplate_id: d.template.baseplate_id ?? undefined,
+      allow_manual_select: d.template.allow_manual_select,
+      change_note: '',
+    });
+  }, [detailState.data, detailForm]);
+
+  useEffect(() => {
+    return () => {
+      if (wizardPreviewUrl) URL.revokeObjectURL(wizardPreviewUrl);
+    };
+  }, [wizardPreviewUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (previewModal?.blobUrl) URL.revokeObjectURL(previewModal.blobUrl);
+    };
+  }, [previewModal?.blobUrl]);
+
+  function closeWizard() {
+    if (wizardPreviewUrl) URL.revokeObjectURL(wizardPreviewUrl);
+    setWizardPreviewUrl(null);
+    setWizardPreviewPages(0);
+    setWizardOpen(false);
+    setWizardStep(0);
+    setWizardFile(null);
+    setWizardDetail(null);
+    setWizardMappings([]);
+    setWizardBaseplateId(undefined);
+    setWizardInputKey(k => k + 1);
+    wizardMut.reset();
+    wizardPreviewMut.reset();
+  }
+
+  async function handleCreateBaseplate() {
+    const values = await bpForm.validateFields();
+    if (!bpFile) {
+      message.warning('请先选择 PDF 或 PNG 格式的预盖章底板文件');
+      return;
+    }
+    const fd = new FormData();
+    fd.append('company_id', String(values.company_id));
+    fd.append('code', values.code.trim());
+    fd.append('name', values.name.trim());
+    fd.append('auto_approve', values.auto_approve ? 'true' : 'false');
+    fd.append('file', bpFile);
+    await bpMut.run(
+      () => certificatesApi.createBaseplate(fd),
+      created => {
+        message.success(`预盖章底板「${created.name}」已上传`);
+        setBpModalOpen(false);
+        setBpFile(null);
+        setBpInputKey(k => k + 1);
+        baseplateState.reload();
+      },
+    );
+  }
+
+  async function handleBaseplateStatus(bp: CertificateBaseplateItem, status: 'APPROVED' | 'DISABLED') {
+    await bpMut.run(
+      () => certificatesApi.updateBaseplateStatus(bp.id, { status }),
+      () => {
+        message.success(status === 'APPROVED' ? '底板已核准启用' : '底板已停用');
+        baseplateState.reload();
+      },
+    );
+  }
+
+  async function handleWizardStep1Upload() {
+    const values = await wizardForm.validateFields();
+    if (!wizardFile) {
+      message.warning('请先选择 .docx 格式的证明 Word 模板文件');
+      return;
+    }
+    const fd = new FormData();
+    fd.append('company_id', String(values.company_id));
+    fd.append('code', values.code.trim());
+    fd.append('name', values.name.trim());
+    fd.append('certificate_type', values.certificate_type.trim());
+    fd.append('allow_manual_select', 'true');
+    fd.append('change_note', (values.change_note || '初始证明模板上传').trim());
+    fd.append('file', wizardFile);
+    await wizardMut.run(
+      () => certificatesApi.createTemplate(fd),
+      created => {
+        setWizardDetail(created);
+        const v1 = created.versions[0];
+        setWizardMappings(normalizeFieldMappings(v1?.field_mappings ?? []));
+        const approvedSameCo = allBaseplates.find(
+          bp => bp.company_id === created.template.company_id && bp.status === 'APPROVED',
+        );
+        setWizardBaseplateId(created.template.baseplate_id ?? approvedSameCo?.id);
+        setWizardStep(1);
+        templateState.reload();
+        message.success('Step 1 体检完成，请核对字段映射并绑定同公司已核准底板');
+      },
+    );
+  }
+
+  async function handleWizardStep2Save() {
+    if (!wizardDetail) return;
+    await wizardMut.run(
+      () =>
+        certificatesApi.updateTemplate(wizardDetail.template.id, {
+          ...(wizardBaseplateId ? { baseplate_id: wizardBaseplateId } : {}),
+          field_mappings: wizardMappings as unknown as Record<string, unknown>[],
+          change_note: '三步建库配置字段映射与预盖章底板',
+        }),
+      updated => {
+        setWizardDetail(updated);
+        setWizardStep(2);
+        templateState.reload();
+      },
+    );
+  }
+
+  async function handleWizardPreviewPdf() {
+    if (!wizardDetail) return;
+    const ver = wizardDetail.versions[0];
+    if (!ver) return;
+    if (wizardPreviewUrl) URL.revokeObjectURL(wizardPreviewUrl);
+    setWizardPreviewUrl(null);
+    await wizardPreviewMut.run(
+      () => certificatesApi.previewTemplatePdf(wizardDetail.template.id, ver.id, {}),
+      res => {
+        setWizardPreviewUrl(URL.createObjectURL(res.blob));
+        setWizardPreviewPages(res.pages);
+      },
+    );
+  }
+
+  async function handleWizardPublish() {
+    if (!wizardDetail) return;
+    await wizardMut.run(
+      () =>
+        certificatesApi.updateTemplate(wizardDetail.template.id, {
+          status: 'PUBLISHED',
+          ...(wizardBaseplateId ? { baseplate_id: wizardBaseplateId } : {}),
+          field_mappings: wizardMappings as unknown as Record<string, unknown>[],
+          change_note: '试填校验通过后正式发布',
+        }),
+      () => {
+        message.success('证明模板已正式发布生效');
+        templateState.reload();
+        closeWizard();
+      },
+    );
+  }
+
+  async function handleSaveDetail(targetStatus?: 'PUBLISHED' | 'DISABLED') {
+    const d = detailState.data;
+    if (!d) return;
+    const values = await detailForm.validateFields();
+    await saveMut.run(
+      () =>
+        certificatesApi.updateTemplate(d.template.id, {
+          name: values.name.trim(),
+          certificate_type: values.certificate_type.trim(),
+          ...(values.baseplate_id ? { baseplate_id: values.baseplate_id } : {}),
+          allow_manual_select: Boolean(values.allow_manual_select),
+          field_mappings: detailMappings as unknown as Record<string, unknown>[],
+          change_note: (values.change_note || '').trim(),
+          ...(targetStatus ? { status: targetStatus } : {}),
+        }),
+      () => {
+        message.success(
+          targetStatus === 'PUBLISHED'
+            ? '证明模板已发布生效'
+            : targetStatus === 'DISABLED'
+              ? '证明模板已停用'
+              : '证明模板配置已保存',
+        );
+        templateState.reload();
+        detailState.reload();
+      },
+    );
+  }
+
+  async function handleUploadNewVersion() {
+    if (!uploadTarget) return;
+    const values = await uploadForm.validateFields();
+    if (!uploadFile) {
+      message.warning('请先选择新版 .docx 证明底稿');
+      return;
+    }
+    const fd = new FormData();
+    fd.append('change_note', (values.change_note || '').trim());
+    fd.append('publish_immediately', values.publish_immediately ? 'true' : 'false');
+    if (values.baseplate_id) fd.append('baseplate_id', String(values.baseplate_id));
+    fd.append('file', uploadFile);
+    await uploadMut.run(
+      () => certificatesApi.uploadVersion(uploadTarget.id, fd),
+      updated => {
+        message.success(`已上传新版 v${updated.versions[0]?.version_no ?? ''}`);
+        setUploadTarget(null);
+        setUploadFile(null);
+        setUploadInputKey(k => k + 1);
+        templateState.reload();
+        if (detailId === uploadTarget.id) detailState.reload();
+      },
+    );
+  }
+
+  async function runPreviewPdf(templateId: number, version: CertificateTemplateVersion) {
+    const reqId = ++previewReqRef.current;
+    if (previewModal?.blobUrl) URL.revokeObjectURL(previewModal.blobUrl);
+    setPreviewModal({ templateId, version, blobUrl: null, pages: 0 });
+    await previewMut.run(
+      () => certificatesApi.previewTemplatePdf(templateId, version.id, {}),
+      res => {
+        const url = URL.createObjectURL(res.blob);
+        if (previewReqRef.current !== reqId) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        setPreviewModal({ templateId, version, blobUrl: url, pages: res.pages });
+      },
+    );
+  }
+
+  const wizardCompanyBaseplates = useMemo(() => {
+    if (!wizardDetail) return [];
+    return allBaseplates.filter(
+      bp => bp.company_id === wizardDetail.template.company_id && bp.status === 'APPROVED',
+    );
+  }, [allBaseplates, wizardDetail]);
+
+  const detailCompanyBaseplates = useMemo(() => {
+    if (!detailState.data) return [];
+    return allBaseplates.filter(
+      bp => bp.company_id === detailState.data!.template.company_id && bp.status === 'APPROVED',
+    );
+  }, [allBaseplates, detailState.data]);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: '100%', minWidth: 0 }}>
+      {/* 1. 公司预盖章底板管理 */}
+      <Card
+        size="small"
+        title="公司预盖章证明底板（仅内部合成使用）"
+        extra={
+          canManage ? (
+            <Button
+              size="small"
+              type="primary"
+              onClick={() => {
+                bpForm.resetFields();
+                bpForm.setFieldsValue({ auto_approve: true });
+                setBpFile(null);
+                setBpInputKey(k => k + 1);
+                bpMut.reset();
+                setBpModalOpen(true);
+              }}
+            >
+              上传预盖章底板
+            </Button>
+          ) : null
+        }
+      >
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title="红线保护：空白预盖章底板仅用于系统后台叠加生成成品证明 PDF，绝不向员工开放下载，且严格按公司主体隔离绑定。"
+        />
+        {bpMut.error && (
+          <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 8 }}
+            title={bpMut.error.message}
+            closable
+            onClose={bpMut.reset}
+          />
+        )}
+        {baseplateState.error ? (
+          <ResourceState error={baseplateState.error} reload={baseplateState.reload} />
+        ) : (
+          <Table<CertificateBaseplateItem>
+            rowKey="id"
+            size="small"
+            loading={baseplateState.loading}
+            dataSource={allBaseplates}
+            pagination={false}
+            scroll={{ x: 'max-content' }}
+            locale={{ emptyText: '暂未上传公司预盖章底板' }}
+            columns={[
+              { title: '公司主体', dataIndex: 'company_name', width: 220 },
+              { title: '底板编码', dataIndex: 'code', width: 150 },
+              { title: '底板名称', dataIndex: 'name', width: 190 },
+              { title: '格式', dataIndex: 'file_type', width: 70 },
+              {
+                title: '状态',
+                width: 95,
+                render: (_, bp) => {
+                  const meta = BASEPLATE_STATUS[bp.status] ?? { label: bp.status, color: 'default' };
+                  return <Tag color={meta.color}>{meta.label}</Tag>;
+                },
+              },
+              {
+                title: '核准人 / 时间',
+                width: 190,
+                render: (_, bp) =>
+                  bp.approved_at ? `${bp.approved_by_name} · ${formatDateTime(bp.approved_at)}` : '—',
+              },
+              ...(canManage
+                ? [
+                    {
+                      title: '操作',
+                      fixed: 'right' as const,
+                      width: 130,
+                      render: (_: unknown, bp: CertificateBaseplateItem) => (
+                        <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
+                          {bp.status !== 'APPROVED' && (
+                            <Button
+                              type="link"
+                              size="small"
+                              loading={bpMut.pending}
+                              onClick={() => void handleBaseplateStatus(bp, 'APPROVED')}
+                            >
+                              核准启用
+                            </Button>
+                          )}
+                          {bp.status !== 'DISABLED' && (
+                            <Button
+                              type="link"
+                              size="small"
+                              danger
+                              loading={bpMut.pending}
+                              onClick={() => void handleBaseplateStatus(bp, 'DISABLED')}
+                            >
+                              停用
+                            </Button>
+                          )}
+                        </div>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        )}
+      </Card>
+
+      {/* 2. 证明模板不可变版本库 */}
+      <Card
+        size="small"
+        title="证明模板库（同公司 + 同类型唯一生效版本）"
+        extra={
+          canManage ? (
+            <Button
+              type="primary"
+              size="small"
+              onClick={() => {
+                wizardForm.resetFields();
+                wizardForm.setFieldsValue({
+                  company_id: companyOptions[0]?.id,
+                  certificate_type: certTypes[0] ?? '在职证明',
+                });
+                setWizardStep(0);
+                setWizardFile(null);
+                setWizardDetail(null);
+                setWizardMappings([]);
+                setWizardBaseplateId(undefined);
+                setWizardInputKey(k => k + 1);
+                wizardMut.reset();
+                wizardPreviewMut.reset();
+                setWizardOpen(true);
+              }}
+            >
+              三步新建证明模板
+            </Button>
+          ) : null
+        }
+      >
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
+            marginBottom: 12,
+            alignItems: 'center',
+          }}
+        >
+          <Input
+            aria-label="搜索证明模板"
+            placeholder="搜索模板编码/名称/类型"
+            allowClear
+            style={{ width: 220 }}
+            value={keyword}
+            onChange={e => setKeyword(e.target.value)}
+          />
+          <Select
+            aria-label="按公司筛选证明模板"
+            placeholder="所属公司主体"
+            allowClear
+            style={{ width: 220 }}
+            value={companyFilter}
+            onChange={setCompanyFilter}
+            options={companyOptions.map(c => ({ value: c.id, label: c.name }))}
+          />
+          <Select
+            aria-label="按状态筛选证明模板"
+            placeholder="模板状态"
+            allowClear
+            style={{ width: 150 }}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={Object.entries(TEMPLATE_STATUS).map(([value, m]) => ({
+              value,
+              label: m.label,
+            }))}
+          />
+          <Button onClick={templateState.reload}>刷新</Button>
+        </div>
+
+        {templateState.error ? (
+          <ResourceState error={templateState.error} reload={templateState.reload} />
+        ) : (
+          <Table<CertificateTemplateItem>
+            rowKey="id"
+            size="small"
+            loading={templateState.loading}
+            dataSource={templateState.data?.items ?? []}
+            pagination={false}
+            scroll={{ x: 'max-content' }}
+            locale={{ emptyText: '暂无证明模板' }}
+            columns={[
+              { title: '公司主体', dataIndex: 'company_name', width: 210 },
+              { title: '证明类型', dataIndex: 'certificate_type', width: 120 },
+              { title: '模板名称', dataIndex: 'name', width: 200 },
+              { title: '模板编码', dataIndex: 'code', width: 140 },
+              {
+                title: '预盖章底板',
+                width: 165,
+                render: (_, row) =>
+                  row.baseplate_name ? (
+                    <Tag color={row.baseplate_status === 'APPROVED' ? 'green' : 'orange'}>
+                      {row.baseplate_name}
+                    </Tag>
+                  ) : (
+                    <Tag color="red">未绑定底板</Tag>
+                  ),
+              },
+              {
+                title: '当前版本',
+                width: 90,
+                render: (_, row) =>
+                  row.current_version_no ? <Tag color="blue">{`v${row.current_version_no}`}</Tag> : '—',
+              },
+              {
+                title: '状态',
+                width: 145,
+                render: (_, row) => {
+                  const meta = TEMPLATE_STATUS[row.status] ?? { label: row.status, color: 'default' };
+                  return <Tag color={meta.color}>{meta.label}</Tag>;
+                },
+              },
+              {
+                title: '操作',
+                fixed: 'right',
+                width: canManage && canIssue ? 280 : 210,
+                render: (_, row) => (
+                  <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={() => {
+                        saveMut.reset();
+                        setDetailId(row.id);
+                      }}
+                    >
+                      查看与配置
+                    </Button>
+                    {canIssue &&
+                      row.status === 'PUBLISHED' &&
+                      row.allow_manual_select &&
+                      onBatchDispatchTemplate && (
+                        <Button
+                          type="link"
+                          size="small"
+                          onClick={() => onBatchDispatchTemplate(row)}
+                        >
+                          批量发送
+                        </Button>
+                      )}
+                    {canManage && (
+                      <Button
+                        type="link"
+                        size="small"
+                        onClick={() => {
+                          uploadForm.resetFields();
+                          uploadForm.setFieldsValue({
+                            baseplate_id: row.baseplate_id ?? undefined,
+                            publish_immediately: false,
+                            change_note: '',
+                          });
+                          setUploadFile(null);
+                          setUploadInputKey(k => k + 1);
+                          uploadMut.reset();
+                          setUploadTarget(row);
+                        }}
+                      >
+                        上传新版
+                      </Button>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Card>
+
+      {/* 上传预盖章底板弹窗 */}
+      <Modal
+        open={bpModalOpen}
+        destroyOnHidden
+        title="上传公司预盖章底板（PDF / PNG）"
+        onCancel={() => setBpModalOpen(false)}
+        onOk={() => void handleCreateBaseplate()}
+        okText="上传底板"
+        confirmLoading={bpMut.pending}
+      >
+        <Form form={bpForm} layout="vertical">
+          <Form.Item
+            label="所属公司主体"
+            name="company_id"
+            rules={[{ required: true, message: '请选择公司主体' }]}
+          >
+            <Select
+              placeholder="选择公司主体"
+              options={companyOptions.map(c => ({ value: c.id, label: c.name }))}
+            />
+          </Form.Item>
+          <Form.Item
+            label="底板编码"
+            name="code"
+            rules={[{ required: true, whitespace: true, message: '请输入底板编码' }]}
+          >
+            <Input placeholder="例如 mc_baseplate_2026" />
+          </Form.Item>
+          <Form.Item
+            label="底板名称"
+            name="name"
+            rules={[{ required: true, whitespace: true, message: '请输入底板名称' }]}
+          >
+            <Input placeholder="例如 重庆沐晨红头公章底板" />
+          </Form.Item>
+          <Form.Item label="底板文件（仅支持 PDF / PNG，最大 10MB）" required>
+            <input
+              key={bpInputKey}
+              aria-label="选择预盖章底板文件"
+              type="file"
+              accept=".pdf,.png"
+              onChange={e => setBpFile(e.target.files?.[0] ?? null)}
+            />
+          </Form.Item>
+          <Form.Item label="上传后立即核准可用" name="auto_approve" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+        </Form>
+        {bpMut.error && <Alert type="error" showIcon title={bpMut.error.message} />}
+      </Modal>
+
+      {/* 三步建库弹窗 */}
+      <Modal
+        open={wizardOpen}
+        destroyOnHidden
+        title="三步新建证明模板"
+        width={880}
+        onCancel={closeWizard}
+        footer={null}
+      >
+        <Steps
+          size="small"
+          current={wizardStep}
+          style={{ marginBottom: 16 }}
+          items={[
+            { title: '1. 上传 Word 底稿与体检' },
+            { title: '2. 配置字段映射与同公司底板' },
+            { title: '3. 试填预览与发布生效' },
+          ]}
+        />
+
+        {wizardMut.error && (
+          <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={wizardMut.error.message}
+          />
+        )}
+
+        {wizardStep === 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <Form form={wizardForm} layout="vertical">
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <Form.Item
+                  label="所属公司主体"
+                  name="company_id"
+                  rules={[{ required: true, message: '请选择所属公司' }]}
+                >
+                  <Select options={companyOptions.map(c => ({ value: c.id, label: c.name }))} />
+                </Form.Item>
+                <Form.Item
+                  label="证明类型"
+                  name="certificate_type"
+                  rules={[{ required: true, message: '请选择或输入证明类型' }]}
+                >
+                  <Select
+                    showSearch
+                    options={certTypes.map(t => ({ value: t, label: t }))}
+                  />
+                </Form.Item>
+                <Form.Item
+                  label="模板编码"
+                  name="code"
+                  rules={[{ required: true, whitespace: true, message: '请输入模板编码' }]}
+                >
+                  <Input placeholder="例如 mc_in_service_2026" />
+                </Form.Item>
+                <Form.Item
+                  label="模板名称"
+                  name="name"
+                  rules={[{ required: true, whitespace: true, message: '请输入模板名称' }]}
+                >
+                  <Input placeholder="例如 重庆沐晨-在职证明标准版" />
+                </Form.Item>
+              </div>
+              <Form.Item label="证明 Word 底稿（.docx，最大 10MB）" required>
+                <input
+                  key={wizardInputKey}
+                  aria-label="选择证明Word底稿"
+                  type="file"
+                  accept=".docx"
+                  onChange={e => setWizardFile(e.target.files?.[0] ?? null)}
+                />
+              </Form.Item>
+              <Form.Item label="修订说明" name="change_note">
+                <Input placeholder="初始标准版本上传" />
+              </Form.Item>
+            </Form>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={closeWizard}>取消</Button>
+              <Button
+                type="primary"
+                loading={wizardMut.pending}
+                onClick={() => void handleWizardStep1Upload()}
+              >
+                下一步：上传并体检
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {wizardStep === 1 && wizardDetail && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {wizardDetail.versions[0]?.inspection_warnings?.length ? (
+              <Alert
+                type="warning"
+                showIcon
+                title="模板检查提示"
+                description={wizardDetail.versions[0].inspection_warnings.join('；')}
+              />
+            ) : (
+              <Alert
+                type="success"
+                showIcon
+                title={`v1 安全体检通过，共识别 ${wizardDetail.versions[0]?.declared_variables.length ?? 0} 个占位变量`}
+              />
+            )}
+            <div>
+              <Typography.Text strong>绑定同公司已核准预盖章底板（发布必选）</Typography.Text>
+              <Select
+                aria-label="选择同公司预盖章底板"
+                style={{ width: '100%', marginTop: 6 }}
+                placeholder="请选择同公司已核准预盖章底板"
+                value={wizardBaseplateId}
+                onChange={setWizardBaseplateId}
+                options={wizardCompanyBaseplates.map(bp => ({
+                  value: bp.id,
+                  label: `${bp.name}（${bp.code} · ${bp.file_type}）`,
+                }))}
+              />
+              {!wizardCompanyBaseplates.length && (
+                <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                  当前公司尚无已核准底板，请先上传并核准底板后再发布。
+                </Typography.Text>
+              )}
+            </div>
+            <TemplateFieldMappingsEditor
+              value={wizardMappings}
+              onChange={setWizardMappings}
+              lockedSystemVars={CERTIFICATE_LOCKED_SYSTEM_VARS}
+              allowApplicationSource
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={closeWizard}>暂存草稿并关闭</Button>
+              <Button
+                type="primary"
+                loading={wizardMut.pending}
+                onClick={() => void handleWizardStep2Save()}
+              >
+                下一步：保存映射并试填预览
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {wizardStep === 2 && wizardDetail && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <Alert
+              type="info"
+              showIcon
+              title="试填预览仅用于核对排版与预盖章底板位置，绝不会向任何员工推送飞书消息。"
+            />
+            <Space>
+              <Button
+                loading={wizardPreviewMut.pending}
+                onClick={() => void handleWizardPreviewPdf()}
+              >
+                生成试填预览 PDF（叠加预盖章底板）
+              </Button>
+              {wizardPreviewUrl && (
+                <Tag color="green">{`预览已生成（共 ${wizardPreviewPages} 页）`}</Tag>
+              )}
+            </Space>
+            {wizardPreviewMut.error && (
+              <Alert type="error" showIcon title={wizardPreviewMut.error.message} />
+            )}
+            {wizardPreviewUrl && (
+              <iframe
+                title="证明模板试填预览 PDF"
+                src={wizardPreviewUrl}
+                style={{ width: '100%', height: 420, border: '1px solid #e5e7eb', borderRadius: 6 }}
+              />
+            )}
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <Button onClick={() => setWizardStep(1)}>上一步修改映射</Button>
+              <Space>
+                <Button onClick={closeWizard}>仅保存为草稿</Button>
+                <Button
+                  type="primary"
+                  loading={wizardMut.pending}
+                  onClick={() => void handleWizardPublish()}
+                >
+                  校验并正式发布
+                </Button>
+              </Space>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* 上传新版本弹窗 */}
+      <Modal
+        open={Boolean(uploadTarget)}
+        destroyOnHidden
+        title={`上传证明模板新版：${uploadTarget?.name ?? ''}`}
+        onCancel={() => setUploadTarget(null)}
+        onOk={() => void handleUploadNewVersion()}
+        okText="上传新版"
+        confirmLoading={uploadMut.pending}
+      >
+        <Form form={uploadForm} layout="vertical">
+          <Form.Item label="新版 Word 底稿（.docx）" required>
+            <input
+              key={uploadInputKey}
+              aria-label="选择证明新版Word文件"
+              type="file"
+              accept=".docx"
+              onChange={e => setUploadFile(e.target.files?.[0] ?? null)}
+            />
+          </Form.Item>
+          <Form.Item label="修订说明" name="change_note">
+            <Input placeholder="简述条款或排版变更" />
+          </Form.Item>
+          <Form.Item label="体检并试渲染通过后立即发布生效" name="publish_immediately" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+        </Form>
+        {uploadMut.error && <Alert type="error" showIcon title={uploadMut.error.message} />}
+      </Modal>
+
+      {/* 模板详情与可视化字段映射配置抽屉 */}
+      <Drawer
+        open={detailId !== null}
+        size="large"
+        title={
+          detailState.data ? `证明模板详情：${detailState.data.template.name}` : '证明模板详情'
+        }
+        onClose={() => {
+          saveMut.reset();
+          setDetailId(null);
+        }}
+        extra={
+          canManage && detailState.data ? (
+            <Space>
+              <Button loading={saveMut.pending} onClick={() => void handleSaveDetail()}>
+                保存配置
+              </Button>
+              {detailState.data.template.status !== 'PUBLISHED' && (
+                <Button
+                  type="primary"
+                  loading={saveMut.pending}
+                  onClick={() => void handleSaveDetail('PUBLISHED')}
+                >
+                  发布生效
+                </Button>
+              )}
+              {detailState.data.template.status === 'PUBLISHED' && (
+                <Button
+                  danger
+                  loading={saveMut.pending}
+                  onClick={() => void handleSaveDetail('DISABLED')}
+                >
+                  停用
+                </Button>
+              )}
+            </Space>
+          ) : null
+        }
+      >
+        {saveMut.error && (
+          <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={saveMut.error.message}
+            closable
+            onClose={saveMut.reset}
+          />
+        )}
+        {detailState.error ? (
+          <ResourceState error={detailState.error} reload={detailState.reload} />
+        ) : detailState.data ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <Descriptions size="small" bordered column={2}>
+              <Descriptions.Item label="公司主体">
+                {detailState.data.template.company_name}
+              </Descriptions.Item>
+              <Descriptions.Item label="模板编码">
+                {detailState.data.template.code}
+              </Descriptions.Item>
+              <Descriptions.Item label="当前版本">
+                {detailState.data.template.current_version_no
+                  ? `v${detailState.data.template.current_version_no}`
+                  : '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label="当前状态">
+                <Tag color={TEMPLATE_STATUS[detailState.data.template.status]?.color}>
+                  {TEMPLATE_STATUS[detailState.data.template.status]?.label ??
+                    detailState.data.template.status}
+                </Tag>
+              </Descriptions.Item>
+            </Descriptions>
+
+            <Form form={detailForm} layout="vertical" disabled={!canManage}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <Form.Item label="模板名称" name="name" rules={[{ required: true, whitespace: true }]}>
+                  <Input />
+                </Form.Item>
+                <Form.Item
+                  label="证明类型"
+                  name="certificate_type"
+                  rules={[{ required: true, whitespace: true }]}
+                >
+                  <Select options={certTypes.map(t => ({ value: t, label: t }))} />
+                </Form.Item>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <Form.Item label="绑定同公司预盖章底板" name="baseplate_id">
+                  <Select
+                    allowClear
+                    placeholder="选择同公司已核准底板"
+                    options={detailCompanyBaseplates.map(bp => ({
+                      value: bp.id,
+                      label: `${bp.name}（${bp.code}）`,
+                    }))}
+                  />
+                </Form.Item>
+                <Form.Item label="允许批量发证明手动选用" name="allow_manual_select" valuePropName="checked">
+                  <Switch />
+                </Form.Item>
+              </div>
+              {canManage && (
+                <Form.Item label="本次修订说明" name="change_note">
+                  <Input placeholder="可选填写配置调整说明" />
+                </Form.Item>
+              )}
+            </Form>
+
+            <div>
+              <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
+                占位字段映射配置
+              </Typography.Title>
+              <TemplateFieldMappingsEditor
+                value={detailMappings}
+                onChange={next =>
+                  currentDetailVersion &&
+                  setDetailMappingsDraft({ versionId: currentDetailVersion.id, items: next })
+                }
+                lockedSystemVars={CERTIFICATE_LOCKED_SYSTEM_VARS}
+                allowApplicationSource
+                disabled={!canManage}
+              />
+            </div>
+
+            <div>
+              <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
+                不可变版本历史（共 {detailState.data.versions.length} 版）
+              </Typography.Title>
+              <Table<CertificateTemplateVersion>
+                rowKey="id"
+                size="small"
+                pagination={false}
+                scroll={{ x: 'max-content' }}
+                dataSource={detailState.data.versions}
+                columns={[
+                  {
+                    title: '版本',
+                    width: 100,
+                    render: (_, v) => (
+                      <Space size={4}>
+                        <Tag
+                          color={
+                            v.id === detailState.data?.template.current_version_id
+                              ? 'blue'
+                              : 'default'
+                          }
+                        >
+                          {`v${v.version_no}`}
+                        </Tag>
+                        {v.id === detailState.data?.template.current_version_id && (
+                          <Tag color="green">当前</Tag>
+                        )}
+                      </Space>
+                    ),
+                  },
+                  { title: '原文件名', dataIndex: 'file_name', width: 180 },
+                  { title: '绑定底板', dataIndex: 'baseplate_name', width: 150 },
+                  { title: '修订说明', dataIndex: 'change_note', width: 160 },
+                  {
+                    title: '上传人 / 时间',
+                    width: 170,
+                    render: (_, v) => `${v.created_by_name} · ${formatDateTime(v.created_at)}`,
+                  },
+                  {
+                    title: '操作',
+                    fixed: 'right',
+                    width: 170,
+                    render: (_, v) => (
+                      <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
+                        <Button
+                          type="link"
+                          size="small"
+                          onClick={() => void runPreviewPdf(detailState.data!.template.id, v)}
+                        >
+                          试填预览 PDF
+                        </Button>
+                        <Button
+                          type="link"
+                          size="small"
+                          href={certificatesApi.versionDownloadPath(
+                            detailState.data!.template.id,
+                            v.id,
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          下载 Word
+                        </Button>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+          </div>
+        ) : (
+          <Spin />
+        )}
+      </Drawer>
+
+      {/* 版本试填预览弹窗 */}
+      <Modal
+        open={Boolean(previewModal)}
+        destroyOnHidden
+        title={previewModal ? `证明试填预览（v${previewModal.version.version_no}）` : '证明试填预览'}
+        width={880}
+        onCancel={() => {
+          if (previewModal?.blobUrl) URL.revokeObjectURL(previewModal.blobUrl);
+          setPreviewModal(null);
+          previewMut.reset();
+        }}
+        footer={null}
+      >
+        {previewMut.error && <Alert type="error" showIcon title={previewMut.error.message} />}
+        {previewMut.pending && !previewModal?.blobUrl && (
+          <div style={{ padding: 48, textAlign: 'center' }}>
+            <Spin description="正在合成预盖章证明预览 PDF..." />
+          </div>
+        )}
+        {previewModal?.blobUrl && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <Alert
+              type="info"
+              showIcon
+              title={`预览合成成功（共 ${previewModal.pages} 页，已叠加预盖章底板，未触发飞书推送）`}
+            />
+            <iframe
+              title="证明版本试填预览 PDF"
+              src={previewModal.blobUrl}
+              style={{ width: '100%', height: 500, border: '1px solid #e5e7eb', borderRadius: 6 }}
+            />
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

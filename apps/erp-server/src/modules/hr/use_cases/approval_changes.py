@@ -186,16 +186,18 @@ def _apply_change(change, evidence, actor):
         change.save(update_fields=["status", "error_code", "details", "updated_at"])
         _audit(actor, "lifecycle.review_required", change)
         return change
+    created_resignation_id: int | None = None
     if change.change_type == "RESIGNATION":
         assignment.status, assignment.effective_to = "CLOSED", effective_date
         assignment.save(update_fields=["status", "effective_to", "updated_at"])
         person.employment_status = "LEFT"
-        Resignation.objects.create(
+        resignation_obj = Resignation.objects.create(
             person=person,
             change=change,
             status="APPLIED",
             last_working_date=effective_date - timedelta(days=1),
         )
+        created_resignation_id = resignation_obj.pk
         from modules.annotation import services as annotation_services
 
         annotation_services.end_person_project_members(
@@ -303,6 +305,33 @@ def _apply_change(change, evidence, actor):
     )
     if change.change_type == "RESIGNATION":
         revoke_resigned_person_access(change.pk)
+        if created_resignation_id is not None:
+            import logging
+
+            from django.db import transaction
+
+            from .certificate_dispatch import evaluate_resignation_certificate_readiness
+
+            _pid = person.pk
+            _rid = created_resignation_id
+            _cid = change.pk
+
+            def _trigger_resignation_cert() -> None:
+                try:
+                    evaluate_resignation_certificate_readiness(
+                        _pid,
+                        resignation_id=_rid,
+                        personnel_change_id=_cid,
+                    )
+                except Exception:
+                    logging.getLogger(__name__).warning(
+                        "resignation_cert_auto_trigger_failed person_id=%s resignation_id=%s",
+                        _pid,
+                        _rid,
+                        exc_info=True,
+                    )
+
+            transaction.on_commit(_trigger_resignation_cert)
     advance_authorization_revision()
     _audit(actor, "lifecycle.applied", change)
     return change

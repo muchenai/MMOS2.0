@@ -2900,6 +2900,16 @@ def _advance_linked_business_state_on_signed(contract: EmploymentContract) -> No
                             },
                         )
 
+    # TC-19: 离职确认单双签完成后，事务提交后自动评估离职证明双条件触发（严禁事务内做 I/O）
+    if (
+        isinstance(person_id, int)
+        and str(details.get("contract_category") or "").upper() == "RESIGNATION_CONFIRMATION"
+    ):
+        from .certificate_dispatch import evaluate_resignation_certificate_readiness
+
+        pid_for_cert = int(person_id)
+        transaction.on_commit(lambda: evaluate_resignation_certificate_readiness(pid_for_cert))
+
 
 def _archive_signed_pdf_idempotent(
     contract_id: int,
@@ -3385,7 +3395,12 @@ def _serialize_resolved_person(p: Person) -> dict[str, Any]:
 def resolve_contract_batch_people(actor, payload: dict[str, Any]) -> dict[str, Any]:
     """Search or resolve pasted employee names/numbers with deduplication & disambiguation."""
 
-    _require_dispatch(actor)
+    if not (
+        permits_contract_template_action(actor, "hr.dispatch_contracts")
+        or permits_contract_template_action(actor, "hr.issue_certificates")
+        or permits_contract_template_action(actor, "hr.manage_school_documents")
+    ):
+        raise PermissionDenied
     qs = _visible_people_queryset(actor)
 
     query = str(payload.get("query") or "").strip()

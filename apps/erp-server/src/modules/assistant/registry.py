@@ -44,6 +44,8 @@ RESTRICTED_READ_SCOPES = frozenset(
         "hr:contract:original:read",
         "hr:contract-batch:read",
         "hr:contract-scenario:read",
+        "hr:certificate-dispatch:read",
+        "hr:school-document:read",
         "hr:renewal:original:read",
         "integration:finance-approval:attachment:read",
         "integration:project-incentive:attachment:read",

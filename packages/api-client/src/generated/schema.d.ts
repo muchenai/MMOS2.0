@@ -6736,6 +6736,350 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/certificate-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Certificate Applications */
+        get: operations["listCertificateApplications"];
+        put?: never;
+        /** Create Certificate Application */
+        post: operations["createCertificateApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-baseplates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Certificate Baseplates */
+        get: operations["listCertificateBaseplates"];
+        put?: never;
+        /** Create Certificate Baseplate */
+        post: operations["createCertificateBaseplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-baseplates/{baseplate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Certificate Baseplate Status */
+        patch: operations["updateCertificateBaseplateStatus"];
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-batches/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dispatch Certificate Batch */
+        post: operations["dispatchCertificateBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-batches/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preflight Certificate Batch */
+        post: operations["preflightCertificateBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-batches/preview-pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Certificate Batch Pdf */
+        post: operations["previewCertificateBatchPdf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Certificate Batch Detail */
+        get: operations["getCertificateBatchDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Certificate Records */
+        get: operations["listCertificateRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-records/resignation-trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger Resignation Certificate Evaluation */
+        post: operations["triggerResignationCertificateEvaluation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-records/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Certificate Record Detail */
+        get: operations["getCertificateRecordDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-records/{record_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Certificate Record Pdf */
+        get: operations["downloadCertificateRecordPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-records/{record_id}/query-delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Query Certificate Delivery Status */
+        post: operations["queryCertificateDeliveryStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-records/{record_id}/retry-delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Certificate Delivery */
+        post: operations["retryCertificateDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Certificate Templates */
+        get: operations["listCertificateTemplates"];
+        put?: never;
+        /** Create Certificate Template */
+        post: operations["createCertificateTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-templates/dispatch-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Dispatchable Certificate Template Options */
+        get: operations["listDispatchableCertificateTemplateOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-templates/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Certificate Variables */
+        get: operations["getCertificateVariables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Certificate Template Detail */
+        get: operations["getCertificateTemplateDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Certificate Template */
+        patch: operations["updateCertificateTemplate"];
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-templates/{template_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Certificate Template Version */
+        post: operations["uploadCertificateTemplateVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-templates/{template_id}/versions/{version_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Certificate Template Version */
+        get: operations["downloadCertificateTemplateVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/certificate-templates/{template_id}/versions/{version_id}/preview-pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Certificate Template Version Pdf */
+        post: operations["previewCertificateTemplateVersionPdf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/contract-batches": {
         parameters: {
             query?: never;
@@ -9034,6 +9378,58 @@ export interface paths {
         put?: never;
         /** Review */
         post: operations["recruitmentRequestReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/school-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List School Documents */
+        get: operations["listSchoolDocuments"];
+        put?: never;
+        /** Upload School Document */
+        post: operations["uploadSchoolDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/school-documents/{doc_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download School Document File */
+        get: operations["downloadSchoolDocumentFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/school-documents/{doc_id}/seal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update School Document Seal */
+        post: operations["updateSchoolDocumentSeal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -21795,6 +22191,801 @@ export interface components {
             net?: string | null;
             /** Period */
             period?: string | null;
+        };
+        /** CertificateApplicationCreateIn */
+        CertificateApplicationCreateIn: {
+            /** Applicable Period End */
+            applicable_period_end?: string | null;
+            /** Applicable Period Start */
+            applicable_period_start?: string | null;
+            /** Application Fields */
+            application_fields?: {
+                [key: string]: string;
+            };
+            /**
+             * Application No
+             * @default
+             */
+            application_no: string;
+            /**
+             * Approval Status
+             * @default APPROVED
+             * @enum {string}
+             */
+            approval_status: "PENDING" | "APPROVED" | "REJECTED";
+            /** Certificate Type */
+            certificate_type: string;
+            /**
+             * Evidence Note
+             * @default
+             */
+            evidence_note: string;
+            /** Person Id */
+            person_id: number;
+            /**
+             * Source Channel
+             * @default APPROVAL_SYNC
+             * @enum {string}
+             */
+            source_channel: "APPROVAL_SYNC" | "HR_MANUAL_EVIDENCE" | "RESIGNATION_AUTO";
+        };
+        /** CertificateApplicationListOut */
+        CertificateApplicationListOut: {
+            /** Items */
+            items: components["schemas"]["CertificateApplicationOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** CertificateApplicationOut */
+        CertificateApplicationOut: {
+            /** Applicable Period End */
+            applicable_period_end: string | null;
+            /** Applicable Period Start */
+            applicable_period_start: string | null;
+            /** Application Fields */
+            application_fields: {
+                [key: string]: unknown;
+            };
+            /** Application No */
+            application_no: string;
+            /** Approval Status */
+            approval_status: string;
+            /** Certificate Type */
+            certificate_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string;
+            /** Employee No */
+            employee_no: string;
+            /** Evidence Note */
+            evidence_note: string;
+            /** Id */
+            id: number;
+            /** Is Approval Readonly */
+            is_approval_readonly: boolean;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Source Channel */
+            source_channel: string;
+        };
+        /** CertificateBaseplateListOut */
+        CertificateBaseplateListOut: {
+            /** Company Options */
+            company_options?: components["schemas"]["CertificateCompanyOptionOut"][];
+            /** Items */
+            items: components["schemas"]["CertificateBaseplateOut"][];
+            /** Total */
+            total: number;
+        };
+        /** CertificateBaseplateOut */
+        CertificateBaseplateOut: {
+            /** Approved At */
+            approved_at: string | null;
+            /** Approved By Name */
+            approved_by_name: string;
+            /** Code */
+            code: string;
+            /** Company Id */
+            company_id: number;
+            /** Company Name */
+            company_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string;
+            /** File Name */
+            file_name: string;
+            /** File Sha256 */
+            file_sha256: string;
+            /** File Type */
+            file_type: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** CertificateBaseplateStatusUpdateIn */
+        CertificateBaseplateStatusUpdateIn: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "APPROVED" | "DISABLED";
+        };
+        /** CertificateBatchDetailOut */
+        CertificateBatchDetailOut: {
+            /** Certificate Type */
+            certificate_type: string;
+            /** Confirmed Scope Summary */
+            confirmed_scope_summary: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string;
+            /** Failed Count */
+            failed_count: number;
+            /** Id */
+            id: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Needs Review Count */
+            needs_review_count: number;
+            /** Preview Fingerprint */
+            preview_fingerprint: string;
+            /** Queued Count */
+            queued_count: number;
+            /** Records */
+            records: components["schemas"]["CertificateRecordOut"][];
+            /** Result Pending Count */
+            result_pending_count: number;
+            /** Sample Person Id */
+            sample_person_id: number | null;
+            /** Sent Count */
+            sent_count: number;
+            /** Skipped Count */
+            skipped_count: number;
+            /** Template Id */
+            template_id: number;
+            /** Template Name */
+            template_name: string;
+            /** Template Version Id */
+            template_version_id: number;
+            /** Template Version No */
+            template_version_no: number;
+            /** Total Count */
+            total_count: number;
+        };
+        /** CertificateBatchDispatchIn */
+        CertificateBatchDispatchIn: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Items */
+            items: components["schemas"]["CertificateBatchItemIn"][];
+            /** Preview Fingerprint */
+            preview_fingerprint: string;
+            /** Sample Person Id */
+            sample_person_id?: number | null;
+            /**
+             * Skip Blocked
+             * @default false
+             */
+            skip_blocked: boolean;
+            /** Template Id */
+            template_id: number;
+        };
+        /** CertificateBatchFieldMetaOut */
+        CertificateBatchFieldMetaOut: {
+            /** Format */
+            format: string;
+            /** Personal Unique */
+            personal_unique: boolean;
+            /** Readonly */
+            readonly: boolean;
+            /** Required */
+            required: boolean;
+            /** Source */
+            source: string;
+            /** Var */
+            var: string;
+        };
+        /** CertificateBatchItemIn */
+        CertificateBatchItemIn: {
+            /** Application Id */
+            application_id?: number | null;
+            /** Field Overrides */
+            field_overrides?: {
+                [key: string]: string;
+            };
+            /** Issue Date */
+            issue_date?: string | null;
+            /**
+             * Item Key
+             * @default
+             */
+            item_key: string;
+            /**
+             * Manual Application No
+             * @default
+             */
+            manual_application_no: string;
+            /**
+             * Manual Evidence Note
+             * @default
+             */
+            manual_evidence_note: string;
+            /** Person Id */
+            person_id: number;
+            /**
+             * Skip
+             * @default false
+             */
+            skip: boolean;
+            /**
+             * Skip Reason
+             * @default
+             */
+            skip_reason: string;
+        };
+        /** CertificateBatchPreflightIn */
+        CertificateBatchPreflightIn: {
+            /** Items */
+            items: components["schemas"]["CertificateBatchItemIn"][];
+            /** Template Id */
+            template_id: number;
+        };
+        /** CertificateBatchPreflightItemOut */
+        CertificateBatchPreflightItemOut: {
+            /** Application Id */
+            application_id: number | null;
+            /** Application No */
+            application_no: string;
+            /** Baseplate Id */
+            baseplate_id: number;
+            /** Baseplate Name */
+            baseplate_name: string;
+            /** Blocked */
+            blocked: boolean;
+            /** Blockers */
+            blockers: string[];
+            /** Candidate Applications */
+            candidate_applications: components["schemas"]["CertificateCandidateApplicationOut"][];
+            /** Company Id */
+            company_id: number | null;
+            /** Company Name */
+            company_name: string;
+            /** Department Name */
+            department_name: string;
+            /** Employee No */
+            employee_no: string;
+            /** Field Metas */
+            field_metas: components["schemas"]["CertificateBatchFieldMetaOut"][];
+            /** Field Overrides */
+            field_overrides: {
+                [key: string]: string;
+            };
+            /** Issue Date */
+            issue_date: string;
+            /** Item Key */
+            item_key: string;
+            /** Manual Application No */
+            manual_application_no: string;
+            /** Manual Evidence Note */
+            manual_evidence_note: string;
+            /** Missing Fields */
+            missing_fields: string[];
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string;
+            /** Recipient App Id */
+            recipient_app_id: string;
+            /** Recipient Error Code */
+            recipient_error_code: string;
+            /** Recipient Error Message */
+            recipient_error_message: string;
+            /** Recipient Ok */
+            recipient_ok: boolean;
+            /** Recipient Receive Id Hash */
+            recipient_receive_id_hash: string;
+            /** Recipient Receive Id Masked */
+            recipient_receive_id_masked: string;
+            /** Recipient Receive Id Type */
+            recipient_receive_id_type: string;
+            /** Resolved Fields */
+            resolved_fields: {
+                [key: string]: string;
+            };
+            /** Skip */
+            skip: boolean;
+            /** Skip Reason */
+            skip_reason: string;
+            /** Source Contract Id */
+            source_contract_id: number | null;
+            /** System Fields */
+            system_fields: {
+                [key: string]: string;
+            };
+        };
+        /** CertificateBatchPreflightOut */
+        CertificateBatchPreflightOut: {
+            /** All Variables */
+            all_variables: string[];
+            /** Baseplate Id */
+            baseplate_id: number;
+            /** Baseplate Name */
+            baseplate_name: string;
+            /** Blocked Count */
+            blocked_count: number;
+            /** Certificate Type */
+            certificate_type: string;
+            /** Company Id */
+            company_id: number;
+            /** Company Name */
+            company_name: string;
+            /** Delivery Channel */
+            delivery_channel: string;
+            /** Editable Variables */
+            editable_variables: string[];
+            /** Items */
+            items: components["schemas"]["CertificateBatchPreflightItemOut"][];
+            /** Personal Unique Variables */
+            personal_unique_variables: string[];
+            /** Preflight Fingerprint */
+            preflight_fingerprint: string;
+            /** Readonly Variables */
+            readonly_variables: string[];
+            /** Sendable Count */
+            sendable_count: number;
+            /** Skipped Count */
+            skipped_count: number;
+            /** Template Id */
+            template_id: number;
+            /** Template Name */
+            template_name: string;
+            /** Template Version Id */
+            template_version_id: number;
+            /** Template Version No */
+            template_version_no: number;
+            /** Total Count */
+            total_count: number;
+        };
+        /** CertificateBatchPreviewPdfIn */
+        CertificateBatchPreviewPdfIn: {
+            /** Items */
+            items: components["schemas"]["CertificateBatchItemIn"][];
+            /**
+             * Sample Item Key
+             * @default
+             */
+            sample_item_key: string;
+            /** Sample Person Id */
+            sample_person_id?: number | null;
+            /**
+             * Skip Blocked
+             * @default false
+             */
+            skip_blocked: boolean;
+            /** Template Id */
+            template_id: number;
+        };
+        /** CertificateCandidateApplicationOut */
+        CertificateCandidateApplicationOut: {
+            /** Application No */
+            application_no: string;
+            /** Created At */
+            created_at: string;
+            /** Evidence Note */
+            evidence_note: string;
+            /** Id */
+            id: number;
+            /** Source Channel */
+            source_channel: string;
+        };
+        /** CertificateCompanyOptionOut */
+        CertificateCompanyOptionOut: {
+            /**
+             * Code
+             * @default
+             */
+            code: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** CertificateDeliveryAttemptOut */
+        CertificateDeliveryAttemptOut: {
+            /** Attempt No */
+            attempt_no: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string;
+            /** Delivery Key */
+            delivery_key: string;
+            /** Error Code */
+            error_code: string;
+            /** Error Message */
+            error_message: string;
+            /** Feishu File Key */
+            feishu_file_key: string;
+            /** Feishu Message Id */
+            feishu_message_id: string;
+            /** Feishu Text Message Id */
+            feishu_text_message_id: string;
+            /** Id */
+            id: number;
+            /** Pdf Sha256 */
+            pdf_sha256: string;
+            /** Recipient Person Id */
+            recipient_person_id: number;
+            /** Record Id */
+            record_id: number;
+            /** Retry Of Attempt Id */
+            retry_of_attempt_id: number | null;
+            /** Sent At */
+            sent_at: string | null;
+            /** Status */
+            status: string;
+            /** Verified Feishu App Id */
+            verified_feishu_app_id: string;
+            /** Verified Receive Id Masked */
+            verified_receive_id_masked: string;
+            /** Verified Receive Id Type */
+            verified_receive_id_type: string;
+        };
+        /** CertificateDeliveryQueryIn */
+        CertificateDeliveryQueryIn: {
+            /**
+             * Confirmed Message Id
+             * @default
+             */
+            confirmed_message_id: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Resolved Status */
+            resolved_status?: ("SENT" | "FAILED") | null;
+        };
+        /** CertificateDispatchTemplateOptionOut */
+        CertificateDispatchTemplateOptionOut: {
+            /** Baseplate Id */
+            baseplate_id: number | null;
+            /** Baseplate Name */
+            baseplate_name: string;
+            /** Certificate Type */
+            certificate_type: string;
+            /** Code */
+            code: string;
+            /** Company Id */
+            company_id: number;
+            /** Company Name */
+            company_name: string;
+            /** Current Version Id */
+            current_version_id: number | null;
+            /** Current Version No */
+            current_version_no: number | null;
+            /** Declared Variables */
+            declared_variables: string[];
+            /** Field Mappings */
+            field_mappings: {
+                [key: string]: unknown;
+            }[];
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** CertificateDispatchTemplateOptionsOut */
+        CertificateDispatchTemplateOptionsOut: {
+            /** Items */
+            items: components["schemas"]["CertificateDispatchTemplateOptionOut"][];
+            /** Total */
+            total: number;
+        };
+        /** CertificateRecordListOut */
+        CertificateRecordListOut: {
+            /** Can Issue */
+            can_issue: boolean;
+            /** Items */
+            items: components["schemas"]["CertificateRecordOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** CertificateRecordOut */
+        CertificateRecordOut: {
+            /** Application Id */
+            application_id: number | null;
+            /** Application No */
+            application_no: string;
+            /** Application Source */
+            application_source: string;
+            /** Attempt Count */
+            attempt_count: number;
+            /** Attempts */
+            attempts?: components["schemas"]["CertificateDeliveryAttemptOut"][];
+            /** Baseplate Id */
+            baseplate_id: number | null;
+            /** Baseplate Name */
+            baseplate_name: string;
+            /** Batch Id */
+            batch_id: number | null;
+            /** Can Query Delivery */
+            can_query_delivery: boolean;
+            /** Can Retry */
+            can_retry: boolean;
+            /** Certificate Type */
+            certificate_type: string;
+            /** Company Id */
+            company_id: number;
+            /** Company Name */
+            company_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string;
+            /** Delivery Channel */
+            delivery_channel: string;
+            /** Employee No */
+            employee_no: string;
+            /** Has Pdf */
+            has_pdf: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Issue Date
+             * Format: date
+             */
+            issue_date: string;
+            /** Latest Error Code */
+            latest_error_code: string;
+            /** Latest Error Message */
+            latest_error_message: string;
+            /** Latest Message Id */
+            latest_message_id: string;
+            /** Latest Sent At */
+            latest_sent_at: string | null;
+            /** Pdf Sha256 */
+            pdf_sha256: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Skip Or Block Reason */
+            skip_or_block_reason: string;
+            /** Source Contract Id */
+            source_contract_id: number | null;
+            /** Status */
+            status: string;
+            /** Template Id */
+            template_id: number | null;
+            /** Template Name */
+            template_name: string;
+            /** Template Version Id */
+            template_version_id: number | null;
+            /** Template Version No */
+            template_version_no: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Verified Receive Id Masked */
+            verified_receive_id_masked: string;
+        };
+        /** CertificateTemplateDetailOut */
+        CertificateTemplateDetailOut: {
+            template: components["schemas"]["CertificateTemplateOut"];
+            /** Versions */
+            versions: components["schemas"]["CertificateTemplateVersionOut"][];
+        };
+        /** CertificateTemplateListOut */
+        CertificateTemplateListOut: {
+            /** Items */
+            items: components["schemas"]["CertificateTemplateOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** CertificateTemplateOut */
+        CertificateTemplateOut: {
+            /** Allow Manual Select */
+            allow_manual_select: boolean;
+            /** Baseplate Id */
+            baseplate_id: number | null;
+            /** Baseplate Name */
+            baseplate_name: string;
+            /** Baseplate Status */
+            baseplate_status: string;
+            /** Certificate Type */
+            certificate_type: string;
+            /** Code */
+            code: string;
+            /** Company Id */
+            company_id: number;
+            /** Company Name */
+            company_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Current Version Id */
+            current_version_id: number | null;
+            /** Current Version No */
+            current_version_no: number | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By Name */
+            updated_by_name: string;
+            /** Version Count */
+            version_count: number;
+        };
+        /** CertificateTemplatePreviewIn */
+        CertificateTemplatePreviewIn: {
+            /** Field Overrides */
+            field_overrides?: {
+                [key: string]: string;
+            };
+        };
+        /** CertificateTemplateUpdateIn */
+        CertificateTemplateUpdateIn: {
+            /** Allow Manual Select */
+            allow_manual_select?: boolean | null;
+            /** Baseplate Id */
+            baseplate_id?: number | null;
+            /** Certificate Type */
+            certificate_type?: string | null;
+            /**
+             * Change Note
+             * @default
+             */
+            change_note: string;
+            /** Current Version Id */
+            current_version_id?: number | null;
+            /** Field Mappings */
+            field_mappings?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Name */
+            name?: string | null;
+            /** Status */
+            status?: ("DRAFT" | "PUBLISHED" | "DISABLED") | null;
+        };
+        /** CertificateTemplateVersionOut */
+        CertificateTemplateVersionOut: {
+            /** Baseplate Id */
+            baseplate_id: number | null;
+            /** Baseplate Name */
+            baseplate_name: string;
+            /** Change Note */
+            change_note: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string;
+            /** Declared Variables */
+            declared_variables: string[];
+            /** Field Mappings */
+            field_mappings: {
+                [key: string]: unknown;
+            }[];
+            /** File Name */
+            file_name: string;
+            /** File Sha256 */
+            file_sha256: string;
+            /** Id */
+            id: number;
+            /** Inspection Errors */
+            inspection_errors: string[];
+            /** Inspection Ok */
+            inspection_ok: boolean;
+            /** Inspection Warnings */
+            inspection_warnings: string[];
+            /** Template Id */
+            template_id: number;
+            /** Version No */
+            version_no: number;
+        };
+        /** CertificateVariableCatalogOut */
+        CertificateVariableCatalogOut: {
+            /** Default Certificate Types */
+            default_certificate_types: string[];
+            /** Groups */
+            groups: components["schemas"]["CertificateVariableGroupOut"][];
+            /** Items */
+            items: components["schemas"]["CertificateVariableItemOut"][];
+        };
+        /** CertificateVariableGroupOut */
+        CertificateVariableGroupOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** CertificateVariableItemOut */
+        CertificateVariableItemOut: {
+            /** Default Empty Display */
+            default_empty_display: string;
+            /** Default Required */
+            default_required: boolean;
+            /** Description */
+            description: string;
+            /** Format Rule */
+            format_rule: string;
+            /** Group */
+            group: string;
+            /** Group Label */
+            group_label: string;
+            /** Mock Value */
+            mock_value: string;
+            /** Name */
+            name: string;
+            /** Placeholder */
+            placeholder: string;
+            /** Resolver Key */
+            resolver_key: string;
+            /** Source Type */
+            source_type: string;
         };
         /** CheckoutResolveInput */
         CheckoutResolveInput: {
@@ -43971,6 +45162,28 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ResignationCertificateTriggerIn */
+        ResignationCertificateTriggerIn: {
+            /** Person Id */
+            person_id: number;
+            /** Personnel Change Id */
+            personnel_change_id?: number | null;
+            /** Resignation Id */
+            resignation_id?: number | null;
+        };
+        /** ResignationCertificateTriggerOut */
+        ResignationCertificateTriggerOut: {
+            /** Deduplicated */
+            deduplicated: boolean;
+            /** Reason */
+            reason: string;
+            /** Record Id */
+            record_id: number | null;
+            /** Status */
+            status: string;
+            /** Triggered */
+            triggered: boolean;
+        };
         /** ResolveBatchPeopleIn */
         ResolveBatchPeopleIn: {
             /**
@@ -45262,6 +46475,76 @@ export interface components {
             reviews: number;
             /** Todo Confirm */
             todo_confirm?: number | null;
+        };
+        /** SchoolDocumentListOut */
+        SchoolDocumentListOut: {
+            /** Can Manage */
+            can_manage: boolean;
+            /** Company Options */
+            company_options?: components["schemas"]["CertificateCompanyOptionOut"][];
+            /** Items */
+            items: components["schemas"]["SchoolDocumentOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** SchoolDocumentOut */
+        SchoolDocumentOut: {
+            /** Company Id */
+            company_id: number | null;
+            /** Company Name */
+            company_name: string;
+            /** Company Resolution Note */
+            company_resolution_note: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Doc Type */
+            doc_type: string;
+            /** Doc Type Label */
+            doc_type_label: string;
+            /** Employee No */
+            employee_no: string;
+            /** Final File Name */
+            final_file_name: string;
+            /** Has Final File */
+            has_final_file: boolean;
+            /** Id */
+            id: number;
+            /** Internship Period End */
+            internship_period_end: string | null;
+            /** Internship Period Start */
+            internship_period_start: string | null;
+            /** Original File Name */
+            original_file_name: string;
+            /** Original File Sha256 */
+            original_file_sha256: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Remark */
+            remark: string;
+            /** Seal Approval Ref */
+            seal_approval_ref: string;
+            /** Seal Requested */
+            seal_requested: boolean;
+            /** Seal Status */
+            seal_status: string;
+            /** Source Contract Id */
+            source_contract_id: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Uploaded By Name */
+            uploaded_by_name: string;
         };
         /** ScopeDetail */
         ScopeDetail: {
@@ -81172,6 +82455,1746 @@ export interface operations {
             };
         };
     };
+    listCertificateApplications: {
+        parameters: {
+            query?: {
+                person_id?: number | null;
+                certificate_type?: string;
+                approval_status?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateApplicationListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createCertificateApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateApplicationCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCertificateBaseplates: {
+        parameters: {
+            query?: {
+                company_id?: number | null;
+                status?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateBaseplateListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createCertificateBaseplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Auto Approve
+                     * @default false
+                     */
+                    auto_approve?: boolean;
+                    /** Code */
+                    code: string;
+                    /** Company Id */
+                    company_id: number;
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                    /** Name */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateBaseplateOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateCertificateBaseplateStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                baseplate_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateBaseplateStatusUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateBaseplateOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    dispatchCertificateBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateBatchDispatchIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateBatchDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    preflightCertificateBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateBatchPreflightIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateBatchPreflightOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewCertificateBatchPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateBatchPreviewPdfIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCertificateBatchDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateBatchDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCertificateRecords: {
+        parameters: {
+            query?: {
+                person_id?: number | null;
+                certificate_type?: string;
+                status?: string | null;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRecordListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    triggerResignationCertificateEvaluation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResignationCertificateTriggerIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResignationCertificateTriggerOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCertificateRecordDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRecordOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    downloadCertificateRecordPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    queryCertificateDeliveryStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CertificateDeliveryQueryIn"] | null;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRecordOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    retryCertificateDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRecordOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCertificateTemplates: {
+        parameters: {
+            query?: {
+                company_id?: number | null;
+                certificate_type?: string;
+                status?: string | null;
+                keyword?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateTemplateListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createCertificateTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Allow Manual Select
+                     * @default true
+                     */
+                    allow_manual_select?: boolean;
+                    /** Baseplate Id */
+                    baseplate_id?: number | null;
+                    /** Certificate Type */
+                    certificate_type: string;
+                    /**
+                     * Change Note
+                     * @default
+                     */
+                    change_note?: string;
+                    /** Code */
+                    code: string;
+                    /** Company Id */
+                    company_id: number;
+                    /**
+                     * Field Mappings Json
+                     * @default
+                     */
+                    field_mappings_json?: string;
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                    /** Name */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateTemplateDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listDispatchableCertificateTemplateOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateDispatchTemplateOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCertificateVariables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateVariableCatalogOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCertificateTemplateDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateTemplateDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateCertificateTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateTemplateUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateTemplateDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    uploadCertificateTemplateVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Baseplate Id */
+                    baseplate_id?: number | null;
+                    /**
+                     * Change Note
+                     * @default
+                     */
+                    change_note?: string;
+                    /**
+                     * Field Mappings Json
+                     * @default
+                     */
+                    field_mappings_json?: string;
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                    /**
+                     * Publish Immediately
+                     * @default false
+                     */
+                    publish_immediately?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateTemplateDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    downloadCertificateTemplateVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewCertificateTemplateVersionPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CertificateTemplatePreviewIn"] | null;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listContractBatches: {
         parameters: {
             query?: {
@@ -92027,6 +95050,318 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecruitmentRequestOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSchoolDocuments: {
+        parameters: {
+            query?: {
+                person_id?: number | null;
+                doc_type?: string | null;
+                seal_status?: string | null;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolDocumentListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    uploadSchoolDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Doc Type */
+                    doc_type: string;
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                    /** Internship Period End */
+                    internship_period_end?: string | null;
+                    /** Internship Period Start */
+                    internship_period_start?: string | null;
+                    /** Person Id */
+                    person_id: number;
+                    /**
+                     * Remark
+                     * @default
+                     */
+                    remark?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolDocumentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    downloadSchoolDocumentFile: {
+        parameters: {
+            query?: {
+                kind?: "original" | "final";
+            };
+            header?: never;
+            path: {
+                doc_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateSchoolDocumentSeal: {
+        parameters: {
+            query?: {
+                file?: string | null;
+            };
+            header?: never;
+            path: {
+                doc_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    /** Company Id */
+                    company_id?: number | null;
+                    /** Remark */
+                    remark?: string | null;
+                    /** Seal Approval Ref */
+                    seal_approval_ref?: string | null;
+                    /** Seal Requested */
+                    seal_requested?: boolean | null;
+                    /** Seal Status */
+                    seal_status?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolDocumentOut"];
                 };
             };
             /** @description Unauthorized */

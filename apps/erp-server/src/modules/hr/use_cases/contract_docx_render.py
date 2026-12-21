@@ -1228,3 +1228,430 @@ def list_contract_variables_payload() -> dict[str, Any]:
             {"name": k, "message": v} for k, v in DEPRECATED_VARIABLES.items()
         ],
     }
+
+
+# ---------------------------------------------------------------------------
+# 闭环 D：证明模板变量字典、证明 Word 安全体检与预盖章底板合成
+# ---------------------------------------------------------------------------
+
+CERTIFICATE_EXTRA_VARIABLE_LIST: tuple[ContractVariableSpec, ...] = (
+    ContractVariableSpec(
+        name="性别",
+        group="certificate_person",
+        group_label="证明专属信息",
+        source_type="system",
+        resolver_key="person.gender",
+        description="员工性别（男/女）",
+        format_rule="按人员档案自动带出，缺失可补填",
+        mock_value="男",
+        default_required=False,
+    ),
+    ContractVariableSpec(
+        name="离职日期",
+        group="certificate_term",
+        group_label="证明日期与期间",
+        source_type="system",
+        resolver_key="resignation.last_working_date",
+        description="全职离职最后工作日（§5.4）",
+        format_rule="YYYY年MM月DD日",
+        mock_value="2026年12月20日",
+    ),
+    ContractVariableSpec(
+        name="最后工作日",
+        group="certificate_term",
+        group_label="证明日期与期间",
+        source_type="system",
+        resolver_key="resignation.last_working_date",
+        description="离职最后工作日",
+        format_rule="YYYY年MM月DD日",
+        mock_value="2026年12月20日",
+    ),
+    ContractVariableSpec(
+        name="开具日期",
+        group="certificate_term",
+        group_label="证明日期与期间",
+        source_type="computed",
+        resolver_key="certificate.issue_date",
+        description="证明实际用印/开具日期（默认当日）",
+        format_rule="YYYY年MM月DD日",
+        mock_value="2026年12月21日",
+    ),
+    ContractVariableSpec(
+        name="学校名称",
+        group="certificate_intern",
+        group_label="实习与学校信息",
+        source_type="application",
+        resolver_key="application.school_name",
+        description="实习生院校全称（避免重复“大学”后缀）",
+        format_rule="必填",
+        mock_value="重庆邮电大学",
+    ),
+    ContractVariableSpec(
+        name="专业",
+        group="certificate_intern",
+        group_label="实习与学校信息",
+        source_type="application",
+        resolver_key="application.major",
+        description="实习生所学专业",
+        format_rule="必填",
+        mock_value="计算机科学与技术",
+    ),
+    ContractVariableSpec(
+        name="实习开始日期",
+        group="certificate_intern",
+        group_label="实习与学校信息",
+        source_type="system",
+        resolver_key="internship.start_date",
+        description="实际到岗/实习合同开始日期",
+        format_rule="YYYY年MM月DD日",
+        mock_value="2026年07月01日",
+    ),
+    ContractVariableSpec(
+        name="实习结束日期",
+        group="certificate_intern",
+        group_label="实习与学校信息",
+        source_type="system",
+        resolver_key="internship.end_date",
+        description="实际离岗/实习合同结束日期",
+        format_rule="YYYY年MM月DD日",
+        mock_value="2026年12月20日",
+    ),
+    ContractVariableSpec(
+        name="实习岗位",
+        group="certificate_intern",
+        group_label="实习与学校信息",
+        source_type="system",
+        resolver_key="assignment.position_name",
+        description="实习岗位名称（禁止模板写死岗位）",
+        format_rule="必填",
+        mock_value="算法标注实习生",
+    ),
+    ContractVariableSpec(
+        name="证明用途",
+        group="certificate_application",
+        group_label="申请与自定义字段",
+        source_type="application",
+        resolver_key="application.purpose",
+        description="申请单填报的证明用途（如签证、落户、贷款等）",
+        format_rule="选填",
+        mock_value="办理个人业务",
+        default_required=False,
+    ),
+    ContractVariableSpec(
+        name="统计期间",
+        group="certificate_application",
+        group_label="申请与自定义字段",
+        source_type="manual",
+        resolver_key="manual.stat_period",
+        description="薪资证明统计期间（由人事核定填写，不预设口径）",
+        format_rule="人工核定",
+        mock_value="2026年01月至2026年12月",
+        default_required=True,
+    ),
+    ContractVariableSpec(
+        name="实发月薪",
+        group="certificate_application",
+        group_label="申请与自定义字段",
+        source_type="manual",
+        resolver_key="manual.monthly_income",
+        description="薪资证明核定金额（由人事核定，不预设为合同基本工资）",
+        format_rule="金额（元/月）",
+        mock_value="8500",
+        default_required=True,
+    ),
+)
+
+CERTIFICATE_VARIABLE_LIST: tuple[ContractVariableSpec, ...] = (
+    CONTRACT_VARIABLE_LIST + CERTIFICATE_EXTRA_VARIABLE_LIST
+)
+CERTIFICATE_VARIABLE_REGISTRY: dict[str, ContractVariableSpec] = {
+    spec.name: spec for spec in CERTIFICATE_VARIABLE_LIST
+}
+
+_HARDCODED_ID_RE = re.compile(
+    r"(?<!\d)[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?!\d)"
+)
+_HARDCODED_MOBILE_RE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
+_DUP_SUFFIX_RE = re.compile(r"(?:部部|大学大学|有限公司有限公司)")
+_FIXED_CO_RE = re.compile(
+    r"[\u4e00-\u9fff]{2,24}(?:人工智能|数据|科技|信息|网络)?(?:有限(?:责任)?公司)"
+)
+
+
+def _build_certificate_suggested_mappings(
+    declared_variables: list[str],
+    existing_mappings: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    by_var: dict[str, dict[str, Any]] = {}
+    for item in existing_mappings or []:
+        if isinstance(item, dict) and isinstance(item.get("var"), str):
+            by_var[item["var"].strip()] = dict(item)
+
+    result: list[dict[str, Any]] = []
+    for var_name in declared_variables:
+        existing = by_var.get(var_name)
+        spec = CERTIFICATE_VARIABLE_REGISTRY.get(var_name)
+        if spec is not None:
+            result.append(
+                {
+                    "var": var_name,
+                    "source": str((existing or {}).get("source") or spec.source_type),
+                    "resolver_key": str((existing or {}).get("resolver_key") or spec.resolver_key),
+                    "required": bool(
+                        existing.get("required")
+                        if existing is not None and "required" in existing
+                        else spec.default_required
+                    ),
+                    "default_value": str((existing or {}).get("default_value") or ""),
+                    "empty_display": str(
+                        (existing or {}).get("empty_display")
+                        if existing is not None and "empty_display" in existing
+                        else spec.default_empty_display
+                    ),
+                    "format": str((existing or {}).get("format") or spec.format_rule),
+                }
+            )
+        else:
+            # 证明模板支持任意自定义变量，默认给出 manual 映射供第 2 步可视化配置
+            result.append(
+                {
+                    "var": var_name,
+                    "source": str((existing or {}).get("source") or "manual"),
+                    "resolver_key": str((existing or {}).get("resolver_key") or ""),
+                    "required": bool(existing.get("required", True)) if existing else True,
+                    "default_value": str((existing or {}).get("default_value") or ""),
+                    "empty_display": str((existing or {}).get("empty_display") or ""),
+                    "format": str((existing or {}).get("format") or "文本"),
+                }
+            )
+    return result
+
+
+def inspect_certificate_docx(
+    raw_bytes: bytes,
+    file_name: str,
+    *,
+    expected_company_name: str = "",
+    field_mappings: list[dict[str, Any]] | None = None,
+    strict_unmapped: bool = False,
+) -> TemplateInspectionResult:
+    """证明 Word 模板体检：复用沙箱与防炸弹（不校验双签 4 锚点），扫描写死证件号与错误落款公司。"""
+
+    file_sha256 = validate_docx_archive(raw_bytes, file_name)
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    mapped_sources: dict[str, str] = {}
+    for item in field_mappings or []:
+        if isinstance(item, dict) and isinstance(item.get("var"), str):
+            var_k = item["var"].strip()
+            src_v = str(item.get("source") or "").strip().lower()
+            if var_k and src_v in {"system", "computed", "manual", "application"}:
+                mapped_sources[var_k] = src_v
+
+    xml_entries = _extract_xml_texts(raw_bytes)
+    stripped_xml_all = "\n".join(_strip_xml_tags(entry) for entry in xml_entries)
+    try:
+        plain_text = _extract_docx_all_text(raw_bytes)
+    except Exception as exc:
+        raise ContractRenderError("CORRUPTED_DOCX", "无法解析 Word 文档正文内容") from exc
+
+    scan_surfaces = [stripped_xml_all, plain_text]
+    for surface in scan_surfaces:
+        if _JINJA_TAG_RE.search(surface):
+            errors.append("检测到禁止使用的模板控制流标签（{% ... %}），证明模板仅允许纯变量占位符")
+            break
+
+    bad_expressions: list[str] = []
+    extracted_from_text: set[str] = set()
+    for surface in scan_surfaces:
+        for match in _JINJA_EXPR_RE.finditer(surface):
+            raw_expr = match.group(1).strip()
+            if not raw_expr:
+                bad_expressions.append("{{}}")
+                continue
+            if _DANGEROUS_EXPR_TOKENS_RE.search(raw_expr) or not _VALID_VAR_NAME_RE.match(raw_expr):
+                if raw_expr not in bad_expressions:
+                    bad_expressions.append(raw_expr)
+            else:
+                extracted_from_text.add(raw_expr)
+
+    if bad_expressions:
+        sample = "、".join(f"{{{{{expr}}}}}" for expr in bad_expressions[:5])
+        errors.append(f"检测到非法模板表达式（禁止属性访问、双下划线、函数调用或运算符）：{sample}")
+
+    sandbox_env = ImmutableSandboxedEnvironment()
+    docxtpl_vars: set[str] = set()
+    try:
+        tpl = DocxTemplate(io.BytesIO(raw_bytes))
+        raw_vars = tpl.get_undeclared_template_variables(jinja_env=sandbox_env)
+        for v in raw_vars:
+            docxtpl_vars.add(str(v).strip())
+    except jinja_exceptions.TemplateSyntaxError:
+        errors.append("Word 模板占位符存在语法错误，请检查 {{变量名}} 成对闭合且无非法控制语句")
+    except Exception as exc:
+        raise ContractRenderError("DOCX_PARSE_FAILED", "解析 Word 模板占位符失败") from exc
+
+    all_vars = sorted(v for v in (docxtpl_vars | extracted_from_text) if v)
+
+    for var_name in all_vars:
+        if not _VALID_VAR_NAME_RE.match(var_name):
+            errors.append(f"占位符 {{{{{var_name}}}}} 命名不合法，仅允许中文、字母、数字与下划线")
+            continue
+        if (
+            strict_unmapped
+            and var_name not in CERTIFICATE_VARIABLE_REGISTRY
+            and var_name not in mapped_sources
+        ):
+            errors.append(
+                f"自定义占位符 {{{{{var_name}}}}} 尚未完成字段映射配置，请声明来源后再发布"
+            )
+
+    # 扫描疑似写死的身份证号、手机号、重复后缀与错误固定落款公司（§5.4）
+    if _HARDCODED_ID_RE.search(plain_text):
+        warnings.append("检测到正文疑似残留固定 18 位身份证号，请核对并替换为 {{身份证号}}")
+    if _HARDCODED_MOBILE_RE.search(plain_text):
+        warnings.append("检测到正文疑似残留固定 11 位手机号，请核对并替换为 {{手机号}}")
+    if _DUP_SUFFIX_RE.search(plain_text):
+        warnings.append("检测到疑似重复后缀（如“部部”或“大学大学”），请核对占位符衔接文案")
+    clean_expected_co = (expected_company_name or "").strip()
+    if clean_expected_co:
+        found_cos = {m.group(0).strip() for m in _FIXED_CO_RE.finditer(plain_text)}
+        mismatched = sorted(
+            co
+            for co in found_cos
+            if co != clean_expected_co
+            and co not in clean_expected_co
+            and clean_expected_co not in co
+        )
+        if mismatched:
+            errors.append(
+                f"证明模板正文存在与当前签发公司「{clean_expected_co}」不符的固定落款公司："
+                f"{'、'.join(mismatched[:3])}，请替换为 {{{{公司名称}}}} 或修正落款"
+            )
+
+    suggested = _build_certificate_suggested_mappings(all_vars, field_mappings)
+    return TemplateInspectionResult(
+        ok=len(errors) == 0,
+        file_sha256=file_sha256,
+        declared_variables=all_vars,
+        detected_anchors={},
+        errors=errors,
+        warnings=warnings,
+        suggested_field_mappings=suggested,
+    )
+
+
+def build_certificate_mock_context(
+    *,
+    company_name: str = "",
+    declared_variables: list[str] | None = None,
+    field_mappings: list[dict[str, Any]] | None = None,
+    overrides: dict[str, Any] | None = None,
+) -> dict[str, str]:
+    context: dict[str, str] = {spec.name: spec.mock_value for spec in CERTIFICATE_VARIABLE_LIST}
+    if company_name:
+        context["公司名称"] = company_name
+    for mapping in field_mappings or []:
+        if not isinstance(mapping, dict):
+            continue
+        var_name = str(mapping.get("var", "")).strip()
+        if not var_name:
+            continue
+        default_val = str(mapping.get("default_value") or "").strip()
+        if var_name not in context or default_val:
+            context[var_name] = default_val or context.get(var_name) or f"[示例-{var_name}]"
+    for var_name in declared_variables or []:
+        if var_name not in context:
+            context[var_name] = f"[示例-{var_name}]"
+    for key, val in (overrides or {}).items():
+        if isinstance(key, str) and key.strip() and val is not None:
+            context[key.strip()] = str(val)
+    return context
+
+
+def list_certificate_variables_payload() -> dict[str, Any]:
+    groups_order: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for spec in CERTIFICATE_VARIABLE_LIST:
+        if spec.group not in seen:
+            seen.add(spec.group)
+            groups_order.append((spec.group, spec.group_label))
+
+    items = [
+        {
+            "name": spec.name,
+            "placeholder": f"{{{{{spec.name}}}}}",
+            "group": spec.group,
+            "group_label": spec.group_label,
+            "source_type": spec.source_type,
+            "resolver_key": spec.resolver_key,
+            "description": spec.description,
+            "format_rule": spec.format_rule,
+            "mock_value": spec.mock_value,
+            "default_required": spec.default_required,
+            "default_empty_display": spec.default_empty_display,
+        }
+        for spec in CERTIFICATE_VARIABLE_LIST
+    ]
+    return {
+        "groups": [{"key": k, "label": label} for k, label in groups_order],
+        "items": items,
+    }
+
+
+def _png_bytes_to_pdf_bytes(png_bytes: bytes) -> bytes:
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(png_bytes)) as img:
+            rgb = img.convert("RGB")
+            buf = io.BytesIO()
+            rgb.save(buf, format="PDF", resolution=150.0)
+            return buf.getvalue()
+    except Exception as exc:
+        raise ContractRenderError(
+            "BASEPLATE_PNG_INVALID", "PNG 预盖章底板无法转换为 PDF 背景"
+        ) from exc
+
+
+def compose_certificate_pdf_with_baseplate(
+    content_pdf_bytes: bytes,
+    baseplate_bytes: bytes,
+    baseplate_type: str,
+) -> tuple[bytes, int]:
+    """将正文 PDF 叠加合成到已核准预盖章公司底板上（支持 pdf / png 底板）。"""
+    from pypdf import PdfWriter
+
+    if not content_pdf_bytes or not content_pdf_bytes.startswith(b"%PDF"):
+        raise ContractRenderError("INVALID_CONTENT_PDF", "证明正文 PDF 无效，无法合成底板")
+    clean_type = str(baseplate_type or "pdf").strip().lower()
+    if clean_type == "png":
+        bp_pdf_bytes = _png_bytes_to_pdf_bytes(baseplate_bytes)
+    elif clean_type == "pdf":
+        if not baseplate_bytes or not baseplate_bytes.startswith(b"%PDF"):
+            raise ContractRenderError("BASEPLATE_PDF_INVALID", "PDF 预盖章底板文件无效")
+        bp_pdf_bytes = baseplate_bytes
+    else:
+        raise ContractRenderError("BASEPLATE_TYPE_UNSUPPORTED", f"不支持的底板格式：{clean_type}")
+
+    try:
+        content_reader = PdfReader(io.BytesIO(content_pdf_bytes))
+        if len(content_reader.pages) < 1:
+            raise ContractRenderError("EMPTY_CONTENT_PDF", "证明正文 PDF 页数为 0")
+        writer = PdfWriter()
+        for content_page in content_reader.pages:
+            # 每页重新读取底板避免 pypdf 页面对象共享变异
+            bp_reader = PdfReader(io.BytesIO(bp_pdf_bytes))
+            if len(bp_reader.pages) < 1:
+                raise ContractRenderError("BASEPLATE_EMPTY", "预盖章底板页数为 0")
+            attached_page = writer.add_page(bp_reader.pages[0])
+            attached_page.merge_page(content_page)
+        out = io.BytesIO()
+        writer.write(out)
+        merged = out.getvalue()
+        return merged, len(content_reader.pages)
+    except ContractRenderError:
+        raise
+    except Exception as exc:
+        raise ContractRenderError("BASEPLATE_COMPOSE_FAILED", "证明与预盖章底板合成失败") from exc

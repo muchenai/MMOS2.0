@@ -21,6 +21,12 @@ import {
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
+import { TemplateFieldMappingsEditor } from './TemplateFieldMappingsEditor';
+import {
+  CONTRACT_LOCKED_SYSTEM_VARS,
+  normalizeFieldMappings,
+  type TemplateFieldMappingItem,
+} from './templateFieldMappings';
 import {
   contractTemplatesApi,
   type ContractTemplateDetail,
@@ -118,7 +124,36 @@ export function ContractTemplatesTab({
     refreshOnPermissionsChanged: true,
   });
   const [configForm] = Form.useForm();
+  const [detailMappingsDraft, setDetailMappingsDraft] = useState<{
+    versionId: number;
+    items: TemplateFieldMappingItem[];
+  } | null>(null);
   const saveMut = useMutation();
+
+  const detailMappings = (() => {
+    const ver = detailState.data?.current_version;
+    if (!ver) return [];
+    if (detailMappingsDraft && detailMappingsDraft.versionId === ver.id) {
+      return detailMappingsDraft.items;
+    }
+    const base = normalizeFieldMappings(ver.field_mappings ?? []);
+    const seen = new Set(base.map(item => item.var));
+    for (const varName of ver.declared_variables ?? []) {
+      const clean = String(varName).trim();
+      if (!clean || seen.has(clean)) continue;
+      seen.add(clean);
+      base.push({
+        var: clean,
+        source: CONTRACT_LOCKED_SYSTEM_VARS.has(clean) ? 'system' : 'manual',
+        resolver_key: '',
+        required: true,
+        default_value: '',
+        empty_display: '',
+        format: '',
+      });
+    }
+    return base;
+  })();
 
   const previewReqIdRef = useRef(0);
   const [previewState, setPreviewState] = useState<{
@@ -283,6 +318,9 @@ export function ContractTemplatesTab({
               keyword: (values.anchor_person_date || '乙方签署日期：').trim(),
             },
           },
+          ...(detailMappings.length
+            ? { field_mappings: detailMappings as unknown as Record<string, unknown>[] }
+            : {}),
           change_note: (values.change_note || '').trim(),
           ...(targetStatus ? { status: targetStatus } : {}),
         }),
@@ -902,17 +940,21 @@ export function ContractTemplatesTab({
             {detailState.data.current_version && (
               <div>
                 <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
-                  当前版本已识别占位变量（{detailState.data.current_version.declared_variables.length} 个）
+                  当前版本占位变量与可视化字段映射（{detailState.data.current_version.declared_variables.length} 个）
                 </Typography.Title>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {detailState.data.current_version.declared_variables.length ? (
-                    detailState.data.current_version.declared_variables.map(v => (
-                      <Tag key={v} color="blue">{`{{${v}}}`}</Tag>
-                    ))
-                  ) : (
-                    <Typography.Text type="secondary">未检测到占位变量</Typography.Text>
-                  )}
-                </div>
+                <TemplateFieldMappingsEditor
+                  value={detailMappings}
+                  onChange={next =>
+                    detailState.data?.current_version &&
+                    setDetailMappingsDraft({
+                      versionId: detailState.data.current_version.id,
+                      items: next,
+                    })
+                  }
+                  lockedSystemVars={CONTRACT_LOCKED_SYSTEM_VARS}
+                  allowApplicationSource={false}
+                  disabled={!canManage}
+                />
               </div>
             )}
 
