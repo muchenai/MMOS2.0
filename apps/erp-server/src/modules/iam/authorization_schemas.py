@@ -33,6 +33,7 @@ class AuthorizationChange(StrictSchema):
     person_ids: list[PositiveId] = Field(default_factory=list, max_length=100)
     sync_existing_bindings: bool = Field(default_factory=bool)
     sync_scopes: list[AuthorizationScopeInput] = Field(default_factory=list)
+    sync_binding_ids: list[PositiveId] = Field(default_factory=list, max_length=200)
     include_descendants: bool = False
     scopes: list[AuthorizationScopeInput] = Field(default_factory=list)
     effect: Literal["allow", "deny"] = "allow"
@@ -43,6 +44,31 @@ class AuthorizationChange(StrictSchema):
 
 class AuthorizationSave(AuthorizationChange):
     preview_token: str
+
+
+class AuthorizationBatchItem(AuthorizationChange):
+    # 批量项可省略单条 reason，留空时继承顶层批量原因
+    reason: str = Field(default="", max_length=1000)
+
+
+class AuthorizationBatchChange(StrictSchema):
+    items: list[AuthorizationBatchItem] = Field(min_length=1, max_length=100)
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class AuthorizationBatchSave(AuthorizationBatchChange):
+    preview_token: str
+
+
+class AuthorizationBatchSavedItem(Schema):
+    kind: Literal["role", "binding", "exception"]
+    id: int
+
+
+class AuthorizationBatchSaved(Schema):
+    revision: int
+    applied_count: int
+    items: list[AuthorizationBatchSavedItem]
 
 
 class AuthorizationDelete(StrictSchema):

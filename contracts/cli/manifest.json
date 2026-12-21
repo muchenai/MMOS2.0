@@ -313971,6 +313971,15 @@
                 "title": "Scopes",
                 "type": "array"
               },
+              "sync_binding_ids": {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "maxItems": 200,
+                "title": "Sync Binding Ids",
+                "type": "array"
+              },
               "sync_existing_bindings": {
                 "title": "Sync Existing Bindings",
                 "type": "boolean"
@@ -314416,6 +314425,15 @@
             "title": "Scopes",
             "type": "array"
           },
+          "sync_binding_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Sync Binding Ids",
+            "type": "array"
+          },
           "sync_existing_bindings": {
             "title": "Sync Existing Bindings",
             "type": "boolean"
@@ -314647,6 +314665,471 @@
       "risk": "read",
       "scope": "iam:authorization:preview",
       "title_zh": "预览权限变更影响"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "iam",
+        "authorization",
+        "batch-preview"
+      ],
+      "command_id": "iam.authorization.batch-preview",
+      "confirmation_mode": "none",
+      "domain": "iam",
+      "domain_idempotency_key": null,
+      "group": "iam",
+      "http_reference": "POST /api/v1/iam/authorization/batch-preview",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "$defs": {
+          "AuthorizationBatchItem": {
+            "additionalProperties": false,
+            "properties": {
+              "department_id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Id"
+              },
+              "description": {
+                "default": "",
+                "maxLength": 1000,
+                "title": "Description",
+                "type": "string"
+              },
+              "effect": {
+                "default": "allow",
+                "enum": [
+                  "allow",
+                  "deny"
+                ],
+                "title": "Effect",
+                "type": "string"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Id"
+              },
+              "include_descendants": {
+                "default": false,
+                "title": "Include Descendants",
+                "type": "boolean"
+              },
+              "is_active": {
+                "default": true,
+                "title": "Is Active",
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "role",
+                  "binding",
+                  "exception"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "name": {
+                "default": "",
+                "maxLength": 150,
+                "title": "Name",
+                "type": "string"
+              },
+              "permission_codes": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Permission Codes",
+                "type": "array"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Person Id"
+              },
+              "person_ids": {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "maxItems": 100,
+                "title": "Person Ids",
+                "type": "array"
+              },
+              "position_id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Position Id"
+              },
+              "reason": {
+                "default": "",
+                "maxLength": 1000,
+                "title": "Reason",
+                "type": "string"
+              },
+              "role_id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Role Id"
+              },
+              "scopes": {
+                "items": {
+                  "$ref": "#/$defs/AuthorizationScopeInput"
+                },
+                "title": "Scopes",
+                "type": "array"
+              },
+              "sync_binding_ids": {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "maxItems": 200,
+                "title": "Sync Binding Ids",
+                "type": "array"
+              },
+              "sync_existing_bindings": {
+                "title": "Sync Existing Bindings",
+                "type": "boolean"
+              },
+              "sync_scopes": {
+                "items": {
+                  "$ref": "#/$defs/AuthorizationScopeInput"
+                },
+                "title": "Sync Scopes",
+                "type": "array"
+              },
+              "target_type": {
+                "default": "person",
+                "enum": [
+                  "department",
+                  "position",
+                  "department_position",
+                  "person"
+                ],
+                "title": "Target Type",
+                "type": "string"
+              },
+              "valid_from": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Valid From"
+              },
+              "valid_until": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Valid Until"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "title": "AuthorizationBatchItem",
+            "type": "object"
+          },
+          "AuthorizationScopeInput": {
+            "additionalProperties": false,
+            "properties": {
+              "department_ids": {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "title": "Department Ids",
+                "type": "array"
+              },
+              "permission_code": {
+                "title": "Permission Code",
+                "type": "string"
+              },
+              "person_ids": {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "title": "Person Ids",
+                "type": "array"
+              },
+              "scope": {
+                "enum": [
+                  "assigned",
+                  "self",
+                  "department",
+                  "department_tree",
+                  "departments",
+                  "people",
+                  "all"
+                ],
+                "title": "Scope",
+                "type": "string"
+              }
+            },
+            "required": [
+              "permission_code",
+              "scope"
+            ],
+            "title": "AuthorizationScopeInput",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/AuthorizationBatchItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "reason"
+        ],
+        "title": "CliAuthorizationBatchPreviewInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AuthorizationImpact": {
+            "properties": {
+              "after": {
+                "items": {
+                  "$ref": "#/$defs/AuthorizationOperation"
+                },
+                "title": "After",
+                "type": "array"
+              },
+              "before": {
+                "items": {
+                  "$ref": "#/$defs/AuthorizationOperation"
+                },
+                "title": "Before",
+                "type": "array"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "person_id",
+              "name",
+              "before",
+              "after"
+            ],
+            "title": "AuthorizationImpact",
+            "type": "object"
+          },
+          "AuthorizationOperation": {
+            "properties": {
+              "allows": {
+                "items": {
+                  "$ref": "#/$defs/AuthorizationSource"
+                },
+                "title": "Allows",
+                "type": "array"
+              },
+              "denies": {
+                "items": {
+                  "$ref": "#/$defs/AuthorizationSource"
+                },
+                "title": "Denies",
+                "type": "array"
+              },
+              "effective_scope": {
+                "enum": [
+                  "none",
+                  "self",
+                  "all",
+                  "all_except_self",
+                  "restricted"
+                ],
+                "title": "Effective Scope",
+                "type": "string"
+              },
+              "permission_code": {
+                "title": "Permission Code",
+                "type": "string"
+              }
+            },
+            "required": [
+              "effective_scope",
+              "permission_code",
+              "allows",
+              "denies"
+            ],
+            "title": "AuthorizationOperation",
+            "type": "object"
+          },
+          "AuthorizationSource": {
+            "properties": {
+              "department_ids": {
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Department Ids",
+                "type": "array"
+              },
+              "person_ids": {
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Person Ids",
+                "type": "array"
+              },
+              "person_names": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "title": "Person Names",
+                "type": "object"
+              },
+              "scope": {
+                "title": "Scope",
+                "type": "string"
+              },
+              "source": {
+                "title": "Source",
+                "type": "string"
+              },
+              "valid_until": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Valid Until"
+              }
+            },
+            "required": [
+              "scope",
+              "department_ids",
+              "person_ids",
+              "source",
+              "valid_until"
+            ],
+            "title": "AuthorizationSource",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "affected_count": {
+            "title": "Affected Count",
+            "type": "integer"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/$defs/AuthorizationImpact"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "preview_token",
+          "revision",
+          "affected_count",
+          "changes",
+          "notice"
+        ],
+        "title": "AuthorizationPreview",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "iam:authorization:preview",
+      "title_zh": "批量预览权限变更影响"
     },
     {
       "audit_action": "cli_command",
@@ -316772,6 +317255,15 @@
             "title": "Scopes",
             "type": "array"
           },
+          "sync_binding_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Sync Binding Ids",
+            "type": "array"
+          },
           "sync_existing_bindings": {
             "title": "Sync Existing Bindings",
             "type": "boolean"
@@ -316855,6 +317347,365 @@
       "risk": "write",
       "scope": "iam:authorization:write",
       "title_zh": "发布保存权限配置变更"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "iam",
+        "authorization",
+        "batch-save"
+      ],
+      "command_id": "iam.authorization.batch-save",
+      "confirmation_mode": "session",
+      "domain": "iam",
+      "domain_idempotency_key": null,
+      "group": "iam",
+      "http_reference": "POST /api/v1/iam/authorization/batch-save",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "AuthorizationBatchItem": {
+            "additionalProperties": false,
+            "properties": {
+              "department_id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Id"
+              },
+              "description": {
+                "default": "",
+                "maxLength": 1000,
+                "title": "Description",
+                "type": "string"
+              },
+              "effect": {
+                "default": "allow",
+                "enum": [
+                  "allow",
+                  "deny"
+                ],
+                "title": "Effect",
+                "type": "string"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Id"
+              },
+              "include_descendants": {
+                "default": false,
+                "title": "Include Descendants",
+                "type": "boolean"
+              },
+              "is_active": {
+                "default": true,
+                "title": "Is Active",
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "role",
+                  "binding",
+                  "exception"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "name": {
+                "default": "",
+                "maxLength": 150,
+                "title": "Name",
+                "type": "string"
+              },
+              "permission_codes": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Permission Codes",
+                "type": "array"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Person Id"
+              },
+              "person_ids": {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "maxItems": 100,
+                "title": "Person Ids",
+                "type": "array"
+              },
+              "position_id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Position Id"
+              },
+              "reason": {
+                "default": "",
+                "maxLength": 1000,
+                "title": "Reason",
+                "type": "string"
+              },
+              "role_id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Role Id"
+              },
+              "scopes": {
+                "items": {
+                  "$ref": "#/$defs/AuthorizationScopeInput"
+                },
+                "title": "Scopes",
+                "type": "array"
+              },
+              "sync_binding_ids": {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "maxItems": 200,
+                "title": "Sync Binding Ids",
+                "type": "array"
+              },
+              "sync_existing_bindings": {
+                "title": "Sync Existing Bindings",
+                "type": "boolean"
+              },
+              "sync_scopes": {
+                "items": {
+                  "$ref": "#/$defs/AuthorizationScopeInput"
+                },
+                "title": "Sync Scopes",
+                "type": "array"
+              },
+              "target_type": {
+                "default": "person",
+                "enum": [
+                  "department",
+                  "position",
+                  "department_position",
+                  "person"
+                ],
+                "title": "Target Type",
+                "type": "string"
+              },
+              "valid_from": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Valid From"
+              },
+              "valid_until": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Valid Until"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "title": "AuthorizationBatchItem",
+            "type": "object"
+          },
+          "AuthorizationScopeInput": {
+            "additionalProperties": false,
+            "properties": {
+              "department_ids": {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "title": "Department Ids",
+                "type": "array"
+              },
+              "permission_code": {
+                "title": "Permission Code",
+                "type": "string"
+              },
+              "person_ids": {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "title": "Person Ids",
+                "type": "array"
+              },
+              "scope": {
+                "enum": [
+                  "assigned",
+                  "self",
+                  "department",
+                  "department_tree",
+                  "departments",
+                  "people",
+                  "all"
+                ],
+                "title": "Scope",
+                "type": "string"
+              }
+            },
+            "required": [
+              "permission_code",
+              "scope"
+            ],
+            "title": "AuthorizationScopeInput",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/AuthorizationBatchItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "reason",
+          "preview_token"
+        ],
+        "title": "CliAuthorizationBatchSaveInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AuthorizationBatchSavedItem": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "role",
+                  "binding",
+                  "exception"
+                ],
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "title": "AuthorizationBatchSavedItem",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "applied_count": {
+            "title": "Applied Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/AuthorizationBatchSavedItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "applied_count",
+          "items"
+        ],
+        "title": "AuthorizationBatchSaved",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "iam:authorization:write",
+      "title_zh": "批量发布保存权限配置变更"
     },
     {
       "audit_action": "cli_command",
@@ -318088,8 +318939,8 @@
       "order": 60
     },
     {
-      "available_count": 15,
-      "command_count": 15,
+      "available_count": 17,
+      "command_count": 17,
       "domain": "iam",
       "label": "权限与账号治理",
       "not_enabled_count": 0,
@@ -322956,6 +323807,7 @@
     {
       "availability": "available",
       "commands": [
+        "iam.authorization.batch-preview",
         "iam.authorization.delete-preview",
         "iam.authorization.preview"
       ],
@@ -323007,6 +323859,7 @@
     {
       "availability": "available",
       "commands": [
+        "iam.authorization.batch-save",
         "iam.authorization.delete",
         "iam.authorization.save"
       ],

@@ -48,6 +48,7 @@ class GrantInfo(Schema):
     device_name: str
     scopes: list[str]
     scope_details: list[ScopeDetail] = Field(default_factory=list)
+    high_risk_confirmed_at: str | None = None
     expires_at: str
     revoked_at: str | None
 

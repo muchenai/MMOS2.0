@@ -37,7 +37,7 @@ def post(client, path, data, **headers):
     return client.post(path, data, content_type="application/json", **headers)
 
 
-def pair(client, browser, scopes=None):
+def pair(client, browser, scopes=None, *, confirm_high_risk=True):
     scopes = scopes if scopes is not None else ["project:read", "quotation:read"]
     created = post(
         client,
@@ -49,7 +49,7 @@ def pair(client, browser, scopes=None):
     approved = post(
         browser,
         f"{BASE}/device-requests/{device['id']}/consent",
-        {"approved": True, "scopes": scopes},
+        {"approved": True, "scopes": scopes, "confirm_high_risk": confirm_high_risk},
     )
     assert approved.status_code == 200, approved.content
     claimed = post(
@@ -523,3 +523,39 @@ def test_unconfigured_proxy_trust_ignores_forged_header(client, employee, settin
         ).status_code
         == 429
     )
+
+
+def test_consent_records_high_risk_confirmation_only_when_enabled_with_session_scope(
+    client, employee
+):
+    from modules.iam.models import CliGrant
+
+    _, browser = employee
+
+    # 1. Read-only grant never marks high_risk_confirmed_at even with confirm_high_risk=True
+    _, read_tokens = pair(client, browser, ["project:read"], confirm_high_risk=True)
+    read_grant = CliGrant.objects.get(pk=read_tokens["grant_id"])
+    assert read_grant.high_risk_confirmed_at is None
+    read_session = client.get(
+        BASE + "/session", HTTP_AUTHORIZATION="Bearer " + read_tokens["access_token"]
+    ).json()["data"]
+    assert read_session["grant"]["high_risk_confirmed_at"] is None
+
+    # 2. High-risk grant with default confirm_high_risk=True records high_risk_confirmed_at
+    _, high_tokens = pair(client, browser, ["iam:authorization:write"])
+    high_grant = CliGrant.objects.get(pk=high_tokens["grant_id"])
+    assert high_grant.high_risk_confirmed_at is not None
+    high_session = client.get(
+        BASE + "/session", HTTP_AUTHORIZATION="Bearer " + high_tokens["access_token"]
+    ).json()["data"]
+    assert high_session["grant"]["high_risk_confirmed_at"] is not None
+
+    # 3. High-risk grant with explicit confirm_high_risk=False stays in strict per-plan mode
+    _, strict_tokens = pair(client, browser, ["iam:authorization:write"], confirm_high_risk=False)
+    strict_grant = CliGrant.objects.get(pk=strict_tokens["grant_id"])
+    assert strict_grant.high_risk_confirmed_at is None
+
+    grants_list = browser.get(BASE + "/grants").json()["data"]["items"]
+    by_id = {item["id"]: item for item in grants_list}
+    assert by_id[str(high_grant.pk)]["high_risk_confirmed_at"] is not None
+    assert by_id[str(strict_grant.pk)]["high_risk_confirmed_at"] is None

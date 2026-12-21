@@ -39,7 +39,7 @@ IMPORT = "payroll.position-cost.import"
 URL = "https://tenant.feishu.cn/sheets/doc1?sheet=tab1"
 
 
-def cli_session(client, actor, settings, scopes):
+def cli_session(client, actor, settings, scopes, *, confirm_high_risk=True):
     settings.MMOS_CLI_INSTANCE_ID = "test-p1-transactions"
     browser = Client()
     browser.force_login(actor)
@@ -47,7 +47,7 @@ def cli_session(client, actor, settings, scopes):
     session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
     session["iam_auth_version"] = actor.auth_version
     session.save()
-    _, tokens = pair(client, browser, scopes)
+    _, tokens = pair(client, browser, scopes, confirm_high_risk=confirm_high_risk)
     return browser, {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
 
 
@@ -226,7 +226,9 @@ def test_upload_recovers_storage_and_missing_receipt(client, settings, actor, mo
 
 
 def test_confirmed_apply_recovers_and_consumes_once(client, settings, actor, monkeypatch):
-    browser, headers = cli_session(client, actor, settings, ["payroll:position-cost:write"])
+    browser, headers = cli_session(
+        client, actor, settings, ["payroll:position-cost:write"], confirm_high_risk=False
+    )
     source = data(upload(client, headers))
     plan_id, params = make_plan(client, headers, actor, archive_id=source["archive_id"])
     other_plan, _ = make_plan(

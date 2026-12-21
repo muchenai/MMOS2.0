@@ -164,3 +164,15 @@ mmos-cli schema settlement.invoice.register-receipt          # 查看选定入�
 
 > **验证范围说明**：Windows 原生 CurrentUser DPAPI 路径已完成真实子进程集成测试与本地 Chromium E2E；macOS Keychain 与 Linux Secret Service 路径当前已在 Windows 宿主通过隔离命令执行替身完成协议、stdin/argv 隔离、hex 解码、静默错误拦截、AAD 防篡改与 fail-closed 自动化测试（`tests/credentials-cross-platform.test.ts`），**真实 macOS/Linux 宿主机的端到端人工冒烟仍待在对应系统上补充验收**。
 
+## 2026-12-21 高危写操作一次授权免逐次确认与权限批量原子保存
+
+1. **CLI 高危写操作设备授权页一次确认（全业务域生效）**：
+   - 执行 `mmos-cli auth login` 并在 `/cli/authorize` 勾选包含高危写操作（`confirmation_mode="session"`）的权限完成授权时，默认勾选“允许本终端在本次委托有效期内执行所选高危写操作免逐次网页计划确认”（请求字段 `confirm_high_risk=true`），服务端在 `CliGrant.high_risk_confirmed_at` 记录确认时间。
+   - 该委托有效期内（最长 8 小时，可随时在 `/cli/devices` 查看标签并一键撤销），调用任意已授权高危写命令执行 `POST /api/v1/assistant/plans`（`mmos-cli operation plan`）时，服务端完成预览与绑定事实计算后自动标记 `status="CONFIRMED"`（`confirmed_via_grant=true`）并记录 `cli_plan_created` + `cli_plan_confirmed` 审计日志，终端可直接执行 `mmos-cli operation execute`，无需逐次打开 `/cli/plans/<id>` 页面确认。
+   - 如某台终端需要逐次网页计划确认，可在 `/cli/authorize` 取消勾选该选项（发送 `confirm_high_risk=false`）；发布前已签发的旧委托重新执行 `mmos-cli auth logout && mmos-cli auth login` 后即可启用。
+   - 提交前加锁重验（`PLAN_STALE`）、实时业务权限、幂等键回执与 `CONFIRMATION_REQUIRED`（禁止绕过计划直接 `/invoke`）均完整保留。
+2. **IAM 角色已有权限同步与多对象批量原子保存**：
+   - `iam.authorization.preview` / `iam.authorization.save` 在 `kind="role"` 且 `sync_existing_bindings=true` 时，除同步新增权限外，现支持同步该角色已有权限的数据范围，并可通过可选 `sync_binding_ids` 限定仅同步指定有效绑定（未列入 `sync_scopes` 的已有权限保留原范围不变）。
+   - 新增 `iam.authorization.batch-preview`（scope：`iam:authorization:preview`）与 `iam.authorization.batch-save`（scope：`iam:authorization:write`，`confirmation_mode="session"`），支持单次最多 100 项 `role` / `binding` / `exception` 按序在同一事务内原子生效（全局 `revision` 仅 +1，逐项留痕）。
+
+

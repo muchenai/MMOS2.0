@@ -122,7 +122,8 @@ def test_unchanged_source_stays_locked_until_job_and_receipt_are_published(
     monkeypatch.setattr(integration, "request_contract_sync", checked_request)
     p = data(plan(client, headers, SYNC, params))
     url = f"{PLANS}/{p['id']}"
-    assert data(roster.client.get(url + "/confirmation"))["status"] == "PENDING"
+    assert p["status"] == "CONFIRMED" and p["confirmed_via_grant"] is True
+    assert data(roster.client.get(url + "/confirmation"))["status"] == "CONFIRMED"
     data(post(roster.client, url + "/confirmation", {}))
     result = data(execute(client, headers, url, params["idempotency_key"]))
     job = ContractSyncJob.objects.get()
@@ -183,8 +184,8 @@ def test_department_actor_can_read_confirm_execute_and_replay_then_loses_access(
         )
     p = data(plan(client, headers, command, params))
     url = f"{PLANS}/{p['id']}"
-    assert data(client.get(url, **headers))["status"] == "PENDING"
-    assert data(r.client.get(url + "/confirmation"))["status"] == "PENDING"
+    assert data(client.get(url, **headers))["status"] == "CONFIRMED"
+    assert data(r.client.get(url + "/confirmation"))["status"] == "CONFIRMED"
     data(post(r.client, url + "/confirmation", {}))
     write.is_active = False
     write.save(update_fields=["is_active"])

@@ -41,9 +41,14 @@ def data(response):
     return response.json()["data"]
 
 
-def grant(client, browser, *commands):
+def grant(client, browser, *commands, confirm_high_risk=True):
     specs = command_specs()
-    _, tokens = pair(client, browser, sorted({specs[command].scope for command in commands}))
+    _, tokens = pair(
+        client,
+        browser,
+        sorted({specs[command].scope for command in commands}),
+        confirm_high_risk=confirm_high_risk,
+    )
     return {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
 
 
@@ -161,7 +166,7 @@ def test_changed_buyer_requires_a_new_plan(client, already_confirmed):
     app = BillingApplication.objects.get(pk=application["id"])
     original_snapshot = app.company_snapshot
     command = "finance.billing-application.confirm-company"
-    headers = grant(client, finance, command)
+    headers = grant(client, finance, command, confirm_high_risk=False)
     company = project.company
     params = {"application_id": app.pk, "version": app.version, "company_id": company.pk}
     plan = data(request_plan(client, headers, command, params))
@@ -414,7 +419,7 @@ def test_historical_group_receipt_requires_current_access_to_every_member(client
 def test_signing_plan_rechecks_file_before_confirm_and_execute(client, change):
     browser, _, project, _ = signing_quote()
     command = "project.signing.update"
-    headers = grant(client, browser, command, "project.signing.get")
+    headers = grant(client, browser, command, "project.signing.get", confirm_high_risk=False)
     current = data(
         post(
             client,
