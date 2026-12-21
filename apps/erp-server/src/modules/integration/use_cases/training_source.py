@@ -20,14 +20,21 @@ def write_candidate_training_source(source, record_id, values, *, transport=None
         "source_checkout_status",
     }:
         raise ValueError("training_mapping_unavailable")
+    config = current_candidate_sync_config()
+    if source != config.source:
+        raise ValueError("training_configuration_changed")
     try:
-        config = current_candidate_sync_config()
-        if source != config.source:
-            raise ValueError("training_configuration_changed")
-        reader = CandidateReader(config.table, transport=transport)
         mapping = {key: config.fields[key] for key in values}
+        reader = CandidateReader(config.table, transport=transport)
+    except (KeyError, ContractClientError):
+        raise ValueError("training_mapping_unavailable") from None
+    try:
+        remote_fields = reader.fields()
+    except ContractClientError:
+        raise ValueError("training_source_unavailable") from None
+    try:
         columns = field_metadata(
-            reader.fields(),
+            remote_fields,
             mapping,
             {
                 "first_day_status": 3,
@@ -36,22 +43,25 @@ def write_candidate_training_source(source, record_id, values, *, transport=None
                 "source_checkout_status": 3,
             },
         )
-        fields = {}
-        for key, value in values.items():
-            if key == "source_subsidy_days":
-                fields[columns[key]["field_name"]] = float(Decimal(value))
-            elif key == "source_checkout_status":
-                if value != "已签退":
-                    raise ValueError("training_mapping_unavailable")
-                fields[columns[key]["field_name"]] = value
-            else:
-                if (
-                    value not in {"培训中", "岗前培训中放弃", "通过", "淘汰"}
-                    or key == "training_result"
-                    and value not in {"通过", "淘汰"}
-                ):
-                    raise ValueError("training_mapping_unavailable")
-                fields[columns[key]["field_name"]] = value
+    except ContractClientError:
+        raise ValueError("training_mapping_unavailable") from None
+    fields = {}
+    for key, value in values.items():
+        if key == "source_subsidy_days":
+            fields[columns[key]["field_name"]] = float(Decimal(value))
+        elif key == "source_checkout_status":
+            if value != "已签退":
+                raise ValueError("training_mapping_unavailable")
+            fields[columns[key]["field_name"]] = value
+        else:
+            if (
+                value not in {"培训中", "岗前培训中放弃", "通过", "淘汰"}
+                or key == "training_result"
+                and value not in {"通过", "淘汰"}
+            ):
+                raise ValueError("training_mapping_unavailable")
+            fields[columns[key]["field_name"]] = value
+    try:
         reader._authenticate()
         response = reader._request(
             "PUT",
@@ -59,8 +69,8 @@ def write_candidate_training_source(source, record_id, values, *, transport=None
             headers={"Authorization": f"Bearer {reader._token}"},
             json={"fields": fields},
         )
-        record = response.get("data", {}).get("record", {})
-        if record.get("record_id") != record_id:
-            raise ValueError("training_source_unavailable")
-    except (KeyError, ContractClientError):
-        raise ValueError("training_mapping_unavailable") from None
+    except ContractClientError:
+        raise ValueError("training_source_unavailable") from None
+    record = response.get("data", {}).get("record", {})
+    if record.get("record_id") != record_id:
+        raise ValueError("training_source_unavailable")
