@@ -76565,6 +76565,11 @@
           "can_reconcile": {
             "title": "Can Reconcile",
             "type": "boolean"
+          },
+          "can_submit_part_time_exception": {
+            "default": false,
+            "title": "Can Submit Part Time Exception",
+            "type": "boolean"
           }
         },
         "required": [

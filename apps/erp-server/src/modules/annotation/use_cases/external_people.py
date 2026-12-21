@@ -653,9 +653,17 @@ def split_external_person(actor, subject_id, data):
 
 
 def external_people_reconcile_capabilities(actor, project_id):
+    from modules.iam.services import active_person_id
+
     actor = _actor(actor)
     project = project_for_actor(actor, project_id)
-    return {"can_reconcile": output_sync_allowed(actor, project)}
+    actor_pid = active_person_id(actor)
+    return {
+        "can_reconcile": output_sync_allowed(actor, project),
+        "can_submit_part_time_exception": bool(
+            actor_pid is not None and project.pm_id == actor_pid
+        ),
+    }
 
 
 def _digest(project):

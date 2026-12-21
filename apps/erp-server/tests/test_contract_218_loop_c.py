@@ -33,6 +33,7 @@ from modules.hr.models import (
     OfferCompensationSnapshot,
     OnboardingMaterialIntake,
     OnboardingMaterialReceipt,
+    PartTimeContractExceptionRequest,
     PendingOnboarding,
     Person,
     PersonnelChange,
@@ -43,6 +44,7 @@ from modules.hr.services import (
     process_word_pdf_contract_followup,
     resolve_contract_company_for_event,
 )
+from modules.hr.use_cases.contract_company_resolution import EVENT_IN_SERVICE
 from modules.hr.use_cases.contract_exit import is_main_contract
 from modules.iam.models import FeishuIdentity, LoginGrant, UserPersonLink
 from modules.organization.models import Organization, Position
@@ -947,6 +949,8 @@ def test_tc15_intern_retention_6525_deduction_idempotency_and_overtime_exclusion
     assert r1.status_code == 200
     d1 = r1.json()
     assert d1["created"] is True
+    # §1.3 zero-fallback: never defaults to person.company_id
+    assert d1["target_company_id"] is None
     assert d1["verified_effective_days"] == "65.25"
     assert d1["overtime_hours_excluded"] == "30.00"
     assert d1["suggested_probation_display"] == "/"
@@ -1029,6 +1033,7 @@ def test_tc15_intern_retention_6525_deduction_idempotency_and_overtime_exclusion
         f"/api/v1/hr/contract-scenarios/intern-retentions/{d1['id']}",
         data=json.dumps(
             {
+                "target_company_id": loop_c_env["comp_a"].pk,
                 "confirmed_probation_months": "/",
                 "confirmed_regular_salary": "8500",
                 "agreed_start_date": "2027-01-01",
@@ -1662,3 +1667,552 @@ def test_tc24_tc25_seamless_replacement_nda_untouched_and_no_auto_exit(
         late_c.details["terms"]["termination_effective_on"]
         == (date(2026, 12, 18) + timedelta(days=1)).isoformat()
     )
+
+
+# ---------------------------------------------------------------------------
+# Audit Round 1 Regression Tests (P0/P1/P2 Hardening)
+# ---------------------------------------------------------------------------
+
+
+def test_audit_historical_ledger_pdfs_for_backfill_and_word_pdf(loop_c_env, client, settings):
+    """历史补录 PDF 与闭环 B word_pdf 归档在历史台账中 has_original=True 且可正常下载查看。"""
+    settings.HR_ONBOARDING_ENABLED = True
+    hr_user = loop_c_env["hr_user"]
+    for code in (
+        "hr.manage_people",
+        "hr.view_employmentcontract_original",
+        "hr.export_employmentcontracts",
+    ):
+        app_label, codename = code.split(".")
+        hr_user.user_permissions.add(
+            Permission.objects.get(content_type__app_label=app_label, codename=codename)
+        )
+        if code != "hr.manage_people":
+            grant_operation(loop_c_env["hr_person"], code, scope="all")
+    _login_client(client, hr_user, feishu_uid="hr_audit_pdf")
+
+    person, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-AUDIT-PDF",
+        name="原件查看员工",
+        company=loop_c_env["comp_a"],
+    )
+    pdf_bytes = _make_pdf_bytes(1)
+    pdf_b64 = base64.b64encode(pdf_bytes).decode("ascii")
+
+    bf = client.post(
+        "/api/v1/hr/contract-scenarios/historical-backfill",
+        data=json.dumps(
+            {
+                "items": [
+                    {
+                        "request_key": "audit-pdf-bf-1",
+                        "person_id": person.pk,
+                        "company_id": loop_c_env["comp_a"].pk,
+                        "contract_category": "MAIN",
+                        "contract_type": "劳动合同",
+                        "contract_number": "HIST-PDF-001",
+                        "term_type": "fixed",
+                        "starts_on": "2026-01-01",
+                        "ends_on": "2028-12-31",
+                        "signed_at": "2026-01-01T10:00:00+08:00",
+                        "pdf_base64": pdf_b64,
+                        "pdf_filename": "hist.pdf",
+                        "reason": "审计验证补录原件可看可下",
+                    }
+                ]
+            }
+        ),
+        content_type="application/json",
+    )
+    assert bf.status_code == 200
+    bf_cid = bf.json()["results"][0]["contract_id"]
+
+    # Word PDF archived contract
+    wp_c = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        template_version=loop_c_env["ver_std"],
+        details={
+            "source": "fadada_word_pdf",
+            "state": "archived",
+            "signing_status": "signed",
+            "task_id": "TASK-AUDIT-WP-1",
+            "signed_at": "2026-12-01T10:00:00+08:00",
+            "person_id": person.pk,
+            "company_id": loop_c_env["comp_a"].pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "contract_number": "WP-PDF-001",
+            "terms": {"term_type": "fixed", "starts_on": "2026-12-01", "ends_on": "2029-11-30"},
+        },
+    )
+    wp_path = f"hr/contracts/word-pdf/{wp_c.pk}/{'a' * 16}.pdf"
+    default_storage.save(wp_path, ContentFile(pdf_bytes))
+    wp_c.details["pdf_path"] = wp_path
+    wp_c.save(update_fields=["details"])
+
+    listing = client.get(f"/api/v1/hr/historical-contracts?person_id={person.pk}")
+    assert listing.status_code == 200
+    by_id = {row["id"]: row for row in listing.json()["items"]}
+    assert by_id[bf_cid]["has_original"] is True
+    assert by_id[bf_cid]["can_view_original"] is True
+    assert by_id[wp_c.pk]["has_original"] is True
+    assert by_id[wp_c.pk]["can_view_original"] is True
+
+    r_bf = client.get(f"/api/v1/hr/historical-contracts/{bf_cid}/pdf?download=false")
+    assert r_bf.status_code == 200
+    assert r_bf["Content-Type"] == "application/pdf"
+    r_wp = client.get(f"/api/v1/hr/historical-contracts/{wp_c.pk}/pdf?download=false")
+    assert r_wp.status_code == 200
+    assert r_wp["Content-Type"] == "application/pdf"
+
+
+def _make_pm_project(env, *, suffix: str):
+    pm_user = User.objects.create_user(username=f"pm_audit_{suffix}", password="pw")
+    pm_person = Person.objects.create(
+        employee_no=f"MCE-PM-{suffix}",
+        name=f"项目经理{suffix}",
+        company=env["comp_a"],
+        organization=env["dept_a"],
+        position=env["pos_mgr"],
+    )
+    UserPersonLink.objects.create(user=pm_user, person=pm_person, created_by=pm_user)
+    grant_operation(pm_person, "annotation.view_project", scope="self")
+    cust = Customer.objects.create(
+        customer_code=f"CUST-{suffix}",
+        customer_name=f"客户{suffix}",
+        status="ACTIVE",
+    )
+    project = Project.objects.create(
+        project_code=f"PRJ-{suffix}",
+        project_name=f"审计项目{suffix}",
+        customer=cust,
+        pm=pm_person,
+        project_origin="HISTORICAL_IMPORT",
+        is_legacy=False,
+    )
+    return pm_user, pm_person, project
+
+
+def test_audit_external_part_time_cannot_tamper_internal_contract_and_acl_403(
+    loop_c_env, client, monkeypatch
+):
+    """外部兼职带 replaces_contract_id 被拦截；无 hr.view_people 返回 403；PM 直调发单返回 403。"""
+    from modules.hr.use_cases.contract_batch_dispatch import (
+        _advance_linked_business_state_on_signed,
+    )
+
+    pm_user, _, project_own = _make_pm_project(loop_c_env, suffix="ACL")
+    internal_person, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-AUDIT-INT",
+        name="内部被保护员工",
+        company=loop_c_env["comp_a"],
+    )
+    internal_main = EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "person_id": internal_person.pk,
+            "company_id": loop_c_env["comp_a"].pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "signed_at": "2026-01-01T09:00:00+08:00",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2028-12-31"},
+        },
+    )
+
+    pt_req = PartTimeContractExceptionRequest.objects.create(
+        project=project_own,
+        signer_name="外部防篡改兼职",
+        signer_identifier="id:tamper_test_001",
+        signer_mobile="13900007777",
+        signer_id_number="500101199701017777",
+        company=loop_c_env["comp_a"],
+        pay_unit=PartTimeContractExceptionRequest.PayUnit.DAILY,
+        salary_amount=Decimal("220.00"),
+        reason="项目测试",
+        status=PartTimeContractExceptionRequest.Status.APPROVED,
+        submitted_by=pm_user,
+        reviewed_by=loop_c_env["hr_user"],
+    )
+
+    _login_client(client, loop_c_env["hr_user"], feishu_uid="hr_audit_tamper")
+    pf = client.post(
+        "/api/v1/hr/contract-batches/preflight",
+        data=json.dumps(
+            {
+                "entry_source": "CONTRACT_MANAGEMENT",
+                "selection_mode": "UNIFIED_TEMPLATE",
+                "default_template_id": loop_c_env["tpl_part_time"].pk,
+                "items": [
+                    {
+                        "item_key": "pt-tamper",
+                        "part_time_exception_request_id": pt_req.pk,
+                        "replaces_contract_id": internal_main.pk,
+                        "field_overrides": {"合同开始日期": "2026-12-22"},
+                    }
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert pf.status_code == 200
+    assert pf.json()["items"][0]["blocked"] is True
+    assert any("外部兼职" in b for b in pf.json()["items"][0]["blockers"])
+
+    # Defense-in-depth: forged contract with person_id=None must not touch internal_main
+    forged_pt_contract = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        details={
+            "source": "fadada_word_pdf",
+            "state": "archived",
+            "person_id": None,
+            "replaces_contract_id": internal_main.pk,
+            "contract_category": "MAIN",
+            "contract_type": "兼职劳务协议",
+            "terms": {"term_type": "fixed", "starts_on": "2026-12-22", "ends_on": "2027-06-21"},
+        },
+    )
+    _advance_linked_business_state_on_signed(forged_pt_contract)
+    internal_main.refresh_from_db()
+    assert "replacement_effective_on" not in internal_main.details["terms"]
+
+    # User with dispatch/view_contract/add_contract but NO hr.view_people -> 403
+    no_people_user = User.objects.create_user(username="no_view_people_hr", password="pw")
+    no_people_person = Person.objects.create(
+        employee_no="MCE-NO-VP",
+        name="无看人权操作员",
+        company=loop_c_env["comp_a"],
+        organization=loop_c_env["dept_a"],
+        position=loop_c_env["pos_eng"],
+    )
+    UserPersonLink.objects.create(
+        user=no_people_user, person=no_people_person, created_by=no_people_user
+    )
+    for code in (
+        "hr.dispatch_contracts",
+        "hr.view_employmentcontract",
+        "hr.add_employmentcontract",
+    ):
+        app_label, codename = code.split(".")
+        no_people_user.user_permissions.add(
+            Permission.objects.get(content_type__app_label=app_label, codename=codename)
+        )
+        grant_operation(no_people_person, code, scope="all")
+
+    _login_client(client, no_people_user, feishu_uid="no_vp_hr")
+    assert client.get("/api/v1/hr/contract-scenarios/intern-retentions").status_code == 403
+    assert client.get("/api/v1/hr/contract-scenarios/part-time-exceptions").status_code == 403
+    assert (
+        client.post(
+            f"/api/v1/hr/contract-scenarios/part-time-exceptions/{pt_req.pk}/review",
+            data=json.dumps({"decision": "REJECT", "review_note": "test"}),
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/v1/hr/contract-scenarios/cross-company-resign/preflight",
+            data=json.dumps(
+                {
+                    "person_id": internal_person.pk,
+                    "original_contract_id": internal_main.pk,
+                    "new_company_id": loop_c_env["comp_b"].pk,
+                    "new_starts_on": "2027-01-01",
+                    "termination_template_id": loop_c_env["tpl_term"].pk,
+                    "new_contract_template_id": loop_c_env["tpl_std"].pk,
+                }
+            ),
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/v1/hr/contract-scenarios/historical-backfill",
+            data=json.dumps(
+                {
+                    "items": [
+                        {
+                            "person_id": internal_person.pk,
+                            "contract_category": "MAIN",
+                            "contract_type": "劳动合同",
+                            "term_type": "fixed",
+                            "reason": "no perm",
+                        }
+                    ]
+                }
+            ),
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get("/api/v1/hr/contract-scenarios/social-security-confirmations").status_code == 403
+    )
+
+    # PM directly calling /contract-batches/dispatch -> 403
+    _login_client(client, pm_user, feishu_uid="pm_audit_disp")
+    resp_pm_disp = client.post(
+        "/api/v1/hr/contract-batches/dispatch",
+        data=json.dumps(
+            {
+                "idempotency_key": "pm-forbid-1",
+                "preview_fingerprint": "fake-fp",
+                "entry_source": "CONTRACT_MANAGEMENT",
+                "selection_mode": "UNIFIED_TEMPLATE",
+                "default_template_id": loop_c_env["tpl_part_time"].pk,
+                "items": [{"item_key": "p1", "part_time_exception_request_id": pt_req.pk}],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp_pm_disp.status_code == 403
+
+    # Non-PM without annotation.view_project calling part-time-exceptions list -> 403 (NOT 200 [])
+    plain_user = User.objects.create_user(username="plain_user_no_pm", password="pw")
+    plain_person = Person.objects.create(
+        employee_no="MCE-PLAIN",
+        name="普通无关员工",
+        company=loop_c_env["comp_a"],
+        organization=loop_c_env["dept_a"],
+        position=loop_c_env["pos_eng"],
+    )
+    UserPersonLink.objects.create(user=plain_user, person=plain_person, created_by=plain_user)
+    _login_client(client, plain_user, feishu_uid="plain_no_pm")
+    assert client.get("/api/v1/hr/contract-scenarios/part-time-exceptions").status_code == 403
+
+
+def test_audit_part_time_intra_batch_dup_concurrency_and_signature_fail_closed(
+    loop_c_env, client, monkeypatch
+):
+    """外部兼职同批重复阻断、并发已发拦截（409）、模板落款校验读存储/解析异常 fail-closed。"""
+    from modules.hr.use_cases.contract_company_resolution import (
+        validate_template_fixed_company_consistency,
+    )
+
+    pm_user, _, project_own = _make_pm_project(loop_c_env, suffix="DUP")
+    _login_client(client, loop_c_env["hr_user"], feishu_uid="hr_audit_dup")
+    pt_req = PartTimeContractExceptionRequest.objects.create(
+        project=project_own,
+        signer_name="外部并发兼职",
+        signer_identifier="id:dup_conc_001",
+        signer_mobile="13900008888",
+        signer_id_number="500101199701018888",
+        company=loop_c_env["comp_a"],
+        pay_unit=PartTimeContractExceptionRequest.PayUnit.DAILY,
+        salary_amount=Decimal("240.00"),
+        reason="项目并发防重",
+        status=PartTimeContractExceptionRequest.Status.APPROVED,
+        submitted_by=pm_user,
+        reviewed_by=loop_c_env["hr_user"],
+    )
+
+    # 1) Intra-batch duplicate part-time exception blocked
+    pf_dup = client.post(
+        "/api/v1/hr/contract-batches/preflight",
+        data=json.dumps(
+            {
+                "entry_source": "CONTRACT_MANAGEMENT",
+                "selection_mode": "UNIFIED_TEMPLATE",
+                "default_template_id": loop_c_env["tpl_part_time"].pk,
+                "items": [
+                    {
+                        "item_key": "pt-1",
+                        "part_time_exception_request_id": pt_req.pk,
+                        "field_overrides": {"合同开始日期": "2026-12-22"},
+                    },
+                    {
+                        "item_key": "pt-2",
+                        "part_time_exception_request_id": pt_req.pk,
+                        "field_overrides": {"合同开始日期": "2026-12-22"},
+                    },
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert pf_dup.status_code == 200
+    assert pf_dup.json()["blocked_count"] == 1
+    assert any("同批次存在重复纯兼职例外提报单" in b for b in pf_dup.json()["items"][1]["blockers"])
+
+    # 2) Valid single preflight -> dispatch once ok -> second dispatch with new key gets 422/409
+    pf_ok = client.post(
+        "/api/v1/hr/contract-batches/preflight",
+        data=json.dumps(
+            {
+                "entry_source": "CONTRACT_MANAGEMENT",
+                "selection_mode": "UNIFIED_TEMPLATE",
+                "default_template_id": loop_c_env["tpl_part_time"].pk,
+                "items": [
+                    {
+                        "item_key": "pt-single",
+                        "part_time_exception_request_id": pt_req.pk,
+                        "field_overrides": {"合同开始日期": "2026-12-22"},
+                    }
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert pf_ok.status_code == 200
+    fp = pf_ok.json()["preflight_fingerprint"]
+    monkeypatch.setattr(
+        "modules.hr.use_cases.contract_batch_dispatch._enqueue_dispatch_items",
+        lambda ids: None,
+    )
+    disp1 = client.post(
+        "/api/v1/hr/contract-batches/dispatch",
+        data=json.dumps(
+            {
+                "idempotency_key": "pt-conc-key-1",
+                "preview_fingerprint": fp,
+                "entry_source": "CONTRACT_MANAGEMENT",
+                "selection_mode": "UNIFIED_TEMPLATE",
+                "default_template_id": loop_c_env["tpl_part_time"].pk,
+                "items": [
+                    {
+                        "item_key": "pt-single",
+                        "part_time_exception_request_id": pt_req.pk,
+                        "field_overrides": {"合同开始日期": "2026-12-22"},
+                    }
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert disp1.status_code == 200
+    assert disp1.json()["items"][0]["part_time_exception_request_id"] == pt_req.pk
+
+    disp2 = client.post(
+        "/api/v1/hr/contract-batches/dispatch",
+        data=json.dumps(
+            {
+                "idempotency_key": "pt-conc-key-2",
+                "preview_fingerprint": fp,
+                "entry_source": "CONTRACT_MANAGEMENT",
+                "selection_mode": "UNIFIED_TEMPLATE",
+                "default_template_id": loop_c_env["tpl_part_time"].pk,
+                "items": [
+                    {
+                        "item_key": "pt-single",
+                        "part_time_exception_request_id": pt_req.pk,
+                        "field_overrides": {"合同开始日期": "2026-12-22"},
+                    }
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert disp2.status_code in {409, 422}
+
+    # 3) validate_template_fixed_company_consistency fails closed on missing/corrupt storage
+    broken_ver = loop_c_env["ver_std"]
+    orig_path = broken_ver.source_file_path
+    broken_ver.source_file_path = "hr/templates/nonexistent-missing.docx"
+    ok_check, err_msg = validate_template_fixed_company_consistency(
+        broken_ver,
+        expected_company_id=loop_c_env["comp_a"].pk,
+        expected_company_name=loop_c_env["comp_a"].organization_name,
+    )
+    broken_ver.source_file_path = orig_path
+    assert ok_check is False
+    assert "SIGNATURE_COMPANY_CHECK_FAILED" in err_msg
+
+
+def test_audit_tc15_draft_blocked_salary_masked_tc17_future_renewal_and_tc24_natural_expiry(
+    loop_c_env, client
+):
+    """TC-15 未核定拦截与薪资脱敏；TC-17 未来续签不改当前主体；TC-24 自然到期保留原结束日。"""
+    _login_client(client, loop_c_env["hr_user"], feishu_uid="hr_audit_tcs")
+    p_intern, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-AUDIT-RET",
+        name="未核定留任生",
+        company=loop_c_env["comp_a"],
+        employment_type="STUDENT_INTERN",
+    )
+    draft = InternRetentionContractDraft.objects.create(
+        person=p_intern,
+        approval_instance_key="APPR-AUDIT-DRAFT",
+        target_company=loop_c_env["comp_a"],
+        verified_effective_days=Decimal("65.25"),
+        deducted_months=Decimal("3.0000"),
+        suggested_probation_display="/",
+        confirmed_regular_salary=Decimal("9200.00"),
+        status=InternRetentionContractDraft.Status.DRAFT,
+    )
+
+    # DRAFT cannot pass preflight
+    pf_draft = client.post(
+        "/api/v1/hr/contract-batches/preflight",
+        data=json.dumps(
+            {
+                "entry_source": "CONTRACT_MANAGEMENT",
+                "selection_mode": "UNIFIED_TEMPLATE",
+                "default_template_id": loop_c_env["tpl_std"].pk,
+                "items": [{"item_key": "draft-1", "intern_retention_draft_id": draft.pk}],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert pf_draft.status_code == 200
+    assert pf_draft.json()["items"][0]["blocked"] is True
+    assert any("尚未完成人事核定" in b for b in pf_draft.json()["items"][0]["blockers"])
+
+    # Without hr.view_person_salary, list_intern_retention_drafts masks salary to None
+    lst_no_sal = client.get(
+        f"/api/v1/hr/contract-scenarios/intern-retentions?search={p_intern.employee_no}"
+    )
+    assert lst_no_sal.status_code == 200
+    assert lst_no_sal.json()["items"][0]["confirmed_regular_salary"] is None
+
+    # TC-17: Pre-signed future renewal under Company B does NOT change current IN_SERVICE Company A
+    p_fut, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-AUDIT-FUT",
+        name="提前续签员工",
+        company=loop_c_env["comp_b"],
+    )
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "person_id": p_fut.pk,
+            "company_id": loop_c_env["comp_a"].pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "signed_at": "2026-01-01T10:00:00+08:00",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2026-12-31"},
+        },
+    )
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "person_id": p_fut.pk,
+            "company_id": loop_c_env["comp_b"].pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "signed_at": "2026-12-15T10:00:00+08:00",
+            "terms": {"term_type": "fixed", "starts_on": "2027-01-01", "ends_on": "2029-12-31"},
+        },
+    )
+    res_now = resolve_contract_company_for_event(
+        p_fut.pk, event_type=EVENT_IN_SERVICE, as_of_date=date(2026, 12, 20)
+    )
+    assert res_now["ok"] is True
+    assert res_now["company_id"] == loop_c_env["comp_a"].pk
+
+    # TC-24: Naturally expired contract keeps original end date (state == "expired")
+    expired_exec = contract_execution(
+        "signed",
+        {"term_type": "fixed", "starts_on": "2024-01-01", "ends_on": "2026-12-31"},
+        today=date(2027, 1, 2),
+    )
+    assert expired_exec["state"] == "expired"
+    assert expired_exec["ends_on"] == date(2026, 12, 31)

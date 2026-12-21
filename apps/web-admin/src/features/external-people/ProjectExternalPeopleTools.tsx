@@ -15,10 +15,10 @@ export function ProjectExternalPeopleTools({ projectId, onDenied, onApplied }: {
   }, [state.error, onDenied]);
   return <Flex wrap gap={8}>
     {state.data?.can_reconcile && <Button onClick={() => setOpen(true)}>历史外部人员补齐</Button>}
-    {state.data?.can_reconcile && <Button onClick={() => setPtOpen(true)}>提报纯兼职例外签约</Button>}
+    {state.data?.can_submit_part_time_exception && <Button onClick={() => setPtOpen(true)}>提报纯兼职例外签约</Button>}
     {state.error && <ResourceState error={state.error} reload={state.reload} />}
     {open && state.data?.can_reconcile && <ReconcileDialog key={projectId} projectId={projectId} onClose={() => setOpen(false)} onDenied={error => { setOpen(false); state.deny(error); onDenied(error); }} onApplied={() => { setOpen(false); onApplied(); }} />}
-    {ptOpen && state.data?.can_reconcile && <PartTimeExceptionSubmitDialog key={`pt-${projectId}`} projectId={projectId} onClose={() => setPtOpen(false)} onDenied={error => { setPtOpen(false); state.deny(error); onDenied(error); }} />}
+    {ptOpen && state.data?.can_submit_part_time_exception && <PartTimeExceptionSubmitDialog key={`pt-${projectId}`} projectId={projectId} onClose={() => setPtOpen(false)} onDenied={error => { setPtOpen(false); state.deny(error); onDenied(error); }} />}
   </Flex>;
 }
 
@@ -102,6 +102,9 @@ function PartTimeExceptionSubmitDialog({
         title="仅提报待人事审核，无直接发合同或电子签章权限"
         description="纯兼职默认免签；提报后将进入人事「兼职例外待审」队列，由人事核实身份与首签甲方后再决定是否发放兼职协议，不会创建内部候选人或员工档案。"
       />
+      {extState.error && (
+        <Alert type="error" showIcon title={extState.error.message} style={{ marginBottom: 12 }} />
+      )}
       {mutation.error && (
         <Alert type="error" showIcon title={mutation.error.message} style={{ marginBottom: 12 }} />
       )}

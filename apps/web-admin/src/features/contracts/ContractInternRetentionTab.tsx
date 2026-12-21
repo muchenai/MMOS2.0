@@ -36,6 +36,13 @@ const SOURCE_LABELS: Record<string, string> = {
   MANUAL_IMPORT: '人工核定导入',
 };
 
+function formatDeductedMonths(value: string | null | undefined): string {
+  if (!value) return '—';
+  const num = Number(value);
+  if (!Number.isFinite(num)) return value;
+  return num.toFixed(2).replace(/\.?0+$/, '');
+}
+
 export interface ContractInternRetentionTabProps {
   canDispatch: boolean;
   onDispatchDraft: (seed: BatchDispatchSeedPerson) => void;
@@ -63,6 +70,8 @@ export function ContractInternRetentionTab({
 
   const [editing, setEditing] = useState<InternRetentionDraft | null>(null);
   const [form] = Form.useForm<EditDraftValues>();
+  const editStatus = Form.useWatch('status', form);
+  const requireConfirmedForReady = editStatus === 'READY';
   const saveMut = useMutation();
 
   const loadList = useCallback(
@@ -86,7 +95,16 @@ export function ContractInternRetentionTab({
   );
   const optionsState = useResource(loadOptions, { refreshOnPermissionsChanged: true });
 
+  function closeDrawer() {
+    if (saveMut.pending) return;
+    form.resetFields();
+    saveMut.reset();
+    setEditing(null);
+  }
+
   function openEdit(row: InternRetentionDraft) {
+    form.resetFields();
+    saveMut.reset();
     setEditing(row);
     form.setFieldsValue({
       target_company_id: row.target_company_id ?? undefined,
@@ -135,6 +153,8 @@ export function ContractInternRetentionTab({
         }),
       () => {
         message.success('实习留任草稿核定已保存');
+        form.resetFields();
+        saveMut.reset();
         setEditing(null);
         listState.reload();
       },
@@ -168,7 +188,7 @@ export function ContractInternRetentionTab({
       title: '抵扣月数',
       dataIndex: 'deducted_months',
       width: 100,
-      render: v => (v ? `${v} 月` : '—'),
+      render: (v: string | null | undefined) => (v ? `${formatDeductedMonths(v)} 月` : '—'),
     },
     {
       title: '建议试用期',
@@ -327,9 +347,7 @@ export function ContractInternRetentionTab({
         open={Boolean(editing)}
         title={editing ? `核定实习留任草稿：${editing.person_name}` : '核定实习留任草稿'}
         size={520}
-        onClose={() => {
-          if (!saveMut.pending) setEditing(null);
-        }}
+        onClose={closeDrawer}
         destroyOnHidden
         extra={
           <Button type="primary" loading={saveMut.pending} onClick={() => form.submit()}>
@@ -351,7 +369,7 @@ export function ContractInternRetentionTab({
             showIcon
             style={{ marginBottom: 12 }}
             title={`系统测算建议试用期：${editing.suggested_probation_display || '出勤缺失待补'}`}
-            description={`当前有效出勤（不含加班）：${editing.verified_effective_days ?? '未核定'} 天，已剔除加班 ${editing.overtime_hours_excluded} 小时，折算抵扣 ${editing.deducted_months ?? '—'} 月。绝不沿用实习日薪或薪资证明金额。`}
+            description={`当前有效出勤（不含加班）：${editing.verified_effective_days ?? '未核定'} 天，已剔除加班 ${editing.overtime_hours_excluded} 小时，折算抵扣 ${formatDeductedMonths(editing.deducted_months)} 月。绝不沿用实习日薪或薪资证明金额。`}
           />
         )}
         <Form form={form} layout="vertical" disabled={saveMut.pending} onFinish={handleSave}>
@@ -368,14 +386,22 @@ export function ContractInternRetentionTab({
           <Form.Item
             label="人事核定试用期（满 65.25 天填 /）"
             name="confirmed_probation_months"
-            rules={[{ required: true, message: '请填写人事核定试用期（免试用填 /）' }]}
+            rules={
+              requireConfirmedForReady
+                ? [{ required: true, whitespace: true, message: '请填写人事核定试用期（免试用填 /）' }]
+                : undefined
+            }
           >
             <Input placeholder="例如：/ 或 1 或 1.50" />
           </Form.Item>
           <Form.Item
             label="人事核定转正基本工资（元/月）"
             name="confirmed_regular_salary"
-            rules={[{ required: true, message: '请填写核定转正基本工资' }]}
+            rules={
+              requireConfirmedForReady
+                ? [{ required: true, message: '请填写核定转正基本工资' }]
+                : undefined
+            }
           >
             <InputNumber min={1} precision={2} style={{ width: '100%' }} />
           </Form.Item>
@@ -385,7 +411,11 @@ export function ContractInternRetentionTab({
           <Form.Item
             label="留任合同约定开始日期"
             name="agreed_start_date"
-            rules={[{ required: true, message: '请填写留任合同约定开始日期' }]}
+            rules={
+              requireConfirmedForReady
+                ? [{ required: true, message: '请填写留任合同约定开始日期' }]
+                : undefined
+            }
           >
             <Input type="date" />
           </Form.Item>

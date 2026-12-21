@@ -692,8 +692,19 @@ def compute_intern_probation_deduction(
     return deducted, f"{rem_2dp:.2f}"
 
 
+def _can_view_retention_salary(actor, person_id: int) -> bool:
+    if iam.business_permissions_enabled():
+        from ..services import can_access_person_sensitive_field
+
+        return can_access_person_sensitive_field(actor, person_id, "hr.view_person_salary")
+    return bool(getattr(actor, "is_superuser", False) or actor.has_perm("hr.view_person_salary"))
+
+
 def _serialize_intern_retention_draft(
-    draft: InternRetentionContractDraft, *, created: bool = False
+    draft: InternRetentionContractDraft,
+    *,
+    created: bool = False,
+    include_salary: bool = True,
 ) -> dict[str, Any]:
     return {
         "id": draft.pk,
@@ -723,12 +734,12 @@ def _serialize_intern_retention_draft(
         "confirmed_probation_months": draft.confirmed_probation_months or "",
         "confirmed_regular_salary": (
             f"{draft.confirmed_regular_salary:.2f}"
-            if draft.confirmed_regular_salary is not None
+            if include_salary and draft.confirmed_regular_salary is not None
             else None
         ),
         "confirmed_probation_salary": (
             f"{draft.confirmed_probation_salary:.2f}"
-            if draft.confirmed_probation_salary is not None
+            if include_salary and draft.confirmed_probation_salary is not None
             else None
         ),
         "agreed_start_date": draft.agreed_start_date,
@@ -840,7 +851,7 @@ def list_intern_retention_drafts(
     limit: int = 20,
 ) -> dict[str, Any]:
     _require_batch_view(actor)
-    visible_people_qs, _ = _visible_people_scope_and_qs(actor, allow_contract_view_fallback=True)
+    visible_people_qs, _ = _visible_people_scope_and_qs(actor)
     qs = InternRetentionContractDraft.objects.select_related("person", "target_company").filter(
         person_id__in=visible_people_qs.values("pk")
     )
@@ -859,7 +870,12 @@ def list_intern_retention_drafts(
         "total": total,
         "offset": offset,
         "limit": limit,
-        "items": [_serialize_intern_retention_draft(r) for r in rows],
+        "items": [
+            _serialize_intern_retention_draft(
+                r, include_salary=_can_view_retention_salary(actor, r.person_id)
+            )
+            for r in rows
+        ],
     }
 
 
@@ -879,15 +895,24 @@ def create_intern_retention_draft(actor, payload: dict[str, Any]) -> dict[str, A
         raise HttpError(422, "缺少留任审批单号 approval_instance_key")
 
     source_contract_id = payload.get("source_intern_contract_id")
+    src_c: EmploymentContract | None = None
     if source_contract_id is not None:
         src_c = EmploymentContract.objects.filter(pk=source_contract_id, status="ACTIVE").first()
         if src_c is None:
             raise HttpError(404, "关联的原实习主合同不存在")
-        src_pid = (src_c.details or {}).get("person_id")
-        if src_pid != person.pk and str(src_pid) != str(person.pk):
-            raise HttpError(422, "原实习主合同与目标员工不匹配")
+        src_det = src_c.details or {}
+        src_pid = src_det.get("person_id")
+        if (src_pid != person.pk and str(src_pid) != str(person.pk)) or is_main_contract(
+            src_det
+        ) is not True:
+            raise HttpError(422, "原实习主合同必须归属目标员工且为有效主合同")
 
-    target_company_id = payload.get("target_company_id") or person.company_id
+    # §1.3 多公司主体零兜底：仅取显式指定或原实习主合同甲方，严禁回退 person.company_id
+    target_company_id = payload.get("target_company_id")
+    if target_company_id is None and src_c is not None:
+        src_cid = (src_c.details or {}).get("company_id")
+        if isinstance(src_cid, int):
+            target_company_id = src_cid
     if (
         target_company_id is not None
         and not Organization.objects.filter(pk=target_company_id).exists()
@@ -998,6 +1023,12 @@ def update_intern_retention_draft(actor, draft_id: int, payload: dict[str, Any])
             ).first()
             if src_c is None:
                 raise HttpError(404, "关联的原实习主合同不存在")
+            src_det = src_c.details or {}
+            src_pid = src_det.get("person_id")
+            if (
+                src_pid != draft.person_id and str(src_pid) != str(draft.person_id)
+            ) or is_main_contract(src_det) is not True:
+                raise HttpError(422, "关联的原实习主合同必须归属当前员工且为有效主合同")
             draft.source_intern_contract_id = src_c.pk
 
         if "verified_effective_days" in payload and payload["verified_effective_days"] is not None:
@@ -1364,17 +1395,24 @@ def list_part_time_exception_requests(
         "project", "external_subject", "company"
     )
     if can_hr_view:
+        _visible_people_scope_and_qs(actor)
         if project_id is not None:
             qs = qs.filter(project_id=project_id)
     else:
+        from modules.annotation import services as annotation_services
+
         actor_pid = iam.active_person_id(actor)
+        if actor_pid is None:
+            raise PermissionDenied
         if project_id is not None:
             _require_project_pm_access(actor, project_id)
             qs = qs.filter(project_id=project_id)
-        elif actor_pid is not None:
-            qs = qs.filter(project__pm_id=actor_pid)
         else:
-            raise PermissionDenied
+            vis_projects = annotation_services.visible_projects(actor)
+            pm_project_ids = list(vis_projects.filter(pm_id=actor_pid).values_list("pk", flat=True))
+            if not pm_project_ids:
+                raise PermissionDenied
+            qs = qs.filter(project_id__in=pm_project_ids)
 
     if status:
         qs = qs.filter(status=status.strip().upper())
@@ -1399,6 +1437,7 @@ def review_part_time_exception_request(
     actor, request_id: int, payload: dict[str, Any]
 ) -> dict[str, Any]:
     _require_dispatch(actor)
+    _visible_people_scope_and_qs(actor)
     decision = str(payload["decision"]).strip().upper()
     review_note = str(payload.get("review_note") or "").strip()[:500]
 
@@ -1639,6 +1678,28 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
 
         # 评估是否缺失关键依据 -> 落库为 pending_review=True
         pending_reasons: list[str] = []
+        replaces_id = row.get("replaces_contract_id")
+        if replaces_id is not None:
+            rep_orig = EmploymentContract.objects.filter(pk=replaces_id, status="ACTIVE").first()
+            if (
+                rep_orig is None
+                or str((rep_orig.details or {}).get("person_id")) != str(person.pk)
+                or is_main_contract(rep_orig.details or {}) is not True
+            ):
+                error_count += 1
+                results.append(
+                    {
+                        "index": idx,
+                        "outcome": "error",
+                        "contract_id": None,
+                        "person_id": person.pk,
+                        "employee_no": person.employee_no or "",
+                        "pending_review": False,
+                        "message": "指定的被替换原主合同不存在、非本人归属或非主合同",
+                    }
+                )
+                continue
+
         terminates_id = row.get("terminates_contract_id")
         term_eff_on = row.get("termination_effective_on")
         if contract_category == "MAIN" and company_id is None:
@@ -1657,6 +1718,25 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
                 ):
                     pending_reasons.append("指定的原主合同不存在、非本人或非主合同")
                     terminates_id = None
+                elif term_eff_on is not None:
+                    orig_terms = (target_orig.details or {}).get("terms") or {}
+                    orig_starts = _parse_date_flexible(
+                        orig_terms.get("starts_on") if isinstance(orig_terms, dict) else None
+                    )
+                    if orig_starts is not None and term_eff_on < orig_starts:
+                        error_count += 1
+                        results.append(
+                            {
+                                "index": idx,
+                                "outcome": "error",
+                                "contract_id": None,
+                                "person_id": person.pk,
+                                "employee_no": person.employee_no or "",
+                                "pending_review": False,
+                                "message": "纸质解除协议终止生效日不能早于原主合同开始日期",
+                            }
+                        )
+                        continue
             if term_eff_on is None:
                 pending_reasons.append("缺少纸质解除协议实际终止生效日")
 
@@ -1692,6 +1772,8 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
             target_path = f"hr/historical-backfill/{person.pk}/{uuid4().hex}_{pdf_sha256[:16]}.pdf"
             saved_path = default_storage.save(target_path, ContentFile(pdf_bytes))
 
+        dup_locked_hit: EmploymentContract | None = None
+        contract: EmploymentContract | None = None
         try:
             with transaction.atomic():
                 Person.objects.select_for_update().filter(pk=person.pk).first()
@@ -1703,100 +1785,105 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
                     contract_type=contract_type,
                 )
                 if dup_locked is not None:
-                    if saved_path:
-                        with suppress(Exception):
-                            default_storage.delete(saved_path)
-                    duplicate_count += 1
-                    results.append(
-                        {
-                            "index": idx,
-                            "outcome": "duplicate",
-                            "contract_id": dup_locked.pk,
-                            "person_id": person.pk,
-                            "employee_no": person.employee_no or "",
-                            "pending_review": bool(
-                                (dup_locked.details or {}).get("pending_review")
-                            ),
-                            "message": "命中并发幂等去重，未重复归档",
-                        }
-                    )
-                    continue
-
-                signed_at = row.get("signed_at")
-                details: dict[str, Any] = {
-                    "source": HISTORICAL_SOURCE,
-                    "person_id": person.pk,
-                    "employee_no": person.employee_no,
-                    "request_key": req_key or uuid4().hex,
-                    "company_id": company_id,
-                    "affiliation": affiliation,
-                    "contract_category": contract_category,
-                    "contract_type": contract_type,
-                    "contract_number": contract_number,
-                    "contract_form": str(row.get("contract_form") or "纸质扫描件").strip(),
-                    "signed_at": signed_at.isoformat() if signed_at else None,
-                    "signing_status": "signed" if signed_at else "unknown",
-                    "replaces_contract_id": row.get("replaces_contract_id"),
-                    "terminates_contract_id": terminates_id,
-                    "termination_effective_on": term_eff_on.isoformat() if term_eff_on else None,
-                    "pending_review": pending_review,
-                    "pending_review_reason": pending_reason_str,
-                    "terms": {
-                        "term_type": term_type,
-                        "starts_on": starts_on.isoformat() if starts_on else None,
-                        "ends_on": None
-                        if term_type == "open_ended"
-                        else (ends_on.isoformat() if ends_on else None),
-                    },
-                }
-                if saved_path and pdf_sha256:
-                    details["pdf_path"] = saved_path
-                    details["pdf_sha256"] = pdf_sha256
-
-                contract = EmploymentContract.objects.create(status="ACTIVE", details=details)
-                apply_historical_contract_exit(contract, contract.details)
-
-                # 有效纸质解除扫描件联动写入原主合同终止生效日（绝不触碰保密协议）
-                if (
-                    contract_category == "TERMINATION"
-                    and not pending_review
-                    and terminates_id is not None
-                    and term_eff_on is not None
-                ):
-                    orig = (
-                        EmploymentContract.objects.select_for_update(of=("self",))
-                        .filter(pk=terminates_id, status="ACTIVE")
-                        .first()
-                    )
-                    if orig is not None and is_main_contract(orig.details or {}) is True:
-                        o_det = dict(orig.details or {})
-                        o_terms = dict(o_det.get("terms") or {})
-                        o_terms["termination_effective_on"] = term_eff_on.isoformat()
-                        o_terms["termination_source"] = "paper_termination_backfill"
-                        o_terms["revision"] = int(o_terms.get("revision") or 0) + 1
-                        o_det["terms"] = o_terms
-                        o_det["terminated_by_contract_id"] = contract.pk
-                        orig.details = o_det
-                        orig.save(update_fields=["details", "updated_at"])
-
-                audit_services.record_business_operation(
-                    actor=actor,
-                    action="employment_contract.historical_added",
-                    object_type="employment_contract",
-                    object_id=contract.pk,
-                    after={
+                    dup_locked_hit = dup_locked
+                else:
+                    signed_at = row.get("signed_at")
+                    details: dict[str, Any] = {
+                        "source": HISTORICAL_SOURCE,
                         "person_id": person.pk,
+                        "employee_no": person.employee_no,
+                        "request_key": req_key or uuid4().hex,
                         "company_id": company_id,
+                        "affiliation": affiliation,
                         "contract_category": contract_category,
-                        "has_original": bool(saved_path),
-                    },
-                    reason=str(row["reason"]).strip()[:200],
-                )
+                        "contract_type": contract_type,
+                        "contract_number": contract_number,
+                        "contract_form": str(row.get("contract_form") or "纸质扫描件").strip(),
+                        "signed_at": signed_at.isoformat() if signed_at else None,
+                        "signing_status": "signed" if signed_at else "unknown",
+                        "replaces_contract_id": replaces_id,
+                        "terminates_contract_id": terminates_id,
+                        "termination_effective_on": term_eff_on.isoformat()
+                        if term_eff_on
+                        else None,
+                        "pending_review": pending_review,
+                        "pending_review_reason": pending_reason_str,
+                        "terms": {
+                            "term_type": term_type,
+                            "starts_on": starts_on.isoformat() if starts_on else None,
+                            "ends_on": None
+                            if term_type == "open_ended"
+                            else (ends_on.isoformat() if ends_on else None),
+                        },
+                    }
+                    if saved_path and pdf_sha256:
+                        details["pdf_path"] = saved_path
+                        details["pdf_sha256"] = pdf_sha256
+
+                    contract = EmploymentContract.objects.create(status="ACTIVE", details=details)
+                    apply_historical_contract_exit(contract, contract.details)
+
+                    # 有效纸质解除扫描件联动写入原主合同终止生效日（绝不触碰保密协议）
+                    if (
+                        contract_category == "TERMINATION"
+                        and not pending_review
+                        and terminates_id is not None
+                        and term_eff_on is not None
+                    ):
+                        orig = (
+                            EmploymentContract.objects.select_for_update(of=("self",))
+                            .filter(pk=terminates_id, status="ACTIVE")
+                            .first()
+                        )
+                        if orig is not None and is_main_contract(orig.details or {}) is True:
+                            o_det = dict(orig.details or {})
+                            o_terms = dict(o_det.get("terms") or {})
+                            o_terms["termination_effective_on"] = term_eff_on.isoformat()
+                            o_terms["termination_source"] = "paper_termination_backfill"
+                            o_terms["revision"] = int(o_terms.get("revision") or 0) + 1
+                            o_det["terms"] = o_terms
+                            o_det["terminated_by_contract_id"] = contract.pk
+                            orig.details = o_det
+                            orig.save(update_fields=["details", "updated_at"])
+
+                    audit_services.record_business_operation(
+                        actor=actor,
+                        action="employment_contract.historical_added",
+                        object_type="employment_contract",
+                        object_id=contract.pk,
+                        after={
+                            "person_id": person.pk,
+                            "company_id": company_id,
+                            "contract_category": contract_category,
+                            "has_original": bool(saved_path),
+                        },
+                        reason=str(row["reason"]).strip()[:200],
+                    )
         except Exception:
             if saved_path:
                 with suppress(Exception):
                     default_storage.delete(saved_path)
             raise
+
+        if dup_locked_hit is not None:
+            if saved_path:
+                with suppress(Exception):
+                    default_storage.delete(saved_path)
+            duplicate_count += 1
+            results.append(
+                {
+                    "index": idx,
+                    "outcome": "duplicate",
+                    "contract_id": dup_locked_hit.pk,
+                    "person_id": person.pk,
+                    "employee_no": person.employee_no or "",
+                    "pending_review": bool((dup_locked_hit.details or {}).get("pending_review")),
+                    "message": "命中并发幂等去重，未重复归档",
+                }
+            )
+            continue
+
+        assert contract is not None
 
         if pending_review:
             pending_review_count += 1
@@ -1876,7 +1963,7 @@ def list_missing_main_contracts(
     """查询应签在职人员中缺有效主合同的提醒名单；自动排除默认免签的纯兼职。"""
 
     _require_batch_view(actor)
-    visible_people_qs, _ = _visible_people_scope_and_qs(actor, allow_contract_view_fallback=True)
+    visible_people_qs, _ = _visible_people_scope_and_qs(actor)
     qs = visible_people_qs.filter(employment_status=Person.EmploymentStatus.EMPLOYED)
     term = search.strip()
     if term:
@@ -1892,23 +1979,35 @@ def list_missing_main_contracts(
     effective_by_person = effective_signed_main_contract_types(
         [p.pk for p in candidates], as_of=today
     )
-    # 已批准/已发单的纯兼职例外提报人员（若有绑定内部人或编号则不再免签）
-    approved_pt_names = set(
-        PartTimeContractExceptionRequest.objects.filter(
-            status__in=[
-                PartTimeContractExceptionRequest.Status.APPROVED,
-                PartTimeContractExceptionRequest.Status.DISPATCHED,
-            ]
-        ).values_list("signer_name", flat=True)
-    )
+    # 已批准/已发单的纯兼职例外提报：按员工编号/外部主库编码/合同 person_id 精确匹配（禁同名）
+    approved_pt_person_ids: set[int] = set()
+    approved_pt_codes: set[str] = set()
+    for pt_req in PartTimeContractExceptionRequest.objects.select_related(
+        "external_subject", "dispatched_contract"
+    ).filter(
+        status__in=[
+            PartTimeContractExceptionRequest.Status.APPROVED,
+            PartTimeContractExceptionRequest.Status.DISPATCHED,
+        ]
+    ):
+        if pt_req.dispatched_contract_id and isinstance(pt_req.dispatched_contract.details, dict):
+            dc_pid = pt_req.dispatched_contract.details.get("person_id")
+            if isinstance(dc_pid, int):
+                approved_pt_person_ids.add(dc_pid)
+        if pt_req.external_subject_id and pt_req.external_subject.subject_code:
+            approved_pt_codes.add(pt_req.external_subject.subject_code.strip())
 
     missing_items: list[dict[str, Any]] = []
     for p in candidates:
         if effective_by_person.get(p.pk):
             continue
         norm_type = normalize_onboarding_employment_type(p.employment_type or "")
-        # 纯兼职默认免签，除非已存在已批准的纯兼职例外提报
-        if norm_type == "PART_TIME_LABOR" and p.name not in approved_pt_names:
+        # 纯兼职默认免签，除非已存在精确关联的已批准纯兼职例外提报
+        emp_no_clean = (p.employee_no or "").strip()
+        is_approved_pt = p.pk in approved_pt_person_ids or (
+            bool(emp_no_clean) and emp_no_clean in approved_pt_codes
+        )
+        if norm_type == "PART_TIME_LABOR" and not is_approved_pt:
             continue
         missing_items.append(
             {
@@ -2122,7 +2221,7 @@ def list_social_security_confirmations(
     limit: int = 20,
 ) -> dict[str, Any]:
     _require_batch_view(actor)
-    visible_people_qs, _ = _visible_people_scope_and_qs(actor, allow_contract_view_fallback=True)
+    visible_people_qs, _ = _visible_people_scope_and_qs(actor)
     if person_id is not None:
         _assert_person_visible(visible_people_qs, person_id)
     visible_ids = list(visible_people_qs.values_list("pk", flat=True))

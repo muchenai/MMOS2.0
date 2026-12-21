@@ -349,6 +349,7 @@ def resolve_contract_company_for_event(
         company_ids = sorted(
             {int(r["company_id"]) for r in candidates if isinstance(r["company_id"], int)}
         )
+        has_missing_company = any(not isinstance(r["company_id"], int) for r in candidates)
         if not company_ids:
             return {
                 "ok": False,
@@ -361,6 +362,20 @@ def resolve_contract_company_for_event(
                 "signing_entity_config_id": None,
                 "source_contract_id": candidates[-1]["contract_id"],
                 "candidate_company_ids": [],
+            }
+        if has_missing_company:
+            return {
+                "ok": False,
+                "error_code": "AMBIGUOUS_COMPANY",
+                "error_message": (
+                    f"{ambiguous_msg}（存在缺少甲方公司记录的同期有效主合同，无法排除主体冲突），"
+                    "已暂停交人事核对"
+                ),
+                "company_id": None,
+                "company_name": "",
+                "signing_entity_config_id": None,
+                "source_contract_id": None,
+                "candidate_company_ids": company_ids,
             }
         if len(company_ids) > 1:
             names = dict(
@@ -650,17 +665,26 @@ def validate_template_fixed_company_consistency(
     if raw is None:
         storage_key = (getattr(template_version, "source_file_path", "") or "").strip()
         if not storage_key:
-            return True, ""
+            return (
+                False,
+                "SIGNATURE_COMPANY_CHECK_FAILED：合同模板缺少源文件存储路径，无法校验落款公司一致性",
+            )
         try:
             with default_storage.open(storage_key, "rb") as stream:
                 raw = stream.read()
         except Exception:
-            return True, ""
+            return (
+                False,
+                "SIGNATURE_COMPANY_CHECK_FAILED：读取合同模板源文件失败，已阻断发单（Fail-Closed）",
+            )
 
     try:
         plain_text = _extract_docx_all_text(raw)
     except Exception:
-        return True, ""
+        return (
+            False,
+            "SIGNATURE_COMPANY_CHECK_FAILED：解析合同模板正文失败，无法校验固定公司落款一致性（Fail-Closed）",
+        )
 
     static_text = _PLACEHOLDER_STRIP_RE.sub("", plain_text)
     if not static_text.strip():

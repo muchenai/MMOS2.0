@@ -381,6 +381,9 @@ def handle_write_result(actor, command_id: str, reference: dict):
         _visible_people_scope_and_qs,
     )
     from .use_cases.contract_scenarios import (
+        _can_backfill_historical,
+        _can_view_retention_salary,
+        _require_project_pm_access,
         _serialize_intern_retention_draft,
         _serialize_part_time_exception,
         _serialize_social_security_confirmation,
@@ -415,8 +418,13 @@ def handle_write_result(actor, command_id: str, reference: dict):
             pk=reference["draft_id"]
         )
         _assert_person_visible(visible_people_qs, draft.person_id)
-        return _serialize_intern_retention_draft(draft, created=False)
+        return _serialize_intern_retention_draft(
+            draft,
+            created=False,
+            include_salary=_can_view_retention_salary(actor, draft.person_id),
+        )
     if command_id == "hr.contract-scenarios.part-time-exceptions.submit":
+        _require_project_pm_access(actor, int(reference["project_id"]))
         reqs = list(
             PartTimeContractExceptionRequest.objects.select_related(
                 "project", "external_subject", "company"
@@ -443,6 +451,7 @@ def handle_write_result(actor, command_id: str, reference: dict):
         }
     if command_id == "hr.contract-scenarios.part-time-exceptions.review":
         _require_dispatch(actor)
+        _visible_people_scope_and_qs(actor)
         req = PartTimeContractExceptionRequest.objects.select_related(
             "project", "external_subject", "company"
         ).get(pk=reference["request_id"])
@@ -451,6 +460,11 @@ def handle_write_result(actor, command_id: str, reference: dict):
         )
         return _serialize_part_time_exception(req, names=names)
     if command_id == "hr.contract-scenarios.historical-backfill":
+        from django.core.exceptions import PermissionDenied
+
+        if not _can_backfill_historical(actor):
+            raise PermissionDenied
+        _visible_people_scope_and_qs(actor)
         return {
             "bound_count": int(reference.get("bound_count", 0)),
             "pending_review_count": int(reference.get("pending_review_count", 0)),

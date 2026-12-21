@@ -80,13 +80,24 @@ export function ContractPartTimeExceptionsTab({
   );
   const optionsState = useResource(loadOptions, { refreshOnPermissionsChanged: true });
 
+  function closeDrawer() {
+    if (reviewMut.pending) return;
+    form.resetFields();
+    reviewMut.reset();
+    setReviewing(null);
+  }
+
   function openReview(row: PartTimeException) {
+    form.resetFields();
+    reviewMut.reset();
     setReviewing(row);
     form.setFieldsValue({
       decision: 'APPROVE',
       company_id: row.company_id ?? undefined,
       signer_name: row.signer_name,
-      signer_address: row.signer_address,
+      signer_mobile: '',
+      signer_id_number: '',
+      signer_address: row.signer_address || '',
       pay_unit:
         row.pay_unit === 'HOURLY' || row.pay_unit === 'MONTHLY' ? row.pay_unit : 'DAILY',
       salary_amount: row.salary_amount ? Number(row.salary_amount) : undefined,
@@ -96,23 +107,31 @@ export function ContractPartTimeExceptionsTab({
 
   async function handleReview(values: ReviewFormValues) {
     if (!reviewing) return;
+    const payload =
+      values.decision === 'REJECT'
+        ? {
+            decision: 'REJECT' as const,
+            review_note: values.review_note ?? '',
+          }
+        : {
+            decision: 'APPROVE' as const,
+            company_id: values.company_id ?? null,
+            signer_name: values.signer_name,
+            signer_mobile: values.signer_mobile?.trim() || undefined,
+            signer_id_number: values.signer_id_number?.trim() || undefined,
+            signer_address: values.signer_address,
+            pay_unit: values.pay_unit,
+            salary_amount: values.salary_amount ?? null,
+            review_note: values.review_note ?? '',
+          };
     await reviewMut.run(
-      () =>
-        contractScenariosApi.reviewPartTimeException(reviewing.id, {
-          decision: values.decision,
-          company_id: values.company_id ?? null,
-          signer_name: values.signer_name,
-          signer_mobile: values.signer_mobile || undefined,
-          signer_id_number: values.signer_id_number || undefined,
-          signer_address: values.signer_address,
-          pay_unit: values.pay_unit,
-          salary_amount: values.salary_amount ?? null,
-          review_note: values.review_note ?? '',
-        }),
+      () => contractScenariosApi.reviewPartTimeException(reviewing.id, payload),
       () => {
         message.success(
           values.decision === 'APPROVE' ? '已批准该纯兼职例外提报' : '已驳回该纯兼职例外提报',
         );
+        form.resetFields();
+        reviewMut.reset();
         setReviewing(null);
         listState.reload();
       },
@@ -264,9 +283,7 @@ export function ContractPartTimeExceptionsTab({
         open={Boolean(reviewing)}
         title={reviewing ? `审核纯兼职例外提报：${reviewing.signer_name}` : '审核纯兼职例外提报'}
         size={520}
-        onClose={() => {
-          if (!reviewMut.pending) setReviewing(null);
-        }}
+        onClose={closeDrawer}
         destroyOnHidden
         extra={
           <Button type="primary" loading={reviewMut.pending} onClick={() => form.submit()}>

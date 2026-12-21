@@ -27223,6 +27223,11 @@ export interface components {
         ExternalPeopleReconcileCapabilities: {
             /** Can Reconcile */
             can_reconcile: boolean;
+            /**
+             * Can Submit Part Time Exception
+             * @default false
+             */
+            can_submit_part_time_exception: boolean;
         };
         /** ExternalPeopleReconcileInput */
         ExternalPeopleReconcileInput: {

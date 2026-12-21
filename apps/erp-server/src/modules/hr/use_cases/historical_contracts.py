@@ -946,7 +946,7 @@ def view_historical_contract_pdf(actor, contract_id, *, download=True, version=N
                     option in {path, source_path}
                     or _archived_contract_path(contract, path=option)
                     or re.fullmatch(
-                        rf"hr/(?:direct-contracts|contract-ledger)/{contract.pk}/{version}\.pdf",
+                        rf"hr/(?:direct-contracts|contract-ledger|contracts/word-pdf)/{contract.pk}/[0-9a-f]{{16,64}}\.pdf",
                         option,
                     )
                 )

@@ -23,6 +23,7 @@ export interface HrContractsWorkspaceProps {
   canViewTemplates: boolean;
   canManageTemplates: boolean;
   canDispatchContracts?: boolean;
+  canAddHistorical?: boolean;
 }
 
 function readTabFromUrl(): string | null {
@@ -51,6 +52,7 @@ export function HrContractsWorkspace({
   canViewTemplates,
   canManageTemplates,
   canDispatchContracts = false,
+  canAddHistorical = false,
 }: HrContractsWorkspaceProps) {
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
@@ -58,6 +60,8 @@ export function HrContractsWorkspace({
   const [batchInitialPeople, setBatchInitialPeople] = useState<BatchDispatchSeedPerson[]>([]);
   const [claimModalOpen, setClaimModalOpen] = useState(false);
   const [batchesVersion, setBatchesVersion] = useState(0);
+  const [retentionVersion, setRetentionVersion] = useState(0);
+  const [partTimeVersion, setPartTimeVersion] = useState(0);
 
   const showWorkspaceTabs = canViewTemplates || canDispatchContracts || canReadHistory;
 
@@ -105,6 +109,7 @@ export function HrContractsWorkspace({
           label: '实习留任草稿',
           children: (
             <ContractInternRetentionTab
+              key={retentionVersion}
               canDispatch={canDispatchContracts}
               onDispatchDraft={seed => {
                 setBatchInitialTemplateId(null);
@@ -119,6 +124,7 @@ export function HrContractsWorkspace({
           label: '兼职例外待审',
           children: (
             <ContractPartTimeExceptionsTab
+              key={partTimeVersion}
               canDispatch={canDispatchContracts}
               onDispatchException={seed => {
                 setBatchInitialTemplateId(null);
@@ -131,7 +137,12 @@ export function HrContractsWorkspace({
         {
           key: 'special-scenarios',
           label: '专项办理与补录',
-          children: <ContractSpecialScenariosTab canDispatch={canDispatchContracts} />,
+          children: (
+            <ContractSpecialScenariosTab
+              canDispatch={canDispatchContracts}
+              canAddHistorical={canAddHistorical}
+            />
+          ),
         },
       );
     }
@@ -199,9 +210,12 @@ export function HrContractsWorkspace({
     canViewTemplates,
     canManageTemplates,
     canDispatchContracts,
+    canAddHistorical,
     showWorkspaceTabs,
     historyDrawerOpen,
     batchesVersion,
+    retentionVersion,
+    partTimeVersion,
     navigate,
   ]);
 
@@ -258,6 +272,8 @@ export function HrContractsWorkspace({
             }}
             onDispatched={() => {
               setBatchesVersion(v => v + 1);
+              setRetentionVersion(v => v + 1);
+              setPartTimeVersion(v => v + 1);
             }}
           />
           <ExternalFadadaClaimModal
