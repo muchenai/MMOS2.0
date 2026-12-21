@@ -367,32 +367,32 @@ it('defaults to templates tab when user has history and template perms without l
 });
 
 it('displays 409 conflict alert inside template detail drawer when disabling fails', async () => {
+  const currentVersion = {
+    id: 101,
+    template_id: 10,
+    version_no: 2,
+    source_file_path: 'hr/contract-templates/10/v2/abc.docx',
+    file_name: 'labor_v2.docx',
+    file_sha256: 'a'.repeat(64),
+    declared_variables: ['公司名称', '员工姓名'],
+    field_mappings: [],
+    detected_anchors: { corp_seal: 1, person_sign: 1, corp_date: 1, person_date: 1 },
+    sign_anchors_snapshot: {},
+    enable_cross_page_seal_snapshot: true,
+    cross_page_seal_config_snapshot: {},
+    default_term_config_snapshot: {},
+    inspection_ok: true,
+    inspection_errors: [],
+    change_note: 'v2',
+    created_by_id: 1,
+    created_by_name: '配置员',
+    created_at: '2026-12-18T09:00:00Z',
+  };
   const detailData = {
     ...TEMPLATE_LIST.items[0],
-    current_version: {
-      id: 101,
-      template_id: 10,
-      version_no: 2,
-      source_file_path: 'hr/contract-templates/10/v2/abc.docx',
-      file_name: 'labor_v2.docx',
-      file_sha256: 'a'.repeat(64),
-      declared_variables: ['公司名称', '员工姓名'],
-      field_mappings: [],
-      detected_anchors: { corp_seal: 1, person_sign: 1, corp_date: 1, person_date: 1 },
-      sign_anchors_snapshot: {},
-      enable_cross_page_seal_snapshot: true,
-      cross_page_seal_config_snapshot: {},
-      default_term_config_snapshot: {},
-      inspection_ok: true,
-      inspection_errors: [],
-      change_note: 'v2',
-      created_by_id: 1,
-      created_by_name: '配置员',
-      created_at: '2026-12-18T09:00:00Z',
-    },
-    versions: [],
+    current_version: currentVersion,
+    versions: [currentVersion],
   };
-  detailData.versions = [detailData.current_version];
   get.mockImplementation((path: string) => {
     if (path === '/api/v1/hr/contract-templates') {
       return Promise.resolve({ data: TEMPLATE_LIST, response: new Response() });
