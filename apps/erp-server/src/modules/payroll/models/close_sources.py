@@ -88,3 +88,33 @@ class PayrollClosingNotice(models.Model):
 
     def __str__(self):
         return f"PayrollClosingNotice:{self.pk}"
+
+
+class PayrollRateApproval(models.Model):
+    """月中变动且存在缺勤（O < L）或受控特殊行时的分段计薪核定记录。"""
+
+    cycle = models.ForeignKey(
+        "payroll.PayrollAttendanceCycle", on_delete=models.PROTECT, related_name="rate_approvals"
+    )
+    person = models.ForeignKey("hr.Person", on_delete=models.PROTECT, related_name="+")
+    mode = models.CharField(max_length=24, default="REGULAR")
+    source_ref = models.CharField(max_length=128)
+    version = models.PositiveIntegerField(default=1)
+    basis_digest = models.CharField(max_length=64)
+    payload = models.JSONField(default=dict)
+    reason = models.CharField(max_length=500)
+    idempotency_key = models.UUIDField(null=True, blank=True)
+    request_digest = models.CharField(max_length=64, default="")
+    approved_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=("cycle", "person"), name="salary_rate_approval_cycle_person_uq"
+            )
+        ]
+
+    def __str__(self):
+        return f"PayrollRateApproval:{self.pk}"

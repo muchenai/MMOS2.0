@@ -167,7 +167,7 @@ def verify_approval_request(
 def approval_observation_codes():
     from .apps import approval_app
     from .outing_pilot import pilot_profile
-    from .payroll_approval import payroll_notification_code
+    from .payroll_approval import payroll_notification_codes
 
     codes = {mapping.approval_code for mapping in MAPPINGS.values()}
     if settings.FEISHU_APPROVAL_APP_PROFILE == "hr" and approval_app().app_id:
@@ -176,14 +176,13 @@ def approval_observation_codes():
         profile = pilot_profile()
         if profile:
             codes.add(profile.code)
-        if len(settings.FEISHU_ALLOWED_TENANT_KEYS) == 1 and (
-            salary := payroll_notification_code(
+        if len(settings.FEISHU_ALLOWED_TENANT_KEYS) == 1:
+            for salary in payroll_notification_codes(
                 "hr", approval_app().app_id, settings.FEISHU_ALLOWED_TENANT_KEYS[0]
-            )
-        ):
-            if salary in codes:
-                raise VerificationError("hr_approval_definition_conflict")
-            codes.add(salary)
+            ):
+                if salary in codes:
+                    raise VerificationError("hr_approval_definition_conflict")
+                codes.add(salary)
     return codes
 
 

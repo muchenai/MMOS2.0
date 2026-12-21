@@ -462,6 +462,12 @@ def _assemble(draft, *, lock=False):
             if len(bank) != 1 or Decimal(bank[0]["columns"]["BB"]) != Decimal(cols["BB"]):
                 raise HttpError(409, f"人员 #{pid} 的发薪主体不唯一或金额与实发不一致")
             tax = splits["TAX"]
+            bank_label = (info["bank_name"] or "").strip()
+            branch_label = (info["branch_name"] or "").strip()
+            if bank_label and branch_label and not branch_label.startswith(bank_label):
+                full_bank_name = f"{bank_label}{branch_label}"
+            else:
+                full_bank_name = branch_label or bank_label or None
             cols.update(
                 A=cols["A"] or ("已离职" if info["employment_status"] == "LEFT" else None),
                 D=info["recruitment_number"],
@@ -471,7 +477,7 @@ def _assemble(draft, *, lock=False):
                 F=bank[0]["entity_name"],
                 J=cols.get("J") or (tax[0]["tax_type"] if len(tax) == 1 else "分段报税"),
                 BC="****" + info["bank_last4"],
-                BD=info["branch_name"] or info["bank_name"],
+                BD=full_bank_name,
                 BE=identity.id_number_masked,
                 BF=None,
             )
@@ -725,16 +731,61 @@ def _create_close_version(
         )
     PayrollCloseRow.objects.bulk_create(rows, batch_size=200)
     reserve_source_details(close, rows)
-    from ..models import PayrollCompanyBorneSocial
+    from ..models import PayrollCompanyBorneSocial, PayrollSocialOverdueCompanyExpense
 
+    is_snapshot = (
+        isinstance(close.approval_evidence, dict)
+        and close.approval_evidence.get("mode") == "CALCULATED_SNAPSHOT"
+    )
     for r in rows:
-        if Decimal(r.snapshot["company_borne_social"]) > 0:
+        borne_amount = Decimal(r.snapshot["company_borne_social"])
+        if borne_amount > 0:
+            social_fee_month = draft_month(r.snapshot["source_refs"]["social_fee_month"])
             PayrollCompanyBorneSocial.objects.create(
                 row=r,
-                fee_month=draft_month(r.snapshot["source_refs"]["social_fee_month"]),
+                fee_month=social_fee_month,
                 breakdown=r.snapshot["company_borne_breakdown"],
                 amount=r.snapshot["company_borne_social"],
             )
+            if not is_snapshot and r.snapshot.get("entity_id"):
+                existing_overdue = PayrollSocialOverdueCompanyExpense.objects.filter(
+                    payroll_entity_id=r.snapshot["entity_id"],
+                    fee_month=social_fee_month,
+                    person_id=r.person_id,
+                ).first()
+                if existing_overdue is None:
+                    PayrollSocialOverdueCompanyExpense.objects.create(
+                        payroll_entity_id=r.snapshot["entity_id"],
+                        fee_month=social_fee_month,
+                        person_id=r.person_id,
+                        source_type=PayrollSocialOverdueCompanyExpense.SourceType.PAYROLL_NEGATIVE_GUARD,
+                        employee_no_snapshot=r.snapshot.get("employee_no", ""),
+                        person_name_snapshot=r.snapshot.get("name", ""),
+                        personal_amount=borne_amount,
+                        company_amount=Decimal("0.00"),
+                        total_amount=borne_amount,
+                        reason_note=f"月度算薪归档 V{close.version} 离职逾期个人社保差额转公司承担",
+                        updated_by=close.locked_by,
+                    )
+                elif (
+                    existing_overdue.source_type
+                    == PayrollSocialOverdueCompanyExpense.SourceType.PAYROLL_NEGATIVE_GUARD
+                ):
+                    existing_overdue.personal_amount = borne_amount
+                    existing_overdue.total_amount = borne_amount + existing_overdue.company_amount
+                    existing_overdue.reason_note = (
+                        f"月度算薪归档 V{close.version} 离职逾期个人社保差额转公司承担"
+                    )
+                    existing_overdue.updated_by = close.locked_by
+                    existing_overdue.save(
+                        update_fields=[
+                            "personal_amount",
+                            "total_amount",
+                            "reason_note",
+                            "updated_by",
+                            "updated_at",
+                        ]
+                    )
     reserve_training(close, rows)
     for r in rows:
         for f in r.snapshot["cost_allocations"]:
@@ -1163,6 +1214,18 @@ def reopen_salary_month(
         ):
             raise HttpError(409, "仅可对当前锁账版使用新的更正审批")
         ev = _evidence(proof, user, close.calculation, approval_ref, True)
+        from ..models import PayrollTrainingReservation, TrainingSubsidyPayable
+
+        reopened_payables = list(
+            PayrollTrainingReservation.objects.select_for_update()
+            .filter(row__close__month=close.month)
+            .values_list("payable_id", flat=True)
+        )
+        if reopened_payables:
+            PayrollTrainingReservation.objects.filter(row__close__month=close.month).delete()
+            TrainingSubsidyPayable.objects.filter(pk__in=reopened_payables).update(
+                downstream_locked_at=None
+            )
         draft.state = "CALCULATED"
         draft.revision += 1
         draft.save(update_fields=("state", "revision"))

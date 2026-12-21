@@ -24,6 +24,7 @@ class CalendarDaysBatchInput(Schema):
 
 class CalendarDayOut(CalendarDayInput):
     id: int
+    is_statutory_paid_holiday: bool = False
     source: str
     category: str
     holiday_name: str
@@ -120,3 +121,21 @@ class CalendarSyncPolicyOut(CalendarSyncPolicyInput):
     granted_by_id: int | None
     scheduler_enabled: bool
     year_status: dict[str, CalendarSyncYearStatus]
+
+
+class CalendarStatutoryPaidInput(Schema):
+    company_id: int
+    month: str = Field(pattern=r"^[1-9][0-9]{3}-(0[1-9]|1[0-2])$")
+    paid_dates: list[date] = Field(default_factory=list, max_length=31)
+    source_ref: str = Field(min_length=1, max_length=128)
+
+
+class CalendarStatutoryPaidOut(Schema):
+    company_id: int
+    month: str
+    configured: bool
+    source: str
+    source_ref: str = ""
+    calendar_digest: str = ""
+    paid_dates: list[date] = Field(default_factory=list)
+    version: int = 0

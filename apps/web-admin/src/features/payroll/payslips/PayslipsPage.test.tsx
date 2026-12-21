@@ -193,4 +193,11 @@ describe('工资条与发薪表', () => {
     expect(screen.queryByText('SYN-CASE-27')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it('财务只读核对权限可查看 AS 补发应报税差额，不开放送达或异议写操作', async () => {
+    show('view_payslips', 'view_payslip_summary');
+    fireEvent.click(await screen.findByRole('button', { name: '核对记录' }));
+    expect(await screen.findByText(/补发应报税差额 12.50/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /登记已送达|登记线下异议|确认异议已处理/ })).not.toBeInTheDocument();
+  });
 });

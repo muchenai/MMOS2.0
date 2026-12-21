@@ -47,6 +47,7 @@ from .funding_totals import (
     dec,
     locked_people,
     money,
+    previous,
     prior_amount,
 )
 from .monthly_adjustments import FIELDS
@@ -70,13 +71,16 @@ from .salary_source_details import approval_key, normalize_source_rows, social_f
 from .subsidy_ledgers import _evaluate_special_record_for_month
 
 
-def _unit_social(month, pids):
+def _unit_social_with_state(month, pids):
     """单位费用不属于工资 58 列。和个人五险一样须有工资月、费款映射及已确认版本。"""
     from .. import services
 
     source = services.confirmed_social_for_monthly_salary(month=month, person_ids=pids)
-    if not isinstance(source, dict) or source.get("state") != "CONFIRMED":
-        return {}
+    if not isinstance(source, dict):
+        return {}, "INVALID"
+    state = source.get("state")
+    if state != "CONFIRMED":
+        return {}, state if isinstance(state, str) else "NOT_PUBLISHED"
     period = month.strftime("%Y-%m")
     if (
         source.get("salary_month") not in (month, period)
@@ -88,17 +92,36 @@ def _unit_social(month, pids):
         or not source["mapping_ref"].strip()
         or not isinstance(source.get("rows"), dict)
     ):
-        return {}
+        return {}, "INVALID"
     try:
         social_fee_month(month, source.get("fee_month"), source.get("mapping_ref"))
         rows = normalize_source_rows("insurance", period, source["rows"])
     except ValueError:
-        return {}
+        return {}, "INVALID"
     return {
         pid: Decimal(row["employer_social"])
         for pid, row in rows.items()
         if "employer_social" in row
-    }
+    }, "CONFIRMED"
+
+
+def _unit_social(month, pids):
+    return _unit_social_with_state(month, pids)[0]
+
+
+def _prior_cost_sum(prior_rows, employee_no, field):
+    if (
+        not employee_no
+        or not prior_rows
+        or any(r.get("employee_no") != employee_no for r in prior_rows)
+    ):
+        return None
+    allocs = [
+        c for r in prior_rows for c in (r.get("cost_allocations") or []) if isinstance(c, dict)
+    ]
+    if not allocs:
+        return None
+    return complete_sum(dec(c.get(field)) for c in allocs)
 
 
 def _project_facts(month):
@@ -573,7 +596,52 @@ def collect(month, prior, extras):
                 with_deductions=False,
             ):
                 approved[item["person_id"]] = item
-    unit_social = _unit_social(month, pids) if "employer_social" in extras else {}
+    unit_social, social_state = (
+        _unit_social_with_state(month, pids)
+        if "employer_social" in extras
+        else ({}, "NOT_PUBLISHED")
+    )
+    prev_month = previous(month)
+    prior_social_summaries, active_social_pids = {}, set()
+    if "employer_social" in extras and social_state == "NOT_PUBLISHED" and pids:
+        from ..models import PayrollSocialMonthlySummary, PayrollSocialSecurityProfile
+
+        prior_social_summaries = dict(
+            PayrollSocialMonthlySummary.objects.filter(
+                fee_month=prev_month, is_company_borne_overdue=False, person_id__in=pids
+            )
+            .values("person_id")
+            .annotate(total=Sum("company_total"))
+            .values_list("person_id", "total")
+        )
+        active_social_pids = set(
+            PayrollSocialSecurityProfile.objects.filter(person_id__in=pids, status="INSURED")
+            .filter(Q(start_month__isnull=True) | Q(start_month__lte=month))
+            .filter(Q(stop_month__isnull=True) | Q(stop_month__gt=month))
+            .values_list("person_id", flat=True)
+        )
+    prior_fund_postings, active_fund_estimates = {}, {}
+    if "employer_fund" in extras and pids:
+        from ..models.benefit_coverage import CoverageProfile
+
+        prior_fund_postings = dict(
+            PayrollStatutoryPosting.objects.filter(
+                salary_month=prev_month,
+                kind="FUND",
+                batch__status="CONFIRMED",
+                person_id__in=pids,
+            )
+            .values("person_id")
+            .annotate(total=Sum("employer"))
+            .values_list("person_id", "total")
+        )
+        for cp in CoverageProfile.objects.filter(
+            kind="FUND", state="ACTIVE", person_id__in=pids
+        ).only("person_id", "base", "employer_rate"):
+            if cp.base is not None and cp.employer_rate is not None:
+                active_fund_estimates[cp.person_id] = (cp.base * cp.employer_rate).quantize(
+                    Decimal("0.01")
+                )
     prior_by_person = locked_people(prior)
     entities_by_id = {e.pk: e for e in PayrollEntity.objects.filter(is_enabled=True).order_by("pk")}
     names = {pk: e.name for pk, e in entities_by_id.items()}
@@ -765,8 +833,52 @@ def collect(month, prior, extras):
             net = known_net = None
         if not entity:
             pending.add("发薪主体或月中切点待核")
+        non_social_emp = (person.employment_type or "").strip().upper() in {
+            "INTERN",
+            "STUDENT_INTERN",
+            "GRADUATE_INTERN",
+            "PART_TIME",
+            "REHIRED_RETIREE",
+        }
         if "employer_social" in extras:
-            values["employer_social"] = unit_social.get(pid)
+            if pid in unit_social:
+                values["employer_social"] = unit_social[pid]
+                origins.add("单位社保：本期已确认")
+            elif social_state == "NOT_PUBLISHED" and "insurance" not in facts.blocked_sources:
+                if (
+                    prior_emp_soc := _prior_cost_sum(
+                        prior_by_person[pid], person.employee_no, "employer_social"
+                    )
+                ) is not None:
+                    values["employer_social"] = prior_emp_soc
+                    origins.add(f"单位社保：上月同人锁账 V{prior['version']}")
+                elif pid in prior_social_summaries:
+                    values["employer_social"] = prior_social_summaries[pid]
+                    origins.add("单位社保：上月已对账实缴基线")
+                elif non_social_emp and pid not in active_social_pids:
+                    values["employer_social"] = ZERO
+                    origins.add("单位社保：非五险参保人群置零")
+                else:
+                    values["employer_social"] = None
+            else:
+                values["employer_social"] = None
+        if "employer_fund" in extras and values.get("employer_fund") is None and not fund_blocked:
+            if (
+                prior_emp_fund := _prior_cost_sum(
+                    prior_by_person[pid], person.employee_no, "employer_fund"
+                )
+            ) is not None:
+                values["employer_fund"] = prior_emp_fund
+                origins.add(f"单位公积金：上月同人锁账 V{prior['version']}")
+            elif pid in prior_fund_postings:
+                values["employer_fund"] = prior_fund_postings[pid]
+                origins.add("单位公积金：上月已确认实缴基线")
+            elif pid in active_fund_estimates:
+                values["employer_fund"] = active_fund_estimates[pid]
+                origins.add("单位公积金：在缴参保档案基数估算")
+            elif non_social_emp and pid not in active_fund_estimates:
+                values["employer_fund"] = ZERO
+                origins.add("单位公积金：非公积金缴存人群置零")
         optional = {k: (deductions["AV"] if k == "income_tax" else values.get(k)) for k in extras}
         for k, value in optional.items():
             if value is None and k != "employer_liability":

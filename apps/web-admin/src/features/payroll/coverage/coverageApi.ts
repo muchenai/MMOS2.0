@@ -4,8 +4,12 @@ import { result } from '../../projects/api';
 
 type S = components['schemas'];
 export type CoverageKind = 'FUND' | 'LIABILITY';
-export type Desk = S['CoverageWorkspaceOut'];
-export type PersonRow = S['CoveragePersonOut'];
+export type PersonRow = Omit<S['CoveragePersonOut'], 'display_state' | 'incidents'> &
+  Partial<Pick<S['CoveragePersonOut'], 'display_state' | 'incidents'>>;
+export type Desk = Omit<S['CoverageWorkspaceOut'], 'profiles' | 'rule_config' | 'all_entities' | 'companies'> &
+  Partial<Pick<S['CoverageWorkspaceOut'], 'rule_config' | 'all_entities' | 'companies'>> & {
+    profiles: PersonRow[];
+  };
 export type TaskRow = S['CoverageTaskOut'];
 export type BillRow = S['CoverageBillOut'];
 export type Proposal = S['CoveragePrecheckOut'];
@@ -17,10 +21,13 @@ function multipart(file: File) {
 }
 
 export const coverageApi = {
-  desk: (kind: CoverageKind, month: string, offset: number, signal: AbortSignal, person_id?: number) => result(erpApi.GET('/api/v1/payroll/coverage/workspace', {params:{query:{kind,month,person_id,offset,limit:50}},signal,cache:'no-store'})),
+  desk: (kind: CoverageKind, month: string, offset: number, signal: AbortSignal, person_id?: number): Promise<Desk> => result(erpApi.GET('/api/v1/payroll/coverage/workspace', {params:{query:{kind,month,person_id,offset,limit:50}},signal,cache:'no-store'})),
   precheck: (kind: CoverageKind) => result(erpApi.GET('/api/v1/payroll/coverage/precheck',{params:{query:{kind}},cache:'no-store'})),
   generate: (k:string,body:S['CoverageGenerateIn']) => result(erpApi.POST('/api/v1/payroll/coverage/generate',{params:key(k),body})),
+  config: (k:string,body:S['CoverageRuleConfigIn']) => result(erpApi.POST('/api/v1/payroll/coverage/config',{params:key(k),body})),
   profile: (k:string,body:S['CoverageProfileIn']) => result(erpApi.POST('/api/v1/payroll/coverage/profile',{params:key(k),body})),
+  incidentNote: (k:string,body:S['CoverageIncidentIn']) => result(erpApi.POST('/api/v1/payroll/coverage/incident-note',{params:key(k),body})),
+  incidentFile: (k:string,data:S['CoverageIncidentIn'],file:File) => result(erpApi.POST('/api/v1/payroll/coverage/incident-file',{params:{query:{...data,idempotency_key:k}},...multipart(file)})),
   request: (k:string,body:S['CoverageRequestIn']) => result(erpApi.POST('/api/v1/payroll/coverage/request',{params:key(k),body})),
   submit: (k:string,body:S['CoverageSubmitIn']) => result(erpApi.POST('/api/v1/payroll/coverage/submit',{params:key(k),body})),
   receipt: (k:string,body:S['CoverageReceiptIn']) => result(erpApi.POST('/api/v1/payroll/coverage/receipt',{params:key(k),body})),

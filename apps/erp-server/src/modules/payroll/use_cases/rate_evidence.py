@@ -17,6 +17,7 @@ from modules.organization.services import payroll_calendar_dates
 from ..models import (
     CoverageFundContribution,
     PayrollProfileVersion,
+    PayrollRateApproval,
     PayrollStatutoryPosting,
     PayrollTaxSegmentPosting,
 )
@@ -99,11 +100,24 @@ def confirmed_fee_people(month):
 
 
 def rate_entries(cycle):
+    entries = {}
+    if getattr(cycle, "pk", None):
+        for row in PayrollRateApproval.objects.filter(cycle_id=cycle.pk):
+            payload = row.payload if isinstance(row.payload, dict) else {}
+            entries[str(row.person_id)] = {
+                **payload,
+                "mode": row.mode,
+                "source_ref": row.source_ref,
+                "version": row.version,
+                "basis_digest": row.basis_digest,
+            }
     config = getattr(settings, "PAYROLL_CLOSE_CONFIG", {})
     periods = config.get("periods") if isinstance(config, dict) else None
     period = periods.get(cycle.month.strftime("%Y-%m")) if isinstance(periods, dict) else None
-    entries = period.get("rate_approvals") if isinstance(period, dict) else None
-    return entries if isinstance(entries, dict) else {}
+    static_entries = period.get("rate_approvals") if isinstance(period, dict) else None
+    if isinstance(static_entries, dict):
+        entries.update(static_entries)
+    return entries
 
 
 def _special_entry(raw):
@@ -503,10 +517,11 @@ def check_exception(
             fee_month = facts.references["social_fee_month"]
             manifests = settings.PAYROLL_MONTHLY_SOURCE_RELEASES.get(end.strftime("%Y-%m"), {})
             manifest = manifests.get("insurance") if isinstance(manifests, dict) else None
-            if isinstance(manifest, dict) and isinstance(manifest.get("sha256"), str):
-                refs.add(
-                    f"insurance:{facts.references['insurance']}:{fee_month}:{manifest['sha256']}"
-                )
+            digest = facts.basis_digests.get("insurance") or (
+                manifest.get("sha256") if isinstance(manifest, dict) else None
+            )
+            if isinstance(digest, str) and digest:
+                refs.add(f"insurance:{facts.references['insurance']}:{fee_month}:{digest}")
     if not isinstance(approval.get("fact_ref"), str) or approval["fact_ref"] not in refs:
         raise ValueError("特殊行未绑定本人的已核补发修订或实际非零费用行。")
 
@@ -540,3 +555,301 @@ def approved_exception_people(cycle):
                 if item.get("exception_kind") in SPECIAL and item["columns"]["AU"] is not None:
                     approved.add(item["person_id"])
     return approved
+
+
+def _rate_approval_snapshot(row: PayrollRateApproval) -> dict:
+    return {
+        "id": row.pk,
+        "person_id": row.person_id,
+        "month": row.cycle.month.strftime("%Y-%m"),
+        "version": row.version,
+        "mode": row.mode,
+        "source_ref": row.source_ref,
+        "basis_digest": row.basis_digest,
+        "reason": row.reason,
+    }
+
+
+def rate_approval_receipt(actor, approval_id: int) -> dict:
+    from django.shortcuts import get_object_or_404
+
+    from .payroll_access import PERM_MANAGE_ADJUSTMENTS, require_payroll_permission
+
+    require_payroll_permission(actor, PERM_MANAGE_ADJUSTMENTS)
+    return _rate_approval_snapshot(
+        get_object_or_404(PayrollRateApproval.objects.select_related("cycle"), pk=approval_id)
+    )
+
+
+@sensitive_variables()
+def save_monthly_rate_approval(actor, person_id: int, **values) -> dict:
+    import hashlib
+    import json
+
+    from django.db import transaction
+    from ninja.errors import HttpError
+    from pydantic import ValidationError
+
+    from ..schemas_monthly_trial import RateApprovalIn
+    from .attendance_fusion import (
+        leave_coverage_for_month,
+        sealed_leave_coverage,
+        sealed_pay_inputs,
+    )
+    from .monthly_adjustments import (
+        MonthlySalaryAdjustment,
+        adjustment_members,
+        adjustment_snapshot,
+        draft_month,
+        touch_draft,
+        writable_draft,
+    )
+    from .monthly_salary_inputs import confirmed_source_inputs
+    from .monthly_salary_trial import _annual
+    from .monthly_source_releases import source_read_scope
+    from .payroll_access import PERM_MANAGE_ADJUSTMENTS, require_payroll_permission
+    from .payroll_audit import record_payroll_sensitive_audit
+    from .salary_employment import (
+        PaySpan,
+        employment_spans,
+        period_base_columns,
+        salary_segments,
+        statutory_for_spans,
+    )
+
+    user = require_payroll_permission(actor, PERM_MANAGE_ADJUSTMENTS)
+    try:
+        data = RateApprovalIn.model_validate(values)
+    except ValidationError:
+        raise HttpError(422, "分段计薪核定参数格式无效") from None
+    reason = data.reason.strip()
+    if not reason or "\x00" in reason or "\x00" in data.source_ref:
+        raise HttpError(422, "请填写有效的核定事由与依据编号")
+    payload_keys = (
+        "paid_days",
+        "overtime_days",
+        "monthly_equivalents",
+        "annual_policy",
+        "annual_dates",
+        "part_time_default_zero",
+        "fact_ref",
+        "exit_date",
+    )
+    payload = {key: getattr(data, key) for key in payload_keys if getattr(data, key) is not None}
+    canonical = {
+        "person_id": person_id,
+        "month": data.month,
+        "expected_version": data.expected_version,
+        "mode": data.mode,
+        "source_ref": data.source_ref,
+        "reason": reason,
+        "payload": payload,
+    }
+    req_digest = hashlib.sha256(
+        json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+    with transaction.atomic():
+        previous = (
+            PayrollRateApproval.objects.select_related("cycle")
+            .filter(approved_by=user, idempotency_key=data.idempotency_key)
+            .first()
+        )
+        if previous is not None:
+            if previous.request_digest != req_digest:
+                raise HttpError(409, "幂等键已用于不同分段计薪核定")
+            return _rate_approval_snapshot(previous)
+
+        month = draft_month(data.month)
+        draft = writable_draft(month)
+        if person_id not in adjustment_members(draft, (person_id,)):
+            raise HttpError(404, "员工不在本月已核名单内")
+        existing = (
+            PayrollRateApproval.objects.select_for_update()
+            .select_related("cycle")
+            .filter(cycle=draft.cycle, person_id=person_id)
+            .first()
+        )
+        current_version = existing.version if existing is not None else 0
+        if current_version != data.expected_version:
+            raise HttpError(409, "该员工分段计薪核定已更新，请刷新后重试")
+
+        person = trial_people().filter(pk=person_id).first()
+        if person is None:
+            raise HttpError(404, "未找到该员工")
+        end = month.replace(day=calendar.monthrange(month.year, month.month)[1])
+        versions = list(
+            month_versions(month, end)
+            .filter(profile__person_id=person_id)
+            .select_related("profile")
+            .order_by("effective_from", "sort_order", "pk")
+        )
+        row = draft.cycle.fusion_rows.filter(person_id=person_id).first()
+        working, paid_dates = payroll_calendar_dates(month, end)
+        statutory = len(paid_dates) if paid_dates is not None else None
+        if row is not None and (working is None or len(working) != row.required_work_days):
+            raise HttpError(409, "企业日历工作日与封口应出勤天数不一致，请先确认企业日历")
+        assignments = hr.payroll_period_assignments([person_id], month, end).get(person_id, ())
+        exit_date = hr.payroll_confirmed_exits([person_id]).get(person_id)
+        leave_cov = leave_coverage_for_month(month)
+        proof = (
+            sealed_leave_coverage(row, month, leave_cov, cycle_version=draft.cycle.version)
+            if row is not None
+            else None
+        )
+        supp_leaves = proof.get("leaves") if proof and "leaves" in proof else None
+        supp_digest = proof["digest"] if supp_leaves is not None else None
+        digest = rate_basis_digest(
+            draft.cycle,
+            person,
+            versions,
+            row,
+            working,
+            statutory,
+            assignments=assignments,
+            paid_dates=paid_dates,
+            exit_date=exit_date,
+            leave_supplement_digest=supp_digest,
+        )
+        next_version = current_version + 1
+        raw = {
+            **payload,
+            "mode": data.mode,
+            "source_ref": data.source_ref,
+            "version": next_version,
+            "basis_digest": digest,
+        }
+        try:
+            checked_record(
+                raw,
+                draft.cycle,
+                person,
+                versions,
+                row,
+                working,
+                statutory,
+                assignments=assignments,
+                paid_dates=paid_dates,
+                exit_date=exit_date,
+                leave_supplement_digest=supp_digest,
+            )
+            if data.mode in SPECIAL:
+                spans = (
+                    [PaySpan(month, end, None)]
+                    if exit_date and exit_date <= end
+                    else employment_spans(assignments, month, end, person, exit_date)
+                )
+                if not spans:
+                    raise ValueError("工资期内没有在职区间，实际补发或扣费须按经核特殊行办理。")
+                kind = spans[0].kind if len(spans) == 1 else "MIXED"
+                annual = _annual(row, month, end, proof) if row is not None else None
+                adj_row = (
+                    MonthlySalaryAdjustment.objects.filter(
+                        draft__cycle=draft.cycle, person_id=person_id
+                    )
+                    .select_related("draft__cycle")
+                    .order_by("-version")
+                    .first()
+                )
+                adj = adjustment_snapshot(adj_row) if adj_row is not None else None
+                with source_read_scope():
+                    facts = confirmed_source_inputs(month, [person_id])[person_id]
+                _, fund_refs = exception_facts(draft.cycle, [person_id], {str(person_id): raw})
+                check_exception(
+                    raw,
+                    kind=kind,
+                    person=person,
+                    row=row,
+                    end=end,
+                    exit_date=exit_date,
+                    facts=facts,
+                    adjustment=adj,
+                    fund_refs=fund_refs.get(person_id, ()),
+                    annual=annual,
+                )
+            else:
+                if row is None:
+                    raise ValueError("该员工缺少封口考勤行，不能按常规分段出勤核定。")
+                spans = employment_spans(assignments, month, end, person, exit_date)
+                if not spans:
+                    raise ValueError("工资期内没有在职区间。")
+                segments, used = salary_segments(versions, spans, working, paid_dates=paid_dates)
+                facts_in = sealed_pay_inputs(row, draft.cycle.sealed_at)
+                required = facts_in["required_work_days"]
+                attendance = facts_in["total_attendance_days"]
+                eligible_statutory = statutory_for_spans(spans, paid_dates)
+                annual = _annual(row, month, end, proof)
+                period_base_columns(
+                    segments,
+                    used,
+                    required,
+                    attendance,
+                    eligible_statutory,
+                    annual,
+                    approval=raw,
+                    row=row,
+                    working=working,
+                    issues=[],
+                    supplement_leaves=supp_leaves,
+                )
+        except ValueError as exc:
+            raise HttpError(422, str(exc)) from None
+
+        if existing is None:
+            saved = PayrollRateApproval.objects.create(
+                cycle=draft.cycle,
+                person_id=person_id,
+                mode=data.mode,
+                source_ref=data.source_ref,
+                version=next_version,
+                basis_digest=digest,
+                payload=payload,
+                reason=reason,
+                idempotency_key=data.idempotency_key,
+                request_digest=req_digest,
+                approved_by=user,
+            )
+        else:
+            existing.mode = data.mode
+            existing.source_ref = data.source_ref
+            existing.version = next_version
+            existing.basis_digest = digest
+            existing.payload = payload
+            existing.reason = reason
+            existing.idempotency_key = data.idempotency_key
+            existing.request_digest = req_digest
+            existing.approved_by = user
+            existing.save(
+                update_fields=[
+                    "mode",
+                    "source_ref",
+                    "version",
+                    "basis_digest",
+                    "payload",
+                    "reason",
+                    "idempotency_key",
+                    "request_digest",
+                    "approved_by",
+                    "updated_at",
+                ]
+            )
+            saved = existing
+
+        touch_draft(draft)
+        record_payroll_sensitive_audit(
+            actor=user,
+            action="payroll.rate_approval.saved",
+            object_type="payroll_rate_approval",
+            object_id=saved.pk,
+            person_id=person_id,
+            detail={
+                "version": saved.version,
+                "previous_version": current_version,
+                "mode": saved.mode,
+                "source_ref": saved.source_ref,
+            },
+            public_action="payroll.rate_approval.saved",
+            public_object_type="payroll_rate_approval",
+            public_after={"cycle_id": draft.cycle_id, "version": saved.version},
+        )
+        return _rate_approval_snapshot(saved)

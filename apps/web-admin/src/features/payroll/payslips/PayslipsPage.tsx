@@ -24,7 +24,7 @@ function SlipGroups({ groups }: { groups: Employee['groups'] }) {
     items={g.items.map(i => ({ key: i.key, label: i.label, children: i.key === 'G' ? employmentTypeLabel(i.value) : i.value }))} />);
 }
 
-function Detail({ entry, internal, current, onClose, reload, onDenied }: { entry: Entry; internal: boolean; current: boolean; onClose: () => void; reload: () => void; onDenied: OnPayrollDenied }) {
+function Detail({ entry, internal, current, canManage, onClose, reload, onDenied }: { entry: Entry; internal: boolean; current: boolean; canManage: boolean; onClose: () => void; reload: () => void; onDenied: OnPayrollDenied }) {
   const detail = usePayrollRead<Employee | Internal>(useCallback((signal: AbortSignal) => internal ? api.reconcile(entry.id, signal) : api.preview(entry.id, signal), [entry.id, internal]), onDenied);
   const [note, setNote] = useState('');
   const write = usePayrollCommand(onDenied);
@@ -39,7 +39,7 @@ function Detail({ entry, internal, current, onClose, reload, onDenied }: { entry
         <Typography.Title level={5}>导出、送达与异议记录</Typography.Title>
         {audit.events.map((e, i) => <div key={`${e.at}/${i}`}>{e.at} · {stateLabel[e.action] ?? e.action} · 操作人 #{e.actor_id} {e.note}</div>)}
         {!audit.events.length && <Typography.Text type="secondary">暂无办理记录</Typography.Text>}
-        {current && event && entry.slip_id && <><Input.TextArea maxLength={500} aria-label="线下办理备注" placeholder={event === 'DELIVERED' ? '送达说明（选填）' : '请填写员工异议或处理结果'} value={note} onChange={e => setNote(e.target.value)} />
+        {canManage && current && event && entry.slip_id && <><Input.TextArea maxLength={500} aria-label="线下办理备注" placeholder={event === 'DELIVERED' ? '送达说明（选填）' : '请填写员工异议或处理结果'} value={note} onChange={e => setNote(e.target.value)} />
           <Button disabled={event !== 'DELIVERED' && !note.trim()} loading={write.pending} onClick={() => {
             const id = entry.slip_id;
             if (id) void write.send(`${id}:${event}:${note}`, key => api.register(entry.id, { expected_slip_id: id, action: event, note: note.trim(), idempotency_key: key }), () => { setNote(''); detail.reload(); reload(); });
@@ -108,7 +108,7 @@ function Entries({ month, scope, closeId, trialReady, onDenied, openJobs }: Prop
           ? <Button size="small" onClick={() => setSelected({ entry: r, internal: false })}>查看试算</Button>
           : r.slip_id && <Space wrap>
             <Button size="small" onClick={() => setSelected({ entry: r, internal: false })}>员工版预览</Button>
-            {scope.manage && <Button size="small" onClick={() => setSelected({ entry: r, internal: true })}>{latest ? '内部核对/登记送达' : '核对记录'}</Button>}
+            {(scope.manage || scope.summary || scope.settle) && <Button size="small" onClick={() => setSelected({ entry: r, internal: true })}>{scope.manage && latest ? '内部核对/登记送达' : '核对记录'}</Button>}
             {scope.export && !!closeId && latest && <Button size="small" disabled={write.pending}
               onClick={() => void write.send(`single:${closeId}:${r.slip_id}:${format}`,
                 key => api.export({ close_id: closeId, person_id: r.person_id, department: '', kind: 'SINGLE', file_format: format, idempotency_key: key }),
@@ -123,7 +123,7 @@ function Entries({ month, scope, closeId, trialReady, onDenied, openJobs }: Prop
             : <Typography.Text>暂无试算明细</Typography.Text>}
         </Space>
       </Drawer>
-      : <Detail key={`${selected.entry.id}:${selected.internal}`} {...selected} current={latest && !!closeId} onClose={() => setSelected(undefined)} onDenied={onDenied} reload={ledger.reload} />)}
+      : <Detail key={`${selected.entry.id}:${selected.internal}`} {...selected} current={latest && !!closeId} canManage={scope.manage} onClose={() => setSelected(undefined)} onDenied={onDenied} reload={ledger.reload} />)}
   </Space>;
 }
 
@@ -133,6 +133,7 @@ function Summary({ month, onDenied }: Pick<Props, 'month' | 'onDenied'>) {
   const s = data.data;
   return <Descriptions title={`${s.month} 全月薪资汇总（V${s.version}）`} bordered items={[
     { key: 'people', label: '人数', children: s.people }, { key: 'taxable', label: '报税工资合计', children: s.AU },
+    { key: 'taxable_arrears', label: '补发应报税差额合计', children: (s as { AS?: string }).AS ?? '0.00' },
     { key: 'deductions', label: '代扣合计', children: s.BA }, { key: 'net', label: '实发工资合计', children: s.BB },
     ...Object.entries(s.states).map(([k, v]) => ({ key: k, label: stateLabel[k] ?? k, children: `${v} 人` })),
   ]} />;

@@ -1182,8 +1182,15 @@ BUSINESS_ACTIONS.update(
         "employment_contract.word_pdf_archived",
         "employment_contract.external_fadada_claimed",
         "employment_contract.signing_url_fetched",
+        "company_calendar.statutory_paid_saved",
     }
 )
+BUSINESS_FIELDS["company_calendar"] |= {
+    "month",
+    "paid_dates",
+    "source_ref",
+    "calendar_digest",
+}
 
 
 def record_business_operation(
@@ -1957,6 +1964,8 @@ BUSINESS_ACTIONS.add("payroll.arrears.imported")
 BUSINESS_FIELDS["payroll_arrears_import"] = {"draft_id", "row_count", "audit_log_id"}
 BUSINESS_ACTIONS.add("payroll.monthly_adjustment.revised")
 BUSINESS_FIELDS["monthly_salary_adjustment"] = {"draft_id", "version", "audit_log_id"}
+BUSINESS_ACTIONS.add("payroll.rate_approval.saved")
+BUSINESS_FIELDS["payroll_rate_approval"] = {"cycle_id", "version", "audit_log_id"}
 BUSINESS_FIELDS["payroll_entity"] = {"code", "name", "is_enabled", "version", "change_id"}
 BUSINESS_FIELDS["payroll_profile"] = {
     "person_id",

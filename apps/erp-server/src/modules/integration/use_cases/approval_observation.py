@@ -20,7 +20,7 @@ from ..feishu.event_verifier import (
 )
 from ..feishu.outing import OUTING_CODES
 from ..feishu.outing_pilot import pilot_profile
-from ..feishu.payroll_approval import payroll_notification_code
+from ..feishu.payroll_approval import payroll_notification_codes
 from ..models import FeishuSyncConfig, IntegrationInboxEvent
 from .approval_inbox import PROVIDER, scoped_digest
 
@@ -107,7 +107,7 @@ def observe_approval_event(body: bytes):
             cursor.execute("SET LOCAL lock_timeout = '1000ms'")
         config = _config(lock=True)
         row, created = record_approval_observation(event, config)
-        if event.approval_code == payroll_notification_code("hr", event.app_id, event.tenant_key):
+        if event.approval_code in payroll_notification_codes("hr", event.app_id, event.tenant_key):
             if created:
                 schedule_salary_verification(row)
             return row
@@ -218,7 +218,7 @@ def verify_salary_approval(event_id):
     ):
         return False
     if not any(
-        row.approval_code == payroll_notification_code(domain, row.app_id, row.tenant.tenant_key)
+        row.approval_code in payroll_notification_codes(domain, row.app_id, row.tenant.tenant_key)
         for domain in ("hr", "finance")
     ):
         return False

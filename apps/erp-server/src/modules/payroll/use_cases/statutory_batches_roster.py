@@ -101,11 +101,58 @@ def collect_evidence(
         for pid, filing in filings.items()
         if any(p["entity_id"] == entity_id for p in filing["parts"])
     }
+    contract_entity_by_pid: dict[int, int] = {}
+    if tax_period and (
+        policy is None
+        or (
+            isinstance(policy, dict)
+            and policy.get("switch") == "NEW_ENTITY"
+            and policy.get("basis") in (None, "PAYROLL_PROFILE")
+        )
+    ):
+        from modules.hr.services import payroll_latest_contract_companies
+
+        from .close_entity_weights import resolve_latest_profile_entity, unique_entity_ids_by_name
+
+        enabled_names = dict(
+            PayrollEntity.objects.filter(is_enabled=True).values_list("pk", "name")
+        )
+        entity_id_by_name = unique_entity_ids_by_name(enabled_names)
+        fusion_pids = list(cycle.fusion_rows.values_list("person_id", flat=True))
+        if fusion_pids and entity_id_by_name:
+            contracts = payroll_latest_contract_companies(fusion_pids, start=month, end=end)
+            if contracts:
+                latest_by_pid = {}
+                for ver in (
+                    active.filter(profile__person_id__in=list(contracts))
+                    .only(
+                        "profile__person_id",
+                        "payroll_entity_id",
+                        "payroll_entity_name_snapshot",
+                        "entity_effective_from",
+                        "effective_from",
+                        "version_no",
+                        "change_type",
+                    )
+                    .order_by("profile__person_id", "effective_from", "sort_order", "pk")
+                ):
+                    latest_by_pid[ver.profile.person_id] = ver
+                for pid, c_info in contracts.items():
+                    ver = latest_by_pid.get(pid)
+                    if ver is not None:
+                        resolved_eid, _ = resolve_latest_profile_entity(
+                            ver, c_info, entity_id_by_name
+                        )
+                    else:
+                        resolved_eid = entity_id_by_name.get(c_info.get("company_name") or "")
+                    if resolved_eid in pay_entities:
+                        contract_entity_by_pid[pid] = resolved_eid
     scope = cycle.fusion_rows.filter(
         Q(person_id__in=filed_here)
         | Q(person_id__in=mapped_ids)
         | Q(person_id__in=fund_people)
         | Q(person_id__in=unversioned)
+        | Q(person_id__in=list(contract_entity_by_pid))
     )
     if whole_people is not None:
         scope = scope.filter(person_id__in=whole_people)
@@ -194,12 +241,22 @@ def collect_evidence(
     roster, fingerprints = [], []
     for p in people:
         versions = by_person[p.pk]
-        is_tax = any(v.payroll_entity_id in pay_entities for v in versions) or (
-            not versions and p.pk in current_pay_scope
+        is_tax = (
+            any(v.payroll_entity_id in pay_entities for v in versions)
+            or p.pk in contract_entity_by_pid
+            or (not versions and p.pk in current_pay_scope)
         )
         scope = (
             whole_tax_scope(
-                close_period, versions, p, month, anchor, entity_id, pay_entities, enabled
+                close_period,
+                versions,
+                p,
+                month,
+                anchor,
+                entity_id,
+                pay_entities,
+                enabled,
+                contract_entity_id=contract_entity_by_pid.get(p.pk),
             )
             if is_tax and p.pk not in split_ids
             else None
@@ -310,10 +367,12 @@ def collect_evidence(
     # 即使新修订金额相同，已更换来源版本或发布件也不能沿用旧的个税核验依据。
     tax_inputs = []
     if tax_period:
+        from modules.organization.services import payroll_statutory_paid_authority
+
         month_key = month.strftime("%Y-%m")
         tax_inputs = [
             settings.PAYROLL_MONTHLY_SOURCE_RELEASES.get(month_key),
-            settings.PAYROLL_STATUTORY_PAID_CALENDAR.get(month_key),
+            payroll_statutory_paid_authority(month_key),
             list(
                 MonthlySalaryAdjustment.objects.filter(draft__cycle=cycle, person_id__in=sealed)
                 .order_by("person_id", "-version")

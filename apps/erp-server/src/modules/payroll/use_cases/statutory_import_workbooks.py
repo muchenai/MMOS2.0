@@ -193,16 +193,27 @@ def _check_zip(content: bytes) -> None:
                     raise ImportProblem("unsupported_workbook_content")
 
 
+def _looks_like_tax_b3(rows: tuple[tuple, ...]) -> bool:
+    markers = {"姓名", "所得项目", "劳务报酬", "应补（退）税额", "应（补）退税额"}
+    for row in rows[:5]:
+        for cell in row:
+            if isinstance(cell, str) and cell.strip() in markers:
+                return True
+    return False
+
+
 def _read_xlsx(content: bytes) -> TemplateSheet:
     _check_zip(content)
     book = load_workbook(BytesIO(content), read_only=True, data_only=False, keep_links=False)
     try:
         if len(book.sheetnames) > 16:
             raise ImportProblem("sheet_count_exceeded")
-        # 不能因另一工作表可识别而忽略同文件中表头已损坏的目标工作表。
-        found = []
+        # 不能因另一工作表可识别而忽略同文件中表头已损坏的目标工作表；
+        # 但若同文件已有明确命名模板工作表，且默认 Sheet1 无任何税表表头特征，则忽略该附带 Sheet1。
+        candidates: list[tuple[str, Template, tuple[tuple, ...]]] = []
         for ws in book.worksheets:
-            template = _XLSX_SHEETS.get(ws.title.strip())
+            title = ws.title.strip()
+            template = _XLSX_SHEETS.get(title)
             if template is None:
                 continue
             if (ws.max_row or 0) > MAX_ROWS or (ws.max_column or 0) > MAX_COLUMNS:
@@ -213,7 +224,13 @@ def _read_xlsx(content: bytes) -> TemplateSheet:
                 for row in ws.iter_rows()
             )
             if rows:
-                found.append(_validate_headers(template, rows))
+                candidates.append((title, template, rows))
+        has_named_sheet = any(title != "Sheet1" for title, _, _ in candidates)
+        found = []
+        for title, template, rows in candidates:
+            if has_named_sheet and title == "Sheet1" and not _looks_like_tax_b3(rows):
+                continue
+            found.append(_validate_headers(template, rows))
             if len(found) > 1:
                 raise ImportProblem("ambiguous_template")
         if not found:

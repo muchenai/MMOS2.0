@@ -80,4 +80,43 @@ describe('项目利润提成办理', () => {
     get.mockResolvedValue(reply({ ...data, issues: ['缺少核定成本：performance'], can_confirm: false })); page('view','confirm');
     expect(await screen.findByText('缺少核定成本：项目专项绩效')).toBeVisible(); expect(screen.getByRole('button', { name: '确认入账' })).toBeDisabled();
   });
+  it('支持 CSV 模板导入专员/主管职能绩效，并在亏损与分配台账展示员工姓名和工号', async () => {
+    const named = {
+      ...data,
+      status: 'CONFIRMED',
+      project_version: 1,
+      can_confirm: false,
+      losses: [{ ...data.losses[0], name: '张经理', employee_no: 'MCE-PM-18' }],
+    };
+    get.mockResolvedValue(reply(named));
+    post.mockResolvedValue(reply({ ...named, version: 2 }));
+    page('view', 'manage');
+    fireEvent.click(await screen.findByRole('tab', { name: 'PM 亏损台账' }));
+    expect(await screen.findByText('张经理 · MCE-PM-18（#18）')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '补充职能绩效' }));
+    const csv = '员工编号,人员类别,绩效基数,考核系数,绩效金额,核定依据\nMCE-CSV-01,专员/主管,1000,0.8,800,月度考核A档\n';
+    const file = new File([csv], 'staff.csv', { type: 'text/csv' });
+    fireEvent.change(await screen.findByLabelText('导入职能绩效模板'), { target: { files: [file] } });
+    await screen.findByText(/已填入 1 行/);
+    fireEvent.click(screen.getByRole('button', { name: '保存补充试算' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(
+      '/api/v1/payroll/commissions/{month}/trial',
+      expect.objectContaining({
+        body: expect.objectContaining({
+          inputs: {
+            assessments: [
+              expect.objectContaining({
+                employee_no: 'MCE-CSV-01',
+                kind: 'STAFF',
+                base_amount: '1000',
+                factor: '0.8',
+                amount: '800',
+                basis: '月度考核A档',
+              }),
+            ],
+          },
+        }),
+      }),
+    ));
+  });
 });

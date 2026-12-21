@@ -436,7 +436,7 @@ def preview(actor, entry_id):
 
 
 def reconcile(actor, entry_id):
-    user = require_payroll_permission(actor, MANAGE)
+    user = require_any_payroll_permission(actor, MANAGE, SUMMARY, SETTLE)
     e = _entry(entry_id)
     q = Q(slip_id=e.slip_id, eligibility__close_version__lte=e.close_version)
     events = [
@@ -472,8 +472,10 @@ def summary(actor, month):
         if not calc:
             raise HttpError(409, "当月尚未完成试算核对")
         totals = {
-            k: format(sum((Decimal(r["columns"][k]) for r in calc["rows"]), Decimal(0)), ".2f")
-            for k in ("AU", "BA", "BB")
+            k: format(
+                sum((Decimal(r["columns"].get(k) or "0") for r in calc["rows"]), Decimal(0)), ".2f"
+            )
+            for k in ("AU", "AS", "BA", "BB")
         }
         return {
             "month": month,
@@ -486,8 +488,10 @@ def summary(actor, month):
     states = Counter(entries.values_list("state", flat=True))
     # 固定整月唯一范围；不开放按姓名/工号/部门筛选或任意下钻。
     totals = {
-        k: format(sum((Decimal(r["columns"][k]) for r in snap["rows"]), Decimal(0)), ".2f")
-        for k in ("AU", "BA", "BB")
+        k: format(
+            sum((Decimal(r["columns"].get(k) or "0") for r in snap["rows"]), Decimal(0)), ".2f"
+        )
+        for k in ("AU", "AS", "BA", "BB")
     }
     return {
         "month": month,

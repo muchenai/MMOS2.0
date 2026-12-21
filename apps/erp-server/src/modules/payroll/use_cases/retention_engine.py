@@ -252,19 +252,20 @@ def _converted_to_full_time_month(
     emp_type_raw = (employment_type or "").strip()
     emp_type = emp_type_raw.upper()
     if emp_type == "FULL_TIME" or "全职" in emp_type_raw:
-        pc = (
+        pcs = list(
             PersonnelChange.objects.filter(
                 person_id=person.person_id,
                 change_type="PROBATION_CONVERSION",
                 status="APPLIED",
-            )
-            .order_by("-effective_at")
-            .first()
+            ).order_by("-effective_at")
         )
-        if pc and pc.effective_at:
-            eff_date = timezone.localtime(pc.effective_at, SHANGHAI).date()
-            if eff_date <= m_end and (not hired_on or eff_date >= hired_on):
-                return eff_date.replace(day=1)
+        for pc in pcs:
+            if pc.effective_at:
+                eff_date = timezone.localtime(pc.effective_at, SHANGHAI).date()
+                if eff_date <= m_end and (not hired_on or eff_date >= hired_on):
+                    return eff_date.replace(day=1)
+        if pcs:
+            return None
         return ref_month
 
     return None
@@ -955,7 +956,7 @@ def sync_retention_month(actor, *, month: str) -> dict:
                     else tenure_created_date
                 )
             resign_dates = sorted(resignations_by_person.get(pid, []))
-            resign_after_tenure = [rd for rd in resign_dates if rd > resign_floor]
+            resign_after_tenure = [rd for rd in resign_dates if resign_floor < rd <= m_end]
             resigned_and_rehired = hire_advanced or bool(
                 resign_after_tenure
                 and (latest_hire is None or resign_after_tenure[-1] <= latest_hire)

@@ -135,17 +135,27 @@ def generate(actor, *, month, idempotency_key):
                     group[metric] = None
         if "employer_liability" in extras:
             ids = [g["entity_id"] for g in groups[1:] if g["entity_id"] is not None]
-            fees = services.coverage.confirmed_employer_liability_amounts(month, ids)
+            fees = dict(services.coverage.confirmed_employer_liability_amounts(month, ids))
+            missing_ids = [eid for eid in ids if eid not in fees]
+            fallback_fn = getattr(services.coverage, "estimated_employer_liability_amounts", None)
+            fb_fees, fb_sources = (
+                fallback_fn(month, missing_ids) if fallback_fn and missing_ids else ({}, {})
+            )
+            all_fees = {**fb_fees, **fees}
             for i, group in enumerate(groups):
                 fee = (
-                    complete_sum(dec(fees.get(g["entity_id"])) for g in groups[1:])
+                    complete_sum(dec(all_fees.get(g["entity_id"])) for g in groups[1:])
                     if i == 0
-                    else dec(fees.get(group["entity_id"]))
+                    else dec(all_fees.get(group["entity_id"]))
                 )
                 group["extras"]["employer_liability"] = money(fee)
+                if i > 0 and group["entity_id"] in fb_sources:
+                    src_label = fb_sources[group["entity_id"]]
+                    group["sources"][src_label] = group["sources"].get(src_label, 0) + 1
+                    groups[0]["sources"][src_label] = groups[0]["sources"].get(src_label, 0) + 1
                 if fee is None:
                     group["pending"]["单位责任险月账待补（主体）"] = (
-                        sum(g["entity_id"] not in fees for g in groups[1:]) if i == 0 else 1
+                        sum(g["entity_id"] not in all_fees for g in groups[1:]) if i == 0 else 1
                     )
         obj = FundingEstimate.objects.create(
             month=month,

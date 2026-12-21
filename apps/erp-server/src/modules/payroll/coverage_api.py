@@ -118,3 +118,28 @@ def coverage_retry(
     request, response: HttpResponse, idempotency_key: s.Key, payload: s.CoverageRetryIn
 ):
     return _write(request, response, "retry", idempotency_key, payload)
+
+
+@router.post("/config", response=WRITE)
+def coverage_config(
+    request, response: HttpResponse, idempotency_key: s.Key, payload: s.CoverageRuleConfigIn
+):
+    return _write(request, response, "config", idempotency_key, payload)
+
+
+@router.post("/incident-note", response=WRITE)
+def coverage_incident_note(
+    request, response: HttpResponse, idempotency_key: s.Key, payload: s.CoverageIncidentIn
+):
+    return _write(request, response, "incident-note", idempotency_key, payload)
+
+
+@router.post("/incident-file", response=WRITE)
+def coverage_incident_file(
+    request,
+    response: HttpResponse,
+    idempotency_key: s.Key,
+    query: Query[s.CoverageIncidentIn],
+    file: File[UploadedFile],
+):
+    return _write(request, response, "incident-file", idempotency_key, query, upload=file)

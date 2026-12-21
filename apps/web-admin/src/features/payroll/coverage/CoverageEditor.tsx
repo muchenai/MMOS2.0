@@ -4,23 +4,63 @@ import { createUuid } from '../../../shared/api/idempotencyKey';
 import { ApiError } from '../../projects/api';
 import { coverageApi, downloadChanges, type BillInput, type BillRow, type CoverageKind, type Desk, type PersonRow, type TaskRow } from './coverageApi';
 
-export type EditTarget = {mode:'profile'|'request'; row:PersonRow} | {mode:'submit'|'evidence'|'receipt';row:TaskRow} | {mode:'confirm';row:BillRow} | {mode:'bill'|'export'} | {mode:'retry';row:Desk['notices'][number]};
-const titles={profile:'维护公积金档案',request:'手动发起增减员',submit:'标记已提交办理',evidence:'上传办理回执',receipt:'录入回执结果',bill:'登记月度缴费／退费',confirm:'确认月度账单',export:'导出增减员名单',retry:'核实并重发通知'};
+export type EditTarget =
+  | {mode:'profile'|'request'|'incident'; row:PersonRow}
+  | {mode:'submit'|'evidence'|'receipt';row:TaskRow}
+  | {mode:'confirm';row:BillRow}
+  | {mode:'bill'|'export'|'config'}
+  | {mode:'retry';row:Desk['notices'][number]};
+const titles={profile:'维护公积金档案',incident:'补充责任险出险备注／附件',config:'配置月度办理与主体映射规则',request:'手动发起增减员',submit:'标记已提交办理',evidence:'上传办理回执',receipt:'录入回执结果',bill:'登记月度缴费／退费',confirm:'确认月度账单',export:'导出增减员名单',retry:'核实并重发通知'};
 const required=[{required:true,message:'请填写此项'}];
-type Data={city:string;account:string;base:string;personal_rate:string;employer_rate:string;note:string;action:'ADD'|'STOP'|'DEFER'|'BACKPAY';event_on:string;fee_month:string;reason:string;outcome:'SUCCESS'|'FAILED';evidence_id:number;effective_on:string;entity_id:number;declared_premium:string;declared_refund:string;lines:BillInput['rows'];round?:'EARLY_MONTH'|'MID_MONTH'|'MONTH';mode:'MANUAL'|'IMPORT'};
+type Data={city:string;account:string;base:string;personal_rate:string;employer_rate:string;note:string;action:'ADD'|'STOP'|'DEFER'|'BACKPAY';event_on:string;fee_month:string;reason:string;outcome:'SUCCESS'|'FAILED';evidence_id:number;effective_on:string;entity_id:number;declared_premium:string;declared_refund:string;lines:BillInput['rows'];round?:'EARLY_MONTH'|'MID_MONTH'|'MONTH';mode:'MANUAL'|'IMPORT';version_label:string;source_ref:string;billing_mode:'FIXED'|'ITEMIZED_ACTUAL';refund_mode:'SAME_MONTH_ACTUAL'|'NEXT_MONTH_CREDIT'|'CALENDAR_PRORATA';cutoff_day:string;warn_before_days:string;monthly_premium:string;include_plain_doc?:boolean;mappings:{source_key:string;entity_id:number}[]};
 function text(name:string,label:string,type='text',mandatory=true){return <Form.Item key={name} name={name} label={label} rules={mandatory?required:undefined}><Input type={type} autoComplete="off"/></Form.Item>;}
-export function CoverageEditor({target,kind,month,entities,close,done,denied}:{target:EditTarget;kind:CoverageKind;month:string;entities:Desk['entities'];close:()=>void;done:()=>void;denied:(e:Error)=>void}) {
+export function CoverageEditor({target,kind,month,entities,allEntities,companies,ruleConfig,close,done,denied}:{target:EditTarget;kind:CoverageKind;month:string;entities:Desk['entities'];allEntities?:Desk['entities'];companies?:Desk['entities'];ruleConfig?:Record<string,unknown>|null;close:()=>void;done:()=>void;denied:(e:Error)=>void}) {
   const [form]=Form.useForm<Data>();const [file,setFile]=useState<File>();const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [key,setKey]=useState(createUuid);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const billMode=Form.useWatch('mode',form);const ok=Form.useWatch('outcome',form)!=='FAILED';
+  const selectableEntities = allEntities && allEntities.length > 0 ? allEntities : entities;
   const selectEntity=<Form.Item name="entity_id" label="公司主体" rules={required}><Select options={entities.map(e=>({value:e.id,label:e.name}))}/></Form.Item>;
-  const chooseFile=(accept:string)=><Form.Item label="选择本地文件" required><input aria-label="选择本地文件" type="file" accept={accept} onChange={e=>{setFile(e.target.files?.[0]);setKey(createUuid());}}/></Form.Item>;
+  const chooseFile=(accept:string,mandatory=true)=><Form.Item label="选择本地文件" required={mandatory}><input aria-label="选择本地文件" type="file" accept={accept} onChange={e=>{setFile(e.target.files?.[0]);setKey(createUuid());}}/></Form.Item>;
   async function save(){
     if(busy)return;let d:Data;try{d=await form.validateFields();}catch{return;}
     setBusy(true);setError('');try{
       switch(target.mode){
       case 'profile': await coverageApi.profile(key,{kind,profile_id:target.row.id,expected_version:target.row.version,city:d.city,account:d.account,base:d.base,personal_rate:d.personal_rate,employer_rate:d.employer_rate,...(d.note === (target.row.note ?? '') ? {} : {note:d.note ?? ''})});break;
+      case 'incident': {
+        const body = {kind:'LIABILITY' as const,profile_id:target.row.id,note:d.note.trim()};
+        if (file) await coverageApi.incidentFile(key,body,file);
+        else await coverageApi.incidentNote(key,body);
+        break;
+      }
+      case 'config': {
+        const source_entities = Object.fromEntries((d.mappings ?? []).map(m => [m.source_key.trim(), Number(m.entity_id)]));
+        const change_columns: Record<string, string> = {
+          employee_no: '员工编号',
+          name: '姓名',
+          entity_name: '参保主体',
+          action: '办理类别',
+          event_on: '变动日期',
+          ...(d.include_plain_doc ? {document_number: '身份证件号'} : {document_tail: '证件尾号'}),
+          ...(kind === 'LIABILITY' ? {position: '岗位', location: '工作地点'} : {}),
+        };
+        await coverageApi.config(key,{
+          kind,
+          effective_from_month: month,
+          version_label: d.version_label.trim(),
+          source_ref: d.source_ref.trim(),
+          source_entities,
+          change_columns,
+          ...(kind === 'LIABILITY' ? {
+            billing_mode: d.billing_mode,
+            refund_mode: d.refund_mode,
+            cutoff_day: Number(d.cutoff_day || 25),
+            warn_before_days: Number(d.warn_before_days || 3),
+            ...(d.monthly_premium ? {monthly_premium: d.monthly_premium.trim()} : {}),
+          } : {}),
+        });
+        break;
+      }
       case 'request': await coverageApi.request(key,{kind,profile_id:target.row.id,expected_version:target.row.version,action:d.action,event_on:d.event_on,fee_month:d.fee_month,reason:d.reason});break;
       case 'submit': await coverageApi.submit(key,{kind,task_id:target.row.id,expected_version:target.row.version});break;
       case 'evidence': if(!file)throw new Error('请先选择办理回执。');await coverageApi.evidence(key,{kind,task_id:target.row.id,expected_version:target.row.version},file);break;
@@ -33,11 +73,16 @@ export function CoverageEditor({target,kind,month,entities,close,done,denied}:{t
       if (active.current) done();
     }catch(e){if(!active.current)return;if(e instanceof ApiError && [401,403].includes(e.status)){denied(e);close();}else setError(e instanceof Error?e.message:'请求失败，请重试');}finally{if(active.current)setBusy(false);}
   }
-  const initial={fee_month:month,outcome:'SUCCESS',mode:'MANUAL',entity_id:entities.length===1?entities[0].id:undefined,lines:[{employee_no:'',premium:'',refund:'0.00'}],...(target.mode==='profile'?{city:target.row.city,base:target.row.base,personal_rate:target.row.personal_rate,employer_rate:target.row.employer_rate,note:target.row.note??''}:{})};
+  const existingSourceMap = (ruleConfig?.source_entities && typeof ruleConfig.source_entities === 'object' ? Object.entries(ruleConfig.source_entities as Record<string, number>).map(([source_key, entity_id]) => ({source_key, entity_id})) : []);
+  const defaultMappings = existingSourceMap.length > 0 ? existingSourceMap : selectableEntities.map(e => ({source_key: `payroll:${e.id}`, entity_id: e.id}));
+  const sourceKeyHints = [...(companies ?? []).map(c => ({value:`company:${c.id}`, label:`组织公司：${c.name} (company:${c.id})`})), ...selectableEntities.map(e => ({value:`payroll:${e.id}`, label:`发薪主体：${e.name} (payroll:${e.id})`}))];
+  const initial={fee_month:month,outcome:'SUCCESS',mode:'MANUAL',entity_id:entities.length===1?entities[0].id:undefined,lines:[{employee_no:'',premium:'',refund:'0.00'}],version_label:String(ruleConfig?.version ?? `${month}-V1`),source_ref:String(ruleConfig?.source_ref ?? ''),billing_mode:(ruleConfig?.billing_mode as 'FIXED'|'ITEMIZED_ACTUAL') ?? 'FIXED',refund_mode:(ruleConfig?.refund_mode as 'SAME_MONTH_ACTUAL'|'NEXT_MONTH_CREDIT'|'CALENDAR_PRORATA') ?? 'SAME_MONTH_ACTUAL',cutoff_day:String(ruleConfig?.cutoff_day ?? '25'),warn_before_days:String(ruleConfig?.warn_before_days ?? '3'),monthly_premium:String(ruleConfig?.monthly_premium ?? '35.00'),mappings:defaultMappings,...(target.mode==='profile'?{city:target.row.city,base:target.row.base,personal_rate:target.row.personal_rate,employer_rate:target.row.employer_rate,note:target.row.note??''}:{})};
   return <Modal open title={titles[target.mode]} onCancel={()=>!busy&&close()} onOk={()=>void save()} confirmLoading={busy} okText={target.mode==='retry'?'已核实未送达，重发':'确认'}>
     {error&&<Alert showIcon type="error" title={error}/>}
     <Form form={form} layout="vertical" initialValues={initial} onValuesChange={()=>setKey(createUuid())}>
       {target.mode==='profile'&&<>{text('city','缴存城市')}{text('account','完整缴存账号（加密保存）')}{text('base','缴存基数（元）')}{text('personal_rate','个人比例（%）')}{text('employer_rate','单位比例（%）')}{text('note','异地／代缴说明','text',false)}</>}
+      {target.mode==='incident'&&<><Alert type="info" showIcon title="人员基础信息只读自人事主库，此处仅追加出险补充备注或附件留痕。" style={{marginBottom:12}}/><Form.Item name="note" label="出险补充备注" rules={required}><Input.TextArea maxLength={500} rows={3} placeholder="请描述出险时间、地点及报案处理说明"/></Form.Item>{chooseFile('.pdf,.png,.jpeg,.jpg',false)}<Typography.Text type="secondary">可选上传 PDF/PNG/JPEG 报案或理赔凭证（不超过 2MB，加密归档）。</Typography.Text></>}
+      {target.mode==='config'&&<>{text('version_label','规则版本号（生效后自动顺延后续月份）')}{text('source_ref','核定依据或制度编号')}<Form.List name="mappings">{(fields,{add,remove})=><>{fields.map(f=><Space key={f.key} align="start" wrap><Form.Item name={[f.name,'source_key']} label="来源主体键" rules={required}>{sourceKeyHints.length>0?<Select style={{minWidth:220}} options={sourceKeyHints}/>:<Input placeholder="payroll:1 或 company:1"/>}</Form.Item><Form.Item name={[f.name,'entity_id']} label="对应参保主体" rules={required}><Select style={{minWidth:160}} options={selectableEntities.map(e=>({value:e.id,label:e.name}))}/></Form.Item><Button disabled={fields.length<=1} onClick={()=>remove(f.name)}>移除</Button></Space>)}<Button onClick={()=>add({})}>添加主体映射</Button></>}</Form.List>{kind==='LIABILITY'&&<><Form.Item name="billing_mode" label="计费模式" rules={required}><Select options={[{value:'FIXED',label:'固定月单价'},{value:'ITEMIZED_ACTUAL',label:'按账单明细实缴'}]}/></Form.Item><Form.Item name="refund_mode" label="退费模式" rules={required}><Select options={[{value:'SAME_MONTH_ACTUAL',label:'当月实退'},{value:'NEXT_MONTH_CREDIT',label:'次月抵扣'},{value:'CALENDAR_PRORATA',label:'按日历天折算'}]}/></Form.Item>{text('monthly_premium','人均月保费（元）','text',false)}{text('cutoff_day','月度账单截止日（1-31）')}{text('warn_before_days','截止前预警天数')}</>}<Form.Item name="include_plain_doc" label="受控导出名单证件列"><Select options={[{value:false,label:'默认仅导出证件尾号后 4 位'},{value:true,label:'包含完整身份证件号（仅限敏感导出权限并记审计）'}]}/></Form.Item></>}
       {target.mode==='request'&&<><Form.Item name="action" label="办理类别" rules={required}><Select options={(kind==='FUND'?['ADD','STOP','DEFER','BACKPAY']:['STOP']).map(v=>({value:v,label:({ADD:'增员',STOP:'封存／退保',DEFER:'暂缓待补缴',BACKPAY:'单月补缴'})[v]}))}/></Form.Item>{text('event_on','变动日期','date')}{text('fee_month','费款月','month')}{text('reason','已核实的办理依据')}</>}
       {target.mode==='submit'&&<Typography.Paragraph>请在对外提交后登记。登记不会改变当前参保状态。</Typography.Paragraph>}
       {target.mode==='evidence'&&<>{chooseFile('.pdf,.png,.jpeg,.jpg')}<Typography.Text type="secondary">文件不超过 2MB。上传归档完成后，刷新列表即可录入结果。</Typography.Text></>}

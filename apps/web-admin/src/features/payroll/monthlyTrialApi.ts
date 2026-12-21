@@ -4,11 +4,26 @@ import { result } from '../projects/api';
 
 type TrialRead = paths['/api/v1/payroll/monthly-trial']['get'];
 type AdjustmentWrite = paths['/api/v1/payroll/monthly-trial/adjustments/{person_id}']['post'];
+type RateApprovalWrite = paths['/api/v1/payroll/monthly-trial/rate-approvals/{person_id}']['post'];
 type BatchStage = paths['/api/v1/payroll/statutory-batches/stage']['post'];
 type BatchReview = paths['/api/v1/payroll/statutory-batches/{batch_id}/review']['post'];
 type BatchConfirm = paths['/api/v1/payroll/statutory-batches/{batch_id}/confirm']['post'];
-export type TrialRow = TrialRead['responses'][200]['content']['application/json']['items'][number];
+export type RateSegment = {
+  segment_key: string;
+  version_id: number;
+  version_no: number;
+  kind: string;
+  starts_on: string;
+  ends_on: string;
+  working_capacity: string;
+  paid_capacity: string;
+};
+export type TrialRow = TrialRead['responses'][200]['content']['application/json']['items'][number] & {
+  rate_approval_version?: number;
+  rate_segments?: RateSegment[];
+};
 export type AdjustmentInput = AdjustmentWrite['requestBody']['content']['application/json'];
+export type RateApprovalInput = RateApprovalWrite['requestBody']['content']['application/json'];
 export type Batch = paths['/api/v1/payroll/statutory-batches/{batch_id}']['get']['responses'][200]['content']['application/json'];
 export type BatchRow = Batch['rows'][number];
 export type ReviewInput = BatchReview['requestBody']['content']['application/json'];
@@ -22,6 +37,9 @@ export const monthlyTrialApi = {
 
   saveAdjustment: (personId: number, body: AdjustmentInput) =>
     result(erpApi.POST('/api/v1/payroll/monthly-trial/adjustments/{person_id}', { params: { path: { person_id: personId } }, body })),
+
+  saveRateApproval: (personId: number, body: RateApprovalInput) =>
+    result(erpApi.POST('/api/v1/payroll/monthly-trial/rate-approvals/{person_id}', { params: { path: { person_id: personId } }, body })),
 
   batches: (month: string, offset: number, limit: number, signal: AbortSignal) =>
     result(erpApi.GET('/api/v1/payroll/statutory-batches', { params: { query: { salary_month: month, offset, limit } }, signal, cache: 'no-store' })),

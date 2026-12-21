@@ -34,7 +34,7 @@ def exceptions_context(cycle, ids):
         return (
             waivers,
             hr.payroll_confirmed_exits(ids)
-            if order is None and isinstance(policy, dict) and policy.get("source_ref")
+            if order is None and (not policy or policy.get("source_ref"))
             else {},
             None,
             no_fund,
@@ -74,12 +74,12 @@ def apply_exceptions(item, proof, context):
         cols["AV"] = "0.00"
         item["source_refs"]["tax_waiver"] = str(w.pk)
         changed = True
-    # 没有偏序规则时不能猜三险如何分配；可用现金为零时整笔归公司，不存在顺序歧义。
+    # 未显式配置扣收偏序时，离职人员逾期三险默认按 AW→AX→AY 依次扣至可用额为零，差额转公司承担。
     if (
         order is None
         and pid in exits
         and all(cols.get(c) is not None for c in ("AU", "AS", "AV", "AZ"))
-        and Decimal(cols["AU"]) == sum(Decimal(cols[c]) for c in ("AS", "AV", "AZ"))
+        and Decimal(cols["AU"]) >= sum(Decimal(cols[c]) for c in ("AS", "AV", "AZ"))
     ):
         order = ("AW", "AX", "AY")
     if (

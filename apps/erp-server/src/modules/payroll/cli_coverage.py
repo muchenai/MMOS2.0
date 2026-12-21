@@ -40,9 +40,15 @@ class BillUpload(s.CoverageBillImportIn):
     file: str = Field(min_length=1, max_length=500)
 
 
+class IncidentUpload(s.CoverageIncidentIn):
+    file: str = Field(min_length=1, max_length=500)
+
+
 NORMAL = {
     "generate": (s.CoverageGenerateIn, "按已预检主库事实生成保障待办"),
+    "config": (s.CoverageRuleConfigIn, "保存并发布公积金或雇主责任险月度办理规则配置"),
     "profile": (s.CoverageProfileIn, "维护独立缴存档案"),
+    "incident-note": (s.CoverageIncidentIn, "登记雇主责任险人员出险补充备注"),
     "request": (s.CoverageRequestIn, "申请保障变更或补缴"),
     "submit": (s.CoverageSubmitIn, "登记已提交保障待办"),
     "bill-stage": (s.CoverageBillStageIn, "登记责任险月账底稿"),
@@ -119,11 +125,21 @@ SPECS = (
         file_field="file",
         max_bytes=2 * 1024 * 1024,
     ),
+    _spec(
+        upload_spec,
+        "incident-file",
+        IncidentUpload,
+        s.CoverageResult,
+        "上传雇主责任险出险附件与备注留痕",
+        "manage",
+        file_field="file",
+        max_bytes=2 * 1024 * 1024,
+    ),
 )
 BY_ID = {spec.command_id: spec for spec in SPECS}
 READS = {spec.command_id for spec in SPECS if spec.risk == "read"}
 WRITES = {PREFIX + name for name in NORMAL}
-UPLOADS = {PREFIX + name for name in ("evidence", "bill-import")}
+UPLOADS = {PREFIX + name for name in ("evidence", "bill-import", "incident-file")}
 SENSITIVE = {PREFIX + name for name in SESSION}
 
 

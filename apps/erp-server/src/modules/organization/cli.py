@@ -33,6 +33,8 @@ from .calendar_schemas import (
     CalendarDaysBatchInput,
     CalendarDaysBatchOut,
     CalendarDaysOut,
+    CalendarStatutoryPaidInput,
+    CalendarStatutoryPaidOut,
     CalendarSyncPolicyInput,
     CalendarSyncPolicyOut,
 )
@@ -174,6 +176,19 @@ CalendarSyncPolicyCliInput = strict_input_from(
     CalendarSyncPolicyInput,
     extra_fields={"company_id": (PositiveId, ...)},
 )
+CalendarStatutoryPaidQueryCliInput = strict_input_from(
+    "CliCalendarStatutoryPaidQueryInput",
+    StrictSchema,
+    extra_fields={
+        "company_id": (PositiveId, ...),
+        "month": (str, Field(pattern=r"^[1-9][0-9]{3}-(0[1-9]|1[0-2])$")),
+    },
+)
+CalendarStatutoryPaidCliInput = strict_input_from(
+    "CliCalendarStatutoryPaidInput",
+    CalendarStatutoryPaidInput,
+    extra_fields={"company_id": (PositiveId, ...)},
+)
 
 CliCompanyList = list_output(CompanyOut, name="CliCompanyList")
 CliOrganizationList = list_output(OrganizationOut, name="CliOrganizationList")
@@ -277,6 +292,16 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         group="organization",
         title_zh="公司日历自动同步策略查询",
     ),
+    read_spec(
+        "org.calendar.statutory-paid.get",
+        "organization:calendar:read",
+        CalendarStatutoryPaidQueryCliInput,
+        CalendarStatutoryPaidOut,
+        f"GET {_PREFIX}calendar-days/statutory-paid",
+        domain="organization",
+        group="organization",
+        title_zh="查询月度国家法定带薪节假日核定清单",
+    ),
 )
 
 _WRITE_SPECS: tuple[OperationSpec, ...] = (
@@ -363,6 +388,16 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         domain="organization",
         group="organization",
         title_zh="保存单日公司工作日历",
+    ),
+    write_spec(
+        "org.calendar.statutory-paid.save",
+        "organization:calendar:write",
+        CalendarStatutoryPaidCliInput,
+        CalendarStatutoryPaidOut,
+        f"PUT {_PREFIX}calendar-days/statutory-paid",
+        domain="organization",
+        group="organization",
+        title_zh="核定月度国家法定带薪节假日清单",
     ),
 )
 
@@ -546,6 +581,10 @@ def cli_read(actor, command_id: str, params: dict):
         return services.list_calendar_days(actor, **params)
     if command_id == "org.calendar.sync-policy.get":
         return services.calendar_sync_policy(actor, company_id=params["company_id"])
+    if command_id == "org.calendar.statutory-paid.get":
+        return services.get_statutory_paid_holidays(
+            actor, company_id=params["company_id"], month=params["month"]
+        )
     raise ValueError(f"Unknown organization read command: {command_id}")
 
 
@@ -578,6 +617,9 @@ def cli_write(actor, command_id: str, params: dict):
     if command_id == "org.calendar.save":
         out = services.save_calendar_day(actor, **params)
         return {"company_id": params["company_id"], "day": str(params["day"])}, out
+    if command_id == "org.calendar.statutory-paid.save":
+        out = services.save_statutory_paid_holidays(actor, **params)
+        return {"company_id": params["company_id"], "month": params["month"]}, out
     raise ValueError(f"Unknown organization write command: {command_id}")
 
 
@@ -620,6 +662,10 @@ def cli_write_result(actor, command_id: str, reference: dict):
             CompanyCalendarDay.objects.select_related("dataset"),
             company_id=reference["company_id"],
             day=day,
+        )
+    if command_id == "org.calendar.statutory-paid.save":
+        return services.get_statutory_paid_holidays(
+            actor, company_id=reference["company_id"], month=reference["month"]
         )
     raise ValueError(f"Unknown organization write result: {command_id}")
 
