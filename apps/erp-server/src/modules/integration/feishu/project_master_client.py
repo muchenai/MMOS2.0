@@ -16,8 +16,10 @@ from .apps import business_app
 from .oauth_client import TENANT_TOKEN_URL, FeishuError
 from .recruitment_client import (
     HTTP_TIMEOUT_SECONDS,
+    _assert_select_options_append_only,
     _clean_select_options,
     _sanitize_upstream_msg,
+    _select_field_lock,
     identifier,
 )
 
@@ -137,7 +139,7 @@ def match_existing_option(options: list, raw_value: str) -> str | None:
     return None
 
 
-def _table_url() -> str:
+def _base_and_table_ids() -> tuple[str, str]:
     base_id = (
         getattr(settings, "FEISHU_PROJECT_MASTER_BASE_ID", DEFAULT_PROJECT_MASTER_BASE_ID)
         or DEFAULT_PROJECT_MASTER_BASE_ID
@@ -148,6 +150,11 @@ def _table_url() -> str:
     ).strip()
     if not identifier(base_id) or not identifier(table_id):
         raise ProjectMasterSyncError("configuration_invalid", "飞书 1.0 项目主库表配置无效")
+    return base_id, table_id
+
+
+def _table_url() -> str:
+    base_id, table_id = _base_and_table_ids()
     return f"https://open.feishu.cn/open-apis/bitable/v1/apps/{base_id}/tables/{table_id}"
 
 
@@ -387,37 +394,94 @@ class FeishuProjectMasterClient:
         if matched is not None:
             return {"field": field_meta, "option_name": matched, "added": False}
 
-        cleaned_options, added = _clean_select_options(existing, [clean_val])
+        _, added = _clean_select_options(existing, [clean_val])
         if added == 0:
             return {"field": field_meta, "option_name": clean_val, "added": False}
 
-        table_url = _table_url()
-        with httpx.Client(
-            timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
-        ) as client:
-            headers = self._headers(client)
-            try:
-                data = self._json(
-                    client,
-                    "PUT",
-                    table_url + "/fields/" + quote(field_id, safe=""),
-                    writing=True,
-                    headers=headers,
-                    json={
-                        "field_name": field_name,
-                        "type": 3,
-                        "property": {"options": cleaned_options},
-                    },
-                ).get("data")
-            except ProjectMasterSyncError as exc:
+        base_id, table_id = _base_and_table_ids()
+        table_url = f"https://open.feishu.cn/open-apis/bitable/v1/apps/{base_id}/tables/{table_id}"
+        with _select_field_lock(base_id, table_id, field_id):
+            fresh_metadata = self.fields()
+            fresh_field = next(
+                (
+                    item
+                    for item in fresh_metadata
+                    if isinstance(item, dict) and item.get("field_id") == field_id
+                ),
+                None,
+            )
+            if fresh_field is None:
+                fresh_field = next(
+                    (
+                        item
+                        for item in fresh_metadata
+                        if isinstance(item, dict) and item.get("field_name") == "项目名称"
+                    ),
+                    None,
+                )
+            if not isinstance(fresh_field, dict):
                 raise ProjectMasterSyncError(
-                    "option_sync_failed",
-                    f"项目主库「项目名称」补齐选项 {clean_val} 失败：{exc.message}",
-                    upstream_code=exc.upstream_code,
-                ) from None
+                    "required_field_missing", "飞书 1.0 项目主库缺少「项目名称」字段"
+                )
+            fresh_field_id = fresh_field.get("field_id")
+            fresh_field_name = fresh_field.get("field_name")
+            fresh_field_type = fresh_field.get("type")
+            if not identifier(fresh_field_id) or fresh_field_name != "项目名称":
+                raise ProjectMasterSyncError("metadata_invalid")
+            if fresh_field_type == 1:
+                return {"field": fresh_field, "option_name": clean_val, "added": False}
+            if fresh_field_type != 3:
+                raise ProjectMasterSyncError(
+                    "required_field_missing",
+                    f"飞书 1.0 项目主库「项目名称」字段类型不支持（type={fresh_field_type}）",
+                )
+            fresh_prop = (
+                fresh_field.get("property") if isinstance(fresh_field.get("property"), dict) else {}
+            )
+            fresh_existing = (
+                fresh_prop.get("options") if isinstance(fresh_prop.get("options"), list) else []
+            )
+            fresh_matched = match_existing_option(fresh_existing, clean_val)
+            if fresh_matched is not None:
+                return {"field": fresh_field, "option_name": fresh_matched, "added": False}
+
+            cleaned_options, added = _clean_select_options(fresh_existing, [clean_val])
+            if added == 0:
+                return {"field": fresh_field, "option_name": clean_val, "added": False}
+
+            _assert_select_options_append_only(
+                fresh_existing,
+                cleaned_options,
+                error_cls=ProjectMasterSyncError,
+                field_label=f"{fresh_field_name}({fresh_field_id})",
+            )
+            updated_property = {**fresh_prop, "options": cleaned_options}
+            with httpx.Client(
+                timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
+            ) as client:
+                headers = self._headers(client)
+                try:
+                    data = self._json(
+                        client,
+                        "PUT",
+                        table_url + "/fields/" + quote(fresh_field_id, safe=""),
+                        writing=True,
+                        headers=headers,
+                        json={
+                            "field_name": fresh_field_name,
+                            "type": 3,
+                            "property": updated_property,
+                        },
+                    ).get("data")
+                except ProjectMasterSyncError as exc:
+                    raise ProjectMasterSyncError(
+                        "option_sync_failed",
+                        f"项目主库「项目名称」补齐选项 {clean_val} 失败：{exc.message}",
+                        upstream_code=exc.upstream_code,
+                    ) from None
         updated = data.get("field") if isinstance(data, dict) else None
         if not isinstance(updated, dict) or not isinstance(updated.get("property"), dict):
-            updated = {**field_meta, "property": {"options": cleaned_options}}
+            updated = {**fresh_field, "property": updated_property}
         return {"field": updated, "option_name": clean_val, "added": True}
 
     @sensitive_variables()
