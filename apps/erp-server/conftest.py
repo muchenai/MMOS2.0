@@ -11,6 +11,7 @@ the flushed database. Running the two groups as separate invocations keeps every
 ordinary test on intact migration data, as in a serial run.
 """
 
+import functools
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -18,6 +19,8 @@ from pathlib import Path
 import pytest
 
 DB_TEST_GROUPS = ("all", "non-transactional", "transactional")
+BACKEND_ROOT = Path(__file__).resolve().parent
+LEGACY_MODE_ALLOWLIST = BACKEND_ROOT / "tests" / "legacy_mode_allowlist.txt"
 
 
 def pytest_addoption(parser):
@@ -82,6 +85,55 @@ def is_transactional(item):
         transactional = bool(transaction or reset_sequences)
     fixtures = getattr(item, "fixturenames", ())
     return transactional or "transactional_db" in fixtures or "live_server" in fixtures
+
+
+@functools.cache
+def legacy_mode_files():
+    """Test files that still rely on LEGACY permissions. Entries may only be removed."""
+    lines = LEGACY_MODE_ALLOWLIST.read_text(encoding="utf-8").splitlines()
+    return frozenset(
+        line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")
+    )
+
+
+def backend_relative_path(item):
+    try:
+        return Path(str(item.path)).resolve().relative_to(BACKEND_ROOT).as_posix()
+    except ValueError:
+        return Path(str(item.path)).as_posix()
+
+
+@pytest.fixture(autouse=True)
+def _business_permission_mode(request):
+    """Every database test starts in GRANULAR, like a fresh install; listed files opt back.
+
+    Migration iam.0048 makes a fresh database GRANULAR, but a transactional flush deletes
+    the singleton row, so it is restored here before each database test. Files listed in
+    tests/legacy_mode_allowlist.txt still depend on LEGACY and get it until migrated.
+    Django unittest classes keep the migrated row, because their own setup owns DB access.
+    """
+    item = request.node
+    test_class = getattr(item, "cls", None)
+    if test_class is not None:
+        from django.test import TransactionTestCase
+
+        if issubclass(test_class, TransactionTestCase):
+            yield
+            return
+    if is_transactional(item):
+        request.getfixturevalue("transactional_db")
+    elif item.get_closest_marker("django_db") or "db" in getattr(item, "fixturenames", ()):
+        request.getfixturevalue("db")
+    else:
+        yield
+        return
+    from modules.iam.models import BusinessPermissionCutover
+
+    mode = "LEGACY" if backend_relative_path(item) in legacy_mode_files() else "GRANULAR"
+    # Write only when needed, so ordinary tests do not hold a row lock on the singleton.
+    if not BusinessPermissionCutover.objects.filter(pk=1, mode=mode).exists():
+        BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": mode})
+    yield
 
 
 @pytest.hookimpl(trylast=True)
