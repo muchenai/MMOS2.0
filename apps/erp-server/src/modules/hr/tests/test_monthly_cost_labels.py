@@ -235,3 +235,95 @@ def test_batch_invalidates_distinct_changed_people_once_and_audits_together(edit
     audits = BusinessOperation.objects.filter(action="person.monthly_cost_label_imported")
     assert audits.count() == 3
     assert all(row.after["batch_id"] == 12 for row in audits)
+
+
+@pytest.mark.django_db
+def test_payroll_write_rejects_stale_version_after_hr_correction(editor):
+    """薪资写入携带读到的版本时，不能静默覆盖人事随后做的修改（P1-16）。"""
+    actor, person = editor
+    imported = services.import_monthly_cost_label(
+        person_id=person.pk,
+        month=MONTH,
+        label="L3",
+        delivery_line="方言交付线",
+        source_record_id="rec-payroll-version",
+    )
+    seen_by_payroll = imported["version"]
+    corrected = services.save_person_monthly_cost_label(
+        actor, person.pk, month=MONTH, label="L4", expected_version=seen_by_payroll
+    )
+    with pytest.raises(HttpError) as error:
+        services.apply_payroll_monthly_cost_label(
+            person_id=person.pk,
+            month=MONTH,
+            label="L2",
+            expected_version=seen_by_payroll,
+            source="AUTO_STANDARD",
+        )
+    assert error.value.status_code == 409
+    assert services.monthly_cost_labels([person.pk], MONTH)[person.pk]["label"] == "L4"
+
+    applied = services.apply_payroll_monthly_cost_label(
+        person_id=person.pk,
+        month=MONTH,
+        label="L2",
+        expected_version=corrected["version"],
+        source="AUTO_STANDARD",
+    )
+    assert applied["label"] == "L2"
+    assert applied["version"] > corrected["version"]
+    audit = BusinessOperation.objects.filter(
+        object_type="person_monthly_cost_label", after__write_source="PAYROLL:AUTO_STANDARD"
+    ).get()
+    assert (audit.before["label"], audit.after["label"]) == ("L4", "L2")
+
+
+@pytest.mark.django_db
+def test_payroll_write_without_version_keeps_legacy_behaviour(editor):
+    _, person = editor
+    services.import_monthly_cost_label(
+        person_id=person.pk,
+        month=MONTH,
+        label="L3",
+        delivery_line="方言交付线",
+        source_record_id="rec-payroll-legacy",
+    )
+    applied = services.apply_payroll_monthly_cost_label(
+        person_id=person.pk, month=MONTH, label="L1"
+    )
+    assert applied["label"] == "L1"
+    assert BusinessOperation.objects.filter(after__write_source="PAYROLL:PAYROLL").count() == 1
+
+
+@pytest.mark.django_db
+def test_payroll_write_rejects_unknown_source(editor):
+    _, person = editor
+    with pytest.raises(HttpError) as error:
+        services.apply_payroll_monthly_cost_label(
+            person_id=person.pk, month=MONTH, label="L1", source="HR"
+        )
+    assert error.value.status_code == 422
+    assert not services.monthly_cost_labels([person.pk], MONTH)
+
+
+@pytest.mark.django_db
+def test_special_plan_label_is_audited_without_project_recalculation(editor, monkeypatch):
+    from modules.annotation import services as annotation
+
+    _, person = editor
+    invalidations = []
+    monkeypatch.setattr(
+        annotation,
+        "invalidate_person_cost_labels",
+        lambda *args, **kwargs: invalidations.append(args) or {"recalculation_id": None},
+    )
+    services.apply_payroll_monthly_cost_label(
+        person_id=person.pk,
+        month=MONTH,
+        label="特殊方案A",
+        allow_special=True,
+        source="SPECIAL_PLAN",
+    )
+    assert not invalidations
+    audit = BusinessOperation.objects.get(after__write_source="PAYROLL:SPECIAL_PLAN")
+    assert audit.after["label"] == "特殊方案A"
