@@ -595,3 +595,75 @@ def test_single_template_fallback_still_blocks_restricted_employment_types(
     assert preparation.configuration_verified is False
     assert preparation.block_reason == expected_reason
     assert preparation.template_payload == {}
+
+
+@pytest.mark.django_db
+def test_wp18_fadada_provider_recognizes_word_pdf_and_external_claimed_contracts(
+    uat_provider_settings,
+):
+    """WP 1.8(c)：fadada_provider 正确识别 word_pdf / external_claimed 合同。"""
+    comp_person = _create_signing_company("WP18-P", "人员默认公司", corp_open_id="corp-person-def")
+    comp_sign = _create_signing_company("WP18-S", "实际签约公司", corp_open_id="corp-sign-actual")
+    sign_cfg = ContractSigningEntityConfig.objects.get(company=comp_sign)
+
+    person = Person.objects.create(
+        name="新版合同识别员工",
+        employee_no="MCE88101",
+        company=comp_person,
+        employment_type="FULL_TIME",
+        employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
+    )
+    row = PendingOnboarding.objects.create(
+        person=person,
+        details={
+            "local_registered_at": "2026-12-01T10:00:00+08:00",
+            "feishu_account": {"activation_status": "activated"},
+        },
+    )
+
+    # 1) _has_existing_task recognizes active word_pdf contract linked by onboarding_id
+    wp_contract = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        details={
+            "source": "fadada_word_pdf",
+            "state": "launched",
+            "onboarding_id": row.pk,
+            "person_id": person.pk,
+            "company_id": comp_sign.pk,
+            "signing_entity_config_id": sign_cfg.pk,
+            "task_id": "wp18-task-001",
+            "launch_reference": "wp18-launch-ref-001",
+        },
+    )
+    assert FadadaOnboardingProvider._has_existing_task(row) is True
+    # _person_id_for_task resolves by task_id and by launch_reference
+    assert FadadaOnboardingProvider._person_id_for_task("wp18-task-001", "other") == person.pk
+    assert (
+        FadadaOnboardingProvider._person_id_for_task("unknown-task", "wp18-launch-ref-001")
+        == person.pk
+    )
+
+    # _owner_open_id_for_task resolves signing_entity_config_id (comp_sign, NOT person.company!)
+    provider = FadadaOnboardingProvider()
+    assert provider._owner_open_id_for_task("wp18-task-001") == "corp-sign-actual"
+
+    # Also recognizes external_claimed contract resolved via company_id
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="external_claimed",
+        details={
+            "source": "fadada_word_pdf",
+            "state": "launched",
+            "person_id": person.pk,
+            "company_id": comp_sign.pk,
+            "task_id": "wp18-claimed-002",
+        },
+    )
+    assert FadadaOnboardingProvider._person_id_for_task("wp18-claimed-002", "") == person.pk
+    assert provider._owner_open_id_for_task("wp18-claimed-002") == "corp-sign-actual"
+
+    # Terminal unsigned failed word_pdf contract no longer counts as existing task
+    wp_contract.details = {**wp_contract.details, "state": "failed"}
+    wp_contract.save(update_fields=["details"])
+    assert FadadaOnboardingProvider._has_existing_task(row) is False

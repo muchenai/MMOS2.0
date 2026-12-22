@@ -9,6 +9,7 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.fields.json import KeyTextTransform
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
@@ -30,12 +31,46 @@ from .renewal_policy import (
 from .renewal_signing_basis import signing_context
 
 SOURCE = "fadada_renewal"
+WORD_PDF_SOURCE = "fadada_word_pdf"
+WORD_PDF_RENDER_MODES = ("word_pdf", "external_claimed")
+WORD_PDF_TERMINAL_UNSIGNED_STATES = frozenset(
+    {"failed", "terminated", "cancelled", "revoked", "expired", "abolished"}
+)
 FINAL_VENDOR_FAILURE = {"revoked", "task_terminated", "expired"}
+
+
+def _has_active_or_signed_word_pdf_renewal_contract(renewal_id: int) -> bool:
+    return (
+        EmploymentContract.objects.annotate(
+            renewal_ref=KeyTextTransform("renewal_id", "details"),
+        )
+        .filter(
+            Q(details__source=WORD_PDF_SOURCE) | Q(render_mode__in=WORD_PDF_RENDER_MODES),
+            status="ACTIVE",
+            renewal_ref=str(renewal_id),
+        )
+        .filter(
+            ~Q(details__state__in=WORD_PDF_TERMINAL_UNSIGNED_STATES) | Q(details__signed_at__gt="")
+        )
+        .exists()
+    )
+
+
+def _legacy_renewal_launch_blocked(renewal_id: int) -> bool:
+    return getattr(
+        settings, "CONTRACT_SIGNING_MODE", "hybrid"
+    ) == "word_pdf" or _has_active_or_signed_word_pdf_renewal_contract(renewal_id)
 
 
 def schedule_renewal_signing(renewal_id, *, attempt_id=None, followup_only=False):
     if not getattr(settings, "HR_RENEWAL_ISSUANCE_ENABLED", False):
         return
+    if not followup_only and _legacy_renewal_launch_blocked(renewal_id):
+        has_in_flight_legacy = (
+            RenewalSigningAttempt.objects.filter(renewal_id=renewal_id).exclude(task_id="").exists()
+        )
+        if not has_in_flight_legacy:
+            return
     from ..tasks import process_renewal_signing_task
 
     def publish():
@@ -113,6 +148,10 @@ def _claim(renewal_id, provider, *, attempt_id=None, followup_only=False):
         else attempts.filter(round_no=renewal_round(record.details))
     ).first()
     if followup_only and (attempt is None or not attempt.task_id):
+        return None
+    # 2.18.0 v1.1 §9.4：word_pdf 模式或 hybrid 已有新版在途/已签合同时，禁止新建旧模板续签发起；
+    # 已有 task_id 的在途旧任务照常轮询与归档。
+    if (attempt is None or not attempt.task_id) and _legacy_renewal_launch_blocked(record.pk):
         return None
     if (
         attempt is None
@@ -555,7 +594,8 @@ def maintain_renewal_signing():
             .first()
         )
         if attempt is None:
-            schedule_renewal_signing(record_id)
+            if not _legacy_renewal_launch_blocked(record_id):
+                schedule_renewal_signing(record_id)
             continue
         non_renewal_pending = bool(
             details.get("stage") == "签署中" and details.get("non_renewal_request")
@@ -569,6 +609,7 @@ def maintain_renewal_signing():
                 and attempt.contract
                 and attempt.contract.details.get("pdf_path")
             )
+            or (not attempt.task_id and _legacy_renewal_launch_blocked(record_id))
         ):
             continue
         if attempt.next_check_at is None or attempt.next_check_at <= now:
@@ -752,6 +793,11 @@ def _commit_manage_renewal_signing(
             record.save(update_fields=["details", "updated_at"])
     elif action != "retry":
         raise HttpError(422, "未知续签签署操作")
+    if action == "retry" and (attempt is None or not attempt.task_id):
+        if getattr(settings, "CONTRACT_SIGNING_MODE", "hybrid") == "word_pdf":
+            raise HttpError(409, "当前为新版合同签署模式，请通过合同管理发起续签合同")
+        if _has_active_or_signed_word_pdf_renewal_contract(record.pk):
+            raise HttpError(409, "该续签单已通过新版合同流程发起或完成签署，不能重复发起旧模板续签")
     if attempt:
         if action == "retry" and attempt.state in {"UNKNOWN", "LAUNCHING", "REVOKED", "TERMINATED"}:
             raise HttpError(409, "请先核实原任务结果，不能重复发放合同")

@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
@@ -44,6 +45,7 @@ from ..models import (
     PartTimeContractExceptionRequest,
     PendingOnboarding,
     Person,
+    Resignation,
 )
 from .contract_company_resolution import (
     EVENT_SAME_COMPANY_RENEWAL,
@@ -70,6 +72,7 @@ from .contract_exit import apply_late_signature_exit, is_main_contract
 from .onboarding_access import permits_contract_action, permits_contract_template_action
 from .person_dossier import _verified_intake
 from .personnel_summary import confirmed_candidate_dates
+from .renewal_policy import record_version, renewal_round
 
 logger = logging.getLogger("modules.hr.contract_batch_dispatch")
 
@@ -1746,12 +1749,14 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     .filter(pk__in=lock_onboarding_ids)
                     .order_by("pk")
                 )
+            locked_renewals: dict[int, ContractRenewal] = {}
             if lock_renewal_ids:
-                list(
-                    ContractRenewal.objects.select_for_update()
+                locked_renewals = {
+                    rn.pk: rn
+                    for rn in ContractRenewal.objects.select_for_update()
                     .filter(pk__in=lock_renewal_ids)
                     .order_by("pk")
-                )
+                }
             if lock_pt_ids:
                 locked_pts = {
                     pt.pk: pt
@@ -1858,6 +1863,17 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     if "离职确认" in str(row["contract_type"] or "")
                     else ("MAIN" if is_main is not False else "AUXILIARY")
                 )
+                company_name = str(row.get("company_name") or "").strip()
+                contract_terms: dict[str, Any] = {
+                    "term_type": "fixed" if ends_on else "open_ended",
+                    "starts_on": starts_on.isoformat() if starts_on else None,
+                    "ends_on": ends_on.isoformat() if ends_on else None,
+                }
+                if company_name:
+                    contract_terms["company_name"] = company_name
+                linked_renewal = (
+                    locked_renewals.get(row["renewal_id"]) if row.get("renewal_id") else None
+                )
                 contract_details: dict[str, Any] = {
                     "source": WORD_PDF_SOURCE,
                     "state": "launch_pending",
@@ -1880,12 +1896,15 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     "rendered_fields": row["resolved_fields"],
                     "manual_override_keys": sorted(row["field_overrides"].keys()),
                     "template_switch_reason": row["template_switch_reason"],
-                    "terms": {
-                        "term_type": "fixed" if ends_on else "open_ended",
-                        "starts_on": starts_on.isoformat() if starts_on else None,
-                        "ends_on": ends_on.isoformat() if ends_on else None,
-                    },
+                    "terms": contract_terms,
                 }
+                if company_name:
+                    contract_details["affiliation"] = company_name
+                    contract_details["signing_company"] = company_name
+                if linked_renewal is not None:
+                    contract_details["renewal_round_no"] = renewal_round(
+                        linked_renewal.details or {}
+                    )
                 contract = EmploymentContract.objects.create(
                     status="ACTIVE",
                     render_mode="word_pdf",
@@ -1894,6 +1913,13 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     dispatch_batch=batch,
                     details=contract_details,
                 )
+                if linked_renewal is not None:
+                    _advance_renewal_to_signing(
+                        linked_renewal,
+                        contract,
+                        signing_task_status="launch_pending",
+                        expected_round_no=contract_details.get("renewal_round_no"),
+                    )
                 item = ContractDispatchBatchItem.objects.create(
                     batch=batch,
                     person_id=row["person_id"],
@@ -2594,6 +2620,24 @@ def process_contract_dispatch_item(
         locked_item.error_code = ""
         locked_item.error_message = ""
         locked_item.save(update_fields=["item_status", "error_code", "error_message", "updated_at"])
+        renewal_id = next_details.get("renewal_id")
+        if isinstance(renewal_id, int):
+            linked_renewal = (
+                ContractRenewal.objects.select_for_update(of=("self",))
+                .filter(pk=renewal_id)
+                .first()
+            )
+            if linked_renewal is not None:
+                _advance_renewal_to_signing(
+                    linked_renewal,
+                    locked_contract,
+                    signing_task_status=str(next_details.get("provider_status") or "launched"),
+                    expected_round_no=(
+                        next_details.get("renewal_round_no")
+                        if isinstance(next_details.get("renewal_round_no"), int)
+                        else None
+                    ),
+                )
         _refresh_batch_counts(item.batch_id)
         audit_services.record_business_operation(
             actor=None,
@@ -2722,6 +2766,125 @@ def _extract_task_status(detail: dict[str, Any]) -> str:
     )
 
 
+def _advance_renewal_to_signing(
+    renewal: ContractRenewal,
+    contract: EmploymentContract,
+    *,
+    signing_task_status: str = "launch_pending",
+    expected_round_no: int | None = None,
+) -> None:
+    """Advance renewal stage 待发放合同 -> 签署中 when a 2.18.0 contract enters launch/signing."""
+
+    if renewal.status != "ACTIVE":
+        return
+    r_det = dict(renewal.details or {})
+    current_stage = r_det.get("stage")
+    if (
+        current_stage in {"不续签", "已完成", "已撤销"}
+        or r_det.get("non_renewal_request")
+        or r_det.get("cancelled_at")
+    ):
+        return
+    if expected_round_no is not None and renewal_round(r_det) != expected_round_no:
+        return
+    if current_stage == "待发放合同":
+        r_det.update(
+            {
+                "stage": "签署中",
+                "stage_entered_at": timezone.now().isoformat(),
+                "record_version": record_version(r_det) + 1,
+                "new_contract_id": contract.pk,
+                "signing_task_status": signing_task_status,
+                "file_state": "待归档",
+            }
+        )
+        renewal.details = r_det
+        renewal.save(update_fields=["details", "updated_at"])
+    elif current_stage == "签署中" and r_det.get("new_contract_id") in (None, contract.pk):
+        changed = False
+        if r_det.get("new_contract_id") != contract.pk:
+            r_det["new_contract_id"] = contract.pk
+            changed = True
+        if signing_task_status and r_det.get("signing_task_status") != signing_task_status:
+            r_det["signing_task_status"] = signing_task_status
+            changed = True
+        if changed:
+            renewal.details = r_det
+            renewal.save(update_fields=["details", "updated_at"])
+
+
+def _renewal_superseded_by_resignation(renewal: ContractRenewal, person: Person) -> bool:
+    """Return True if an applied resignation covers/follows this renewal (including post-rehire)."""
+
+    if person.status != "ACTIVE" or person.employment_status == Person.EmploymentStatus.LEFT:
+        return True
+    renewal_anchor_date = timezone.localtime(renewal.created_at, ZoneInfo("Asia/Shanghai")).date()
+    return Resignation.objects.filter(
+        person_id=person.pk,
+        status="APPLIED",
+        last_working_date__gte=renewal_anchor_date,
+    ).exists()
+
+
+def _advance_renewal_on_signed(
+    renewal: ContractRenewal,
+    contract: EmploymentContract,
+    *,
+    person: Person | None,
+) -> None:
+    """Advance renewal stage to 已完成 + 已归档 while respecting terminal/rehire guards."""
+
+    if renewal.status != "ACTIVE":
+        return
+    details = contract.details if isinstance(contract.details, dict) else {}
+    r_det = dict(renewal.details or {})
+    current_stage = r_det.get("stage")
+    if (
+        current_stage in {"不续签", "已撤销"}
+        or r_det.get("non_renewal_request")
+        or r_det.get("cancelled_at")
+    ):
+        return
+    expected_round = details.get("renewal_round_no")
+    if isinstance(expected_round, int) and renewal_round(r_det) != expected_round:
+        return
+    if person is not None and _renewal_superseded_by_resignation(renewal, person):
+        return
+
+    file_state = "已归档" if details.get("pdf_path") else "待归档"
+    if current_stage in {"待发放合同", "签署中", "待人事办理", "人事办理中"}:
+        r_det.update(
+            {
+                "stage": "已完成",
+                "decision": "已完成",
+                "record_version": record_version(r_det) + 1,
+                "new_contract_id": contract.pk,
+                "signed_at": details.get("signed_at"),
+                "contract_completed_at": details.get("signed_at"),
+                "file_state": file_state,
+                "signing_task_status": details.get("provider_status") or "finished",
+                "assignee_name": None,
+                "assignee_kind": None,
+            }
+        )
+        if details.get("contract_number"):
+            r_det["contract_number"] = details["contract_number"]
+        signing_co = details.get("signing_company") or details.get("affiliation")
+        if signing_co:
+            r_det["signing_company"] = signing_co
+        renewal.details = r_det
+        renewal.save(update_fields=["details", "updated_at"])
+    elif (
+        current_stage == "已完成"
+        and r_det.get("new_contract_id") == contract.pk
+        and file_state == "已归档"
+        and r_det.get("file_state") != "已归档"
+    ):
+        r_det["file_state"] = "已归档"
+        renewal.details = r_det
+        renewal.save(update_fields=["details", "updated_at"])
+
+
 def _advance_linked_business_state_on_signed(contract: EmploymentContract) -> None:
     """Safely advance onboarding or renewal state on archived signature."""
 
@@ -2802,18 +2965,16 @@ def _advance_linked_business_state_on_signed(contract: EmploymentContract) -> No
     renewal_id = details.get("renewal_id")
     if isinstance(renewal_id, int):
         renewal = (
-            ContractRenewal.objects.select_for_update(of=("self",))
-            .filter(pk=renewal_id, status="ACTIVE")
-            .first()
+            ContractRenewal.objects.select_for_update(of=("self",)).filter(pk=renewal_id).first()
         )
         if renewal is not None:
-            r_det = dict(renewal.details or {})
-            if r_det.get("stage") in {"待人事办理", "人事办理中"}:
-                r_det["stage"] = "已完成"
-                r_det["new_contract_id"] = contract.pk
-                r_det["signed_at"] = details.get("signed_at")
-                renewal.details = r_det
-                renewal.save(update_fields=["details", "updated_at"])
+            _advance_renewal_on_signed(renewal, contract, person=person)
+        if person is not None and not isinstance(onboarding_id, int):
+            apply_late_signature_exit(
+                contract,
+                person_id=person.pk,
+                reason="离职生效后收到续签迟到签署结果，按对应任职离职生效日结束合同执行",
+            )
 
     # TC-24 (§6.3): 新旧主合同无缝衔接 — 仅更新被关联的原主合同，绝不联动终止保密/竞业等附属协议
     replaces_id = details.get("replaces_contract_id")
@@ -3260,6 +3421,16 @@ def claim_external_fadada_contract(
     starts_on = payload.get("starts_on")
     ends_on = payload.get("ends_on")
     contract_type = str(payload.get("contract_type") or "劳动合同").strip()
+    claimed_company_name = (
+        str(entity_cfg.company.organization_name or "").strip() if entity_cfg.company_id else ""
+    )
+    claimed_terms: dict[str, Any] = {
+        "term_type": "fixed" if ends_on else "open_ended",
+        "starts_on": starts_on.isoformat() if starts_on else None,
+        "ends_on": ends_on.isoformat() if ends_on else None,
+    }
+    if claimed_company_name:
+        claimed_terms["company_name"] = claimed_company_name
 
     with transaction.atomic():
         if (
@@ -3269,41 +3440,60 @@ def claim_external_fadada_contract(
         ):
             raise HttpError(409, "该法大大任务编号已绑定系统合同，禁止重复认领")
 
+        claimed_renewal: ContractRenewal | None = None
+        claimed_renewal_id = payload.get("renewal_id")
+        if isinstance(claimed_renewal_id, int):
+            claimed_renewal = (
+                ContractRenewal.objects.select_for_update(of=("self",))
+                .filter(pk=claimed_renewal_id)
+                .first()
+            )
+
+        claimed_details: dict[str, Any] = {
+            "source": WORD_PDF_SOURCE,
+            "state": "launched",
+            "task_id": sign_task_id,
+            "person_id": person.pk,
+            "company_id": entity_cfg.company_id,
+            "signing_entity_config_id": entity_cfg.pk,
+            "onboarding_id": payload.get("onboarding_id"),
+            "renewal_id": claimed_renewal_id,
+            "contract_category": (
+                "RESIGNATION_CONFIRMATION"
+                if "离职确认" in str(contract_type or "")
+                else (
+                    "MAIN"
+                    if is_main_contract({"contract_type": contract_type}) is not False
+                    else "AUXILIARY"
+                )
+            ),
+            "contract_type": contract_type,
+            "provider_status": provider_status,
+            "employee_actor_id": employee_actor_id,
+            "claim_reason": reason,
+            "claimed_by_id": getattr(actor, "pk", None),
+            "claimed_at": timezone.now().isoformat(),
+            "terms": claimed_terms,
+        }
+        if claimed_company_name:
+            claimed_details["affiliation"] = claimed_company_name
+            claimed_details["signing_company"] = claimed_company_name
+        if claimed_renewal is not None:
+            claimed_details["renewal_round_no"] = renewal_round(claimed_renewal.details or {})
+
         contract = EmploymentContract.objects.create(
             status="ACTIVE",
             render_mode="external_claimed",
             next_followup_at=None if is_signed else timezone.now() + FOLLOWUP_INTERVAL,
-            details={
-                "source": WORD_PDF_SOURCE,
-                "state": "launched",
-                "task_id": sign_task_id,
-                "person_id": person.pk,
-                "company_id": entity_cfg.company_id,
-                "signing_entity_config_id": entity_cfg.pk,
-                "onboarding_id": payload.get("onboarding_id"),
-                "renewal_id": payload.get("renewal_id"),
-                "contract_category": (
-                    "RESIGNATION_CONFIRMATION"
-                    if "离职确认" in str(contract_type or "")
-                    else (
-                        "MAIN"
-                        if is_main_contract({"contract_type": contract_type}) is not False
-                        else "AUXILIARY"
-                    )
-                ),
-                "contract_type": contract_type,
-                "provider_status": provider_status,
-                "employee_actor_id": employee_actor_id,
-                "claim_reason": reason,
-                "claimed_by_id": getattr(actor, "pk", None),
-                "claimed_at": timezone.now().isoformat(),
-                "terms": {
-                    "term_type": "fixed" if ends_on else "open_ended",
-                    "starts_on": starts_on.isoformat() if starts_on else None,
-                    "ends_on": ends_on.isoformat() if ends_on else None,
-                },
-            },
+            details=claimed_details,
         )
+        if claimed_renewal is not None:
+            _advance_renewal_to_signing(
+                claimed_renewal,
+                contract,
+                signing_task_status=provider_status or "launched",
+                expected_round_no=claimed_details.get("renewal_round_no"),
+            )
         audit_services.record_business_operation(
             actor=actor,
             action="employment_contract.external_fadada_claimed",

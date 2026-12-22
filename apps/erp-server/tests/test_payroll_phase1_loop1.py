@@ -637,7 +637,7 @@ def test_case5_cost_grading_by_standard_and_special_cost_plan_override_and_fallb
         _, _, _, emp = _make_org_and_person(
             "MCE90041", "孙定", employment_type="FULL_TIME", position_name="高级标注师"
         )
-        # 模拟合同归属「橙晨」，验证建档默认继承橙晨发薪主体
+        # 模拟合同归属「橙晨」，验证建档默认精确匹配橙晨发薪主体
         EmploymentContract.objects.create(
             status="ACTIVE",
             details={
@@ -645,7 +645,7 @@ def test_case5_cost_grading_by_standard_and_special_cost_plan_override_and_fallb
                 "contract_number": "HT-2026-001",
                 "contract_type": "FIXED_TERM",
                 "starts_on": "2026-12-01",
-                "affiliation": "橙晨科技有限公司",
+                "affiliation": "橙晨",
             },
         )
 
@@ -923,6 +923,7 @@ def test_review_regressions_security_cli_concurrency_and_cost_fallback(settings)
                 "effective_from": "2026-12-01",
                 "change_type": "MANUAL_ADJUSTMENT",
                 "expected_version": detail["version"],
+                "payroll_entity_id": ent["id"],
                 "p_amount": "4500.00",
                 "p_unit": "MONTHLY",
                 "a_amount": "0.00",
@@ -1178,3 +1179,70 @@ def test_nullable_employment_status_person_does_not_500_across_payroll_endpoints
         assert "空状态员工" in export_body["content_csv"]
         assert "None" not in export_body["content_csv"]
         assert company.pk is not None
+
+
+def test_wp13_default_entities_strict_exact_match_and_no_fallback(settings):
+    """WP 1.3：禁止旧版平铺合同子串模糊匹配，也禁止无合同时静默回退 enabled[0]。"""
+    from datetime import date
+
+    from modules.payroll.use_cases.payroll_profiles import _default_entities
+
+    with override_settings(**_encryption_settings()):
+        admin_user, admin_person = _ready_actor(settings, "wp13_entity_admin")
+        _grant_all_payroll(admin_person)
+        client = _client_for(admin_user)
+
+        _, _, _, fuzzy_emp = _make_org_and_person("MCE92001", "模糊合同人")
+        _, _, _, no_contract_emp = _make_org_and_person("MCE92002", "无合同人")
+        _, _, _, exact_emp = _make_org_and_person("MCE92003", "精确合同人")
+
+        EmploymentContract.objects.create(
+            status="ACTIVE",
+            details={
+                "person_id": fuzzy_emp.pk,
+                "contract_number": "HT-FUZZY-1",
+                "contract_type": "FIXED_TERM",
+                "starts_on": "2026-12-01",
+                "affiliation": "橙晨科技有限公司",
+            },
+        )
+        EmploymentContract.objects.create(
+            status="ACTIVE",
+            details={
+                "person_id": exact_emp.pk,
+                "contract_number": "HT-EXACT-1",
+                "contract_type": "FIXED_TERM",
+                "starts_on": "2026-12-01",
+                "affiliation": "橙晨",
+            },
+        )
+
+        resolved = _default_entities(
+            [fuzzy_emp.pk, no_contract_emp.pk, exact_emp.pk], date(2026, 12, 15)
+        )
+        assert resolved[fuzzy_emp.pk] is None
+        assert resolved[no_contract_emp.pk] is None
+        assert resolved[exact_emp.pk] is not None
+        assert resolved[exact_emp.pk].name == "橙晨"
+
+        # person-options 对未匹配/无合同员工返回 default_payroll_entity_id=None
+        opt_res = client.get("/api/v1/payroll/profiles/person-options", {"search": "合同人"})
+        assert opt_res.status_code == 200
+        opts_by_pid = {item["person_id"]: item for item in opt_res.json()["items"]}
+        assert opts_by_pid[fuzzy_emp.pk]["default_payroll_entity_id"] is None
+        assert opts_by_pid[no_contract_emp.pk]["default_payroll_entity_id"] is None
+        assert opts_by_pid[exact_emp.pk]["default_payroll_entity_id"] == resolved[exact_emp.pk].pk
+
+        # 未传 payroll_entity_id 时：模糊与无合同均 422 阻断，不回退 enabled[0]
+        for emp in (fuzzy_emp, no_contract_emp):
+            res = client.post(
+                "/api/v1/payroll/profiles",
+                data={
+                    "person_id": emp.pk,
+                    "effective_from": "2026-12-15",
+                    "p_amount": "6000.00",
+                    "p_unit": "MONTHLY",
+                },
+                content_type="application/json",
+            )
+            assert res.status_code == 422, res.content

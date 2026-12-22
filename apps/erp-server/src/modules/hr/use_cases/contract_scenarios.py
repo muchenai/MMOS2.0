@@ -529,30 +529,38 @@ def dispatch_cross_company_resign(actor, payload: dict[str, Any]) -> dict[str, A
             )
 
             # 文书 1：原公司 A 解除协议（盖 A 公章）
+            term_company_name = str(term_doc.get("company_name") or "").strip()
+            term_terms: dict[str, Any] = {
+                "term_type": "fixed",
+                "starts_on": new_starts_on.isoformat(),
+                "ends_on": new_starts_on.isoformat(),
+            }
+            if term_company_name:
+                term_terms["company_name"] = term_company_name
+            term_details: dict[str, Any] = {
+                "source": WORD_PDF_SOURCE,
+                "state": "launch_pending",
+                "person_id": person_id,
+                "scene": "RENEWAL",
+                "company_id": term_doc["company_id"],
+                "signing_entity_config_id": term_doc["signing_entity_config_id"],
+                "contract_category": "TERMINATION",
+                "contract_type": term_doc["contract_type"] or "解除劳动合同协议",
+                "cross_company_resign_group_id": group_id,
+                "terminates_contract_id": original_contract_id,
+                "termination_effective_on": new_starts_on.isoformat(),
+                "rendered_fields": term_doc["resolved_fields"],
+                "terms": term_terms,
+            }
+            if term_company_name:
+                term_details["affiliation"] = term_company_name
+                term_details["signing_company"] = term_company_name
             term_contract = EmploymentContract.objects.create(
                 status="ACTIVE",
                 render_mode="word_pdf",
                 template_version_id=term_doc["template_version_id"],
                 dispatch_batch=batch,
-                details={
-                    "source": WORD_PDF_SOURCE,
-                    "state": "launch_pending",
-                    "person_id": person_id,
-                    "scene": "RENEWAL",
-                    "company_id": term_doc["company_id"],
-                    "signing_entity_config_id": term_doc["signing_entity_config_id"],
-                    "contract_category": "TERMINATION",
-                    "contract_type": term_doc["contract_type"] or "解除劳动合同协议",
-                    "cross_company_resign_group_id": group_id,
-                    "terminates_contract_id": original_contract_id,
-                    "termination_effective_on": new_starts_on.isoformat(),
-                    "rendered_fields": term_doc["resolved_fields"],
-                    "terms": {
-                        "term_type": "fixed",
-                        "starts_on": new_starts_on.isoformat(),
-                        "ends_on": new_starts_on.isoformat(),
-                    },
-                },
+                details=term_details,
             )
             term_item = ContractDispatchBatchItem.objects.create(
                 batch=batch,
@@ -567,30 +575,38 @@ def dispatch_cross_company_resign(actor, payload: dict[str, Any]) -> dict[str, A
             )
 
             # 文书 2：新公司 B 劳动合同（盖 B 公章）
+            new_company_name = str(new_doc.get("company_name") or "").strip()
+            new_terms: dict[str, Any] = {
+                "term_type": "fixed" if new_ends_on else "open_ended",
+                "starts_on": new_starts_on.isoformat(),
+                "ends_on": new_ends_on.isoformat() if new_ends_on else None,
+            }
+            if new_company_name:
+                new_terms["company_name"] = new_company_name
+            new_details: dict[str, Any] = {
+                "source": WORD_PDF_SOURCE,
+                "state": "launch_pending",
+                "person_id": person_id,
+                "scene": "RENEWAL",
+                "company_id": new_doc["company_id"],
+                "signing_entity_config_id": new_doc["signing_entity_config_id"],
+                "contract_category": "MAIN",
+                "contract_type": new_doc["contract_type"] or "劳动合同",
+                "cross_company_resign_group_id": group_id,
+                "replaces_contract_id": original_contract_id,
+                "paired_termination_contract_id": term_contract.pk,
+                "rendered_fields": new_doc["resolved_fields"],
+                "terms": new_terms,
+            }
+            if new_company_name:
+                new_details["affiliation"] = new_company_name
+                new_details["signing_company"] = new_company_name
             new_contract = EmploymentContract.objects.create(
                 status="ACTIVE",
                 render_mode="word_pdf",
                 template_version_id=new_doc["template_version_id"],
                 dispatch_batch=batch,
-                details={
-                    "source": WORD_PDF_SOURCE,
-                    "state": "launch_pending",
-                    "person_id": person_id,
-                    "scene": "RENEWAL",
-                    "company_id": new_doc["company_id"],
-                    "signing_entity_config_id": new_doc["signing_entity_config_id"],
-                    "contract_category": "MAIN",
-                    "contract_type": new_doc["contract_type"] or "劳动合同",
-                    "cross_company_resign_group_id": group_id,
-                    "replaces_contract_id": original_contract_id,
-                    "paired_termination_contract_id": term_contract.pk,
-                    "rendered_fields": new_doc["resolved_fields"],
-                    "terms": {
-                        "term_type": "fixed" if new_ends_on else "open_ended",
-                        "starts_on": new_starts_on.isoformat(),
-                        "ends_on": new_ends_on.isoformat() if new_ends_on else None,
-                    },
-                },
+                details=new_details,
             )
             new_item = ContractDispatchBatchItem.objects.create(
                 batch=batch,
@@ -1809,6 +1825,15 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
                     dup_locked_hit = dup_locked
                 else:
                     signed_at = row.get("signed_at")
+                    backfill_terms: dict[str, Any] = {
+                        "term_type": term_type,
+                        "starts_on": starts_on.isoformat() if starts_on else None,
+                        "ends_on": None
+                        if term_type == "open_ended"
+                        else (ends_on.isoformat() if ends_on else None),
+                    }
+                    if affiliation:
+                        backfill_terms["company_name"] = affiliation
                     details: dict[str, Any] = {
                         "source": HISTORICAL_SOURCE,
                         "person_id": person.pk,
@@ -1829,14 +1854,10 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
                         else None,
                         "pending_review": pending_review,
                         "pending_review_reason": pending_reason_str,
-                        "terms": {
-                            "term_type": term_type,
-                            "starts_on": starts_on.isoformat() if starts_on else None,
-                            "ends_on": None
-                            if term_type == "open_ended"
-                            else (ends_on.isoformat() if ends_on else None),
-                        },
+                        "terms": backfill_terms,
                     }
+                    if affiliation:
+                        details["signing_company"] = affiliation
                     if saved_path and pdf_sha256:
                         details["pdf_path"] = saved_path
                         details["pdf_sha256"] = pdf_sha256
@@ -1866,6 +1887,10 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
                             o_det["terminated_by_contract_id"] = contract.pk
                             orig.details = o_det
                             orig.save(update_fields=["details", "updated_at"])
+
+                    from modules.payroll import services as payroll_services
+
+                    payroll_services.withdraw_person_calculated_drafts(person.pk)
 
                     audit_services.record_business_operation(
                         actor=actor,
@@ -2180,39 +2205,46 @@ def create_social_security_confirmation(actor, payload: dict[str, Any]) -> dict[
         if not sig_ok:
             raise HttpError(422, sig_err)
 
+    ss_company_name = str(resolved_company_name or "").strip()
+    ss_terms: dict[str, Any] = {
+        "term_type": "fixed",
+        "starts_on": today.isoformat(),
+        "ends_on": material_deadline.isoformat(),
+    }
+    if ss_company_name:
+        ss_terms["company_name"] = ss_company_name
+    ss_details: dict[str, Any] = {
+        "source": HISTORICAL_SOURCE,
+        "person_id": person.pk,
+        "employee_no": person.employee_no,
+        "company_id": resolved_company_id,
+        "affiliation": ss_company_name,
+        "contract_category": "SPECIAL_CONFIRMATION",
+        "contract_type": "社保专项确认书",
+        "contract_form": "专项确认书",
+        "request_key": f"ss-confirm-{uuid4().hex}",
+        "signing_status": "unsigned",
+        "is_waiver_of_social_security": False,
+        "channel": "hr_manual_special_confirmation",
+        "special_confirmation_meta": {
+            "labor_relation_stage": stage,
+            "reason_code": reason_code,
+            "other_reason_detail": other_detail,
+            "material_deadline": material_deadline.isoformat(),
+            "template_id": template.pk if template else None,
+            "note": str(payload.get("note") or "").strip()[:500],
+            "created_by_id": getattr(actor, "pk", None),
+        },
+        "terms": ss_terms,
+    }
+    if ss_company_name:
+        ss_details["signing_company"] = ss_company_name
     with transaction.atomic():
         contract = EmploymentContract.objects.create(
             status="ACTIVE",
             render_mode="word_pdf" if template else "legacy_template",
             template_version_id=template.current_version_id if template else None,
-            details={
-                "source": HISTORICAL_SOURCE,
-                "person_id": person.pk,
-                "employee_no": person.employee_no,
-                "company_id": resolved_company_id,
-                "affiliation": resolved_company_name,
-                "contract_category": "SPECIAL_CONFIRMATION",
-                "contract_type": "社保专项确认书",
-                "contract_form": "专项确认书",
-                "request_key": f"ss-confirm-{uuid4().hex}",
-                "signing_status": "unsigned",
-                "is_waiver_of_social_security": False,
-                "channel": "hr_manual_special_confirmation",
-                "special_confirmation_meta": {
-                    "labor_relation_stage": stage,
-                    "reason_code": reason_code,
-                    "other_reason_detail": other_detail,
-                    "material_deadline": material_deadline.isoformat(),
-                    "template_id": template.pk if template else None,
-                    "note": str(payload.get("note") or "").strip()[:500],
-                    "created_by_id": getattr(actor, "pk", None),
-                },
-                "terms": {
-                    "term_type": "fixed",
-                    "starts_on": today.isoformat(),
-                    "ends_on": material_deadline.isoformat(),
-                },
-            },
+            details=ss_details,
         )
         audit_services.record_business_operation(
             actor=actor,
