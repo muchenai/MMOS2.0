@@ -34,7 +34,6 @@ from .output_person_type_settings import require_person_type_access
 from .output_person_types import (
     build_person_type_snapshot,
     classify_output_person,
-    source_field_value,
 )
 
 MAX_FACTS = 10000
@@ -200,7 +199,6 @@ def _changes(facts, registry, current_numbers):
                 "person_name": fact.person_name,
                 "work_date": fact.work_date.isoformat(),
                 "source_type": fact.person_type,
-                "source_external_type": source_field_value(fact, "外部人员类型") or "",
                 "before_kind": before.kind,
                 "after_kind": after["source_kind"],
                 "type_name": after["type_name"],

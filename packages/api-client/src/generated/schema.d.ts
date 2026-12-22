@@ -33217,11 +33217,6 @@ export interface components {
             date: string;
             /** Employee No */
             employee_no: string;
-            /**
-             * External Category
-             * @default
-             */
-            external_category: string;
             /** Id */
             id: number;
             /** Person Name */
@@ -34792,8 +34787,6 @@ export interface components {
             person_name: string;
             /** Reason */
             reason: string;
-            /** Source External Type */
-            source_external_type: string;
             /** Source Type */
             source_type: string;
             /** Type Name */
@@ -40585,11 +40578,6 @@ export interface components {
             person_name: string;
             /** Reason */
             reason: string;
-            /**
-             * Source External Type
-             * @default
-             */
-            source_external_type: string;
             /** Source Person Type */
             source_person_type: string;
             /**

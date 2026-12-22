@@ -320,12 +320,8 @@ def test_shared_classifier_external_categories_are_accepted(sync_fixture, django
     result = f.sync(
         [
             f.row(工号="", 人员类型="兼职", 姓名="分类外部"),
-            f.row(
-                工号="", 人员类型="", 外部人员类型="供应商", 姓名="供应商外部", 日期="2026-10-11"
-            ),
-            f.row(
-                工号="", 人员类型="内部", 外部人员类型="供应商", 姓名="类型冲突", 日期="2026-10-12"
-            ),
+            f.row(工号="", 人员类型="供应商", 姓名="供应商外部", 日期="2026-10-11"),
+            f.row(人员类型="供应商", 日期="2026-10-12"),
         ]
     )
     assert result.status == "PARTIAL"

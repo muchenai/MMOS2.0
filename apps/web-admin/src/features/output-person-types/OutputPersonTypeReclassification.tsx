@@ -61,7 +61,7 @@ export function OutputPersonTypeReclassification({ onClose, onDenied }: { onClos
         {expired && <Alert type="warning" showIcon title="预览已过期，请重新生成预览" />}
         <Table<Schema['OutputPersonTypePreviewItemOut']> size="small" rowKey="fact_id" scroll={{ x: 1000 }} dataSource={data.items} pagination={{ pageSize: 10, showSizeChanger: false }} columns={[
           { title: '日期', dataIndex: 'work_date', width: 105 }, { title: '姓名', dataIndex: 'person_name', width: 120 },
-          { title: '原表人员类型', dataIndex: 'source_type', width: 130 }, { title: '原表外部类型', dataIndex: 'source_external_type', width: 130 },
+          { title: '原表人员类型', dataIndex: 'source_type', width: 130 },
           { title: '原分类', dataIndex: 'before_kind', width: 100, render: (kind: string) => kindLabels[kind] ?? kind },
           { title: '新分类 / 类型', width: 160, render: (_, row) => <>{kindLabels[row.after_kind] ?? row.after_kind}{row.type_name && ` / ${row.type_name}`}</> },
           { title: '处理说明', width: 210, render: (_, row) => row.reason ? reasonLabels[row.reason] ?? row.reason : row.can_apply ? '可更新；未变记录保留' : '冲突保留原记录' },

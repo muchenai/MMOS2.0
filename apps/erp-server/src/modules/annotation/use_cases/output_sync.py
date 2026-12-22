@@ -452,9 +452,7 @@ def execute_output_sync(job_id):
                     ):
                         # A conflicting type can hide an otherwise identifiable employee.
                         # Check presence only. Keep the original rejection and its lineage.
-                        identity = replace(
-                            row, values={**row.values, "人员类型": "", "外部人员类型": ""}
-                        )
+                        identity = replace(row, values={**row.values, "人员类型": ""})
                         rejected_keys.add(error_record_key(current.project, identity, kind))
                     detail = row_diagnostics(row, code, kind)
                     diagnostic_details.append(detail)

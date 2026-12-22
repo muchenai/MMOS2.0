@@ -4,7 +4,7 @@ const fields: Record<string, string> = {
   source_mapping: '产出表映射版本', output_fact: '产出记录版本', business_date: '当前日期的计算结果',
   project_week_source: '该项目本周来源数据', current_role: '人员当前岗位', hourly_cost: '岗位小时成本',
   external_rate: '外部人员单价', cost_pricing_method: '人员成本结算方式', external_person_type: '外部人员类别', external_pricing_method: '外部成本方式', source_kind: '内外部人员身份',
-  qc_passed_quantity: '质检通过量', effective_quantity: '有效产出量', output_quantity: '产出量', automatic_quantity: '系统产值计费量',
+  effective_quantity: '有效产出量', output_quantity: '产出量', automatic_quantity: '系统产值计费量',
   attendance_hours: '出勤工时', settlement_hours: '结算工时', trial_cost: '试标成本', subsidy: '本周补贴', extra_cost: '本周额外成本',
   company_calendar: '公司工作日历', company_working_days: '本周工作日', monthly_days: '客户要求出勤天数',
   source_quantity: '产出数量单位与计价方式', first_submission_month: '首次提交月份', value: '产值', cost: '成本', profit: '利润', margin: '利润率',

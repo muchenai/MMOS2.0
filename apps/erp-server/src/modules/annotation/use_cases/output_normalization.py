@@ -202,7 +202,6 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
         raise RowError("project_name_mismatch")
     raw = {k: json_value(v) for k, v in row.values.items() if k in integration.OUTPUT_COLUMNS}
     person_type = text(raw.get("人员类型"))
-    category = text(raw.get("外部人员类型"))
     kind = "SUMMARY" if person_type == "项目汇总" else row.record_kind
     if kind not in {"DETAIL", "SUMMARY"}:
         raise RowError("unknown_hierarchy")
@@ -224,7 +223,7 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
             raise RowError("invalid_number")
         if attendance_value <= 0:
             raise RowError("non_positive_attendance_hours")
-    if kind == "DETAIL" and not text(raw.get("工号")) and not person_type and not category:
+    if kind == "DETAIL" and not text(raw.get("工号")) and not person_type:
         raise RowError("unidentified_person")
     merged = {**(old.raw_fields if old else {}), **raw}
     canonical = {k: v for k, v in merged.items() if k in integration.OUTPUT_COLUMNS}
@@ -246,14 +245,13 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
         key = ""
     else:
         person = Person.objects.filter(employee_no=employee).first() if employee else None
-        internal_candidate = bool(employee and name and not category)
+        internal_candidate = bool(employee and name)
         classification = classify_output_person(
             SimpleNamespace(
                 person_type=person_type,
                 person_id=person.pk if person else None,
                 employee_no=employee,
                 person_name=name,
-                normalized_fields={"外部人员类型": category},
             ),
             person.person_type if person else None,
             registry=registry,
@@ -261,7 +259,7 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
         )
         if (
             strict_type
-            and (person_type or category)
+            and person_type
             and classification.reason == "TYPE_UNRESOLVED"
             and not (internal_candidate and person is None)
         ):
@@ -277,7 +275,7 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
                 [
                     "external",
                     project.pk,
-                    external_category(person_type, category),
+                    external_category(person_type),
                     "id" if employee else "name",
                     employee or name,
                 ]
@@ -373,14 +371,13 @@ def normalize(project, row, *, source_kind, old=None, identity=None, registry=No
             normalized[column] = fields["work_date"].isoformat()
         elif column == "子项目标识":
             normalized[column] = fields["subproject_identifier"]
-        elif column in NUMBERS or column == "质检通过量":
+        elif column in NUMBERS:
             # Base retains old raw fields when a column disappears. Only a current blank is zero.
             if column not in row.values and is_blank_quantity(column, value):
                 number = None
             else:
                 number = numeric_value(value, column=column)
-            if column in NUMBERS:
-                fields[NUMBERS[column]] = number
+            fields[NUMBERS[column]] = number
             normalized[column] = format(number.normalize(), "f") if number is not None else None
         elif column in {"是否审核", "优秀绩效"} and isinstance(value, bool):
             normalized[column] = value
@@ -410,12 +407,7 @@ def legacy_external_keys(existing):
             or fact.person_type not in {"外部", "EXTERNAL"}
         ):
             continue
-        # Missing source columns suppress live classification, not retained identity
-        # evidence. The same category must still resolve when that column returns.
-        retained_category = getattr(fact, "normalized_fields", {}).get(
-            "外部人员类型", getattr(fact, "raw_fields", {}).get("外部人员类型")
-        )
-        category = external_category(fact.person_type, retained_category)
+        category = external_category(fact.person_type)
         keys[fact.employee_no, fact.person_name][category].add(fact.person_key)
     return keys
 
@@ -423,16 +415,9 @@ def legacy_external_keys(existing):
 def preserve_legacy_external_key(project, fields, canonical, keys):
     if fields["person"] is not None or fields["record_kind"] != "DETAIL":
         return
-    category = external_category(fields["person_type"], text(canonical.get("外部人员类型")))
+    category = external_category(fields["person_type"])
     prior_categories = keys.get((fields["employee_no"], fields["person_name"]), {})
-    if fields["person_type"] in {"外部", "EXTERNAL"} and "外部人员类型" not in canonical:
-        # Only a missing column may reuse one uniquely established category's key.
-        # Do not restore its value into this snapshot or guess across categories.
-        if len(prior_categories) > 1:
-            raise RowError("identity_type_conflict")
-        matches = next(iter(prior_categories.values()), set())
-    else:
-        matches = prior_categories.get(category, set())
+    matches = prior_categories.get(category, set())
     if len(matches) > 1:
         raise RowError("identity_type_conflict")
     if matches:
@@ -574,7 +559,7 @@ def record_fingerprint(fields):
         if column in identity:
             continue
         value = values.get(column)
-        if column in NUMBERS or column == "质检通过量":
+        if column in NUMBERS:
             # Keep pre-existing multiline keys and distinguish a blank from a written zero.
             if is_blank_quantity(column, fields["raw_fields"].get(column)):
                 value = None

@@ -63,7 +63,6 @@ def test_external_piece_cost_is_independent_of_hourly_sales_price():
         external_pricing_method=P.PIECEWORK,
         output_quantity=D(12),
         effective_quantity=D(9),
-        qc_passed_quantity=D(7),
         attendance_hours=D(8),
         trial_cost=D(9),
     )
@@ -99,7 +98,6 @@ def test_known_external_trial_needs_no_cost_category_hr_rate_or_billing_quantity
                 role=None,
                 hourly_cost=None,
                 attendance_hours=MissingSourceColumn("attendance_hours"),
-                qc_passed_quantity=MissingSourceColumn("qc_passed_quantity"),
                 external_rate=None,
                 external_pricing_method=None,
                 external_rate_issues=("ambiguous:external_rate",),

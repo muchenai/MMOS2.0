@@ -49,7 +49,6 @@ function makeFacts(p: Project) {
           项目标识: p.project_code,
           项目名称: p.project_name,
           工作类型: business,
-          子任务名称: business + '批次 ' + day,
           项目角色: person.role,
           备注: '已完成当日批次复核',
           出勤工时: String(hours),

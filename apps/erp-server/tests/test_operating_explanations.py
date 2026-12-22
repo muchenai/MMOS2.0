@@ -176,7 +176,6 @@ def test_unsubmitted_source_preview_identifies_person_and_never_creates_report(s
         work_type="标注",
         work_date=day,
         attendance_hours="4",
-        normalized_fields={"外部人员类型": "外部"},
     )
     query = dict(kind="week", selected_date=day)
     summary = services.operating_summary(pm, **query)

@@ -89,18 +89,6 @@ def _fact_number(fact, name):
     return getattr(fact, name, None)
 
 
-def qc_passed_quantity(fact):
-    if "质检通过量" in getattr(fact, "missing_columns", []):
-        return MissingSourceColumn("qc_passed_quantity")
-    value = source_field_value(fact, "质检通过量")
-    if value is None or isinstance(value, str) and not value.strip():
-        return None
-    if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
-        return Decimal("NaN")
-    parsed = _decimal(value)
-    return parsed if parsed is not None else Decimal("NaN")
-
-
 def _decimal(value):
     if value is None or value == "":
         return None
@@ -508,7 +496,6 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                 effective_quantity=_fact_number(fact, "effective_quantity")
                 if piecework
                 else fact.effective_quantity,
-                qc_passed_quantity=qc_passed_quantity(fact),
                 hourly_cost=hourly_cost,
                 cost_label=label,
                 monthly_cost_issue=monthly_issue,

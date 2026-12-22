@@ -16,7 +16,6 @@ def external(**changes):
         **asdict(row(source_kind="external", person_type="外包")),
         "output_quantity": D(12),
         "effective_quantity": D(9),
-        "qc_passed_quantity": D(7),
         "attendance_hours": D(4),
         "settlement_hours": D(3),
         "external_rate": D(2),

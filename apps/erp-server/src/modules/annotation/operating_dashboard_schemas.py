@@ -78,7 +78,6 @@ class OperatingSourceReference(Schema):
     person_name: str
     employee_no: str
     date: date
-    external_category: str = ""
 
 
 class OperatingSyncErrorCount(Schema):

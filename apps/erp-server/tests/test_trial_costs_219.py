@@ -129,8 +129,8 @@ def test_actual_profit_and_company_transfer_distinguish_wages_and_approval(
     _as_child(project)
     settings.FEISHU_ALLOWED_TENANT_KEYS = [finance.TENANT]
     day = date(2026, 10, 16)
-    ProjectOutputFact.objects.filter(project=project, person_type="EXTERNAL").update(
-        work_type="兼职", raw_fields={"外部人员类型": "兼职"}
+    ProjectOutputFact.objects.filter(project=project, source_record_key="out").update(
+        person_type="兼职", work_type="兼职"
     )
     monkeypatch.setattr(
         payroll,

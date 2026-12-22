@@ -239,7 +239,7 @@ def test_generic_external_trial_ignores_legacy_amounts_across_rows_without_rates
             work_date=start,
             work_type="试标",
             trial_cost=Decimal(amount),
-            missing_columns=["出勤工时", "质检通过量"],
+            missing_columns=["出勤工时"],
         )
     report = SimpleNamespace(
         pk=None,
@@ -449,7 +449,7 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         business_key="1",
         person_key="external",
         person_name="甲",
-        person_type="EXTERNAL",
+        person_type="外包",
         work_date=start,
         work_type=work_type,
         attendance_hours=8,
@@ -458,7 +458,7 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         normalized_fields={"有效产出量": "999"},
         effective_quantity=1000,
         trial_cost=50,
-        raw_fields={"质检通过量": "1000", "外部人员类型": "外包"},
+        raw_fields={},
         missing_columns=["优秀绩效", "返修量"],
     )
     ProjectOutputFact.objects.create(source_record_key="1", **common)

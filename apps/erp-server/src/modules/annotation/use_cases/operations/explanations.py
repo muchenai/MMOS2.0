@@ -9,7 +9,6 @@ from ninja.errors import HttpError
 
 from ...models import ProjectOutputError, ProjectOutputFact, ProjectOutputSyncJob
 from ..output_access import output_authorization, output_project_allowed
-from ..output_person_types import source_field_value
 from .access import authorization, can_edit, current_week
 from .amount_access import aggregate_amount_permissions, amount_permissions, permits_metric
 from .dashboard import KEYS, _period, _period_reports, _projects, confirmation_counts, scoped_entry
@@ -99,7 +98,7 @@ MESSAGES = {
     "incomplete:output_date_coverage": (
         "部分产出未成功导入，请核对下列日期的同步异常记录；无产出的日期不要求补齐。"
     ),
-    "unknown:external_person_type": "无法识别外部计费类别，请核对产出表的外部人员类型及费率。",
+    "unknown:external_person_type": "无法识别外部计费类别，请核对产出表的人员类型及费率。",
     "unknown:source_kind": "人员内外部身份缺失或与人员主库冲突，请核对人员绑定与来源身份。",
     "unmapped:scheme_two": "外部人员方案二尚无可用计算分支，不能作为完整成本计入。",
     "report:unsubmitted": "该业务周尚未提交经营周报，当前使用来源数据自动预览；不代表权限不足。",
@@ -289,7 +288,6 @@ def explanations(
                     "person_name": records[pk].person_name,
                     "employee_no": records[pk].employee_no,
                     "date": records[pk].work_date,
-                    "external_category": str(source_field_value(records[pk], "外部人员类型") or ""),
                 }
                 for pk in source_ids[:20]
                 if pk in records

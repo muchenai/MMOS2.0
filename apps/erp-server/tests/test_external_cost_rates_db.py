@@ -278,7 +278,7 @@ def output_report(data):
         business_key="cost-basis",
         person_key="external",
         person_name="外部人员",
-        person_type="EXTERNAL",
+        person_type="外包",
         work_date=start,
         work_type="标注",
         attendance_hours=4,
@@ -286,7 +286,7 @@ def output_report(data):
         output_quantity=12,
         effective_quantity=9,
         trial_cost=0,
-        raw_fields={"有效产出量": "9", "质检通过量": "7", "外部人员类型": "外包"},
+        raw_fields={"有效产出量": "9"},
     )
     return SimpleNamespace(
         project=project,
@@ -344,7 +344,7 @@ def test_mixed_external_stages_share_cost_operands_across_rows_daily_and_totals(
         work_date=start,
         work_type="试标",
         trial_cost=Decimal(180),
-        missing_columns=["出勤工时", "产出量", "有效产出量", "质检通过量"],
+        missing_columns=["出勤工时", "产出量", "有效产出量"],
     )
     rate = save(actor, project, person_type="外包")
     save(actor, project, "包时", person_type="外包", work_stage="TRIAL", unit_rate="999")

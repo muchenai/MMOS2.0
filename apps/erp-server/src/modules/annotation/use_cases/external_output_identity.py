@@ -10,7 +10,7 @@ from modules.hr.models import Person
 from modules.integration.services import ProjectTableSourceError
 
 from ..models import ExternalSourceIdentity, ExternalWorkSubject, Project, ProjectOutputFact
-from .output_normalization import digest, text
+from .output_normalization import digest
 from .output_person_types import classify_output_person, external_category
 from .output_trial_scope import trial_output_filter
 
@@ -45,13 +45,10 @@ def external_candidate_facts(project, *, job=None):
 
 
 def source_identity_key(fact):
-    # Missing live columns do not erase retained identity evidence, just as the
-    # ingestion compatibility map preserves prior fact keys when a column returns.
-    category = fact.normalized_fields.get("外部人员类型", fact.raw_fields.get("外部人员类型"))
     identifier = fact.employee_no.strip()
     return digest(
         [
-            external_category(fact.person_type, text(category)),
+            external_category(fact.person_type),
             "id" if identifier else "name",
             identifier or fact.person_name.strip(),
         ]

@@ -194,7 +194,6 @@ def test_external_rate_cost_and_name_count_per_source():
             person_type="外包",
             output_quantity=D(1000),
             effective_quantity=D(1000),
-            qc_passed_quantity=D(1000),
             external_rate=D("0.4"),
             external_pricing_method=P.PIECEWORK,
             trial_cost=D(50),
@@ -343,7 +342,6 @@ def test_rate_based_external_classes_use_output_pieces_or_attendance_hours(perso
         external_rate=D(2),
         external_pricing_method=P.PIECEWORK,
         output_quantity=D(100),
-        qc_passed_quantity=D(70),
         trial_cost=D(3),
     )
     assert engine.external_output_cost(external, P.PIECEWORK).value == 200

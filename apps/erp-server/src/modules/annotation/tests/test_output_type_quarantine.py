@@ -11,9 +11,9 @@ from modules.hr.models import Person
 @pytest.mark.parametrize(
     "extra",
     [
-        {"工号": "", "人员类型": "misspelled", "外部人员类型": ""},
-        {"人员类型": "外部", "外部人员类型": "Unknown"},
-        {"人员类型": "全职", "外部人员类型": "Unknown"},
+        {"工号": "", "人员类型": "misspelled"},
+        {"工号": "", "姓名": "外部甲", "人员类型": "Unknown"},
+        {"工号": "", "姓名": "外部乙", "人员类型": "未登记供应商"},
     ],
 )
 def test_unknown_source_type_is_quarantined_with_original_error(sync_fixture, extra):
@@ -35,9 +35,9 @@ def test_non_external_type_with_employee_no_and_name_resolves_as_internal(
 
     f = sync_fixture
     # Simulate an earlier historical rejection on the same record before resync.
-    rejected_job = f.sync([f.row(人员类型="外部", 外部人员类型="Unknown")])
+    rejected_job = f.sync([f.row(人员类型="兼职")])
     assert rejected_job.status == "FAILED"
-    assert rejected_job.row_errors.get().code == "person_type_unknown"
+    assert rejected_job.row_errors.get().code == "identity_type_conflict"
 
     job = f.sync([f.row(人员类型=source_type)])
     assert job.status == "SUCCEEDED"
@@ -83,11 +83,11 @@ def test_non_external_type_with_external_hr_master_reports_identity_conflict(syn
     assert not models.ProjectOutputFact.objects.exists()
 
 
-def test_non_external_type_with_registered_external_category_and_internal_employee_conflicts(
+def test_registered_external_category_with_internal_employee_conflicts(
     sync_fixture,
 ):
     f = sync_fixture
-    job = f.sync([f.row(人员类型="全职", 外部人员类型="兼职")])
+    job = f.sync([f.row(人员类型="兼职")])
     assert job.status == "FAILED"
     assert job.row_errors.get().code == "identity_type_conflict"
     assert not models.ProjectOutputFact.objects.exists()
@@ -107,7 +107,7 @@ def test_bad_type_preserves_old_fact_and_marks_operating_source_stale(sync_fixtu
     original = f.sync([f.row()])
     fact = models.ProjectOutputFact.objects.get()
     before = fact.normalized_fields.copy()
-    latest = f.sync([f.row(人员类型="外部", 外部人员类型="Unknown"), f.row(日期="2026-10-11")])
+    latest = f.sync([f.row(人员类型="兼职"), f.row(日期="2026-10-11")])
     assert latest.status == "PARTIAL"
     fact.refresh_from_db()
     assert fact.last_job_id == original.pk
@@ -146,16 +146,14 @@ def test_base_rejected_row_cannot_be_deleted_by_absence_proof(sync_fixture, monk
     )
     latest = f.sync(
         [
-            integration.ProjectTableRow(
-                "r1", f.row(人员类型="外部", 外部人员类型="Unknown").values
-            ),
+            integration.ProjectTableRow("r1", f.row(人员类型="兼职").values),
             integration.ProjectTableRow("r2", f.row(日期="2026-10-11").values),
         ]
     )
     assert latest.status == "PARTIAL"
     assert models.ProjectOutputFact.objects.filter(pk=fact.pk).exists()
     assert latest.deleted_count == 0
-    assert latest.row_errors.get().raw_fields["外部人员类型"] == "Unknown"
+    assert latest.row_errors.get().raw_fields["人员类型"] == "兼职"
 
 
 def test_missing_type_column_uses_verified_employee(sync_fixture):
@@ -173,12 +171,10 @@ def test_historical_classification_is_not_rewritten_by_strict_import_policy(sync
     assert classify_output_person(fact, "INTERNAL", registry=registry_snapshot()).kind == "internal"
 
 
-@pytest.mark.parametrize(
-    "person_type,category", [("外部", "Unknown"), ("Unknown", ""), ("Unknown", "兼职")]
-)
-def test_unregistered_external_type_cannot_create_normal_fact(sync_fixture, person_type, category):
+@pytest.mark.parametrize("person_type", ["Unknown", "未登记外包"])
+def test_unregistered_external_type_cannot_create_normal_fact(sync_fixture, person_type):
     f = sync_fixture
-    job = f.sync([f.row(工号="", 姓名="外部人员", 人员类型=person_type, 外部人员类型=category)])
+    job = f.sync([f.row(工号="", 姓名="外部人员", 人员类型=person_type)])
     assert job.status == "FAILED"
     assert job.row_errors.get().code == "person_type_unknown"
     assert not models.ProjectOutputFact.objects.exists()
