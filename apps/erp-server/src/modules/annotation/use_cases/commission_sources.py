@@ -15,7 +15,6 @@ from ..models import (
     InvoiceAllocation,
     OperatingWeeklyReport,
     PartTimeApprovalCost,
-    ProjectMember,
     ProjectOutputConfiguration,
     ProjectOutputFact,
     ProjectRoleAssignment,
@@ -25,6 +24,7 @@ from ..models import (
 )
 from .operations.manager_periods import manager_segments
 from .operations.periods import DateRange
+from .output_effective_quantity import apply_effective_quantities
 
 ZONE = ZoneInfo("Asia/Shanghai")
 ONE = Decimal(1)
@@ -155,8 +155,9 @@ def _roles(project, start, end, pm, refs):
         )
     if not start or not end or start > end:
         return roles, []
-    begin = datetime.combine(start, time.min, ZONE)
     after = datetime.combine(end + timedelta(days=1), time.min, ZONE)
+    # PA/QA 只认显式指派；ProjectMember.project_role 是产值同步自动写入的执行角色，
+    # 做过质检/审核的人会被写成 "QA"，不能据此进入质控组长的提成池。
     for pk, role, pid in (
         ProjectRoleAssignment.objects.filter(project=project, created_at__lt=after)
         .order_by("pk")
@@ -164,38 +165,24 @@ def _roles(project, start, end, pm, refs):
     ):
         roles[role][pid] = 1
         refs.append(f"role:{pk}:{role}:{pid}")
-    members = (
-        ProjectMember.objects.filter(project=project, member_type="INTERNAL", joined_at__lt=after)
-        .filter(Q(exited_at__isnull=True) | Q(exited_at__gte=begin))
-        .order_by("pk")
-    )
-    for member in members:
-        role = {
-            "PA": "PA",
-            "QA": "QA",
-            "项目助理": "PA",
-            "高级项目助理": "PA",
-            "质控组长": "QA",
-            "质检员": "QC",
-        }.get(member.project_role)
-        if role:
-            roles[role][member.person_id] = 1
-            refs.append(f"member:{member.pk}:{role}:{member.person_id}")
     config = ProjectOutputConfiguration.objects.filter(project=project).first()
     observations = []
     if config:
-        facts = ProjectOutputFact.objects.filter(
-            project=project,
-            logical_source_id=config.logical_source_id,
-            work_date__range=(start, end),
-            record_kind="DETAIL",
-            confirmation_status="已确认",
-            last_job__project=project,
-            last_job__logical_source_id=config.logical_source_id,
-            last_job__status__in=("SUCCEEDED", "PARTIAL"),
-            work_type__in=QC_WORK,
-            person__isnull=False,
-        ).order_by("pk")
+        # 与产值查询同一口径：按读取时的验收范围投影有效产出量，验收确认后无需重新同步。
+        facts = apply_effective_quantities(
+            ProjectOutputFact.objects.filter(
+                project=project,
+                logical_source_id=config.logical_source_id,
+                work_date__range=(start, end),
+                record_kind="DETAIL",
+                confirmation_status="已确认",
+                last_job__project=project,
+                last_job__logical_source_id=config.logical_source_id,
+                last_job__status__in=("SUCCEEDED", "PARTIAL"),
+                work_type__in=QC_WORK,
+                person__isnull=False,
+            ).order_by("pk")
+        )
         for fact in facts:
             roles["QC"][fact.person_id] = 1
             observations.append(

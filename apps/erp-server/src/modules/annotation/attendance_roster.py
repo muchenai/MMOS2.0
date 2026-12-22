@@ -7,8 +7,11 @@ from django.db.models import F, Q
 from modules.hr.models import Person
 
 from .attendance_clock import SHANGHAI
-from .models import ProjectMember
+from .models import PersonnelArrangement, ProjectMember
 from .project_roles import role_owners
+
+# 排班 WORK 安排没有项目角色；只在本人没有更具体角色时按项目成员计入。
+WORK_ROLE = "MEMBER"
 
 
 def roster_snapshot(project, submitted_at, month=None):
@@ -35,9 +38,17 @@ def roster_snapshot(project, submitted_at, month=None):
             )
         if role and role not in result[key]["roles"]:
             result[key]["roles"].append(role)
-        if not role:
-            result[key]["eligible"] = False
-            result[key]["reason"] = "no_project_role"
+
+    def add_person(p, role):
+        add(
+            f"person:{p.pk}",
+            p.name,
+            p.employee_no,
+            role,
+            eligible=bool(p.employee_no),
+            reason="" if p.employee_no else "missing_employee_no",
+            person_id=p.pk,
+        )
 
     owners = [
         (project.pm_id, "PM"),
@@ -50,16 +61,7 @@ def roster_snapshot(project, submitted_at, month=None):
     people = {p.pk: p for p in Person.objects.filter(pk__in=[p for p, r in owners if p])}
     for pk, role in owners:
         if pk in people:
-            p = people[pk]
-            add(
-                f"person:{pk}",
-                p.name,
-                p.employee_no,
-                role,
-                eligible=bool(p.employee_no),
-                reason="" if p.employee_no else "missing_employee_no",
-                person_id=pk,
-            )
+            add_person(people[pk], role)
     members = (
         ProjectMember.objects.filter(
             project=project, joined_at__lt=end, joined_at__lte=submitted_at
@@ -76,16 +78,7 @@ def roster_snapshot(project, submitted_at, month=None):
         if secondment and secondment.status != "APPROVED":
             continue
         if m.person_id:
-            p = m.person
-            add(
-                f"person:{p.pk}",
-                p.name,
-                p.employee_no,
-                m.project_role,
-                eligible=bool(p.employee_no),
-                reason="" if p.employee_no else "missing_employee_no",
-                person_id=p.pk,
-            )
+            add_person(m.person, m.project_role)
         else:
             s = m.external_subject
             reason = (
@@ -105,6 +98,27 @@ def roster_snapshot(project, submitted_at, month=None):
                 eligible=not reason,
                 reason=reason,
             )
+    # 排班名册可只建 WORK 安排、不建 ProjectMember；调配等建的成员记录角色为空。
+    # 与成员同口径：本月有重叠、且在提交时已开始的 WORK 安排同样是在项目上的证据。
+    works = (
+        PersonnelArrangement.objects.filter(
+            project=project,
+            kind="WORK",
+            status__in=("ACTIVE", "ENDED"),
+            starts_on__lt=next_month,
+            starts_on__lte=submitted_at.astimezone(SHANGHAI).date(),
+        )
+        .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=month))
+        .select_related("person")
+        .order_by("pk")
+    )
+    for work in works:
+        if not result.get(f"person:{work.person_id}", {}).get("roles"):
+            add_person(work.person, WORK_ROLE)
+    # 任一来源给出角色即可；空角色的成员记录不能抹掉其他来源已确认的角色。
+    for item in result.values():
+        if not item["roles"]:
+            item.update(eligible=False, reason="no_project_role")
     external_names = {}
     for item in result.values():
         if item["person_key"].startswith("external:"):
