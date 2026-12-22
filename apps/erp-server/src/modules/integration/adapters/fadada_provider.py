@@ -9,6 +9,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from django.conf import settings
+from django.db.models import Q
+from django.db.models.fields.json import KeyTextTransform
 from django.utils.dateparse import parse_datetime
 
 from modules.hr.models import (
@@ -32,6 +34,11 @@ logger = logging.getLogger("modules.integration.fadada")
 _PLACEHOLDER = re.compile(r"\$\{([A-Za-z0-9_.-]+)\}|\{\{([A-Za-z0-9_.-]+)\}\}")
 _TERMINAL_FAILURE_STATUSES = frozenset({"task_terminated", "expired", "revoked"})
 _IDENTITY_KEYS = ("actorOpenId", "actorFDDId", "accountName", "identNameForMatch")
+_RECOGNIZED_FADADA_SOURCES = ("fadada_direct", "fadada_word_pdf")
+_WORD_PDF_RENDER_MODES = ("word_pdf", "external_claimed")
+_WORD_PDF_TERMINAL_UNSIGNED_STATES = frozenset(
+    {"failed", "terminated", "cancelled", "revoked", "expired", "abolished"}
+)
 
 
 class FadadaConfigurationError(FadadaError):
@@ -357,8 +364,9 @@ class FadadaOnboardingProvider:
     def _owner_open_id_for_task(self, task_id: str) -> str:
         contract = (
             EmploymentContract.objects.filter(
+                Q(details__source__in=_RECOGNIZED_FADADA_SOURCES)
+                | Q(render_mode__in=_WORD_PDF_RENDER_MODES),
                 status="ACTIVE",
-                details__source="fadada_direct",
                 details__task_id=task_id,
             )
             .order_by("-pk")
@@ -371,6 +379,24 @@ class FadadaOnboardingProvider:
             )
             if stored_corp_id:
                 return stored_corp_id
+            cfg_id = details.get("signing_entity_config_id")
+            if type(cfg_id) is int:
+                cfg_corp_id = _text(
+                    ContractSigningEntityConfig.objects.filter(pk=cfg_id)
+                    .values_list("fadada_corp_open_id", flat=True)
+                    .first()
+                )
+                if cfg_corp_id:
+                    return cfg_corp_id
+            company_id = details.get("company_id")
+            if type(company_id) is int:
+                company_corp_id = _text(
+                    ContractSigningEntityConfig.objects.filter(company_id=company_id)
+                    .values_list("fadada_corp_open_id", flat=True)
+                    .first()
+                )
+                if company_corp_id:
+                    return company_corp_id
             person_id = details.get("person_id")
             if type(person_id) is int:
                 person = Person.objects.select_related("company").filter(pk=person_id).first()
@@ -640,21 +666,47 @@ class FadadaOnboardingProvider:
         contract_id = (
             row.details.get("direct_contract_id") if isinstance(row.details, dict) else None
         )
-        if type(contract_id) is not int:
-            return False
-        contract = EmploymentContract.objects.filter(pk=contract_id, status="ACTIVE").first()
-        return bool(
-            contract
-            and contract.details.get("source") == "fadada_direct"
-            and contract.details.get("task_id")
+        if type(contract_id) is int:
+            contract = EmploymentContract.objects.filter(pk=contract_id, status="ACTIVE").first()
+            if (
+                contract
+                and (
+                    contract.details.get("source") in _RECOGNIZED_FADADA_SOURCES
+                    or contract.render_mode in _WORD_PDF_RENDER_MODES
+                )
+                and contract.details.get("task_id")
+            ):
+                return True
+        return (
+            EmploymentContract.objects.annotate(
+                case_ref=KeyTextTransform("onboarding_id", "details"),
+            )
+            .filter(
+                Q(details__source="fadada_word_pdf") | Q(render_mode__in=_WORD_PDF_RENDER_MODES),
+                status="ACTIVE",
+                case_ref=str(row.pk),
+            )
+            .filter(
+                ~Q(details__state__in=_WORD_PDF_TERMINAL_UNSIGNED_STATES)
+                | Q(details__signed_at__gt="")
+            )
+            .exists()
         )
 
     @staticmethod
     def _person_id_for_task(task_id: str, reference: str) -> int:
-        base = EmploymentContract.objects.filter(status="ACTIVE", details__source="fadada_direct")
+        base = EmploymentContract.objects.filter(
+            Q(details__source__in=_RECOGNIZED_FADADA_SOURCES)
+            | Q(render_mode__in=_WORD_PDF_RENDER_MODES),
+            status="ACTIVE",
+        )
         contracts = list(base.filter(details__task_id=task_id)[:2])
-        if not contracts:
-            contracts = list(base.filter(details__reference=reference)[:2])
+        if not contracts and reference:
+            contracts = list(
+                base.filter(
+                    Q(details__reference=reference) | Q(details__launch_reference=reference)
+                )[:2]
+            )
         if len(contracts) != 1:
             return 0
         person_id = contracts[0].details.get("person_id")

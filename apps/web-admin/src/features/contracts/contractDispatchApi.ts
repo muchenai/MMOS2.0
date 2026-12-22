@@ -1,6 +1,6 @@
-import { AUTH_EXPIRED_EVENT, csrfCookie, erpApi } from '../../shared/api/client';
-import { ApiError, result, type Schema } from '../projects/api';
-import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
+import { erpApi } from '../../shared/api/client';
+import { blobResult } from '../../shared/api/request';
+import { result, type Schema } from '../projects/api';
 
 export const MAX_BATCH_PEOPLE = 100;
 
@@ -50,34 +50,6 @@ export type ResolveBatchPeopleBody = Schema['ResolveBatchPeopleIn'];
 export type ResolveBatchPeopleOut = Schema['ResolveBatchPeopleOut'];
 export type ResolvedBatchPerson = Schema['ResolvedBatchPersonOut'];
 
-function handleAuthEvents(status: number, signal?: AbortSignal) {
-  if (signal?.aborted) return;
-  if (status === 401) {
-    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
-  } else if (status === 403) {
-    window.setTimeout(() => {
-      window.dispatchEvent(
-        new CustomEvent(PERMISSIONS_CHANGED_EVENT, { detail: { reason: 'access-denied' } }),
-      );
-    }, 0);
-  }
-}
-
-async function parseErrorDetail(response: Response): Promise<string> {
-  try {
-    const data = await response.json();
-    if (typeof data?.detail === 'string' && data.detail.trim()) return data.detail;
-    if (Array.isArray(data?.detail) && data.detail.length) {
-      return data.detail
-        .map((item: { msg?: string }) => item?.msg || JSON.stringify(item))
-        .join('；');
-    }
-  } catch {
-    // ignore json parse failure
-  }
-  return `请求失败（HTTP ${response.status}）`;
-}
-
 export const contractDispatchApi = {
   listTemplateOptions: (signal?: AbortSignal) =>
     result(erpApi.GET('/api/v1/hr/contract-batches/template-options', { signal })),
@@ -95,26 +67,18 @@ export const contractDispatchApi = {
     samplePersonId: number | null;
     sampleItemKey: string;
   }> => {
-    const token = csrfCookie();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers['X-CSRFToken'] = token;
-    const response = await fetch('/api/v1/hr/contract-batches/preview-pdf', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers,
-      body: JSON.stringify(body),
-      signal,
-    });
-    if (!response.ok) {
-      handleAuthEvents(response.status, signal);
-      throw new ApiError(response.status, await parseErrorDetail(response));
-    }
-    const blob = await response.blob();
-    const pages = Number(response.headers.get('X-MMOS-Pdf-Pages') ?? '1') || 1;
-    const fingerprint = response.headers.get('X-MMOS-Preview-Fingerprint') ?? '';
-    const samplePidRaw = response.headers.get('X-MMOS-Sample-Person-Id');
+    const { blob, headers } = await blobResult(
+      erpApi.POST('/api/v1/hr/contract-batches/preview-pdf', {
+        body,
+        parseAs: 'blob',
+        signal,
+      }),
+    );
+    const pages = Number(headers.get('X-MMOS-Pdf-Pages') ?? '1') || 1;
+    const fingerprint = headers.get('X-MMOS-Preview-Fingerprint') ?? '';
+    const samplePidRaw = headers.get('X-MMOS-Sample-Person-Id');
     const samplePersonId = samplePidRaw ? Number(samplePidRaw) : null;
-    const sampleItemKey = response.headers.get('X-MMOS-Sample-Item-Key') ?? '';
+    const sampleItemKey = headers.get('X-MMOS-Sample-Item-Key') ?? '';
     return { blob, pages, fingerprint, samplePersonId, sampleItemKey };
   },
 

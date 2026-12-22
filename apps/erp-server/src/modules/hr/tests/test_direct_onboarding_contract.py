@@ -845,3 +845,65 @@ def test_multi_template_block_reason_prevents_claim_and_launch_records_contract_
         "employment_type_snapshot": "STUDENT_INTERN",
         "sign_template_id": "tpl-student-intern",
     }
+
+
+@pytest.mark.django_db
+def test_wp18_hybrid_mode_skips_legacy_launch_when_word_pdf_onboarding_exists(
+    onboarding, provider, settings, monkeypatch
+):
+    """WP 1.8(a)：hybrid 模式下入职单已有在途/已签 2.18.0 合同，旧发起器必须跳过绝不双发。"""
+    settings.CONTRACT_SIGNING_MODE = "hybrid"
+    settings.FADADA_ONBOARDING_PROVIDER_FACTORY = "tests.fake.provider"
+
+    wp_contract = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        details={
+            "source": "fadada_word_pdf",
+            "state": "launched",
+            "task_id": "wp18-onb-task-1",
+            "onboarding_id": onboarding.pk,
+            "person_id": onboarding.person_id,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+        },
+    )
+
+    queued: list[int] = []
+    monkeypatch.setattr(
+        "modules.hr.services.request_direct_onboarding_contract",
+        lambda oid, **kw: queued.append(oid),
+    )
+    monkeypatch.setattr(
+        "modules.hr.services.queue_word_pdf_contract_followups",
+        lambda: 0,
+    )
+    assert services.queue_direct_contract_followups() == 0
+    assert onboarding.pk not in queued
+
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "stopped"
+    assert provider.payloads == []
+    assert EmploymentContract.objects.count() == 1
+
+    # 已签外部认领合同同样阻断旧发起器
+    wp_contract.render_mode = "external_claimed"
+    wp_contract.details = {
+        **wp_contract.details,
+        "state": "archived",
+        "signed_at": "2026-12-22T10:00:00+08:00",
+    }
+    wp_contract.save(update_fields=["render_mode", "details"])
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "stopped"
+    assert provider.payloads == []
+    assert EmploymentContract.objects.count() == 1
+
+    # 明确终态失败且未签的 word_pdf 合同不误拦截旧发起器
+    wp_contract.details = {
+        "source": "fadada_word_pdf",
+        "state": "failed",
+        "onboarding_id": onboarding.pk,
+        "person_id": onboarding.person_id,
+    }
+    wp_contract.save(update_fields=["details"])
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "launched"
+    assert len(provider.payloads) == 1

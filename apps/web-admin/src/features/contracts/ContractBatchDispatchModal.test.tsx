@@ -287,21 +287,23 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
         response: new Response(),
       });
     }
+    if (path === '/api/v1/hr/contract-batches/preview-pdf') {
+      return Promise.resolve({
+        data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+        response: new Response(null, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'X-MMOS-Pdf-Pages': '2',
+            'X-MMOS-Preview-Fingerprint': 'f'.repeat(64),
+            'X-MMOS-Sample-Person-Id': '1',
+            'X-MMOS-Sample-Item-Key': 'p-1',
+          },
+        }),
+      });
+    }
     return Promise.resolve({ data: {}, response: new Response() });
   });
-
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-    new Response('%PDF-1.4', {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/pdf',
-        'X-MMOS-Pdf-Pages': '2',
-        'X-MMOS-Preview-Fingerprint': 'f'.repeat(64),
-        'X-MMOS-Sample-Person-Id': '1',
-        'X-MMOS-Sample-Item-Key': 'p-1',
-      },
-    }),
-  );
 
   const initialPeople: BatchDispatchSeedPerson[] = [
     { itemKey: 'p-1', personId: 1, onboardingId: 11, name: '张三', employeeNo: 'MCE001' },
@@ -455,6 +457,7 @@ it('TC-08: ExternalFadadaClaimModal submits 3-factor claim payload cleanly', asy
 it('Audit P0/P1: uses dispatch template-options without 403, allows inline fix -> Step 4, sample switch without deadlock, and cross-page selection', async () => {
   // 1) Verify modal fetches /contract-batches/template-options (NOT /contract-templates)
   let preflightCalls = 0;
+  let previewCalls = 0;
   post.mockImplementation((path: string, opts?: { body?: Record<string, unknown> }) => {
     if (path === '/api/v1/hr/contract-batches/resolve-people') {
       const page = Number(opts?.body?.page ?? 1);
@@ -517,22 +520,24 @@ it('Audit P0/P1: uses dispatch template-options without 403, allows inline fix -
         response: new Response(),
       });
     }
+    if (path === '/api/v1/hr/contract-batches/preview-pdf') {
+      previewCalls += 1;
+      const key = String(opts?.body?.sample_item_key || 'p-1');
+      return Promise.resolve({
+        data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+        response: new Response(null, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'X-MMOS-Pdf-Pages': key === 'p-2' ? '3' : '2',
+            'X-MMOS-Preview-Fingerprint': 'f'.repeat(64),
+            'X-MMOS-Sample-Person-Id': key === 'p-2' ? '2' : '1',
+            'X-MMOS-Sample-Item-Key': key,
+          },
+        }),
+      });
+    }
     return Promise.resolve({ data: {}, response: new Response() });
-  });
-
-  const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-    const body = JSON.parse(String(init?.body ?? '{}')) as { sample_item_key?: string };
-    const key = body.sample_item_key || 'p-1';
-    return new Response('%PDF-1.4', {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/pdf',
-        'X-MMOS-Pdf-Pages': key === 'p-2' ? '3' : '2',
-        'X-MMOS-Preview-Fingerprint': 'f'.repeat(64),
-        'X-MMOS-Sample-Person-Id': key === 'p-2' ? '2' : '1',
-        'X-MMOS-Sample-Item-Key': key,
-      },
-    });
   });
 
   render(
@@ -582,5 +587,5 @@ it('Audit P0/P1: uses dispatch template-options without 403, allows inline fix -
   });
   fireEvent.click(optLi);
   expect(await screen.findByText('共 3 页')).toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(previewCalls).toBe(2);
 });

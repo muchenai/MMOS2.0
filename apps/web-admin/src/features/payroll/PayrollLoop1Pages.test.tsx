@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../app/AppRoutes';
 import { buildNavigation } from '../../app/navigation';
 import type { Capabilities } from '../projects/api';
-import { AUTH_EXPIRED_EVENT } from '../../shared/api/client';
+import { ApiError } from '../projects/api';
+import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { PersonBankPanel, PersonBenefitsPanel } from '../hr/PersonBenefitsPanel';
 import { PayrollEntitiesPage } from './PayrollEntitiesPage';
 import { PayrollProfileDetailDrawer } from './PayrollProfileDetailDrawer';
@@ -783,27 +784,36 @@ describe('Payroll Phase 1 Loop 1 Frontend', () => {
       ),
     );
   });
-  it('dispatches AUTH_EXPIRED_EVENT on 401 from payroll multipart upload helpers', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      new Response(JSON.stringify({ detail: '登录已过期' }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    let expiredCount = 0;
-    const onExpired = () => {
-      expiredCount += 1;
+  it('routes payroll multipart uploads through erpApi with FormData and unified ApiError/403 handling', async () => {
+    post.mockImplementation(async () => ({
+      data: undefined,
+      error: { detail: '权限不足' },
+      response: new Response(null, { status: 403 }),
+    }));
+    let deniedCount = 0;
+    const onDenied = () => {
+      deniedCount += 1;
     };
-    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, onDenied);
     const file = new File(['a,b\n1,2'], 'sample.csv', { type: 'text/csv' });
     try {
-      await expect(commissionsApi.previewImport('2026-12', file)).rejects.toThrow();
-      await expect(subsidiesApi.importReferrals('2026-12', file)).rejects.toThrow();
-      await expect(attendanceFusionApi.importResignedAttendance('2026-12', file)).rejects.toThrow();
-      expect(expiredCount).toBe(3);
+      await expect(commissionsApi.previewImport('2026-12', file)).rejects.toBeInstanceOf(ApiError);
+      await expect(subsidiesApi.importReferrals('2026-12', file)).rejects.toBeInstanceOf(ApiError);
+      await expect(
+        attendanceFusionApi.importResignedAttendance('2026-12', file),
+      ).rejects.toBeInstanceOf(ApiError);
+      expect(post).toHaveBeenCalledTimes(3);
+      for (const call of post.mock.calls) {
+        const init = call[1] as { bodySerializer?: () => FormData };
+        const form = init.bodySerializer?.();
+        expect(form).toBeInstanceOf(FormData);
+        const uploaded = form?.get('file');
+        expect(uploaded).toBeInstanceOf(File);
+        expect((uploaded as File).name).toBe('sample.csv');
+      }
+      await waitFor(() => expect(deniedCount).toBe(3));
     } finally {
-      window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
-      fetchSpy.mockRestore();
+      window.removeEventListener(PERMISSIONS_CHANGED_EVENT, onDenied);
     }
   });
 });

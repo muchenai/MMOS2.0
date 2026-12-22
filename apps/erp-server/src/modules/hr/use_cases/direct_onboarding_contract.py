@@ -33,6 +33,11 @@ from .contract_exit import apply_late_signature_exit, contract_type_for_person
 from .onboarding_access import permits_contract_action, permits_onboarding_action
 
 SOURCE = "fadada_direct"
+WORD_PDF_SOURCE = "fadada_word_pdf"
+WORD_PDF_RENDER_MODES = ("word_pdf", "external_claimed")
+WORD_PDF_TERMINAL_UNSIGNED_STATES = frozenset(
+    {"failed", "terminated", "cancelled", "revoked", "expired", "abolished"}
+)
 FOLLOWUP_INTERVAL = timedelta(minutes=5)
 FOLLOWUP_BATCH_SIZE = 100
 UNCERTAIN_STATES = frozenset({"launch_pending", "needs_review"})
@@ -70,6 +75,26 @@ def may_retry_terminal_task(details):
     )
 
 
+def _word_pdf_active_or_signed_filter() -> Q:
+    return (Q(details__source=WORD_PDF_SOURCE) | Q(render_mode__in=WORD_PDF_RENDER_MODES)) & (
+        ~Q(details__state__in=WORD_PDF_TERMINAL_UNSIGNED_STATES) | Q(details__signed_at__gt="")
+    )
+
+
+def _has_active_or_signed_word_pdf_onboarding_contract(onboarding_id: int) -> bool:
+    return (
+        EmploymentContract.objects.annotate(
+            case_ref=KeyTextTransform("onboarding_id", "details"),
+        )
+        .filter(
+            _word_pdf_active_or_signed_filter(),
+            status="ACTIVE",
+            case_ref=str(onboarding_id),
+        )
+        .exists()
+    )
+
+
 def _queue_pending_direct_launches(now):
     from ..services import request_direct_onboarding_contract
 
@@ -79,6 +104,13 @@ def _queue_pending_direct_launches(now):
 
     later_case = PendingOnboarding.objects.filter(
         person_id=OuterRef("person_id"), status="ACTIVE", pk__gt=OuterRef("pk")
+    )
+    active_word_pdf = EmploymentContract.objects.annotate(
+        case_ref=KeyTextTransform("onboarding_id", "details"),
+    ).filter(
+        _word_pdf_active_or_signed_filter(),
+        status="ACTIVE",
+        case_ref=Cast(OuterRef("pk"), CharField()),
     )
     approved_retry = EmploymentContract.objects.annotate(
         case_ref=KeyTextTransform("onboarding_id", "details"),
@@ -107,6 +139,7 @@ def _queue_pending_direct_launches(now):
         .filter(~Q(details__has_key="direct_contract_id") | Exists(approved_retry))
         .exclude(details__local_account__abandoned_at__isnull=False)
         .filter(~Exists(later_case))
+        .filter(~Exists(active_word_pdf))
         .filter(Q(next_contract_launch_at__isnull=True) | Q(next_contract_launch_at__lte=now))
     )
     ids = list(
@@ -380,7 +413,9 @@ def _claim(onboarding_id, preparation):
         ):
             return "needs_review", contract.pk, contract.details
 
-    if getattr(settings, "CONTRACT_SIGNING_MODE", "hybrid") == "word_pdf":
+    if getattr(
+        settings, "CONTRACT_SIGNING_MODE", "hybrid"
+    ) == "word_pdf" or _has_active_or_signed_word_pdf_onboarding_contract(row.pk):
         return "stopped", contract.pk if contract else None, contract.details if contract else None
 
     if preparation is None or preparation.person_id != row.person_id:
@@ -568,7 +603,7 @@ def _attach_recovered_task(actor, onboarding_id, contract_id, task_id, result, r
             or result.person_id != row.person_id
         )
         or (result.completed_at is not None and timezone.is_naive(result.completed_at))
-        or EmploymentContract.objects.filter(details__source=SOURCE, details__task_id=task_id)
+        or EmploymentContract.objects.filter(status="ACTIVE", details__task_id=task_id)
         .exclude(pk=contract_id)
         .exists()
     ):
@@ -657,6 +692,8 @@ def _schedule_verified_retry(actor, onboarding_id, contract_id, reference, evide
     ):
         raise HttpError(409, "本次入职办理已变化，请刷新后核对")
 
+    if _has_active_or_signed_word_pdf_onboarding_contract(row.pk):
+        raise HttpError(409, "该入职单已通过新版合同流程发起或完成签署，不能重复发起旧模板签署")
     history = _retry_confirmations(contract)
     if any(item["reference"] == reference for item in history):
         return True
@@ -754,6 +791,8 @@ def _schedule_terminal_retry(actor, onboarding_id, reason):
     )
     if not _matches_onboarding_contract(contract, row):
         raise HttpError(409, "未找到本次发起记录")
+    if _has_active_or_signed_word_pdf_onboarding_contract(row.pk):
+        raise HttpError(409, "该入职单已通过新版合同流程发起或完成签署，不能重复发起旧模板签署")
     details = contract.details
     reference = details.get("reference")
     if details.get("state") == RETRY_READY:
@@ -1065,7 +1104,11 @@ def process_direct_onboarding_contract(onboarding_id, *, followup_only=False):
     if provider is None:
         return "unconfigured"
     preparation = None
-    if not followup_only and getattr(settings, "CONTRACT_SIGNING_MODE", "hybrid") != "word_pdf":
+    if (
+        not followup_only
+        and getattr(settings, "CONTRACT_SIGNING_MODE", "hybrid") != "word_pdf"
+        and not _has_active_or_signed_word_pdf_onboarding_contract(onboarding_id)
+    ):
         contract_id = (
             PendingOnboarding.objects.filter(pk=onboarding_id)
             .values_list("details__direct_contract_id", flat=True)

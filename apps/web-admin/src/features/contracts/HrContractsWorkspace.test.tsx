@@ -216,14 +216,13 @@ it('renders only config tabs for template-only readonly admin and hides all writ
 });
 
 it('shows backend inspection error alert when uploading an invalid template docx', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-    new Response(
-      JSON.stringify({
-        detail: '模板体检未通过：请移除 {{签署日期}}，改为留空的 甲方签署日期： 与 乙方签署日期： 锚点',
-      }),
-      { status: 422, headers: { 'Content-Type': 'application/json' } },
-    ),
-  );
+  post.mockResolvedValueOnce({
+    data: undefined,
+    error: {
+      detail: '模板体检未通过：请移除 {{签署日期}}，改为留空的 甲方签署日期： 与 乙方签署日期： 锚点',
+    },
+    response: new Response(null, { status: 422 }),
+  });
 
   render(
     <AppProviders>
