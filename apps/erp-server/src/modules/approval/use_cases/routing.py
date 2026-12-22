@@ -542,8 +542,11 @@ def project_routing_options(actor, *, kind="person", search="", offset=0, limit=
                 for row in query[offset : offset + limit]
             ],
         }
+    from modules.hr.services import current_employee_q
+
+    # 审批离职只写 employment_status=LEFT；候选人必须按在职口径过滤，不能只看 status。
     query = (
-        Person.objects.filter(status="ACTIVE", person_type="INTERNAL")
+        Person.objects.filter(current_employee_q())
         .filter(Q(name__icontains=search) | Q(employee_no__icontains=search))
         .order_by("pk")
     )

@@ -56,6 +56,8 @@ from .use_cases.approval_changes import (
 from .use_cases.assignment import change_primary_assignment
 from .use_cases.assignment_preview import preview_assignment
 from .use_cases.assignment_submission import submit_assignment
+from .use_cases.assignment_validation import current_employee_q
+from .use_cases.assignment_validation import valid_employee as is_current_employee
 from .use_cases.company_assignment_queries import (
     assignment_history,
     assignment_options,
@@ -696,6 +698,9 @@ __all__ = [
 ]
 
 __all__ += ["group_people", "group_department_staff", "group_person_options"]
+
+# 在职判断唯一口径：同时看 status 与 employment_status（P1-01）。
+__all__ += ["current_employee_q", "is_current_employee"]
 
 
 __all__ += ["operating_position_projection"]

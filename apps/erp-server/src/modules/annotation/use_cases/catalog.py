@@ -1022,8 +1022,11 @@ def options(actor, kind, *, search="", offset=0, limit=50):
         if not authorization.manager:
             raise PermissionDenied
     if kind == "people":
+        from modules.hr.services import current_employee_q
+
+        # 与 hr 同一在职口径：已审批离职（employment_status=LEFT）的人员不可再被选中。
         query = (
-            Person.objects.filter(status="ACTIVE", person_type="INTERNAL")
+            Person.objects.filter(current_employee_q())
             .exclude(employee_no__isnull=True)
             .exclude(employee_no="")
         )

@@ -88,6 +88,14 @@ def save_person(actor, data, *, person_id=None):
         and UserPersonLink.objects.filter(person=person).exists()
     ):
         raise HttpError(409, "已关联人员的员工编号不可修改")
+    if person and "employee_no" in data and person.employee_no != data["employee_no"]:
+        references = _employee_no_references(person)
+        if references:
+            raise HttpError(
+                409,
+                f"员工编号已被{'、'.join(references)}按原编号引用，直接修改会使其失效，"
+                "请联系管理员核对后处理",
+            )
     if (
         person
         and person.status == "ACTIVE"
@@ -128,6 +136,29 @@ def save_person(actor, data, *, person_id=None):
             lambda: integration_services.request_auto_person_link([person_pk]), robust=True
         )
     return person
+
+
+def _employee_no_references(person):
+    """仍按原员工编号关联该人员、且没有改号同步路径的记录（P1-03 临时闸门）。
+
+    飞书人员映射不在此列：保存后 request_auto_person_link 会按新编号重新核验。
+    """
+    from modules.iam.models import FeishuIdentity, LoginGrant
+    from modules.integration.models import PersonnelAttachmentArchive
+
+    from ..models import PersonInformationChange
+
+    old = person.employee_no
+    checks = [
+        ("已审批的个人信息变更", PersonInformationChange.objects.filter(person=person)),
+        ("人员附件归档", PersonnelAttachmentArchive.objects.filter(person=person)),
+    ]
+    if old:
+        checks += [
+            ("登录授权", LoginGrant.objects.filter(employee_no=old, is_active=True)),
+            ("飞书登录身份", FeishuIdentity.objects.filter(employee_no=old, is_active=True)),
+        ]
+    return [label for label, query in checks if query.exists()]
 
 
 def import_directory_people(records):
