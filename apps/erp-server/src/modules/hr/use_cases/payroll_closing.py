@@ -370,13 +370,67 @@ def _contract_company_text(details: dict) -> str:
     return ""
 
 
+def _company_lookup():
+    """签约主体配置 → 公司，以及公司全称 ↔ 公司 ID（同名公司不参与按名称反查）。"""
+    from modules.organization.models import Organization
+
+    from ..models import ContractSigningEntityConfig
+
+    config_companies = dict(ContractSigningEntityConfig.objects.values_list("id", "company_id"))
+    names_by_id, name_to_id, duplicated = {}, {}, set()
+    for company_id, name in Organization.objects.values_list(
+        "organization_id", "organization_name"
+    ):
+        name = (name or "").strip()
+        if not name:
+            continue
+        names_by_id[company_id] = name
+        if name in name_to_id:
+            duplicated.add(name)
+        name_to_id[name] = company_id
+    for name in duplicated:
+        name_to_id.pop(name, None)
+    return config_companies, name_to_id, names_by_id
+
+
+def _contract_company(details: dict, lookup) -> tuple[int | None, str]:
+    """识别合同签约主体：company_id → 签约主体配置 → 精确公司全称，绝不模糊匹配；
+    旧合同没有这些字段时回退公司名称文本。返回 (company_id, 公司名称)。"""
+    from .contract_company_resolution import _extract_contract_company_id
+
+    config_companies, name_to_id, names_by_id = lookup
+    overrides = (
+        details.get("ledger_correction")
+        if isinstance(details.get("ledger_correction"), dict)
+        else {}
+    )
+    corrected_id = overrides.get("company_id")
+    if overrides.get("affiliation") and corrected_id in (None, ""):
+        # 台账更正只改了归属文本：以更正后的文本为准，不被原合同的 company_id 覆盖。
+        text = _contract_company_text(details)
+        return name_to_id.get(text), text
+    facts = details if corrected_id in (None, "") else {**details, "company_id": corrected_id}
+    company_id = _extract_contract_company_id(
+        facts, entity_cfg_company_map=config_companies, company_name_to_id=name_to_id
+    )
+    if company_id in names_by_id:
+        return company_id, names_by_id[company_id]
+    text = _contract_company_text(details)
+    return name_to_id.get(text), text
+
+
 def payroll_latest_contract_companies(person_ids, *, start, end, include_conflicts=False):
-    """查询工资期内最新已签主合同。需核对时保留主体缺失或同日歧义的记录，主体置空。"""
+    """查询工资期内最新已签主合同。需核对时保留主体缺失或同日歧义的记录，主体置空。
+
+    主体优先按合同的 company_id / 签约主体配置识别（2.18.0 起合同只写这两项），
+    旧合同再回退公司名称文本。返回 {person_id: {starts_on, company_id, company_name}}。
+    """
     from .historical_contracts import _ledger_facts
 
     ids = set(person_ids)
     if not ids:
         return {}
+    lookup = _company_lookup()
     contracts = (
         EmploymentContract.objects.filter(status="ACTIVE")
         .filter(
@@ -387,7 +441,7 @@ def payroll_latest_contract_companies(person_ids, *, start, end, include_conflic
         )
         .order_by("pk")
     )
-    by_person: dict[int, tuple[date, set[str]]] = {}
+    by_person: dict[int, tuple[date, dict[object, tuple[int | None, str]]]] = {}
     for c in contracts:
         raw_details = c.details if isinstance(c.details, dict) else {}
         if raw_details.get("ledger_deleted") is True:
@@ -406,7 +460,7 @@ def payroll_latest_contract_companies(person_ids, *, start, end, include_conflic
         ends_on = _day(terms.get("ends_on"))
         stop = _day(terms.get("termination_effective_on"))
         replace = _day(terms.get("replacement_effective_on"))
-        company_name = _contract_company_text(d)
+        company_id, company_name = _contract_company(d, lookup)
         if (
             not starts_on
             or (not company_name and not include_conflicts)
@@ -416,19 +470,27 @@ def payroll_latest_contract_companies(person_ids, *, start, end, include_conflic
             or (replace and replace <= start)
         ):
             continue
+        # 同一公司无论按 ID 还是按精确全称识别，都只算一个主体。
+        key = company_id if company_id is not None else company_name
         current = by_person.get(pid)
         if current is None or starts_on > current[0]:
-            by_person[pid] = (starts_on, {company_name})
+            by_person[pid] = (starts_on, {key: (company_id, company_name)})
         elif starts_on == current[0]:
-            current[1].add(company_name)
-    return {
-        pid: {
+            current[1][key] = (company_id, company_name)
+    result = {}
+    for pid, (starts_on, companies) in by_person.items():
+        if len(companies) != 1 and not include_conflicts:
+            continue
+        company_id, company_name = (
+            next(iter(companies.values())) if len(companies) == 1 else (None, "")
+        )
+        resolved = bool(company_name)
+        result[pid] = {
             "starts_on": starts_on,
-            "company_name": next(iter(names)) if len(names) == 1 and "" not in names else None,
+            "company_id": company_id if resolved else None,
+            "company_name": company_name if resolved else None,
         }
-        for pid, (starts_on, names) in by_person.items()
-        if len(names) == 1 or include_conflicts
-    }
+    return result
 
 
 def payroll_trial_person_meta(person_ids, *, as_of):
