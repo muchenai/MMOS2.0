@@ -44,6 +44,7 @@ from .salary_employment import (
     employment_spans,
     period_base_columns,
     retention_at_month,
+    retention_standard_amount,
     salary_segments,
     statutory_for_spans,
 )
@@ -140,8 +141,8 @@ def feishu_annual_days(evidence, total, start, end):
     return None
 
 
-def _retention(profile, used, kind, month, employed_at_end, values, issues):
-    """只消费入档资格和工资期任职。"""
+def _retention(profile, used, kind, month, employed_at_end, values, issues, standard):
+    """只消费入档资格和工资期任职；月标准额取当月稳岗政策，不写死 500。"""
     if any(v.change_type == "INTERN_RETENTION" and v.effective_from >= month for v in used):
         return ZERO
     eligible = retention_at_month(profile, month, kind, employed_at_end)
@@ -149,10 +150,12 @@ def _retention(profile, used, kind, month, employed_at_end, values, issues):
         return ZERO
     if eligible is None or values["O"] is None:
         return None
-    if profile.retention_subsidy_amount != Decimal(500):
+    if profile.retention_subsidy_amount != standard:
         issues.append("稳岗档案标准与月薪折算规则不一致，须核对。")
         return None
-    return prorated_allowance(eligible=True, required_days=values["L"], paid_days=values["O"])
+    return prorated_allowance(
+        eligible=True, required_days=values["L"], paid_days=values["O"], monthly_amount=standard
+    )
 
 
 @sensitive_variables()
@@ -179,7 +182,10 @@ def _trial_row(
     entity_id_by_name=None,
     tax_split=False,
     db_rate_version=0,
+    retention_standard=None,
 ):
+    if retention_standard is None:
+        retention_standard = retention_standard_amount(start)
     values = dict.fromkeys(COLUMNS)
     extra = {}
     entity_id = None
@@ -285,7 +291,14 @@ def _trial_row(
                 T=sum(day < after.effective_from for day in workdays) if len(used) == 2 else None,
             )
         values["AN"] = _retention(
-            after.profile, used, kind, start, spans[-1].last == end, values, issues
+            after.profile,
+            used,
+            kind,
+            start,
+            spans[-1].last == end,
+            values,
+            issues,
+            retention_standard,
         )
         if values["J"] is None:
             issues.append("请确认劳务报税类型是连续劳务还是非连续劳务。")
@@ -453,6 +466,7 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
     month_key = start.strftime("%Y-%m")
     tax_split = bool(configured_tax_split(month_key))
     leave_coverage = leave_coverage_for_month(start)
+    retention_standard = retention_standard_amount(start)
     adjustments = {
         r.person_id: adjustment_snapshot(r)
         for r in MonthlySalaryAdjustment.objects.filter(draft__cycle=cycle, person_id__in=ids)
@@ -494,6 +508,7 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
             entity_id_by_name=entity_id_by_name,
             tax_split=tax_split,
             db_rate_version=db_rate_versions.get(pid, 0),
+            retention_standard=retention_standard,
         )
         if "leave_coverage_ref" in item:
             facts[pid].references["leave_coverage"] = item["leave_coverage_ref"]
@@ -524,6 +539,7 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
                 eligible_period=start >= date(2026, 12, 1),
                 labor_wages=proof.get("labor_wages", ()),
                 split_tax=proof.get("split_tax"),
+                retention_standard=retention_standard,
             ),
         )
         if with_deductions and proof.get("filing_income_by_part"):

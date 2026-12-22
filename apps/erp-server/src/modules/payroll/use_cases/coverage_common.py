@@ -97,11 +97,12 @@ def _validate_policy_dict(cfg):
 
 
 def policy(kind, month):
-    raw = getattr(settings, "PAYROLL_BENEFIT_COVERAGE_CONFIG", {})
+    """本月投保主体映射与版本化规则：以界面或 CLI 发布的 CoverageRuleConfig 为准。
+
+    环境变量 PAYROLL_BENEFIT_COVERAGE_CONFIG 只作初始化：本月没有任何已发布规则覆盖时
+    才读取，不再静默覆盖已发布的规则。
+    """
     try:
-        if isinstance(raw, dict) and "months" in raw:
-            cfg = raw["months"][month_text(month)][kind]
-            return _validate_policy_dict(cfg)
         m_start = month.replace(day=1) if type(month) is date else month_start(month)
         db_row = (
             CoverageRuleConfig.objects.filter(
@@ -110,15 +111,18 @@ def policy(kind, month):
             .order_by("-effective_from_month", "-version", "-pk")
             .first()
         )
-        if db_row is None:
-            raise KeyError
-        raw_json = db_row.config_json if isinstance(db_row.config_json, dict) else {}
-        cfg = {
-            **raw_json,
-            "version": db_row.version_label,
-            "source_ref": db_row.source_ref,
-        }
-        return _validate_policy_dict(cfg)
+        if db_row is not None:
+            raw_json = db_row.config_json if isinstance(db_row.config_json, dict) else {}
+            cfg = {
+                **raw_json,
+                "version": db_row.version_label,
+                "source_ref": db_row.source_ref,
+            }
+            return _validate_policy_dict(cfg)
+        raw = getattr(settings, "PAYROLL_BENEFIT_COVERAGE_CONFIG", {})
+        if isinstance(raw, dict) and "months" in raw:
+            return _validate_policy_dict(raw["months"][month_text(month)][kind])
+        raise KeyError
     except (KeyError, TypeError, ValueError, AttributeError):
         raise HttpError(409, "本月投保主体映射或版本化规则未经确认") from None
 

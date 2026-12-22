@@ -76,6 +76,32 @@ def retention_at_month(profile, month, kind, employed_at_end):
     return True if profile.retention_subsidy_active or last else None
 
 
+DEFAULT_RETENTION_STANDARD = Decimal("500.00")
+
+
+def retention_standard_amount(month: date) -> Decimal:
+    """工资月的稳岗月标准额，与稳岗引擎同一口径：政策配置 + 变更留痕按生效月回放。
+
+    只读：不补建默认配置；尚未配置时按默认 500 元。试算、备资和供数共用此口径，
+    调整政策金额后不再被写死的 500 阻断。
+    """
+    from ..models import PayrollSubsidyPolicyConfig
+    from .retention_engine import (
+        _resolve_retention_policy_for_month,
+        _retention_policy_change_logs,
+    )
+
+    policy = PayrollSubsidyPolicyConfig.objects.filter(
+        policy_key=PayrollSubsidyPolicyConfig.PolicyKey.RETENTION_SUBSIDY
+    ).first()
+    if policy is None:
+        return DEFAULT_RETENTION_STANDARD
+    _, amount = _resolve_retention_policy_for_month(
+        month.replace(day=1), policy, _retention_policy_change_logs(policy)
+    )
+    return amount
+
+
 def statutory_for_spans(spans, paid_dates):
     full = [s for s in spans if s.kind == "FULL_TIME"]
     if not full:
