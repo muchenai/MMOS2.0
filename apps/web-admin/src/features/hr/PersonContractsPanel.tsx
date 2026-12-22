@@ -1,5 +1,10 @@
 import { useCallback, useState } from "react";
-import { Button, Descriptions, Flex, Modal, Table, Typography, type TableColumnsType } from "antd";
+import { Button, Descriptions, Flex, Modal, Table, Tag, Typography, type TableColumnsType } from "antd";
+import {
+  certificatesApi,
+  type CertificateRecordItem,
+  type SchoolDocumentItem,
+} from "../contracts/certificatesApi";
 import { executionLabels } from "../contracts/contractExecution";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ResourceState } from "../projects/ResourceState";
@@ -73,8 +78,152 @@ function ContractDetailModal({ row, onClose }: { row?: HistoricalContractRow | L
   </Modal>;
 }
 
-export function PersonContractsPanel({ personId, readOnboarding, readHistorical }: {
-  personId: number; readOnboarding: boolean; readHistorical: boolean;
+const CERT_STATUS_META: Record<string, { label: string; color: string }> = {
+  NEEDS_REVIEW: { label: "人工复核", color: "warning" },
+  SKIPPED: { label: "已跳过", color: "default" },
+  QUEUED: { label: "排队推送中", color: "processing" },
+  SENDING: { label: "推送中", color: "processing" },
+  SENT: { label: "已送达本人", color: "success" },
+  FAILED: { label: "发送失败", color: "error" },
+  RESULT_PENDING: { label: "结果待查", color: "orange" },
+};
+
+const SCHOOL_SEAL_STATUS_META: Record<string, { label: string; color: string }> = {
+  NOT_REQUESTED: { label: "未申请用章", color: "default" },
+  PENDING_APPROVAL: { label: "待审批/评估", color: "processing" },
+  APPROVED: { label: "已批准待用章", color: "blue" },
+  SEALED: { label: "已用章归档", color: "success" },
+  REJECTED: { label: "已驳回", color: "error" },
+};
+
+function PersonCertificates({ personId }: { personId: number }) {
+  const load = useCallback(
+    (signal: AbortSignal) => certificatesApi.listRecords({ person_id: personId, offset: 0, limit: 50 }, signal),
+    [personId],
+  );
+  const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  return state.error ? (
+    <ResourceState error={state.error} reload={state.reload} />
+  ) : (
+    <Table<CertificateRecordItem>
+      size="small"
+      loading={state.loading}
+      rowKey="id"
+      dataSource={state.data?.items ?? []}
+      scroll={{ x: 680 }}
+      pagination={{ pageSize: 10, hideOnSinglePage: true }}
+      locale={{ emptyText: "暂无证明记录" }}
+      columns={[
+        { title: "证明类型", dataIndex: "certificate_type", width: 120 },
+        { title: "归属主体", dataIndex: "company_name", width: 180 },
+        { title: "申请单号", dataIndex: "application_no", width: 130, render: v => v || "—" },
+        { title: "开具日期", dataIndex: "issue_date", width: 110, render: v => v || "—" },
+        {
+          title: "推送状态",
+          width: 115,
+          render: (_, r) => {
+            const meta = CERT_STATUS_META[r.status] ?? { label: r.status, color: "default" };
+            return <Tag color={meta.color}>{meta.label}</Tag>;
+          },
+        },
+        {
+          title: "成品",
+          width: 100,
+          render: (_, r) =>
+            r.has_pdf ? (
+              <Button
+                type="link"
+                href={certificatesApi.recordPdfPath(r.id)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                下载 PDF
+              </Button>
+            ) : (
+              "—"
+            ),
+        },
+      ]}
+    />
+  );
+}
+
+function PersonSchoolDocuments({ personId }: { personId: number }) {
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      certificatesApi.listSchoolDocuments({ person_id: personId, offset: 0, limit: 50 }, signal),
+    [personId],
+  );
+  const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  return state.error ? (
+    <ResourceState error={state.error} reload={state.reload} />
+  ) : (
+    <Table<SchoolDocumentItem>
+      size="small"
+      loading={state.loading}
+      rowKey="id"
+      dataSource={state.data?.items ?? []}
+      scroll={{ x: 680 }}
+      pagination={{ pageSize: 10, hideOnSinglePage: true }}
+      locale={{ emptyText: "暂无学校原件" }}
+      columns={[
+        { title: "原件分类", dataIndex: "doc_type_label", width: 140 },
+        { title: "追溯主体", dataIndex: "company_name", width: 180, render: v => v || "待核对" },
+        { title: "原文件名", dataIndex: "original_file_name", width: 170 },
+        {
+          title: "盖章状态",
+          width: 125,
+          render: (_, r) => {
+            const meta = SCHOOL_SEAL_STATUS_META[r.seal_status] ?? {
+              label: r.seal_status,
+              color: "default",
+            };
+            return <Tag color={meta.color}>{meta.label}</Tag>;
+          },
+        },
+        {
+          title: "文件",
+          width: 150,
+          render: (_, r) => (
+            <div style={{ display: "inline-flex", gap: 4 }}>
+              <Button
+                type="link"
+                href={certificatesApi.schoolDocumentFilePath(r.id, "original")}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                原件
+              </Button>
+              {r.has_final_file && (
+                <Button
+                  type="link"
+                  href={certificatesApi.schoolDocumentFilePath(r.id, "final")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  盖章成品
+                </Button>
+              )}
+            </div>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+export function PersonContractsPanel({
+  personId,
+  readOnboarding,
+  readHistorical,
+  readCertificates = false,
+  readSchoolDocuments = false,
+}: {
+  personId: number;
+  readOnboarding: boolean;
+  readHistorical: boolean;
+  readCertificates?: boolean;
+  readSchoolDocuments?: boolean;
 }) {
   return <Flex vertical gap={20}>
     {readOnboarding && <section aria-label="入职合同">
@@ -84,6 +233,14 @@ export function PersonContractsPanel({ personId, readOnboarding, readHistorical 
     {readHistorical && <section aria-label="历史合同">
       <Typography.Title level={5}>历史合同</Typography.Title>
       <HistoricalContracts personId={personId} />
+    </section>}
+    {readCertificates && <section aria-label="证明记录">
+      <Typography.Title level={5}>证明办理记录（只读）</Typography.Title>
+      <PersonCertificates personId={personId} />
+    </section>}
+    {readSchoolDocuments && <section aria-label="学校原件">
+      <Typography.Title level={5}>学校原件归档（只读）</Typography.Title>
+      <PersonSchoolDocuments personId={personId} />
     </section>}
   </Flex>;
 }

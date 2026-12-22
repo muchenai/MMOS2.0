@@ -282,6 +282,24 @@ LATER_OPERATION_CODES = frozenset(
         "hr.sync_person_attendance",
         "hr.import_assignment_history",
         "hr.maintain_monthly_cost_label",
+        # MMOS 2.18.0 contract templates, batch dispatch, certificates & school originals.
+        "hr.view_contract_templates",
+        "hr.manage_contract_templates",
+        "hr.dispatch_contracts",
+        "hr.view_certificate_templates",
+        "hr.manage_certificate_templates",
+        "hr.issue_certificates",
+        "hr.manage_school_documents",
+        # Existing origin/main operations (payroll phase 2 + MMOS 2.19.0 team approval & audit).
+        "approval.view_finance_team_history",
+        "approval.view_hr_team_history",
+        "approval.view_project_team_history",
+        "audit.export_businessoperation",
+        "audit.view_businessoperation",
+        "payroll.confirm_tax_compensation",
+        "payroll.export_salary_bank",
+        "payroll.export_tax_filing",
+        "payroll.prepare_tax_filing",
         "annotation.view_project_cost_details",
         # Organization maintenance.
         "organization.view_work_locations",
@@ -446,7 +464,7 @@ def test_catalog_extends_43_operations_without_automatic_grants():
     assert len(BASE_BUSINESS_CODES) == 100
     assert "annotation.void_project" not in BUSINESS_CATALOG
     assert len(QUOTATION_AMENDMENT_SCOPES) == 5
-    assert len(LATER_OPERATION_CODES) == 139
+    assert len(LATER_OPERATION_CODES) == 155
     # Field-level finance codes are pinned by test_finance_field_permissions.
     assert len(FINANCE_PERMISSION_CODES) == 392
     assert all(
@@ -507,9 +525,9 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 695
+    assert len(BUSINESS_CATALOG) == 711
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 693
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 709
     assert services.business_permission_dependencies("payroll.maintain_cost_grade_rates") == (
         "payroll.view_position_costs",
     )

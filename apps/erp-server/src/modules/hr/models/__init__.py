@@ -130,6 +130,16 @@ __all__ = [
     "PersonBankAccount",
     "PersonBankAccountSource",
 ]
+from .certificates import (
+    CertificateApplication,
+    CertificateBaseplate,
+    CertificateDeliveryAttempt,
+    CertificateDispatchBatch,
+    CertificateRecord,
+    CertificateTemplate,
+    CertificateTemplateVersion,
+    SchoolDocumentRecord,
+)
 from .contract_dispatch import (
     ContractDispatchBatch,
     ContractDispatchBatchItem,
@@ -148,6 +158,13 @@ from .contract_templates import (
 from .renewal_execution import RenewalNotification, RenewalSigningAttempt
 
 __all__ += [
+    "CertificateApplication",
+    "CertificateBaseplate",
+    "CertificateDeliveryAttempt",
+    "CertificateDispatchBatch",
+    "CertificateRecord",
+    "CertificateTemplate",
+    "CertificateTemplateVersion",
     "ContractDispatchBatch",
     "ContractDispatchBatchItem",
     "ContractDispatchRule",
@@ -159,4 +176,5 @@ __all__ += [
     "PartTimeContractExceptionRequest",
     "RenewalNotification",
     "RenewalSigningAttempt",
+    "SchoolDocumentRecord",
 ]

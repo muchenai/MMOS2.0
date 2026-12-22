@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Space, Tabs, Typography } from 'antd';
 import type { TabsProps } from 'antd';
+import { CertificateBatchDispatchModal } from './CertificateBatchDispatchModal';
+import { CertificateRecordsTab } from './CertificateRecordsTab';
+import { CertificateTemplatesTab } from './CertificateTemplatesTab';
 import {
   ContractBatchDispatchModal,
   type BatchDispatchSeedPerson,
@@ -15,6 +18,7 @@ import { ContractTemplatesTab } from './ContractTemplatesTab';
 import { OnboardingContracts } from './ContractsPage';
 import { ExternalFadadaClaimModal } from './ExternalFadadaClaimModal';
 import { HistoricalContractsDrawer } from './HistoricalContractsDrawer';
+import { SchoolDocumentsTab } from './SchoolDocumentsTab';
 
 export interface HrContractsWorkspaceProps {
   navigate: (path: string) => void;
@@ -24,6 +28,10 @@ export interface HrContractsWorkspaceProps {
   canManageTemplates: boolean;
   canDispatchContracts?: boolean;
   canAddHistorical?: boolean;
+  canViewCertTemplates?: boolean;
+  canManageCertTemplates?: boolean;
+  canIssueCertificates?: boolean;
+  canManageSchoolDocs?: boolean;
 }
 
 function readTabFromUrl(): string | null {
@@ -53,17 +61,29 @@ export function HrContractsWorkspace({
   canManageTemplates,
   canDispatchContracts = false,
   canAddHistorical = false,
+  canViewCertTemplates = false,
+  canManageCertTemplates = false,
+  canIssueCertificates = false,
+  canManageSchoolDocs = false,
 }: HrContractsWorkspaceProps) {
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [batchInitialTemplateId, setBatchInitialTemplateId] = useState<number | null>(null);
   const [batchInitialPeople, setBatchInitialPeople] = useState<BatchDispatchSeedPerson[]>([]);
   const [claimModalOpen, setClaimModalOpen] = useState(false);
+  const [certBatchModalOpen, setCertBatchModalOpen] = useState(false);
+  const [certBatchInitialTemplateId, setCertBatchInitialTemplateId] = useState<number | null>(null);
   const [batchesVersion, setBatchesVersion] = useState(0);
   const [retentionVersion, setRetentionVersion] = useState(0);
   const [partTimeVersion, setPartTimeVersion] = useState(0);
+  const [certRecordsVersion, setCertRecordsVersion] = useState(0);
 
-  const showWorkspaceTabs = canViewTemplates || canDispatchContracts || canReadHistory;
+  const showWorkspaceTabs =
+    canViewTemplates ||
+    canDispatchContracts ||
+    canViewCertTemplates ||
+    canIssueCertificates ||
+    canManageSchoolDocs;
 
   const items = useMemo<NonNullable<TabsProps['items']>>(() => {
     const tabs: NonNullable<TabsProps['items']> = [];
@@ -175,6 +195,45 @@ export function HrContractsWorkspace({
         },
       );
     }
+    if (canViewCertTemplates) {
+      tabs.push({
+        key: 'certificate-templates',
+        label: '证明模板库',
+        children: (
+          <CertificateTemplatesTab
+            canManage={canManageCertTemplates}
+            canIssue={canIssueCertificates}
+            onBatchDispatchTemplate={tpl => {
+              setCertBatchInitialTemplateId(tpl.id);
+              setCertBatchModalOpen(true);
+            }}
+          />
+        ),
+      });
+    }
+    if (canIssueCertificates || canReadHistory) {
+      tabs.push({
+        key: 'certificate-records',
+        label: '证明办理记录',
+        children: (
+          <CertificateRecordsTab
+            key={certRecordsVersion}
+            canIssue={canIssueCertificates}
+            onOpenBatchDispatch={() => {
+              setCertBatchInitialTemplateId(null);
+              setCertBatchModalOpen(true);
+            }}
+          />
+        ),
+      });
+    }
+    if (canManageSchoolDocs || canReadHistory) {
+      tabs.push({
+        key: 'school-documents',
+        label: '学校原件',
+        children: <SchoolDocumentsTab canManage={canManageSchoolDocs} />,
+      });
+    }
     if (!canViewOnboarding && canReadHistory && showWorkspaceTabs) {
       tabs.push({
         key: 'history',
@@ -211,11 +270,16 @@ export function HrContractsWorkspace({
     canManageTemplates,
     canDispatchContracts,
     canAddHistorical,
+    canViewCertTemplates,
+    canManageCertTemplates,
+    canIssueCertificates,
+    canManageSchoolDocs,
     showWorkspaceTabs,
     historyDrawerOpen,
     batchesVersion,
     retentionVersion,
     partTimeVersion,
+    certRecordsVersion,
     navigate,
   ]);
 
@@ -284,6 +348,16 @@ export function HrContractsWorkspace({
             }}
           />
         </>
+      )}
+      {canIssueCertificates && (
+        <CertificateBatchDispatchModal
+          open={certBatchModalOpen}
+          initialTemplateId={certBatchInitialTemplateId}
+          onClose={() => setCertBatchModalOpen(false)}
+          onCompleted={() => {
+            setCertRecordsVersion(v => v + 1);
+          }}
+        />
       )}
     </div>
   );

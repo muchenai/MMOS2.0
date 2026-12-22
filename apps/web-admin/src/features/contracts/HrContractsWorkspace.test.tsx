@@ -366,6 +366,36 @@ it('defaults to templates tab when user has history and template perms without l
   expect(navigate).not.toHaveBeenCalled();
 });
 
+it('opens HistoricalContractsDrawer directly for history-only readonly users and navigates home on close', async () => {
+  const navigate = vi.fn();
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/hr/historical-contracts') {
+      return Promise.resolve({
+        data: { count: 0, can_add: false, contract_types: [], items: [] },
+        response: new Response(),
+      });
+    }
+    return Promise.resolve({ data: {}, response: new Response() });
+  });
+
+  render(
+    <AppProviders>
+      <HrContractsWorkspace
+        navigate={navigate}
+        canViewOnboarding={false}
+        canReadHistory
+        canViewTemplates={false}
+        canManageTemplates={false}
+      />
+    </AppProviders>,
+  );
+
+  expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  const drawer = await screen.findByRole('dialog');
+  fireEvent.click(within(drawer).getByRole('button', { name: /Close|关闭/ }));
+  expect(navigate).toHaveBeenCalledWith('/');
+});
+
 it('displays 409 conflict alert inside template detail drawer when disabling fails', async () => {
   const currentVersion = {
     id: 101,

@@ -1853,6 +1853,11 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                 starts_on = _parse_date_flexible(row["resolved_fields"].get("合同开始日期"))
                 ends_on = _parse_date_flexible(row["resolved_fields"].get("合同结束日期"))
                 is_main = is_main_contract({"contract_type": row["contract_type"]})
+                resolved_category = (
+                    "RESIGNATION_CONFIRMATION"
+                    if "离职确认" in str(row["contract_type"] or "")
+                    else ("MAIN" if is_main is not False else "AUXILIARY")
+                )
                 contract_details: dict[str, Any] = {
                     "source": WORD_PDF_SOURCE,
                     "state": "launch_pending",
@@ -1867,7 +1872,7 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     "scene": row["scene"],
                     "company_id": row["company_id"],
                     "signing_entity_config_id": row["signing_entity_config_id"],
-                    "contract_category": "MAIN" if is_main is not False else "AUXILIARY",
+                    "contract_category": resolved_category,
                     "contract_type": row["contract_type"],
                     "employment_type_snapshot": row.get("employment_type") or "",
                     "template_code": row["template_code"],
@@ -2900,6 +2905,27 @@ def _advance_linked_business_state_on_signed(contract: EmploymentContract) -> No
                             },
                         )
 
+    # TC-19: 离职确认单双签完成后，事务提交后自动评估离职证明双条件触发（严禁事务内做 I/O）
+    if (
+        isinstance(person_id, int)
+        and str(details.get("contract_category") or "").upper() == "RESIGNATION_CONFIRMATION"
+    ):
+        from .certificate_dispatch import evaluate_resignation_certificate_readiness
+
+        pid_for_cert = int(person_id)
+
+        def _safe_eval_resign_cert() -> None:
+            try:
+                evaluate_resignation_certificate_readiness(pid_for_cert)
+            except Exception:
+                logger.warning(
+                    "resignation_cert_trigger_on_contract_signed_failed person_id=%s",
+                    pid_for_cert,
+                    exc_info=True,
+                )
+
+        transaction.on_commit(_safe_eval_resign_cert)
+
 
 def _archive_signed_pdf_idempotent(
     contract_id: int,
@@ -3257,9 +3283,13 @@ def claim_external_fadada_contract(
                 "onboarding_id": payload.get("onboarding_id"),
                 "renewal_id": payload.get("renewal_id"),
                 "contract_category": (
-                    "MAIN"
-                    if is_main_contract({"contract_type": contract_type}) is not False
-                    else "AUXILIARY"
+                    "RESIGNATION_CONFIRMATION"
+                    if "离职确认" in str(contract_type or "")
+                    else (
+                        "MAIN"
+                        if is_main_contract({"contract_type": contract_type}) is not False
+                        else "AUXILIARY"
+                    )
                 ),
                 "contract_type": contract_type,
                 "provider_status": provider_status,
@@ -3385,7 +3415,12 @@ def _serialize_resolved_person(p: Person) -> dict[str, Any]:
 def resolve_contract_batch_people(actor, payload: dict[str, Any]) -> dict[str, Any]:
     """Search or resolve pasted employee names/numbers with deduplication & disambiguation."""
 
-    _require_dispatch(actor)
+    if not (
+        permits_contract_template_action(actor, "hr.dispatch_contracts")
+        or permits_contract_template_action(actor, "hr.issue_certificates")
+        or permits_contract_template_action(actor, "hr.manage_school_documents")
+    ):
+        raise PermissionDenied
     qs = _visible_people_queryset(actor)
 
     query = str(payload.get("query") or "").strip()

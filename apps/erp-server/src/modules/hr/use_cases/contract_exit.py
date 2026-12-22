@@ -62,7 +62,12 @@ def is_main_contract(details: dict) -> bool | None:
     category = str(details.get("contract_category") or "").strip().upper()
     if category == "MAIN":
         return True
-    if category in {"AUXILIARY", "TERMINATION", "SPECIAL_CONFIRMATION"}:
+    if category in {
+        "AUXILIARY",
+        "TERMINATION",
+        "SPECIAL_CONFIRMATION",
+        "RESIGNATION_CONFIRMATION",
+    }:
         return False
     text = str(details.get("contract_type") or "").strip()
     text_upper = text.upper()

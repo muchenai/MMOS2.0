@@ -229,6 +229,10 @@ MANUAL_ONLY_OPERATIONS = (
             "hr.view_contract_templates",
             "hr.manage_contract_templates",
             "hr.dispatch_contracts",
+            "hr.view_certificate_templates",
+            "hr.manage_certificate_templates",
+            "hr.issue_certificates",
+            "hr.manage_school_documents",
             # 薪资体系一期独立权限：严禁由旧人事/财务/项目角色自动扩展。
             "payroll.view_payroll_entities",
             "payroll.manage_payroll_entities",

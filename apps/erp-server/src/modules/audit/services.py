@@ -1175,6 +1175,52 @@ BUSINESS_FIELDS["part_time_exception_request"] = {
     "company_id",
     "has_external_subject",
 }
+BUSINESS_FIELDS["certificate_baseplate"] = {
+    "code",
+    "company_id",
+    "file_type",
+    "status",
+}
+BUSINESS_FIELDS["certificate_template"] = {
+    "code",
+    "company_id",
+    "certificate_type",
+    "status",
+    "version_no",
+    "baseplate_id",
+}
+BUSINESS_FIELDS["certificate_application"] = {
+    "person_id",
+    "certificate_type",
+    "source_channel",
+    "approval_status",
+}
+BUSINESS_FIELDS["certificate_dispatch_batch"] = {
+    "template_id",
+    "template_version_id",
+    "total_count",
+    "queued_count",
+    "skipped_count",
+    "preview_fingerprint",
+}
+BUSINESS_FIELDS["certificate_record"] = {
+    "person_id",
+    "company_id",
+    "certificate_type",
+    "status",
+    "attempt_no",
+    "delivery_channel",
+    "message_id",
+    "error_code",
+}
+BUSINESS_FIELDS["school_document"] = {
+    "person_id",
+    "doc_type",
+    "company_id",
+    "seal_requested",
+    "seal_status",
+    "has_final_file",
+}
 BUSINESS_ACTIONS.update(
     {
         "contract_template.created",
@@ -1203,6 +1249,23 @@ BUSINESS_ACTIONS.update(
         "employment_contract.superseded_by_replacement",
         "employment_contract.terminated_by_agreement",
         "employment_contract.social_security_confirmation_created",
+        "certificate_baseplate.created",
+        "certificate_baseplate.status_updated",
+        "certificate_template.created",
+        "certificate_template.version_uploaded",
+        "certificate_template.updated",
+        "certificate_template.published",
+        "certificate_template.disabled",
+        "certificate_application.created",
+        "certificate_dispatch_batch.created",
+        "certificate_record.resignation_auto_queued",
+        "certificate_record.delivered",
+        "certificate_record.delivery_failed",
+        "certificate_record.delivery_result_pending",
+        "certificate_record.delivery_checked",
+        "certificate_record.delivery_retried",
+        "school_document.uploaded",
+        "school_document.seal_updated",
         "company_calendar.statutory_paid_saved",
     }
 )

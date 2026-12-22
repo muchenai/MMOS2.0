@@ -2089,6 +2089,24 @@ def read_offer_compensation_snapshots(config, *, transport=None):
     return execute(config, transport=transport)
 
 
+from .feishu.bot_client import (  # noqa: E402
+    MessageDeliveryUnconfirmed as MessageDeliveryUnconfirmed,
+)
+from .use_cases.certificate_delivery import (  # noqa: E402
+    deliver_certificate_pdf_via_feishu_bot as deliver_certificate_pdf_via_feishu_bot,
+)
+from .use_cases.certificate_delivery import (  # noqa: E402
+    format_certificate_delivery_filename as format_certificate_delivery_filename,
+)
+from .use_cases.certificate_delivery import (  # noqa: E402
+    format_certificate_delivery_text as format_certificate_delivery_text,
+)
+from .use_cases.certificate_delivery import (  # noqa: E402
+    mask_feishu_receive_id as mask_feishu_receive_id,
+)
+from .use_cases.certificate_delivery import (  # noqa: E402
+    verify_unique_active_hr_feishu_recipient as verify_unique_active_hr_feishu_recipient,
+)
 from .use_cases.fadada_word_pdf import (  # noqa: E402
     FadadaWordPdfError as FadadaWordPdfError,
 )
@@ -2121,6 +2139,13 @@ __all__ += [
     "fadada_get_signing_url",
     "fadada_download_signed_pdf",
     "notify_contract_needs_review",
+    "FeishuError",
+    "MessageDeliveryUnconfirmed",
+    "verify_unique_active_hr_feishu_recipient",
+    "deliver_certificate_pdf_via_feishu_bot",
+    "format_certificate_delivery_filename",
+    "format_certificate_delivery_text",
+    "mask_feishu_receive_id",
     "upload_social_security_receipt",
     "SpecialSubsidyReadError",
     "configured_special_subsidy_approval_codes",

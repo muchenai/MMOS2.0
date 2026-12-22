@@ -21,6 +21,12 @@ import {
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
+import { TemplateFieldMappingsEditor } from './TemplateFieldMappingsEditor';
+import {
+  CONTRACT_LOCKED_SYSTEM_VARS,
+  normalizeFieldMappings,
+  type TemplateFieldMappingItem,
+} from './templateFieldMappings';
 import {
   contractTemplatesApi,
   type ContractTemplateDetail,
@@ -96,6 +102,7 @@ export function ContractTemplatesTab({
   const [createOpen, setCreateOpen] = useState(false);
   const [createInputKey, setCreateInputKey] = useState(0);
   const [createFile, setCreateFile] = useState<File | null>(null);
+  const [createCustomMappings, setCreateCustomMappings] = useState<TemplateFieldMappingItem[]>([]);
   const [createResult, setCreateResult] = useState<ContractTemplateDetail | null>(null);
   const [createForm] = Form.useForm();
   const createMut = useMutation();
@@ -103,9 +110,12 @@ export function ContractTemplatesTab({
   const [uploadTarget, setUploadTarget] = useState<ContractTemplateItem | null>(null);
   const [uploadInputKey, setUploadInputKey] = useState(0);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadCustomMappings, setUploadCustomMappings] = useState<TemplateFieldMappingItem[]>([]);
   const [uploadResult, setUploadResult] = useState<ContractTemplateDetail | null>(null);
   const [uploadForm] = Form.useForm();
   const uploadMut = useMutation();
+  const uploadPrefillSeqRef = useRef(0);
+  const uploadPrefillAbortRef = useRef<AbortController | null>(null);
 
   const [detailId, setDetailId] = useState<number | null>(null);
   const loadDetail = useCallback(
@@ -118,7 +128,36 @@ export function ContractTemplatesTab({
     refreshOnPermissionsChanged: true,
   });
   const [configForm] = Form.useForm();
+  const [detailMappingsDraft, setDetailMappingsDraft] = useState<{
+    versionId: number;
+    items: TemplateFieldMappingItem[];
+  } | null>(null);
   const saveMut = useMutation();
+
+  const detailMappings = (() => {
+    const ver = detailState.data?.current_version;
+    if (!ver) return [];
+    if (detailMappingsDraft && detailMappingsDraft.versionId === ver.id) {
+      return detailMappingsDraft.items;
+    }
+    const base = normalizeFieldMappings(ver.field_mappings ?? []);
+    const seen = new Set(base.map(item => item.var));
+    for (const varName of ver.declared_variables ?? []) {
+      const clean = String(varName).trim();
+      if (!clean || seen.has(clean)) continue;
+      seen.add(clean);
+      base.push({
+        var: clean,
+        source: CONTRACT_LOCKED_SYSTEM_VARS.has(clean) ? 'system' : 'manual',
+        resolver_key: '',
+        required: true,
+        default_value: '',
+        empty_display: '',
+        format: '',
+      });
+    }
+    return base;
+  })();
 
   const previewReqIdRef = useRef(0);
   const [previewState, setPreviewState] = useState<{
@@ -161,6 +200,13 @@ export function ContractTemplatesTab({
 
   useEffect(() => {
     return () => {
+      uploadPrefillSeqRef.current += 1;
+      uploadPrefillAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
       if (previewState?.blobUrl) URL.revokeObjectURL(previewState.blobUrl);
     };
   }, [previewState?.blobUrl]);
@@ -172,17 +218,57 @@ export function ContractTemplatesTab({
   function closeCreateModal() {
     setCreateOpen(false);
     setCreateFile(null);
+    setCreateCustomMappings([]);
     setCreateResult(null);
     setCreateInputKey(k => k + 1);
     createMut.reset();
   }
 
   function closeUploadModal() {
+    uploadPrefillSeqRef.current += 1;
+    uploadPrefillAbortRef.current?.abort();
+    uploadPrefillAbortRef.current = null;
     setUploadTarget(null);
+    setUploadFile(null);
+    setUploadCustomMappings([]);
+    setUploadResult(null);
+    setUploadInputKey(k => k + 1);
+    uploadMut.reset();
+  }
+
+  function extractExistingManualMappings(detail: ContractTemplateDetail | null | undefined): TemplateFieldMappingItem[] {
+    const raw = detail?.current_version?.field_mappings ?? [];
+    return normalizeFieldMappings(raw).filter(
+      item => !CONTRACT_LOCKED_SYSTEM_VARS.has(item.var) && item.source === 'manual',
+    );
+  }
+
+  function openUploadModal(row: ContractTemplateItem) {
+    uploadPrefillAbortRef.current?.abort();
+    const seq = ++uploadPrefillSeqRef.current;
+    uploadForm.resetFields();
+    uploadForm.setFieldsValue({ publish_immediately: false, change_note: '' });
     setUploadFile(null);
     setUploadResult(null);
     setUploadInputKey(k => k + 1);
     uploadMut.reset();
+    setUploadTarget(row);
+    if (detailState.data?.id === row.id) {
+      setUploadCustomMappings(extractExistingManualMappings(detailState.data));
+      return;
+    }
+    setUploadCustomMappings([]);
+    const controller = new AbortController();
+    uploadPrefillAbortRef.current = controller;
+    void contractTemplatesApi
+      .getTemplate(row.id, controller.signal)
+      .then(detail => {
+        if (uploadPrefillSeqRef.current !== seq || controller.signal.aborted) return;
+        setUploadCustomMappings(extractExistingManualMappings(detail));
+      })
+      .catch(() => {
+        // Prefill is best-effort; user can still add custom variables manually
+      });
   }
 
   async function handleCreateSubmit() {
@@ -206,6 +292,9 @@ export function ContractTemplatesTab({
         probation_months: values.probation_months ?? 3,
       }),
     );
+    if (createCustomMappings.length > 0) {
+      fd.append('field_mappings_json', JSON.stringify(createCustomMappings));
+    }
     fd.append('file', createFile);
     await createMut.run(
       () => contractTemplatesApi.createTemplate(fd),
@@ -227,11 +316,15 @@ export function ContractTemplatesTab({
     const fd = new FormData();
     fd.append('change_note', (values.change_note || '').trim());
     fd.append('publish_immediately', values.publish_immediately ? 'true' : 'false');
+    if (uploadCustomMappings.length > 0) {
+      fd.append('field_mappings_json', JSON.stringify(uploadCustomMappings));
+    }
     fd.append('file', uploadFile);
     await uploadMut.run(
       () => contractTemplatesApi.uploadVersion(uploadTarget.id, fd),
       updated => {
         setUploadResult(updated);
+        setDetailMappingsDraft(null);
         message.success(`已上传新版本 v${updated.versions[0]?.version_no ?? ''}，体检通过`);
         listState.reload();
         if (detailId === uploadTarget.id) detailState.reload();
@@ -283,6 +376,9 @@ export function ContractTemplatesTab({
               keyword: (values.anchor_person_date || '乙方签署日期：').trim(),
             },
           },
+          ...(detailMappings.length
+            ? { field_mappings: detailMappings as unknown as Record<string, unknown>[] }
+            : {}),
           change_note: (values.change_note || '').trim(),
           ...(targetStatus ? { status: targetStatus } : {}),
         }),
@@ -294,6 +390,7 @@ export function ContractTemplatesTab({
               ? '模板已停用'
               : '模板配置已保存',
         );
+        setDetailMappingsDraft(null);
         listState.reload();
         detailState.reload();
       },
@@ -515,6 +612,7 @@ export function ContractTemplatesTab({
                   probation_months: 3,
                 });
                 setCreateFile(null);
+                setCreateCustomMappings([]);
                 setCreateResult(null);
                 setCreateInputKey(k => k + 1);
                 createMut.reset();
@@ -594,6 +692,7 @@ export function ContractTemplatesTab({
                     size="small"
                     onClick={() => {
                       saveMut.reset();
+                      setDetailMappingsDraft(null);
                       setDetailId(row.id);
                     }}
                   >
@@ -616,15 +715,7 @@ export function ContractTemplatesTab({
                       <Button
                         type="link"
                         size="small"
-                        onClick={() => {
-                          uploadForm.resetFields();
-                          uploadForm.setFieldsValue({ publish_immediately: false, change_note: '' });
-                          setUploadFile(null);
-                          setUploadResult(null);
-                          setUploadInputKey(k => k + 1);
-                          uploadMut.reset();
-                          setUploadTarget(row);
-                        }}
+                        onClick={() => openUploadModal(row)}
                       >
                         上传新版
                       </Button>
@@ -763,6 +854,15 @@ export function ContractTemplatesTab({
           <Form.Item label="修订说明" name="change_note">
             <Input placeholder="例如 初始标准版本上传" />
           </Form.Item>
+          <Form.Item label="自定义发前手填占位变量（可选，若 Word 含非白名单 {{自定义变量}} 请在此提前声明）">
+            <TemplateFieldMappingsEditor
+              value={createCustomMappings}
+              onChange={setCreateCustomMappings}
+              lockedSystemVars={CONTRACT_LOCKED_SYSTEM_VARS}
+              allowApplicationSource={false}
+              disabled={Boolean(createResult)}
+            />
+          </Form.Item>
         </Form>
         {createMut.error && (
           <Alert
@@ -826,6 +926,15 @@ export function ContractTemplatesTab({
           >
             <Switch />
           </Form.Item>
+          <Form.Item label="自定义发前手填占位变量（可选，若新版 Word 含非白名单 {{自定义变量}} 请在此声明）">
+            <TemplateFieldMappingsEditor
+              value={uploadCustomMappings}
+              onChange={setUploadCustomMappings}
+              lockedSystemVars={CONTRACT_LOCKED_SYSTEM_VARS}
+              allowApplicationSource={false}
+              disabled={Boolean(uploadResult)}
+            />
+          </Form.Item>
         </Form>
         {uploadMut.error && (
           <Alert type="error" showIcon title="新版体检未通过" description={uploadMut.error.message} />
@@ -840,6 +949,7 @@ export function ContractTemplatesTab({
         size="large"
         onClose={() => {
           saveMut.reset();
+          setDetailMappingsDraft(null);
           setDetailId(null);
         }}
         extra={
@@ -902,17 +1012,21 @@ export function ContractTemplatesTab({
             {detailState.data.current_version && (
               <div>
                 <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
-                  当前版本已识别占位变量（{detailState.data.current_version.declared_variables.length} 个）
+                  当前版本占位变量与可视化字段映射（{detailState.data.current_version.declared_variables.length} 个）
                 </Typography.Title>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {detailState.data.current_version.declared_variables.length ? (
-                    detailState.data.current_version.declared_variables.map(v => (
-                      <Tag key={v} color="blue">{`{{${v}}}`}</Tag>
-                    ))
-                  ) : (
-                    <Typography.Text type="secondary">未检测到占位变量</Typography.Text>
-                  )}
-                </div>
+                <TemplateFieldMappingsEditor
+                  value={detailMappings}
+                  onChange={next =>
+                    detailState.data?.current_version &&
+                    setDetailMappingsDraft({
+                      versionId: detailState.data.current_version.id,
+                      items: next,
+                    })
+                  }
+                  lockedSystemVars={CONTRACT_LOCKED_SYSTEM_VARS}
+                  allowApplicationSource={false}
+                  disabled={!canManage}
+                />
               </div>
             )}
 

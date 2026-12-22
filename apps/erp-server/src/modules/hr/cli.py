@@ -5,6 +5,7 @@ from __future__ import annotations
 from erp_server.command_contracts import OperationSpec
 
 from . import (
+    cli_certificates,
     cli_contract_batches,
     cli_contract_scenarios,
     cli_contract_templates,
@@ -20,6 +21,7 @@ _SUBMODULES = (
     cli_contract_templates,
     cli_contract_batches,
     cli_contract_scenarios,
+    cli_certificates,
 )
 ALL_SPECS: tuple[OperationSpec, ...] = (
     cli_recruiting_training.SPECS
@@ -28,6 +30,7 @@ ALL_SPECS: tuple[OperationSpec, ...] = (
     + cli_contract_templates.SPECS
     + cli_contract_batches.SPECS
     + cli_contract_scenarios.SPECS
+    + cli_certificates.SPECS
 )
 
 
@@ -69,6 +72,10 @@ def cli_upload_command_with_reference(
         return cli_contract_templates.handle_upload_with_reference(
             actor, command_id, params, upload=upload
         )
+    if command_id in cli_certificates.COMMAND_IDS:
+        return cli_certificates.handle_upload_with_reference(
+            actor, command_id, params, upload=upload
+        )
     raise ValueError(f"Unknown hr upload command: {command_id}")
 
 
@@ -77,6 +84,8 @@ def cli_upload_result_from_reference(actor, command_id: str, reference: dict):
         return cli_onboarding_contracts.handle_upload_result(actor, command_id, reference)
     if command_id in cli_contract_templates.COMMAND_IDS:
         return cli_contract_templates.handle_upload_result(actor, command_id, reference)
+    if command_id in cli_certificates.COMMAND_IDS:
+        return cli_certificates.handle_upload_result(actor, command_id, reference)
     raise ValueError(f"Unknown hr upload result command: {command_id}")
 
 
@@ -111,6 +120,7 @@ def cli_upload_command_result(actor, command_id: str, idempotency_key: str):
         "hr.historical-contract.update",
         "hr.contract-templates.create",
         "hr.contract-templates.versions.upload",
+        *cli_certificates.UPLOAD_COMMAND_IDS,
     }:
         return {"status": "NOT_OBSERVED"}
     raise ValueError(f"Unknown hr upload lookup: {command_id}")

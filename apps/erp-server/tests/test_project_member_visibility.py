@@ -122,7 +122,8 @@ def test_member_project_detail_sub_reads_honor_membership_and_action_grants(sett
     role = assigned.role_assignments.create(role="QA", person=member)
 
     assert services.external_people_reconcile_capabilities(qa, assigned.pk) == {
-        "can_reconcile": False
+        "can_reconcile": False,
+        "can_submit_part_time_exception": False,
     }
     assert services.execution_recruitment_demands(qa, assigned.pk) == []
 
@@ -136,7 +137,8 @@ def test_member_project_detail_sub_reads_honor_membership_and_action_grants(sett
     role.permission_overrides = {"recruitment_read": False}
     role.save(update_fields=["permission_overrides"])
     assert services.external_people_reconcile_capabilities(qa, assigned.pk) == {
-        "can_reconcile": False
+        "can_reconcile": False,
+        "can_submit_part_time_exception": False,
     }
     with pytest.raises(PermissionDenied):
         services.execution_recruitment_demands(qa, assigned.pk)

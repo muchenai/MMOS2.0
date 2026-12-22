@@ -110,7 +110,10 @@ export function buildNavigation({
     can("hr.view_onboarding_cases") ||
     can("hr.view_employmentcontract") ||
     can("hr.view_contract_templates") ||
-    can("hr.dispatch_contracts")
+    can("hr.dispatch_contracts") ||
+    can("hr.view_certificate_templates") ||
+    can("hr.issue_certificates") ||
+    can("hr.manage_school_documents")
   ) {
     hrItems.push({ key: "/hr/contracts", label: "人员合同管理" });
   }

@@ -183,7 +183,19 @@ export function AppRoutes({
     const canManageTemplates = hasBusinessAccess(capabilities, "hr.manage_contract_templates");
     const canDispatchContracts = hasBusinessAccess(capabilities, "hr.dispatch_contracts");
     const canAddHistorical = hasBusinessAccess(capabilities, "hr.add_employmentcontract");
-    if (!canViewOnboarding && !canReadHistory && !canViewTemplates && !canDispatchContracts) {
+    const canViewCertTemplates = hasBusinessAccess(capabilities, "hr.view_certificate_templates");
+    const canManageCertTemplates = hasBusinessAccess(capabilities, "hr.manage_certificate_templates");
+    const canIssueCertificates = hasBusinessAccess(capabilities, "hr.issue_certificates");
+    const canManageSchoolDocs = hasBusinessAccess(capabilities, "hr.manage_school_documents");
+    if (
+      !canViewOnboarding &&
+      !canReadHistory &&
+      !canViewTemplates &&
+      !canDispatchContracts &&
+      !canViewCertTemplates &&
+      !canIssueCertificates &&
+      !canManageSchoolDocs
+    ) {
       return <PageState state="forbidden" />;
     }
     return (
@@ -196,6 +208,10 @@ export function AppRoutes({
         canManageTemplates={canManageTemplates}
         canDispatchContracts={canDispatchContracts}
         canAddHistorical={canAddHistorical}
+        canViewCertTemplates={canViewCertTemplates}
+        canManageCertTemplates={canManageCertTemplates}
+        canIssueCertificates={canIssueCertificates}
+        canManageSchoolDocs={canManageSchoolDocs}
       />
     );
   }
