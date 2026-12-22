@@ -43,6 +43,11 @@ function formatDeductedMonths(value: string | null | undefined): string {
   return num.toFixed(2).replace(/\.?0+$/, '');
 }
 
+function defaultEditStatus(row: InternRetentionDraft | null): EditDraftValues['status'] {
+  if (!row) return undefined;
+  return row.status === 'READY' || row.status === 'CANCELLED' ? row.status : 'READY';
+}
+
 export interface ContractInternRetentionTabProps {
   canDispatch: boolean;
   onDispatchDraft: (seed: BatchDispatchSeedPerson) => void;
@@ -71,7 +76,7 @@ export function ContractInternRetentionTab({
   const [editing, setEditing] = useState<InternRetentionDraft | null>(null);
   const [form] = Form.useForm<EditDraftValues>();
   const editStatus = Form.useWatch('status', form);
-  const requireConfirmedForReady = editStatus === 'READY';
+  const requireConfirmedForReady = (editStatus ?? defaultEditStatus(editing)) === 'READY';
   const saveMut = useMutation();
 
   const loadList = useCallback(
@@ -123,8 +128,7 @@ export function ContractInternRetentionTab({
           ? Number(row.confirmed_probation_salary)
           : undefined,
       agreed_start_date: row.agreed_start_date ?? '',
-      status:
-        row.status === 'READY' || row.status === 'CANCELLED' ? row.status : 'READY',
+      status: defaultEditStatus(row) ?? 'READY',
     });
   }
 
