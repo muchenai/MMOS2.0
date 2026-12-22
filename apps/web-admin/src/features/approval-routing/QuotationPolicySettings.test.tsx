@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import ProjectGroupSettings from "../project-groups/ProjectGroupSettings";
 import { legacyCapabilities } from "../../test/fixtures";
@@ -26,6 +26,19 @@ async function preview() {
   await waitFor(() => expect(screen.getByRole("button", { name: "保存并生效" })).toBeEnabled());
   await waitFor(() => expect(screen.getByRole("button", { name: "保存并生效" })).not.toHaveClass("ant-btn-loading"));
 }
+it("hides the legacy-only quotation tab when new orders use flow revision 7", async () => {
+  // 旧流程环境下打开并记住“报价审批”页签。
+  expect(await open()).toBeInTheDocument();
+  cleanup();
+  get.mockClear();
+  render(<ProjectGroupSettings capabilities={{ ...legacyCapabilities, flow_revision: 7, operations: { "approval.configure_project_approval": true } }} />);
+  // rev7 下三类报价策略对任何单据都不生效：页签不再显示，记住的页签回退到立项审批。
+  expect(await screen.findByRole("tab", { name: "立项审批" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("tab", { name: "报价审批" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "报价审批策略" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => String(path).endsWith("quotation-policies"))).toBe(false);
+});
+
 it("publishes an independent mode only after a fresh preview and reports success", async () => {
   const region = await open();
   expect(within(region).getByText(/仅适用于沿用旧版报价流程的历史项目/)).toBeInTheDocument();

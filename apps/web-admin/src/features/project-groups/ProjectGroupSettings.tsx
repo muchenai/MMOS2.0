@@ -23,6 +23,9 @@ export default function ProjectGroupSettings({ capabilities }: { capabilities: C
   const viewTypes = canViewOutputPersonTypes(capabilities);
   const incentive = canOpenIncentiveSettings(capabilities);
   const trainingPolicy = capabilities.operations?.['hr.configure_project_training'] === true;
+  // 报价审批策略只作用于 flow_revision < 7 的旧流程项目；新单按 rev7 时这里的配置对任何单据都不生效，不再显示。
+  // 子项目立项（含初始报价）统一由“立项审批”中的子项目策略配置。
+  const legacyQuotationPolicies = (capabilities.flow_revision ?? 1) < 7;
   const [selected, setSelected] = usePersistedState<string>(
     'settings.projectGroups.tab',
     'approval',
@@ -30,7 +33,7 @@ export default function ProjectGroupSettings({ capabilities }: { capabilities: C
   );
   const items = [
     ...(configure ? [{ key: 'approval', label: '立项审批', children: <ApprovalRoutingSettings /> }] : []),
-    ...(configure ? [{ key: 'quotation', label: '报价审批', children: <QuotationPolicySettings /> }] : []),
+    ...(configure && legacyQuotationPolicies ? [{ key: 'quotation', label: '报价审批', children: <QuotationPolicySettings /> }] : []),
     ...(group ? [{ key: 'groups', label: '自动建群', children: <ConfigurationPage /> }] : []),
     ...(viewTypes ? [{ key: 'output-types', label: '产出人员类型', children: <OutputPersonTypeSettings allowManage={canManageOutputPersonTypes(capabilities)} /> }] : []),
     ...(incentive ? [{ key: 'incentives', label: '激励方案同步', children: <IncentiveSyncSettings capabilities={capabilities} /> }] : []),
