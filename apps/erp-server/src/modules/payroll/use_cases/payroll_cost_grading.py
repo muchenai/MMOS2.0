@@ -21,7 +21,7 @@ from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 from modules.hr.models import EmploymentAssignment, Person
-from modules.hr.services import apply_payroll_monthly_cost_label
+from modules.hr.services import apply_payroll_monthly_cost_label, monthly_cost_labels
 from modules.iam.services import attach_user_names
 
 from ..models import (
@@ -235,6 +235,12 @@ def _next_month_first_day(day: date) -> date:
     return date(day.year, day.month + 1, 1)
 
 
+def _current_monthly_cost_label_version(person_id: int, month: date) -> int:
+    effective_month = max(DECEMBER, month.replace(day=1))
+    current = monthly_cost_labels([person_id], effective_month).get(person_id)
+    return int(current["version"]) if current is not None else 0
+
+
 def _sync_special_plan_fallback_month(
     *, person_id: int, plan: PayrollSpecialCostPlan, standard_label: str, actor
 ) -> None:
@@ -251,6 +257,8 @@ def _sync_special_plan_fallback_month(
         label=standard_label,
         actor=actor,
         allow_special=False,
+        expected_version=None,
+        source=PayrollCostGradeLog.SourceMode.SPECIAL_PLAN_EXPIRED,
     )
 
 
@@ -261,6 +269,7 @@ def recalculate_cost_grade_for_version(
     latest_version: PayrollProfileVersion | None = None,
     actor,
     reason: str = "",
+    expected_cost_label_version: int | None = None,
 ) -> str:
     """在有效薪资标准版本落地时自动重算成本标签：
     - 始终为当前版本记录 `cost_label_snapshot`；
@@ -309,12 +318,19 @@ def recalculate_cost_grade_for_version(
         ],
         actor=actor if getattr(actor, "pk", None) else None,
     )
+    effective_expected_version = (
+        expected_cost_label_version
+        if expected_cost_label_version is not None
+        else _current_monthly_cost_label_version(profile.person_id, effective_month)
+    )
     apply_payroll_monthly_cost_label(
         person_id=profile.person_id,
         month=effective_month,
         label=version_effective_label,
         actor=actor,
         allow_special=special_at_version is not None,
+        expected_version=effective_expected_version,
+        source=source_mode,
     )
     if not is_latest:
         # 补录历史版本后，确保最新生效版本所在月份仍维持最新常规标准（或当前特殊方案）
@@ -322,12 +338,19 @@ def recalculate_cost_grade_for_version(
         special_at_head = active_special_cost_plan(
             profile.person_id, as_of=head_version.effective_from
         )
+        head_source_mode = (
+            PayrollCostGradeLog.SourceMode.SPECIAL_PLAN
+            if special_at_head is not None
+            else PayrollCostGradeLog.SourceMode.AUTO_STANDARD
+        )
         apply_payroll_monthly_cost_label(
             person_id=profile.person_id,
             month=head_month,
             label=special_at_head.label if special_at_head is not None else head_standard_label,
             actor=actor,
             allow_special=special_at_head is not None,
+            expected_version=_current_monthly_cost_label_version(profile.person_id, head_month),
+            source=head_source_mode,
         )
 
     # 同步所有尚未到期特殊方案的结束次月回退标签为最新常规标准
@@ -407,6 +430,7 @@ def create_special_cost_plan(
     effective_to: date,
     daily_rate: Decimal | None = None,
     note: str = "",
+    expected_cost_label_version: int | None = None,
 ) -> dict:
     user = require_payroll_permission(actor, PERM_MANAGE_SPECIAL_COST)
     person = get_object_or_404(Person.objects.select_for_update(), pk=person_id)
@@ -455,12 +479,19 @@ def create_special_cost_plan(
             reason=(note or f"启用特殊成本方案：{plan.plan_name}")[:500],
             actor=user,
         )
+        start_expected_version = (
+            expected_cost_label_version
+            if expected_cost_label_version is not None
+            else _current_monthly_cost_label_version(person.pk, start_month)
+        )
         apply_payroll_monthly_cost_label(
             person_id=person.pk,
             month=start_month,
             label=plan.label,
             actor=user,
             allow_special=True,
+            expected_version=start_expected_version,
+            source=PayrollCostGradeLog.SourceMode.SPECIAL_PLAN,
         )
         # 在特殊方案结束次月自动回退常规标准标签，防止 HR 月度成本标签永久停留于特殊方案
         if profile and profile.current_cost_label:
@@ -491,7 +522,13 @@ def create_special_cost_plan(
 
 @transaction.atomic
 def deactivate_special_cost_plan(
-    actor, person_id: int, plan_id: int, *, reason: str = "", expected_version: int
+    actor,
+    person_id: int,
+    plan_id: int,
+    *,
+    reason: str = "",
+    expected_version: int,
+    expected_cost_label_version: int | None = None,
 ) -> dict:
     user = require_payroll_permission(actor, PERM_MANAGE_SPECIAL_COST)
     plan = get_object_or_404(
@@ -522,12 +559,24 @@ def deactivate_special_cost_plan(
             reason=(reason.strip() or f"停用特殊成本方案 {plan.plan_name}，回退常规标准定级")[:500],
             actor=user,
         )
+        revert_source = (
+            PayrollCostGradeLog.SourceMode.SPECIAL_PLAN
+            if reverted["source_mode"] == PayrollCostGradeLog.SourceMode.SPECIAL_PLAN
+            else PayrollCostGradeLog.SourceMode.SPECIAL_PLAN_EXPIRED
+        )
+        eff_expected_version = (
+            expected_cost_label_version
+            if expected_cost_label_version is not None
+            else _current_monthly_cost_label_version(person_id, effective_month)
+        )
         apply_payroll_monthly_cost_label(
             person_id=person_id,
             month=effective_month,
             label=reverted["effective_label"],
             actor=user,
             allow_special=reverted["source_mode"] == PayrollCostGradeLog.SourceMode.SPECIAL_PLAN,
+            expected_version=eff_expected_version,
+            source=revert_source,
         )
         plan_start_month = max(DECEMBER, plan.effective_from.replace(day=1))
         if plan_start_month > effective_month:
@@ -535,6 +584,11 @@ def deactivate_special_cost_plan(
                 person_id, as_of=plan_start_month, profile=profile
             )
             if reverted_future["effective_label"]:
+                future_source = (
+                    PayrollCostGradeLog.SourceMode.SPECIAL_PLAN
+                    if reverted_future["source_mode"] == PayrollCostGradeLog.SourceMode.SPECIAL_PLAN
+                    else PayrollCostGradeLog.SourceMode.SPECIAL_PLAN_EXPIRED
+                )
                 apply_payroll_monthly_cost_label(
                     person_id=person_id,
                     month=plan_start_month,
@@ -542,6 +596,10 @@ def deactivate_special_cost_plan(
                     actor=user,
                     allow_special=reverted_future["source_mode"]
                     == PayrollCostGradeLog.SourceMode.SPECIAL_PLAN,
+                    expected_version=_current_monthly_cost_label_version(
+                        person_id, plan_start_month
+                    ),
+                    source=future_source,
                 )
     record_business_operation(
         actor=user,

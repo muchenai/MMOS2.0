@@ -1,5 +1,6 @@
 import type { paths } from '@mmos/api-client';
-import { AUTH_EXPIRED_EVENT, csrfCookie, erpApi } from '../../shared/api/client';
+import { erpApi } from '../../shared/api/client';
+import { multipartBody, saveBlob, toFormData } from '../../shared/api/request';
 import { result } from '../projects/api';
 
 export type SocialSecurityOverviewOut =
@@ -52,45 +53,6 @@ export type SocialFileOverride = {
   insurance_type?: string;
   payer_side?: string;
 };
-
-function extractDetailMessage(body: unknown, status: number): string {
-  if (body && typeof body === 'object' && 'detail' in body) {
-    const rawDetail = (body as { detail: unknown }).detail;
-    if (typeof rawDetail === 'string' && rawDetail.trim()) {
-      return rawDetail;
-    }
-    if (Array.isArray(rawDetail) && rawDetail.length > 0) {
-      const parts = rawDetail
-        .map(item => {
-          if (typeof item === 'string') return item;
-          if (item && typeof item === 'object' && 'msg' in item) {
-            return String((item as { msg: unknown }).msg);
-          }
-          return '';
-        })
-        .filter(Boolean);
-      if (parts.length > 0) return parts.join('；');
-    }
-  }
-  return `提交失败（HTTP ${status}）`;
-}
-
-async function postFormData<T>(url: string, form: FormData): Promise<T> {
-  const response = await fetch(url, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'X-CSRFToken': csrfCookie() },
-    body: form,
-  });
-  if (response.status === 401) {
-    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
-  }
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(extractDetailMessage(body, response.status));
-  }
-  return body as T;
-}
 
 export const socialSecurityApi = {
   overview: (params: { month?: string; entity_id?: number }, signal?: AbortSignal) =>
@@ -177,17 +139,28 @@ export const socialSecurityApi = {
   completeTask: (
     taskId: number,
     payload: { version: number; receipt: File; effective_month?: string; note?: string },
-  ) => {
-    const form = new FormData();
-    form.append('receipt', payload.receipt);
-    form.append('version', String(payload.version));
-    if (payload.effective_month) form.append('effective_month', payload.effective_month);
-    if (payload.note) form.append('note', payload.note);
-    return postFormData<SocialChangeTaskOut>(
-      `/api/v1/payroll/social-security/tasks/${taskId}/complete`,
-      form,
-    );
-  },
+    signal?: AbortSignal,
+  ) =>
+    result(
+      erpApi.POST('/api/v1/payroll/social-security/tasks/{task_id}/complete', {
+        params: { path: { task_id: taskId } },
+        ...multipartBody(
+          {
+            receipt: payload.receipt.name,
+            version: payload.version,
+            effective_month: payload.effective_month ?? null,
+            note: payload.note ?? '',
+          },
+          toFormData({
+            receipt: payload.receipt,
+            version: payload.version,
+            effective_month: payload.effective_month || undefined,
+            note: payload.note || undefined,
+          }),
+        ),
+        signal,
+      }),
+    ),
 
   failTask: (taskId: number, version: number, failureReason: string, note = '') =>
     result(
@@ -238,21 +211,22 @@ export const socialSecurityApi = {
     defaultMonth: string,
     files: File[],
     overrides: Record<string, SocialFileOverride> = {},
+    signal?: AbortSignal,
   ) => {
-    const form = new FormData();
-    for (const file of files) {
-      form.append('files', file);
-    }
-    if (Object.keys(overrides).length > 0) {
-      form.append('file_overrides_json', JSON.stringify(overrides));
-    }
-    const qs = new URLSearchParams({
-      payroll_entity_id: String(payrollEntityId),
-      default_month: defaultMonth,
-    });
-    return postFormData<SocialImportPreviewOut>(
-      `/api/v1/payroll/social-security/payments/preview?${qs.toString()}`,
-      form,
+    const overridesJson =
+      Object.keys(overrides).length > 0 ? JSON.stringify(overrides) : undefined;
+    return result(
+      erpApi.POST('/api/v1/payroll/social-security/payments/preview', {
+        params: { query: { payroll_entity_id: payrollEntityId, default_month: defaultMonth } },
+        ...multipartBody(
+          {
+            files: files.map(file => file.name),
+            ...(overridesJson ? { file_overrides_json: overridesJson } : {}),
+          },
+          toFormData({ files, file_overrides_json: overridesJson }),
+        ),
+        signal,
+      }),
     );
   },
 
@@ -262,24 +236,28 @@ export const socialSecurityApi = {
     files: File[],
     overrides: Record<string, SocialFileOverride> = {},
     note = '',
+    signal?: AbortSignal,
   ) => {
-    const form = new FormData();
-    for (const file of files) {
-      form.append('files', file);
-    }
-    if (Object.keys(overrides).length > 0) {
-      form.append('file_overrides_json', JSON.stringify(overrides));
-    }
-    if (note.trim()) {
-      form.append('note', note.trim());
-    }
-    const qs = new URLSearchParams({
-      payroll_entity_id: String(payrollEntityId),
-      default_month: defaultMonth,
-    });
-    return postFormData<SocialImportConfirmOut>(
-      `/api/v1/payroll/social-security/payments/confirm?${qs.toString()}`,
-      form,
+    const overridesJson =
+      Object.keys(overrides).length > 0 ? JSON.stringify(overrides) : undefined;
+    const trimmedNote = note.trim() || undefined;
+    return result(
+      erpApi.POST('/api/v1/payroll/social-security/payments/confirm', {
+        params: { query: { payroll_entity_id: payrollEntityId, default_month: defaultMonth } },
+        ...multipartBody(
+          {
+            files: files.map(file => file.name),
+            ...(overridesJson ? { file_overrides_json: overridesJson } : {}),
+            ...(trimmedNote ? { note: trimmedNote } : {}),
+          },
+          toFormData({
+            files,
+            file_overrides_json: overridesJson,
+            note: trimmedNote,
+          }),
+        ),
+        signal,
+      }),
     );
   },
 
@@ -332,13 +310,5 @@ export const socialSecurityApi = {
 };
 
 export function triggerSocialCsvDownload(filename: string, contentCsv: string) {
-  const blob = new Blob([contentCsv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  saveBlob(new Blob([contentCsv], { type: 'text/csv;charset=utf-8;' }), filename);
 }

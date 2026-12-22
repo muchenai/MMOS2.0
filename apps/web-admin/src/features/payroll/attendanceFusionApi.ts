@@ -1,5 +1,6 @@
 import type { paths } from '@mmos/api-client';
-import { AUTH_EXPIRED_EVENT, csrfCookie, erpApi } from '../../shared/api/client';
+import { erpApi } from '../../shared/api/client';
+import { multipartBody, toFormData } from '../../shared/api/request';
 import { result } from '../projects/api';
 
 export type AttendanceCycleOverviewOut =
@@ -99,37 +100,19 @@ export const attendanceFusionApi = {
   rereadFunctional: (body: FunctionalAttendanceRereadIn) =>
     result(erpApi.POST('/api/v1/payroll/attendance-fusion/functional/reread', { body })),
 
-  importResignedAttendance: async (
+  importResignedAttendance: (
     month: string,
     file: File,
     note = '',
-  ): Promise<FunctionalImportRowOut> => {
-    const form = new FormData();
-    form.append('file', file);
-    const params = new URLSearchParams({ month });
-    if (note.trim()) params.set('note', note.trim());
-    const response = await fetch(
-      `/api/v1/payroll/attendance-fusion/functional/resigned-import?${params.toString()}`,
-      {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'X-CSRFToken': csrfCookie() },
-        body: form,
-      },
-    );
-    const body = await response.json().catch(() => null);
-    if (!response.ok) {
-      if (response.status === 401) {
-        window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
-      }
-      const msg =
-        (body && typeof body === 'object' && 'detail' in body && typeof body.detail === 'string'
-          ? body.detail
-          : null) ?? `导入历史离职考勤失败（状态码 ${response.status}）`;
-      throw new Error(msg);
-    }
-    return body as FunctionalImportRowOut;
-  },
+    signal?: AbortSignal,
+  ): Promise<FunctionalImportRowOut> =>
+    result(
+      erpApi.POST('/api/v1/payroll/attendance-fusion/functional/resigned-import', {
+        params: { query: { month, ...(note.trim() ? { note: note.trim() } : {}) } },
+        ...multipartBody({ file: file.name }, toFormData({ file })),
+        signal,
+      }),
+    ),
 
   fusionRows: (query: AttendanceFusionRowsQuery, signal?: AbortSignal) =>
     result(
