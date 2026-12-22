@@ -167,9 +167,7 @@ def test_large_legacy_conflict_group_eventually_resolves(cost_facts):
     run_sweep()
     row = ReminderIncident.objects.get(kind="position_cost")
     # Conflicting source category makes every formerly internal legacy fact unknown.
-    ProjectOutputFact.objects.filter(project=f.project).update(
-        normalized_fields={"外部人员类型": "外包"}
-    )
+    ProjectOutputFact.objects.filter(project=f.project).update(person_type="外包")
     run_sweep()
     row.refresh_from_db()
     assert row.resolved_at is None

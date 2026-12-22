@@ -120,7 +120,6 @@ INTERNAL_PRESENT_COLUMNS: tuple[str, ...] = (
     "子项目标识",
     "项目名称",
     "工作类型",
-    "子任务名称",
     "备注",
     "出勤工时",
     "项目结算工时",
@@ -138,19 +137,16 @@ EXTERNAL_PRESENT_COLUMNS: tuple[str, ...] = (
     "日期",
     "姓名",
     "人员类型",
-    "外部人员类型",
     "项目标识",
     "子项目标识",
     "项目名称",
     "工作类型",
-    "子任务名称",
     "备注",
     "出勤工时",
     "项目结算工时",
     "目标产量",
     "产出量",
     "有效产出量",
-    "质检通过量",
     "被抽检量",
     "返修量",
     "试标成本",
@@ -759,7 +755,6 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
         work_type = extract_text(fields.get("工作类型")).strip()[:128]
         raw_sub = extract_text(fields.get("子项目（如有填写）")).strip()
         subproject_id = _resolve_subproject(project.pk, raw_sub, children_by_parent)
-        subtask_name = "" if raw_sub in SUBTASK_PLACEHOLDERS else raw_sub
         remark = extract_text(fields.get("备注")).strip()
         perf_dec, perf_ok = parse_output_decimal(fields.get("优秀绩效"))
         perf_val = format_decimal(perf_dec) if perf_ok else extract_text(fields.get("优秀绩效"))
@@ -780,7 +775,6 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
             "子项目标识": subproject_id,
             "项目名称": project.project_name,
             "工作类型": work_type,
-            "子任务名称": subtask_name,
             "备注": remark,
             "出勤工时": format_decimal(numeric_results["attendance_hours"]),
             "项目结算工时": format_decimal(numeric_results["settlement_hours"]),
@@ -1016,11 +1010,10 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
         work_type = extract_text(fields.get("工作类型")).strip()[:128]
         raw_sub = extract_text(fields.get("子项目（如有填写）")).strip()
         subproject_id = _resolve_subproject(project.pk, raw_sub, children_by_parent)
-        subtask_name = "" if raw_sub in SUBTASK_PLACEHOLDERS else raw_sub
         remark = extract_text(fields.get("备注")).strip()
 
         person_name = raw_name[:128]
-        category = external_category(raw_person_type, raw_person_type)
+        category = external_category(raw_person_type)
         person_key = digest(["external", project.pk, category, "name", person_name])
         src_identity_key = digest([category, "name", person_name])
         business_key = digest(
@@ -1031,19 +1024,16 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
             "日期": day.isoformat(),
             "姓名": person_name,
             "人员类型": raw_person_type[:128],
-            "外部人员类型": raw_person_type[:128],
             "项目标识": project.project_code,
             "子项目标识": subproject_id,
             "项目名称": project.project_name,
             "工作类型": work_type,
-            "子任务名称": subtask_name,
             "备注": remark,
             "出勤工时": format_decimal(numeric_results["attendance_hours"]),
             "项目结算工时": format_decimal(numeric_results["settlement_hours"]),
             "目标产量": format_decimal(numeric_results["target_quantity"]),
             "产出量": format_decimal(output_qty),
             "有效产出量": format_decimal(effective_qty),
-            "质检通过量": format_decimal(qc_passed_qty),
             "被抽检量": format_decimal(numeric_results["inspected_quantity"]),
             "返修量": format_decimal(numeric_results["rework_quantity"]),
             "试标成本": format_decimal(numeric_results["trial_cost"]),

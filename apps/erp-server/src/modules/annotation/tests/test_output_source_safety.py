@@ -267,13 +267,11 @@ def test_formula_source_errors_provide_actionable_guidance(
     assert code not in str(error.value)
 
 
-@pytest.mark.parametrize(
-    "omitted", [None, "子任务名称", "备注", "特殊人员备注", "质检通过量", "外部人员类型"]
-)
+@pytest.mark.parametrize("omitted", [None, "备注", "特殊人员备注"])
 def test_standard_22_columns_save_with_optional_extensions_omitted(
     output_fixture, monkeypatch, omitted
 ):
-    optional = {"子任务名称", "备注", "特殊人员备注", "质检通过量", "外部人员类型"}
+    optional = {"备注", "特殊人员备注"}
     headers = tuple(
         column
         for column in integration.OUTPUT_COLUMNS

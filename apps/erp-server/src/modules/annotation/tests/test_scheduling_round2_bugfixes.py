@@ -274,9 +274,7 @@ def test_hxfp198_parent_record_key_populated_for_internal_and_external_rows(sync
     f = sync_fixture
     headers = [*OUTPUT_COLUMNS, "人员产出记录标识"]
     internal = f.row(工作类型="标注")
-    external = f.row(
-        工号="EXT-99", 姓名="外部员", 人员类型="外包", 外部人员类型="外包", 工作类型="标注"
-    )
+    external = f.row(工号="EXT-99", 姓名="外部员", 人员类型="外包", 工作类型="标注")
     rows_matrix = [
         headers,
         [internal.values.get(c) if c != "人员产出记录标识" else "PARENT-INT-1" for c in headers],

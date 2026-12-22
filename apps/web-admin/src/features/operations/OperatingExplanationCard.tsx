@@ -42,7 +42,7 @@ export function OperatingExplanationCard({ row, open }: { row: ExplanationRow; o
           <ul>{group.reasons.map(reason => <li key={reason.code}>
             <div>{reason.message}{reason.count > 1 ? `（${reason.count} 项）` : ''}</div>
             {reason.dates.length > 0 && <p>涉及日期：{reason.dates.join('、')}</p>}
-            {reason.records.map(record => <div className="operating-review-person" key={record.id}>{record.date} · {record.person_name || '姓名未登记'} / {record.employee_no || '工号未登记'} · 记录 #{record.id}{record.external_category ? ` · 外部类别：${record.external_category}` : ''}</div>)}
+            {reason.records.map(record => <div className="operating-review-person" key={record.id}>{record.date} · {record.person_name || '姓名未登记'} / {record.employee_no || '工号未登记'} · 记录 #{record.id}</div>)}
             {reason.records_note && <p className="operating-review-muted">{reason.records_note}</p>}
           </li>)}</ul>
         </section>)}

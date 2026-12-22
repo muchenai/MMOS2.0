@@ -544,7 +544,8 @@ def test_dry_run_and_apply_historical_outputs_end_to_end(output_env, tmp_path, c
     assert ext_backfilled.effective_quantity == Decimal("35.1")
     assert ext_backfilled.normalized_fields["产出量"] == "35.1"
     assert ext_backfilled.normalized_fields["有效产出量"] == "35.1"
-    assert ext_backfilled.normalized_fields["质检通过量"] == "35.1"
+    assert "质检通过量" not in ext_backfilled.normalized_fields
+    assert "外部人员类型" not in ext_backfilled.normalized_fields
     assert ext_backfilled.person_type == "兼职"
     assert ext_backfilled.person_type_snapshot["source_kind"] == "external"
     assert ext_backfilled.person_type_snapshot["billing_key"] == "兼职"
@@ -568,7 +569,7 @@ def test_dry_run_and_apply_historical_outputs_end_to_end(output_env, tmp_path, c
 
     int_2 = ProjectOutputFact.objects.get(project=mixed, source_record_key="internal:rec_int_2")
     assert int_2.subproject_identifier == ""
-    assert int_2.normalized_fields["子任务名称"] == "金融类专家质检"
+    assert "子任务名称" not in int_2.normalized_fields
     assert int_2.attendance_hours == Decimal("0")
     assert int_2.work_type == ""
 

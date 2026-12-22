@@ -955,9 +955,9 @@ def test_concurrent_management_accepts_only_one_version(registry):
 @pytest.mark.parametrize(
     "changed",
     [
-        {"normalized_fields": {"外部人员类型": "内部"}},
+        {"normalized_fields": {"人员类型": "内部"}},
         {"output_quantity": "100.000000"},
-        {"raw_fields": {"外部人员类型": "供应商"}},
+        {"raw_fields": {"备注": "供应商"}},
     ],
 )
 def test_reconcile_digest_covers_complete_fact_snapshot(registry, changed):

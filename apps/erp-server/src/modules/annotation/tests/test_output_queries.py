@@ -31,18 +31,18 @@ def test_output_records_ordered_newest_first_across_pages_and_scopes(sync_fixtur
     f = sync_fixture
     f.sync(
         [
-            f.row(日期="2026-10-03", 子任务名称="早日任务"),
-            f.row(日期="2026-10-12", 子任务名称="同日较早更新"),
-            f.row(日期="2026-10-08", 子任务名称="中间任务"),
-            f.row(日期="2026-10-12", 子任务名称="同日较晚更新"),
-            f.row(日期="2026-10-14", 子任务名称="当天记录"),
+            f.row(日期="2026-10-03", 备注="早日任务"),
+            f.row(日期="2026-10-12", 备注="同日较早更新"),
+            f.row(日期="2026-10-08", 备注="中间任务"),
+            f.row(日期="2026-10-12", 备注="同日较晚更新"),
+            f.row(日期="2026-10-14", 备注="当天记录"),
         ]
     )
     earlier = ProjectOutputFact.objects.get(
-        project=f.project, work_date="2026-10-12", normalized_fields__子任务名称="同日较早更新"
+        project=f.project, work_date="2026-10-12", normalized_fields__备注="同日较早更新"
     )
     later = ProjectOutputFact.objects.get(
-        project=f.project, work_date="2026-10-12", normalized_fields__子任务名称="同日较晚更新"
+        project=f.project, work_date="2026-10-12", normalized_fields__备注="同日较晚更新"
     )
     ProjectOutputFact.objects.filter(pk=earlier.pk).update(
         updated_at=datetime(2026, 10, 12, 9, 0, tzinfo=UTC)
@@ -63,7 +63,7 @@ def test_output_records_ordered_newest_first_across_pages_and_scopes(sync_fixtur
     assert page1.status_code == 200 and page2.status_code == 200
     assert page1.json()["count"] == 4
     combined = page1.json()["items"] + page2.json()["items"]
-    assert [(item["work_date"], item["normalized_fields"]["子任务名称"]) for item in combined] == [
+    assert [(item["work_date"], item["normalized_fields"]["备注"]) for item in combined] == [
         ("2026-10-12", "同日较晚更新"),
         ("2026-10-12", "同日较早更新"),
         ("2026-10-08", "中间任务"),
@@ -83,8 +83,7 @@ def test_output_records_ordered_newest_first_across_pages_and_scopes(sync_fixtur
     )
     assert scoped.status_code == 200
     assert [
-        (item["work_date"], item["normalized_fields"]["子任务名称"])
-        for item in scoped.json()["items"]
+        (item["work_date"], item["normalized_fields"]["备注"]) for item in scoped.json()["items"]
     ] == [
         ("2026-10-12", "同日较晚更新"),
         ("2026-10-12", "同日较早更新"),

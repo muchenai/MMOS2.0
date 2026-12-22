@@ -101,7 +101,7 @@ def costs(settings, request):
         logical_source_id=config.logical_source_id,
         status="SUCCEEDED",
     )
-    for key, kind in (("in", "INTERNAL"), ("out", "EXTERNAL")):
+    for key, kind in (("in", "INTERNAL"), ("out", "外包")):
         ProjectOutputFact.objects.create(
             project=project,
             logical_source_id=config.logical_source_id,
@@ -119,7 +119,7 @@ def costs(settings, request):
             attendance_hours=8,
             settlement_hours=8,
             trial_cost=0 if key == "in" else 50,
-            raw_fields={"外部人员类型": "外包"} if kind == "EXTERNAL" else {},
+            raw_fields={},
         )
     for offset in range(7):
         CompanyCalendarDay.objects.create(

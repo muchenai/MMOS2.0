@@ -57,7 +57,6 @@ class OutputInput:
     settlement_hours: Decimal | MissingSourceColumn | None = None
     output_quantity: Decimal | MissingSourceColumn | None = None
     effective_quantity: Decimal | MissingSourceColumn | None = None
-    qc_passed_quantity: Decimal | MissingSourceColumn | None = None
     hourly_cost: Decimal | None = None
     external_rate: Decimal | None = None
     external_pricing_method: str | None = None

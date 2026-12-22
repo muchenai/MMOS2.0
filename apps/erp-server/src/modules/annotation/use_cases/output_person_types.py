@@ -23,10 +23,8 @@ EXTERNAL_TYPES = frozenset(
 )
 
 
-def external_category(person_type, category=None):
+def external_category(person_type):
     """Keep literal source categories; billing aliases belong to rate selection."""
-    if isinstance(category, str) and category.strip():
-        return category.strip()
     return (
         person_type.strip()
         if isinstance(person_type, str)
@@ -98,44 +96,15 @@ def classify_output_person(fact, verified_person_type=None, *, registry=None, st
             else legacy_kinds.get(fact.person_type)
         )
     )
-    category = source_field_value(fact, "外部人员类型")
-    has_category = isinstance(category, str) and bool(category.strip())
-    if strict:
-        if has_category:
-            category_item = (
-                resolve_type(category, registry, include_disabled=True) if registry else None
-            )
-            if not category_item and category.strip() not in EXTERNAL_TYPES:
-                return PersonClassification("unknown", "TYPE_UNRESOLVED")
-        if normalize_type_alias(fact.person_type) and not explicit:
-            # Non-external source labels (e.g. 全职 / 线上实习生 / 线下实习生) with both
-            # employee_no and person_name identify internal personnel via HR master.
-            if has_employee_and_name(fact):
-                if verified == "internal":
-                    return (
-                        PersonClassification("unknown", "IDENTITY_CONFLICT")
-                        if has_category
-                        else PersonClassification("internal")
-                    )
-                if verified == "external" and not has_category:
-                    return PersonClassification("unknown", "IDENTITY_CONFLICT")
-            return PersonClassification("unknown", "TYPE_UNRESOLVED")
-    if has_category:
-        category_type = (
-            resolve_type(category, registry, include_disabled=True) if registry else None
-        )
-        different_type = (
-            registered["code"] != category_type["code"]
-            if registered and category_type
-            else fact.person_type != category.strip()
-        )
-        if explicit == "internal" or (
-            (registered or fact.person_type in EXTERNAL_TYPES) and different_type
-        ):
-            return PersonClassification("unknown", "SOURCE_TYPE_CONFLICT")
-        if verified == "internal":
-            return PersonClassification("unknown", "IDENTITY_CONFLICT")
-        explicit = "external"
+    if strict and normalize_type_alias(fact.person_type) and not explicit:
+        # Non-external source labels (e.g. 全职 / 线上实习生 / 线下实习生) with both
+        # employee_no and person_name identify internal personnel via HR master.
+        if has_employee_and_name(fact):
+            if verified == "internal":
+                return PersonClassification("internal")
+            if verified == "external":
+                return PersonClassification("unknown", "IDENTITY_CONFLICT")
+        return PersonClassification("unknown", "TYPE_UNRESOLVED")
     if explicit and verified and explicit != verified:
         return PersonClassification("unknown", "IDENTITY_CONFLICT")
     kind = verified or explicit
@@ -151,25 +120,14 @@ def classification_inputs(fact):
         getattr(fact, "employee_no", ""),
         getattr(fact, "person_name", ""),
         fact.person_type,
-        source_field_value(fact, "外部人员类型"),
-        "外部人员类型" in getattr(fact, "missing_columns", []),
         "人员类型" in getattr(fact, "missing_columns", []),
     )
 
 
 def build_person_type_snapshot(fact, registry, *, previous=None, verified_person_type=None):
     classification = classify_output_person(fact, verified_person_type, registry=registry)
-    category = external_category(fact.person_type, source_field_value(fact, "外部人员类型"))
+    category = external_category(fact.person_type)
     item = resolve_type(category, registry, include_disabled=True) if category else None
-    frozen = getattr(previous, "person_type_snapshot", {}) if previous is not None else {}
-    if (
-        frozen
-        and "外部人员类型" in getattr(fact, "missing_columns", [])
-        and frozen.get("source_kind") == classification.kind == "external"
-        and getattr(previous, "person_type", "") == getattr(fact, "person_type", "")
-        and getattr(previous, "employee_no", "") == getattr(fact, "employee_no", "")
-    ):
-        return dict(frozen)
     if item and not item["enabled"] and classification.kind != "unknown":
         if previous is not None and classification_inputs(previous) == classification_inputs(fact):
             frozen = getattr(previous, "person_type_snapshot", {})
@@ -200,7 +158,7 @@ def external_billing_category(fact):
     frozen = getattr(fact, "person_type_snapshot", {})
     if frozen:
         return frozen.get("billing_key", "") if frozen.get("source_kind") == "external" else ""
-    category = external_category(fact.person_type, source_field_value(fact, "外部人员类型"))
+    category = external_category(fact.person_type)
     return category if category in EXTERNAL_TYPES else ""
 
 

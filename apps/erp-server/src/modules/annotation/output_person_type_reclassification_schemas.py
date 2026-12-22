@@ -26,7 +26,6 @@ class OutputPersonTypePreviewItemOut(Schema):
     person_name: str
     work_date: date
     source_type: str
-    source_external_type: str
     before_kind: str
     after_kind: str
     type_name: str

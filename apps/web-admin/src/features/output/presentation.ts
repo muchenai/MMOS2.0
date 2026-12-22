@@ -1,5 +1,5 @@
 import type { Schema } from "../projects/api";
-export const outputColumns = ['工号','日期','姓名','人员类型','外部人员类型','项目标识','子项目标识','项目名称','子项目名称','项目角色','工作类型','子任务名称','备注','特殊人员备注','出勤工时','项目结算工时','目标产量','产出量','有效产出量','被抽检量','质检通过量','返修量','准确率','是否审核','优秀绩效','试标成本','确认状态'];
+export const outputColumns = ['工号','日期','姓名','人员类型','项目标识','子项目标识','项目名称','子项目名称','项目角色','工作类型','备注','特殊人员备注','出勤工时','项目结算工时','目标产量','产出量','有效产出量','被抽检量','返修量','准确率','是否审核','优秀绩效','试标成本','确认状态'];
 export function outputValue(value: unknown): string { return value == null || value === '' ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value); }
 export const jobStatuses: Record<string, string> = { QUEUED: '排队中', PENDING_APPROVAL: '待审核', RUNNING: '同步中', SUCCEEDED: '已完成', PARTIAL: '部分完成', FAILED: '同步失败', REJECTED: '已退回', CANCELED: '已取消' };
 const errors: Record<string, string> = {
@@ -23,7 +23,7 @@ const rowErrors: Record<string, string> = {
   subproject_mismatch: '子项目标识不属于当前项目',
   unknown_hierarchy: '无法识别记录层级',
   missing_record_key: '来源记录缺少多维表格记录 ID',
-  person_type_unknown: '人员类型或外部人员类型未登记，请核对源表填写值或联系管理员配置人员类型。',
+  person_type_unknown: '人员类型未登记，请核对源表填写值或联系管理员配置人员类型。',
   person_type_disabled: '人员类型已停用，请核对源表填写值或联系管理员确认可用类型。',
   external_identity_reconciliation_required: '已拆分人员的源表明细发生变化，无法自动确定归属；旧产出已保留，请联系外部人员管理员核对后再同步。',
   unsupported_source_formula: '计算结果兼容读取未启用，请联系管理员；历史数据已保留。',
@@ -38,7 +38,7 @@ const rowErrors: Record<string, string> = {
   project_name_changed: '同步期间项目名称已变更，请重新同步，历史产出已保留',
   person_not_found: '工号未匹配人员主库，请核对工号或补齐人员资料',
   unidentified_person: '无法识别人员，请填写工号；外部人员需明确人员类型和姓名',
-  identity_type_conflict: '人员类型与外部人员类型冲突，或保留的历史身份无法唯一确定；请核对源表中的工号、姓名及人员类别后重新同步。',
+  identity_type_conflict: '人员类型与已有身份冲突，或保留的历史身份无法唯一确定；请核对源表中的工号、姓名及人员类型后重新同步。',
   duplicate_business_key: '同组记录内容完全相同、来源标识冲突或含异常字段，请在源表核对；内容可区分的同人同日多条产出允许同步',
   row_reconciliation_unverified: '无法核实多条明细的新旧替换关系，已停止本次同步并保留旧记录；请核对完整原始来源，若修改过日期，请将新旧日期都纳入同步范围后重试。',
 };

@@ -139,7 +139,7 @@ def rejected_type_issues(
             else "REJECTED_ROW"
         )
         src_val = (
-            str(raw.get("人员类型") or raw.get("外部人员类型") or "")[:120]
+            str(raw.get("人员类型") or "")[:120]
             if is_type_err
             else str(raw.get(col) or error.code)[:120]
         )
