@@ -636,7 +636,11 @@ def with_effective_actions(kind, result):
             "project.delivery." + action.lower().replace("_", "-")
             for action in get("lifecycle_actions", [])
         )
-        if get("can_edit_basics") or get("can_update_progress"):
+        editable_fields = get("editable_fields")
+        if editable_fields is not None:
+            if editable_fields:
+                candidates.append("project.update")
+        elif get("can_edit_basics") or get("can_update_progress"):
             candidates.append("project.update")
         if get("can_create_acceptance") and not get("pending_deferred_price"):
             candidates.append("acceptance.create")

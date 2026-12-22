@@ -85,15 +85,22 @@ def editable_project_fields(actor, project, authorization):
     if not actor.is_active or project.is_legacy or project.status in TERMINAL_PROJECT_STATUSES:
         return []
     basics = project_operation(actor, project, "edit_project_basics", authorization=authorization)
+    # §9.1: the 8 core PMO fields require full-portfolio basics authority in GRANULAR mode,
+    # matching LEGACY manager checks; a PM self-only grant (edit_project_basics:self) never
+    # unlocks PMO basic fields.
+    pmo_basics = basics and (
+        not authorization.granular
+        or authorization.scopes.get("annotation.edit_project_basics") in {"all", "all_except_self"}
+    )
     progress = project_operation(
         actor, project, "update_project_progress", authorization=authorization
     )
     owner = authorization.person_id is not None and authorization.person_id == project.pm_id
     # A scoped progress grant on another project never confers personnel administration.
     return [
-        *(BASIC_FIELDS if basics else ()),
+        *(BASIC_FIELDS if pmo_basics else ()),
         *(PROGRESS_FIELDS if progress else ()),
-        *(PEOPLE_FIELDS if basics or (owner and progress) else ()),
+        *(PEOPLE_FIELDS if pmo_basics or (owner and progress) else ()),
     ]
 
 

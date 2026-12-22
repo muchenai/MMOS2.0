@@ -123,6 +123,7 @@ export function AppShell({
     <Menu
       theme="light"
       mode="inline"
+      inlineIndent={18}
       selectedKeys={[activeKey]}
       openKeys={openKeys}
       onOpenChange={(keys) => setMenuState({ context: menuContext, openKeys: keys })}

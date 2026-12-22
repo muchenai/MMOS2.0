@@ -335,3 +335,168 @@ def test_storage_retry_is_bounded_and_keeps_private_failure_out_of_logs(person, 
     assert persisted.attempts == 3 and persisted.state == "FAILED" and not persisted.storage_key
     assert "private-storage-path" not in filing.status(user, persisted.pk)["error"]
     assert m.PayrollSensitiveAuditLog.objects.filter(action="TAX_FILING_FAILED").count() == 3
+
+
+def test_all_four_tax_filing_types_export_and_download_without_close_keys(
+    person, identity, client, settings, django_capture_on_commit_callbacks
+):
+    from cryptography.fernet import InvalidToken
+
+    user, p = person
+    grant_operation(identity[1], COMPENSATION, scope="all")
+    grant_operation(identity[1], EXPORT, scope="all")
+
+    # 模拟测试站场景：已配置薪资证件密钥，尚未配置月薪归档专用密钥环
+    settings.PAYROLL_CLOSE_ENCRYPTION_KEYS = {}
+    settings.PAYROLL_CLOSE_ACTIVE_KEY = ""
+
+    data = payload(expected_version=1, approval_ref="AQ-FOUR-TYPES")
+    data["amounts"]["AQ"] = "2000"
+    services.save_monthly_adjustment(user, p.pk, **data)
+    (row,) = filing.ledger(user, MONTH)["items"]
+    au = D(row["au"])
+    args = decision(row, compensation="1500.00")
+    args["compensation_entity_id"] = row["entity_id"]
+    args["compensation_tax_type"] = "工资薪金"
+    args["parts"] = [
+        dict(
+            entity_id=row["entity_id"],
+            tax_type="工资薪金",
+            project="",
+            amount=str(au - D("2500.00")),
+        ),
+        dict(
+            entity_id=row["entity_id"],
+            tax_type="连续劳务",
+            project=PROJECTS["连续劳务"][0],
+            amount="600.00",
+        ),
+        dict(
+            entity_id=row["entity_id"],
+            tax_type="非连续劳务",
+            project=PROJECTS["非连续劳务"][0],
+            amount="400.00",
+        ),
+    ]
+    assert filing.confirm(user, **args) == {"version": 1}
+
+    files = {f["tax_type"]: f for f in filing.ledger(user, MONTH)["files"]}
+    expected_widths = {
+        "工资薪金": 30,
+        "连续劳务": 15,
+        "非连续劳务": 14,
+        "一次性补偿": 10,
+    }
+    assert set(files) == set(expected_widths)
+
+    raw_identity_cipher = Fernet(
+        settings.PAYROLL_IDENTITY_ENCRYPTION_KEYS[settings.PAYROLL_IDENTITY_ACTIVE_KEY]
+    )
+    job_ids = {}
+    for kind, width in expected_widths.items():
+        with django_capture_on_commit_callbacks(execute=True):
+            res = client.post(
+                BASE + "/exports",
+                {
+                    **{k: files[kind][k] for k in ("entity_id", "tax_type", "digest")},
+                    "idempotency_key": str(uuid4()),
+                    "month": MONTH,
+                },
+                content_type="application/json",
+            )
+        assert res.status_code == 200, (kind, res.content)
+        job_id = res.json()["id"]
+        job_ids[kind] = job_id
+        task = m.TaxFilingExport.objects.get(pk=job_id)
+        assert task.state == "READY", (kind, task.error)
+        assert task.key_version == f"identity:{settings.PAYROLL_IDENTITY_ACTIVE_KEY}"
+        with default_storage.open(task.storage_key, "rb") as stream:
+            ciphertext = stream.read()
+        assert b"PASSSYNTH9" not in ciphertext
+        assert not ciphertext.startswith(bytes.fromhex("d0cf11e0a1b11ae1"))
+        with pytest.raises(InvalidToken):
+            raw_identity_cipher.decrypt(ciphertext)
+
+        dl = client.get(f"{BASE}/exports/{job_id}/download")
+        assert dl.status_code == 200, (kind, dl.status_code)
+        content = b"".join(dl.streaming_content)
+        assert is_filing_template(content)
+        book = xlrd.open_workbook(file_contents=content, formatting_info=True)
+        sheet, notes = book.sheets()
+        assert sheet.ncols == width and sheet.nrows == 2
+        assert notes.visibility == 1
+        assert sheet.row_values(1)[:4] == [p.employee_no, p.name, DOCUMENT_TYPES[0], "PASSSYNTH9"]
+
+    # 后续补配归档密钥环：历史 identity:* 文件仍可正常解密下载，新生成自动切回归档密钥环
+    settings.PAYROLL_CLOSE_ENCRYPTION_KEYS = {"close-v1": Fernet.generate_key().decode()}
+    settings.PAYROLL_CLOSE_ACTIVE_KEY = "close-v1"
+    re_dl = client.get(f"{BASE}/exports/{job_ids['工资薪金']}/download")
+    assert re_dl.status_code == 200
+    assert is_filing_template(b"".join(re_dl.streaming_content))
+
+    with django_capture_on_commit_callbacks(execute=True):
+        new_job = filing.request_export(user, **request(files["一次性补偿"]))
+    persisted = m.TaxFilingExport.objects.get(pk=new_job["id"])
+    assert persisted.state == "READY" and persisted.key_version == "close-v1"
+
+
+def test_cipher_whitespace_single_key_and_fail_closed_guards(
+    person, identity, settings, django_capture_on_commit_callbacks
+):
+    user, _ = person
+    grant_operation(identity[1], EXPORT, scope="all")
+    (row,) = filing.ledger(user, MONTH)["items"]
+    filing.confirm(user, **decision(row))
+    (file,) = filing.ledger(user, MONTH)["files"]
+
+    # 1) 归档密钥与版本名含首尾空白时可自动清洗并成功加解密
+    key1 = Fernet.generate_key().decode()
+    settings.PAYROLL_CLOSE_ENCRYPTION_KEYS = {"v1": f"  {key1}\n"}
+    settings.PAYROLL_CLOSE_ACTIVE_KEY = " v1 "
+    with django_capture_on_commit_callbacks(execute=True):
+        job1 = filing.request_export(user, **request(file))
+    task1 = m.TaxFilingExport.objects.get(pk=job1["id"])
+    assert task1.state == "READY" and task1.key_version == "v1"
+    with filing.download(user, task1.pk).file_to_stream:
+        pass
+
+    # 2) 单密钥环未填 ACTIVE_KEY 时确定性选择唯一密钥版本
+    settings.PAYROLL_CLOSE_ENCRYPTION_KEYS = {"sole": key1}
+    settings.PAYROLL_CLOSE_ACTIVE_KEY = ""
+    with django_capture_on_commit_callbacks(execute=True):
+        job2 = filing.request_export(user, **request(file))
+    task2 = m.TaxFilingExport.objects.get(pk=job2["id"])
+    assert task2.state == "READY" and task2.key_version == "sole"
+
+    # 3) 多密钥环缺少 ACTIVE_KEY：严格 fail-closed（绝不猜测）
+    settings.PAYROLL_CLOSE_ENCRYPTION_KEYS = {"k1": key1, "k2": Fernet.generate_key().decode()}
+    settings.PAYROLL_CLOSE_ACTIVE_KEY = ""
+    with pytest.raises(HttpError) as exc:
+        filing.request_export(user, **request(file))
+    assert exc.value.status_code == 503
+
+    # 4) 显式配置了非法归档密钥或保留命名空间前缀：严格 fail-closed，不静默回退掩盖错误配置
+    settings.PAYROLL_CLOSE_ENCRYPTION_KEYS = {"bad": "not-a-valid-fernet-key"}
+    settings.PAYROLL_CLOSE_ACTIVE_KEY = "bad"
+    with pytest.raises(HttpError) as exc:
+        filing.request_export(user, **request(file))
+    assert exc.value.status_code == 503
+
+    settings.PAYROLL_CLOSE_ENCRYPTION_KEYS = {"identity:v1": key1}
+    settings.PAYROLL_CLOSE_ACTIVE_KEY = "identity:v1"
+    with pytest.raises(HttpError) as exc:
+        filing.request_export(user, **request(file))
+    assert exc.value.status_code == 503
+
+    # 5) Worker 侧缺少两套密钥时任务必须 fail-closed，绝不回退到 DJANGO_SECRET_KEY
+    settings.PAYROLL_CLOSE_ENCRYPTION_KEYS = {"v1": key1}
+    settings.PAYROLL_CLOSE_ACTIVE_KEY = "v1"
+    queued = filing.request_export(user, **request(file))
+    settings.PAYROLL_CLOSE_ENCRYPTION_KEYS = {}
+    settings.PAYROLL_CLOSE_ACTIVE_KEY = ""
+    settings.PAYROLL_IDENTITY_ENCRYPTION_KEYS = {}
+    settings.PAYROLL_IDENTITY_ACTIVE_KEY = ""
+    assert filing.render_job(queued["id"]) is False
+    failed = m.TaxFilingExport.objects.get(pk=queued["id"])
+    assert failed.state == "FAILED" and failed.error == "无法加密或保存申报文件"
+    assert not failed.storage_key
