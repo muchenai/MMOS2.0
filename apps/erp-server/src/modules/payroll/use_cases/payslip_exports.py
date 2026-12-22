@@ -358,23 +358,48 @@ def retry_export(actor, job_id, *, formal, idempotency_key):
     return {"receipt_id": ref["receipt_id"], **status(actor, job_id, formal=formal)}
 
 
+_EXPORT_FILE_PURPOSE = b"MMOS:payroll-export-file:v1"
+
+
 @sensitive_variables()
-def _cipher(version=None):
+def _derive_fernet_cipher(keys, active_version, *, purpose: bytes, version=None):
     from base64 import b64decode, urlsafe_b64encode
     from hmac import digest
 
-    keys = getattr(settings, "PAYROLL_CLOSE_ENCRYPTION_KEYS", {})
-    version = version or getattr(settings, "PAYROLL_CLOSE_ACTIVE_KEY", "")
+    if not isinstance(keys, dict) or not keys:
+        raise FileUnavailable("ENCRYPTION_UNAVAILABLE")
+    if version is not None and not isinstance(version, str):
+        raise FileUnavailable("ENCRYPTION_UNAVAILABLE")
+    raw_active = active_version if isinstance(active_version, str) else ""
+    target = (version if version is not None else raw_active).strip()
+    if version is None and not target and len(keys) == 1:
+        sole = next(iter(keys))
+        if not isinstance(sole, str) or not sole.strip():
+            raise FileUnavailable("ENCRYPTION_UNAVAILABLE")
+        target = sole
     try:
-        seed = b64decode(keys[version], altchars=b"-_", validate=True)
+        raw = keys[target]
+        if isinstance(raw, (str, bytes)):
+            raw = raw.strip()
+        else:
+            raise TypeError
+        seed = b64decode(raw, altchars=b"-_", validate=True)
         if len(seed) != 32:
             raise ValueError
-        # 同一归档密钥环内分用途派生；文件密钥不能用来解密锁账身份快照。
-        return version, Fernet(
-            urlsafe_b64encode(digest(seed, b"MMOS:payroll-export-file:v1", "sha256"))
-        )
+        # 同一密钥环内按用途派生独立文件密钥；文件密文密钥与原始身份/归档密钥严格隔离。
+        return target, Fernet(urlsafe_b64encode(digest(seed, purpose, "sha256")))
     except (KeyError, TypeError, ValueError):
         raise FileUnavailable("ENCRYPTION_UNAVAILABLE") from None
+
+
+@sensitive_variables()
+def _cipher(version=None):
+    return _derive_fernet_cipher(
+        getattr(settings, "PAYROLL_CLOSE_ENCRYPTION_KEYS", {}),
+        getattr(settings, "PAYROLL_CLOSE_ACTIVE_KEY", ""),
+        purpose=_EXPORT_FILE_PURPOSE,
+        version=version,
+    )
 
 
 @transaction.atomic

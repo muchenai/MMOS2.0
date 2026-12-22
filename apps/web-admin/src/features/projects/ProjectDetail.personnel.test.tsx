@@ -186,6 +186,39 @@ it("does not expose the basics editor to progress-only permissions", async () =>
   expect(screen.queryByRole("button", { name: "编辑基础信息" })).not.toBeInTheDocument();
 });
 
+it("keeps the 8 PMO basic fields read-only for a pure PM even when can_edit_basics is true", async () => {
+  current = {
+    ...initial,
+    can_edit: true,
+    can_edit_basics: true,
+    can_update_progress: true,
+    business_type: "文本",
+    confidentiality_level: "L2",
+    terminal: "端侧",
+    project_tag: "标签",
+    risk_level: "LOW",
+    remarks: "旧备注",
+    editable_fields: [
+      "remarks",
+      "management_document_url",
+      "key_progress",
+      "pa_ids",
+      "qa_lead_ids",
+      "deputy_pm_id",
+      "mentor_pm_id",
+    ],
+  };
+  render(detail({ ...caps, operations: { ...caps.operations, "annotation.update_project_progress": true } }));
+  fireEvent.click(await screen.findByRole("button", { name: "编辑项目资料" }));
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByDisplayValue("人员配置项目")).toHaveAttribute("readonly");
+  expect(within(dialog).getByDisplayValue("端侧")).toHaveAttribute("readonly");
+  fireEvent.change(within(dialog).getByLabelText("备注"), { target: { value: "新进展备注" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "保存项目" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+  expect(patch.mock.calls[0][1].body).toEqual({ version: 3, remarks: "新进展备注" });
+});
+
 
 it("keeps project detail and personnel tab intact for a member-only reader when reconcile capabilities returns 404", async () => {
   current = {

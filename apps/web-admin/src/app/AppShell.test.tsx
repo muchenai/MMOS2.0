@@ -327,4 +327,33 @@ describe("AppShell", () => {
       vi.useRealTimers();
     }
   });
+
+  it("allocates wide sidebar width and compact inline indent so 7-char level-2 payroll labels fit without truncation", () => {
+    const { container } = render(
+      <AppShell
+        title="MMOS"
+        displayName="测试员工"
+        items={[
+          {
+            key: "payroll-management",
+            label: "薪资管理",
+            children: [{ key: "/payroll/coverage", label: "公积金与责任险" }],
+          },
+        ]}
+        activeKey="/payroll/coverage"
+        onNavigate={vi.fn()}
+        onLogout={vi.fn()}
+      >
+        内容
+      </AppShell>,
+    );
+
+    const sider = container.querySelector(".erp-sidebar") as HTMLElement;
+    expect(sider).not.toBeNull();
+    expect(sider.style.width).toBe("240px");
+    const desktop = screen.getByRole("navigation", { name: "主要导航" });
+    const coverageItem = within(desktop).getByRole("menuitem", { name: "公积金与责任险" });
+    expect(coverageItem).toHaveTextContent("公积金与责任险");
+    expect(coverageItem.style.paddingLeft).toBe("36px");
+  });
 });

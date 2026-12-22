@@ -229,3 +229,197 @@ def test_219_project_fields_are_enforced_on_the_whole_patch(admin, setup_project
     }
     assert patch(pm, path, invalid).status_code == 403
     assert pm.get(path).json()["version"] == project["version"]
+
+
+@pytest.mark.django_db
+def test_granular_pm_with_self_edit_project_basics_cannot_edit_pmo_basic_fields(settings):
+    from django.test import Client
+
+    from granular_helpers import (
+        activate_granular_permissions,
+        attach_company_fixture,
+        create_ready_actor,
+        grant_operation,
+    )
+    from modules.annotation.cli import with_effective_actions
+    from modules.annotation.models import Customer, Project, ProjectRequirement
+    from modules.annotation.use_cases.access import BASIC_FIELDS, PEOPLE_FIELDS, PROGRESS_FIELDS
+    from modules.iam.models import FeishuIdentity
+
+    settings.SESSION_COOKIE_SECURE = False
+    activate_granular_permissions()
+
+    def session_client(user):
+        identity = FeishuIdentity.objects.get(user=user)
+        client = Client()
+        client.force_login(user)
+        session = client.session
+        session["iam_identity_id"] = identity.pk
+        session["iam_auth_version"] = user.auth_version
+        session.save()
+        return client
+
+    pm_user, pm_person = create_ready_actor(settings, suffix="pm-self")
+    pm_only_basics_user, pm_only_basics_person = create_ready_actor(settings, suffix="pm-basics")
+    pmo_user, pmo_person = create_ready_actor(settings, suffix="pmo-all")
+    su_user, su_person = create_ready_actor(settings, suffix="su-all")
+    su_user.is_superuser = True
+    su_user.save(update_fields=["is_superuser"])
+    for person in (pm_person, pm_only_basics_person, pmo_person, su_person):
+        attach_company_fixture(person)
+
+    pa = Person.objects.create(
+        employee_no="PM-ROLE-PA-1",
+        name="项目助理甲",
+        person_type="INTERNAL",
+        employment_status="EMPLOYED",
+    )
+    customer = Customer.objects.create(
+        customer_code="PM-91", customer_name="§9.1测试客户", project_prefix="PM91"
+    )
+    requirement = ProjectRequirement.objects.create(
+        name="§9.1测试需求",
+        customer=customer,
+        is_legacy=False,
+        status="AVAILABLE",
+        business_type="文本",
+    )
+    pm_project = Project.objects.create(
+        project_code="PM91-001",
+        project_name="纯PM责任项目",
+        customer=customer,
+        requirement=requirement,
+        pm=pm_person,
+        is_legacy=False,
+        status="OPERATING",
+        business_type="文本",
+        confidentiality_level="L2",
+        risk_level="LOW",
+    )
+    pmo_own_project = Project.objects.create(
+        project_code="PM91-002",
+        project_name="PMO本人项目",
+        customer=customer,
+        requirement=requirement,
+        pm=pmo_person,
+        is_legacy=False,
+        status="OPERATING",
+    )
+    basics_only_project = Project.objects.create(
+        project_code="PM91-003",
+        project_name="仅基础权限PM项目",
+        customer=customer,
+        requirement=requirement,
+        pm=pm_only_basics_person,
+        is_legacy=False,
+        status="OPERATING",
+    )
+
+    # 复现测试站场景：纯 PM 角色绑定 edit_project_basics:self + update_project_progress:self
+    for code in (
+        "annotation.view_project",
+        "annotation.edit_project_basics",
+        "annotation.update_project_progress",
+    ):
+        grant_operation(pm_person, code, "self")
+        grant_operation(pmo_person, code, "all")
+    grant_operation(pm_only_basics_person, "annotation.view_project", "self")
+    grant_operation(pm_only_basics_person, "annotation.edit_project_basics", "self")
+
+    pm_client = session_client(pm_user)
+    pm_only_basics_client = session_client(pm_only_basics_user)
+    pmo_client = session_client(pmo_user)
+    su_client = session_client(su_user)
+
+    pm_path = BASE + f"projects/{pm_project.pk}"
+    pm_detail = pm_client.get(pm_path)
+    assert pm_detail.status_code == 200, pm_detail.content
+    pm_body = pm_detail.json()
+    expected_pm_fields = set(PROGRESS_FIELDS) | set(PEOPLE_FIELDS)
+    assert len(expected_pm_fields) == 7
+    assert set(pm_body["editable_fields"]) == expected_pm_fields
+    assert not (set(pm_body["editable_fields"]) & set(BASIC_FIELDS))
+
+    # 夹带任意前 8 项 PMO 字段（单独或与后 7 项混提）必须整次 403 拒绝且不修改数据
+    pmo_field_probes = {
+        "project_name": "越权改名",
+        "business_type": "语音",
+        "confidentiality_level": "L3",
+        "started_on": "2026-12-01",
+        "ended_on": "2026-12-31",
+        "terminal": "越权终端",
+        "project_tag": "越权标签",
+        "risk_level": "HIGH",
+    }
+    assert set(pmo_field_probes) == set(BASIC_FIELDS)
+    for field, value in pmo_field_probes.items():
+        rejected = patch(
+            pm_client,
+            pm_path,
+            {"version": pm_body["version"], field: value, "remarks": "不应写入"},
+        )
+        assert rejected.status_code == 403, (field, rejected.status_code, rejected.content)
+    pm_project.refresh_from_db()
+    assert pm_project.project_name == "纯PM责任项目"
+    assert pm_project.remarks == ""
+    assert pm_project.version == 1
+
+    # 仅修改后 7 项（进展 + 人员）成功，且人员候选接口可用
+    assert pm_client.get(pm_path + "/people-options").status_code == 200
+    allowed_patch = patch(
+        pm_client,
+        pm_path,
+        {
+            "version": 1,
+            "remarks": "PM正常更新备注",
+            "key_progress": "阶段推进中",
+            "pa_ids": [pa.pk],
+        },
+    )
+    assert allowed_patch.status_code == 200, allowed_patch.content
+    assert allowed_patch.json()["remarks"] == "PM正常更新备注"
+    assert allowed_patch.json()["pa_ids"] == [pa.pk]
+
+    # 仅持有 edit_project_basics:self（无 update_project_progress）时不可编辑任何字段
+    basics_only_path = BASE + f"projects/{basics_only_project.pk}"
+    basics_only_detail = pm_only_basics_client.get(basics_only_path).json()
+    assert basics_only_detail["editable_fields"] == []
+    basics_only_actions = with_effective_actions("project", basics_only_detail)["effective_actions"]
+    assert "project.update" not in basics_only_actions
+    assert (
+        patch(
+            pm_only_basics_client,
+            basics_only_path,
+            {"version": 1, "project_name": "越权"},
+        ).status_code
+        == 403
+    )
+
+    # PMO（edit_project_basics:all）与超管保留全部 15 项编辑权
+    all_15 = set(BASIC_FIELDS) | set(PROGRESS_FIELDS) | set(PEOPLE_FIELDS)
+    assert len(all_15) == 15
+    assert set(pmo_client.get(pm_path).json()["editable_fields"]) == all_15
+    pmo_own_path = BASE + f"projects/{pmo_own_project.pk}"
+    assert set(pmo_client.get(pmo_own_path).json()["editable_fields"]) == all_15
+    pmo_patch = patch(pmo_client, pm_path, {"version": 2, "project_name": "PMO合规改名"})
+    assert pmo_patch.status_code == 200, pmo_patch.content
+    assert pmo_patch.json()["project_name"] == "PMO合规改名"
+
+    assert set(su_client.get(pm_path).json()["editable_fields"]) == all_15
+    su_patch = patch(su_client, pm_path, {"version": 3, "project_name": "超管合规改名"})
+    assert su_patch.status_code == 200, su_patch.content
+    assert su_patch.json()["project_name"] == "超管合规改名"
+
+    # PMO 显式禁止本人（all_except_self）时：他人项目仍可改 15 项，本人项目不可改前 8 项
+    grant_operation(pmo_person, "annotation.edit_project_basics", "self", effect="deny")
+    assert set(pmo_client.get(pm_path).json()["editable_fields"]) == all_15
+    own_detail = pmo_client.get(pmo_own_path).json()
+    assert set(own_detail["editable_fields"]) == expected_pm_fields
+    assert (
+        patch(
+            pmo_client,
+            pmo_own_path,
+            {"version": 1, "project_name": "本人被禁止改名"},
+        ).status_code
+        == 403
+    )

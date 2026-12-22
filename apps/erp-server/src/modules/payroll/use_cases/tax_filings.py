@@ -6,6 +6,7 @@ from hashlib import sha256
 from io import BytesIO
 from uuid import uuid4
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -24,11 +25,51 @@ from .filing_ledger import ledger as ledger
 from .filing_templates import render_filing
 from .monthly_adjustments import draft_month
 from .payroll_audit import record_payroll_sensitive_audit
-from .payslip_exports import _cipher
+from .payslip_exports import _cipher, _derive_fernet_cipher
 from .payslip_files import FILE_BYTE_LIMIT, FileUnavailable
 
 MAX_ATTEMPTS = 3
 LEASE = timedelta(minutes=10)
+_IDENTITY_KEY_PREFIX = "identity:"
+_FILING_IDENTITY_PURPOSE = b"MMOS:payroll-tax-filing-file:identity:v1"
+_KEY_VERSION_MAX_LENGTH = 64
+
+
+@sensitive_variables()
+def _filing_cipher(version=None):
+    """申报底表文件加密密钥解析。
+
+    优先使用归档密钥环 PAYROLL_CLOSE_ENCRYPTION_KEYS；若尚未配置归档密钥环
+    （报税准备独立于工资归档），则从已就绪的薪资证件密钥环 PAYROLL_IDENTITY_ENCRYPTION_KEYS
+    按独立域派生文件密钥并在 key_version 显式标记命名空间。严禁回退到 DJANGO_SECRET_KEY。
+    """
+    if version is not None:
+        if isinstance(version, str) and version.startswith(_IDENTITY_KEY_PREFIX):
+            raw_version = version.removeprefix(_IDENTITY_KEY_PREFIX)
+            id_version, cipher = _derive_fernet_cipher(
+                getattr(settings, "PAYROLL_IDENTITY_ENCRYPTION_KEYS", {}),
+                "",
+                purpose=_FILING_IDENTITY_PURPOSE,
+                version=raw_version,
+            )
+            return f"{_IDENTITY_KEY_PREFIX}{id_version}", cipher
+        return _cipher(version)
+
+    close_keys = getattr(settings, "PAYROLL_CLOSE_ENCRYPTION_KEYS", None)
+    if close_keys:
+        close_version, cipher = _cipher()
+        if close_version.startswith(_IDENTITY_KEY_PREFIX):
+            raise FileUnavailable("ENCRYPTION_UNAVAILABLE")
+        return close_version, cipher
+    id_version, cipher = _derive_fernet_cipher(
+        getattr(settings, "PAYROLL_IDENTITY_ENCRYPTION_KEYS", {}),
+        getattr(settings, "PAYROLL_IDENTITY_ACTIVE_KEY", ""),
+        purpose=_FILING_IDENTITY_PURPOSE,
+    )
+    stored_version = f"{_IDENTITY_KEY_PREFIX}{id_version}"
+    if len(stored_version) > _KEY_VERSION_MAX_LENGTH:
+        raise FileUnavailable("ENCRYPTION_UNAVAILABLE")
+    return stored_version, cipher
 
 
 def _audit(user, job, action):
@@ -89,6 +130,10 @@ def request_export(actor, *, month, entity_id, tax_type, digest, idempotency_key
     user = require_entity(actor, PREPARE, entity_id)
     start = draft_month(month)
     group = current_group(start, entity_id, tax_type, digest)
+    try:
+        _filing_cipher()
+    except FileUnavailable:
+        raise HttpError(503, "申报文件加密密钥未配置或不可用，请核对加密配置后重试") from None
     job, created = TaxFilingExport.objects.get_or_create(
         requested_by=user,
         idempotency_key=idempotency_key,
@@ -140,7 +185,7 @@ def render_job(job_id):
     retry = False
     try:
         group = _check_job(job)
-        version, cipher = _cipher()
+        version, cipher = _filing_cipher()
         content = render_filing(job.tax_type, group.values())
         if len(content) > FILE_BYTE_LIMIT:
             raise FileUnavailable("EXPORT_TOO_LARGE")
@@ -188,7 +233,7 @@ def download(actor, job_id):
             raise HttpError(409, "报税底表尚未生成")
         try:
             with default_storage.open(job.storage_key, "rb") as stream:
-                content = _cipher(job.key_version)[1].decrypt(stream.read())
+                content = _filing_cipher(job.key_version)[1].decrypt(stream.read())
         except Exception:
             raise HttpError(503, "申报文件暂不可读，请重新生成") from None
         if sha256(content).hexdigest() != job.sha256:
