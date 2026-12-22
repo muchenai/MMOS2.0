@@ -1,6 +1,6 @@
-import { AUTH_EXPIRED_EVENT, csrfCookie, erpApi } from '../../shared/api/client';
-import { ApiError, result, type Schema } from '../projects/api';
-import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
+import { erpApi } from '../../shared/api/client';
+import { blobResult, multipartBody } from '../../shared/api/request';
+import { result, type Schema } from '../projects/api';
 
 export type ContractVariableCatalog = Schema['ContractVariableCatalogOut'];
 export type ContractTemplatePage = Schema['ContractTemplatePageOut'];
@@ -19,51 +19,6 @@ export type ContractSigningEntityItem = Schema['ContractSigningEntityOut'];
 export type ContractSigningEntityCreateBody = Schema['ContractSigningEntityCreateIn'];
 export type ContractSigningEntityUpdateBody = Schema['ContractSigningEntityUpdateIn'];
 export type ContractSigningEntityVerifyOut = Schema['ContractSigningEntityVerifyOut'];
-
-function handleAuthEvents(status: number, signal?: AbortSignal) {
-  if (signal?.aborted) return;
-  if (status === 401) {
-    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
-  } else if (status === 403) {
-    window.setTimeout(() => {
-      window.dispatchEvent(
-        new CustomEvent(PERMISSIONS_CHANGED_EVENT, { detail: { reason: 'access-denied' } }),
-      );
-    }, 0);
-  }
-}
-
-async function parseErrorDetail(response: Response): Promise<string> {
-  try {
-    const data = await response.json();
-    if (typeof data?.detail === 'string' && data.detail.trim()) return data.detail;
-    if (Array.isArray(data?.detail) && data.detail.length) {
-      return data.detail
-        .map((item: { msg?: string }) => item?.msg || JSON.stringify(item))
-        .join('；');
-    }
-  } catch {
-    // ignore json parse failure
-  }
-  return `请求失败（HTTP ${response.status}）`;
-}
-
-async function postFormData<T>(url: string, formData: FormData): Promise<T> {
-  const token = csrfCookie();
-  const headers: Record<string, string> = {};
-  if (token) headers['X-CSRFToken'] = token;
-  const response = await fetch(url, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers,
-    body: formData,
-  });
-  if (!response.ok) {
-    handleAuthEvents(response.status);
-    throw new ApiError(response.status, await parseErrorDetail(response));
-  }
-  return (await response.json()) as T;
-}
 
 export const contractTemplatesApi = {
   variables: (signal?: AbortSignal) =>
@@ -94,8 +49,13 @@ export const contractTemplatesApi = {
       }),
     ),
 
-  createTemplate: (formData: FormData) =>
-    postFormData<ContractTemplateDetail>('/api/v1/hr/contract-templates', formData),
+  createTemplate: (formData: FormData, signal?: AbortSignal) =>
+    result(
+      erpApi.POST('/api/v1/hr/contract-templates', {
+        ...multipartBody({ code: '', name: '', contract_type: '', file: '' }, formData),
+        signal,
+      }),
+    ),
 
   updateTemplate: (template_id: number, body: ContractTemplateUpdateBody) =>
     result(
@@ -105,10 +65,13 @@ export const contractTemplatesApi = {
       }),
     ),
 
-  uploadVersion: (template_id: number, formData: FormData) =>
-    postFormData<ContractTemplateDetail>(
-      `/api/v1/hr/contract-templates/${template_id}/versions`,
-      formData,
+  uploadVersion: (template_id: number, formData: FormData, signal?: AbortSignal) =>
+    result(
+      erpApi.POST('/api/v1/hr/contract-templates/{template_id}/versions', {
+        params: { path: { template_id } },
+        ...multipartBody({ file: '' }, formData),
+        signal,
+      }),
     ),
 
   versionDownloadPath: (template_id: number, version_id: number) =>
@@ -118,26 +81,18 @@ export const contractTemplatesApi = {
     template_id: number,
     version_id: number,
     body?: { person_id?: number; field_overrides?: Record<string, string> },
+    signal?: AbortSignal,
   ): Promise<{ blob: Blob; pages: number; cacheHit: boolean }> => {
-    const token = csrfCookie();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers['X-CSRFToken'] = token;
-    const response = await fetch(
-      `/api/v1/hr/contract-templates/${template_id}/versions/${version_id}/preview-pdf`,
-      {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers,
-        body: JSON.stringify(body ?? {}),
-      },
+    const { blob, headers } = await blobResult(
+      erpApi.POST('/api/v1/hr/contract-templates/{template_id}/versions/{version_id}/preview-pdf', {
+        params: { path: { template_id, version_id } },
+        body: body ?? {},
+        parseAs: 'blob',
+        signal,
+      }),
     );
-    if (!response.ok) {
-      handleAuthEvents(response.status);
-      throw new ApiError(response.status, await parseErrorDetail(response));
-    }
-    const blob = await response.blob();
-    const pages = Number(response.headers.get('X-MMOS-Pdf-Pages') || '0');
-    const cacheHit = response.headers.get('X-MMOS-Pdf-Cache-Hit') === '1';
+    const pages = Number(headers.get('X-MMOS-Pdf-Pages') || '0');
+    const cacheHit = headers.get('X-MMOS-Pdf-Cache-Hit') === '1';
     return { blob, pages, cacheHit };
   },
 

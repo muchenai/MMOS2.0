@@ -1832,3 +1832,616 @@ def test_audit_p1_p2_signing_mode_gating_preview_skip_blocked_salary_validation_
     assert page2.json()["total"] == 2
     assert len(page2.json()["matched"]) == 1
     assert page1.json()["matched"][0]["person_id"] != page2.json()["matched"][0]["person_id"]
+
+
+def test_wp13_and_wp18_word_pdf_company_text_and_renewal_stage_sync(
+    loop_b_env, client, monkeypatch
+):
+    """WP 1.3 & 1.8(b)：2.18.0 写公司名文本；续签推进签署中与已完成，遵守终态/复聘防护。"""
+    from datetime import date, timedelta
+
+    from django.utils import timezone
+
+    from modules.hr.models import ContractRenewal, Resignation
+    from modules.hr.use_cases.contract_batch_dispatch import _archive_signed_pdf_idempotent
+
+    _login_client(client, loop_b_env["hr_user"], feishu_uid="hr_wp13_wp18")
+    p1, _, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-WP18-RN1",
+        name="续签推进员工",
+        recruitment_number="RN-WP18-1",
+        mobile="13800088001",
+    )
+    p1.employment_status = Person.EmploymentStatus.EMPLOYED
+    p1.save(update_fields=["employment_status"])
+
+    # Same-company renewal requires an existing signed main contract at the company
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "signed_at": "2026-01-01T09:00:00+08:00",
+            "person_id": p1.pk,
+            "company_id": loop_b_env["company"].pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2026-12-31"},
+        },
+    )
+
+    renewal = ContractRenewal.objects.create(
+        status="ACTIVE",
+        details={
+            "person_id": p1.pk,
+            "company_id": loop_b_env["company"].pk,
+            "stage": "待发放合同",
+            "round_no": 1,
+            "record_version": 1,
+            "employee_decision": "同意续签",
+            "employee_decision_round": 1,
+            "pm_decision": "同意",
+            "pm_decision_round": 1,
+            "renewal_starts_on": "2027-01-01",
+            "renewal_ends_on": "2027-03-31",
+        },
+    )
+
+    rn_overrides = {
+        "合同开始日期": "2027-01-01",
+        "合同结束日期": "2027-03-31",
+        "转正基本工资": "8000",
+        "试用期基本工资": "6400",
+        "P基础底薪": "6000",
+        "A能力补贴": "1500",
+        "M管理责任补贴": "500",
+    }
+
+    monkeypatch.setattr(
+        "modules.hr.use_cases.contract_batch_dispatch.convert_docx_to_pdf",
+        lambda docx_bytes, **kw: (_make_pdf_bytes(1), 1, (595.0, 842.0)),
+    )
+    monkeypatch.setattr(
+        "modules.hr.use_cases.contract_batch_dispatch._enqueue_dispatch_items",
+        lambda ids: None,
+    )
+
+    pf = client.post(
+        "/api/v1/hr/contract-batches/preflight",
+        data=json.dumps(
+            {
+                "entry_source": "RENEWAL_LIST",
+                "selection_mode": "UNIFIED_TEMPLATE",
+                "default_template_id": loop_b_env["template"].pk,
+                "items": [
+                    {
+                        "item_key": "rn-1",
+                        "person_id": p1.pk,
+                        "renewal_id": renewal.pk,
+                        "field_overrides": rn_overrides,
+                    }
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert pf.status_code == 200, pf.content
+    pf_body = pf.json()
+    assert pf_body["items"][0]["blocked"] is False, pf_body["items"][0]["blockers"]
+
+    prev = client.post(
+        "/api/v1/hr/contract-batches/preview-pdf",
+        data=json.dumps(
+            {
+                "entry_source": "RENEWAL_LIST",
+                "selection_mode": "UNIFIED_TEMPLATE",
+                "default_template_id": loop_b_env["template"].pk,
+                "items": [
+                    {
+                        "item_key": "rn-1",
+                        "person_id": p1.pk,
+                        "renewal_id": renewal.pk,
+                        "field_overrides": rn_overrides,
+                    }
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert prev.status_code == 200, prev.content
+    preview_fp = prev["X-MMOS-Preview-Fingerprint"]
+
+    disp = client.post(
+        "/api/v1/hr/contract-batches/dispatch",
+        data=json.dumps(
+            {
+                "idempotency_key": "wp18-rn-dispatch-1",
+                "preview_fingerprint": preview_fp,
+                "entry_source": "RENEWAL_LIST",
+                "selection_mode": "UNIFIED_TEMPLATE",
+                "default_template_id": loop_b_env["template"].pk,
+                "items": [
+                    {
+                        "item_key": "rn-1",
+                        "person_id": p1.pk,
+                        "renewal_id": renewal.pk,
+                        "field_overrides": rn_overrides,
+                    }
+                ],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert disp.status_code == 200, disp.content
+    contract_id = disp.json()["items"][0]["contract_id"]
+    contract = EmploymentContract.objects.get(pk=contract_id)
+    company_name = loop_b_env["company"].organization_name
+    # WP 1.3: company text fields written alongside company_id
+    assert contract.details["company_id"] == loop_b_env["company"].pk
+    assert contract.details["affiliation"] == company_name
+    assert contract.details["signing_company"] == company_name
+    assert contract.details["terms"]["company_name"] == company_name
+
+    # WP 1.8(b): launch_pending advances renewal stage 待发放合同 -> 签署中
+    renewal.refresh_from_db()
+    assert renewal.details["stage"] == "签署中"
+    assert renewal.details["new_contract_id"] == contract.pk
+    assert renewal.details.get("stage_entered_at")
+    assert renewal.details["file_state"] == "待归档"
+
+    # Archiving advances stage -> 已完成 + file_state=已归档
+    archived = _archive_signed_pdf_idempotent(
+        contract.pk,
+        pdf_bytes=_make_pdf_bytes(1),
+        provider_status="sign_completed",
+        signed_at_iso="2026-12-22T12:00:00+08:00",
+        contract_number="HT-RN-WP18-001",
+    )
+    assert archived is True
+    renewal.refresh_from_db()
+    assert renewal.details["stage"] == "已完成"
+    assert renewal.details["decision"] == "已完成"
+    assert renewal.details["file_state"] == "已归档"
+    assert renewal.details["contract_number"] == "HT-RN-WP18-001"
+
+    # WP 1.3: claim_external_fadada_contract also writes company text fields
+    monkeypatch.setattr(
+        "modules.integration.services.fadada_get_task_detail",
+        lambda tid, **kw: {
+            "ownerId": {"openId": "corp_mc_001"},
+            "signTaskStatus": "sign_progress",
+            "actors": [
+                {
+                    "actor": {
+                        "actorId": "emp_wp13",
+                        "actorType": "person",
+                        "actorName": "续签推进员工",
+                        "accountName": "13800088001",
+                    }
+                }
+            ],
+        },
+    )
+    claim_r = client.post(
+        "/api/v1/hr/contracts/claim-external-fadada",
+        data=json.dumps(
+            {
+                "person_id": p1.pk,
+                "sign_task_id": "EXT-WP13-CO-1",
+                "reason": "校验外部认领写公司名",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert claim_r.status_code == 200, claim_r.content
+    claimed_c = EmploymentContract.objects.get(pk=claim_r.json()["contract_id"])
+    assert claimed_c.details["affiliation"] == company_name
+    assert claimed_c.details["signing_company"] == company_name
+    assert claimed_c.details["terms"]["company_name"] == company_name
+
+    # Terminal guard: 不续签 must NOT be overwritten to 已完成
+    rn_not = ContractRenewal.objects.create(
+        status="ACTIVE",
+        details={"person_id": p1.pk, "stage": "不续签", "round_no": 1, "record_version": 2},
+    )
+    c_late_not = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        details={
+            "source": "fadada_word_pdf",
+            "state": "launched",
+            "person_id": p1.pk,
+            "renewal_id": rn_not.pk,
+            "renewal_round_no": 1,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {"term_type": "fixed", "starts_on": "2027-01-01", "ends_on": "2027-12-31"},
+        },
+    )
+    _archive_signed_pdf_idempotent(
+        c_late_not.pk,
+        pdf_bytes=_make_pdf_bytes(1),
+        provider_status="sign_completed",
+        signed_at_iso="2026-12-22T12:00:00+08:00",
+    )
+    rn_not.refresh_from_db()
+    assert rn_not.details["stage"] == "不续签"
+
+    # Rehire guard: applied resignation covering renewal tenure prevents overwriting stage
+    p_rehire, _, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-WP18-RH",
+        name="复聘防护员工",
+        recruitment_number="RN-WP18-RH",
+        mobile="13800088002",
+    )
+    p_rehire.employment_status = Person.EmploymentStatus.EMPLOYED
+    p_rehire.save(update_fields=["employment_status"])
+    rn_rehire = ContractRenewal.objects.create(
+        status="ACTIVE",
+        details={"person_id": p_rehire.pk, "stage": "签署中", "round_no": 1, "record_version": 2},
+    )
+    today_bj = timezone.localdate()
+    Resignation.objects.create(
+        person=p_rehire,
+        status="APPLIED",
+        last_working_date=today_bj + timedelta(days=1),
+    )
+    c_rehire = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        details={
+            "source": "fadada_word_pdf",
+            "state": "launched",
+            "person_id": p_rehire.pk,
+            "renewal_id": rn_rehire.pk,
+            "renewal_round_no": 1,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {
+                "term_type": "fixed",
+                "starts_on": date(2026, 1, 1).isoformat(),
+                "ends_on": date(2027, 12, 31).isoformat(),
+            },
+        },
+    )
+    _archive_signed_pdf_idempotent(
+        c_rehire.pk,
+        pdf_bytes=_make_pdf_bytes(1),
+        provider_status="sign_completed",
+        signed_at_iso="2026-12-22T12:00:00+08:00",
+    )
+    rn_rehire.refresh_from_db()
+    assert rn_rehire.details["stage"] == "签署中"
+
+
+def test_wp18_renewal_signing_dedup_in_word_pdf_and_hybrid_modes(loop_b_env, settings, monkeypatch):
+    """WP 1.8(b)：word_pdf 禁新建旧续签（在途照常归档），hybrid 已有新版不双发。"""
+    from datetime import UTC, datetime
+
+    from modules.hr.models import ContractRenewal, RenewalSigningAttempt
+    from modules.hr.use_cases.renewal_signing import (
+        maintain_renewal_signing,
+        process_renewal_signing,
+    )
+    from modules.integration.types import DirectContractResult
+
+    settings.HR_RENEWAL_ISSUANCE_ENABLED = True
+    p, _, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-WP18-OLD",
+        name="旧续签防重员工",
+        recruitment_number="RN-WP18-OLD",
+        mobile="13800088009",
+    )
+    p.employment_type = "STUDENT_INTERN"
+    p.employment_status = Person.EmploymentStatus.EMPLOYED
+    p.save(update_fields=["employment_type", "employment_status"])
+
+    def _make_ready_renewal(tag: str) -> ContractRenewal:
+        return ContractRenewal.objects.create(
+            status="ACTIVE",
+            details={
+                "person_id": p.pk,
+                "stage": "待发放合同",
+                "round_no": 1,
+                "record_version": 1,
+                "employee_type": "STUDENT_INTERN",
+                "renewal_type": "实习生协议",
+                "employee_decision": "同意续签",
+                "employee_decision_round": 1,
+                "pm_decision": "同意",
+                "pm_decision_round": 1,
+                "renewal_starts_on": "2027-01-01",
+                "renewal_ends_on": "2027-03-31",
+                "salary_snapshot": {"amount": "150", "unit": "元/天"},
+                "tag": tag,
+            },
+        )
+
+    launch_calls: list[dict] = []
+
+    class FakeRenewalProvider:
+        def build_renewal_payload(self, context):
+            return {"signTemplateId": "tpl-old-rn", "ref": context["renewal"]["reference"]}
+
+        def launch(self, payload):
+            launch_calls.append(payload)
+            return "legacy-launched-task"
+
+        def read_result(self, task_id):
+            return DirectContractResult(
+                task_id=task_id,
+                person_id=p.pk,
+                reference=f"mmos-renewal:{rn_inflight.pk}:1",
+                raw_status="task_finished",
+                completed_at=datetime(2026, 12, 22, 4, 0, tzinfo=UTC),
+                contract_number="HT-LEGACY-RN-1",
+                task_completed=True,
+                signing_company="重庆沐晨",
+            )
+
+        def read_signed_pdf(self, task_id):
+            return _make_pdf_bytes(1)
+
+    # 1) word_pdf mode: new renewal blocked, existing in-flight legacy task still polls & archives
+    settings.CONTRACT_SIGNING_MODE = "word_pdf"
+    rn_new = _make_ready_renewal("new_in_word_pdf")
+    scheduled: list[int] = []
+    monkeypatch.setattr(
+        "modules.hr.use_cases.renewal_signing.schedule_renewal_signing",
+        lambda rid, **kw: scheduled.append(rid),
+    )
+    maintain_renewal_signing()
+    assert rn_new.pk not in scheduled
+    assert process_renewal_signing(rn_new.pk, provider=FakeRenewalProvider()) == {
+        "state": "NO_WORK"
+    }
+    assert not RenewalSigningAttempt.objects.filter(renewal=rn_new).exists()
+    assert launch_calls == []
+
+    # In-flight legacy attempt with task_id still archives in word_pdf mode
+    rn_inflight = _make_ready_renewal("inflight_in_word_pdf")
+    rn_inflight.details = {**rn_inflight.details, "stage": "签署中"}
+    rn_inflight.save(update_fields=["details"])
+    legacy_c = EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "fadada_renewal",
+            "renewal_id": rn_inflight.pk,
+            "round_no": 1,
+            "person_id": p.pk,
+            "task_id": "legacy-task-alive-1",
+            "state": "launched",
+            "terms": {"term_type": "fixed", "starts_on": "2027-01-01", "ends_on": "2027-03-31"},
+        },
+    )
+    attempt = RenewalSigningAttempt.objects.create(
+        renewal=rn_inflight,
+        person=p,
+        round_no=1,
+        reference=f"mmos-renewal:{rn_inflight.pk}:1",
+        task_id="legacy-task-alive-1",
+        state="LAUNCHED",
+        contract=legacy_c,
+    )
+    res_inflight = process_renewal_signing(rn_inflight.pk, provider=FakeRenewalProvider())
+    assert res_inflight == {"state": "PROCESSED"}
+    attempt.refresh_from_db()
+    assert attempt.state == "COMPLETED"
+    legacy_c.refresh_from_db()
+    assert legacy_c.details.get("pdf_path")
+
+    # 2) hybrid mode: existing active word_pdf contract blocks legacy renewal launch
+    settings.CONTRACT_SIGNING_MODE = "hybrid"
+    rn_hybrid = _make_ready_renewal("hybrid_with_word_pdf")
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        details={
+            "source": "fadada_word_pdf",
+            "state": "launched",
+            "task_id": "wp18-word-pdf-task-1",
+            "person_id": p.pk,
+            "renewal_id": rn_hybrid.pk,
+            "contract_category": "MAIN",
+            "contract_type": "实习生协议",
+        },
+    )
+    scheduled.clear()
+    maintain_renewal_signing()
+    assert rn_hybrid.pk not in scheduled
+    assert process_renewal_signing(rn_hybrid.pk, provider=FakeRenewalProvider()) == {
+        "state": "NO_WORK"
+    }
+    assert not RenewalSigningAttempt.objects.filter(renewal=rn_hybrid).exists()
+    assert launch_calls == []
+
+
+def test_wp18_audit_r1_cross_person_renewal_auxiliary_and_terminal_conflict_guards(
+    loop_b_env, client, monkeypatch
+):
+    """WP 1.8 R1：跨人 renewal_id 422 拦截、附属协议不推进续签、已撤销/终止迟到回执标冲突不覆写。"""
+    from modules.hr.models import ContractRenewal
+    from modules.hr.use_cases.contract_batch_dispatch import (
+        _advance_renewal_on_signed,
+        _advance_renewal_to_signing,
+        _archive_signed_pdf_idempotent,
+    )
+
+    _login_client(client, loop_b_env["hr_user"], feishu_uid="hr_wp18_r1")
+    p_a, _, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-R1-A",
+        name="员工甲",
+        recruitment_number="RN-R1-A",
+        mobile="13800099001",
+    )
+    p_b, _, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-R1-B",
+        name="员工乙",
+        recruitment_number="RN-R1-B",
+        mobile="13800099002",
+    )
+    for person in (p_a, p_b):
+        person.employment_status = Person.EmploymentStatus.EMPLOYED
+        person.save(update_fields=["employment_status"])
+
+    rn_a = ContractRenewal.objects.create(
+        status="ACTIVE",
+        details={"person_id": p_a.pk, "stage": "待发放合同", "round_no": 1, "record_version": 1},
+    )
+    rn_b = ContractRenewal.objects.create(
+        status="ACTIVE",
+        details={"person_id": p_b.pk, "stage": "待发放合同", "round_no": 1, "record_version": 1},
+    )
+
+    monkeypatch.setattr(
+        "modules.integration.services.fadada_get_task_detail",
+        lambda tid, **kw: {
+            "ownerId": {"openId": "corp_mc_001"},
+            "signTaskStatus": "sign_progress",
+            "actors": [
+                {
+                    "actor": {
+                        "actorId": "emp_a",
+                        "actorType": "person",
+                        "actorName": "员工甲",
+                        "accountName": "13800099001",
+                    }
+                }
+            ],
+        },
+    )
+
+    # 1) P1: claim_external_fadada_contract blocks cross-person renewal_id with 422
+    cross_resp = client.post(
+        "/api/v1/hr/contracts/claim-external-fadada",
+        data=json.dumps(
+            {
+                "person_id": p_a.pk,
+                "renewal_id": rn_b.pk,
+                "sign_task_id": "EXT-CROSS-RN-1",
+                "reason": "跨人误绑续签测试",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert cross_resp.status_code == 422
+    assert "续签记录与目标员工不匹配" in cross_resp.json()["detail"]
+    assert not EmploymentContract.objects.filter(details__task_id="EXT-CROSS-RN-1").exists()
+    rn_b.refresh_from_db()
+    assert rn_b.details["stage"] == "待发放合同"
+
+    # Defensive guard inside _advance_renewal_to_signing / _advance_renewal_on_signed
+    c_a_main = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        details={
+            "source": "fadada_word_pdf",
+            "state": "launched",
+            "person_id": p_a.pk,
+            "renewal_id": rn_b.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+        },
+    )
+    _advance_renewal_to_signing(rn_b, c_a_main, signing_task_status="launched")
+    rn_b.refresh_from_db()
+    assert rn_b.details["stage"] == "待发放合同"
+    _advance_renewal_on_signed(rn_b, c_a_main, person=p_a)
+    rn_b.refresh_from_db()
+    assert rn_b.details["stage"] == "待发放合同"
+
+    # 2) P2 #1: auxiliary NDA contract must NEVER advance renewal to 签署中 or 已完成
+    aux_resp = client.post(
+        "/api/v1/hr/contracts/claim-external-fadada",
+        data=json.dumps(
+            {
+                "person_id": p_a.pk,
+                "renewal_id": rn_a.pk,
+                "contract_type": "保密协议",
+                "sign_task_id": "EXT-AUX-NDA-1",
+                "reason": "认领保密协议",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert aux_resp.status_code == 200, aux_resp.content
+    aux_cid = aux_resp.json()["contract_id"]
+    rn_a.refresh_from_db()
+    assert rn_a.details["stage"] == "待发放合同"
+
+    archived_aux = _archive_signed_pdf_idempotent(
+        aux_cid,
+        pdf_bytes=_make_pdf_bytes(1),
+        provider_status="sign_completed",
+        signed_at_iso="2026-12-22T14:00:00+08:00",
+    )
+    assert archived_aux is True
+    rn_a.refresh_from_db()
+    assert rn_a.details["stage"] == "待发放合同"
+
+    # 3) P2 #2: late signed receipt on revoked / provider_terminal contract marks conflict only
+    rn_term = ContractRenewal.objects.create(
+        status="ACTIVE",
+        details={"person_id": p_a.pk, "stage": "签署中", "round_no": 1, "record_version": 2},
+    )
+    c_provider_term = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        details={
+            "source": "fadada_word_pdf",
+            "state": "failed",
+            "provider_terminal": True,
+            "provider_status": "revoked",
+            "person_id": p_a.pk,
+            "renewal_id": rn_term.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+        },
+    )
+    assert (
+        _archive_signed_pdf_idempotent(
+            c_provider_term.pk,
+            pdf_bytes=_make_pdf_bytes(1),
+            provider_status="sign_completed",
+            signed_at_iso="2026-12-22T14:05:00+08:00",
+            contract_number="HT-LATE-CONFLICT-1",
+        )
+        is False
+    )
+    c_provider_term.refresh_from_db()
+    assert c_provider_term.details["state"] == "failed"
+    assert c_provider_term.details["terminal_result_conflict"] is True
+    assert not c_provider_term.details.get("pdf_path")
+    rn_term.refresh_from_db()
+    assert rn_term.details["stage"] == "签署中"
+
+    c_revoked_state = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        details={
+            "source": "fadada_word_pdf",
+            "state": "revoked",
+            "person_id": p_a.pk,
+            "renewal_id": rn_term.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+        },
+    )
+    assert (
+        _archive_signed_pdf_idempotent(
+            c_revoked_state.pk,
+            pdf_bytes=_make_pdf_bytes(1),
+            provider_status="finished",
+            signed_at_iso="2026-12-22T14:10:00+08:00",
+        )
+        is False
+    )
+    c_revoked_state.refresh_from_db()
+    assert c_revoked_state.details["state"] == "revoked"
+    assert c_revoked_state.details["terminal_result_conflict"] is True
+    rn_term.refresh_from_db()
+    assert rn_term.details["stage"] == "签署中"

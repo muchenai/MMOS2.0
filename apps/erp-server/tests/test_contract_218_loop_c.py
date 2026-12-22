@@ -2369,3 +2369,144 @@ def test_audit_r2_p2_retention_salary_mask_on_create_update_and_dept_hr_part_tim
         ).status_code
         == 403
     )
+
+
+def test_wp14_batch_backfill_withdraws_calculated_drafts_only_on_saved_rows(
+    loop_c_env, client, monkeypatch
+):
+    """WP 1.4：批量补录仅在成功落库行触发 withdraw_person_calculated_drafts，失败/重复行不误调。"""
+    _login_client(client, loop_c_env["hr_user"], feishu_uid="hr_wp14")
+    p_ok, _ = _make_person(
+        loop_c_env, emp_no="MCE-WP14-1", name="补录成功员工", company=loop_c_env["comp_a"]
+    )
+    p_err, _ = _make_person(
+        loop_c_env, emp_no="MCE-WP14-2", name="补录报错员工", company=loop_c_env["comp_a"]
+    )
+
+    withdrawn_pids: list[int] = []
+    monkeypatch.setattr(
+        "modules.payroll.services.withdraw_person_calculated_drafts",
+        lambda pid: withdrawn_pids.append(pid) or 0,
+    )
+
+    resp = client.post(
+        "/api/v1/hr/contract-scenarios/historical-backfill",
+        data=json.dumps(
+            {
+                "items": [
+                    {
+                        "request_key": "wp14-ok-1",
+                        "employee_no": p_ok.employee_no,
+                        "company_id": loop_c_env["comp_a"].pk,
+                        "contract_category": "MAIN",
+                        "contract_type": "无固定期限劳动合同",
+                        "contract_number": "WP14-OPEN-001",
+                        "term_type": "open_ended",
+                        "starts_on": "2026-01-01",
+                        "signed_at": "2026-01-01T09:00:00+08:00",
+                        "reason": "历史补录联动撤回草稿",
+                    },
+                    {
+                        "request_key": "wp14-ok-1",
+                        "employee_no": p_ok.employee_no,
+                        "company_id": loop_c_env["comp_a"].pk,
+                        "contract_category": "MAIN",
+                        "contract_type": "无固定期限劳动合同",
+                        "contract_number": "WP14-OPEN-001",
+                        "term_type": "open_ended",
+                        "starts_on": "2026-01-01",
+                        "reason": "重复行不得再触发撤回",
+                    },
+                    {
+                        "request_key": "wp14-err-1",
+                        "employee_no": p_err.employee_no,
+                        "company_id": loop_c_env["comp_a"].pk,
+                        "contract_category": "MAIN",
+                        "contract_type": "无固定期限劳动合同",
+                        "term_type": "open_ended",
+                        "starts_on": "2026-01-01",
+                        "ends_on": "2028-12-31",
+                        "reason": "无固定期限带结束日报错行",
+                    },
+                    {
+                        "request_key": "wp14-missing-person",
+                        "employee_no": "MCE-NOT-EXIST-999",
+                        "company_id": loop_c_env["comp_a"].pk,
+                        "contract_category": "MAIN",
+                        "contract_type": "劳动合同",
+                        "term_type": "fixed",
+                        "starts_on": "2026-01-01",
+                        "ends_on": "2028-12-31",
+                        "reason": "未匹配员工报错行",
+                    },
+                ]
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["bound_count"] == 1
+    assert body["duplicate_count"] == 1
+    assert body["error_count"] == 2
+    assert withdrawn_pids == [p_ok.pk]
+
+    saved = EmploymentContract.objects.get(pk=body["results"][0]["contract_id"])
+    expected_name = loop_c_env["comp_a"].organization_name
+    assert saved.details["affiliation"] == expected_name
+    assert saved.details["signing_company"] == expected_name
+    assert saved.details["terms"]["company_name"] == expected_name
+
+
+def test_wp13_cross_company_resign_writes_company_name_fields(loop_c_env, client, monkeypatch):
+    """WP 1.3：跨公司换签双文书同步写入 affiliation / signing_company / terms.company_name。"""
+    monkeypatch.setattr(
+        "modules.hr.use_cases.contract_scenarios._enqueue_dispatch_items",
+        lambda ids: None,
+    )
+    _login_client(client, loop_c_env["hr_user"], feishu_uid="hr_wp13_cc")
+    p, _ = _make_person(
+        loop_c_env, emp_no="MCE-WP13-CC", name="换签公司名员工", company=loop_c_env["comp_a"]
+    )
+    orig = EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "signed_at": "2026-01-01T09:00:00+08:00",
+            "person_id": p.pk,
+            "company_id": loop_c_env["comp_a"].pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2028-12-31"},
+        },
+    )
+    resp = client.post(
+        "/api/v1/hr/contract-scenarios/cross-company-resign/dispatch",
+        data=json.dumps(
+            {
+                "idempotency_key": "wp13-cc-resign-1",
+                "person_id": p.pk,
+                "original_contract_id": orig.pk,
+                "new_company_id": loop_c_env["comp_b"].pk,
+                "new_starts_on": "2027-01-01",
+                "termination_template_id": loop_c_env["tpl_term"].pk,
+                "new_contract_template_id": loop_c_env["tpl_std"].pk,
+                "new_contract_field_overrides": {
+                    "转正基本工资": "8000",
+                    "合同结束日期": "2029-12-31",
+                    "M管理责任补贴": "/",
+                },
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    term_c = EmploymentContract.objects.get(pk=body["termination_contract_id"])
+    new_c = EmploymentContract.objects.get(pk=body["new_contract_id"])
+    assert term_c.details["affiliation"] == loop_c_env["comp_a"].organization_name
+    assert term_c.details["signing_company"] == loop_c_env["comp_a"].organization_name
+    assert term_c.details["terms"]["company_name"] == loop_c_env["comp_a"].organization_name
+    assert new_c.details["affiliation"] == loop_c_env["comp_b"].organization_name
+    assert new_c.details["signing_company"] == loop_c_env["comp_b"].organization_name
+    assert new_c.details["terms"]["company_name"] == loop_c_env["comp_b"].organization_name

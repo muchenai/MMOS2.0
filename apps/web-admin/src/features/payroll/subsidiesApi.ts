@@ -1,5 +1,6 @@
 import type { paths } from '@mmos/api-client';
-import { AUTH_EXPIRED_EVENT, csrfCookie, erpApi } from '../../shared/api/client';
+import { erpApi } from '../../shared/api/client';
+import { multipartBody, saveBlob, toFormData } from '../../shared/api/request';
 import { result } from '../projects/api';
 
 export type SubsidyOverviewOut =
@@ -45,29 +46,6 @@ export type TrainingSubsidyListOut =
 export type TrainingSubsidyRowOut = TrainingSubsidyListOut['items'][number];
 export type SubsidyCsvExportOut =
   paths['/api/v1/payroll/subsidies/retention/export']['post']['responses'][200]['content']['application/json'];
-
-async function postUpload<T>(url: string, file: File): Promise<T> {
-  const form = new FormData();
-  form.append('file', file);
-  const response = await fetch(url, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'X-CSRFToken': csrfCookie() },
-    body: form,
-  });
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    if (response.status === 401) {
-      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
-    }
-    const detail =
-      body && typeof body === 'object' && 'detail' in body && typeof body.detail === 'string'
-        ? body.detail
-        : `上传失败（HTTP ${response.status}）`;
-    throw new Error(detail);
-  }
-  return body as T;
-}
 
 export const subsidiesApi = {
   overview: (month: string, signal?: AbortSignal) =>
@@ -131,14 +109,14 @@ export const subsidiesApi = {
       }),
     ),
 
-  importReferrals: (month: string, file: File, note = '') => {
-    const params = new URLSearchParams({ month });
-    if (note.trim()) params.set('note', note.trim());
-    return postUpload<ReferralBonusImportBatchOut>(
-      `/api/v1/payroll/subsidies/referrals/import?${params.toString()}`,
-      file,
-    );
-  },
+  importReferrals: (month: string, file: File, note = '', signal?: AbortSignal) =>
+    result(
+      erpApi.POST('/api/v1/payroll/subsidies/referrals/import', {
+        params: { query: { month, ...(note.trim() ? { note: note.trim() } : {}) } },
+        ...multipartBody({ file: file.name }, toFormData({ file })),
+        signal,
+      }),
+    ),
 
   exportReferrals: (month?: string, reason = '') =>
     result(
@@ -210,14 +188,16 @@ export const subsidiesApi = {
       }),
     ),
 
-  importRetentionOpening: (cutoffMonth: string, file: File, note = '') => {
-    const params = new URLSearchParams({ cutoff_month: cutoffMonth });
-    if (note.trim()) params.set('note', note.trim());
-    return postUpload<RetentionOpeningBatchOut>(
-      `/api/v1/payroll/subsidies/retention/opening-import?${params.toString()}`,
-      file,
-    );
-  },
+  importRetentionOpening: (cutoffMonth: string, file: File, note = '', signal?: AbortSignal) =>
+    result(
+      erpApi.POST('/api/v1/payroll/subsidies/retention/opening-import', {
+        params: {
+          query: { cutoff_month: cutoffMonth, ...(note.trim() ? { note: note.trim() } : {}) },
+        },
+        ...multipartBody({ file: file.name }, toFormData({ file })),
+        signal,
+      }),
+    ),
 
   syncRetentionMonth: (month: string) =>
     result(
@@ -253,13 +233,5 @@ export const subsidiesApi = {
 };
 
 export function triggerSubsidyCsvDownload(filename: string, contentCsv: string): void {
-  const blob = new Blob([contentCsv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  saveBlob(new Blob([contentCsv], { type: 'text/csv;charset=utf-8;' }), filename);
 }

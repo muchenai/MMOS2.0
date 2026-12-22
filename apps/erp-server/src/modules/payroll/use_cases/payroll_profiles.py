@@ -137,16 +137,19 @@ def _derive_default_salary_line(person: Person, assignment: EmploymentAssignment
 
 
 def _default_entities(person_ids: list[int], as_of: date) -> dict[int, PayrollEntity | None]:
-    """优先按生效日匹配已签主合同，保留旧版平铺合同与无合同的建档约定。"""
+    """优先按生效日精确匹配已签主合同与旧版平铺合同，严禁模糊匹配或默认主体兜底。"""
     enabled = list(PayrollEntity.objects.filter(is_enabled=True).order_by("pk"))
     if not enabled or not person_ids:
         return {}
     contracts = payroll_latest_contract_companies(
         person_ids, start=as_of, end=as_of, include_conflicts=True
     )
-    result = {}
+    result: dict[int, PayrollEntity | None] = {}
     for pid, contract in contracts.items():
-        matches = [item for item in enabled if item.name.strip() == contract["company_name"]]
+        company_name = str(contract["company_name"] or "").strip()
+        matches = (
+            [item for item in enabled if item.name.strip() == company_name] if company_name else []
+        )
         result[pid] = matches[0] if len(matches) == 1 else None
     legacy = EmploymentContract.objects.filter(
         status="ACTIVE",
@@ -160,9 +163,9 @@ def _default_entities(person_ids: list[int], as_of: date) -> dict[int, PayrollEn
             continue
         affiliation = str(details.get("affiliation") or details.get("company_name") or "").strip()
         if affiliation:
-            matches = [e for e in enabled if e.name in affiliation or affiliation in e.name]
+            matches = [item for item in enabled if item.name.strip() == affiliation]
             result[pid] = matches[0] if len(matches) == 1 else None
-    return {pid: result.get(pid, enabled[0]) for pid in person_ids}
+    return {pid: result.get(pid) for pid in person_ids}
 
 
 def _default_pay_units(person: Person) -> tuple[str, str, str]:

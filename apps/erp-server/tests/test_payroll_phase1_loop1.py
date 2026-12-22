@@ -637,7 +637,7 @@ def test_case5_cost_grading_by_standard_and_special_cost_plan_override_and_fallb
         _, _, _, emp = _make_org_and_person(
             "MCE90041", "孙定", employment_type="FULL_TIME", position_name="高级标注师"
         )
-        # 模拟合同归属「橙晨」，验证建档默认继承橙晨发薪主体
+        # 模拟合同归属「橙晨」，验证建档默认精确匹配橙晨发薪主体
         EmploymentContract.objects.create(
             status="ACTIVE",
             details={
@@ -645,7 +645,7 @@ def test_case5_cost_grading_by_standard_and_special_cost_plan_override_and_fallb
                 "contract_number": "HT-2026-001",
                 "contract_type": "FIXED_TERM",
                 "starts_on": "2026-12-01",
-                "affiliation": "橙晨科技有限公司",
+                "affiliation": "橙晨",
             },
         )
 
@@ -923,6 +923,7 @@ def test_review_regressions_security_cli_concurrency_and_cost_fallback(settings)
                 "effective_from": "2026-12-01",
                 "change_type": "MANUAL_ADJUSTMENT",
                 "expected_version": detail["version"],
+                "payroll_entity_id": ent["id"],
                 "p_amount": "4500.00",
                 "p_unit": "MONTHLY",
                 "a_amount": "0.00",
@@ -1178,3 +1179,239 @@ def test_nullable_employment_status_person_does_not_500_across_payroll_endpoints
         assert "空状态员工" in export_body["content_csv"]
         assert "None" not in export_body["content_csv"]
         assert company.pk is not None
+
+
+def test_wp13_default_entities_strict_exact_match_and_no_fallback(settings):
+    """WP 1.3：禁止旧版平铺合同子串模糊匹配，也禁止无合同时静默回退 enabled[0]。"""
+    from datetime import date
+
+    from modules.payroll.use_cases.payroll_profiles import _default_entities
+
+    with override_settings(**_encryption_settings()):
+        admin_user, admin_person = _ready_actor(settings, "wp13_entity_admin")
+        _grant_all_payroll(admin_person)
+        client = _client_for(admin_user)
+
+        _, _, _, fuzzy_emp = _make_org_and_person("MCE92001", "模糊合同人")
+        _, _, _, no_contract_emp = _make_org_and_person("MCE92002", "无合同人")
+        _, _, _, exact_emp = _make_org_and_person("MCE92003", "精确合同人")
+
+        EmploymentContract.objects.create(
+            status="ACTIVE",
+            details={
+                "person_id": fuzzy_emp.pk,
+                "contract_number": "HT-FUZZY-1",
+                "contract_type": "FIXED_TERM",
+                "starts_on": "2026-12-01",
+                "affiliation": "橙晨科技有限公司",
+            },
+        )
+        EmploymentContract.objects.create(
+            status="ACTIVE",
+            details={
+                "person_id": exact_emp.pk,
+                "contract_number": "HT-EXACT-1",
+                "contract_type": "FIXED_TERM",
+                "starts_on": "2026-12-01",
+                "affiliation": "橙晨",
+            },
+        )
+
+        resolved = _default_entities(
+            [fuzzy_emp.pk, no_contract_emp.pk, exact_emp.pk], date(2026, 12, 15)
+        )
+        assert resolved[fuzzy_emp.pk] is None
+        assert resolved[no_contract_emp.pk] is None
+        assert resolved[exact_emp.pk] is not None
+        assert resolved[exact_emp.pk].name == "橙晨"
+
+        # person-options 对未匹配/无合同员工返回 default_payroll_entity_id=None
+        opt_res = client.get("/api/v1/payroll/profiles/person-options", {"search": "合同人"})
+        assert opt_res.status_code == 200
+        opts_by_pid = {item["person_id"]: item for item in opt_res.json()["items"]}
+        assert opts_by_pid[fuzzy_emp.pk]["default_payroll_entity_id"] is None
+        assert opts_by_pid[no_contract_emp.pk]["default_payroll_entity_id"] is None
+        assert opts_by_pid[exact_emp.pk]["default_payroll_entity_id"] == resolved[exact_emp.pk].pk
+
+        # 未传 payroll_entity_id 时：模糊与无合同均 422 阻断，不回退 enabled[0]
+        for emp in (fuzzy_emp, no_contract_emp):
+            res = client.post(
+                "/api/v1/payroll/profiles",
+                data={
+                    "person_id": emp.pk,
+                    "effective_from": "2026-12-15",
+                    "p_amount": "6000.00",
+                    "p_unit": "MONTHLY",
+                },
+                content_type="application/json",
+            )
+            assert res.status_code == 422, res.content
+
+
+def test_wp17_cost_label_write_source_expected_version_and_auto_fallback(settings):
+    """WP 1.7：校验 write_source 审计留痕、过期 expected_version 透传 409 与后台自动回退。"""
+    from datetime import date
+    from decimal import Decimal
+
+    from ninja.errors import HttpError
+
+    from modules.audit.models import BusinessOperation
+    from modules.hr.services import apply_payroll_monthly_cost_label, monthly_cost_labels
+    from modules.payroll.models import PayrollPersonProfile, PayrollSpecialCostPlan
+    from modules.payroll.use_cases.payroll_cost_grading import (
+        _sync_special_plan_fallback_month,
+        create_special_cost_plan,
+        deactivate_special_cost_plan,
+        recalculate_cost_grade_for_version,
+    )
+
+    with override_settings(**_encryption_settings()):
+        admin_user, admin_person = _ready_actor(settings, "wp17_admin")
+        _grant_all_payroll(admin_person)
+        client = _client_for(admin_user)
+
+        _, _, _, emp = _make_org_and_person(
+            "MCE93001", "成本版本员工", employment_type="FULL_TIME", position_name="高级标注师"
+        )
+        muchen = PayrollEntity.objects.get(code="MUCHEN")
+
+        # 1) 建档触发 AUTO_STANDARD -> write_source == PAYROLL:AUTO_STANDARD
+        created = client.post(
+            "/api/v1/payroll/profiles",
+            data={
+                "person_id": emp.pk,
+                "effective_from": "2026-12-01",
+                "payroll_entity_id": muchen.pk,
+                "p_amount": "5500.00",
+                "p_unit": "MONTHLY",
+                "a_amount": "0.00",
+                "a_unit": "MONTHLY",
+                "m_amount": "0.00",
+                "m_unit": "MONTHLY",
+            },
+            content_type="application/json",
+        )
+        assert created.status_code == 200, created.content
+        auto_ops = list(
+            BusinessOperation.objects.filter(
+                object_type="person_monthly_cost_label",
+                after__person_id=emp.pk,
+            ).order_by("pk")
+        )
+        assert auto_ops
+        assert auto_ops[-1].after.get("write_source") == "PAYROLL:AUTO_STANDARD"
+
+        # 2) 启用特殊方案 -> 当月 PAYROLL:SPECIAL_PLAN，次月回退 PAYROLL:SPECIAL_PLAN_EXPIRED
+        plan = create_special_cost_plan(
+            admin_user,
+            emp.pk,
+            plan_name="魔鬼训练营WP17",
+            label="魔鬼训练营WP17",
+            effective_from=date(2026, 12, 1),
+            effective_to=date(2026, 12, 31),
+            daily_rate=Decimal("260.00"),
+            note="WP17 特殊方案测试",
+        )
+        all_ops = list(
+            BusinessOperation.objects.filter(
+                object_type="person_monthly_cost_label",
+                after__person_id=emp.pk,
+            ).order_by("pk")
+        )
+        sources_recorded = [op.after.get("write_source") for op in all_ops]
+        assert "PAYROLL:SPECIAL_PLAN" in sources_recorded
+        assert "PAYROLL:SPECIAL_PLAN_EXPIRED" in sources_recorded
+
+        # 3) 传入过期 expected_cost_label_version -> 严格透传 409 不吞错
+        dec_ver = monthly_cost_labels([emp.pk], date(2026, 12, 1))[emp.pk]["version"]
+        stale_ver = dec_ver - 1
+        with pytest.raises(HttpError) as exc_deact:
+            deactivate_special_cost_plan(
+                admin_user,
+                emp.pk,
+                plan["id"],
+                reason="过期版本停用",
+                expected_version=plan["version"],
+                expected_cost_label_version=stale_ver,
+            )
+        assert exc_deact.value.status_code == 409
+
+        # 正常停用成功并记录 PAYROLL:SPECIAL_PLAN_EXPIRED
+        deactivated = deactivate_special_cost_plan(
+            admin_user,
+            emp.pk,
+            plan["id"],
+            reason="正常停用回退",
+            expected_version=plan["version"],
+        )
+        assert deactivated["is_active"] is False
+
+        # create_special_cost_plan 传过期版本 -> 409
+        dec_ver_after = monthly_cost_labels([emp.pk], date(2026, 12, 1))[emp.pk]["version"]
+        with pytest.raises(HttpError) as exc_create:
+            create_special_cost_plan(
+                admin_user,
+                emp.pk,
+                plan_name="过期版本方案",
+                label="过期版本方案",
+                effective_from=date(2026, 12, 10),
+                effective_to=date(2026, 12, 20),
+                expected_cost_label_version=dec_ver_after - 1,
+            )
+        assert exc_create.value.status_code == 409
+
+        # recalculate_cost_grade_for_version 传过期版本 -> 409
+        profile = PayrollPersonProfile.objects.get(person=emp)
+        v1 = profile.versions.order_by("version_no").first()
+        assert v1 is not None
+        v1.p_amount = Decimal("9000.00")
+        v1.save(update_fields=["p_amount"])
+        with pytest.raises(HttpError) as exc_recalc:
+            recalculate_cost_grade_for_version(
+                profile=profile,
+                version=v1,
+                latest_version=v1,
+                actor=admin_user,
+                reason="过期版本重算",
+                expected_cost_label_version=dec_ver_after - 1,
+            )
+        assert exc_recalc.value.status_code == 409
+
+        # 4) 后台自动到期回退（expected_version=None）：即使目标月已有其他版本仍正常回退生效
+        plan_obj = PayrollSpecialCostPlan.objects.create(
+            person=emp,
+            plan_name="自动回退测试方案",
+            label="自动回退测试方案",
+            effective_from=date(2027, 1, 1),
+            effective_to=date(2027, 1, 31),
+            is_active=True,
+            version=1,
+            created_by=admin_user,
+            updated_by=admin_user,
+        )
+        apply_payroll_monthly_cost_label(
+            person_id=emp.pk,
+            month=date(2027, 2, 1),
+            label="L2",
+            actor=admin_user,
+            source="AUTO_STANDARD",
+        )
+        _sync_special_plan_fallback_month(
+            person_id=emp.pk,
+            plan=plan_obj,
+            standard_label="L4",
+            actor=None,
+        )
+        feb_label = monthly_cost_labels([emp.pk], date(2027, 2, 1))[emp.pk]
+        assert feb_label["label"] == "L4"
+        feb_op = (
+            BusinessOperation.objects.filter(
+                object_type="person_monthly_cost_label",
+                after__person_id=emp.pk,
+                after__month="2027-02-01",
+            )
+            .order_by("pk")
+            .last()
+        )
+        assert feb_op is not None
+        assert feb_op.after.get("write_source") == "PAYROLL:SPECIAL_PLAN_EXPIRED"

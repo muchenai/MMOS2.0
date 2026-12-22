@@ -1,5 +1,6 @@
 import type { paths } from '@mmos/api-client';
-import { AUTH_EXPIRED_EVENT, csrfCookie, erpApi } from '../../shared/api/client';
+import { erpApi } from '../../shared/api/client';
+import { multipartBody, saveBlob, toFormData } from '../../shared/api/request';
 import { result } from '../projects/api';
 
 export type CommissionOverviewOut =
@@ -38,29 +39,6 @@ export type PositiveManagerPoolRowOut = PositiveManagerPoolOut['items'][number];
 export type CommissionCsvExportOut =
   paths['/api/v1/payroll/commissions/export/final']['post']['responses'][200]['content']['application/json'];
 
-async function postUpload<T>(url: string, file: File): Promise<T> {
-  const form = new FormData();
-  form.append('file', file);
-  const response = await fetch(url, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'X-CSRFToken': csrfCookie() },
-    body: form,
-  });
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    if (response.status === 401) {
-      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
-    }
-    const detail =
-      body && typeof body === 'object' && 'detail' in body && typeof body.detail === 'string'
-        ? body.detail
-        : `上传失败（HTTP ${response.status}）`;
-    throw new Error(detail);
-  }
-  return body as T;
-}
-
 export const commissionsApi = {
   overview: (month: string, signal?: AbortSignal) =>
     result(
@@ -96,22 +74,23 @@ export const commissionsApi = {
       }),
     ),
 
-  previewImport: (month: string, file: File) => {
-    const params = new URLSearchParams({ month });
-    return postUpload<CommissionImportPreviewOut>(
-      `/api/v1/payroll/commissions/import/preview?${params.toString()}`,
-      file,
-    );
-  },
+  previewImport: (month: string, file: File, signal?: AbortSignal) =>
+    result(
+      erpApi.POST('/api/v1/payroll/commissions/import/preview', {
+        params: { query: { month } },
+        ...multipartBody({ file: file.name }, toFormData({ file })),
+        signal,
+      }),
+    ),
 
-  confirmImport: (month: string, file: File, note = '') => {
-    const params = new URLSearchParams({ month });
-    if (note.trim()) params.set('note', note.trim());
-    return postUpload<CommissionImportConfirmOut>(
-      `/api/v1/payroll/commissions/import/confirm?${params.toString()}`,
-      file,
-    );
-  },
+  confirmImport: (month: string, file: File, note = '', signal?: AbortSignal) =>
+    result(
+      erpApi.POST('/api/v1/payroll/commissions/import/confirm', {
+        params: { query: { month, ...(note.trim() ? { note: note.trim() } : {}) } },
+        ...multipartBody({ file: file.name }, toFormData({ file })),
+        signal,
+      }),
+    ),
 
   updateRowRemarks: (rowId: number, remarks: string) =>
     result(
@@ -155,14 +134,14 @@ export const commissionsApi = {
       }),
     ),
 
-  importPmLossOpening: (month: string, file: File, note = '') => {
-    const params = new URLSearchParams({ month });
-    if (note.trim()) params.set('note', note.trim());
-    return postUpload<PmLossOpeningImportOut>(
-      `/api/v1/payroll/commissions/pm-losses/opening-import?${params.toString()}`,
-      file,
-    );
-  },
+  importPmLossOpening: (month: string, file: File, note = '', signal?: AbortSignal) =>
+    result(
+      erpApi.POST('/api/v1/payroll/commissions/pm-losses/opening-import', {
+        params: { query: { month, ...(note.trim() ? { note: note.trim() } : {}) } },
+        ...multipartBody({ file: file.name }, toFormData({ file })),
+        signal,
+      }),
+    ),
 
   savePmLossEntry: (body: PmLossEntrySaveIn) =>
     result(
@@ -195,13 +174,5 @@ export const commissionsApi = {
 };
 
 export function triggerCommissionCsvDownload(filename: string, contentCsv: string): void {
-  const blob = new Blob([contentCsv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  saveBlob(new Blob([contentCsv], { type: 'text/csv;charset=utf-8;' }), filename);
 }
