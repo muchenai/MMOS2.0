@@ -481,6 +481,7 @@ BUSINESS_FIELDS = {
         "saved_report_count",
         "unsubmitted_week_count",
         "recalculation_id",
+        "write_source",
     },
     "department": {
         "organization_name",
