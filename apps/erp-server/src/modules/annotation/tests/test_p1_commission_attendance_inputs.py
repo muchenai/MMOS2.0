@@ -22,7 +22,8 @@ def commission_lines():
 
 def test_auto_member_qa_role_does_not_enter_the_qa_pool(case):
     f = case
-    # 产值同步把做过质检/审核的人自动写成成员角色 "QA"；显式指派的 QA 只有 f.qa。
+    # 成员角色即便是 "QA"（产值同步的旧写法，现已改为 QC），也不能进入 QA 池；
+    # 显式指派的 QA 只有 f.qa。
     models.ProjectMember.objects.create(
         project=f.project,
         person=f.qc,

@@ -55,6 +55,53 @@ def test_sync_adds_output_people_and_creates_current_internal_membership(sync_fi
     assert links.exists()
 
 
+def test_quality_output_creates_a_qc_member_instead_of_a_qa_role(sync_fixture):
+    f = sync_fixture
+    person = Person.objects.create(employee_no="OUTPUT-QC-PERSON", name="质检人员")
+    job = f.sync([f.row(工号=person.employee_no, 工作类型="质检"), f.row()])
+    assert job.status == "SUCCEEDED"
+    member = models.ProjectMember.objects.get(project=f.project, person=person)
+    # 执行角色记为 QC；QA（质控组长）只来自显式指派，名单中不再与之同名。
+    assert member.project_role == "QC"
+    roster = services.project_personnel(f.actor, f.project.pk)
+    row = next(r for r in roster if r["employee_no"] == person.employee_no)
+    assert row["roles"] == ["质检员"]
+
+
+def test_migration_renames_only_output_qa_member_roles(output_fixture):
+    from importlib import import_module
+
+    from django.apps import apps
+    from django.db import connection
+
+    migration = import_module("modules.annotation.migrations.0175_rename_output_member_qa_role")
+    f = output_fixture
+    people = [
+        Person.objects.create(employee_no=f"QA-RENAME-{i}", name=f"改名{i}") for i in range(2)
+    ]
+    qa, annotator = (
+        models.ProjectMember.objects.create(
+            project=f.project,
+            person=person,
+            member_type="INTERNAL",
+            project_role=role,
+            status="ACTIVE",
+            joined_at=timezone.now(),
+            name_snapshot=person.name,
+        )
+        for person, role in zip(people, ("QA", "ANNOTATOR"), strict=True)
+    )
+    with connection.schema_editor() as editor:
+        migration.rename_qa_to_qc(apps, editor)
+    qa.refresh_from_db()
+    annotator.refresh_from_db()
+    assert (qa.project_role, annotator.project_role) == ("QC", "ANNOTATOR")
+    with connection.schema_editor() as editor:
+        migration.rename_qc_to_qa(apps, editor)
+    qa.refresh_from_db()
+    assert qa.project_role == "QA"
+
+
 def test_late_output_before_resignation_creates_historical_membership(sync_fixture):
     f = sync_fixture
     person = Person.objects.create(
