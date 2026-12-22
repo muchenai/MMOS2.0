@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import re
+from contextlib import suppress
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -72,7 +73,7 @@ from .contract_exit import apply_late_signature_exit, is_main_contract
 from .onboarding_access import permits_contract_action, permits_contract_template_action
 from .person_dossier import _verified_intake
 from .personnel_summary import confirmed_candidate_dates
-from .renewal_policy import record_version, renewal_round
+from .renewal_policy import record_person_id, record_version, renewal_round
 
 logger = logging.getLogger("modules.hr.contract_batch_dispatch")
 
@@ -2766,6 +2767,46 @@ def _extract_task_status(detail: dict[str, Any]) -> str:
     )
 
 
+TERMINAL_UNSIGNED_CONFLICT_STATES = frozenset({"revoked", "terminated", "cancelled", "abolished"})
+
+
+def _is_terminal_unsigned_contract(details: dict[str, Any]) -> bool:
+    return (
+        details.get("provider_terminal") is True
+        or str(details.get("state") or "") in TERMINAL_UNSIGNED_CONFLICT_STATES
+    )
+
+
+def _record_terminal_conflict_locked(
+    locked: EmploymentContract,
+    *,
+    provider_status: str,
+    signed_at_iso: str,
+    contract_number: str = "",
+) -> None:
+    details = dict(locked.details or {})
+    details["terminal_result_conflict"] = True
+    details["conflicting_signed_evidence"] = {
+        "signed_at": signed_at_iso,
+        "contract_number": contract_number or None,
+        "provider_status": provider_status,
+        "observed_at": timezone.now().isoformat(),
+    }
+    locked.details = details
+    locked.next_followup_at = None
+    locked.save(update_fields=["details", "next_followup_at", "updated_at"])
+    audit_services.record_business_operation(
+        actor=None,
+        action="employment_contract.word_pdf_needs_review",
+        object_type="employment_contract",
+        object_id=str(locked.pk),
+        after={
+            "person_id": details.get("person_id"),
+            "error_code": "TERMINAL_RESULT_CONFLICT",
+        },
+    )
+
+
 def _advance_renewal_to_signing(
     renewal: ContractRenewal,
     contract: EmploymentContract,
@@ -2777,7 +2818,18 @@ def _advance_renewal_to_signing(
 
     if renewal.status != "ACTIVE":
         return
+    contract_details = contract.details if isinstance(contract.details, dict) else {}
+    if is_main_contract(contract_details) is False:
+        return
     r_det = dict(renewal.details or {})
+    contract_person_id = contract_details.get("person_id")
+    renewal_person_id = record_person_id(r_det)
+    if (
+        not isinstance(contract_person_id, int)
+        or renewal_person_id is None
+        or renewal_person_id != contract_person_id
+    ):
+        return
     current_stage = r_det.get("stage")
     if (
         current_stage in {"不续签", "已完成", "已撤销"}
@@ -2837,7 +2889,19 @@ def _advance_renewal_on_signed(
     if renewal.status != "ACTIVE":
         return
     details = contract.details if isinstance(contract.details, dict) else {}
+    if is_main_contract(details) is False:
+        return
+    if details.get("terminal_result_conflict") is True or _is_terminal_unsigned_contract(details):
+        return
     r_det = dict(renewal.details or {})
+    contract_person_id = details.get("person_id")
+    renewal_person_id = record_person_id(r_det)
+    if (
+        not isinstance(contract_person_id, int)
+        or renewal_person_id is None
+        or renewal_person_id != contract_person_id
+    ):
+        return
     current_stage = r_det.get("stage")
     if (
         current_stage in {"不续签", "已撤销"}
@@ -3105,54 +3169,82 @@ def _archive_signed_pdf_idempotent(
     cur_details = current.details if isinstance(current.details, dict) else {}
     if cur_details.get("state") == "archived" and cur_details.get("pdf_path"):
         return False
+    if _is_terminal_unsigned_contract(cur_details):
+        with transaction.atomic():
+            locked = EmploymentContract.objects.select_for_update(of=("self",)).get(pk=contract_id)
+            locked_details = locked.details if isinstance(locked.details, dict) else {}
+            if _is_terminal_unsigned_contract(locked_details):
+                _record_terminal_conflict_locked(
+                    locked,
+                    provider_status=provider_status,
+                    signed_at_iso=signed_at_iso,
+                    contract_number=contract_number,
+                )
+                return False
 
     pdf_sha256 = hashlib.sha256(pdf_bytes).hexdigest()
     target_path = f"hr/contracts/word-pdf/{contract_id}/{pdf_sha256[:16]}.pdf"
     saved_path = default_storage.save(target_path, ContentFile(pdf_bytes))
+    orphan_path = ""
 
     with transaction.atomic():
         locked = EmploymentContract.objects.select_for_update(of=("self",)).get(pk=contract_id)
         details = dict(locked.details or {})
         if details.get("state") == "archived" and details.get("pdf_path"):
-            return False
-        details.update(
-            state="archived",
-            signing_status="signed",
-            provider_status=provider_status,
-            signed_at=signed_at_iso,
-            pdf_path=saved_path,
-            pdf_sha256=pdf_sha256,
-            archived_at=timezone.now().isoformat(),
-        )
-        if contract_number:
-            details["contract_number"] = contract_number
-        locked.details = details
-        locked.next_followup_at = None
-        locked.save(update_fields=["details", "next_followup_at", "updated_at"])
+            orphan_path = saved_path
+        elif _is_terminal_unsigned_contract(details):
+            _record_terminal_conflict_locked(
+                locked,
+                provider_status=provider_status,
+                signed_at_iso=signed_at_iso,
+                contract_number=contract_number,
+            )
+            orphan_path = saved_path
+        else:
+            details.update(
+                state="archived",
+                signing_status="signed",
+                provider_status=provider_status,
+                signed_at=signed_at_iso,
+                pdf_path=saved_path,
+                pdf_sha256=pdf_sha256,
+                archived_at=timezone.now().isoformat(),
+            )
+            if contract_number:
+                details["contract_number"] = contract_number
+            locked.details = details
+            locked.next_followup_at = None
+            locked.save(update_fields=["details", "next_followup_at", "updated_at"])
 
-        item = (
-            ContractDispatchBatchItem.objects.select_for_update(of=("self",))
-            .filter(contract_id=locked.pk)
-            .first()
-        )
-        if item is not None:
-            item.item_status = ContractDispatchBatchItem.ItemStatus.SIGNED
-            item.error_code = ""
-            item.error_message = ""
-            item.save(update_fields=["item_status", "error_code", "error_message", "updated_at"])
-            _refresh_batch_counts(item.batch_id)
+            item = (
+                ContractDispatchBatchItem.objects.select_for_update(of=("self",))
+                .filter(contract_id=locked.pk)
+                .first()
+            )
+            if item is not None:
+                item.item_status = ContractDispatchBatchItem.ItemStatus.SIGNED
+                item.error_code = ""
+                item.error_message = ""
+                item.save(
+                    update_fields=["item_status", "error_code", "error_message", "updated_at"]
+                )
+                _refresh_batch_counts(item.batch_id)
 
-        _advance_linked_business_state_on_signed(locked)
-        audit_services.record_business_operation(
-            actor=None,
-            action="employment_contract.word_pdf_archived",
-            object_type="employment_contract",
-            object_id=str(locked.pk),
-            after={
-                "person_id": details.get("person_id"),
-                "pdf_sha256": pdf_sha256,
-            },
-        )
+            _advance_linked_business_state_on_signed(locked)
+            audit_services.record_business_operation(
+                actor=None,
+                action="employment_contract.word_pdf_archived",
+                object_type="employment_contract",
+                object_id=str(locked.pk),
+                after={
+                    "person_id": details.get("person_id"),
+                    "pdf_sha256": pdf_sha256,
+                },
+            )
+    if orphan_path:
+        with suppress(Exception):
+            default_storage.delete(orphan_path)
+        return False
     return True
 
 
@@ -3382,6 +3474,11 @@ def claim_external_fadada_contract(
     )
     if onboarding is not None and onboarding.person_id not in (None, person.pk):
         raise HttpError(422, "入职记录与目标员工不匹配")
+    claimed_renewal_id = payload.get("renewal_id")
+    if claimed_renewal_id is not None:
+        early_renewal = ContractRenewal.objects.filter(pk=claimed_renewal_id).first()
+        if early_renewal is None or record_person_id(early_renewal.details or {}) != person.pk:
+            raise HttpError(422, "续签记录与目标员工不匹配")
     contact = _resolve_person_contact_identity(person=person, onboarding=onboarding)
     expected_mobile = contact["mobile"]
     signers = _extract_person_signers_from_detail(detail)
@@ -3441,13 +3538,17 @@ def claim_external_fadada_contract(
             raise HttpError(409, "该法大大任务编号已绑定系统合同，禁止重复认领")
 
         claimed_renewal: ContractRenewal | None = None
-        claimed_renewal_id = payload.get("renewal_id")
-        if isinstance(claimed_renewal_id, int):
+        if claimed_renewal_id is not None:
             claimed_renewal = (
                 ContractRenewal.objects.select_for_update(of=("self",))
                 .filter(pk=claimed_renewal_id)
                 .first()
             )
+            if (
+                claimed_renewal is None
+                or record_person_id(claimed_renewal.details or {}) != person.pk
+            ):
+                raise HttpError(422, "续签记录与目标员工不匹配")
 
         claimed_details: dict[str, Any] = {
             "source": WORD_PDF_SOURCE,
