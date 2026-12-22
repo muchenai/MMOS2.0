@@ -411,7 +411,6 @@ class ProjectPersonTypeIssue(Schema):
     employee_no: str
     person_name: str
     source_person_type: str
-    source_external_type: str = ""
     master_person_type: str
     work_type: str
     reason: str

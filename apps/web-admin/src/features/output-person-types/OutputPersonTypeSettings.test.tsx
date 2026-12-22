@@ -11,7 +11,7 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const fail = (status: number, detail: string) => ({ error: { detail }, response: new Response(null, { status }) });
 const row = { id: 1, code: 'EXTERNAL_1', billing_key: '方案一', name: '新方案名称', aliases: ['方案一'], enabled: true, notes: '备注', version: 3, updated_by_name: '合成管理员', updated_at: '2026-11-04T01:00:00Z' };
 const list = { items: [row], total: 1, revision: 8, can_manage: true };
-const preview = { id: 'a6aa582e-8bf2-4abd-a666-4ae93fc50c88', project_id: 3, project_name: '合成项目', registry_version: 8, total_count: 4, changed_count: 2, conflict_count: 1, unchanged_count: 1, affected_report_count: 6, items: [{ fact_id: 5, person_name: '合成待核对', work_date: '2026-10-01', source_type: '未知', source_external_type: '', before_kind: 'unknown', after_kind: 'unknown', type_name: '', reason: 'TYPE_UNRESOLVED', can_apply: false }], items_truncated: true, status: 'PREVIEWED', expires_at: '2099-11-04T01:30:00Z' };
+const preview = { id: 'a6aa582e-8bf2-4abd-a666-4ae93fc50c88', project_id: 3, project_name: '合成项目', registry_version: 8, total_count: 4, changed_count: 2, conflict_count: 1, unchanged_count: 1, affected_report_count: 6, items: [{ fact_id: 5, person_name: '合成待核对', work_date: '2026-10-01', source_type: '未知', before_kind: 'unknown', after_kind: 'unknown', type_name: '', reason: 'TYPE_UNRESOLVED', can_apply: false }], items_truncated: true, status: 'PREVIEWED', expires_at: '2099-11-04T01:30:00Z' };
 beforeEach(() => {
   vi.clearAllMocks();
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('reclassification-projects') ? { items: [{ id: 3, name: '合成项目', code: 'SYNTH-3' }], total: 1 } : list)));

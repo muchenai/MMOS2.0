@@ -36,7 +36,7 @@ ISSUES = {
     "unidentified_person": (
         "identity",
         "工号",
-        "内部人员工号，或外部人员类型及姓名或标识",
+        "内部人员工号，或外部人员的人员类型及姓名或标识",
         "补齐可识别的人员信息",
     ),
     "person_type_unknown": (
@@ -55,7 +55,7 @@ ISSUES = {
         "identity",
         "人员类型",
         "与人员身份一致的类型",
-        "核对工号、人员类型及外部人员类型",
+        "核对工号及人员类型",
     ),
     "missing_project_name": ("project", "项目名称", "当前项目名称", "补齐项目名称"),
     "invalid_project_name": (
@@ -139,7 +139,7 @@ def row_diagnostics(row, code, kind):
         work_date(raw.get("日期"), source_kind=kind)
     except RowError:
         issues.append(issue("invalid_date", raw))
-    for column in (*NUMBERS, "质检通过量"):
+    for column in NUMBERS:
         if column not in raw:
             continue
         try:
@@ -155,7 +155,7 @@ def row_diagnostics(row, code, kind):
         "确认状态": 32,
     }
     for column, value in raw.items():
-        if column in NUMBERS or column in {"质检通过量", "日期", "项目名称"}:
+        if column in NUMBERS or column in {"日期", "项目名称"}:
             continue
         if column in {"是否审核", "优秀绩效"} and isinstance(value, bool):
             continue

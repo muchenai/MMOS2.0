@@ -91,7 +91,7 @@ def test_unkeyed_type_error_excludes_only_older_facts_on_its_day(sync_fixture):
     original = ProjectOutputFact.objects.get(work_date=date(2026, 10, 10))
     f.sync(
         [
-            f.row(人员类型="内部", 外部人员类型="兼职"),
+            f.row(人员类型="兼职"),
             f.row(工作类型="质检", 产出量="7"),
             f.row(日期="2026-10-11"),
         ]
@@ -126,7 +126,7 @@ def test_operating_calculation_excludes_type_rejected_fact_and_recovers(sync_fix
     f.sync([f.row(有效产出量="10", 出勤工时="8")])
     f.sync(
         [
-            f.row(人员类型="外部", 外部人员类型="Unknown"),
+            f.row(人员类型="兼职"),
             f.row(日期="2026-10-11", 有效产出量="7", 出勤工时="4"),
         ]
     )
@@ -199,8 +199,7 @@ def test_type_rejection_scopes_by_retained_fact_not_changed_source_fields(
             integration.ProjectTableRow(
                 "r1",
                 f.row(
-                    人员类型="外部",
-                    外部人员类型="Unknown",
+                    人员类型="兼职",
                     确认状态="待确认",
                     日期="2026-10-11",
                     工作类型="质检",
@@ -228,7 +227,7 @@ def test_operating_type_exclusion_survives_same_source_config_version_change(syn
 
     f = sync_fixture
     f.sync([f.row(有效产出量="10")])
-    f.sync([f.row(人员类型="外部", 外部人员类型="Unknown")])
+    f.sync([f.row(人员类型="兼职")])
     f.config.version += 1
     f.config.save()
     report = SimpleNamespace(

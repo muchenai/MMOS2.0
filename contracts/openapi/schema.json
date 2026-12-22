@@ -58644,11 +58644,6 @@
             "title": "Employee No",
             "type": "string"
           },
-          "external_category": {
-            "default": "",
-            "title": "External Category",
-            "type": "string"
-          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -62899,10 +62894,6 @@
             "title": "Reason",
             "type": "string"
           },
-          "source_external_type": {
-            "title": "Source External Type",
-            "type": "string"
-          },
           "source_type": {
             "title": "Source Type",
             "type": "string"
@@ -62922,7 +62913,6 @@
           "person_name",
           "work_date",
           "source_type",
-          "source_external_type",
           "before_kind",
           "after_kind",
           "type_name",
@@ -80548,11 +80538,6 @@
           },
           "reason": {
             "title": "Reason",
-            "type": "string"
-          },
-          "source_external_type": {
-            "default": "",
-            "title": "Source External Type",
             "type": "string"
           },
           "source_person_type": {

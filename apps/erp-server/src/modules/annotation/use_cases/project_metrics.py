@@ -18,7 +18,6 @@ from .access import project_for_actor
 from .metric_output_people import filter_metric_people, metric_person
 from .output_access import output_project_allowed, output_sync_allowed
 from .output_effective_quantity import apply_effective_quantities
-from .output_person_types import source_field_value
 from .output_trial_scope import trial_output_filter
 from .project_metric_attendance import modern_metric_attendance, summarize_attendance
 from .project_metric_numbers import (
@@ -226,7 +225,6 @@ def project_person_type_issues(
         if classification.kind != "unknown":
             continue
         if offset <= count < offset + limit:
-            external_type = source_field_value(row, "外部人员类型")
             items.append(
                 {
                     "id": row.pk,
@@ -234,7 +232,6 @@ def project_person_type_issues(
                     "employee_no": row.employee_no,
                     "person_name": row.person.name if row.person_id else row.person_name,
                     "source_person_type": row.person_type,
-                    "source_external_type": external_type if isinstance(external_type, str) else "",
                     "master_person_type": row.person.person_type if row.person_id else "",
                     "work_type": row.work_type,
                     "reason": classification.reason,

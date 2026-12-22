@@ -11,7 +11,6 @@ ZERO_FIELDS = frozenset(
     {
         "attendance_hours",
         "settlement_hours",
-        "qc_passed_quantity",
         "output_quantity",
         "target_quantity",
         "inspected_quantity",

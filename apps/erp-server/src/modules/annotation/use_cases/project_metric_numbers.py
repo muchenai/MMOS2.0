@@ -244,7 +244,7 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
         )
         if not scoped:
             continue
-        for column in (*NUMBERS, "质检通过量"):
+        for column in NUMBERS:
             if column not in raw or not parse_number(raw[column])[1]:
                 continue
             for issue_day, ids in scoped.items():

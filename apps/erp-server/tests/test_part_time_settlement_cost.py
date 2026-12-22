@@ -677,8 +677,8 @@ def test_approval_is_counted_once_only_in_finance_across_three_external_output_r
     fixtures.configure.__wrapped__(settings)
     project, report = costs[2], costs[4]
     fact = ProjectOutputFact.objects.get(project=project, source_record_key="out")
-    fact.raw_fields = {"外部人员类型": "兼职"}
-    fact.save(update_fields=["raw_fields"])
+    fact.person_type = "兼职"
+    fact.save(update_fields=["person_type"])
     for key, work in [("external-trial", "试标"), ("second-part-time", "兼职")]:
         fact.pk, fact.source_record_key, fact.business_key, fact.work_type = None, key, key, work
         fact.save()
