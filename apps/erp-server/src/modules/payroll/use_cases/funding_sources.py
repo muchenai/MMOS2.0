@@ -62,6 +62,7 @@ from .salary_employment import (
     employment_spans,
     period_base_columns,
     retention_at_month,
+    retention_standard_amount,
     salary_segments,
     statutory_for_spans,
 )
@@ -366,6 +367,7 @@ def _income(
     pending,
     origins,
     spans,
+    retention_standard=None,
 ):
     """供数有某列即优先采纳，不和同一笔台账或保底重复相加。"""
     kind = spans[0].kind if len(spans) == 1 else None
@@ -390,6 +392,13 @@ def _income(
             if req and paid is not None:
                 if col == "AL" and "commute_standard" in facts:
                     amounts[col] = ratio_amount(facts["commute_standard"] * paid, req)
+                elif col == "AN" and retention_standard is not None:
+                    amounts[col] = prorated_allowance(
+                        eligible=True,
+                        required_days=req,
+                        paid_days=paid,
+                        monthly_amount=retention_standard,
+                    )
                 else:
                     amounts[col] = prorated_allowance(
                         eligible=True, required_days=req, paid_days=paid
@@ -446,6 +455,7 @@ def _income(
 def collect(month, prior, extras):
     end = month.replace(day=monthrange(month.year, month.month)[1])
     work, paid_dates = payroll_calendar_dates(month, end)
+    retention_standard = retention_standard_amount(month)
     cycle = PayrollAttendanceCycle.objects.filter(month=month).first()
     sealed = bool(cycle and cycle.status == "SEALED" and cycle.sealed_at)
     fusion = {r.person_id: r for r in cycle.fusion_rows.all()} if cycle else {}
@@ -767,6 +777,7 @@ def collect(month, prior, extras):
             pending,
             origins,
             spans,
+            retention_standard=retention_standard,
         )
         amounts.update(AF=perf, AG=extra)
         known_gross = rounded_sum(amounts.values()) if base or any(amounts.values()) else None

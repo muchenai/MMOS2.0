@@ -273,16 +273,30 @@ def salary_totals(columns: Mapping[str, object]) -> dict[str, Decimal]:
         return {"AU": taxable, "BA": withheld, "BB": net}
 
 
-def prorated_allowance(*, eligible: bool, required_days: Number, paid_days: Number) -> Decimal:
-    """AL 通勤与 AN 稳岗分别传各自的已核资格，按 500 × O / L 折算。"""
+def prorated_allowance(
+    *,
+    eligible: bool,
+    required_days: Number,
+    paid_days: Number,
+    monthly_amount: Number = 500,
+) -> Decimal:
+    """AL 通勤与 AN 稳岗分别传各自的已核资格与月标准额，按 标准额 × O / L 折算。
+
+    稳岗月标准额取当月生效的稳岗政策（见 ``salary_employment.retention_standard_amount``）；
+    未传时保持原 500 元口径。
+    """
     if not isinstance(eligible, bool):
         raise ValueError("补贴资格未知，应提供明确的 True 或 False")
     with _calculation():
         required = _required_days(required_days)
         paid = _number(paid_days, "O 计薪天数", nonnegative=True)
+        standard = _number(monthly_amount, "补贴月标准额", nonnegative=True)
+        if standard == standard.to_integral_value():
+            # 政策表存 500.00；整数金额按整数参与运算，输出精度与原 500 口径一致。
+            standard = Decimal(int(standard))
         if paid > required:
             raise ValueError("O 计薪天数不能超过 L 应出勤天数")
-        return ratio_amount(Decimal(500) * paid, required) if eligible else _ZERO
+        return ratio_amount(standard * paid, required) if eligible else _ZERO
 
 
 def trimmed_manager_mean(positive_manager_totals: Iterable[Number]) -> Decimal:

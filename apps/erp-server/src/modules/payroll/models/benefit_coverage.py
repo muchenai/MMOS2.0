@@ -236,7 +236,11 @@ class CoverageFundContribution(CoverageRecord):
 
 
 class CoverageRuleConfig(CoverageRecord):
-    """公积金与雇主责任险月度办理规则数据库配置（自动顺延至后续月份，支持环境变量显式覆写）。"""
+    """公积金与雇主责任险月度办理规则数据库配置（自动顺延至后续月份）。
+
+    以这里发布的规则为准；环境变量 PAYROLL_BENEFIT_COVERAGE_CONFIG
+    只在本月没有已发布规则时作初始化。
+    """
 
     kind = models.CharField(max_length=12, choices=(("FUND", "公积金"), ("LIABILITY", "责任险")))
     effective_from_month = models.DateField()

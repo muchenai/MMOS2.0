@@ -158,8 +158,12 @@ def finish_trial_columns(
     eligible_period,
     labor_wages=(),
     split_tax=None,
+    retention_standard=None,
 ):
-    """先出 AU 再用已确认 AV/AZ 和映射过的五险出 BB。缺少来源不折算为零。"""
+    """先出 AU 再用已确认 AV/AZ 和映射过的五险出 BB。缺少来源不折算为零。
+
+    retention_standard：当月稳岗月标准额（调用方按工资月解析一次传入）；不传时沿用 500。
+    """
     for k, value in facts.values.items():
         if not k.endswith("_eligible"):
             columns[k] = value if isinstance(value, _Quotient) else format(value, "f")
@@ -173,8 +177,11 @@ def finish_trial_columns(
                 issues.append("稳岗资格已达标，但本月档案入档事实不足，不自动发放。")
                 continue
             elif columns["L"] is not None and columns["O"] is not None:
+                standard = {}
+                if col == "AN" and retention_standard is not None:
+                    standard = {"monthly_amount": retention_standard}
                 result = prorated_allowance(
-                    eligible=True, required_days=columns["L"], paid_days=columns["O"]
+                    eligible=True, required_days=columns["L"], paid_days=columns["O"], **standard
                 )
             else:
                 continue
