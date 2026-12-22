@@ -676,7 +676,7 @@ function ContractBatchDispatchModalBody({
           if (row.blocked) {
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <Tag color="error">异常阻断</Tag>
+                <Tag color="error">暂不可发送</Tag>
                 <Typography.Text type="danger" style={{ fontSize: 12 }}>
                   {(row.blockers ?? []).join('；')}
                 </Typography.Text>
@@ -796,11 +796,11 @@ function ContractBatchDispatchModalBody({
           size="small"
           current={step}
           items={[
-            { title: '1. 选择模板' },
-            { title: '2. 选择与核对人员' },
-            { title: '3. 逐人核对与批量补填' },
-            { title: '4. 首人样例预览' },
-            { title: '5. 发送结果' },
+            { title: '选择模板' },
+            { title: '选择人员' },
+            { title: '核对与补填' },
+            { title: '预览合同效果' },
+            { title: '发送结果' },
           ]}
         />
 
@@ -814,8 +814,8 @@ function ContractBatchDispatchModalBody({
               value={selectionMode}
               onChange={e => setSelectionMode(e.target.value)}
               options={[
-                { value: 'RULE_MATCHED', label: '按合同发送规则自动预匹配（推荐）' },
-                { value: 'UNIFIED_TEMPLATE', label: '指定统一已发布合同模板' },
+                { value: 'RULE_MATCHED', label: '按规则自动匹配模板（推荐）' },
+                { value: 'UNIFIED_TEMPLATE', label: '手动指定同一份合同模板' },
               ]}
             />
             {selectionMode === 'UNIFIED_TEMPLATE' && (
@@ -835,8 +835,8 @@ function ContractBatchDispatchModalBody({
             <Alert
               type="info"
               showIcon
-              title="安全发单说明"
-              description="系统严格锁定已发布不可变模板版本与签约主体静默签授权；未命中规则或主体未授权将显式阻断，绝不隐式回退旧模板或母公司公章。"
+              title="发送说明"
+              description="仅使用已发布的正式合同模板，并按员工对应公司自动盖章；如未匹配到模板或公司未开通自动盖章，系统将直接提示拦截，不会误用其他模板或错误公章。"
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <Button onClick={onClose}>取消</Button>
@@ -1021,7 +1021,7 @@ function ContractBatchDispatchModalBody({
                   void runPreflight(overridesByKey, templateOverrideByKey, () => setStep(2));
                 }}
               >
-                下一步：预检与逐人核对
+                下一步：核对人员信息
               </Button>
             </div>
           </div>
@@ -1077,7 +1077,7 @@ function ContractBatchDispatchModalBody({
                   loading={preflightMut.pending}
                   onClick={() => void runPreflight()}
                 >
-                  重新预检并重算联动字段
+                  重新核对
                 </Button>
               </div>
               {preflight && (
@@ -1110,13 +1110,13 @@ function ContractBatchDispatchModalBody({
               <Alert
                 type="warning"
                 showIcon
-                title={`有 ${preflight?.blocked_count} 名人员未通过预检`}
+                title={`有 ${preflight?.blocked_count} 名人员信息未通过核对`}
                 description={
                   <Checkbox
                     checked={skipBlocked}
                     onChange={e => setSkipBlocked(e.target.checked)}
                   >
-                    跳过异常行（共 {preflight?.blocked_count} 人）并仅发送其余 {preflight?.sendable_count} 名合规人员
+                    跳过暂不可发送人员（{preflight?.blocked_count} 人），仅发送其余 {preflight?.sendable_count} 人
                   </Checkbox>
                 }
               />
@@ -1154,7 +1154,7 @@ function ContractBatchDispatchModalBody({
                   });
                 }}
               >
-                下一步：首人样例预览
+                下一步：预览合同效果
               </Button>
             </div>
           </div>
@@ -1254,7 +1254,7 @@ function ContractBatchDispatchModalBody({
             <Alert
               type="success"
               showIcon
-              title={`批量发送批次 #${batchResult.id} 已创建`}
+              title={`批量发送任务 #${batchResult.id} 已创建`}
               description={`总计 ${batchResult.total_count} 人：排队 ${batchResult.queued_count}、已发送 ${batchResult.dispatched_count}、已签 ${batchResult.signed_count}、失败 ${batchResult.failed_count}、待核对 ${batchResult.needs_review_count}、已跳过 ${batchResult.skipped_count}。`}
               action={
                 <Button size="small" loading={refreshBatchMut.pending} onClick={() => void handleRefreshResult()}>

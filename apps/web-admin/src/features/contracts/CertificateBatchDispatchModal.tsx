@@ -406,7 +406,7 @@ function CertificateBatchDispatchModalInner({
       return next;
     });
     markStep3Dirty();
-    message.success('已按规则填入，进入下一步或点击「重新预检」时将自动刷新状态');
+    message.success('已按规则填入，进入下一步或点击「重新核对」时将自动刷新状态');
   }
 
   function handleApplyPasteColumn() {
@@ -430,7 +430,7 @@ function CertificateBatchDispatchModalInner({
     markStep3Dirty();
     setPasteColOpen(false);
     setPasteColRaw('');
-    message.success('已按行号对齐填入（空行已原位保留），请点击「重新预检」或直接进入预览');
+    message.success('已按行号对齐填入（空行已原位保留），请点击「重新核对」或直接进入预览');
   }
 
   async function runSamplePreview(sampleItemKey?: string) {
@@ -549,11 +549,11 @@ function CertificateBatchDispatchModalInner({
         current={step}
         style={{ marginBottom: 16 }}
         items={[
-          { title: '1. 选证明模板' },
-          { title: '2. 选人与粘贴名单' },
-          { title: '3. 逐人核对与填报' },
-          { title: '4. 成品样例预览' },
-          { title: '5. 批量推送结果' },
+          { title: '选证明模板' },
+          { title: '选人与粘贴名单' },
+          { title: '逐人核对与填报' },
+          { title: '成品样例预览' },
+          { title: '批量推送结果' },
         ]}
       />
 
@@ -754,7 +754,7 @@ function CertificateBatchDispatchModalInner({
               loading={preflightMut.pending}
               onClick={() => void runPreflight(true)}
             >
-              下一步：逐人预检与核对
+              下一步：核对人员信息
             </Button>
           </div>
         </div>
@@ -821,7 +821,7 @@ function CertificateBatchDispatchModalInner({
                 </Button>
               )}
               <Button size="small" loading={preflightMut.pending} onClick={() => void runPreflight(false)}>
-                重新预检
+                重新核对
               </Button>
             </Space>
           </div>
@@ -987,7 +987,7 @@ function CertificateBatchDispatchModalInner({
                 },
               })),
               {
-                title: '预检状态',
+                title: '核对状态',
                 width: 210,
                 render: (_, r) => {
                   if (r.skip) return <Tag>已标记跳过</Tag>;
@@ -1071,7 +1071,7 @@ function CertificateBatchDispatchModalInner({
             description={
               preflight.skipped_count + (skipBlocked ? preflight.blocked_count : 0) > 0
                 ? `本次将跳过 ${preflight.skipped_count + (skipBlocked ? preflight.blocked_count : 0)} 条跳过/异常记录，仅发送核验通过的人员。`
-                : '所有已选人员均通过预检与企业飞书账号核验。'
+                : '所有已选人员均通过核对与企业飞书账号核验。'
             }
           />
           <Space>

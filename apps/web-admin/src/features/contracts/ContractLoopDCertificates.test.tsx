@@ -334,7 +334,7 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
     });
 
     // Step 2 -> Step 3
-    fireEvent.click(screen.getByRole('button', { name: '下一步：逐人预检与核对' }));
+    fireEvent.click(screen.getByRole('button', { name: '下一步：核对人员信息' }));
     await waitFor(() => {
       expect(screen.getByText('已核验 u_em***hr')).toBeTruthy();
     });
@@ -620,7 +620,7 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     });
     fireEvent.change(fileInput, { target: { files: [docxFile] } });
-    fireEvent.click(screen.getByRole('button', { name: '上传并体检' }));
+    fireEvent.click(screen.getByRole('button', { name: '上传并检查' }));
 
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledTimes(1);

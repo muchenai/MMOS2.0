@@ -138,7 +138,7 @@ export function ContractDispatchBatchesTab({
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {canDispatch && onOpenExternalClaim && (
-            <Button onClick={onOpenExternalClaim}>认领法大大外部合同</Button>
+            <Button onClick={onOpenExternalClaim}>关联法大大已有合同</Button>
           )}
           {canDispatch && onOpenNewBatch && (
             <Button type="primary" onClick={onOpenNewBatch}>
@@ -169,7 +169,7 @@ export function ContractDispatchBatchesTab({
             showSizeChanger: false,
             onChange: nextPage => setPage(nextPage),
           }}
-          locale={{ emptyText: '暂无批量发送批次记录' }}
+          locale={{ emptyText: '暂无批量发送记录' }}
           columns={[
             { title: '批次编号', dataIndex: 'id', width: 96, render: v => `#${v}` },
             {

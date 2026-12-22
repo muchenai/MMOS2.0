@@ -206,7 +206,7 @@ export function OnboardingContracts({
         <Button type="primary" onClick={onOpenBatchDispatch}>批量发送合同</Button>
       )}
       {canDispatchContracts && onOpenExternalClaim && (
-        <Button onClick={onOpenExternalClaim}>认领法大大外部合同</Button>
+        <Button onClick={onOpenExternalClaim}>关联法大大已有合同</Button>
       )}
       {canReadHistory && <Button onClick={() => setHistoryOpen(true)}>历史合同</Button>}
       {canExport && <Button loading={exporting.pending}

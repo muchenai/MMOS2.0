@@ -19,6 +19,7 @@ import { OnboardingContracts } from './ContractsPage';
 import { ExternalFadadaClaimModal } from './ExternalFadadaClaimModal';
 import { HistoricalContractsDrawer } from './HistoricalContractsDrawer';
 import { SchoolDocumentsTab } from './SchoolDocumentsTab';
+import './contracts.css';
 
 export interface HrContractsWorkspaceProps {
   navigate: (path: string) => void;
@@ -109,7 +110,7 @@ export function HrContractsWorkspace({
     if (canDispatchContracts || canReadHistory) {
       tabs.push({
         key: 'batches',
-        label: '批量发送批次',
+        label: '批量发送记录',
         children: (
           <ContractDispatchBatchesTab
             key={batchesVersion}
@@ -126,7 +127,7 @@ export function HrContractsWorkspace({
       tabs.push(
         {
           key: 'intern-retentions',
-          label: '实习留任草稿',
+          label: '实习留任管理',
           children: (
             <ContractInternRetentionTab
               key={retentionVersion}
@@ -141,7 +142,7 @@ export function HrContractsWorkspace({
         },
         {
           key: 'part-time-exceptions',
-          label: '兼职例外待审',
+          label: '兼职合同审批',
           children: (
             <ContractPartTimeExceptionsTab
               key={partTimeVersion}
@@ -156,7 +157,7 @@ export function HrContractsWorkspace({
         },
         {
           key: 'special-scenarios',
-          label: '专项办理与补录',
+          label: '合同变更与补录',
           children: (
             <ContractSpecialScenariosTab
               canDispatch={canDispatchContracts}
@@ -190,7 +191,7 @@ export function HrContractsWorkspace({
         },
         {
           key: 'entities',
-          label: '签约主体电子签配置',
+          label: '签约主体设置',
           children: <ContractSigningEntitiesTab canManage={canManageTemplates} />,
         },
       );
@@ -313,8 +314,9 @@ export function HrContractsWorkspace({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
+    <div className="hr-contracts-workspace">
       <Tabs
+        style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}
         activeKey={resolvedKey}
         onChange={nextKey => {
           setActiveKey(nextKey);

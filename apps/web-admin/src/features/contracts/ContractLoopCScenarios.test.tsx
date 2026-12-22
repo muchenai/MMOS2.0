@@ -140,7 +140,7 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     );
 
     expect(await screen.findByText('跨公司换签分体独立用章红线（§1.3）')).toBeVisible();
-    expect(screen.getByRole('button', { name: '预检双文书与主体用章' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '核对解除协议与新合同信息' })).toBeVisible();
 
     // Switch to 社保专项确认书 tab
     fireEvent.click(screen.getByRole('tab', { name: '社保专项确认书' }));
@@ -190,7 +190,7 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
       </ConfigProvider>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: '提报纯兼职例外签约' }));
+    fireEvent.click(await screen.findByRole('button', { name: '申请兼职签约' }));
     const modal = await screen.findByRole('dialog');
     // Strictly NO direct dispatch or seal buttons in PM UI
     expect(within(modal).queryByRole('button', { name: /发合同|发送电子合同|盖章|签章/ })).not.toBeInTheDocument();
@@ -474,7 +474,7 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     const newTplOpts = await screen.findAllByText('B公司新劳动合同模板（劳动合同）');
     fireEvent.click(newTplOpts[newTplOpts.length - 1]!);
 
-    fireEvent.click(screen.getByRole('button', { name: '预检双文书与主体用章' }));
+    fireEvent.click(screen.getByRole('button', { name: '核对解除协议与新合同信息' }));
     expect(await screen.findByText('文书一：原公司 A 解除协议')).toBeVisible();
     expect(screen.getByText('文书二：新公司 B 新劳动合同')).toBeVisible();
     expect(screen.getByText('A公司解除协议模板（v2）')).toBeVisible();
@@ -488,7 +488,7 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     expect(screen.getByRole('button', { name: '确认发起跨公司双文书' })).toBeDisabled();
 
     // Re-preflight and dispatch -> persistent result card appears
-    fireEvent.click(screen.getByRole('button', { name: '预检双文书与主体用章' }));
+    fireEvent.click(screen.getByRole('button', { name: '核对解除协议与新合同信息' }));
     expect(await screen.findByText('文书一：原公司 A 解除协议')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '确认发起跨公司双文书' }));
     expect(await screen.findByText('跨公司换签双文书发起结果')).toBeVisible();
@@ -621,7 +621,7 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     );
 
     // 1) Clicking preflight on empty form handles validation rejection cleanly without API call
-    fireEvent.click(await screen.findByRole('button', { name: '预检双文书与主体用章' }));
+    fireEvent.click(await screen.findByRole('button', { name: '核对解除协议与新合同信息' }));
     expect(await screen.findByText('请输入员工 ID')).toBeVisible();
     expect(post).not.toHaveBeenCalled();
 
@@ -640,12 +640,12 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     const newOpts = await screen.findAllByText('B公司新劳动合同模板（劳动合同）');
     fireEvent.click(newOpts[newOpts.length - 1]!);
 
-    fireEvent.click(screen.getByRole('button', { name: '预检双文书与主体用章' }));
+    fireEvent.click(screen.getByRole('button', { name: '核对解除协议与新合同信息' }));
     expect(await screen.findByText('文书一：原公司 A 解除协议')).toBeVisible();
     expect(screen.getByRole('button', { name: '确认发起跨公司双文书' })).not.toBeDisabled();
 
     // 3) Second preflight fails -> stale ccPlan cleared & confirm disabled; editing clears error
-    fireEvent.click(screen.getByRole('button', { name: '预检双文书与主体用章' }));
+    fireEvent.click(screen.getByRole('button', { name: '核对解除协议与新合同信息' }));
     expect(await screen.findByText('主体签章配置失效')).toBeVisible();
     expect(screen.queryByText('文书一：原公司 A 解除协议')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '确认发起跨公司双文书' })).toBeDisabled();

@@ -128,7 +128,7 @@ export function ContractPartTimeExceptionsTab({
       () => contractScenariosApi.reviewPartTimeException(reviewing.id, payload),
       () => {
         message.success(
-          values.decision === 'APPROVE' ? '已批准该纯兼职例外提报' : '已驳回该纯兼职例外提报',
+          values.decision === 'APPROVE' ? '已批准该兼职签约申请' : '已驳回该兼职签约申请',
         );
         form.resetFields();
         reviewMut.reset();
@@ -140,7 +140,7 @@ export function ContractPartTimeExceptionsTab({
 
   const columns: ColumnsType<PartTimeException> = [
     { title: '提报项目', dataIndex: 'project_name', width: 170, ellipsis: true },
-    { title: '外部签署人', dataIndex: 'signer_name', width: 110 },
+    { title: '兼职姓名', dataIndex: 'signer_name', width: 110 },
     {
       title: '外部人员编号',
       dataIndex: 'external_subject_code',
@@ -157,7 +157,7 @@ export function ContractPartTimeExceptionsTab({
           <Tag color="warning">待补齐证件/手机</Tag>
         ),
     },
-    { title: '拟签首签甲方', dataIndex: 'company_name', width: 170, render: v => v || '待人事指定' },
+    { title: '签约公司', dataIndex: 'company_name', width: 170, render: v => v || '待人事指定' },
     {
       title: '报酬标准',
       width: 130,
@@ -215,15 +215,28 @@ export function ContractPartTimeExceptionsTab({
   const companies = (optionsState.data?.companies ?? []) as Array<{ id: number; name: string }>;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gap: 12,
+        width: '100%',
+        maxWidth: '100%',
+        minWidth: 0,
+      }}
+    >
       <Alert
         type="info"
         showIcon
-        title="纯兼职例外签约审批红线"
-        description="纯兼职默认不自动签合同；仅由项目经理在所辖项目内提报后，由人事核实外部人员身份与首签甲方公司并批准，再发起兼职协议（绝不创建假内部候选人或内部员工档案）。"
+        title="兼职签约审批说明"
+        description="外部兼职默认不自动发送合同；由项目经理提交签约申请、人事核实身份与签约公司并审批通过后，再发起兼职协议签署。"
       />
 
-      <Card size="small">
+      <Card
+        size="small"
+        style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}
+        styles={{ body: { minWidth: 0, maxWidth: '100%' } }}
+      >
         <div
           style={{
             display: 'flex',
@@ -231,11 +244,14 @@ export function ContractPartTimeExceptionsTab({
             gap: 8,
             alignItems: 'center',
             justifyContent: 'space-between',
+            width: '100%',
+            maxWidth: '100%',
+            minWidth: 0,
             marginBottom: 12,
           }}
         >
           <Select
-            aria-label="筛选兼职例外状态"
+            aria-label="筛选兼职签约状态"
             placeholder="提报状态"
             allowClear
             style={{ width: 160 }}
@@ -281,7 +297,7 @@ export function ContractPartTimeExceptionsTab({
 
       <Drawer
         open={Boolean(reviewing)}
-        title={reviewing ? `审核纯兼职例外提报：${reviewing.signer_name}` : '审核纯兼职例外提报'}
+        title={reviewing ? `审批兼职签约申请：${reviewing.signer_name}` : '审批兼职签约申请'}
         size={520}
         onClose={closeDrawer}
         destroyOnHidden

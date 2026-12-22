@@ -53,8 +53,8 @@ function ExternalFadadaClaimModalBody({
       res => {
         message.success(
           res.archived
-            ? `已认领并自动归档外部法大大合同 #${res.contract_id}`
-            : `已认领外部法大大合同 #${res.contract_id}，将由后台轮询自动同步签署结果`,
+            ? `已关联并自动归档法大大合同 #${res.contract_id}`
+            : `已关联法大大合同 #${res.contract_id}，系统将自动持续同步签署结果`,
         );
         onClaimed?.(res);
         onClose();
@@ -65,8 +65,8 @@ function ExternalFadadaClaimModalBody({
   return (
     <Modal
       open
-      title="认领法大大外部合同"
-      okText="核验并认领"
+      title="关联法大大已有合同"
+      okText="确认关联"
       cancelText="取消"
       confirmLoading={claimMut.pending}
       onCancel={() => {
@@ -80,7 +80,7 @@ function ExternalFadadaClaimModalBody({
         <Alert
           type="info"
           showIcon
-          title="严格三要素实时核验"
+          title="关联前自动核对"
           description="系统将实时查询法大大签署任务详情，核验：① 任务归属企业与已启用签约主体一致；② 任务编号全局未重复绑定；③ 签署人姓名与手机号匹配目标员工。"
         />
         {peopleState.error && (
@@ -112,8 +112,8 @@ function ExternalFadadaClaimModalBody({
           </Form.Item>
           <Form.Item
             name="sign_task_id"
-            label="法大大签署任务编号（signTaskId）"
-            rules={[{ required: true, whitespace: true, message: '请输入法大大签署任务编号' }]}
+            label="法大大签署编号"
+            rules={[{ required: true, whitespace: true, message: '请输入法大大签署编号' }]}
           >
             <Input placeholder="例如 1700000000000000000" maxLength={128} />
           </Form.Item>
@@ -130,18 +130,18 @@ function ExternalFadadaClaimModalBody({
           </div>
           <Form.Item
             name="reason"
-            label="认领原因与核对依据"
-            rules={[{ required: true, whitespace: true, message: '请填写认领原因与核对依据' }]}
+            label="关联说明"
+            rules={[{ required: true, whitespace: true, message: '请填写关联说明' }]}
           >
             <Input.TextArea
               rows={3}
               maxLength={500}
-              placeholder="例如：系统发起超时后在法大大后台核实任务已生成，认领回填系统台账"
+              placeholder="例如：在法大大后台直接发起的合同，现补充关联到系统台账"
             />
           </Form.Item>
         </Form>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          若任务在法大大已签署完成，认领成功后将立即下载原件 PDF 归档至系统；若尚在签署中，将自动接入回调与 5 分钟轮询。
+          若合同已在法大大签署完成，关联后将自动下载原件归档；若仍在签署中，系统将自动持续同步签署进度。
         </Typography.Text>
       </div>
     </Modal>

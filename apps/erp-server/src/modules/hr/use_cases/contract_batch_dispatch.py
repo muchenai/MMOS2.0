@@ -882,8 +882,8 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
             or not (entity_cfg.default_seal_id or "").strip()
         ):
             blockers.append(
-                f"签约主体「{company_obj.organization_name}」未启用法大大电子签或未授权静默盖章，"
-                "请先在签约主体配置页完成授权（严禁回退母公司公章）"
+                f"签约公司「{company_obj.organization_name}」尚未开通电子签自动盖章，"
+                "请先在「签约主体设置」中完成配置"
             )
 
         department_id = person.organization_id if person else None
@@ -1012,7 +1012,7 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                 chosen_template = matched_rule.template
             else:
                 blockers.append(
-                    "UNMATCHED：未命中任何已启用合同发送规则，请配置规则或手动改选模板（严禁回退旧模板）"
+                    "未自动匹配到合同模板，请点击右侧「切换模板」手动选择，或先在「合同发送规则」中配置"
                 )
 
         template_version: ContractTemplateVersion | None = (

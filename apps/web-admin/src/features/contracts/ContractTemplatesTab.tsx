@@ -769,7 +769,7 @@ export function ContractTemplatesTab({
       <Modal
         open={createOpen}
         destroyOnHidden
-        title="新建合同模板（上传 v1 Word 底稿）"
+        title="新建合同模板"
         width={680}
         onCancel={closeCreateModal}
         footer={
@@ -781,7 +781,7 @@ export function ContractTemplatesTab({
                 loading={createMut.pending}
                 onClick={() => void handleCreateSubmit()}
               >
-                上传并体检
+                上传并检查
               </Button>
             )}
           </Space>
@@ -837,7 +837,7 @@ export function ContractTemplatesTab({
             <Form.Item label="加盖企业骑缝章" name="enable_cross_page_seal" valuePropName="checked">
               <Switch />
             </Form.Item>
-            <Form.Item label="允许批量发单手动选用" name="allow_manual_select" valuePropName="checked">
+            <Form.Item label="允许批量发送时手动选择" name="allow_manual_select" valuePropName="checked">
               <Switch />
             </Form.Item>
           </div>
@@ -1062,7 +1062,7 @@ export function ContractTemplatesTab({
                 <Form.Item label="骑缝章纵坐标比例" name="position_y_ratio">
                   <InputNumber min={0.05} max={0.95} step={0.05} style={{ width: '100%' }} />
                 </Form.Item>
-                <Form.Item label="允许批量发单手动选用" name="allow_manual_select" valuePropName="checked">
+                <Form.Item label="允许批量发送时手动选择" name="allow_manual_select" valuePropName="checked">
                   <Switch />
                 </Form.Item>
               </div>

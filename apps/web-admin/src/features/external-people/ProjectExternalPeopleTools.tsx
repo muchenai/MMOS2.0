@@ -17,7 +17,7 @@ export function ProjectExternalPeopleTools({ projectId, onDenied, onApplied }: {
   if (capabilityDenied) return null;
   return <Flex wrap gap={8}>
     {state.data?.can_reconcile && <Button onClick={() => setOpen(true)}>历史外部人员补齐</Button>}
-    {state.data?.can_submit_part_time_exception && <Button onClick={() => setPtOpen(true)}>提报纯兼职例外签约</Button>}
+    {state.data?.can_submit_part_time_exception && <Button onClick={() => setPtOpen(true)}>申请兼职签约</Button>}
     {state.error && <ResourceState error={state.error} reload={state.reload} />}
     {open && state.data?.can_reconcile && <ReconcileDialog key={projectId} projectId={projectId} onClose={() => setOpen(false)} onDenied={error => { setOpen(false); state.deny(error); if (error instanceof ApiError && error.status === 401) onDenied(error); }} onApplied={() => { setOpen(false); onApplied(); }} />}
     {ptOpen && state.data?.can_submit_part_time_exception && <PartTimeExceptionSubmitDialog key={`pt-${projectId}`} projectId={projectId} onClose={() => setPtOpen(false)} onDenied={error => { setPtOpen(false); state.deny(error); if (error instanceof ApiError && error.status === 401) onDenied(error); }} />}
@@ -74,7 +74,7 @@ function PartTimeExceptionSubmitDialog({
         }),
       res => {
         if (res.created_count > 0) {
-          message.success("已提报至人事审核（纯兼职例外签约需由人事核实并发起签署）");
+          message.success("已提报至人事审核（兼职签约申请需由人事核实并发起签署）");
           onClose();
         } else if (res.duplicate_count > 0) {
           message.warning(res.results?.[0]?.message || "该项目已存在同一人员待审提报");
@@ -88,7 +88,7 @@ function PartTimeExceptionSubmitDialog({
   return (
     <Modal
       open
-      title="提报纯兼职例外签约"
+      title="申请兼职签约"
       okText="提交人事审核"
       cancelText="取消"
       confirmLoading={mutation.pending}
@@ -102,7 +102,7 @@ function PartTimeExceptionSubmitDialog({
         showIcon
         style={{ marginBottom: 12 }}
         title="仅提报待人事审核，无直接发合同或电子签章权限"
-        description="纯兼职默认免签；提报后将进入人事「兼职例外待审」队列，由人事核实身份与首签甲方后再决定是否发放兼职协议，不会创建内部候选人或员工档案。"
+        description="纯兼职默认免签；提报后将进入人事「兼职合同审批」队列，由人事核实身份与首签甲方后再决定是否发放兼职协议，不会创建内部候选人或员工档案。"
       />
       {extState.error && (
         <Alert type="error" showIcon title={extState.error.message} style={{ marginBottom: 12 }} />
