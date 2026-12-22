@@ -26,12 +26,16 @@ BJ = ZoneInfo("Asia/Shanghai")
 
 
 def _output_role(work_types):
-    """Map an observed output type to a stable project-member role."""
+    """Map an observed output type to a stable project-member execution role.
+
+    做过质检/审核的人记为执行角色 QC（质检员）。QA（质控组长）只来自 ProjectRoleAssignment
+    的显式指派，成员角色不使用 QA，以免在名单和提成中与之混淆。
+    """
     values = {value.strip() for value in work_types if isinstance(value, str) and value.strip()}
     if "试标" in values:
         return "TRIAL_PARTICIPANT"
     if values & {"质检", "审核"}:
-        return "QA"
+        return "QC"
     if "标注" in values:
         return "ANNOTATOR"
     return "MEMBER"

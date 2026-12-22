@@ -24,6 +24,7 @@ from .access import project_for_actor, require_project_operation, visible_projec
 
 ROLE_LABELS = {
     "ANNOTATOR": "标注员",
+    "QC": "质检员",
     "TRIAL_PARTICIPANT": "试标人员",
     "PM": "PM",
     "PA": "PA",
