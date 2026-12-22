@@ -23,6 +23,8 @@ class PdfResourceLoader {
         `../../node_modules/pdfjs-dist/${directories[kind]}/${filename}`
       ];
     if (!url) throw new Error("PDF resource unavailable");
+    // 读取随前端打包的 pdf.js 静态资源（cmap、字体、wasm），不是 ERP 接口。
+    // eslint-disable-next-line no-restricted-globals
     const response = await fetch(url, { credentials: "same-origin" });
     if (!response.ok) throw new Error("PDF resource unavailable");
     return new Uint8Array(await response.arrayBuffer());
