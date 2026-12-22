@@ -30,6 +30,10 @@ DELIVERY_LINES = frozenset(
     }
 )
 EDIT_PERMISSION = "hr.maintain_monthly_cost_label"
+# 与 payroll.PayrollCostGradeLog.SourceMode 取值一致；PAYROLL 为未细分来源的兼容默认值。
+PAYROLL_WRITE_SOURCES = frozenset(
+    {"PAYROLL", "AUTO_STANDARD", "SPECIAL_PLAN", "SPECIAL_PLAN_EXPIRED"}
+)
 
 
 def current_label_month():
@@ -128,15 +132,22 @@ def _save(row, before, changes):
     return _projection(row)
 
 
-def _finish_changes(changes, month, *, actor=None, batch_id=None):
+def _finish_changes(
+    changes, month, *, actor=None, batch_id=None, write_source=None, invalidate=True
+):
     from modules.annotation.services import invalidate_person_cost_labels
 
     # Source corrections hidden by a manual label do not affect project pricing.
-    people = {
-        after["person_id"]
-        for _, before, after in changes
-        if (before["label"], before["pending"]) != (after["label"], after["pending"])
-    }
+    # Labels outside the priced standard set are audited without recalculating projects.
+    people = (
+        {
+            after["person_id"]
+            for _, before, after in changes
+            if (before["label"], before["pending"]) != (after["label"], after["pending"])
+        }
+        if invalidate
+        else set()
+    )
     ends = (
         dict(
             PersonMonthlyCostLabel.objects.filter(person_id__in=people, month__gt=month)
@@ -157,6 +168,8 @@ def _finish_changes(changes, month, *, actor=None, batch_id=None):
     for row_id, before, after in changes:
         if batch_id is not None:
             after["batch_id"] = batch_id
+        if write_source is not None:
+            after["write_source"] = write_source
         if after["person_id"] in people:
             impact = impacts[ends.get(after["person_id"])]
             if batch_id is None:
@@ -269,12 +282,23 @@ def apply_payroll_monthly_cost_label(
     label: str,
     actor=None,
     allow_special: bool = False,
+    expected_version: int | None = None,
+    source: str = "PAYROLL",
 ) -> dict:
-    """由薪资档案标准变更或特殊成本方案受控写入员工月度成本标签，维持跨模块单向边界。"""
+    """由薪资档案标准变更或特殊成本方案受控写入员工月度成本标签，维持跨模块单向边界。
+
+    expected_version: 调用方读到的当月生效版本（``monthly_cost_labels`` 返回的 ``version``）。
+        传入后若人事已改过该月标签则返回 409，避免静默覆盖；后台自动回退可不传。
+    source: 写入来源，记入业务留痕 ``after.write_source``，取值见 ``PAYROLL_WRITE_SOURCES``。
+    返回值与 ``person_monthly_cost_label`` 相同的投影结构。
+    """
     from modules.payroll.services import december_cost_labels
 
+    if source not in PAYROLL_WRITE_SOURCES:
+        raise HttpError(422, "成本标签写入来源无效")
     effective_month = max(DECEMBER, month.replace(day=1))
-    if not allow_special and label and label not in december_cost_labels():
+    standard_labels = december_cost_labels()
+    if not allow_special and label and label not in standard_labels:
         raise HttpError(422, "成本标签不在 16 项标准标签范围内")
     lock_structure_mutation()
     get_object_or_404(Person.objects.select_for_update(), pk=person_id)
@@ -294,9 +318,17 @@ def apply_payroll_monthly_cost_label(
         if row.manual_label == label:
             return _projection(row)
         before = _snapshot(row)
+    if expected_version is not None and expected_version != before["version"]:
+        raise HttpError(409, "人员成本标签已更新，请刷新后重试")
     row.manual_label = label
     changes = []
     result = _save(row, before, changes)
-    if label in december_cost_labels() or before.get("label") in december_cost_labels():
-        _finish_changes(changes, effective_month, actor=actor)
+    # 特殊方案标签不参与项目计价，但同样留痕，便于区分人事修改与薪资写入。
+    _finish_changes(
+        changes,
+        effective_month,
+        actor=actor,
+        write_source=f"PAYROLL:{source}",
+        invalidate=label in standard_labels or before.get("label") in standard_labels,
+    )
     return result
