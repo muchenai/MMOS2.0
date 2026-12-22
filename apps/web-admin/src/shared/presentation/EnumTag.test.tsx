@@ -1,9 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { EnumTag } from "./EnumTag";
-import { enumPresentation } from "./enumPresentation";
+import { enumLabel, enumOptions, enumPresentation } from "./enumPresentation";
 
 describe("business value presentation", () => {
+  it("builds filter options from the same labels used by tags", () => {
+    const options = enumOptions("acceptance");
+    expect(options.map(option => option.value)).toEqual(["DRAFT", "SUBMITTED", "INTERNAL_APPROVED", "NEEDS_CHANGES", "WITHDRAWN", "PROCESSING", "ACCEPTED", "VOIDED"]);
+    for (const option of options) expect(option.label).toBe(enumLabel("acceptance", option.value));
+    expect(options.find(option => option.value === "NEEDS_CHANGES")?.label).toBe("待修改");
+  });
   it("keeps ordinary categories quiet while approval states retain semantic color", () => {
     render(<><EnumTag domain="businessType" value="语音标注" /><EnumTag domain="todo" value="PENDING" /></>);
     expect(screen.getByText("语音标注").closest(".ant-tag")).toHaveClass("ant-tag-default");

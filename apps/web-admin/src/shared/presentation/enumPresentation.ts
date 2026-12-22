@@ -143,3 +143,8 @@ export function enumPresentation(domain: EnumDomain, value: string | null | unde
 export function enumLabel(domain: EnumDomain, value: string | null | undefined): string {
   return enumPresentation(domain, value).label;
 }
+
+/** 筛选下拉与列表/详情共用同一份文案，页面不再各自维护标签表。 */
+export function enumOptions(domain: EnumDomain): { value: string; label: string }[] {
+  return Object.entries(catalog[domain] as Record<string, Entry>).map(([value, entry]) => ({ value, label: entry.label }));
+}

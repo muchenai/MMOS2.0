@@ -18,12 +18,13 @@ import { ProjectSelect } from "./ProjectSelect";
 import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
+import { enumOptions } from "../../shared/presentation/enumPresentation";
 import { AcceptanceDetailPage } from "./AcceptanceDetailPage";
 import { AcceptanceTaxCorrection } from "./AcceptanceTax";
 import { handoffFailureMessage } from "./handoffMessage";
 const materialLink = (value: string) => value && safeLink(value) ? <a href={value} target="_blank" rel="noreferrer">打开资料</a> : "—";
 const acceptancePeriod = (start?: string | null, end?: string | null) => !start && !end ? "—" : `${start || "—"} 至 ${end || "—"}`;
-const labels: Record<string, string> = { DRAFT: "草稿", SUBMITTED: "待审核", INTERNAL_APPROVED: "待客户确认", NEEDS_CHANGES: "已退回", WITHDRAWN: "已撤回", PROCESSING: "财务交接中", ACCEPTED: "已生效", VOIDED: "已作废" };
+const statusOptions = enumOptions("acceptance");
 const invoiceLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "未产生开票申请", PENDING: "待开票", COMPLETED: "已处理", UNINVOICED: "待开票", PARTIAL: "部分开票", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", HIDDEN: "无权查看" };
 const receiptLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "暂无", UNPAID: "未回款", PARTIAL: "部分回款", PAID: "已回款", HIDDEN: "无权查看" };
 const billingLabels: Record<string, string> = { PENDING: "待财务处理", COMPLETED: "已处理" };
@@ -37,7 +38,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
     { title: "名称", width: 180, ellipsis: true, dataIndex: "title" },
     { title: "类型", width: 100, render: (_, row) => row.is_final ? "最终验收" : "阶段验收" },
     { title: "周期", width: 220, render: (_, row) => row.workflow_version === 2 ? acceptancePeriod(row.period_start, row.period_end) : "历史流程" },
-    { title: "申报金额（元）", width: 160, dataIndex: "amount" }, { title: "验收状态", width: 130, render: (_, row) => <EnumTag domain="acceptance" value={row.status} label={row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : labels[row.status] ?? row.status} /> },
+    { title: "申报金额（元）", width: 160, dataIndex: "amount" }, { title: "验收状态", width: 130, render: (_, row) => <EnumTag domain="acceptance" value={row.status} label={row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : undefined} /> },
     { title: "项目状态", width: 120, dataIndex: "project_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
     { title: "开票结果", width: 130, render: (_, row) => row.workflow_version === 2 ? invoiceLabels[row.invoice_status] ?? row.invoice_status ?? "—" : "历史流程" },
     { title: "操作", fixed: "right", width: 260, render: (_, row) => <Space wrap><Button type="link" onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={onChanged} onDenied={onDenied} /> : <Tag>历史V1验收（只读）</Tag>}</Space> },
@@ -122,7 +123,7 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
         onSearch={value => setFilters(previous => ({ ...previous, search: value, page: 1 }))} />
       <Select aria-label="验收状态" placeholder="全部状态" allowClear value={status} style={{ minWidth: 140 }}
         onChange={value => setFilters(previous => ({ ...previous, status: value, stage: "ALL", page: 1 }))}
-        options={Object.entries(labels).map(([value, label]) => ({ value, label }))} />
+        options={statusOptions} />
       {hasFilters && <Button onClick={() => setFilters({ search: "", status: undefined, stage: "ALL", page: 1 })}>清除条件</Button>}
       {canCreate && !state.error && (!canView || state.data) && <Button className="commercial-toolbar-action" type="primary" icon={<PlusOutlined aria-hidden />}
         onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}

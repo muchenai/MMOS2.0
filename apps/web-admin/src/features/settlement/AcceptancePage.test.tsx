@@ -53,6 +53,19 @@ it("pins the project header and its data cells on the acceptance list", async ()
   expect(screen.getByRole("columnheader", { name: "操作" })).toHaveClass("ant-table-cell-fix-end");
 });
 
+it("uses the shared acceptance status wording in the list and status filter", async () => {
+  const rows = [
+    { ...batch, acceptance_id: 6, workflow_version: 2, status: "NEEDS_CHANGES" },
+    { ...batch, acceptance_id: 7, workflow_version: 2, status: "ACCEPTED" },
+  ] as Acceptance[];
+  render(<AcceptanceTable items={rows} navigate={vi.fn()} onSelect={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} projectScoped />);
+  // 与详情页 EnumTag 同一份文案：NEEDS_CHANGES=待修改、ACCEPTED=已通过。
+  expect(screen.getByText("待修改")).toBeInTheDocument();
+  expect(screen.getByText("已通过")).toBeInTheDocument();
+  expect(screen.queryByText("已退回")).not.toBeInTheDocument();
+  expect(screen.queryByText("已生效")).not.toBeInTheDocument();
+});
+
 it("copies the full project name directly without triggering either navigation", async () => {
   const navigate = vi.fn(); const select = vi.fn(); const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
@@ -101,14 +114,14 @@ it("restores search, status and page after the list really unmounts", async () =
   fireEvent.change(search, { target: { value: "批次" } }); fireEvent.keyDown(search, { key: "Enter" });
   expect(screen.queryByRole("combobox", { name: "项目" })).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "验收状态" }));
-  fireEvent.click(await screen.findByText("已退回"));
+  fireEvent.click(await screen.findByText("待修改", { selector: ".ant-select-item-option-content" }));
     fireEvent.click(await screen.findByTitle("2"));
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: { search: "批次", status: "NEEDS_CHANGES", stage: "ALL", offset: 20, limit: 20 } } })));
   fireEvent.click(screen.getByText("离开列表")); expect(screen.queryByText("待验收批次")).not.toBeInTheDocument();
   get.mockClear(); fireEvent.click(screen.getByText("返回验收列表"));
   await screen.findByText("待验收批次");
   expect(screen.getByPlaceholderText("搜索验收编号、项目、客户、PM")).toHaveValue("批次");
-  expect(screen.getByText("已退回")).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "验收状态" }).closest(".ant-select")).toHaveTextContent("待修改");
   expect(screen.getByTitle("2")).toHaveClass("ant-pagination-item-active");
   expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: { search: "批次", status: "NEEDS_CHANGES", stage: "ALL", offset: 20, limit: 20 } } }));
 });
