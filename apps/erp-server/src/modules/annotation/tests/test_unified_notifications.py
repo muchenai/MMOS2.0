@@ -95,7 +95,6 @@ def test_reviewer_notice_survives_inaccessible_incident(sync_fixture, settings):
 
 
 def test_unread_total_counts_all_authorized_sources_in_one_statement(sync_fixture, settings):
-    from django.contrib.auth.models import Permission
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
 
@@ -113,11 +112,9 @@ def test_unread_total_counts_all_authorized_sources_in_one_statement(sync_fixtur
         "annotation.view_project_output",
         "annotation.view_project_notifications",
         "hr.assess_onboarding_candidates",
+        "audit.view_all_audit_events",
     ):
         grant_operation(f.person, code, "all")
-    f.actor.user_permissions.add(
-        Permission.objects.get(content_type__app_label="audit", codename="view_all_audit_events")
-    )
     type(f.project).objects.filter(pk=f.project.pk).update(
         is_legacy=False, project_origin="HISTORICAL_IMPORT", status="OPERATING", flow_revision=7
     )

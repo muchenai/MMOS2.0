@@ -12,6 +12,7 @@ from django.utils.dateparse import parse_datetime
 
 from erp_server.celery import app
 from modules.annotation.project_roles import operator_filter
+from modules.iam.services import business_permission_scope
 
 from ..models import Project, ProjectOutputConfiguration, ProjectOutputSyncJob
 from .output_access import output_authorization, output_scope, pa_read_projects
@@ -49,6 +50,17 @@ def _worker_heartbeat(now):
     return heartbeat
 
 
+def can_view_runtime_signals(user):
+    """Global runtime signals follow the granular "view all audit events" grant.
+
+    Django group/user permissions are not a source here: they are LEGACY inputs that
+    GRANULAR deliberately ignores everywhere else.
+    """
+    return bool(
+        user.is_superuser or business_permission_scope(user, "audit.view_all_audit_events") == "all"
+    )
+
+
 def output_runtime_health(actor):
     if not getattr(settings, "OUTPUT_RUNTIME_MONITORING_ENABLED", False):
         return None
@@ -58,7 +70,7 @@ def output_runtime_health(actor):
     user = user_model.objects.filter(
         pk=actor.pk, is_active=True, is_integration_principal=False
     ).first()
-    if user is None or not (user.is_superuser or user.has_perm("audit.view_all_audit_events")):
+    if user is None or not can_view_runtime_signals(user):
         return None
 
     now = timezone.now()
