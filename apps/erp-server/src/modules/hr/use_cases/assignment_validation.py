@@ -1,5 +1,6 @@
 """公司任职的关系及投影检查。调用方须先持有结构/人员事务锁。"""
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
@@ -9,6 +10,11 @@ from ..models import EmploymentAssignment, Person
 
 
 def valid_employee(person, *, allow_leaving=False):
+    """在职内部人员：记录启用 + 内部人员 + 生命周期在职（可选含离职中）。
+
+    status 与 employment_status 各自独立（审批离职只写 employment_status=LEFT），
+    判断“是否在职”必须两个字段都看。查询集请用 ``current_employee_q``。
+    """
     allowed_statuses = {None, "EMPLOYED"}
     if allow_leaving:
         allowed_statuses.add("LEAVING")
@@ -16,6 +22,15 @@ def valid_employee(person, *, allow_leaving=False):
         person.status == "ACTIVE"
         and person.person_type == "INTERNAL"
         and person.employment_status in allowed_statuses
+    )
+
+
+def current_employee_q(*, allow_leaving=False, prefix=""):
+    """与 ``valid_employee`` 同一口径的查询条件；prefix 用于关联查询（如 ``"person__"``）。"""
+    statuses = ["EMPLOYED", "LEAVING"] if allow_leaving else ["EMPLOYED"]
+    return Q(**{f"{prefix}status": "ACTIVE", f"{prefix}person_type": "INTERNAL"}) & (
+        Q(**{f"{prefix}employment_status__isnull": True})
+        | Q(**{f"{prefix}employment_status__in": statuses})
     )
 
 
