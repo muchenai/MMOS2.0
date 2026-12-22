@@ -9590,6 +9590,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iam/authorization/batch-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authorization Batch Preview */
+        post: operations["authorization_batch_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/authorization/batch-save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authorization Batch Save */
+        post: operations["authorization_batch_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/iam/authorization/delete": {
         parameters: {
             query?: never;
@@ -18261,6 +18295,112 @@ export interface components {
              */
             timezone: "Asia/Shanghai";
         };
+        /** AuthorizationBatchChange */
+        AuthorizationBatchChange: {
+            /** Items */
+            items: components["schemas"]["AuthorizationBatchItem"][];
+            /** Reason */
+            reason: string;
+        };
+        /** AuthorizationBatchItem */
+        AuthorizationBatchItem: {
+            /** Department Id */
+            department_id?: number | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Effect
+             * @default allow
+             * @enum {string}
+             */
+            effect: "allow" | "deny";
+            /** Id */
+            id?: number | null;
+            /**
+             * Include Descendants
+             * @default false
+             */
+            include_descendants: boolean;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "role" | "binding" | "exception";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Permission Codes */
+            permission_codes?: string[];
+            /** Person Id */
+            person_id?: number | null;
+            /** Person Ids */
+            person_ids?: number[];
+            /** Position Id */
+            position_id?: number | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Role Id */
+            role_id?: number | null;
+            /** Scopes */
+            scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /** Sync Binding Ids */
+            sync_binding_ids?: number[];
+            /** Sync Existing Bindings */
+            sync_existing_bindings?: boolean;
+            /** Sync Scopes */
+            sync_scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /**
+             * Target Type
+             * @default person
+             * @enum {string}
+             */
+            target_type: "department" | "position" | "department_position" | "person";
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+        };
+        /** AuthorizationBatchSave */
+        AuthorizationBatchSave: {
+            /** Items */
+            items: components["schemas"]["AuthorizationBatchItem"][];
+            /** Preview Token */
+            preview_token: string;
+            /** Reason */
+            reason: string;
+        };
+        /** AuthorizationBatchSaved */
+        AuthorizationBatchSaved: {
+            /** Applied Count */
+            applied_count: number;
+            /** Items */
+            items: components["schemas"]["AuthorizationBatchSavedItem"][];
+            /** Revision */
+            revision: number;
+        };
+        /** AuthorizationBatchSavedItem */
+        AuthorizationBatchSavedItem: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "role" | "binding" | "exception";
+        };
         /** AuthorizationCatalogItem */
         AuthorizationCatalogItem: {
             /** Action */
@@ -18382,6 +18522,8 @@ export interface components {
             role_id?: number | null;
             /** Scopes */
             scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /** Sync Binding Ids */
+            sync_binding_ids?: number[];
             /** Sync Existing Bindings */
             sync_existing_bindings?: boolean;
             /** Sync Scopes */
@@ -18663,6 +18805,8 @@ export interface components {
             role_id?: number | null;
             /** Scopes */
             scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /** Sync Binding Ids */
+            sync_binding_ids?: number[];
             /** Sync Existing Bindings */
             sync_existing_bindings?: boolean;
             /** Sync Scopes */
@@ -18746,6 +18890,8 @@ export interface components {
             role_id?: number | null;
             /** Scopes */
             scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /** Sync Binding Ids */
+            sync_binding_ids?: number[];
             /** Sync Existing Bindings */
             sync_existing_bindings?: boolean;
             /** Sync Scopes */
@@ -24260,6 +24406,11 @@ export interface components {
         ConsentInput: {
             /** Approved */
             approved: boolean;
+            /**
+             * Confirm High Risk
+             * @default true
+             */
+            confirm_high_risk: boolean;
             /** Scopes */
             scopes: string[];
         };
@@ -30328,6 +30479,8 @@ export interface components {
             device_name: string;
             /** Expires At */
             expires_at: string;
+            /** High Risk Confirmed At */
+            high_risk_confirmed_at?: string | null;
             /** Id */
             id: string;
             /** Revoked At */
@@ -96066,6 +96219,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthorizationEventPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authorization_batch_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizationBatchChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authorization_batch_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizationBatchSave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationBatchSaved"];
                 };
             };
             /** @description Unauthorized */

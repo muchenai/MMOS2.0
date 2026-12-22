@@ -62,10 +62,12 @@ def test_plan_confirm_execute_replay(client, planned):
     _, browser, row, headers, _ = planned
     plan = make_plan(client, planned)
     assert plan["confirmation_url"] == f"http://testserver/cli/plans/{plan['id']}"
-    assert execute(client, headers, plan).json()["error"]["code"] == "PLAN_NOT_CONFIRMED"
+    assert plan["status"] == "CONFIRMED"
+    assert plan["confirmed_via_grant"] is True
     assert confirm(browser, plan).status_code == 200
     saved = CommandPlan.objects.get(pk=plan["id"])
     assert saved.expires_at.isoformat() == plan["expires_at"]
+    assert saved.confirmed_via_grant is True
     first = execute(client, headers, plan)
     assert first.status_code == 200, first.content
     row.refresh_from_db()
@@ -76,6 +78,37 @@ def test_plan_confirm_execute_replay(client, planned):
     assert replay.json()["data"] == first.json()["data"]
     assert CommandExecution.objects.count() == 1
     assert CommandPlan.objects.get(pk=saved.pk).consumed_by_execution_id
+
+
+def test_plan_strict_mode_requires_web_confirmation_when_grant_not_preconfirmed(client, writer):
+    from modules.assistant.models import CommandPlan
+
+    _, browser, _, body = writer
+    row = ProjectRequirement.objects.create(
+        **body, status="AVAILABLE", flow_revision=7, is_legacy=False
+    )
+    _, tokens = pair(
+        client,
+        browser,
+        ["requirement:unpublish", "requirement:read"],
+        confirm_high_risk=False,
+    )
+    headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
+    payload = {
+        "command_id": COMMAND,
+        "operation_revision": "1",
+        "params": {"id": row.pk, "version": row.version, "reason": "下架"},
+    }
+    plan = post(client, ROOT + "/plans", payload, **headers).json()["data"]
+    assert plan["status"] == "PENDING"
+    assert plan["confirmed_via_grant"] is False
+    assert execute(client, headers, plan).json()["error"]["code"] == "PLAN_NOT_CONFIRMED"
+    assert confirm(browser, plan).status_code == 200
+    saved = CommandPlan.objects.get(pk=plan["id"])
+    assert saved.confirmed_at is not None and saved.confirmed_via_grant is False
+    assert execute(client, headers, plan).status_code == 200
+    row.refresh_from_db()
+    assert row.status == "OFFLINE"
 
 
 @pytest.mark.parametrize(

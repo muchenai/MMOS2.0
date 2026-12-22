@@ -28,7 +28,7 @@ describe('CLI authorization', () => {
     fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith(
       '/api/v1/iam/cli/device-requests/{device_id}/consent',
-      expect.objectContaining({ body: { approved: true, scopes } }),
+      expect.objectContaining({ body: { approved: true, scopes, confirm_high_risk: false } }),
     ));
   });
   it('授权页可只保留名册查询并取消学历原件下载', async () => {
@@ -43,7 +43,7 @@ describe('CLI authorization', () => {
     fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith(
       '/api/v1/iam/cli/device-requests/{device_id}/consent',
-      expect.objectContaining({ body: { approved: true, scopes: [roster] } }),
+      expect.objectContaining({ body: { approved: true, scopes: [roster], confirm_high_risk: false } }),
     ));
   });
   it('requires explicit code acknowledgement and submits only selected scopes', async () => {
@@ -57,7 +57,7 @@ describe('CLI authorization', () => {
     fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith(
       '/api/v1/iam/cli/device-requests/{device_id}/consent',
-      expect.objectContaining({ body: { approved: true, scopes: ['project:read'] } }),
+      expect.objectContaining({ body: { approved: true, scopes: ['project:read'], confirm_high_risk: false } }),
     ));
     expect(await screen.findByText('已授权，请返回终端继续。')).toBeInTheDocument();
   });
@@ -67,7 +67,7 @@ describe('CLI authorization', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^拒\s*绝$/ }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith(
       '/api/v1/iam/cli/device-requests/{device_id}/consent',
-      expect.objectContaining({ body: { approved: false, scopes: [] } }),
+      expect.objectContaining({ body: { approved: false, scopes: [], confirm_high_risk: false } }),
     ));
     expect(await screen.findByText('已拒绝此授权请求。')).toBeInTheDocument();
   });
@@ -251,9 +251,53 @@ it('renders grouped server scope_details including new domains, risk tags, group
       body: {
         approved: true,
         scopes: ['project:read', 'requirement:read', 'application:read', 'org:structure:save'],
+        confirm_high_risk: true,
       },
     }),
   ));
+});
+
+it('allows opting out of high-risk auto-confirmation and shows pre-confirmed tag in devices list', async () => {
+  const scope_details = [
+    { scope: 'iam:authorization:write', domain: 'iam', domain_label: '权限与账号', group: 'iam', group_label: '权限治理', label: '发布保存权限配置变更', risk: 'write', confirmation_mode: 'session' },
+  ];
+  api.GET.mockResolvedValue(result({ ...device, scopes: ['iam:authorization:write'], scope_details }));
+  api.POST.mockResolvedValue(result({ ...device, status: 'APPROVED' }));
+  const { unmount } = render(<CliAuthorizePage user={user} requestId={device.id} />);
+  await screen.findByText('A1B2C3');
+  const autoConfirmBox = screen.getByLabelText(
+    '允许本终端在本次委托有效期内执行所选高危写操作免逐次网页计划确认（撤销委托即失效）',
+  );
+  expect(autoConfirmBox).toBeChecked();
+  fireEvent.click(autoConfirmBox);
+  expect(autoConfirmBox).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
+  fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
+  await waitFor(() => expect(api.POST).toHaveBeenCalledWith(
+    '/api/v1/iam/cli/device-requests/{device_id}/consent',
+    expect.objectContaining({
+      body: {
+        approved: true,
+        scopes: ['iam:authorization:write'],
+        confirm_high_risk: false,
+      },
+    }),
+  ));
+  unmount();
+
+  api.GET.mockResolvedValue(result({
+    items: [{
+      id: device.id,
+      device_name: '高危终端',
+      scopes: ['iam:authorization:write'],
+      scope_details,
+      high_risk_confirmed_at: '2026-12-21T10:00:00Z',
+      expires_at: device.expires_at,
+      revoked_at: null,
+    }],
+  }));
+  render(<CliDevicesPage />);
+  expect(await screen.findByText('高危写操作已预确认（免逐次计划确认）')).toBeInTheDocument();
 });
 
 it('blocks consent when an unknown scope has neither server metadata nor local label', async () => {

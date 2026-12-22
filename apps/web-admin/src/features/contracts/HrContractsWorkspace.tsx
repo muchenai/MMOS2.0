@@ -81,7 +81,6 @@ export function HrContractsWorkspace({
   const showWorkspaceTabs =
     canViewTemplates ||
     canDispatchContracts ||
-    canReadHistory ||
     canViewCertTemplates ||
     canIssueCertificates ||
     canManageSchoolDocs;

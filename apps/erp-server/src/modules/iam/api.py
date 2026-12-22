@@ -10,6 +10,9 @@ from erp_server.business import ERRORS, PositiveId, StrictSchema
 
 from . import services
 from .authorization_schemas import (
+    AuthorizationBatchChange,
+    AuthorizationBatchSave,
+    AuthorizationBatchSaved,
     AuthorizationChange,
     AuthorizationDelete,
     AuthorizationDeleteSave,
@@ -237,6 +240,24 @@ def authorization_preview(request, payload: AuthorizationChange):
 )
 def authorization_save(request, payload: AuthorizationSave):
     return services.authorization_save(request.auth, payload.model_dump())
+
+
+@router.post(
+    "authorization/batch-preview",
+    response={200: AuthorizationPreview, **ERRORS},
+    operation_id="authorization_batch_preview",
+)
+def authorization_batch_preview(request, payload: AuthorizationBatchChange):
+    return services.authorization_batch_preview(request.auth, payload.model_dump())
+
+
+@router.post(
+    "authorization/batch-save",
+    response={200: AuthorizationBatchSaved, **ERRORS},
+    operation_id="authorization_batch_save",
+)
+def authorization_batch_save(request, payload: AuthorizationBatchSave):
+    return services.authorization_batch_save(request.auth, payload.model_dump())
 
 
 @router.post(

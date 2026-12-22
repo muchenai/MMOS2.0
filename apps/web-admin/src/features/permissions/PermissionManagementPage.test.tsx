@@ -87,6 +87,58 @@ it("defaults synced role permission scopes to all with self fallback and preserv
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(post).toHaveBeenLastCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ sync_existing_bindings: false, sync_scopes: [] }) })));
 });
+
+it("allows syncing existing role permission scopes and filtering sync_binding_ids without adding new permissions", async () => {
+  const role = { id: 3, name: "QA", description: "", is_active: true, permission_codes: [catalog[0].code, catalog[1].code], version: 1 };
+  const bindings: State["bindings"] = [
+    {
+      kind: "binding", id: 52, name: "", description: "", is_active: true, permission_codes: [], role_id: 3,
+      target_type: "person", department_id: null, position_id: null, person_id: 101, person_ids: [],
+      sync_existing_bindings: false, sync_scopes: [], sync_binding_ids: [], include_descendants: false,
+      scopes: [{ permission_code: catalog[0].code, scope: "all", department_ids: [], person_ids: [] }],
+      effect: "allow", valid_from: null, valid_until: null, reason: "原授权", is_legacy_source: false,
+    },
+    {
+      kind: "binding", id: 53, name: "", description: "", is_active: true, permission_codes: [], role_id: 3,
+      target_type: "person", department_id: null, position_id: null, person_id: 102, person_ids: [],
+      sync_existing_bindings: false, sync_scopes: [], sync_binding_ids: [], include_descendants: false,
+      scopes: [{ permission_code: catalog[0].code, scope: "all", department_ids: [], person_ids: [] }],
+      effect: "allow", valid_from: null, valid_until: null, reason: "原授权", is_legacy_source: false,
+    },
+  ];
+  const people = [{ id: 101, name: "何雪", status: "ACTIVE" }, { id: 102, name: "张伟", status: "ACTIVE" }];
+  render(
+    <AppProviders>
+      <PermissionEditor
+        initial={{ kind: "role", ...role, reason: "批量调整已有范围", effect: "allow", include_descendants: false, target_type: "person" }}
+        data={{ ...base, roles: [role], catalog, bindings, people }}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" }));
+  // Attempting preview with empty sync_scopes shows validation error
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  expect(await screen.findByText("请至少选择一项需要同步数据范围的权限。")).toBeInTheDocument();
+
+  // Select existing permission to sync and apply bulk scope "本人 / 本人负责"
+  await pick("选择要同步范围的已有角色权限", "查看本人项目（annotation.view_project）");
+  fireEvent.click(screen.getByRole("button", { name: "设为本人 / 本人负责" }));
+  await pick("指定同步授权对象", "何雪 (#52)");
+
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({
+    body: expect.objectContaining({
+      kind: "role",
+      id: 3,
+      sync_existing_bindings: true,
+      sync_binding_ids: [52],
+      sync_scopes: [{ permission_code: "annotation.view_project", scope: "self", department_ids: [], person_ids: [] }],
+    }),
+  })));
+});
 it("saves an edited role with its preview token and only writable fields", async () => {
   get.mockResolvedValue(ok({ ...base, roles: [{ id: 3, name: "旧角色", description: "说明", is_active: true, permission_codes: [], version: 8 }] }));
   render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);

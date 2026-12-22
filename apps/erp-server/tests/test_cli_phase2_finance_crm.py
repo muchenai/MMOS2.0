@@ -411,7 +411,8 @@ def test_phase2_customer_ordinary_write_and_sensitive_delete_plan_lifecycle(clie
     )
     assert planned.status_code == 200, planned.content
     plan_id = planned.json()["data"]["id"]
-    assert planned.json()["data"]["status"] == "PENDING"
+    assert planned.json()["data"]["status"] == "CONFIRMED"
+    assert planned.json()["data"]["confirmed_via_grant"] is True
 
     confirmed = post(browser, f"{PLANS}/{plan_id}/confirmation", {})
     assert confirmed.status_code == 200, confirmed.content

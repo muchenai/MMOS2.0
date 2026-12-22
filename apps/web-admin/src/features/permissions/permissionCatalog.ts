@@ -28,8 +28,10 @@ export function reconcileSyncScopes(
   enabled: boolean | undefined,
 ): Scope[] {
   if (!enabled) return [];
+  const nextSet = new Set(nextCodes ?? []);
+  const initialSet = new Set(initialCodes ?? []);
   const existingByCode = new Map((existingScopes ?? []).map((scope) => [scope.permission_code, scope]));
   return catalog
-    .filter((item) => nextCodes?.includes(item.code) && !initialCodes?.includes(item.code))
+    .filter((item) => nextSet.has(item.code) && (!initialSet.has(item.code) || existingByCode.has(item.code)))
     .map((item) => existingByCode.get(item.code) ?? defaultScopeInput(item));
 }

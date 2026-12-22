@@ -62,5 +62,30 @@ describe("permissionCatalog default scope helpers", () => {
         false,
       ),
     ).toEqual([]);
+
+    // Preserves manually selected existing role permissions and drops them if removed from role
+    const withExistingRoleSync = [
+      { permission_code: "annotation.view_project", scope: "self" as const, department_ids: [], person_ids: [] },
+    ];
+    expect(
+      reconcileSyncScopes(
+        catalog,
+        ["annotation.view_project", "annotation.change_project"],
+        ["annotation.view_project", "annotation.change_project"],
+        withExistingRoleSync,
+        true,
+      ),
+    ).toEqual([
+      { permission_code: "annotation.view_project", scope: "self", department_ids: [], person_ids: [] },
+    ]);
+    expect(
+      reconcileSyncScopes(
+        catalog,
+        ["annotation.view_project", "annotation.change_project"],
+        ["annotation.change_project"],
+        withExistingRoleSync,
+        true,
+      ),
+    ).toEqual([]);
   });
 });

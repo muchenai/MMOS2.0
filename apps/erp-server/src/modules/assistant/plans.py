@@ -123,6 +123,7 @@ def projection(plan, *, request=None):
         "impact": plan.impact,
         "expires_at": plan.expires_at.isoformat(),
         "confirmed_at": plan.confirmed_at.isoformat() if plan.confirmed_at else None,
+        "confirmed_via_grant": bool(getattr(plan, "confirmed_via_grant", False)),
         "consumed_at": plan.consumed_at.isoformat() if plan.consumed_at else None,
         "status": status,
         "confirmation_url": build_cli_web_url(request, f"/cli/plans/{plan.pk}"),
@@ -150,6 +151,8 @@ def create_plan(request, command_id, params, operation_revision):
     preview = domain_adapter(command_id).cli_sensitive_preview(
         request.auth.actor, command_id, params
     )
+    now = timezone.now()
+    auto_confirmed = getattr(request.auth, "high_risk_confirmed_at", None) is not None
     plan = CommandPlan.objects.create(
         actor=request.auth.actor,
         grant_id=request.auth.pk,
@@ -166,7 +169,10 @@ def create_plan(request, command_id, params, operation_revision):
         bindings=preview.bindings,
         bindings_digest=digest(preview.bindings),
         impact=preview.impact,
-        expires_at=timezone.now() + timedelta(minutes=5),
+        confirmed_by=request.auth.actor if auto_confirmed else None,
+        confirmed_at=now if auto_confirmed else None,
+        confirmed_via_grant=auto_confirmed,
+        expires_at=now + timedelta(minutes=5),
     )
     record_security_event(
         "cli_plan_created",
@@ -177,6 +183,16 @@ def create_plan(request, command_id, params, operation_revision):
         grant_id=request.auth.pk,
         client_source="cli",
     )
+    if auto_confirmed:
+        record_security_event(
+            "cli_plan_confirmed",
+            str(plan.pk),
+            actor=request.auth.actor,
+            request_id=request.request_id,
+            command_id=command_id,
+            grant_id=request.auth.pk,
+            client_source="cli",
+        )
     return projection(plan, request=request)
 
 

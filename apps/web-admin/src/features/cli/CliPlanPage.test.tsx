@@ -290,3 +290,22 @@ it('keeps ordinary flat plans in balanced layout without nested group toolbars a
   expect(urlEl).toHaveClass('cli-plan-value-text');
   expect(urlEl).not.toHaveClass('cli-plan-value-text--atomic');
 });
+it('shows auto-confirmed guidance when a plan was confirmed via device grant', async () => {
+  api.GET.mockResolvedValue(result({
+    ...plan,
+    command_id: 'iam.authorization.batch-save',
+    status: 'CONFIRMED',
+    confirmed_via_grant: true,
+    impact: {
+      summary: '批量发布保存权限配置变更（共 2 项，预计影响 5 人）',
+      item_count: 2,
+      affected_count: 5,
+      affected_people: ['何雪', '张伟'],
+    },
+  }));
+  render(<CliPlanPage planId={id} />);
+  await screen.findByText('已通过设备委托一次授权自动确认，请直接返回 CLI 使用原计划和幂等键执行。');
+  expect(screen.getByText('预计影响人数')).toBeInTheDocument();
+  expect(screen.getByText('受影响人员')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '确认此计划' })).toBeDisabled();
+});

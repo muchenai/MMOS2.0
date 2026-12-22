@@ -28,7 +28,7 @@ function EditorFrame({ role, title, close, children }: { role: boolean; title: s
 // newly added permissions (and their sync scopes) are computed against what is actually stored.
 export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDenied }: { initial: Change; preset?: Partial<Change>; data: State; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
   const [draft, setDraft] = useState<Change>(() => {
-    const base: Change = { ...changeInput(initial), sync_existing_bindings: false, sync_scopes: [], ...(!initial.id && initial.kind === "binding" && initial.target_type === "person" ? { person_ids: initial.person_ids ?? (initial.person_id ? [initial.person_id] : []), person_id: null } : {}), ...preset };
+    const base: Change = { ...changeInput(initial), sync_existing_bindings: false, sync_scopes: [], sync_binding_ids: [], ...(!initial.id && initial.kind === "binding" && initial.target_type === "person" ? { person_ids: initial.person_ids ?? (initial.person_id ? [initial.person_id] : []), person_id: null } : {}), ...preset };
     return base.kind === "role" ? { ...base, sync_scopes: reconcileSyncScopes(data.catalog, initial.permission_codes, base.permission_codes, base.sync_scopes, base.sync_existing_bindings) } : base;
   });
   const [basic, setBasic] = useState(initial.kind === "role" && !initial.id);
@@ -52,6 +52,9 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
       const next = { ...value, ...patch };
       if (next.kind === "role" && (patch.permission_codes !== undefined || patch.sync_existing_bindings !== undefined)) {
         next.sync_scopes = reconcileSyncScopes(data.catalog, initial.permission_codes, next.permission_codes, next.sync_scopes, next.sync_existing_bindings);
+        if (!next.sync_existing_bindings) {
+          next.sync_binding_ids = [];
+        }
       }
       return next;
     });
@@ -226,7 +229,10 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
       if (timeRangeInvalid) { setValidation("失效时间必须晚于生效时间。"); return; }
       if (!draft.reason.trim()) { setValidation("请填写变更原因。"); return; }
     }
-    if (draft.sync_existing_bindings && added.some(item => !draft.sync_scopes?.some(scope => scope.permission_code === item.code))) { setValidation("请为每项新增权限选择同步数据范围。"); return; }
+    if (draft.sync_existing_bindings) {
+      if (added.some(item => !draft.sync_scopes?.some(scope => scope.permission_code === item.code))) { setValidation("请为每项新增权限选择同步数据范围。"); return; }
+      if (!draft.sync_scopes?.length) { setValidation("请至少选择一项需要同步数据范围的权限。"); return; }
+    }
     const version = generation.current;
     void mutation.run(() => permissionApi.preview(draft), (value) => { if (version === generation.current) setPreview(value); });
   };
@@ -258,7 +264,7 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
               { title: "业务接入", render: (_, row) => <PermissionStatus permission={row} /> },
             ]} />,
           }]} />}
-          {!!draft.id && <RolePermissionSync draft={draft} data={data} added={added} update={update} />}</>}
+          {!!draft.id && <RolePermissionSync draft={draft} data={data} added={added} rolePermissions={activeRoleRows} update={update} />}</>}
         </> : <>
           {draft.kind === "binding" && <>
             <Form.Item label="授权对象类型" required><Select aria-label="授权对象类型" value={draft.target_type} onChange={(value) => update({ target_type: value, department_id: null, position_id: null, person_id: null, person_ids: [], include_descendants: false })} options={[{ value: "department", label: "部门" }, { value: "position", label: "职位（按 ID）" }, { value: "department_position", label: "部门 + 职位" }, { value: "person", label: "人员" }]} /></Form.Item>

@@ -27,6 +27,9 @@ from modules.hr.models import Person
 from modules.organization.services import lock_structure_mutation
 
 from .authorization_schemas import (
+    AuthorizationBatchChange,
+    AuthorizationBatchSave,
+    AuthorizationBatchSaved,
     AuthorizationChange,
     AuthorizationDelete,
     AuthorizationDeleteSave,
@@ -105,10 +108,16 @@ class DiagnosisOptionsInput(StrictSchema):
 AuthorizationPreviewCliInput = strict_input_from(
     "CliAuthorizationPreviewInput", AuthorizationChange
 )
+AuthorizationBatchPreviewCliInput = strict_input_from(
+    "CliAuthorizationBatchPreviewInput", AuthorizationBatchChange
+)
 AuthorizationDeletePreviewCliInput = strict_input_from(
     "CliAuthorizationDeletePreviewInput", AuthorizationDelete
 )
 AuthorizationSaveCliInput = strict_input_from("CliAuthorizationSaveInput", AuthorizationSave)
+AuthorizationBatchSaveCliInput = strict_input_from(
+    "CliAuthorizationBatchSaveInput", AuthorizationBatchSave
+)
 AuthorizationDeleteCliInput = strict_input_from(
     "CliAuthorizationDeleteSaveInput", AuthorizationDeleteSave
 )
@@ -139,6 +148,16 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         domain="iam",
         group="iam",
         title_zh="预览权限变更影响",
+    ),
+    read_spec(
+        "iam.authorization.batch-preview",
+        "iam:authorization:preview",
+        AuthorizationBatchPreviewCliInput,
+        AuthorizationPreview,
+        f"POST {_PREFIX}authorization/batch-preview",
+        domain="iam",
+        group="iam",
+        title_zh="批量预览权限变更影响",
     ),
     read_spec(
         "iam.authorization.delete-preview",
@@ -262,6 +281,17 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         confirmation_mode="session",
     ),
     write_spec(
+        "iam.authorization.batch-save",
+        "iam:authorization:write",
+        AuthorizationBatchSaveCliInput,
+        AuthorizationBatchSaved,
+        f"POST {_PREFIX}authorization/batch-save",
+        domain="iam",
+        group="iam",
+        title_zh="批量发布保存权限配置变更",
+        confirmation_mode="session",
+    ),
+    write_spec(
         "iam.authorization.delete",
         "iam:authorization:write",
         AuthorizationDeleteCliInput,
@@ -303,6 +333,8 @@ def cli_read(actor, command_id: str, params: dict):
         )
     if command_id == "iam.authorization.preview":
         return services.authorization_preview(actor, params)
+    if command_id == "iam.authorization.batch-preview":
+        return services.authorization_batch_preview(actor, params)
     if command_id == "iam.authorization.delete-preview":
         return services.authorization_delete_preview(actor, params)
     if command_id == "iam.authorization.archives":
@@ -379,6 +411,81 @@ def cli_read(actor, command_id: str, params: dict):
     raise ValueError(f"Unknown iam CLI read: {command_id}")
 
 
+def _describe_authorization_item(item: dict) -> tuple[dict, dict]:
+    from .models import RoleProfile
+    from .use_cases.authorization_expansion import syncable_role_bindings
+
+    kind = item["kind"]
+    target_id = item.get("id")
+    role_name = ""
+    if kind == "role":
+        role_name = item.get("name", "")
+        sync_enabled = bool(item.get("sync_existing_bindings"))
+        sync_scope_count = len(item.get("sync_scopes") or [])
+        sync_binding_ids = list(item.get("sync_binding_ids") or [])
+        sync_binding_count = 0
+        if sync_enabled and target_id:
+            role_obj = RoleProfile.objects.filter(pk=target_id).first()
+            if role_obj is not None:
+                sync_binding_count = syncable_role_bindings(
+                    role_obj, binding_ids=sync_binding_ids or None
+                ).count()
+        detail = {
+            "kind": kind,
+            "id": target_id,
+            "role_name": role_name,
+            "permission_count": len(item.get("permission_codes") or []),
+            "sync_existing_bindings": sync_enabled,
+            "sync_scope_count": sync_scope_count,
+            "sync_binding_count": sync_binding_count,
+            **({"sync_binding_ids": sync_binding_ids} if sync_binding_ids else {}),
+            "reason": item.get("reason", ""),
+        }
+        target_label = f"角色 {role_name}" + (f" #{target_id}" if target_id else "")
+    elif kind == "binding":
+        role_id = item.get("role_id")
+        if role_id:
+            role_obj = RoleProfile.objects.select_related("group").filter(pk=role_id).first()
+            if role_obj is not None:
+                role_name = role_obj.group.name
+        person_ids = list(item.get("person_ids") or [])
+        detail = {
+            "kind": kind,
+            "id": target_id,
+            "role_id": role_id,
+            "role_name": role_name,
+            "target_type": item.get("target_type", ""),
+            "person_id": item.get("person_id"),
+            **({"person_ids": person_ids} if person_ids else {}),
+            "scope_count": len(item.get("scopes") or []),
+            "reason": item.get("reason", ""),
+        }
+        target_label = f"授权绑定{f' #{target_id}' if target_id else ''}" + (
+            f"（{role_name}）" if role_name else ""
+        )
+    else:
+        detail = {
+            "kind": kind,
+            "id": target_id,
+            "person_id": item.get("person_id"),
+            "effect": item.get("effect", ""),
+            "scope_count": len(item.get("scopes") or []),
+            "reason": item.get("reason", ""),
+        }
+        target_label = f"人员例外{f' #{target_id}' if target_id else ''}"
+    detail["target_label"] = target_label
+    target_ref = {"kind": kind, "id": target_id}
+    return detail, target_ref
+
+
+def _affected_people_labels(summary_info: dict) -> list[str]:
+    names = [str(person.get("name", "")) for person in summary_info.get("affected_people") or []]
+    names = [name for name in names if name]
+    if summary_info.get("truncated"):
+        names.append("等（仅展示前 30 人）")
+    return names
+
+
 def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from . import services
     from .models import FeishuIdentity, LoginGrant, User, UserPersonLink
@@ -386,30 +493,82 @@ def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = 
     from .use_cases.person_links import require_link_admin
 
     if command_id == "iam.authorization.save":
-        require_authz(actor, write=True)
         typed = rehydrate_params(AuthorizationSaveCliInput, params)
-        state = services.authorization_state(actor, include_legacy=False, include_events=False)
-        revision = state.get("revision") if isinstance(state, dict) else None
-        kind = typed.get("kind", "")
-        target_id = typed.get("id")
+        rev, normalized, payload = services.verify_authorization_preview_token(
+            actor, typed, lock=lock
+        )
+        detail, target_ref = _describe_authorization_item(normalized)
+        summary_info = payload.get("summary") or {}
+        affected_count = int(summary_info.get("affected_count", 0))
+        affected_people = _affected_people_labels(summary_info)
+        kind = normalized["kind"]
+        target_id = normalized.get("id")
         impact = {
             "command_id": command_id,
-            "kind": kind,
-            "id": target_id,
-            "name": typed.get("name", ""),
-            "current_revision": revision,
-            "reason": typed.get("reason", ""),
+            **detail,
+            "current_revision": rev.version,
+            "affected_count": affected_count,
+            "affected_people": affected_people,
         }
+        summary = f"发布保存权限配置变更（{detail['target_label']}"
+        if kind == "role" and detail.get("sync_existing_bindings"):
+            summary += (
+                f"，同步 {detail['sync_scope_count']} 项范围至"
+                f" {detail['sync_binding_count']} 条授权"
+            )
+        summary += f"，预计影响 {affected_count} 人）"
         return build_sensitive_preview(
             params,
-            summary=f"发布保存权限配置变更（{kind}{f' #{target_id}' if target_id else ''}）",
+            summary=summary,
             impact=impact,
             target_type="iam_authorization",
             target_id=str(target_id or "global"),
             bindings={
-                "revision": revision,
+                "revision": rev.version,
                 "kind": kind,
                 "id": target_id,
+                "targets": [target_ref],
+                "snapshot_digest": facts_digest(payload["snapshot"]),
+                "times_digest": facts_digest(payload["times"]),
+                "token_digest": facts_digest(typed.get("preview_token", "")),
+            },
+        )
+    if command_id == "iam.authorization.batch-save":
+        typed = rehydrate_params(AuthorizationBatchSaveCliInput, params)
+        rev, normalized, payload = services.verify_authorization_batch_preview_token(
+            actor, typed, lock=lock
+        )
+        details = []
+        targets = []
+        for item in normalized["items"]:
+            detail, target_ref = _describe_authorization_item(item)
+            details.append(detail)
+            targets.append(target_ref)
+        summary_info = payload.get("summary") or {}
+        affected_count = int(summary_info.get("affected_count", 0))
+        affected_people = _affected_people_labels(summary_info)
+        impact = {
+            "command_id": command_id,
+            "current_revision": rev.version,
+            "item_count": len(details),
+            "affected_count": affected_count,
+            "affected_people": affected_people,
+            "items": details,
+            "reason": normalized["reason"],
+        }
+        summary = f"批量发布保存权限配置变更（共 {len(details)} 项，预计影响 {affected_count} 人）"
+        return build_sensitive_preview(
+            params,
+            summary=summary,
+            impact=impact,
+            target_type="iam_authorization_batch",
+            target_id=f"batch:{len(details)}",
+            bindings={
+                "revision": rev.version,
+                "item_count": len(details),
+                "targets": targets,
+                "snapshot_digest": facts_digest(payload["snapshot"]),
+                "times_digest": facts_digest(payload["times"]),
                 "token_digest": facts_digest(typed.get("preview_token", "")),
             },
         )
@@ -516,7 +675,11 @@ def cli_sensitive_authorize_plan(
     from .use_cases.authorization import require as require_authz
     from .use_cases.person_links import require_link_admin
 
-    if command_id in {"iam.authorization.save", "iam.authorization.delete"}:
+    if command_id in {
+        "iam.authorization.save",
+        "iam.authorization.batch-save",
+        "iam.authorization.delete",
+    }:
         require_authz(actor, write=True)
         return
     if command_id == "iam.person-link.create":
@@ -536,6 +699,10 @@ def cli_sensitive_execute(actor, command_id: str, params: dict, *, key: str, pre
         typed = rehydrate_params(AuthorizationSaveCliInput, params)
         out = services.authorization_save(actor, typed)
         return {"snapshot": to_json_safe(out)}, out
+    if command_id == "iam.authorization.batch-save":
+        typed = rehydrate_params(AuthorizationBatchSaveCliInput, params)
+        out = services.authorization_batch_save(actor, typed)
+        return {"snapshot": to_json_safe(out)}, out
     if command_id == "iam.authorization.delete":
         typed = rehydrate_params(AuthorizationDeleteCliInput, params)
         out = services.authorization_delete(actor, typed)
@@ -550,7 +717,11 @@ def cli_sensitive_result(actor, command_id: str, reference: dict):
     from .use_cases.authorization import require as require_authz
     from .use_cases.person_links import require_link_admin
 
-    if command_id in {"iam.authorization.save", "iam.authorization.delete"}:
+    if command_id in {
+        "iam.authorization.save",
+        "iam.authorization.batch-save",
+        "iam.authorization.delete",
+    }:
         require_authz(actor, write=True)
         return reference["snapshot"]
     if command_id == "iam.person-link.create":

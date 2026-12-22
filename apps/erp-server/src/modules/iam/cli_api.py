@@ -31,6 +31,7 @@ class DeviceInput(StrictSchema):
 class ConsentInput(StrictSchema):
     approved: bool
     scopes: Annotated[list[str], Field(max_length=MAX_SCOPE_REQUEST)]
+    confirm_high_risk: bool = True
 
 
 class DeviceSecret(StrictSchema):

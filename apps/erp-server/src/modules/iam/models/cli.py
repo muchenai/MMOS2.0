@@ -29,6 +29,7 @@ class CliGrant(models.Model):
     instance_id = models.CharField(max_length=128, default="")
     device_name = models.CharField(max_length=100)
     scopes = models.JSONField(default=list)
+    high_risk_confirmed_at = models.DateTimeField(null=True)
     expires_at = models.DateTimeField()
     revoked_at = models.DateTimeField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)

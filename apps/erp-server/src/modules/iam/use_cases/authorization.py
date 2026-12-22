@@ -23,7 +23,7 @@ from modules.hr.services import person_display_names
 from modules.organization.models import Organization, Position
 from modules.organization.services import lock_structure_mutation
 
-from ..authorization_schemas import AuthorizationChange
+from ..authorization_schemas import AuthorizationBatchChange, AuthorizationChange
 from ..models import (
     AuthorizationBinding,
     AuthorizationRevision,
@@ -1002,6 +1002,12 @@ def validate_change(data):
         deprecated = {
             c for c in selected if PERMISSION_CATALOG.get(c) and PERMISSION_CATALOG[c].deprecated
         }
+        if data["sync_scopes"] and any(
+            PERMISSION_CATALOG.get(s["permission_code"])
+            and PERMISSION_CATALOG[s["permission_code"]].deprecated
+            for s in data["sync_scopes"]
+        ):
+            raise HttpError(422, "历史权限只读，不能同步授权")
         if data["kind"] == "role" and data["id"]:
             # Preview/save already hold the structure and authorization revision locks.
             # A live mixed role remains maintainable, but its historical code set is immutable.
@@ -1231,7 +1237,9 @@ def mutate(data, *, capture_audit=True):
         PermissionScope.objects.filter(binding__role=obj, is_legacy_source=False).exclude(
             permission__in=selected
         ).delete()
-        propagate_role_permissions(obj, data, lambda specs: put_scopes(specs, perm_map=perm_map))
+        propagate_role_permissions(
+            obj, data, lambda specs: put_scopes(specs, perm_map=perm_map), perm_map=perm_map
+        )
         if not capture_audit:
             return obj.pk, {}, {}
         reloaded = _role_queryset().get(pk=obj.pk)
@@ -1335,6 +1343,92 @@ def time_signature(now):
     return [str(timezone.localdate(now)), values]
 
 
+def _preview_summary(changes):
+    return {
+        "affected_count": len(changes),
+        "affected_people": [
+            {"person_id": item["person_id"], "name": item["name"]} for item in changes[:30]
+        ],
+        "truncated": len(changes) > 30,
+    }
+
+
+def _normalize_batch_change(data):
+    batch = validated(AuthorizationBatchChange, data)
+    top_reason = batch["reason"]
+    items = []
+    seen_targets = set()
+    for raw_item in batch["items"]:
+        item_payload = dict(raw_item)
+        if not item_payload.get("reason"):
+            item_payload["reason"] = top_reason
+        normalized = validated(AuthorizationChange, item_payload)
+        if normalized["id"] is not None:
+            target_key = (normalized["kind"], normalized["id"])
+            if target_key in seen_targets:
+                raise HttpError(422, "批量变更中包含重复的目标对象")
+            seen_targets.add(target_key)
+        items.append(normalized)
+    return {"reason": top_reason, "items": items}
+
+
+def verify_authorization_preview_token(actor, data, *, lock=False):
+    require(actor, write=True)
+    raw = dict(data)
+    token = raw.pop("preview_token", "")
+    try:
+        payload = signing.loads(token, salt="iam.authorization", max_age=300)
+    except signing.BadSignature:
+        raise HttpError(409, "预览已失效，请重新预览") from None
+    if lock:
+        lock_structure_mutation()
+        require(User.objects.get(pk=actor.pk), write=True)
+    rev = revision()
+    if lock:
+        rev = AuthorizationRevision.objects.select_for_update().get(pk=rev.pk)
+    normalized = validate_change(raw)
+    now = timezone.now()
+    if (
+        payload["actor"] != actor.pk
+        or payload["revision"] != rev.version
+        or payload["snapshot"] != fingerprint()
+        or payload["data"] != encode(normalized)
+        or payload["times"] != encode(time_signature(now))
+        or payload["candidate_active"] != candidate_active(normalized, now)
+    ):
+        raise HttpError(409, "配置、组织任职或有效期已变化，请重新预览")
+    return rev, normalized, payload
+
+
+def verify_authorization_batch_preview_token(actor, data, *, lock=False):
+    require(actor, write=True)
+    raw = dict(data)
+    token = raw.pop("preview_token", "")
+    try:
+        payload = signing.loads(token, salt="iam.authorization.batch", max_age=300)
+    except signing.BadSignature:
+        raise HttpError(409, "预览已失效，请重新预览") from None
+    if lock:
+        lock_structure_mutation()
+        require(User.objects.get(pk=actor.pk), write=True)
+    rev = revision()
+    if lock:
+        rev = AuthorizationRevision.objects.select_for_update().get(pk=rev.pk)
+    normalized = _normalize_batch_change(raw)
+    now = timezone.now()
+    if (
+        payload["actor"] != actor.pk
+        or payload["revision"] != rev.version
+        or payload["snapshot"] != fingerprint()
+        or payload["data"] != encode(normalized)
+        or payload["times"] != encode(time_signature(now))
+        or payload["candidates_active"]
+        != [candidate_active(item, now) for item in normalized["items"]]
+    ):
+        raise HttpError(409, "配置、组织任职或有效期已变化，请重新预览")
+    return rev, normalized, payload
+
+
 @transaction.atomic
 def authorization_preview(actor, data):
     require(actor, write=True)
@@ -1383,6 +1477,7 @@ def authorization_preview(actor, data):
             times=times,
             candidate_active=candidate_active(data, now),
             data=encode(data),
+            summary=_preview_summary(changes),
         ),
         salt="iam.authorization",
     )
@@ -1397,27 +1492,7 @@ def authorization_preview(actor, data):
 
 @transaction.atomic
 def authorization_save(actor, data):
-    require(actor, write=True)
-    data = dict(data)
-    token = data.pop("preview_token", "")
-    try:
-        payload = signing.loads(token, salt="iam.authorization", max_age=300)
-    except signing.BadSignature:
-        raise HttpError(409, "预览已失效，请重新预览") from None
-    lock_structure_mutation()
-    require(User.objects.get(pk=actor.pk), write=True)
-    rev = revision()
-    rev = AuthorizationRevision.objects.select_for_update().get(pk=rev.pk)
-    data = validate_change(data)
-    if (
-        payload["actor"] != actor.pk
-        or payload["revision"] != rev.version
-        or payload["snapshot"] != fingerprint()
-        or payload["data"] != encode(data)
-        or payload["times"] != encode(time_signature(timezone.now()))
-        or payload["candidate_active"] != candidate_active(data, timezone.now())
-    ):
-        raise HttpError(409, "配置、组织任职或有效期已变化，请重新预览")
+    rev, data, _ = verify_authorization_preview_token(actor, data, lock=True)
     try:
         object_id, before, after = mutate(data)
     except (IntegrityError, ValidationError):
@@ -1434,6 +1509,99 @@ def authorization_save(actor, data):
         reason=data["reason"],
     )
     return dict(id=object_id, revision=rev.version)
+
+
+@transaction.atomic
+def authorization_batch_preview(actor, data):
+    require(actor, write=True)
+    lock_structure_mutation()
+    require(User.objects.get(pk=actor.pk), write=True)
+    rev = revision()
+    rev = AuthorizationRevision.objects.select_for_update().get(pk=rev.pk)
+    normalized = _normalize_batch_change(data)
+    now = timezone.now()
+    candidate_ids = set()
+    for item in normalized["items"]:
+        candidate_ids.update(_candidate_person_ids(item, now))
+    if candidate_ids:
+        context = targeted_batch_evaluation_context(now, candidate_ids)
+        people = [
+            context["people"][pid] for pid in sorted(candidate_ids) if pid in context["people"]
+        ]
+        before = {p.pk: explanation(p, now, context)["operations"] for p in people}
+    else:
+        people = []
+        before = {}
+    snapshot, times = fingerprint(), time_signature(now)
+    try:
+        with transaction.atomic():
+            for item in normalized["items"]:
+                validated_item = validate_change(item)
+                mutate(validated_item, capture_audit=False)
+            if people:
+                context = targeted_batch_evaluation_context(now, {p.pk for p in people})
+                changes = [
+                    dict(
+                        person_id=p.pk,
+                        name=p.name,
+                        before=before[p.pk],
+                        after=explanation(p, now, context)["operations"],
+                    )
+                    for p in people
+                ]
+                changes = [c for c in changes if c["before"] != c["after"]]
+            else:
+                changes = []
+            transaction.set_rollback(True)
+    except (IntegrityError, ValidationError):
+        raise HttpError(422, "配置不合法或名称冲突") from None
+    token = signing.dumps(
+        dict(
+            actor=actor.pk,
+            revision=rev.version,
+            snapshot=snapshot,
+            times=times,
+            candidates_active=[candidate_active(item, now) for item in normalized["items"]],
+            data=encode(normalized),
+            summary=_preview_summary(changes),
+        ),
+        salt="iam.authorization.batch",
+    )
+    return dict(
+        preview_token=token,
+        revision=rev.version,
+        affected_count=len(changes),
+        changes=changes,
+        notice=NOTICE,
+    )
+
+
+@transaction.atomic
+def authorization_batch_save(actor, data):
+    rev, normalized, _ = verify_authorization_batch_preview_token(actor, data, lock=True)
+    saved_items = []
+    audit_records = []
+    try:
+        for item in normalized["items"]:
+            validated_item = validate_change(item)
+            object_id, before, after = mutate(validated_item)
+            saved_items.append({"kind": validated_item["kind"], "id": object_id})
+            audit_records.append((object_id, before, after, validated_item["reason"]))
+    except (IntegrityError, ValidationError):
+        raise HttpError(422, "配置不合法或名称冲突") from None
+    rev.version += 1
+    rev.save(update_fields=["version"])
+    for object_id, before, after, item_reason in audit_records:
+        record_business_operation(
+            actor=actor,
+            action="authorization.changed",
+            object_type="authorization",
+            object_id=object_id,
+            before={"configuration": before},
+            after={"configuration": after},
+            reason=item_reason,
+        )
+    return dict(revision=rev.version, applied_count=len(saved_items), items=saved_items)
 
 
 def authorization_people_options(actor, search="", offset=0, limit=50):

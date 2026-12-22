@@ -26,6 +26,7 @@ function CliAuthorizePageContent({ user, requestId, navigate }: Props) {
   const [scopes, setScopes] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [checked, setChecked] = useState(false);
+  const [confirmHighRisk, setConfirmHighRisk] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -39,7 +40,7 @@ function CliAuthorizePageContent({ user, requestId, navigate }: Props) {
     }).then(({ data, error: failure, response }) => {
       if (controller.signal.aborted) return;
       if (!response.ok || !data?.ok || !data.data) throw new Error(cliFailure(failure ?? data));
-      setDevice(data.data); setScopes(data.data.scopes); setError(''); setChecked(false); setSearch('');
+      setDevice(data.data); setScopes(data.data.scopes); setError(''); setChecked(false); setConfirmHighRisk(true); setSearch('');
     }).catch(cause => {
       if (!controller.signal.aborted) {
         const message = cliErrorMessage(cause);
@@ -77,6 +78,10 @@ function CliAuthorizePageContent({ user, requestId, navigate }: Props) {
 
   const groups = useMemo(() => groupScopeDetails(filteredDetails), [filteredDetails]);
   const selectedSet = useMemo(() => new Set(scopes), [scopes]);
+  const selectedHasSessionScope = useMemo(
+    () => details.some(item => selectedSet.has(item.scope) && item.confirmation_mode === 'session'),
+    [details, selectedSet],
+  );
 
   function toggleScope(scope: string, nextChecked: boolean) {
     setScopes(current => {
@@ -105,7 +110,14 @@ function CliAuthorizePageContent({ user, requestId, navigate }: Props) {
     setBusy(true); setError('');
     try {
       const { data, error: failure, response } = await erpApi.POST('/api/v1/iam/cli/device-requests/{device_id}/consent', {
-        params: { path: { device_id: requestId } }, body: { approved, scopes: approved ? scopes : [] },
+        params: { path: { device_id: requestId } },
+        body: approved
+          ? {
+              approved: true,
+              scopes,
+              confirm_high_risk: selectedHasSessionScope ? confirmHighRisk : false,
+            }
+          : { approved: false, scopes: [], confirm_high_risk: false },
       });
       if (!response.ok || !data?.ok || !data.data) throw new Error(cliFailure(failure ?? data));
       setDevice(data.data);
@@ -133,7 +145,7 @@ function CliAuthorizePageContent({ user, requestId, navigate }: Props) {
             ]} />
             <Alert type="info" title="授权范围：你当前可见的全部对象" description="所选操作始终受你的实时业务权限限制；对象权限变化时同步生效，不按单个项目隔离。委托最长 8 小时，到期需重新授权。" />
             {hasWriteScope && <Alert type="warning" title="写入授权可创建、修改或提交业务数据，请逐项核对所选能力。" />}
-            {hasSessionScope && <Alert type="warning" title="包含高危敏感操作权限" description="即便授予此权限，执行高危动作时仍必须先生成计划并在 ERP 页面完成二次 Session 确认。" />}
+            {hasSessionScope && <Alert type="warning" title="包含高危敏感操作权限" description="在本页确认授权一次后，该终端在委托有效期内执行所选高危写操作将自动通过计划确认，无需逐次打开网页计划确认页；随时可在「我的 CLI 委托」撤销。" />}
             {pending ? <>
               {!knownScopes && <Alert type="error" title="请求包含当前页面不支持的权限，请拒绝并升级客户端。" />}
               {details.length >= 6 && (
@@ -207,6 +219,15 @@ function CliAuthorizePageContent({ user, requestId, navigate }: Props) {
                 })}
               />
               <Checkbox checked={checked} onChange={event => setChecked(event.target.checked)} disabled={busy}>我已核对终端中的确认码一致</Checkbox>
+              {selectedHasSessionScope && (
+                <Checkbox
+                  checked={confirmHighRisk}
+                  onChange={event => setConfirmHighRisk(event.target.checked)}
+                  disabled={busy}
+                >
+                  允许本终端在本次委托有效期内执行所选高危写操作免逐次网页计划确认（撤销委托即失效）
+                </Checkbox>
+              )}
               <Space wrap>
                 <Button type="primary" disabled={!checked || scopes.length === 0 || !knownScopes} loading={busy} onClick={() => void decide(true)}>允许授权</Button>
                 <Button disabled={busy} onClick={() => void decide(false)}>拒绝</Button>

@@ -62,6 +62,11 @@ describe('planFacts helpers', () => {
     expect(describeGroupSummary({ a: 1, b: 2 })).toBe('2 个字段');
     expect(describeGroupSummary([{ pk: 1 }])).toBe('共 1 项');
     expect(resolveFactLabel('round')).toEqual({ zh: '审批轮次', key: 'round' });
+    expect(resolveFactLabel('affected_count')).toEqual({ zh: '预计影响人数', key: 'affected_count' });
+    expect(resolveFactLabel('affected_people')).toEqual({ zh: '受影响人员', key: 'affected_people' });
+    expect(resolveFactLabel('sync_binding_count')).toEqual({ zh: '同步目标授权数', key: 'sync_binding_count' });
+    expect(resolveFactLabel('sync_binding_ids')).toEqual({ zh: '指定同步授权 ID', key: 'sync_binding_ids' });
+    expect(resolveFactLabel('targets')).toEqual({ zh: '变更目标列表', key: 'targets' });
     expect(resolveFactLabel('custom_unknown_key')).toEqual({ key: 'custom_unknown_key' });
   });
 });
