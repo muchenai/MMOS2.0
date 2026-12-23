@@ -1178,7 +1178,7 @@ export function CertificateTemplatesTab({
 
             <div>
               <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
-                占位字段映射配置
+                证明自定义字段（可选）
               </Typography.Title>
               <TemplateFieldMappingsEditor
                 value={detailMappings}

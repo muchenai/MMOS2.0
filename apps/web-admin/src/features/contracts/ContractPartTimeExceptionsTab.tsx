@@ -327,12 +327,12 @@ export function ContractPartTimeExceptionsTab({
           {decision === 'APPROVE' && (
             <>
               <Form.Item
-                label="首签甲方公司（必填，严禁回退母公司）"
+                label="签约公司（必填）"
                 name="company_id"
-                rules={[{ required: true, message: '请选择首签甲方公司' }]}
+                rules={[{ required: true, message: '请选择签约公司' }]}
               >
                 <Select
-                  placeholder="请选择首签甲方公司"
+                  placeholder="请选择签约公司"
                   options={companies.map(c => ({ value: c.id, label: c.name }))}
                 />
               </Form.Item>

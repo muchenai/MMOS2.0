@@ -600,7 +600,7 @@ function ContractBatchDispatchModalBody({
 
   async function handleConfirmDispatch() {
     if (!previewFingerprint) {
-      message.error('请先完成首人样例 PDF 预览后再确认发送');
+      message.error('请先预览合同 PDF 效果后再确认发送');
       return;
     }
     await dispatchMut.run(

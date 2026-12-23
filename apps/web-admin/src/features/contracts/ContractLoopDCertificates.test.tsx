@@ -79,10 +79,10 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
     const manualInput = screen.getByLabelText('默认值-证明用途') as HTMLInputElement;
     expect(manualInput.disabled).toBe(false);
 
-    fireEvent.change(screen.getByLabelText('新增自定义占位变量名'), {
+    fireEvent.change(screen.getByLabelText('新增自定义字段名'), {
       target: { value: '自定义备注' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '添加人工填变量' }));
+    fireEvent.click(screen.getByRole('button', { name: '添加自定义字段' }));
     expect(onChange).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({ var: '自定义备注', source: 'manual', required: true }),
@@ -601,7 +601,7 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
     render(<ContractTemplatesTab canManage />);
     fireEvent.click(screen.getByRole('button', { name: '新建合同模板' }));
     await waitFor(() => {
-      expect(screen.getByLabelText('新增自定义占位变量名')).toBeTruthy();
+      expect(screen.getByLabelText('新增自定义字段名')).toBeTruthy();
     });
 
     fireEvent.change(screen.getByPlaceholderText('例如 labor_ft_2026'), {
@@ -610,10 +610,10 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
     fireEvent.change(screen.getByPlaceholderText('例如 重庆沐晨-全职劳动合同（标准版）'), {
       target: { value: '含自定义变量合同' },
     });
-    fireEvent.change(screen.getByLabelText('新增自定义占位变量名'), {
+    fireEvent.change(screen.getByLabelText('新增自定义字段名'), {
       target: { value: '自定义补贴' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '添加人工填变量' }));
+    fireEvent.click(screen.getByRole('button', { name: '添加自定义字段' }));
 
     const fileInput = screen.getByLabelText('选择新建模板Word文件') as HTMLInputElement;
     const docxFile = new File(['PK'], 'tpl.docx', {

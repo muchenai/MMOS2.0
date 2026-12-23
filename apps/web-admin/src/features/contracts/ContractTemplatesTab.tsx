@@ -854,7 +854,7 @@ export function ContractTemplatesTab({
           <Form.Item label="修订说明" name="change_note">
             <Input placeholder="例如 初始标准版本上传" />
           </Form.Item>
-          <Form.Item label="自定义发前手填占位变量（可选，若 Word 含非白名单 {{自定义变量}} 请在此提前声明）">
+          <Form.Item label="合同自定义字段（可选）">
             <TemplateFieldMappingsEditor
               value={createCustomMappings}
               onChange={setCreateCustomMappings}
@@ -926,7 +926,7 @@ export function ContractTemplatesTab({
           >
             <Switch />
           </Form.Item>
-          <Form.Item label="自定义发前手填占位变量（可选，若新版 Word 含非白名单 {{自定义变量}} 请在此声明）">
+          <Form.Item label="合同自定义字段（可选）">
             <TemplateFieldMappingsEditor
               value={uploadCustomMappings}
               onChange={setUploadCustomMappings}
@@ -1012,7 +1012,7 @@ export function ContractTemplatesTab({
             {detailState.data.current_version && (
               <div>
                 <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
-                  当前版本占位变量与可视化字段映射（{detailState.data.current_version.declared_variables.length} 个）
+                  当前版本字段配置（{detailState.data.current_version.declared_variables.length} 个）
                 </Typography.Title>
                 <TemplateFieldMappingsEditor
                   value={detailMappings}
