@@ -345,12 +345,26 @@ def _has_in_flight_or_signed_duplicate(
     contract_type: str,
     part_time_exception_request_id: int | None = None,
     external_signer_identifier: str = "",
+    exclude_contract_id: int | None = None,
+    exclude_item_id: int | None = None,
 ) -> str | None:
     """Enforce §9.2 / §9.4 in-flight deduplication redlines across all entries."""
 
+    def _contract_qs(**filters):
+        qs = EmploymentContract.objects.filter(status="ACTIVE", **filters)
+        if exclude_contract_id is not None:
+            qs = qs.exclude(pk=exclude_contract_id)
+        return qs.only("id", "details")
+
+    def _item_qs(**filters):
+        qs = ContractDispatchBatchItem.objects.filter(**filters)
+        if exclude_item_id is not None:
+            qs = qs.exclude(pk=exclude_item_id)
+        return qs
+
     if (
         part_time_exception_request_id
-        and ContractDispatchBatchItem.objects.filter(
+        and _item_qs(
             part_time_exception_request_id=part_time_exception_request_id,
             item_status__in=ACTIVE_DISPATCH_ITEM_STATUSES
             | {ContractDispatchBatchItem.ItemStatus.SIGNED},
@@ -358,25 +372,17 @@ def _has_in_flight_or_signed_duplicate(
     ):
         return "该纯兼职例外提报单已存在在途或已签署发单记录，禁止重复发起"
     if external_signer_identifier:
-        existing_ext = EmploymentContract.objects.filter(
-            status="ACTIVE",
-            details__external_signer_identifier=external_signer_identifier,
-        ).only("id", "details")
-        for c in existing_ext:
+        for c in _contract_qs(details__external_signer_identifier=external_signer_identifier):
             state = str((c.details or {}).get("state") or "")
             if state in IN_FLIGHT_CONTRACT_STATES:
                 return "该外部兼职人员已有在途签署任务，禁止并行重复发起"
 
     if entry_source == ContractDispatchBatch.EntrySource.ONBOARDING_LIST and onboarding_id:
-        existing_contracts = EmploymentContract.objects.filter(
-            status="ACTIVE",
-            details__onboarding_id=onboarding_id,
-        ).only("id", "details")
-        for c in existing_contracts:
+        for c in _contract_qs(details__onboarding_id=onboarding_id):
             state = str((c.details or {}).get("state") or "")
             if state in IN_FLIGHT_CONTRACT_STATES or state in SIGNED_CONTRACT_STATES:
                 return "该入职单已存在在途或已签署主合同，禁止重复发起"
-        if ContractDispatchBatchItem.objects.filter(
+        if _item_qs(
             onboarding_id=onboarding_id,
             item_status__in=ACTIVE_DISPATCH_ITEM_STATUSES
             | {ContractDispatchBatchItem.ItemStatus.SIGNED},
@@ -384,15 +390,11 @@ def _has_in_flight_or_signed_duplicate(
             return "该入职单已存在在途或已签署批次发单记录，禁止重复发起"
 
     if entry_source == ContractDispatchBatch.EntrySource.RENEWAL_LIST and renewal_id:
-        existing_contracts = EmploymentContract.objects.filter(
-            status="ACTIVE",
-            details__renewal_id=renewal_id,
-        ).only("id", "details")
-        for c in existing_contracts:
+        for c in _contract_qs(details__renewal_id=renewal_id):
             state = str((c.details or {}).get("state") or "")
             if state in IN_FLIGHT_CONTRACT_STATES or state in SIGNED_CONTRACT_STATES:
                 return "该续签单已存在在途或已签署续签合同，禁止重复发起"
-        if ContractDispatchBatchItem.objects.filter(
+        if _item_qs(
             renewal_id=renewal_id,
             item_status__in=ACTIVE_DISPATCH_ITEM_STATUSES
             | {ContractDispatchBatchItem.ItemStatus.SIGNED},
@@ -404,16 +406,14 @@ def _has_in_flight_or_signed_duplicate(
         and person_id
         and contract_type
     ):
-        existing_contracts = EmploymentContract.objects.filter(
-            status="ACTIVE",
+        for c in _contract_qs(
             details__person_id=person_id,
             details__contract_type=contract_type,
-        ).only("id", "details")
-        for c in existing_contracts:
+        ):
             state = str((c.details or {}).get("state") or "")
             if state in IN_FLIGHT_CONTRACT_STATES:
                 return f"该员工已有在途的「{contract_type}」签署任务，禁止同类型并行重发"
-        if ContractDispatchBatchItem.objects.filter(
+        if _item_qs(
             person_id=person_id,
             template_version__template__contract_type=contract_type,
             item_status__in=ACTIVE_DISPATCH_ITEM_STATUSES,
@@ -2081,6 +2081,7 @@ def get_contract_batch_detail(
             and it.contract_id
             and it.contract.status == "ACTIVE"
             and not task_id
+            and not c_details.get("terminal_result_conflict")
             and it.item_status == ContractDispatchBatchItem.ItemStatus.FAILED
             and c_state == "failed"
         )
@@ -2091,6 +2092,8 @@ def get_contract_batch_detail(
             can_dispatch
             and it.contract_id
             and it.contract.status == "ACTIVE"
+            and c_state not in SIGNED_CONTRACT_STATES
+            and not c_details.get("terminal_result_conflict")
             and has_linked_source
             and it.item_status
             in {
@@ -2155,6 +2158,8 @@ def retry_contract_batch_item(
 ) -> dict[str, Any]:
     """对明确失败且尚未生成法大大签署任务的批量发单明细执行受控单条重试。
 
+    严格遵守全局行锁顺序（业务归属实体 -> Contract -> BatchItem -> Batch），
+    复核同人/入职/续签/外部签署人在途或已签去重，清理上一次失败尝试的 launch_attempted_at，
     严禁在事务/行锁内执行任何法大大外部 HTTP 或文件存储操作；事务提交后通过 on_commit 投递 Celery。
     """
 
@@ -2163,32 +2168,86 @@ def retry_contract_batch_item(
     visible_people_qs, people_scope = _visible_people_scope_and_qs(actor)
     is_global_scope = _is_global_people_scope(people_scope)
 
+    # 先无锁读取锁定坐标并做权限校验，确保事务内严格按全局顺序加锁（杜绝 AB-BA 死锁）
+    probe = (
+        ContractDispatchBatchItem.objects.select_related(
+            "batch", "contract", "template_version", "template_version__template"
+        )
+        .filter(pk=item_id, batch_id=batch_id)
+        .first()
+    )
+    if probe is None:
+        raise HttpError(404, "批量发单明细记录不存在")
+    if probe.person_id is not None:
+        _assert_person_visible(visible_people_qs, probe.person_id)
+    elif not is_global_scope and probe.batch.created_by_id != getattr(actor, "pk", None):
+        raise PermissionDenied("无权操作该外部签署人的批量发单明细")
+    if probe.contract_id is None:
+        raise HttpError(409, "该明细未绑定合同记录，无法重试发单")
+
+    probe_details = (
+        probe.contract.details
+        if probe.contract_id and isinstance(probe.contract.details, dict)
+        else {}
+    )
+    lock_contract_id = probe.contract_id
+    lock_person_id = probe.person_id
+    lock_onboarding_id = probe.onboarding_id
+    lock_renewal_id = probe.renewal_id
+    lock_pt_id = probe.part_time_exception_request_id
+    lock_ret_id = (
+        probe_details.get("intern_retention_draft_id")
+        if isinstance(probe_details.get("intern_retention_draft_id"), int)
+        else None
+    )
+
     with transaction.atomic():
+        # 1. 业务归属实体锁（与 dispatch_contract_batch 保持严格一致）
+        if lock_person_id:
+            Person.objects.select_for_update().filter(pk=lock_person_id).first()
+        if lock_onboarding_id:
+            PendingOnboarding.objects.select_for_update().filter(pk=lock_onboarding_id).first()
+        if lock_renewal_id:
+            ContractRenewal.objects.select_for_update().filter(pk=lock_renewal_id).first()
+        if lock_pt_id:
+            PartTimeContractExceptionRequest.objects.select_for_update().filter(
+                pk=lock_pt_id
+            ).first()
+        locked_ret: InternRetentionContractDraft | None = None
+        if lock_ret_id:
+            locked_ret = (
+                InternRetentionContractDraft.objects.select_for_update()
+                .filter(pk=lock_ret_id)
+                .first()
+            )
+
+        # 2. 先锁 EmploymentContract，再锁 ContractDispatchBatchItem（与 worker/callback 完全一致）
+        contract = (
+            EmploymentContract.objects.select_for_update(of=("self",))
+            .filter(pk=lock_contract_id)
+            .first()
+        )
+        if contract is None:
+            raise HttpError(409, "该明细关联的合同记录不存在，无法重试发单")
         item = (
             ContractDispatchBatchItem.objects.select_for_update(of=("self",))
-            .select_related("batch", "contract", "template_version")
+            .select_related("batch", "template_version", "template_version__template")
             .filter(pk=item_id, batch_id=batch_id)
             .first()
         )
         if item is None:
             raise HttpError(404, "批量发单明细记录不存在")
-        if item.person_id is not None:
-            _assert_person_visible(visible_people_qs, item.person_id)
-        elif not is_global_scope and item.batch.created_by_id != getattr(actor, "pk", None):
-            raise PermissionDenied("无权操作该外部签署人的批量发单明细")
+        if item.contract_id != contract.pk:
+            raise HttpError(409, "发单明细与合同关联已变更，请刷新后重试")
 
-        if item.contract_id is None:
-            raise HttpError(409, "该明细未绑定合同记录，无法重试发单")
-
-        contract = EmploymentContract.objects.select_for_update(of=("self",)).get(
-            pk=item.contract_id
-        )
         details = dict(contract.details or {})
         task_id = str(details.get("task_id") or "").strip()
         state = str(details.get("state") or "")
 
         if task_id:
             raise HttpError(409, "该合同已生成法大大签署任务，禁止直接重试，避免重复发单")
+        if details.get("terminal_result_conflict"):
+            raise HttpError(409, "该合同存在终态回调冲突，禁止直接重试发单")
         if item.item_status == ContractDispatchBatchItem.ItemStatus.NEEDS_REVIEW:
             raise HttpError(
                 409,
@@ -2202,9 +2261,43 @@ def retry_contract_batch_item(
         if contract.status != "ACTIVE" or state != "failed":
             raise HttpError(409, "该合同当前状态不支持直接重试发单")
 
+        # 复核留任草稿归属未指向其他新合同
+        if locked_ret is not None and (
+            locked_ret.status != InternRetentionContractDraft.Status.DISPATCHED
+            or locked_ret.dispatched_contract_id != contract.pk
+        ):
+            raise HttpError(409, "关联的实习留任草稿已退回或另行发单，禁止重复重试当前失败记录")
+
+        # 复核在途/已签去重红线（排除自身 contract/item）
+        contract_type = str(details.get("contract_type") or "").strip() or (
+            item.template_version.template.contract_type
+            if item.template_version_id and item.template_version.template_id
+            else ""
+        )
+        dup_err = _has_in_flight_or_signed_duplicate(
+            entry_source=item.batch.entry_source,
+            person_id=item.person_id,
+            onboarding_id=item.onboarding_id,
+            renewal_id=item.renewal_id,
+            contract_type=contract_type,
+            part_time_exception_request_id=item.part_time_exception_request_id,
+            external_signer_identifier=str(details.get("external_signer_identifier") or ""),
+            exclude_contract_id=contract.pk,
+            exclude_item_id=item.pk,
+        )
+        if dup_err:
+            raise HttpError(409, f"并发发单防重拦截：{dup_err}")
+
+        # 彻底清理上一次明确失败尝试的中间发射状态键（含 launch_attempted_at）
         details["state"] = "launch_pending"
-        details.pop("error_code", None)
-        details.pop("launch_reference", None)
+        for stale_key in (
+            "error_code",
+            "launch_reference",
+            "launch_attempted_at",
+            "fadada_file_id",
+            "provider_status",
+        ):
+            details.pop(stale_key, None)
         contract.details = details
         contract.save(update_fields=["details", "updated_at"])
 
@@ -2246,36 +2339,95 @@ def rollback_contract_batch_item_source(
     batch_id: int,
     item_id: int,
 ) -> dict[str, Any]:
-    """当关联了实习留任草稿或兼职例外审批的发单明细失败/需复核时，安全回退原申请状态以解除卡死并允许重发。"""
+    """当关联了实习留任草稿或兼职例外审批的发单明细失败/需复核时，安全回退原申请状态以解除卡死并允许重发。
+
+    严格遵守全局行锁顺序（业务归属实体 -> Contract -> BatchItem -> Batch）。
+    """
 
     _require_dispatch(actor)
     visible_people_qs, people_scope = _visible_people_scope_and_qs(actor)
     is_global_scope = _is_global_people_scope(people_scope)
 
+    probe = (
+        ContractDispatchBatchItem.objects.select_related("batch", "contract")
+        .filter(pk=item_id, batch_id=batch_id)
+        .first()
+    )
+    if probe is None:
+        raise HttpError(404, "批量发单明细记录不存在")
+    if probe.person_id is not None:
+        _assert_person_visible(visible_people_qs, probe.person_id)
+    elif not is_global_scope and probe.batch.created_by_id != getattr(actor, "pk", None):
+        raise PermissionDenied("无权操作该外部签署人的批量发单明细")
+    if probe.contract_id is None:
+        raise HttpError(409, "该明细未绑定合同记录，无需回退")
+
+    probe_details = (
+        probe.contract.details
+        if probe.contract_id and isinstance(probe.contract.details, dict)
+        else {}
+    )
+    lock_contract_id = probe.contract_id
+    lock_person_id = probe.person_id
+    lock_pt_id = probe.part_time_exception_request_id
+    lock_ret_id = (
+        probe_details.get("intern_retention_draft_id")
+        if isinstance(probe_details.get("intern_retention_draft_id"), int)
+        else None
+    )
+
     with transaction.atomic():
+        # 1. 先按全局确定顺序锁定业务归属实体
+        if lock_person_id:
+            Person.objects.select_for_update().filter(pk=lock_person_id).first()
+        locked_pt: PartTimeContractExceptionRequest | None = None
+        if lock_pt_id:
+            locked_pt = (
+                PartTimeContractExceptionRequest.objects.select_for_update(of=("self",))
+                .filter(pk=lock_pt_id)
+                .first()
+            )
+        locked_ret: InternRetentionContractDraft | None = None
+        if lock_ret_id:
+            locked_ret = (
+                InternRetentionContractDraft.objects.select_for_update(of=("self",))
+                .filter(pk=lock_ret_id)
+                .first()
+            )
+
+        # 2. 先锁 EmploymentContract，再锁 ContractDispatchBatchItem（与 worker/callback 完全一致）
+        contract = (
+            EmploymentContract.objects.select_for_update(of=("self",))
+            .filter(pk=lock_contract_id)
+            .first()
+        )
+        if contract is None:
+            raise HttpError(409, "该明细关联的合同记录不存在，无需回退")
         item = (
             ContractDispatchBatchItem.objects.select_for_update(of=("self",))
-            .select_related("batch", "contract")
+            .select_related("batch")
             .filter(pk=item_id, batch_id=batch_id)
             .first()
         )
         if item is None:
             raise HttpError(404, "批量发单明细记录不存在")
-        if item.person_id is not None:
-            _assert_person_visible(visible_people_qs, item.person_id)
-        elif not is_global_scope and item.batch.created_by_id != getattr(actor, "pk", None):
-            raise PermissionDenied("无权操作该外部签署人的批量发单明细")
+        if item.contract_id != contract.pk:
+            raise HttpError(409, "发单明细与合同关联已变更，请刷新后重试")
 
-        if item.contract_id is None:
-            raise HttpError(409, "该明细未绑定合同记录，无需回退")
-
-        contract = EmploymentContract.objects.select_for_update(of=("self",)).get(
-            pk=item.contract_id
-        )
         details = dict(contract.details or {})
         task_id = str(details.get("task_id") or "").strip()
+        state = str(details.get("state") or "")
         is_provider_terminal = bool(details.get("provider_terminal"))
 
+        if contract.status != "ACTIVE":
+            raise HttpError(409, "该合同记录已失效，不可重复回退原申请")
+        if state in SIGNED_CONTRACT_STATES:
+            raise HttpError(409, "该合同已完成签署或归档，严禁回退原申请")
+        if details.get("terminal_result_conflict"):
+            raise HttpError(
+                409,
+                "该合同存在迟到签署回调终态冲突，严禁回退原申请，请人工核查法大大后台",
+            )
         if item.item_status not in {
             ContractDispatchBatchItem.ItemStatus.FAILED,
             ContractDispatchBatchItem.ItemStatus.NEEDS_REVIEW,
@@ -2292,7 +2444,9 @@ def rollback_contract_batch_item_source(
         rolled_any = False
         if isinstance(retention_draft_id, int):
             draft = (
-                InternRetentionContractDraft.objects.select_for_update(of=("self",))
+                locked_ret
+                if locked_ret is not None and locked_ret.pk == retention_draft_id
+                else InternRetentionContractDraft.objects.select_for_update(of=("self",))
                 .filter(pk=retention_draft_id)
                 .first()
             )
@@ -2330,7 +2484,9 @@ def rollback_contract_batch_item_source(
 
         if part_time_req_id:
             pt_req = (
-                PartTimeContractExceptionRequest.objects.select_for_update(of=("self",))
+                locked_pt
+                if locked_pt is not None and locked_pt.pk == part_time_req_id
+                else PartTimeContractExceptionRequest.objects.select_for_update(of=("self",))
                 .filter(pk=part_time_req_id)
                 .first()
             )

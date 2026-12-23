@@ -268,6 +268,8 @@ export function ContractDispatchBatchesTab({
                     type="link"
                     size="small"
                     onClick={() => {
+                      retryItemMut.reset();
+                      rollbackSourceMut.reset();
                       setItemStatusFilter(undefined);
                       setDetailBatchId(row.id);
                     }}
@@ -285,7 +287,11 @@ export function ContractDispatchBatchesTab({
         open={detailBatchId !== null}
         title={detailBatchId ? `批量发合同明细 · 批次 #${detailBatchId}` : '批次明细'}
         size="large"
-        onClose={() => setDetailBatchId(null)}
+        onClose={() => {
+          retryItemMut.reset();
+          rollbackSourceMut.reset();
+          setDetailBatchId(null);
+        }}
         destroyOnHidden
         extra={
           <Button onClick={detailState.reload} loading={detailState.loading}>

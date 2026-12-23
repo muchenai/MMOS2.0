@@ -6,6 +6,7 @@ import { ContractDispatchBatchesTab } from './ContractDispatchBatchesTab';
 import { ContractPartTimeExceptionsTab } from './ContractPartTimeExceptionsTab';
 import { ContractSpecialScenariosTab } from './ContractSpecialScenariosTab';
 import { CertificateTemplatesTab } from './CertificateTemplatesTab';
+import { ContractDispatchRulesTab } from './ContractDispatchRulesTab';
 import { ContractTemplatesTab } from './ContractTemplatesTab';
 import { contractDispatchApi } from './contractDispatchApi';
 import { contractScenariosApi } from './contractScenariosApi';
@@ -859,6 +860,179 @@ describe('Wave 2 P1 + P2 contract & certificate fixes', () => {
         }),
       );
       expect(screen.getByRole('button', { name: '确认发起跨公司双文书' })).not.toBeDisabled();
+    });
+  });
+
+  it('Frontend P2-1 & P2-4: CertificateRecordsTab translates APPROVAL_SYNC and hides duplicate records toolbar on applications tab', async () => {
+    vi.spyOn(certificatesApi, 'listRecords').mockResolvedValue({
+      total: 0,
+      offset: 0,
+      limit: 20,
+      can_issue: true,
+      items: [],
+    });
+    vi.spyOn(certificatesApi, 'listApplications').mockResolvedValue({
+      total: 1,
+      offset: 0,
+      limit: 20,
+      items: [
+        {
+          id: 801,
+          person_id: 101,
+          person_name: '李同步',
+          employee_no: 'MCE4001',
+          certificate_type: '在职证明',
+          application_no: 'FS-SYNC-001',
+          source_channel: 'APPROVAL_SYNC',
+          approval_status: 'APPROVED',
+          evidence_note: '',
+          applicable_period_start: null,
+          applicable_period_end: null,
+          is_approval_readonly: true,
+          application_fields: {},
+          created_by_name: '系统',
+          created_at: '2026-12-23T00:00:00Z',
+        },
+      ],
+    });
+
+    render(<CertificateRecordsTab canIssue />);
+    // On records tab, records search input is visible
+    expect(screen.getByLabelText('搜索员工或申请单号')).toBeTruthy();
+
+    // Switch to applications tab -> records filter bar hidden & APPROVAL_SYNC translated to 中文
+    fireEvent.click(await screen.findByText(/证明申请记录/));
+    await waitFor(() => {
+      expect(screen.getByText('FS-SYNC-001')).toBeTruthy();
+      expect(screen.getByText('飞书审批同步')).toBeTruthy();
+      expect(screen.queryByLabelText('搜索员工或申请单号')).toBeNull();
+    });
+  });
+
+  it('Frontend P2-2: ContractDispatchRulesTab translates template status extra labels to Chinese', async () => {
+    vi.spyOn(contractTemplatesApi, 'listRules').mockResolvedValue({
+      total: 0,
+      items: [],
+      shadow_warnings: [],
+      company_options: [{ id: 1, code: 'MC', name: '重庆沐晨人工智能科技有限公司', extra: '' }],
+      department_options: [],
+      position_options: [],
+      employment_type_options: [{ value: 'FULL_TIME', label: '全职' }],
+      template_options: [
+        { id: 10, code: 'tpl_1', name: '草稿合同模板', extra: 'DRAFT' },
+        { id: 11, code: 'tpl_2', name: '已停用模板', extra: 'DISABLED' },
+      ],
+    });
+
+    render(<ContractDispatchRulesTab canManage />);
+    fireEvent.click(await screen.findByRole('button', { name: '新建发送规则' }));
+
+    const tplSelect = await screen.findByLabelText('绑定合同模板');
+    fireEvent.mouseDown(tplSelect);
+    await waitFor(() => {
+      expect(screen.getByText('草稿合同模板（tpl_1 / 草稿）')).toBeTruthy();
+      expect(screen.getByText('已停用模板（tpl_2 / 已停用）')).toBeTruthy();
+      expect(screen.queryByText(/DRAFT/)).toBeNull();
+    });
+  });
+
+  it('Frontend P2-5: ContractDispatchBatchesTab clears retry error alert when closing or switching batches', async () => {
+    vi.spyOn(contractDispatchApi, 'listBatches').mockResolvedValue({
+      total: 1,
+      offset: 0,
+      limit: 20,
+      items: [
+        {
+          id: 91,
+          idempotency_key: 'k-91',
+          entry_source: 'CONTRACT_MANAGEMENT',
+          selection_mode: 'UNIFIED_TEMPLATE',
+          default_template_id: 1,
+          default_template_name: '标准劳动合同',
+          sample_person_id: 101,
+          preview_fingerprint: 'fp',
+          confirmed_scope_summary: {},
+          total_count: 1,
+          queued_count: 0,
+          dispatched_count: 0,
+          failed_count: 1,
+          needs_review_count: 0,
+          skipped_count: 0,
+          signed_count: 0,
+          created_by_name: '人事甲',
+          created_at: '2026-12-23T00:00:00Z',
+          updated_at: '2026-12-23T00:00:00Z',
+        },
+      ],
+    });
+    vi.spyOn(contractDispatchApi, 'getBatchDetail').mockResolvedValue({
+      id: 91,
+      idempotency_key: 'k-91',
+      entry_source: 'CONTRACT_MANAGEMENT',
+      selection_mode: 'UNIFIED_TEMPLATE',
+      default_template_id: 1,
+      default_template_name: '标准劳动合同',
+      sample_person_id: 101,
+      preview_fingerprint: 'fp',
+      confirmed_scope_summary: {},
+      total_count: 1,
+      queued_count: 0,
+      dispatched_count: 0,
+      failed_count: 1,
+      needs_review_count: 0,
+      skipped_count: 0,
+      signed_count: 0,
+      created_by_name: '人事甲',
+      created_at: '2026-12-23T00:00:00Z',
+      updated_at: '2026-12-23T00:00:00Z',
+      items: [
+        {
+          id: 911,
+          person_id: 101,
+          employee_no: 'MCE101',
+          person_name: '测试失败',
+          onboarding_id: null,
+          renewal_id: null,
+          intern_retention_draft_id: null,
+          part_time_exception_request_id: null,
+          replaces_contract_id: null,
+          scene: 'ONBOARDING',
+          company_id: 1,
+          company_name: '公司A',
+          template_id: 1,
+          template_name: '标准劳动合同',
+          template_version_id: 2,
+          template_version_no: 1,
+          contract_id: 301,
+          contract_state: 'failed',
+          task_id: '',
+          item_status: 'FAILED',
+          error_code: 'FADADA_BAD_REQ',
+          error_message: '参数错误',
+          template_switch_reason: '',
+          can_get_signing_url: false,
+          can_retry: true,
+          can_rollback_source: false,
+          created_at: '2026-12-23T00:00:00Z',
+          updated_at: '2026-12-23T00:00:00Z',
+        },
+      ],
+    });
+    vi.spyOn(contractDispatchApi, 'retryBatchItem').mockRejectedValue(
+      new Error('同员工已存在另一条在途合同，请勿重复重试'),
+    );
+
+    render(<ContractDispatchBatchesTab canDispatch />);
+    fireEvent.click(await screen.findByText('查看明细'));
+    fireEvent.click(await screen.findByText('重试发单'));
+
+    expect(await screen.findByText('同员工已存在另一条在途合同，请勿重复重试')).toBeTruthy();
+
+    // Re-open / close drawer -> stale error alert must be cleared
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await screen.findByText('查看明细'));
+    await waitFor(() => {
+      expect(screen.queryByText('同员工已存在另一条在途合同，请勿重复重试')).toBeNull();
     });
   });
 });

@@ -207,7 +207,6 @@ def list_person_contracts_for_scenarios(actor, person_id: int) -> dict[str, Any]
         or permits_contract_action(actor, "hr.view_employmentcontract")
         or permits_contract_action(actor, "hr.add_employmentcontract")
         or permits_contract_action(actor, "hr.change_employmentcontract")
-        or permits_contract_template_action(actor, "hr.view_contract_templates")
     ):
         raise PermissionDenied
     visible_people_qs, _ = _visible_people_scope_and_qs(actor, allow_contract_view_fallback=True)

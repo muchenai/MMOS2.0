@@ -383,6 +383,7 @@ function HistoricalContractForm({ close, saved, editing }: {
         <Select aria-label="关联人员" showSearch={{ filterOption: false, onSearch: setSearch }}
           placeholder="搜索姓名或员工编号" loading={people.loading}
           onChange={() => {
+            setPersonContracts([]);
             form.setFieldValue("replaces_contract_id", undefined);
             form.setFieldValue("terminates_contract_id", undefined);
           }}

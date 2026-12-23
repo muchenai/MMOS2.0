@@ -189,13 +189,14 @@ export function ContractSpecialScenariosTab({
 
   async function loadCcPersonContracts(personId: number | undefined) {
     ccContractAbortRef.current?.abort();
+    const seq = ++ccContractSeqRef.current;
+    setCcContracts([]);
     if (!personId) {
-      setCcContracts([]);
+      setCcContractsLoading(false);
       return;
     }
     const controller = new AbortController();
     ccContractAbortRef.current = controller;
-    const seq = ++ccContractSeqRef.current;
     setCcContractsLoading(true);
     try {
       const res = await contractScenariosApi.listPersonContracts(personId, controller.signal);
@@ -210,13 +211,14 @@ export function ContractSpecialScenariosTab({
 
   async function loadBfPersonContracts(personId: number | undefined) {
     bfContractAbortRef.current?.abort();
+    const seq = ++bfContractSeqRef.current;
+    setBfContracts([]);
     if (!personId) {
-      setBfContracts([]);
+      setBfContractsLoading(false);
       return;
     }
     const controller = new AbortController();
     bfContractAbortRef.current = controller;
-    const seq = ++bfContractSeqRef.current;
     setBfContractsLoading(true);
     try {
       const res = await contractScenariosApi.listPersonContracts(personId, controller.signal);
@@ -1052,9 +1054,7 @@ export function ContractSpecialScenariosTab({
                           onChange={val => {
                             bfForm.setFieldValue('terminates_contract_id', undefined);
                             const picked = personOptions.find(p => p.person_id === val);
-                            if (picked?.employee_no) {
-                              bfForm.setFieldValue('employee_no', picked.employee_no);
-                            }
+                            bfForm.setFieldValue('employee_no', picked?.employee_no ?? '');
                             void loadBfPersonContracts(val);
                           }}
                           options={personSelectOptions}

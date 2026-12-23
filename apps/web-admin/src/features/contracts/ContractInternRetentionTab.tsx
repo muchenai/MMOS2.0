@@ -145,13 +145,14 @@ export function ContractInternRetentionTab({
 
   async function loadContractsForPerson(personId: number | undefined) {
     contractAbortRef.current?.abort();
+    const seq = ++contractSeqRef.current;
+    setPersonContracts([]);
     if (!personId) {
-      setPersonContracts([]);
+      setContractsLoading(false);
       return;
     }
     const controller = new AbortController();
     contractAbortRef.current = controller;
-    const seq = ++contractSeqRef.current;
     setContractsLoading(true);
     try {
       const res = await contractScenariosApi.listPersonContracts(personId, controller.signal);
@@ -176,8 +177,16 @@ export function ContractInternRetentionTab({
     void searchPeople('');
   }
 
-  function closeCreateModal() {
-    if (createMut.pending) return;
+  function closeCreateModal(force = false) {
+    if (!force && createMut.pending) return;
+    searchSeqRef.current += 1;
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = null;
+    contractSeqRef.current += 1;
+    contractAbortRef.current?.abort();
+    contractAbortRef.current = null;
+    setPersonSearching(false);
+    setContractsLoading(false);
     createForm.resetFields();
     createMut.reset();
     setPersonContracts([]);
@@ -210,7 +219,7 @@ export function ContractInternRetentionTab({
             ? `已新建「${created.person_name}」的实习留任核定记录`
             : `已匹配到同审批单号的留任核定记录（${created.person_name}）`,
         );
-        closeCreateModal();
+        closeCreateModal(true);
         listState.reload();
       },
     );
@@ -591,7 +600,7 @@ export function ContractInternRetentionTab({
         open={createOpen}
         title="新建实习留任核定"
         width={600}
-        onCancel={closeCreateModal}
+        onCancel={() => closeCreateModal()}
         onOk={() => void handleCreateSubmit()}
         okText="创建核定记录"
         confirmLoading={createMut.pending}
@@ -621,9 +630,7 @@ export function ContractInternRetentionTab({
               onChange={val => {
                 createForm.setFieldValue('source_intern_contract_id', undefined);
                 const picked = personOptions.find(p => p.person_id === val);
-                if (picked?.company_id && !createForm.getFieldValue('target_company_id')) {
-                  createForm.setFieldValue('target_company_id', picked.company_id);
-                }
+                createForm.setFieldValue('target_company_id', picked?.company_id ?? undefined);
                 void loadContractsForPerson(val);
               }}
               options={personOptions.map(p => ({

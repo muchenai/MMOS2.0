@@ -64,6 +64,7 @@ const APP_APPROVAL_STATUS_META: Record<string, { label: string; color: string }>
 
 const APP_SOURCE_LABELS: Record<string, string> = {
   HR_MANUAL_EVIDENCE: '人事按审批凭据登记',
+  APPROVAL_SYNC: '飞书审批同步',
   FEISHU_APPROVAL: '飞书审批同步',
   RESIGNATION_AUTO: '离职双条件自动触发',
 };
@@ -299,50 +300,54 @@ export function CertificateRecordsTab({
           justifyContent: 'space-between',
         }}
       >
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          <Input
-            aria-label="搜索员工或申请单号"
-            placeholder="搜索姓名/工号/申请单号"
-            allowClear
-            style={{ width: 220 }}
-            value={search}
-            onChange={e => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-          <Select
-            aria-label="筛选证明类型"
-            placeholder="证明类型"
-            allowClear
-            style={{ width: 140 }}
-            value={typeFilter || undefined}
-            onChange={v => {
-              setTypeFilter(v || '');
-              setPage(1);
-            }}
-            options={DEFAULT_CERTIFICATE_TYPES.map(t => ({
-              value: t,
-              label: t,
-            }))}
-          />
-          <Select
-            aria-label="筛选推送状态"
-            placeholder="推送状态"
-            allowClear
-            style={{ width: 140 }}
-            value={statusFilter}
-            onChange={v => {
-              setStatusFilter(v);
-              setPage(1);
-            }}
-            options={Object.entries(STATUS_META).map(([value, m]) => ({
-              value,
-              label: m.label,
-            }))}
-          />
-          <Button onClick={listState.reload}>刷新</Button>
-        </div>
+        {activeSubTab === 'records' ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <Input
+              aria-label="搜索员工或申请单号"
+              placeholder="搜索姓名/工号/申请单号"
+              allowClear
+              style={{ width: 220 }}
+              value={search}
+              onChange={e => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+            <Select
+              aria-label="筛选证明类型"
+              placeholder="证明类型"
+              allowClear
+              style={{ width: 140 }}
+              value={typeFilter || undefined}
+              onChange={v => {
+                setTypeFilter(v || '');
+                setPage(1);
+              }}
+              options={DEFAULT_CERTIFICATE_TYPES.map(t => ({
+                value: t,
+                label: t,
+              }))}
+            />
+            <Select
+              aria-label="筛选推送状态"
+              placeholder="推送状态"
+              allowClear
+              style={{ width: 140 }}
+              value={statusFilter}
+              onChange={v => {
+                setStatusFilter(v);
+                setPage(1);
+              }}
+              options={Object.entries(STATUS_META).map(([value, m]) => ({
+                value,
+                label: m.label,
+              }))}
+            />
+            <Button onClick={listState.reload}>刷新</Button>
+          </div>
+        ) : (
+          <div />
+        )}
 
         {canIssue && (
           <Space wrap>

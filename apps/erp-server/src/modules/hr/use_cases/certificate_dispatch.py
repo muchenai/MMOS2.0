@@ -123,6 +123,13 @@ CERT_PERSONAL_UNIQUE_FIELDS = frozenset(
 )
 
 
+def _delete_storage_safely(path: str) -> None:
+    if not path:
+        return
+    with suppress(Exception):
+        default_storage.delete(path)
+
+
 def _require_issue_certificates(actor) -> None:
     if not permits_contract_template_action(actor, "hr.issue_certificates"):
         raise PermissionDenied
@@ -2407,6 +2414,22 @@ def reverify_certificate_record(
     }:
         raise HttpError(409, f"当前状态不支持重新核验并重发（当前状态：{rec.status}）")
 
+    latest_attempt_probe = (
+        CertificateDeliveryAttempt.objects.filter(record_id=rec.pk).order_by("-attempt_no").first()
+    )
+    if (
+        rec.status == CertificateRecord.Status.FAILED
+        and bool(rec.pdf_file_path)
+        and bool(rec.pdf_sha256)
+        and latest_attempt_probe is not None
+        and latest_attempt_probe.status == CertificateDeliveryAttempt.Status.FAILED
+    ):
+        raise HttpError(
+            409,
+            "该记录已生成成品 PDF 且最新投递明确失败，"
+            "请使用「单条重试」按原文件重试，严禁绕过原文件校验",
+        )
+
     if CertificateDeliveryAttempt.objects.filter(
         record_id=rec.pk,
         status__in=[
@@ -2465,7 +2488,7 @@ def reverify_certificate_record(
             company_obj = Organization.objects.filter(pk=company_id).first()
             tpl = (
                 CertificateTemplate.objects.select_related(
-                    "company", "baseplate", "current_version"
+                    "company", "baseplate", "current_version", "current_version__baseplate"
                 )
                 .filter(
                     company_id=company_id,
@@ -2484,7 +2507,15 @@ def reverify_certificate_record(
                 )
             else:
                 tpl_version = tpl.current_version
-                bp = tpl_version.baseplate or tpl.baseplate
+                bp = (
+                    tpl_version.baseplate
+                    if (
+                        tpl_version.baseplate is not None
+                        and tpl_version.baseplate.status == CertificateBaseplate.Status.APPROVED
+                        and tpl_version.baseplate.company_id == company_id
+                    )
+                    else tpl.baseplate
+                )
                 if (
                     bp is None
                     or bp.status != CertificateBaseplate.Status.APPROVED
@@ -2512,13 +2543,25 @@ def reverify_certificate_record(
                 company_obj = Organization.objects.filter(pk=company_id).first()
             else:
                 needs_review_reasons.append(f"签约主体不明确：{comp_res['error_message']}")
-        if tpl is not None and tpl.status == CertificateTemplate.Status.PUBLISHED:
-            if tpl_version is None or tpl_version.template_id != tpl.pk:
-                tpl_version = tpl.current_version
-        elif company_id is not None:
-            tpl = (
+
+        # 优先刷新同一模板的最新已发布 current_version（解决升版或换底板后死锁）
+        refreshed_tpl: CertificateTemplate | None = None
+        if tpl is not None:
+            refreshed_tpl = (
                 CertificateTemplate.objects.select_related(
-                    "company", "baseplate", "current_version"
+                    "company", "baseplate", "current_version", "current_version__baseplate"
+                )
+                .filter(
+                    pk=tpl.pk,
+                    status=CertificateTemplate.Status.PUBLISHED,
+                    current_version__isnull=False,
+                )
+                .first()
+            )
+        if refreshed_tpl is None and company_id is not None:
+            refreshed_tpl = (
+                CertificateTemplate.objects.select_related(
+                    "company", "baseplate", "current_version", "current_version__baseplate"
                 )
                 .filter(
                     company_id=company_id,
@@ -2529,25 +2572,43 @@ def reverify_certificate_record(
                 .order_by("id")
                 .first()
             )
-            tpl_version = tpl.current_version if tpl is not None else None
+        tpl = refreshed_tpl
+        tpl_version = tpl.current_version if tpl is not None else None
         if tpl is None or tpl_version is None:
             needs_review_reasons.append("缺少已发布的对应证明模板版本")
         else:
-            bp = (
-                bp
-                if (
-                    bp is not None
-                    and bp.status == CertificateBaseplate.Status.APPROVED
-                    and bp.company_id == tpl.company_id
-                )
-                else (tpl_version.baseplate or tpl.baseplate)
+            target_company_id = company_id if company_id is not None else tpl.company_id
+            # 按优先级选取同公司已核准底板：新版底板 -> 模板主底板 -> 记录原底板
+            candidate_bps = (tpl_version.baseplate, tpl.baseplate, rec.baseplate)
+            approved_bp = next(
+                (
+                    cand
+                    for cand in candidate_bps
+                    if cand is not None
+                    and cand.status == CertificateBaseplate.Status.APPROVED
+                    and cand.company_id == target_company_id
+                ),
+                None,
             )
+            bp = approved_bp or tpl_version.baseplate or tpl.baseplate
             if (
                 bp is None
                 or bp.status != CertificateBaseplate.Status.APPROVED
-                or (company_id is not None and bp.company_id != company_id)
+                or bp.company_id != target_company_id
             ):
                 needs_review_reasons.append("缺少同签约主体已核准的预盖章底板")
+
+    # P1-7：在解析出最终生效的模板版本（可能新增薪资变量）后，
+    # 在填充薪资与写库/入队前强制复核薪资权限
+    resolved_cert_type = tpl.certificate_type if tpl is not None else rec.certificate_type
+    resolved_declared_vars = (
+        list(tpl_version.declared_variables or []) if tpl_version is not None else []
+    )
+    if (
+        _is_salary_certificate(resolved_cert_type, resolved_declared_vars)
+        or _is_record_salary_certificate(rec)
+    ) and not _can_access_salary_cert_for_person(actor, rec.person_id):
+        raise PermissionDenied("缺少查看人员薪资权限（hr.view_person_salary）")
 
     recipient = integration_services.verify_unique_active_hr_feishu_recipient(
         person.pk,
@@ -2611,6 +2672,28 @@ def reverify_certificate_record(
     )
 
     with transaction.atomic():
+        Person.objects.select_for_update().filter(pk=rec.person_id).first()
+        if rec.application_id:
+            app_locked = (
+                CertificateApplication.objects.select_for_update()
+                .filter(pk=rec.application_id)
+                .first()
+            )
+            if (
+                app_locked is None
+                or app_locked.approval_status != CertificateApplication.ApprovalStatus.APPROVED
+            ):
+                raise HttpError(409, "关联的证明申请单当前未处于审批通过状态，禁止重新核验重发")
+            if (
+                CertificateRecord.objects.filter(
+                    application_id=rec.application_id,
+                    status__in=_ACTIVE_APP_RECORD_STATUSES,
+                )
+                .exclude(pk=record_id)
+                .exists()
+            ):
+                raise HttpError(409, "该证明申请单已被其他在途或已送达的证明记录占用，禁止重复发证")
+
         locked = (
             CertificateRecord.objects.select_for_update(of=("self",))
             .select_related("template_version")
@@ -2624,20 +2707,36 @@ def reverify_certificate_record(
             CertificateRecord.Status.FAILED,
         }:
             raise HttpError(409, f"证明记录状态已变更，当前不可重新核验（当前：{locked.status}）")
-        if (
+        locked_attempts = list(
             CertificateDeliveryAttempt.objects.select_for_update()
-            .filter(
-                record_id=locked.pk,
-                status__in=[
-                    CertificateDeliveryAttempt.Status.SENDING,
-                    CertificateDeliveryAttempt.Status.RESULT_PENDING,
-                    CertificateDeliveryAttempt.Status.SENT,
-                ],
-            )
-            .exists()
+            .filter(record_id=locked.pk)
+            .order_by("-attempt_no")
+        )
+        if any(
+            a.status
+            in {
+                CertificateDeliveryAttempt.Status.SENDING,
+                CertificateDeliveryAttempt.Status.RESULT_PENDING,
+                CertificateDeliveryAttempt.Status.SENT,
+            }
+            for a in locked_attempts
         ):
             raise HttpError(409, "存在进行中、结果待查或已送达的投递尝试，禁止重新核验重发")
+        latest_locked_att = locked_attempts[0] if locked_attempts else None
+        if (
+            locked.status == CertificateRecord.Status.FAILED
+            and bool(locked.pdf_file_path)
+            and bool(locked.pdf_sha256)
+            and latest_locked_att is not None
+            and latest_locked_att.status == CertificateDeliveryAttempt.Status.FAILED
+        ):
+            raise HttpError(
+                409,
+                "该记录已生成成品 PDF 且最新投递明确失败，"
+                "请使用「单条重试」按原文件重试，严禁绕过原文件校验",
+            )
 
+        old_pdf_path = locked.pdf_file_path or ""
         locked.company_id = company_id
         locked.source_contract_id = source_contract_id
         locked.template_version = tpl_version
@@ -2664,6 +2763,8 @@ def reverify_certificate_record(
                 "updated_at",
             ]
         )
+        if old_pdf_path and _CERT_ISSUED_PATH_RE.fullmatch(old_pdf_path.replace("\\", "/")):
+            transaction.on_commit(lambda p=old_pdf_path: _delete_storage_safely(p))
 
         if locked.batch_id:
             if next_status == CertificateRecord.Status.QUEUED and recipient_hash:
@@ -2927,6 +3028,13 @@ def evaluate_resignation_certificate_readiness(
         if needs_review_reasons
         else CertificateRecord.Status.QUEUED
     )
+    recipient_hash = (
+        hashlib.sha256(
+            f"{recipient['app_id']}:{recipient['receive_id_type']}:{recipient['receive_id']}".encode()
+        ).hexdigest()[:24]
+        if recipient["ok"]
+        else ""
+    )
 
     try:
         with transaction.atomic():
@@ -2962,6 +3070,7 @@ def evaluate_resignation_certificate_readiness(
                         "record_id": existing_locked.pk,
                         "status": existing_locked.status,
                     }
+                old_pdf_path = existing_locked.pdf_file_path or ""
                 existing_locked.certificate_type = (
                     tpl.certificate_type if tpl else existing_locked.certificate_type
                 )
@@ -2991,6 +3100,28 @@ def evaluate_resignation_certificate_readiness(
                         "updated_at",
                     ]
                 )
+                if old_pdf_path and _CERT_ISSUED_PATH_RE.fullmatch(old_pdf_path.replace("\\", "/")):
+                    transaction.on_commit(lambda p=old_pdf_path: _delete_storage_safely(p))
+                if existing_locked.batch_id:
+                    if initial_status == CertificateRecord.Status.QUEUED and recipient_hash:
+                        batch_locked = CertificateDispatchBatch.objects.select_for_update().get(
+                            pk=existing_locked.batch_id
+                        )
+                        summary = (
+                            dict(batch_locked.confirmed_scope_summary)
+                            if isinstance(batch_locked.confirmed_scope_summary, dict)
+                            else {}
+                        )
+                        hashes = (
+                            dict(summary.get("recipient_hashes"))
+                            if isinstance(summary.get("recipient_hashes"), dict)
+                            else {}
+                        )
+                        hashes[str(person.pk)] = recipient_hash
+                        summary["recipient_hashes"] = hashes
+                        batch_locked.confirmed_scope_summary = summary
+                        batch_locked.save(update_fields=["confirmed_scope_summary", "updated_at"])
+                    _refresh_cert_batch_counts(existing_locked.batch_id)
                 rec = existing_locked
                 audit_services.record_business_operation(
                     actor=actor,
