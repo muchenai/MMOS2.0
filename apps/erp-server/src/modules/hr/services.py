@@ -174,6 +174,12 @@ from .use_cases.person_bank_accounts import (
     switch_person_payroll_bank_card,
     sync_person_bank_account_from_intake,
 )
+from .use_cases.person_contact_identity import (
+    resolve_people_contact_identities,
+    resolve_person_contact_identity,
+    scan_or_backfill_person_identities,
+    sync_person_identity_from_hr,
+)
 from .use_cases.personnel_queries import (
     person_detail,
     personnel_change_detail,
@@ -2092,4 +2098,8 @@ __all__ += [
     "create_contract_signing_entity",
     "update_contract_signing_entity",
     "verify_contract_signing_entity",
+    "resolve_person_contact_identity",
+    "resolve_people_contact_identities",
+    "sync_person_identity_from_hr",
+    "scan_or_backfill_person_identities",
 ]
