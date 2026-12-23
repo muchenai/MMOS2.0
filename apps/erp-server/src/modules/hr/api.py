@@ -1724,10 +1724,10 @@ def list_contract_templates(
 )
 def create_contract_template(
     request,
-    code: Form[str],
     name: Form[str],
     contract_type: Form[str],
     file: File[UploadedFile],
+    code: Form[str] = "",
     signing_order: Form[str] = "EMPLOYEE_FIRST",
     enable_cross_page_seal: Form[bool] = False,
     allow_manual_select: Form[bool] = True,
@@ -2319,9 +2319,9 @@ def list_certificate_baseplates(
 def create_certificate_baseplate(
     request,
     company_id: Form[int],
-    code: Form[str],
     name: Form[str],
     file: File[UploadedFile],
+    code: Form[str] = "",
     auto_approve: Form[bool] = False,
 ):
     return services.create_certificate_baseplate(
@@ -2403,10 +2403,10 @@ def list_certificate_templates(
 def create_certificate_template(
     request,
     company_id: Form[int],
-    code: Form[str],
     name: Form[str],
     certificate_type: Form[str],
     file: File[UploadedFile],
+    code: Form[str] = "",
     baseplate_id: Form[int | None] = None,
     field_mappings_json: Form[str] = "",
     allow_manual_select: Form[bool] = True,

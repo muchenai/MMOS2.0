@@ -249,7 +249,7 @@ it('TC-27: blocks advancing past Step 2 when more than 100 people are selected',
 
   fireEvent.click(screen.getByRole('button', { name: '下一步：选择人员' }));
   expect(await screen.findByText('单批最多 100 人')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '下一步：预检与逐人核对' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '下一步：核对人员信息' })).toBeDisabled();
 });
 
 it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique block, skip-blocked, and PDF preview dispatch', async () => {
@@ -323,13 +323,13 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
 
   // Step 1 -> Step 2 -> Step 3
   fireEvent.click(screen.getByRole('button', { name: '下一步：选择人员' }));
-  fireEvent.click(screen.getByRole('button', { name: '下一步：预检与逐人核对' }));
+  fireEvent.click(screen.getByRole('button', { name: '下一步：核对人员信息' }));
 
   // Controlled readonly field renders as non-input text
   expect(await screen.findByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
 
-  // Blocked row prevents Step 4 before edits or checking "跳过异常行"
-  const nextPreviewBtn = screen.getByRole('button', { name: '下一步：首人样例预览' });
+  // Blocked row prevents Step 4 before edits or checking "跳过暂不可发送人员"
+  const nextPreviewBtn = screen.getByRole('button', { name: '下一步：预览合同效果' });
   expect(nextPreviewBtn).toBeDisabled();
 
   // Edit editable field & verify 还原 appears
@@ -353,7 +353,7 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
   const cancelButtons = screen.getAllByRole('button', { name: /取\s*消/ });
   fireEvent.click(cancelButtons[cancelButtons.length - 1]);
 
-  fireEvent.click(screen.getByRole('checkbox', { name: /跳过异常行/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /跳过暂不可发送人员/ }));
   expect(nextPreviewBtn).not.toBeDisabled();
 
   // Step 4: Sample PDF preview & Confirm Dispatch
@@ -362,7 +362,7 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
   expect(screen.getByText(/即将发送 1 人，已跳过 1 人/)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: '确认发送（1 人）' }));
-  expect(await screen.findByText('批量发送批次 #99 已创建')).toBeInTheDocument();
+  expect(await screen.findByText('批量发送任务 #99 已创建')).toBeInTheDocument();
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
       '/api/v1/hr/contract-batches/dispatch',
@@ -426,7 +426,7 @@ it('TC-08: ExternalFadadaClaimModal submits 3-factor claim payload cleanly', asy
   );
 
   const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText('严格三要素实时核验')).toBeInTheDocument();
+  expect(within(dialog).getByText('关联前自动核对')).toBeInTheDocument();
   fireEvent.mouseDown(within(dialog).getByRole('combobox'));
   const opt = await screen.findByText(/周八（MCE007/);
   fireEvent.click(opt);
@@ -434,10 +434,10 @@ it('TC-08: ExternalFadadaClaimModal submits 3-factor claim payload cleanly', asy
     target: { value: 'EXT-777' },
   });
   fireEvent.change(
-    within(dialog).getByPlaceholderText(/系统发起超时后在法大大后台核实任务已生成/),
+    within(dialog).getByPlaceholderText(/在法大大后台直接发起的合同/),
     { target: { value: '后台核实已签署' } },
   );
-  fireEvent.click(within(dialog).getByRole('button', { name: '核验并认领' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '确认关联' }));
 
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
@@ -567,9 +567,9 @@ it('Audit P0/P1: uses dispatch template-options without 403, allows inline fix -
   expect(screen.getByText(/当前已选 2 人/)).toBeInTheDocument();
 
   // Step 2 -> Step 3 (initial preflight has blockedSecond=true)
-  fireEvent.click(screen.getByRole('button', { name: '下一步：预检与逐人核对' }));
+  fireEvent.click(screen.getByRole('button', { name: '下一步：核对人员信息' }));
   expect(await screen.findByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
-  const nextStep4Btn = screen.getByRole('button', { name: '下一步：首人样例预览' });
+  const nextStep4Btn = screen.getByRole('button', { name: '下一步：预览合同效果' });
   expect(nextStep4Btn).toBeDisabled();
 
   // Inline edit unlocks Next button (overridesDirty=true) and clicking re-runs preflight -> enters Step 4!

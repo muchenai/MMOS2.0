@@ -190,7 +190,7 @@ it('renders only config tabs for template-only readonly admin and hides all writ
   // 三个配置页签均存在
   expect(screen.getByRole('tab', { name: '合同模板库' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: '合同发送规则' })).toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: '签约主体电子签配置' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: '签约主体设置' })).toBeInTheDocument();
 
   expect(await screen.findByText('全职劳动合同')).toBeInTheDocument();
   // 只读权限隐藏写按钮
@@ -203,11 +203,11 @@ it('renders only config tabs for template-only readonly admin and hides all writ
   expect(screen.queryByRole('button', { name: '新建发送规则' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '模拟匹配测试' })).toBeInTheDocument();
 
-  // 切到签约主体页签：只读隐藏新增与连通性校验按钮
-  fireEvent.click(screen.getByRole('tab', { name: '签约主体电子签配置' }));
+  // 切到签约主体页签：只读隐藏新增与测试连接按钮
+  fireEvent.click(screen.getByRole('tab', { name: '签约主体设置' }));
   expect(await screen.findByText('corp-001')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '新增签约主体配置' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '一键连通性校验' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '新增签约主体' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '测试连接' })).not.toBeInTheDocument();
 
   // 确认未调用员工合同接口
   expect(
@@ -239,9 +239,7 @@ it('shows backend inspection error alert when uploading an invalid template docx
   expect(await screen.findByText('全职劳动合同')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '新建合同模板' }));
   const dialog = await screen.findByRole('dialog');
-  fireEvent.change(within(dialog).getByPlaceholderText('例如 labor_ft_2026'), {
-    target: { value: 'bad_tpl_01' },
-  });
+  expect(within(dialog).queryByPlaceholderText('例如 labor_ft_2026')).not.toBeInTheDocument();
   fireEvent.change(within(dialog).getByPlaceholderText('例如 重庆沐晨-全职劳动合同（标准版）'), {
     target: { value: '错误模板' },
   });
@@ -250,7 +248,7 @@ it('shows backend inspection error alert when uploading an invalid template docx
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
   fireEvent.change(fileInput, { target: { files: [fakeDocx] } });
-  fireEvent.click(within(dialog).getByRole('button', { name: '上传并体检' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '上传并检查' }));
 
   expect(await screen.findByText('模板安全体检未通过')).toBeInTheDocument();
   expect(await screen.findByText(/请移除 \{\{签署日期\}\}/)).toBeInTheDocument();
@@ -517,8 +515,8 @@ it('allows dispatch-only role into batches tab without falling into HistoricalCo
     </AppProviders>,
   );
 
-  expect(screen.getByRole('tab', { name: '批量发送批次' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: '批量发送记录' })).toBeInTheDocument();
   expect(screen.queryByRole('tab', { name: '合同模板库' })).not.toBeInTheDocument();
   expect(await screen.findByRole('button', { name: '批量发送合同' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '认领法大大外部合同' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '关联法大大已有合同' })).toBeInTheDocument();
 });

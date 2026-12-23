@@ -3,6 +3,25 @@
 .contracts .commercial-toolbar > .ant-select { width: min(180px, 100%); }
 .contract-filter-hint { padding: 6px 12px; border-top: 1px solid #f0f0f0; color: #596d8b; font-size: 12px; }
 .contracts .ant-table-wrapper { max-width: 100%; }
+.hr-contracts-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.hr-contracts-workspace > .ant-tabs,
+.hr-contracts-workspace .ant-tabs-content-holder,
+.hr-contracts-workspace .ant-tabs-content,
+.hr-contracts-workspace .ant-tabs-tabpane,
+.hr-contracts-workspace .ant-tabs-tabpane > div,
+.hr-contracts-workspace .ant-card,
+.hr-contracts-workspace .ant-card-body,
+.hr-contracts-workspace .ant-table-wrapper {
+  min-width: 0;
+  max-width: 100%;
+}
 .contract-detail dl { margin: 0; }
 .contract-detail dl > div { display: grid; grid-template-columns: minmax(9rem, 1fr) 2fr; gap: 10px 16px; padding: 6px 0; }
 .contract-detail dt { color: #596D8B; }

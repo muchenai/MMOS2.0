@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import re
+import secrets
 from typing import Any
 
 from django.core.exceptions import PermissionDenied
@@ -13,6 +14,7 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Max, Q
+from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.audit import services as audit_services
@@ -373,10 +375,19 @@ def get_contract_template_detail(actor, template_id: int) -> dict[str, Any]:
     }
 
 
+def _generate_unique_contract_template_code() -> str:
+    today = timezone.localdate().strftime("%Y%m%d")
+    for _ in range(10):
+        candidate = f"tpl_{today}_{secrets.token_hex(4)}"
+        if not ContractTemplate.objects.filter(code=candidate).exists():
+            return candidate
+    return f"tpl_{today}_{secrets.token_hex(8)}"
+
+
 def create_contract_template(
     actor,
     *,
-    code: str,
+    code: str = "",
     name: str,
     contract_type: str,
     uploaded_file,
@@ -393,7 +404,9 @@ def create_contract_template(
     clean_code = (code or "").strip()
     clean_name = (name or "").strip()
     clean_type = (contract_type or "").strip()
-    if not _CODE_RE.match(clean_code):
+    if not clean_code:
+        clean_code = _generate_unique_contract_template_code()
+    elif not _CODE_RE.match(clean_code):
         raise HttpError(422, "模板编码仅支持 2-64 位字母、数字、下划线或连字符")
     if not clean_name:
         raise HttpError(422, "请填写模板名称")

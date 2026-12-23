@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import re
+import secrets
 from contextlib import suppress
 from typing import Any
 from uuid import uuid4
@@ -232,11 +233,20 @@ def list_certificate_baseplates(
     }
 
 
+def _generate_unique_cert_code(prefix: str, model_cls, **scope_filters) -> str:
+    today = timezone.localdate().strftime("%Y%m%d")
+    for _ in range(10):
+        candidate = f"{prefix}_{today}_{secrets.token_hex(4)}"
+        if not model_cls.objects.filter(code=candidate, **scope_filters).exists():
+            return candidate
+    return f"{prefix}_{today}_{secrets.token_hex(8)}"
+
+
 def create_certificate_baseplate(
     actor,
     *,
     company_id: int,
-    code: str,
+    code: str = "",
     name: str,
     uploaded_file,
     approve_immediately: bool = False,
@@ -246,7 +256,9 @@ def create_certificate_baseplate(
     _require_manage_cert_templates(actor)
     clean_code = (code or "").strip()
     clean_name = (name or "").strip()
-    if not _CODE_RE.match(clean_code):
+    if not clean_code:
+        clean_code = _generate_unique_cert_code("bp", CertificateBaseplate, company_id=company_id)
+    elif not _CODE_RE.match(clean_code):
         raise HttpError(422, "底板编码仅支持 2-64 位字母、数字、下划线或连字符")
     if not clean_name:
         raise HttpError(422, "请填写预盖章底板名称")
@@ -582,7 +594,7 @@ def _trial_render_certificate_version(
 def create_certificate_template(
     actor,
     *,
-    code: str,
+    code: str = "",
     name: str,
     company_id: int,
     certificate_type: str,
@@ -598,7 +610,9 @@ def create_certificate_template(
     clean_code = (code or "").strip()
     clean_name = (name or "").strip()
     clean_type = (certificate_type or "").strip()
-    if not _CODE_RE.match(clean_code):
+    if not clean_code:
+        clean_code = _generate_unique_cert_code("cert", CertificateTemplate)
+    elif not _CODE_RE.match(clean_code):
         raise HttpError(422, "模板编码仅支持 2-64 位字母、数字、下划线或连字符")
     if not clean_name:
         raise HttpError(422, "请填写证明模板名称")

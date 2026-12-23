@@ -47,6 +47,21 @@ const TEMPLATE_STATUS: Record<string, { label: string; color: string }> = {
   DISABLED: { label: '已停用', color: 'error' },
 };
 
+function generateAutoCertCode(prefix: 'bp' | 'cert'): string {
+  const now = new Date();
+  const yyyymmdd =
+    String(now.getFullYear()) +
+    String(now.getMonth() + 1).padStart(2, '0') +
+    String(now.getDate()).padStart(2, '0');
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const seed = Date.now().toString(36);
+  let rand = '';
+  for (let i = 0; i < 6; i += 1) {
+    rand += chars[Math.floor(Math.random() * chars.length)] ?? seed[i % seed.length] ?? 'a';
+  }
+  return `${prefix}_${yyyymmdd}_${rand}`;
+}
+
 function isAbortError(err: unknown, signal?: AbortSignal): boolean {
   if (signal?.aborted) return true;
   return err instanceof Error && err.name === 'AbortError';
@@ -267,7 +282,7 @@ export function CertificateTemplatesTab({
     }
     const fd = new FormData();
     fd.append('company_id', String(values.company_id));
-    fd.append('code', values.code.trim());
+    fd.append('code', generateAutoCertCode('bp'));
     fd.append('name', values.name.trim());
     fd.append('auto_approve', values.auto_approve ? 'true' : 'false');
     fd.append('file', bpFile);
@@ -306,7 +321,7 @@ export function CertificateTemplatesTab({
     }
     const fd = new FormData();
     fd.append('company_id', String(values.company_id));
-    fd.append('code', values.code.trim());
+    fd.append('code', generateAutoCertCode('cert'));
     fd.append('name', values.name.trim());
     fd.append('certificate_type', values.certificate_type.trim());
     fd.append('allow_manual_select', 'true');
@@ -562,7 +577,7 @@ export function CertificateTemplatesTab({
             locale={{ emptyText: '暂未上传公司预盖章底板' }}
             columns={[
               { title: '公司主体', dataIndex: 'company_name', width: 220 },
-              { title: '底板编码', dataIndex: 'code', width: 150 },
+              { title: '底板编号', dataIndex: 'code', width: 150 },
               { title: '底板名称', dataIndex: 'name', width: 190 },
               { title: '格式', dataIndex: 'file_type', width: 70 },
               {
@@ -660,7 +675,7 @@ export function CertificateTemplatesTab({
         >
           <Input
             aria-label="搜索证明模板"
-            placeholder="搜索模板编码/名称/类型"
+            placeholder="搜索模板名称/编号/类型"
             allowClear
             style={{ width: 220 }}
             value={keyword}
@@ -705,7 +720,7 @@ export function CertificateTemplatesTab({
               { title: '公司主体', dataIndex: 'company_name', width: 210 },
               { title: '证明类型', dataIndex: 'certificate_type', width: 120 },
               { title: '模板名称', dataIndex: 'name', width: 200 },
-              { title: '模板编码', dataIndex: 'code', width: 140 },
+              { title: '模板编号', dataIndex: 'code', width: 140 },
               {
                 title: '预盖章底板',
                 width: 165,
@@ -811,13 +826,6 @@ export function CertificateTemplatesTab({
             />
           </Form.Item>
           <Form.Item
-            label="底板编码"
-            name="code"
-            rules={[{ required: true, whitespace: true, message: '请输入底板编码' }]}
-          >
-            <Input placeholder="例如 mc_baseplate_2026" />
-          </Form.Item>
-          <Form.Item
             label="底板名称"
             name="name"
             rules={[{ required: true, whitespace: true, message: '请输入底板名称' }]}
@@ -890,21 +898,14 @@ export function CertificateTemplatesTab({
                     options={certTypes.map(t => ({ value: t, label: t }))}
                   />
                 </Form.Item>
-                <Form.Item
-                  label="模板编码"
-                  name="code"
-                  rules={[{ required: true, whitespace: true, message: '请输入模板编码' }]}
-                >
-                  <Input placeholder="例如 mc_in_service_2026" />
-                </Form.Item>
-                <Form.Item
-                  label="模板名称"
-                  name="name"
-                  rules={[{ required: true, whitespace: true, message: '请输入模板名称' }]}
-                >
-                  <Input placeholder="例如 重庆沐晨-在职证明标准版" />
-                </Form.Item>
               </div>
+              <Form.Item
+                label="模板名称"
+                name="name"
+                rules={[{ required: true, whitespace: true, message: '请输入模板名称' }]}
+              >
+                <Input placeholder="例如 重庆沐晨-在职证明标准版" />
+              </Form.Item>
               <Form.Item label="证明 Word 底稿（.docx，最大 10MB）" required>
                 <input
                   key={wizardInputKey}
@@ -1125,7 +1126,7 @@ export function CertificateTemplatesTab({
               <Descriptions.Item label="公司主体">
                 {detailState.data.template.company_name}
               </Descriptions.Item>
-              <Descriptions.Item label="模板编码">
+              <Descriptions.Item label="模板编号">
                 {detailState.data.template.code}
               </Descriptions.Item>
               <Descriptions.Item label="当前版本">
@@ -1178,7 +1179,7 @@ export function CertificateTemplatesTab({
 
             <div>
               <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
-                占位字段映射配置
+                证明自定义字段（可选）
               </Typography.Title>
               <TemplateFieldMappingsEditor
                 value={detailMappings}

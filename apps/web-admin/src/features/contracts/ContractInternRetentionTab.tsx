@@ -156,7 +156,7 @@ export function ContractInternRetentionTab({
           status: values.status ?? 'DRAFT',
         }),
       () => {
-        message.success('实习留任草稿核定已保存');
+        message.success('实习留任信息核定已保存');
         form.resetFields();
         saveMut.reset();
         setEditing(null);
@@ -274,7 +274,7 @@ export function ContractInternRetentionTab({
         type="info"
         showIcon
         title="实习留任试用期抵扣口径（不含加班）"
-        description="按有效出勤天数 ÷ 21.75 折算抵扣月数；满 65.25 天建议试用期自动输出「/」（免试用），缺失有效出勤严禁按 0 天计算。所有薪资、试用期与合同开始日期须经人事核定后人工发起批量发单。"
+        description="实习生在飞书通过留任审批后将自动同步至此列表；系统按有效出勤天数 ÷ 21.75 折算可抵扣试用期月数（满 65.25 天建议免试用期）。缺少出勤数据时不会按 0 天默认计算，请人事核定薪资、试用期与开始日期后再发起正式合同签署。"
       />
 
       <Card size="small">
@@ -302,8 +302,8 @@ export function ContractInternRetentionTab({
               allowClear
             />
             <Select
-              aria-label="筛选留任草稿状态"
-              placeholder="草稿状态"
+              aria-label="筛选留任信息状态"
+              placeholder="核定状态"
               allowClear
               style={{ width: 150 }}
               value={statusFilter}
@@ -349,7 +349,7 @@ export function ContractInternRetentionTab({
 
       <Drawer
         open={Boolean(editing)}
-        title={editing ? `核定实习留任草稿：${editing.person_name}` : '核定实习留任草稿'}
+        title={editing ? `核定实习留任信息：${editing.person_name}` : '核定实习留任信息'}
         size={520}
         onClose={closeDrawer}
         destroyOnHidden
@@ -431,12 +431,12 @@ export function ContractInternRetentionTab({
           >
             <Input type="date" />
           </Form.Item>
-          <Form.Item label="草稿状态" name="status">
+          <Form.Item label="核定状态" name="status">
             <Select
               options={[
                 { value: 'DRAFT', label: '待人事核定' },
                 { value: 'READY', label: '已核定待发单' },
-                { value: 'CANCELLED', label: '取消草稿' },
+                { value: 'CANCELLED', label: '取消办理' },
               ]}
             />
           </Form.Item>

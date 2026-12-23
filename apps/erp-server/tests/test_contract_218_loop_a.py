@@ -942,3 +942,39 @@ def test_config_admin_permission_isolation_and_readonly_guard(monkeypatch, setti
     legacy_hr.user_permissions.add(perm_manage_people)
     legacy_client = _login_client(legacy_hr, legacy_identity)
     assert legacy_client.get("/api/v1/hr/contract-templates").status_code == 403
+
+
+def test_create_contract_template_auto_generates_code_when_blank(settings, tmp_path):
+    settings.STORAGES = {
+        "default": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+            "OPTIONS": {"location": str(tmp_path)},
+        },
+        "staticfiles": settings.STORAGES["staticfiles"],
+    }
+    _, _, cfg_client = _setup_granular_user(
+        settings, "auto_code_mgr", ["hr.view_contract_templates", "hr.manage_contract_templates"]
+    )
+    up_ok = SimpleUploadedFile(
+        "auto.docx",
+        _valid_contract_docx(),
+        content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+    resp = cfg_client.post(
+        "/api/v1/hr/contract-templates",
+        {"name": "自动编号劳动合同", "contract_type": "劳动合同", "file": up_ok},
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["code"].startswith("tpl_")
+
+    # Invalid non-empty code still rejected with 422
+    up_bad = SimpleUploadedFile(
+        "bad.docx",
+        _valid_contract_docx(),
+        content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+    bad_resp = cfg_client.post(
+        "/api/v1/hr/contract-templates",
+        {"code": "x", "name": "非法编码模板", "contract_type": "劳动合同", "file": up_bad},
+    )
+    assert bad_resp.status_code == 422

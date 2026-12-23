@@ -58,6 +58,21 @@ const CONTRACT_TYPE_FALLBACK = [
   '社保专项确认书',
 ];
 
+function generateAutoTemplateCode(): string {
+  const now = new Date();
+  const yyyymmdd =
+    String(now.getFullYear()) +
+    String(now.getMonth() + 1).padStart(2, '0') +
+    String(now.getDate()).padStart(2, '0');
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const seed = Date.now().toString(36);
+  let rand = '';
+  for (let i = 0; i < 6; i += 1) {
+    rand += chars[Math.floor(Math.random() * chars.length)] ?? seed[i % seed.length] ?? 'a';
+  }
+  return `tpl_${yyyymmdd}_${rand}`;
+}
+
 export function ContractTemplatesTab({
   canManage,
   canDispatch = false,
@@ -278,7 +293,7 @@ export function ContractTemplatesTab({
       return;
     }
     const fd = new FormData();
-    fd.append('code', values.code.trim());
+    fd.append('code', generateAutoTemplateCode());
     fd.append('name', values.name.trim());
     fd.append('contract_type', values.contract_type);
     fd.append('enable_cross_page_seal', values.enable_cross_page_seal ? 'true' : 'false');
@@ -560,8 +575,8 @@ export function ContractTemplatesTab({
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <Input
-            aria-label="搜索模板编码或名称"
-            placeholder="搜索模板编码或名称"
+            aria-label="搜索模板名称或编号"
+            placeholder="搜索模板名称或编号"
             allowClear
             style={{ width: 220 }}
             value={keyword}
@@ -646,7 +661,7 @@ export function ContractTemplatesTab({
           }}
           locale={{ emptyText: '暂无合同模板' }}
           columns={[
-            { title: '模板编码', dataIndex: 'code', width: 160 },
+            { title: '模板编号', dataIndex: 'code', width: 160 },
             { title: '模板名称', dataIndex: 'name', width: 220 },
             { title: '合同类型', dataIndex: 'contract_type', width: 130 },
             {
@@ -769,7 +784,7 @@ export function ContractTemplatesTab({
       <Modal
         open={createOpen}
         destroyOnHidden
-        title="新建合同模板（上传 v1 Word 底稿）"
+        title="新建合同模板"
         width={680}
         onCancel={closeCreateModal}
         footer={
@@ -781,7 +796,7 @@ export function ContractTemplatesTab({
                 loading={createMut.pending}
                 onClick={() => void handleCreateSubmit()}
               >
-                上传并体检
+                上传并检查
               </Button>
             )}
           </Space>
@@ -790,17 +805,11 @@ export function ContractTemplatesTab({
         <Form form={createForm} layout="vertical" disabled={Boolean(createResult)}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item
-              label="模板编码"
-              name="code"
-              rules={[
-                { required: true, whitespace: true, message: '请输入模板编码' },
-                {
-                  pattern: /^[a-zA-Z0-9_-]{2,64}$/,
-                  message: '仅支持 2-64 位字母、数字、下划线或连字符',
-                },
-              ]}
+              label="模板名称"
+              name="name"
+              rules={[{ required: true, whitespace: true, message: '请输入模板名称' }]}
             >
-              <Input placeholder="例如 labor_ft_2026" />
+              <Input placeholder="例如 重庆沐晨-全职劳动合同（标准版）" />
             </Form.Item>
             <Form.Item
               label="合同类型"
@@ -810,13 +819,6 @@ export function ContractTemplatesTab({
               <Select options={contractTypes.map(v => ({ value: v, label: v }))} />
             </Form.Item>
           </div>
-          <Form.Item
-            label="模板名称"
-            name="name"
-            rules={[{ required: true, whitespace: true, message: '请输入模板名称' }]}
-          >
-            <Input placeholder="例如 重庆沐晨-全职劳动合同（标准版）" />
-          </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <Form.Item label="默认期限类型" name="term_type">
               <Select
@@ -837,7 +839,7 @@ export function ContractTemplatesTab({
             <Form.Item label="加盖企业骑缝章" name="enable_cross_page_seal" valuePropName="checked">
               <Switch />
             </Form.Item>
-            <Form.Item label="允许批量发单手动选用" name="allow_manual_select" valuePropName="checked">
+            <Form.Item label="允许批量发送时手动选择" name="allow_manual_select" valuePropName="checked">
               <Switch />
             </Form.Item>
           </div>
@@ -854,7 +856,7 @@ export function ContractTemplatesTab({
           <Form.Item label="修订说明" name="change_note">
             <Input placeholder="例如 初始标准版本上传" />
           </Form.Item>
-          <Form.Item label="自定义发前手填占位变量（可选，若 Word 含非白名单 {{自定义变量}} 请在此提前声明）">
+          <Form.Item label="合同自定义字段（可选）">
             <TemplateFieldMappingsEditor
               value={createCustomMappings}
               onChange={setCreateCustomMappings}
@@ -926,7 +928,7 @@ export function ContractTemplatesTab({
           >
             <Switch />
           </Form.Item>
-          <Form.Item label="自定义发前手填占位变量（可选，若新版 Word 含非白名单 {{自定义变量}} 请在此声明）">
+          <Form.Item label="合同自定义字段（可选）">
             <TemplateFieldMappingsEditor
               value={uploadCustomMappings}
               onChange={setUploadCustomMappings}
@@ -995,7 +997,7 @@ export function ContractTemplatesTab({
         ) : detailState.data ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <Descriptions size="small" bordered column={2}>
-              <Descriptions.Item label="模板编码">{detailState.data.code}</Descriptions.Item>
+              <Descriptions.Item label="模板编号">{detailState.data.code}</Descriptions.Item>
               <Descriptions.Item label="当前状态">
                 <Tag color={STATUS_META[detailState.data.status]?.color}>
                   {STATUS_META[detailState.data.status]?.label ?? detailState.data.status}
@@ -1012,7 +1014,7 @@ export function ContractTemplatesTab({
             {detailState.data.current_version && (
               <div>
                 <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
-                  当前版本占位变量与可视化字段映射（{detailState.data.current_version.declared_variables.length} 个）
+                  当前版本字段配置（{detailState.data.current_version.declared_variables.length} 个）
                 </Typography.Title>
                 <TemplateFieldMappingsEditor
                   value={detailMappings}
@@ -1062,7 +1064,7 @@ export function ContractTemplatesTab({
                 <Form.Item label="骑缝章纵坐标比例" name="position_y_ratio">
                   <InputNumber min={0.05} max={0.95} step={0.05} style={{ width: '100%' }} />
                 </Form.Item>
-                <Form.Item label="允许批量发单手动选用" name="allow_manual_select" valuePropName="checked">
+                <Form.Item label="允许批量发送时手动选择" name="allow_manual_select" valuePropName="checked">
                   <Switch />
                 </Form.Item>
               </div>

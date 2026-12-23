@@ -36,7 +36,7 @@ type HistoricalBackfillResultRow = NonNullable<HistoricalBackfillBatchOut['resul
 const BACKFILL_OUTCOME_META: Record<string, { label: string; color: string }> = {
   bound: { label: '已绑定', color: 'green' },
   pending_review: { label: '待核对', color: 'warning' },
-  duplicate: { label: '幂等去重', color: 'default' },
+  duplicate: { label: '已存在（自动跳过）', color: 'default' },
   error: { label: '异常', color: 'red' },
 };
 
@@ -494,7 +494,7 @@ export function ContractSpecialScenariosTab({
                       disabled={!canDispatch || ccDispatchMut.pending}
                       onClick={() => void handleCcPreflight()}
                     >
-                      预检双文书与主体用章
+                      核对解除协议与新合同信息
                     </Button>
                     <Button
                       type="primary"
@@ -513,8 +513,8 @@ export function ContractSpecialScenariosTab({
                       showIcon
                       title={
                         ccPlan.ok
-                          ? `双文书预检通过：解除协议（${ccPlan.termination_company_name}）+ 新合同（${ccPlan.new_company_name}）`
-                          : '跨公司换签双文书预检被阻断'
+                          ? `核对通过：解除协议（${ccPlan.termination_company_name}）+ 新合同（${ccPlan.new_company_name}）`
+                          : '跨公司换签核对未通过'
                       }
                       description={
                         (ccPlan.blockers ?? []).length
@@ -545,7 +545,7 @@ export function ContractSpecialScenariosTab({
                     title="跨公司换签双文书发起结果"
                     extra={
                       ccDispatchResult.replayed ? (
-                        <Tag color="blue">幂等重放</Tag>
+                        <Tag color="blue">已提交（防重复）</Tag>
                       ) : (
                         <Tag color="green">已分体提交</Tag>
                       )
@@ -874,7 +874,7 @@ export function ContractSpecialScenariosTab({
                             : 'success'
                       }
                       showIcon
-                      title={`本次补录结果：绑定 ${bfResult.bound_count}、待核对 ${bfResult.pending_review_count}、幂等去重 ${bfResult.duplicate_count}、异常 ${bfResult.error_count}`}
+                      title={`本次补录结果：绑定 ${bfResult.bound_count}、待核对 ${bfResult.pending_review_count}、已存在（自动跳过） ${bfResult.duplicate_count}、异常 ${bfResult.error_count}`}
                     />
                     {(bfResult.results ?? []).length > 0 && (
                       <Table<HistoricalBackfillResultRow>

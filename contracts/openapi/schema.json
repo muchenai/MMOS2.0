@@ -158331,6 +158331,7 @@
                     "type": "boolean"
                   },
                   "code": {
+                    "default": "",
                     "title": "Code",
                     "type": "string"
                   },
@@ -158350,7 +158351,6 @@
                 },
                 "required": [
                   "company_id",
-                  "code",
                   "name",
                   "file"
                 ],
@@ -159680,6 +159680,7 @@
                     "type": "string"
                   },
                   "code": {
+                    "default": "",
                     "title": "Code",
                     "type": "string"
                   },
@@ -159704,7 +159705,6 @@
                 },
                 "required": [
                   "company_id",
-                  "code",
                   "name",
                   "certificate_type",
                   "file"
@@ -164696,6 +164696,7 @@
                     "type": "string"
                   },
                   "code": {
+                    "default": "",
                     "title": "Code",
                     "type": "string"
                   },
@@ -164744,7 +164745,6 @@
                   }
                 },
                 "required": [
-                  "code",
                   "name",
                   "contract_type",
                   "file"

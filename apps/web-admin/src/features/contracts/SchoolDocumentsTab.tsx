@@ -178,11 +178,20 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gap: 12,
+        width: '100%',
+        maxWidth: '100%',
+        minWidth: 0,
+      }}
+    >
       <Alert
         type="info"
         showIcon
-        title="学校三类原件（学校实习鉴定表、学校实习三方协议、学校就业三方协议）严格按学校原件独立归档并按实习期追溯主体；绝不触发线上双签、绝不推送飞书、绝不改写或覆盖员工主合同。"
+        title="学校实习鉴定表、实习三方协议、就业三方协议在此独立归档管理，仅记录盖章与原件存档，不影响员工劳动合同。"
       />
 
       <div
@@ -192,9 +201,21 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
           gap: 8,
           alignItems: 'center',
           justifyContent: 'space-between',
+          width: '100%',
+          maxWidth: '100%',
+          minWidth: 0,
         }}
       >
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
+            alignItems: 'center',
+            minWidth: 0,
+            maxWidth: '100%',
+          }}
+        >
           <Input
             aria-label="搜索员工或文件名"
             placeholder="搜索姓名/工号/文件名"

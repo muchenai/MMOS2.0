@@ -23,10 +23,10 @@ export function TemplateFieldMappingsEditor({
   const [newVarName, setNewVarName] = useState('');
 
   const sourceOptions = [
-    { value: 'system', label: '系统主档' },
+    { value: 'system', label: '系统自动读取' },
     { value: 'computed', label: '系统自动计算' },
     ...(allowApplicationSource ? [{ value: 'application', label: '证明申请单' }] : []),
-    { value: 'manual', label: '发单人工填写' },
+    { value: 'manual', label: '发送前手填' },
   ];
 
   function patchRow(varName: string, patch: Partial<TemplateFieldMappingItem>) {
@@ -59,7 +59,7 @@ export function TemplateFieldMappingsEditor({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        配置每个占位符的数据来源、是否必填、默认值、空值展示与格式；核心身份与公司主体字段已锁定为受控来源，防止误改。
+        若 Word 模板中新增了系统未内置的 {'{{字段}}'}，可在此添加并设置是否必填与默认值；姓名、身份证、公司等核心字段由系统自动读取，不可修改。
       </Typography.Text>
       <Table<TemplateFieldMappingItem>
         rowKey="var"
@@ -67,10 +67,10 @@ export function TemplateFieldMappingsEditor({
         pagination={false}
         scroll={{ x: 'max-content' }}
         dataSource={value}
-        locale={{ emptyText: '暂无占位变量映射' }}
+        locale={{ emptyText: '暂无自定义字段' }}
         columns={[
           {
-            title: '占位变量',
+            title: '字段名称',
             dataIndex: 'var',
             width: 150,
             render: (v: string) => (
@@ -126,7 +126,7 @@ export function TemplateFieldMappingsEditor({
             ),
           },
           {
-            title: '空值展示',
+            title: '为空时显示',
             dataIndex: 'empty_display',
             width: 95,
             render: (val: string, row) => (
@@ -181,16 +181,16 @@ export function TemplateFieldMappingsEditor({
       {allowAddCustom && !disabled && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Input
-            aria-label="新增自定义占位变量名"
+            aria-label="新增自定义字段名"
             size="small"
             style={{ width: 220 }}
             value={newVarName}
-            placeholder="声明自定义变量名（默认人工填）"
+            placeholder="输入自定义字段名，如：餐补标准"
             onChange={e => setNewVarName(e.target.value)}
             onPressEnter={handleAddCustom}
           />
           <Button size="small" onClick={handleAddCustom}>
-            添加人工填变量
+            添加自定义字段
           </Button>
         </div>
       )}

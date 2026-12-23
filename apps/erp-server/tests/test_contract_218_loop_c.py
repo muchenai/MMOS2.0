@@ -1591,7 +1591,7 @@ def test_tc24_tc25_seamless_replacement_nda_untouched_and_no_auto_exit(
     )
     assert pf_unconf.status_code == 200
     assert pf_unconf.json()["items"][0]["blocked"] is True
-    assert any("严禁回退母公司公章" in b for b in pf_unconf.json()["items"][0]["blockers"])
+    assert any("尚未开通电子签自动盖章" in b for b in pf_unconf.json()["items"][0]["blockers"])
 
     # TC-25: Unsigned/expired/revoked contract NEVER marks Person as LEFT
     failed_c = EmploymentContract.objects.create(

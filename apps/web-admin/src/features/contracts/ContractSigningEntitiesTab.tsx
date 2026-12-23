@@ -128,19 +128,39 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gap: 12,
+        width: '100%',
+        maxWidth: '100%',
+        minWidth: 0,
+      }}
+    >
       <Alert
         type="info"
         showIcon
-        title="按签约公司独立配置法大大企业 ID、印章与企业静默签授权"
-        description="发单前系统强制校验对应签约主体已启用且已开通静默签授权；未配置或未授权时直接拦截，严禁回退错盖母公司公章。"
+        title="签约主体与自动盖章说明"
+        description="按签约公司独立配置法大大企业 ID、电子公章与自动盖章授权；未启用或未开通自动盖章的公司将被拦截发送，避免误盖其他公司公章。"
       />
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          width: '100%',
+          maxWidth: '100%',
+          minWidth: 0,
+        }}
+      >
         <Button onClick={state.reload}>刷新</Button>
         {canManage && (
           <Button type="primary" onClick={openCreate}>
-            新增签约主体配置
+            新增签约主体
           </Button>
         )}
       </div>
@@ -169,7 +189,7 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
               render: (_, row) => row.cross_page_seal_id || '复用默认公章',
             },
             {
-              title: '静默签授权',
+              title: '自动盖章授权',
               width: 115,
               render: (_, row) =>
                 row.silent_sign_enabled ? (
@@ -193,7 +213,7 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
               ),
             },
             {
-              title: '最近连通性校验',
+              title: '接口测试状态',
               width: 210,
               render: (_, row) => {
                 if (!row.last_verified_at) return '尚未校验';
@@ -226,7 +246,7 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
                           loading={verifyingId === row.id}
                           onClick={() => void handleVerify(row)}
                         >
-                          一键连通性校验
+                          测试连接
                         </Button>
                       </div>
                     ),
@@ -239,7 +259,7 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
 
       <Modal
         open={modalOpen}
-        title={editing ? `编辑签约主体：${editing.company_name}` : '新增签约主体电子签配置'}
+        title={editing ? `编辑签约主体：${editing.company_name}` : '新增签约主体'}
         width={620}
         onCancel={() => setModalOpen(false)}
         footer={
@@ -269,9 +289,9 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item
-              label="法大大企业 corpOpenId"
+              label="法大大企业 ID"
               name="fadada_corp_open_id"
-              rules={[{ required: true, whitespace: true, message: '请填写 corpOpenId' }]}
+              rules={[{ required: true, whitespace: true, message: '请填写法大大企业 ID' }]}
             >
               <Input placeholder="法大大企业实名认证 corpOpenId" />
             </Form.Item>
@@ -287,18 +307,18 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
             <Form.Item label="骑缝章 ID（留空复用默认公章）" name="cross_page_seal_id">
               <Input placeholder="可选" />
             </Form.Item>
-            <Form.Item label="法定代表人（供给 {{法定代表人}}）" name="legal_representative">
+            <Form.Item label="法定代表人" name="legal_representative">
               <Input placeholder="例如 张明" />
             </Form.Item>
           </div>
-          <Form.Item label="注册地址（供给 {{公司注册地址}}）" name="registered_address">
+          <Form.Item label="公司注册地址" name="registered_address">
             <Input placeholder="公司营业执照注册地址" />
           </Form.Item>
           <Form.Item label="企业联系电话" name="contact_phone">
             <Input placeholder="可选" />
           </Form.Item>
           <div style={{ display: 'flex', gap: 24 }}>
-            <Form.Item label="已开通法大大企业静默签授权" name="silent_sign_enabled" valuePropName="checked">
+            <Form.Item label="已开通自动盖章授权" name="silent_sign_enabled" valuePropName="checked">
               <Switch />
             </Form.Item>
             <Form.Item label="启用该签约主体配置" name="is_enabled" valuePropName="checked">
