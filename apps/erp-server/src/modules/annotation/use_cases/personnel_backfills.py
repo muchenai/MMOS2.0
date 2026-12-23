@@ -6,6 +6,8 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.utils import timezone
 
+from modules.hr import services as hr_services
+
 from ..models import PersonnelArrangement, PersonnelOutputObservation, ProjectMember
 from .personnel_loans import (
     _authorize_historical_project,
@@ -17,6 +19,7 @@ from .personnel_loans import (
     decide_historical_personnel_loans,
     request_historical_personnel_loans,
 )
+from .personnel_notices import system_event
 from .personnel_reconciliation import output_coverage, pending_output_requests
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
 from .personnel_scheduling_state import (
@@ -305,18 +308,60 @@ def decide_personnel_backfills(actor, *, kind, request_key, rows):
             _apply_historical_relationships(transfer, item.person, proof, work_end)
             transfer.ends_on = end
             transfer.status = "ENDED" if end and end < schedule_today() else "ACTIVE"
+            has_later_period = following is not None or end is not None
+            try:
+                manager_sync = hr_services.sync_person_manager_for_historical_transfer(
+                    actor,
+                    item.person_id,
+                    manager_id=transfer.manager_id,
+                    effective_date=dates[0],
+                    transfer_id=transfer.pk,
+                    has_later_management_period=has_later_period,
+                )
+            except hr_services.PersonManagerSyncError as exc:
+                raise SchedulingConflict(exc.code, current_version=transfer.version) from exc
         else:
             transfer.status = "REJECTED"
+            manager_sync = None
         transfer.version += 1
         transfer.save()
-        return _save_transfer(
+        sync_details = (
+            {
+                "person_manager_changed": manager_sync["changed"],
+                "person_manager_before_id": manager_sync["before_manager_id"],
+                "person_manager_after_id": manager_sync["after_manager_id"],
+                "person_manager_skipped_reason": manager_sync.get("skipped_reason", ""),
+            }
+            if manager_sync is not None
+            else {}
+        )
+        result = _save_transfer(
             item,
             transfer,
             "transfer_confirmed" if approved else "transfer_rejected",
             represented_pm_id=original.manager_id,
             before=before,
             confirmed_at=now if approved else None,
+            **sync_details,
         )
+        if (
+            approved
+            and manager_sync is not None
+            and manager_sync.get("skipped_reason") == "SUPERSEDED_BY_LATER_CHANGE"
+            and transfer.manager_id != original.manager_id
+        ):
+            system_event(
+                f"historical_transfer_hr_review:{transfer.pk}:{transfer.version}",
+                "historical_transfer_hr_review",
+                {
+                    **arrangement_snapshot(transfer),
+                    "original_pm_id": original.manager_id,
+                    "original_project_id": row["project_id"],
+                    "skipped_reason": "SUPERSEDED_BY_LATER_CHANGE",
+                },
+                original.manager_id,
+            )
+        return result
 
     return scheduling_operation(
         actor,

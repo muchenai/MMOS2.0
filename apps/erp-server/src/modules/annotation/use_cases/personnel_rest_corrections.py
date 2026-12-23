@@ -3,10 +3,12 @@
 from datetime import date
 
 from django.core.exceptions import PermissionDenied
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 from modules.audit.services import record_business_operation
+from modules.hr import services as hr_services
+from modules.hr.models import EmploymentAssignment
 
 from ..models import (
     PersonnelArrangement,
@@ -96,6 +98,24 @@ def _bridge(person, observation, claim, entry, end, version):
     until = min(limits) if limits else None
     if until and until <= day:
         return {}
+    if (
+        until is None
+        and claim.manager_id != person.manager_id
+        and not EmploymentAssignment.objects.filter(
+            person=person, is_primary=True, effective_from__gt=day
+        ).exists()
+    ):
+        try:
+            with transaction.atomic():
+                hr_services.update_person_manager_for_rest_resume(
+                    claim.actor,
+                    person.pk,
+                    manager_id=claim.manager_id,
+                    effective_date=day,
+                    rest_id=claim.pk,
+                )
+        except hr_services.PersonManagerSyncError as exc:
+            return {"ownership_reason": exc.code}
     last_day = until - date.resolution if until else None
     proof = PersonnelScheduleEvidence.objects.create(
         source_system="personnel_rest",

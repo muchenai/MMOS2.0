@@ -2660,6 +2660,9 @@ from .use_cases.personnel_backfills import (  # noqa: E402
 from .use_cases.personnel_digest import (  # noqa: E402
     deliver_personnel_digest as deliver_personnel_digest,
 )
+from .use_cases.personnel_direct_manager_reconcile import (  # noqa: E402
+    reconcile_scheduling_direct_managers as reconcile_scheduling_direct_managers,
+)
 from .use_cases.personnel_jobs import (  # noqa: E402
     discover_personnel_jobs as discover_personnel_jobs,
 )
@@ -2738,6 +2741,9 @@ from .use_cases.personnel_roster import (  # noqa: E402
 from .use_cases.personnel_scheduling_access import (  # noqa: E402
     personnel_schedule_project as personnel_schedule_project,
 )
+from .use_cases.personnel_scheduling_state import (  # noqa: E402
+    is_person_managed_by_project_scheduling as is_person_managed_by_project_scheduling,
+)
 from .use_cases.personnel_todos import (  # noqa: E402
     personnel_schedule_todo_counts as personnel_schedule_todo_counts,
 )
@@ -2774,6 +2780,8 @@ __all__ += [
     "sync_project_to_feishu_master",
     "schedule_project_feishu_master_sync",
     "recover_project_feishu_master_syncs",
+    "is_person_managed_by_project_scheduling",
+    "reconcile_scheduling_direct_managers",
 ]
 
 project_for_actor = project_for_actor

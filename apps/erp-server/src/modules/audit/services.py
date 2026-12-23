@@ -466,6 +466,13 @@ BUSINESS_FIELDS = {
         "transfer_id",
         "rest_id",
         "effective_date",
+        "personnel_change_id",
+        "change_source",
+        "skipped_reason",
+        "current_manager_id",
+        "current_manager_name",
+        "target_manager_id",
+        "target_manager_name",
     },
     "person_monthly_cost_label": {
         "batch_id",
@@ -1333,6 +1340,10 @@ def record_business_operation(
         ("part_time_identity.matched", "part_time_identity"),
         ("personnel_schedule.transfer_activated", "personnel_schedule"),
         ("hr.person_manager_updated_by_transfer", "person"),
+        ("hr.person_manager_updated_by_rest", "person"),
+        ("hr.person_manager_updated_by_historical_transfer", "person"),
+        ("hr.historical_transfer_manager_review_noted", "person"),
+        ("hr.person_manager_reconciled_by_scheduling", "person"),
         ("personnel_schedule.loan_started", "personnel_schedule"),
         ("personnel_schedule.loan_ended", "personnel_schedule"),
         ("personnel_schedule.rest_started", "personnel_schedule"),
@@ -1915,6 +1926,7 @@ BUSINESS_FIELDS["personnel_schedule"] = {
     "person_manager_changed",
     "person_manager_before_id",
     "person_manager_after_id",
+    "person_manager_skipped_reason",
     "arrangement_id",
     "person_id",
     "kind",
@@ -1992,6 +2004,9 @@ BUSINESS_ACTIONS.update(
         "personnel_schedule.rest_corrected",
         "hr.person_manager_updated_by_transfer",
         "hr.person_manager_updated_by_rest",
+        "hr.person_manager_updated_by_historical_transfer",
+        "hr.historical_transfer_manager_review_noted",
+        "hr.person_manager_reconciled_by_scheduling",
     }
 )
 

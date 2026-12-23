@@ -9,23 +9,32 @@ from tests.granular_helpers import create_ready_actor, grant_operation
 from modules.annotation import services
 from modules.annotation.models import (
     PersonnelManagementPeriod,
+    PersonnelScheduleNotice,
     Project,
     ProjectMember,
     ProjectRoleAssignment,
 )
 from modules.audit.models import BusinessOperation
+from modules.hr import services as hr_services
 from modules.hr.models import EmploymentAssignment, Person, PersonnelChange
-from modules.iam.services import company_assignment_qualification
+from modules.iam.services import (
+    assignment_authorization_stamp,
+    company_assignment_qualification,
+)
 from modules.organization.models import Organization, Position
 
 from . import test_intern_rests as rests
 from . import test_personnel_loans as loans
 from .test_intern_rests import intern as intern
+from .test_personnel_loans import create_hours
+from .test_personnel_loans import historical as historical
 from .test_personnel_loans import loan_roster as loan_roster
+from .test_personnel_reconciliation import configure, publish
 from .test_personnel_transfers import (
     TODAY,
     TOMORROW,
     decide,
+    decision_row,
     release,
     request,
     set_date,
@@ -141,7 +150,8 @@ def test_long_term_transfer_reads_and_updates_person_manager_without_management_
     assert assignment.manager_id == f.original_person.pk
 
     # 4. 到达生效日执行正式换项生效：在生效日开新任职段只换直属经理，旧段保留原经理，
-    #    不新建 HR 人事异动，HR 投影保持有效。
+    #    同事务记录正式换项联动回执并刷新授权版本，HR 投影保持有效。
+    rev_before = assignment_authorization_stamp()["revision"]
     set_date(monkeypatch, TOMORROW)
     activated = services.activate_personnel_transfer(
         confirmed["result"]["arrangement_id"], version=confirmed["version"]
@@ -154,7 +164,13 @@ def test_long_term_transfer_reads_and_updates_person_manager_without_management_
     assert f.worker.manager_id == f.receiver_person.pk
     assert f.worker.assignment_version == 2
     assert EmploymentAssignment.objects.filter(person=f.worker).count() == 2
-    assert PersonnelChange.objects.filter(person=f.worker).count() == 0
+    change = PersonnelChange.objects.get(person=f.worker)
+    assert (change.status, change.details["source"], new.source_change_id) == (
+        "APPLIED",
+        "SCHEDULE_TRANSFER_SYNC",
+        change.pk,
+    )
+    assert assignment_authorization_stamp()["revision"] > rev_before
     assert (assignment.manager_id, assignment.effective_to, assignment.status) == (
         f.original_person.pk,
         TODAY,
@@ -419,3 +435,248 @@ def test_transfer_rejects_manager_cycle_and_invalid_target_pm(roster, settings, 
     )[0]
     assert departed_req["status"] == "FAILED"
     assert departed_req["error_code"] == "INVALID_MANAGER"
+
+
+def test_cross_company_and_blocked_activation_notifies_pms_pmo_and_hr_and_recovers(
+    roster, settings, monkeypatch
+):
+    """PRD 案例 3A / 3B：跨公司申请阻断；生效日投影异常挂起 BLOCKED、发四方通知、暴露阻断原因码，
+    人事修复后重试自动生效。"""
+    f = roster
+    PersonnelManagementPeriod.objects.all().delete()
+    assignment = _attach_primary_assignment(f)
+
+    _, pmo_person = create_ready_actor(settings, suffix="case3-pmo")
+    for code in (
+        "annotation.view_project",
+        "annotation.read_personnel_schedule",
+        "annotation.confirm_personnel_schedule",
+    ):
+        grant_operation(pmo_person, code, scope="all")
+    _, hr_person = create_ready_actor(settings, suffix="case3-hr")
+    grant_operation(hr_person, "hr.change_primary_assignment", scope="all")
+
+    # 3A：接收 PM 属于另一主体公司时，申请阶段直接返回 CROSS_COMPANY_MANAGER。
+    other_company = Organization.objects.create(
+        organization_code="COMP-OTHER-CASE3",
+        organization_name="异主体公司",
+        organization_type="COMPANY",
+        status="ACTIVE",
+    )
+    cross_actor, cross_pm = create_ready_actor(settings, suffix="cross-comp-pm")
+    cross_pm.company = other_company
+    cross_pm.save(update_fields=["company"])
+    grant_operation(cross_pm, "annotation.request_personnel_schedule", scope="self")
+    cross_project = Project.objects.create(
+        project_code="CROSS-COMP-P",
+        project_name="跨公司项目",
+        customer=f.source.customer,
+        pm=cross_pm,
+        status="OPERATING",
+    )
+    published = release(f)
+    cross_req = services.request_personnel_transfers(
+        cross_actor,
+        request_key="req-cross-company",
+        rows=[
+            {
+                "person_id": f.worker.pk,
+                "original_project_id": f.source.pk,
+                "project_id": cross_project.pk,
+                "represented_pm_id": cross_pm.pk,
+                "release_id": published["result"]["arrangement_id"],
+                "starts_on": TOMORROW.isoformat(),
+            }
+        ],
+    )[0]
+    assert (cross_req["status"], cross_req["error_code"]) == ("FAILED", "CROSS_COMPANY_MANAGER")
+    cross_project.delete()
+    cross_pm.company = None
+    cross_pm.save(update_fields=["company"])
+    other_company.delete()
+
+    # 3B：正常公司内换项已同意待生效；生效日前主任职投影发生冲突。
+    pending = request(f, published, key="req-case3b", starts_on=TOMORROW)
+    confirmed = decide(f, pending, decision="APPROVE")
+    assert confirmed["status"] == "SUCCEEDED"
+    transfer_id = confirmed["result"]["arrangement_id"]
+
+    assignment.employment_type = "STUDENT_INTERN"
+    assignment.save(update_fields=["employment_type"])
+    set_date(monkeypatch, TOMORROW)
+    job_res = services.run_personnel_job("transfer", transfer_id, confirmed["version"])
+    assert (job_res["status"], job_res["error_code"]) == ("BLOCKED", "ASSIGNMENT_CONFLICT")
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.original_person.pk
+
+    # 原 PM、接收 PM、PMO、HR 均收到一条阻断通知，且重跑幂等不刷屏。
+    recipient_ids = set(
+        PersonnelScheduleNotice.objects.filter(event__action="manager_sync_blocked").values_list(
+            "person_id", flat=True
+        )
+    )
+    assert {
+        f.original_person.pk,
+        f.receiver_person.pk,
+        pmo_person.pk,
+        hr_person.pk,
+    } <= recipient_ids
+    services.run_personnel_job("transfer", transfer_id, confirmed["version"])
+    assert PersonnelScheduleNotice.objects.filter(
+        event__action="manager_sync_blocked"
+    ).count() == len(recipient_ids)
+
+    # 申请记录页暴露 blocked_error_code 供界面展示阻断原因。
+    req_rows = authenticated_client(f.receiver).get(
+        ROOT + "rows", {"view": "requests", "project_id": f.target.pk}
+    )
+    assert req_rows.status_code == 200
+    matched = [r for r in req_rows.json()["items"] if r["arrangement_id"] == transfer_id]
+    assert matched[0]["blocked_error_code"] == "ASSIGNMENT_CONFLICT"
+
+    # 人事修复投影后，定时任务重跑自动生效并同步直属经理。
+    assignment.employment_type = "全职"
+    assignment.save(update_fields=["employment_type"])
+    recovered = services.run_personnel_job("transfer", transfer_id, confirmed["version"])
+    assert recovered["status"] == "ACTIVE"
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.receiver_person.pk
+
+
+def test_reconcile_scheduling_direct_managers_dry_run_and_apply(roster):
+    """上线前存量基线对齐命令：只读 dry-run 识别不一致人员，apply 原子对齐主任职与管理期间。"""
+    f = roster
+    PersonnelManagementPeriod.objects.all().delete()
+    assignment = _attach_primary_assignment(f)
+    assignment.effective_from = TODAY - timedelta(days=20)
+    assignment.manager = f.receiver_person
+    assignment.manager_name_snapshot = f.receiver_person.name
+    assignment.save(update_fields=["effective_from", "manager", "manager_name_snapshot"])
+    f.worker.manager = f.receiver_person
+    f.worker.save(update_fields=["manager"])
+
+    dry = services.reconcile_scheduling_direct_managers(apply=False, effective_date=TODAY)
+    assert dry["mode"] == "dry_run"
+    assert dry["counts"]["needs_update"] == 1
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.receiver_person.pk
+
+    applied = services.reconcile_scheduling_direct_managers(
+        apply=True, effective_date=TODAY, actor=f.original
+    )
+    assert applied["mode"] == "apply"
+    assert applied["counts"]["updated"] == 1
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.original_person.pk
+    change = PersonnelChange.objects.get(person=f.worker)
+    assert change.details["source"] == "SCHEDULE_BASELINE_RECONCILE"
+    admin_actor = f.original.__class__.objects.create(
+        username="reconcile-hr-reader", is_superuser=True
+    )
+    assert (
+        hr_services.assignment_history(admin_actor, f.worker.pk)["items"][0]["change_source"]
+        == "调配归属基线对齐"
+    )
+
+
+def test_historical_transfer_backfill_preserves_later_manager_and_notifies_hr(historical, settings):
+    """PRD 案例 4 端到端：有更晚换项/管理期间时不倒改当前直属经理并提醒人事与 PMO。"""
+    from modules.annotation.models import ProjectOutputFact
+    from modules.annotation.use_cases.personnel_scheduling_state import day_start
+
+    f, row, _ = historical
+    configure(f)
+    assignment = _attach_primary_assignment(f)
+    assignment.effective_from = TODAY - timedelta(days=40)
+    assignment.save(update_fields=["effective_from"])
+
+    _, hr_person = create_ready_actor(settings, suffix="case4-hr")
+    grant_operation(hr_person, "hr.change_primary_assignment", scope="all")
+    _, pmo_person = create_ready_actor(settings, suffix="case4-pmo")
+    for code in (
+        "annotation.view_project",
+        "annotation.read_personnel_schedule",
+        "annotation.confirm_personnel_schedule",
+    ):
+        grant_operation(pmo_person, code, scope="all")
+
+    day = row["starts_on"]
+    later = day + timedelta(days=2)
+    f.period.ends_on = day
+    f.period.save(update_fields=["ends_on"])
+    PersonnelManagementPeriod.objects.create(
+        person=f.worker,
+        manager=f.original_person,
+        starts_on=later,
+        classification="FULL_TIME",
+        evidence=f.evidence,
+        confirmed_by=f.original,
+    )
+    ProjectMember.objects.create(
+        person=f.worker,
+        project=f.local,
+        member_type="INTERNAL",
+        status="ACTIVE",
+        joined_at=day_start(later),
+    )
+    review = publish(ProjectOutputFact.objects.get(project=f.target))(
+        f.receiver, project_id=f.target.pk
+    )[0]
+    row["evidence_ids"] = [review["evidence_id"]]
+    pending = services.request_personnel_backfills(
+        f.receiver, kind="TRANSFER", request_key="case4-hist-req", rows=[row]
+    )[0]
+    decided = services.decide_personnel_backfills(
+        f.original,
+        kind="TRANSFER",
+        request_key="case4-hist-decide",
+        rows=[decision_row(f, pending)],
+    )[0]
+    assert decided["status"] == "SUCCEEDED"
+    assert decided["result"]["person_manager_changed"] is False
+    assert decided["result"]["person_manager_skipped_reason"] == "SUPERSEDED_BY_LATER_CHANGE"
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.original_person.pk
+    hr_notice_recipients = set(
+        PersonnelScheduleNotice.objects.filter(
+            event__action="historical_transfer_hr_review"
+        ).values_list("person_id", flat=True)
+    )
+    assert {hr_person.pk, pmo_person.pk} <= hr_notice_recipients
+
+
+def test_extracted_intern_early_output_correction_syncs_person_manager(intern, monkeypatch):
+    """已提取待恢复期间提前出现接收项目确认出勤时，自首次出勤日提前恢复并同步改直属经理。"""
+    from modules.annotation.models import SchedulingProjectManagerPeriod
+
+    f = intern
+    PersonnelManagementPeriod.objects.all().delete()
+    assignment = _attach_primary_assignment(f)
+    for row in (f.worker, assignment):
+        row.employment_type = "在校实习生"
+        row.save(update_fields=["employment_type"])
+    assignment.effective_from = TODAY - timedelta(days=20)
+    assignment.save(update_fields=["effective_from"])
+
+    configure(f)
+    SchedulingProjectManagerPeriod.objects.create(
+        project=f.target,
+        manager=f.receiver_person,
+        confirmed_by=f.receiver,
+        evidence=f.evidence,
+        starts_on=TODAY,
+    )
+    started = rests.start(rests.plan(f, starts_on=TODAY))
+    claimed = rests.claim(f, started, starts_on=TODAY + timedelta(days=3), local=False)
+    assert claimed["status"] == "SUCCEEDED"
+
+    set_date(monkeypatch, TODAY + timedelta(days=1))
+    fact = create_hours(f, f.target, "8", day=TODAY + timedelta(days=1))
+    publish(fact)
+
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.receiver_person.pk
+    new = EmploymentAssignment.objects.get(person=f.worker, effective_to__isnull=True)
+    assert (new.effective_from, new.manager_id) == (TODAY + timedelta(days=1), f.receiver_person.pk)
+    change = PersonnelChange.objects.get(person=f.worker)
+    assert change.details["source"] == "SCHEDULE_REST_EXTRACT_SYNC"

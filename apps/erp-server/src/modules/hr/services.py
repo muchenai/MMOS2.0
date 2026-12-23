@@ -130,6 +130,8 @@ from .use_cases.historical_person import (
 )
 from .use_cases.manager_sync import (
     PersonManagerSyncError,
+    reconcile_person_manager_from_scheduling,
+    sync_person_manager_for_historical_transfer,
     update_person_manager_for_project_transfer,
     update_person_manager_for_rest_resume,
     validate_person_manager_for_project_transfer,
@@ -720,6 +722,8 @@ __all__ = [
     "fail_trial_recruitment_dispatch",
     "recoverable_trial_recruitment_dispatches",
     "execution_recruitment_demands",
+    "reconcile_person_manager_from_scheduling",
+    "sync_person_manager_for_historical_transfer",
 ]
 
 __all__ += ["group_people", "group_department_staff", "group_person_options"]

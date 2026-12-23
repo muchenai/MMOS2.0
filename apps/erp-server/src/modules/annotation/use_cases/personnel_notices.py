@@ -11,7 +11,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from modules.hr.models import Person
-from modules.iam.models import User
+from modules.iam.models import PermissionScope, User
 from modules.iam.services import (
     active_person_id,
     business_all_scope_person_ids,
@@ -48,6 +48,8 @@ SYSTEM_ACTIONS = {
     "rest_started",
     "rest_resumed",
     "rest_corrected",
+    "manager_sync_blocked",
+    "historical_transfer_hr_review",
     "settlement_exceeds_attendance",
     "output_without_clockin",
     "clockin_without_output",
@@ -92,7 +94,39 @@ LABELS = {
     "release_published": "人员已设置预计释放",
     "release_changed": "预计释放时间已修改",
     "release_withdrawn": "预计释放已取消",
+    "manager_sync_blocked": "直属经理主库校验未通过，调配生效已挂起",
+    "historical_transfer_hr_review": "历史换项补办已确认，存在后续任职变更请人事核对历史分段",
 }
+
+MANAGER_SYNC_BLOCK_REASON_LABELS = {
+    "CROSS_COMPANY_MANAGER": "接收PM与员工不属于同一有效主体公司",
+    "NO_CURRENT_ASSIGNMENT": "员工缺少有效初始主任职记录",
+    "ASSIGNMENT_CONFLICT": "员工主任职与人员主库投影不一致",
+    "MANAGER_CYCLE": "直属经理汇报链存在循环",
+    "INVALID_MANAGER": "接收PM任职状态无效或未归属公司",
+}
+
+
+def hr_assignment_operator_ids(worker_id: int | None = None) -> set[int]:
+    recipients = set(business_all_scope_person_ids(("hr.change_primary_assignment",)))
+    if not worker_id:
+        return recipients
+    scoped_person_ids = set(
+        PermissionScope.objects.filter(
+            permission__content_type__app_label="hr",
+            permission__codename="change_primary_assignment",
+            effect="allow",
+            is_active=True,
+        ).values_list("person_id", flat=True)
+    )
+    for user in (
+        _notice_users()
+        .filter(userpersonlink__person_id__in=scoped_person_ids - recipients)
+        .select_related("userpersonlink")
+    ):
+        if business_has_permission(user, "hr.change_primary_assignment", owner_person_id=worker_id):
+            recipients.add(user.userpersonlink.person_id)
+    return recipients
 
 
 def _notice_users():
@@ -343,6 +377,12 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
         recipients = resolve_coordinators() | {original}
         if data.get("summary"):
             recipients.update(data.get("using_pm_ids", []))
+    elif action == "manager_sync_blocked":
+        recipients = (
+            {original, receiver} | resolve_coordinators() | hr_assignment_operator_ids(worker)
+        )
+    elif action == "historical_transfer_hr_review":
+        recipients = resolve_coordinators() | hr_assignment_operator_ids(worker)
     elif action in {"transfer_activated", "loan_started", "rest_corrected"}:
         recipients = {original, receiver, worker}
     elif action == "rest_started":
@@ -414,6 +454,11 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
         title += f" · 原项目 {prev_label}，原计划 {previous_plan['starts_on']}"
     if action in {"transfer_rejected", "loan_rejected"} and data.get("decision_reason"):
         title += f" · {data['decision_reason']}"
+    if action == "manager_sync_blocked" and data.get("error_code"):
+        reason_text = MANAGER_SYNC_BLOCK_REASON_LABELS.get(
+            data["error_code"], str(data["error_code"])
+        )
+        title += f" · {reason_text}"
     proxy_name = Person.objects.get(pk=proxy).name if proxy else ""
     for person_id in recipients - {None}:
         origin_project = data.get("handling_project_id") or data.get("original_project_id")
