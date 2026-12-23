@@ -285,6 +285,11 @@ function normalizePeopleViewState(raw: unknown, fallback: PeopleViewState): Peop
   const page = typeof candidate.page === "number" && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1;
   const rawLinks = candidate.linkFilters && typeof candidate.linkFilters === "object" ? candidate.linkFilters : undefined;
   const rawPeople = candidate.peopleFilters && typeof candidate.peopleFilters === "object" ? candidate.peopleFilters : {};
+  const peopleFilters: PeopleFilters = { ...rawPeople };
+  if (peopleFilters.hire_from && peopleFilters.hire_to && peopleFilters.hire_from > peopleFilters.hire_to) {
+    delete peopleFilters.hire_from;
+    delete peopleFilters.hire_to;
+  }
   return {
     search: typeof candidate.search === "string" ? candidate.search : "",
     page,
@@ -293,7 +298,7 @@ function normalizePeopleViewState(raw: unknown, fallback: PeopleViewState): Peop
       login_state: typeof rawLinks?.login_state === "string" ? rawLinks.login_state : "",
       hr_state: typeof rawLinks?.hr_state === "string" ? rawLinks.hr_state : "",
     },
-    peopleFilters: { ...rawPeople },
+    peopleFilters,
   };
 }
 
@@ -517,7 +522,13 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       peopleFilters={peopleFilters}
       advancedOpen={advancedOpen}
       onAdvancedOpen={setAdvancedOpen}
-      onPeopleFilters={value => setPeopleState(prev => ({ ...prev, peopleFilters: value, page: 1 }))}
+      onPeopleFilters={value => {
+        const sanitized = { ...value };
+        if (sanitized.hire_from && sanitized.hire_to && sanitized.hire_from > sanitized.hire_to) {
+          sanitized.hire_to = sanitized.hire_from;
+        }
+        setPeopleState(prev => ({ ...prev, peopleFilters: sanitized, page: 1 }));
+      }}
       onIdentityMode={value => {
         if (!value) stripQueryParams(["identity_links"]);
         setPeopleState(prev => ({ ...prev, identityMode: value, page: 1, linkFilters: { login_state: '', hr_state: '' } }));
@@ -871,13 +882,23 @@ function LoadedMasterDataPage({
                 aria-label="入职日期起"
                 placeholder="入职日期起"
                 value={peopleFilters.hire_from ? dayjs(peopleFilters.hire_from) : null}
-                onChange={value => onPeopleFilters({ ...peopleFilters, hire_from: value ? value.format("YYYY-MM-DD") : undefined })}
+                disabledDate={current => Boolean(peopleFilters.hire_to && current && current.isAfter(dayjs(peopleFilters.hire_to), "day"))}
+                onChange={value => {
+                  const nextFrom = value ? value.format("YYYY-MM-DD") : undefined;
+                  const nextTo = nextFrom && peopleFilters.hire_to && nextFrom > peopleFilters.hire_to ? nextFrom : peopleFilters.hire_to;
+                  onPeopleFilters({ ...peopleFilters, hire_from: nextFrom, hire_to: nextTo });
+                }}
               />
               <DatePicker
                 aria-label="入职日期止"
                 placeholder="入职日期止"
                 value={peopleFilters.hire_to ? dayjs(peopleFilters.hire_to) : null}
-                onChange={value => onPeopleFilters({ ...peopleFilters, hire_to: value ? value.format("YYYY-MM-DD") : undefined })}
+                disabledDate={current => Boolean(peopleFilters.hire_from && current && current.isBefore(dayjs(peopleFilters.hire_from), "day"))}
+                onChange={value => {
+                  const nextTo = value ? value.format("YYYY-MM-DD") : undefined;
+                  const nextFrom = nextTo && peopleFilters.hire_from && nextTo < peopleFilters.hire_from ? nextTo : peopleFilters.hire_from;
+                  onPeopleFilters({ ...peopleFilters, hire_from: nextFrom, hire_to: nextTo });
+                }}
               />
               <Checkbox checked={!!peopleFilters.cost_label_pending}
                 onChange={event => onPeopleFilters({ ...peopleFilters, cost_label_pending: event.target.checked || undefined })}>仅看待补标签</Checkbox>

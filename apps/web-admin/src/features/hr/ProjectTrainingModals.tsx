@@ -86,11 +86,18 @@ export function ProjectTrainingEliminateModal({
             { required: true, message: "请核定补贴天数" },
             {
               validator: (_, value) => {
-                if (value === undefined || value === null) return Promise.resolve();
-                if (value < 0 || value > maxSubsidyDays) {
+                if (value === undefined || value === null || value === "") return Promise.resolve();
+                const num = Number(value);
+                if (!Number.isFinite(num)) {
+                  return Promise.reject(new Error("请输入有效的补贴天数"));
+                }
+                if (num < 0) {
+                  return Promise.reject(new Error("补贴天数不能小于 0 天"));
+                }
+                if (num > maxSubsidyDays) {
                   return Promise.reject(new Error(`补贴天数不能超过 ${maxSubsidyDays} 天`));
                 }
-                if (Math.round(Number(value) * 100) !== Number(value) * 100) {
+                if (Math.abs(Math.round(num * 100) - num * 100) > 1e-6) {
                   return Promise.reject(new Error("补贴天数最多保留 2 位小数"));
                 }
                 return Promise.resolve();
@@ -98,7 +105,7 @@ export function ProjectTrainingEliminateModal({
             },
           ]}
         >
-          <InputNumber min={0} style={{ width: "100%" }} placeholder="例如 1、1.5 或 2" />
+          <InputNumber min={0} step={0.5} style={{ width: "100%" }} placeholder="例如 1、1.5 或 2" />
         </Form.Item>
         {error && <Alert type="error" title={error.message} style={{ marginBottom: 12 }} />}
         <Button type="primary" danger htmlType="submit" loading={pending}>

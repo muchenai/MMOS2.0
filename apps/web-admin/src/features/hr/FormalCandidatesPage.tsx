@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CopyOutlined } from "@ant-design/icons";
 import { EntityListPage } from "@mmos/ui";
-import { Alert, Button, Collapse, DatePicker, Descriptions, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, Button, Collapse, DatePicker, Descriptions, Empty, Form, Input, message, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ResourceState } from "../projects/ResourceState";
@@ -435,12 +435,36 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh, navigate }: {
   const [linkCopied, setLinkCopied] = useState(false);
   const copyLink = async () => {
     if (!link) return;
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(link.url);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link.url);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied && typeof document !== "undefined") {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = link.url;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(textarea);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
       setLinkCopied(true);
       window.setTimeout(() => setLinkCopied(false), 1800);
-    } catch {
+    } else {
       setLinkCopied(false);
+      message.warning("复制失败，请手动选中上方链接复制");
     }
   };
   const load = useCallback((signal: AbortSignal) => hrApi.candidateDetail(id, signal), [id]);

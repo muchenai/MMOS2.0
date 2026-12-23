@@ -174,7 +174,7 @@ function recordValue(value: unknown, key: string): unknown {
   return value !== null && typeof value === "object" ? Reflect.get(value, key) : undefined;
 }
 
-const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "回写任务", delivery_ids: "回写任务", assignment_version: "分配版本", operation: "动作", previous_status: "结束前状态", name: "名称", id: "编号", record_id: "记录编号", source_status: "原记录状态", migration_note: "迁移说明" };
+const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "飞书同步任务", delivery_ids: "飞书同步任务", assignment_version: "分配版本", operation: "动作", previous_status: "结束前状态", name: "名称", id: "编号", record_id: "记录编号", source_status: "原记录状态", migration_note: "迁移说明" };
 const valueLabels: Record<string, string> = { ...endReasons, APPROVED: "通过", REJECTED: "驳回" };
 
 function isEmptyRecord(value: unknown): boolean {

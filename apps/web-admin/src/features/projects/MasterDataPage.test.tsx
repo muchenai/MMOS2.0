@@ -938,3 +938,36 @@ it("keeps sticky left-fixed headers (员工编号, 员工姓名) stacked above s
     style.remove();
   }
 });
+
+it("sanitizes inverted hire_from > hire_to persisted in sessionStorage so /people never locks up", async () => {
+  const storageKey = "mmos:view-state:v1:u1:people.master";
+  window.sessionStorage.setItem(
+    storageKey,
+    JSON.stringify({
+      search: "",
+      page: 1,
+      identityMode: false,
+      linkFilters: { login_state: "", hr_state: "" },
+      peopleFilters: { hire_from: "2026-12-20", hire_to: "2026-12-01" },
+    }),
+  );
+  get.mockResolvedValue({
+    data: {
+      count: 1,
+      items: [{ person_id: 99, employee_no: "MCE099", employment_type: "FULL_TIME", name: "防锁死测试员", employment_status: "EMPLOYED" }],
+    },
+    response: new Response(),
+  });
+  const granularCaps = { ...legacyCapabilities, permissions_mode: "GRANULAR" as const, operations: { "hr.view_people": true } };
+  render(
+    <AppProviders>
+      <PilotNavigationProvider path="/people" userId={1}>
+        <MasterDataPage kind="people" capabilities={granularCaps} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  expect(await screen.findByText("防锁死测试员")).toBeInTheDocument();
+  const peopleCall = get.mock.calls.find(([path]) => path === "/api/v1/hr/people");
+  expect(peopleCall?.[1]?.params?.query?.hire_from).toBeUndefined();
+  expect(peopleCall?.[1]?.params?.query?.hire_to).toBeUndefined();
+});

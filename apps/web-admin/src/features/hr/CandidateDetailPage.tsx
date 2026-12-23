@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyOutlined } from "@ant-design/icons";
 import { DetailPageHeader } from "@mmos/ui";
-import { Alert, Button, Skeleton, Space, Tag, Typography } from "antd";
+import { Alert, Button, message, Skeleton, Space, Tag, Typography } from "antd";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { CandidateTrainingPanel } from "./LocalCandidateTraining";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
@@ -94,12 +94,36 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
   const [linkCopied, setLinkCopied] = useState(false);
   const copyLink = async () => {
     if (!link) return;
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(link.url);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link.url);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied && typeof document !== "undefined") {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = link.url;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(textarea);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
       setLinkCopied(true);
       window.setTimeout(() => setLinkCopied(false), 1800);
-    } catch {
+    } else {
       setLinkCopied(false);
+      message.warning("复制失败，请手动选中上方链接复制");
     }
   };
   const [activeTab, setActiveTab] = usePersistedEntityState<string>(

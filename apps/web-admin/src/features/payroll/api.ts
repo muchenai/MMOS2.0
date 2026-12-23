@@ -92,8 +92,8 @@ export const payrollApi = {
       body,
     })),
 
-  revealSensitive: (personId: number, body: PayrollSensitiveRevealIn) =>
-    result(erpApi.POST('/api/v1/payroll/profiles/{person_id}/sensitive/reveal', { params: { path: { person_id: personId } }, body })),
+  revealSensitive: (personId: number, body: PayrollSensitiveRevealIn, signal?: AbortSignal) =>
+    result(erpApi.POST('/api/v1/payroll/profiles/{person_id}/sensitive/reveal', { params: { path: { person_id: personId } }, body, signal })),
   exportSensitiveCsv: (body: PayrollSensitiveExportIn) =>
     result(erpApi.POST('/api/v1/payroll/profiles/sensitive/export', { body })),
   sensitiveAuditLogs: (query?: { person_id?: number; action?: string; offset?: number; limit?: number }, signal?: AbortSignal) =>

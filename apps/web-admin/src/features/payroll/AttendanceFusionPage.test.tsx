@@ -915,6 +915,10 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
       </ConfigProvider>,
     );
     expect(await screen.findByText('预警测试员')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '确认已复核' })).toBeInTheDocument();
+    const confirmBtn = screen.getByRole('button', { name: '确认已复核' });
+    expect(confirmBtn).toBeInTheDocument();
+    fireEvent.click(confirmBtn);
+    expect(await screen.findByText('确认已复核预检预警')).toBeInTheDocument();
+    expect(screen.getByText(/仅标记当月预警已人工知悉并留存审计记录/)).toBeInTheDocument();
   });
 });

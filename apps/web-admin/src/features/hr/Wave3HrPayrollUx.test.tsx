@@ -22,13 +22,13 @@ describe("Wave 3 HR UX & Copy Polish", () => {
     vi.clearAllMocks();
   });
 
-  it("ProjectTrainingEliminateModal accepts integers cleanly and rejects >2 decimals", async () => {
+  it("ProjectTrainingEliminateModal accepts 1.1/1.15/2.3/2 cleanly and rejects >2 decimals", async () => {
     const onConfirm = vi.fn();
     render(
       <ConfigProvider theme={{ token: { motion: false } }}>
         <ProjectTrainingEliminateModal
-          day={2}
-          lockedDays={2}
+          day={3}
+          lockedDays={3}
           pending={false}
           onCancel={vi.fn()}
           onConfirm={onConfirm}
@@ -42,10 +42,13 @@ describe("Wave 3 HR UX & Copy Polish", () => {
     expect(await screen.findByText("补贴天数最多保留 2 位小数")).toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled();
 
-    fireEvent.change(input, { target: { value: "2" } });
-    expect((input as HTMLInputElement).value).toBe("2");
-    fireEvent.click(screen.getByRole("button", { name: "确认淘汰" }));
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(2));
+    for (const validVal of [1.1, 1.15, 2.3, 2]) {
+      onConfirm.mockClear();
+      fireEvent.change(input, { target: { value: String(validVal) } });
+      expect((input as HTMLInputElement).value).not.toMatch(/\.\d{3,}/);
+      fireEvent.click(screen.getByRole("button", { name: "确认淘汰" }));
+      await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(validVal));
+    }
   });
 
   it("AttendanceApprovalBackfillModal uses two independent DatePickers and removes engineering jargon", () => {

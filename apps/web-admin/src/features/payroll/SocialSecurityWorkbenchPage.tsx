@@ -173,8 +173,11 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
   const [revealError, setRevealError] = useState<string | null>(null);
   const [revealedId, setRevealedId] = useState<{ personId: number; data: PayrollSensitiveRevealOut } | null>(null);
   const revealSeqRef = useRef(0);
+  const revealCtrlRef = useRef<AbortController | null>(null);
   const closeRevealModal = useCallback(() => {
     revealSeqRef.current += 1;
+    revealCtrlRef.current?.abort();
+    revealCtrlRef.current = null;
     setRevealTarget(null);
     setRevealReason('');
     setRevealError(null);
@@ -251,6 +254,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
     const patch = parseSearchPatch(search);
     const timer = window.setTimeout(() => {
       if (patch.month) {
+        closeRevealModal();
         setMonth(patch.month);
         resetImportPreview();
       }
@@ -261,6 +265,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
         setActiveTab(patch.tab);
       }
       if (patch.q !== undefined) {
+        closeRevealModal();
         setProfileSearch(patch.q);
         setDebouncedProfileSearch(patch.q);
       }
@@ -287,6 +292,8 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
         window.clearTimeout(personSearchTimerRef.current);
       }
       revealSeqRef.current += 1;
+      revealCtrlRef.current?.abort();
+      revealCtrlRef.current = null;
     };
   }, []);
 
@@ -1244,6 +1251,9 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                                 style={{ paddingInline: 0 }}
                                 onClick={() => {
                                   revealSeqRef.current += 1;
+                                  revealCtrlRef.current?.abort();
+                                  revealCtrlRef.current = null;
+                                  setRevealBusy(false);
                                   setRevealTarget(row);
                                   setRevealReason('');
                                   setRevealError(null);
@@ -2505,20 +2515,29 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                   if (!revealTarget || !revealReason.trim()) return;
                   const targetPid = revealTarget.person_id;
                   const seq = ++revealSeqRef.current;
+                  revealCtrlRef.current?.abort();
+                  const ctrl = new AbortController();
+                  revealCtrlRef.current = ctrl;
                   setRevealBusy(true);
                   setRevealError(null);
                   try {
-                    const res = await payrollApi.revealSensitive(targetPid, {
-                      fields: ['id_number'],
-                      reason: revealReason.trim(),
-                    });
-                    if (revealSeqRef.current !== seq) return;
+                    const res = await payrollApi.revealSensitive(
+                      targetPid,
+                      {
+                        fields: ['id_number'],
+                        reason: revealReason.trim(),
+                      },
+                      ctrl.signal,
+                    );
+                    if (ctrl.signal.aborted || revealSeqRef.current !== seq) return;
                     setRevealedId({ personId: targetPid, data: res });
                   } catch (err) {
-                    if (revealSeqRef.current !== seq) return;
+                    if (ctrl.signal.aborted || revealSeqRef.current !== seq) return;
                     setRevealError(getErrMsg(err, '查看完整身份证号失败，请检查授权'));
                   } finally {
-                    if (revealSeqRef.current === seq) setRevealBusy(false);
+                    if (!ctrl.signal.aborted && revealSeqRef.current === seq) {
+                      setRevealBusy(false);
+                    }
                   }
                 }}
               >

@@ -239,13 +239,20 @@ describe("Wave 3 Payroll P2 Cleanup", () => {
     fireEvent.click(dialog.getByRole("button", { name: "确认查看明文" }));
 
     expect(await dialog.findByText("500101199501011234")).toBeInTheDocument();
-    expect(payrollApiMock.revealSensitive).toHaveBeenCalledWith(301, {
-      fields: ["id_number"],
-      reason: "核对增员证件号",
-    });
+    expect(payrollApiMock.revealSensitive).toHaveBeenCalledWith(
+      301,
+      {
+        fields: ["id_number"],
+        reason: "核对增员证件号",
+      },
+      expect.any(AbortSignal),
+    );
+    const passedSignal = payrollApiMock.revealSensitive.mock.calls[0]?.[2] as AbortSignal;
+    expect(passedSignal.aborted).toBe(false);
 
-    // Closing clears revealed plaintext immediately
+    // Closing aborts signal and clears revealed plaintext immediately
     fireEvent.click(dialog.getByRole("button", { name: "隐藏并关闭" }));
+    expect(passedSignal.aborted).toBe(true);
     await waitFor(() => expect(screen.queryByText("500101199501011234")).not.toBeInTheDocument());
   });
 });

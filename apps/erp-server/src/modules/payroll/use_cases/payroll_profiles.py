@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 from django.db import IntegrityError, transaction
 from django.db.models import BigIntegerField, Exists, F, OuterRef, Prefetch, Q, Subquery
 from django.db.models.functions import Coalesce
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -55,6 +56,7 @@ from .payroll_access import (
     PERM_MANAGE_PROFILES,
     PERM_MANAGE_SPECIAL_COST,
     PERM_VIEW_PROFILES,
+    PERM_VIEW_SOCIAL_SECURITY,
     has_payroll_permission,
     require_payroll_permission,
 )
@@ -1702,17 +1704,20 @@ def reveal_payroll_sensitive(actor, person_id: int, *, fields: list[str], reason
     if not requested:
         raise HttpError(422, "请至少指定一个要查看的敏感字段")
     has_salary_profile = PayrollPersonProfile.objects.filter(person_id=person_id).exists()
+    audit_object_type = "payroll_profile"
     if "bank_card" in requested:
         if not has_salary_profile:
-            get_object_or_404(PayrollPersonProfile.objects.only("pk"), person_id=person_id)
+            raise Http404("人员薪资档案不存在")
     elif not has_salary_profile:
         from ..models import PayrollSocialSecurityProfile
 
-        has_social_profile = PayrollSocialSecurityProfile.objects.filter(
-            person_id=person_id
-        ).exists()
+        has_social_profile = (
+            has_payroll_permission(user, PERM_VIEW_SOCIAL_SECURITY)
+            and PayrollSocialSecurityProfile.objects.filter(person_id=person_id).exists()
+        )
         if not has_social_profile:
-            get_object_or_404(PayrollPersonProfile.objects.only("pk"), person_id=person_id)
+            raise Http404("人员薪资档案不存在")
+        audit_object_type = "payroll_social_security_profile"
 
     bank_plain = None
     bank_name = None
@@ -1730,7 +1735,7 @@ def reveal_payroll_sensitive(actor, person_id: int, *, fields: list[str], reason
     log = record_payroll_sensitive_audit(
         actor=user,
         action="payroll_sensitive.revealed",
-        object_type="payroll_profile",
+        object_type=audit_object_type,
         object_id=person_id,
         person_id=person_id,
         reason=clean_reason,

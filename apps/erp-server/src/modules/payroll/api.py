@@ -338,6 +338,7 @@ def payroll_sensitive_reveal(
     request, response: HttpResponse, person_id: PositiveId, payload: PayrollSensitiveRevealIn
 ):
     response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
     return services.reveal_payroll_sensitive(request.auth, person_id, **payload.model_dump())
 
 

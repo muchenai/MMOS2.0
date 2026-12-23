@@ -165,6 +165,8 @@ export function PayrollProfileDetailDrawer({
       if (controller.signal.aborted) return;
       setRevealedState(null);
       setRevealSubmitting(false);
+      setRetentionModalOpen(false);
+      setRetentionError(null);
       loadDetail(personId, asOf, controller.signal);
       loadAuditLogs(personId, controller.signal);
     });
