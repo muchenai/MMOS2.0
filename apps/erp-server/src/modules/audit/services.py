@@ -904,6 +904,7 @@ BUSINESS_ACTIONS = {
     "authorization.permissions_converted",
     "directory_accounts.synced",
     "authorization.pmo_initialized",
+    "authorization.pmo_policy_configured",
     "application.direct_initiated",
     "application.pmo_created",
     "application.pm_assigned",

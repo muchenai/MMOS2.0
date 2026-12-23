@@ -24,7 +24,7 @@ from ..models import (
 from .operations.access import authorization as operating_authorization
 from .operations.access import visible_operating_projects
 from .output_access import output_authorization, output_scope
-from .output_health import _worker_heartbeat
+from .output_health import _worker_heartbeat, can_view_runtime_signals
 from .output_requests import fresh_actor
 
 
@@ -345,7 +345,7 @@ def _visible(actor, *, output_auth=None):
         if cost_scope["company_id"] is not None:
             cost_filter &= Q(evidence__company_id=cost_scope["company_id"])
         permitted |= cost_filter
-    if actor.is_superuser or actor.has_perm("audit.view_all_audit_events"):
+    if can_view_runtime_signals(actor):
         permitted |= Q(kind="runtime")
     reads = ReminderRead.objects.filter(
         incident_id=OuterRef("pk"), user=actor, generation=OuterRef("generation")

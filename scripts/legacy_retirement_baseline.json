@@ -1,0 +1,6 @@
+{
+  "_comment": "LEGACY 权限模式退役计数棘轮（scripts/static_checks.py）。数值只能下调：删除 LEGACY 分支后把对应计数调低；不得为了通过检查而调高。",
+  "business_permissions_enabled_calls": 208,
+  "django_permission_api_calls": 74,
+  "frontend_permissions_mode_references": 31
+}

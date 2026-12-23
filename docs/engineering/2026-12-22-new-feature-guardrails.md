@@ -53,6 +53,15 @@
 
 **为什么**：例如在职判断在 37 个文件里有 42 处内联写法，各处口径不同，结果审批离职的人仍会出现在选人列表里。
 
+## 6. 不再新增 LEGACY 权限分支
+
+- 生产和 LAN 都已经是 GRANULAR，LEGACY 权限模式正在退役（整改 2.6）。新代码直接用 GRANULAR 判断（`iam.services` 中的 `business_permission_scope`、`business_has_permission` 等），不要新增：
+  - `business_permissions_enabled()` 分支；
+  - 业务判断里的 Django `has_perm` / `get_all_permissions`；
+  - 前端对 `permissions_mode` 的判断。
+- `scripts/static_checks.py` 会对这三类写法计数，基线在 `scripts/legacy_retirement_baseline.json`。计数超过基线时 `pnpm verify:static` 失败；删除 LEGACY 分支后，在同一个 PR 里把对应基线调低。不得为了通过检查而调高基线。
+- **为什么**：开始退役时（main `dca7d77c`），`business_permissions_enabled()` 已有 208 处调用，分布在 109 个文件里，而且新功能还在继续增加。
+
 ## 评审检查清单
 
 提交 PR 前逐项自查，评审时按此核对：
@@ -62,4 +71,5 @@
 - [ ] 是否在 integration 之外调用了飞书或其他外部系统？
 - [ ] 前端是否绕过了生成的客户端？（ESLint 会拦截。）
 - [ ] 同一事实是否在本地另写了判断，而没有调用拥有方的服务？
+- [ ] 是否新增了 LEGACY 权限分支、Django `has_perm` 或前端 `permissions_mode` 判断？（静态检查计数会拦截增长。）
 - [ ] 用新实现替代旧实现时，PR 说明里是否写了旧实现的退役安排（何时删除写入口、何时删表或删字段）？

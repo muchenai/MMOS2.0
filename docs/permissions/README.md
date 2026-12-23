@@ -4,6 +4,22 @@
 
 后续在此维护角色—能力矩阵与数据范围规则；未确认前默认拒绝写操作。
 
+## PMO 审核人策略配置（2026-12-22）
+
+PMO 审核人策略（`iam.ProjectAuthorizationPolicy`）只记录一个部门和一个角色。立项审核、验收内部审核和项目审批路由都要求审核人持有该角色的有效绑定。配置这条策略本身不授予任何权限；角色的权限和绑定仍在权限管理页维护。
+
+全新 GRANULAR 环境、或需要更换部门/角色时，由有效的超级管理员执行：
+
+```powershell
+uv run python manage.py configure_pmo_policy --actor-id ID --department-id DEPT --role-id ROLE --reason "原因"
+```
+
+- 值与现有策略相同时不做任何改动，也不记审计。
+- 已指向其他部门或角色时，必须加 `--replace`，确认影响后才会替换。替换后，旧角色的持有人立即失去审核资格。
+- 每次实际变更都会记录 `authorization.pmo_policy_configured` 审计（含变更前后和原因），并递增授权版本。
+
+旧的 `initialize_pmo_policy` 在 GRANULAR 下不能新建策略，在 LEGACY 下还会重置所选角色的权限。它会随 LEGACY 退役删除。
+
 ## PM / PMO 立项入口（2026-10-19）
 
 | 入口 | 责任 PM | 生效方式 |

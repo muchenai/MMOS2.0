@@ -6,6 +6,11 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Permission
 from django.core.cache import cache
 from django.utils import timezone
+from tests.granular_helpers import (
+    activate_granular_permissions,
+    create_ready_actor,
+    grant_operation,
+)
 
 from modules.annotation import services
 from modules.annotation.models import ProjectOutputSyncJob
@@ -43,13 +48,19 @@ def test_authorization_is_reloaded_before_every_read(health_admin):
     assert services.output_runtime_health(actor) is None
 
 
-def test_only_audit_all_permission_can_read_health(health_admin):
-    actor = get_user_model().objects.create_user(username="health-reader")
+def test_only_granular_audit_all_permission_can_read_health(health_admin, settings):
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="health-reader")
     assert services.output_runtime_health(actor) is None
-    permission = Permission.objects.get(codename="view_all_audit_events")
-    actor.user_permissions.add(permission)
+    # A Django permission is a LEGACY source; GRANULAR ignores it for runtime signals.
+    actor.user_permissions.add(Permission.objects.get(codename="view_all_audit_events"))
+    assert services.output_runtime_health(actor) is None
+    grant = grant_operation(person, "audit.view_all_audit_events")
     assert services.output_runtime_health(actor) is not None
-    actor.user_permissions.clear()
+    deny = grant_operation(person, "audit.view_all_audit_events", effect="deny")
+    assert services.output_runtime_health(actor) is None
+    deny.delete()
+    grant.delete()
     assert services.output_runtime_health(actor) is None
 
 
