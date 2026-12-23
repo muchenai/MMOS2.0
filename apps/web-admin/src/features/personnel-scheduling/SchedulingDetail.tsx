@@ -93,8 +93,16 @@ export function SchedulingDetail({
       {record.arrangement_id && <OperationTimeline objectType="personnel_schedule" objectId={record.arrangement_id}/>}
       {record.overdue && (
         <Alert
+          type="error"
+          showIcon
+          title={`短期使用超期未归还${record.overdue_days ? `（已超期 ${record.overdue_days} 天）` : ''}：到期不会自动结束，须由借入 PM 或其项目 PA 归还，归还前此人继续被占用。`}
+        />
+      )}
+      {record.blocked_error_code && (
+        <Alert
           type="warning"
-          title="短期使用已到期待归还：到期不会自动结束，须由借入 PM 或其项目 PA 归还，归还前此人继续被占用。"
+          showIcon
+          title={`调配生效已挂起：${label(record.blocked_error_code)}`}
         />
       )}
       <Descriptions
@@ -118,16 +126,31 @@ export function SchedulingDetail({
               query.view === 'cases'
                 ? '实际用人 PM'
                 : query.view === 'intern' || query.view === 'rests'
-                  ? '前任 PM'
-                  : '所属或办理 PM',
-              record.manager_name ||
-                (query.view === 'intern' || query.view === 'rests'
-                  ? '未记录'
-                  : query.view === 'cases' && DATA_QUALITY_CASE_REASONS.has(record.reason)
-                    ? '待产出有效后核实'
-                    : '待核实'),
+                  ? '调休来源PM'
+                  : '当前所属 PM',
+              query.view === 'intern' && record.kind === 'LEAVE' && record.rest_mode !== 'PLANNED'
+                ? `无所属PM（调休来源：${record.source_pm_name || record.manager_name || '未记录'}）`
+                : record.manager_name ||
+                    (query.view === 'intern' || query.view === 'rests'
+                      ? '未记录'
+                      : query.view === 'cases' && DATA_QUALITY_CASE_REASONS.has(record.reason)
+                        ? '待产出有效后核实'
+                        : '待核实'),
             ],
           ]),
+          ...(record.kind === 'LEAVE'
+            ? [
+                ['调休类型', label(record.rest_mode || 'DIRECT')],
+                ...(record.resolution_kind ? [['结束方式', label(record.resolution_kind)]] : []),
+              ]
+            : []),
+          ...(record.kind === 'SECONDMENT' && record.actual_returned_on
+            ? [
+                ['预计归还日期', record.planned_ends_on ?? record.ends_on],
+                ['实际归还日期', record.actual_returned_on],
+                ...(record.return_mode ? [['归还方式', label(record.return_mode)]] : []),
+              ]
+            : []),
           [query.view === 'roster' ? '预计释放' : '状态', statusLabel],
           ...(query.view === 'cases'
             ? [

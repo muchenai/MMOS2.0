@@ -48,6 +48,8 @@ SYSTEM_ACTIONS = {
     "rest_started",
     "rest_resumed",
     "rest_corrected",
+    "planned_rest_expired",
+    "planned_rest_early_returned",
     "loan_overdue",
     "return_origin_project_ended",
     "transfer_blocked_return",
@@ -83,6 +85,11 @@ LABELS = {
     "transfer_activated": "长期使用已生效",
     "rest_started": "调休已开始",
     "rest_planned": "调休计划已确认",
+    "rest_edited": "预计调休计划已修改",
+    "rest_recalled": "预计调休已提前召回",
+    "rest_converted_to_direct": "预计调休已转为直接调休",
+    "planned_rest_expired": "预计调休已到期归队",
+    "planned_rest_early_returned": "预计调休领用已提前归还，次日起恢复原项目工作",
     "rest_claimed": "调休恢复计划已确认",
     "rest_cancelled": "调休已取消",
     "rest_claim_cancelled": "调休恢复计划已取消",
@@ -335,6 +342,31 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
         "loan_cancelled",
     }:
         recipients = {original}
+        if data.get("loan_subtype") == "PLANNED_REST_BORROW":
+            origin_pid = data.get("handling_project_id") or data.get("original_project_id")
+            if origin_pid:
+                recipients.update(
+                    ProjectRoleAssignment.objects.filter(
+                        project_id=origin_pid, role="PA"
+                    ).values_list("person_id", flat=True)
+                )
+    elif action == "planned_rest_early_returned":
+        recipients = {original}
+        origin_pid = data.get("handling_project_id") or data.get("original_project_id")
+        if origin_pid:
+            recipients.update(
+                ProjectRoleAssignment.objects.filter(project_id=origin_pid, role="PA").values_list(
+                    "person_id", flat=True
+                )
+            )
+    elif action == "planned_rest_expired":
+        recipients = {worker, original}
+        if project:
+            recipients.update(
+                ProjectRoleAssignment.objects.filter(project_id=project, role="PA").values_list(
+                    "person_id", flat=True
+                )
+            )
     elif action == "loan_returned":
         recipients = {original}
         origin_pid = data.get("handling_project_id") or data.get("original_project_id")
@@ -444,8 +476,17 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
     else:
         proxy = None
     label = LABELS.get(action, "人员调配事项已处理")
-    if action == "loan_overdue" and data.get("loan_subtype") == "PLANNED_REST_BORROW":
-        label = "预计调休领用超期未归还"
+    if data.get("loan_subtype") == "PLANNED_REST_BORROW":
+        planned_borrow_labels = {
+            "loan_requested": "预计调休领用待确认",
+            "loan_confirmed": "预计调休领用已同意",
+            "loan_rejected": "预计调休领用已拒绝",
+            "loan_cancelled": "预计调休领用已取消",
+            "loan_started": "预计调休领用已开始",
+            "loan_returned": "预计调休领用已归还",
+            "loan_overdue": "预计调休领用超期未归还",
+        }
+        label = planned_borrow_labels.get(action, label)
     worker_name = (
         (Person.objects.filter(pk=worker).values_list("name", flat=True).first() or "").strip()
         if worker
@@ -500,6 +541,13 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
         title += (
             f" · 预计归还 {planned_end}，已超期 {data['overdue_days']} 天，请借入方尽快办理归还"
         )
+    if action == "planned_rest_early_returned":
+        returned_on = data.get("actual_returned_on") or data.get("ends_on") or ""
+        planned_rest_end = data.get("planned_rest_ends_on") or ""
+        title += (
+            f" · 领用方已于 {returned_on} 提前归还，自次日起恢复原项目工作，"
+            f"原预计调休（原定截止 {planned_rest_end}）不再继续"
+        )
     proxy_name = Person.objects.get(pk=proxy).name if proxy else ""
     origin_project = data.get("handling_project_id") or data.get("original_project_id")
     origin_pa_ids = (
@@ -543,7 +591,7 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
                 case_id=data.get("case_id"),
                 arrangement_id=data.get("arrangement_id"),
                 project_id=origin_project if use_origin else project,
-                intern=action.startswith("rest_"),
+                intern=action.startswith("rest_") or action == "planned_rest_expired",
                 view="cases" if action == "coordination" and data.get("summary") else "",
             )
         message = (f"{proxy_name}已代办 · " if proxy and person_id == represented else "") + title

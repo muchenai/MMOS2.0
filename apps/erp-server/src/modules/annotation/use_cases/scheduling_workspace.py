@@ -58,6 +58,7 @@ from .personnel_scheduling_state import (
     covering_day,
     covering_secondments,
     day_start,
+    effective_rest_mode,
     is_overdue_loan,
     loan_return_fields,
     schedule_today,
@@ -130,6 +131,15 @@ def _base(person, project_id, project_name, manager, kind, status, key, project_
 
 def _plan_row(plan):
     source = source_dict(plan.source)
+    rest_mode = effective_rest_mode(plan)
+    source_pm_name = None
+    if plan.kind == "LEAVE":
+        source_pm_name = (
+            str(
+                source.get("source_pm_name") or (plan.manager.name if plan.manager else "") or ""
+            ).strip()
+            or None
+        )
     return _base(
         plan.person,
         plan.project_id,
@@ -143,6 +153,9 @@ def _plan_row(plan):
         version=plan.version,
         starts_on=plan.starts_on,
         ends_on=plan.ends_on,
+        rest_mode=rest_mode,
+        resolution_kind=plan.resolution_kind or "",
+        source_pm_name=source_pm_name,
         decided_at=str(source.get("decided_at") or source.get("confirmed_at") or ""),
         historical="historical_evidence" in source,
         **{"overdue": is_overdue_loan(plan), **loan_return_fields(plan)},
@@ -177,32 +190,42 @@ def _rest_summary(plan, leave, claim, correction, period, projects):
         and leave.status == "RESTORED"
         and leave.restored_on
         and leave.restored_on >= leave.starts_on
-        and evidence
-        and evidence.verified
     ):
-        actual = leave.restored_on
         if (
             selected
             and claim
-            and claim.status == "ACTIVE"
-            and claim.restored_on == actual
-            and claim.restoration_evidence_id == evidence.pk
+            and claim.kind == "SECONDMENT"
+            and claim.status in {"ACTIVE", "RETURNED", "ENDED"}
+            and leave.resolution_kind == "BORROWED_END"
         ):
+            actual = leave.restored_on
             receiver_id, receiver_pm = claim.project_id, claim.manager.name
-        elif plan.kind == "LEAVE":
-            receiver_id, receiver_pm = _corrected_rest_receiver(leave, period)
+        elif evidence and evidence.verified:
+            actual = leave.restored_on
+            if (
+                selected
+                and claim
+                and claim.status == "ACTIVE"
+                and claim.restored_on == actual
+                and claim.restoration_evidence_id == evidence.pk
+            ):
+                receiver_id, receiver_pm = claim.project_id, claim.manager.name
+            elif plan.kind == "LEAVE":
+                receiver_id, receiver_pm = _corrected_rest_receiver(leave, period)
     elif (
         selected
         and claim
-        and claim.status == "CONFIRMED"
-        and leave.status == "CLAIMED"
+        and claim.status in {"PENDING", "CONFIRMED"}
         and not leave.restored_on
         and claim.starts_on >= leave.starts_on
+        and (leave.status == "CLAIMED" or claim.kind == "SECONDMENT")
     ):
         planned = claim.starts_on
         receiver_id, receiver_pm = claim.project_id, claim.manager.name
     receiver = projects.get(receiver_id)
     end = actual or planned
+    leave_mode = effective_rest_mode(leave)
+    leave_src = source_dict(leave.source)
     return dict(
         starts_on=leave.starts_on,
         restored_on=actual,
@@ -211,6 +234,12 @@ def _rest_summary(plan, leave, claim, correction, period, projects):
         original_pm_name=leave.manager.name or None,
         receiver_project_name=receiver["name"] if receiver else None,
         receiver_pm_name=receiver_pm if receiver else None,
+        rest_mode=leave_mode,
+        planned_ends_on=leave.ends_on if leave_mode == "PLANNED" else None,
+        resolution_kind=leave.resolution_kind or "",
+        source_pm_name=(
+            str(leave_src.get("source_pm_name") or leave.manager.name or "").strip() or None
+        ),
     )
 
 
@@ -233,8 +262,8 @@ def _add_rest_summaries(rows, projects):
         claim.leave_record_id: claim
         for claim in PersonnelArrangement.objects.filter(
             leave_record_id__in={leave.pk for leave in leaves.values() if leave},
-            kind="EXTRACT",
-            status__in=["CONFIRMED", "ACTIVE"],
+            kind__in=["EXTRACT", "SECONDMENT"],
+            status__in=["PENDING", "CONFIRMED", "ACTIVE", "RETURNED", "ENDED"],
             occupies_leave=True,
         ).select_related("manager")
     }
@@ -285,7 +314,23 @@ def _public(actor, view, project_id, projects):
         row = _plan_row(plan)
         origin = projects.get(plan.project_id, {})
         if view == "intern":
-            if any("extract" in p["actions"] for p in targets):
+            if effective_rest_mode(plan) == "PLANNED":
+                origin_actions = origin.get("actions", ())
+                if origin.get("pm_id") == plan.manager_id and (
+                    "leave" in origin_actions or "change" in origin_actions
+                ):
+                    row["actions"] = (
+                        ["edit_rest", "cancel_rest", "convert_rest_direct"]
+                        if plan.status == "CONFIRMED"
+                        else ["edit_rest", "recall_rest", "convert_rest_direct"]
+                    )
+                elif any(
+                    ("request" in p["actions"] or "extract" in p["actions"])
+                    and p["pm_id"] != plan.manager_id
+                    for p in targets
+                ):
+                    row["actions"] = ["borrow_rest"]
+            elif any("extract" in p["actions"] for p in targets):
                 row["actions"] = ["claim"]
         elif origin.get("pm_id") == plan.manager_id and origin.get("actions"):
             if "release" in origin["actions"]:
@@ -344,16 +389,27 @@ def _public(actor, view, project_id, projects):
             )
             .filter(
                 Q(project_id__in=projects) | Q(leave_record__project_id__in=projects),
-                kind="EXTRACT",
-                status="CONFIRMED",
+                kind__in=["EXTRACT", "SECONDMENT"],
+                status__in=["PENDING", "CONFIRMED"],
                 occupies_leave=True,
-                leave_record__status="CLAIMED",
+                leave_record__status__in=["CONFIRMED", "ACTIVE", "CLAIMED"],
+                leave_record__restored_on__isnull=True,
             )
             .exclude(leave_record__person__employment_status="LEFT")
         )
         for claim in claims.order_by("pk"):
             row = _plan_row(claim.leave_record)
-            row.update(classification="INTERN", ends_on=claim.starts_on)
+            if claim.kind == "EXTRACT":
+                row.update(classification="INTERN", ends_on=claim.starts_on)
+            else:
+                row.update(
+                    classification="INTERN",
+                    confirmed_plan_kind=claim.kind,
+                    confirmed_plan_status=claim.status,
+                    confirmed_plan_project_name=claim.project.project_name,
+                    confirmed_plan_starts_on=claim.starts_on,
+                    confirmed_plan_ends_on=claim.ends_on,
+                )
             rows.append(row)
     return rows
 
@@ -566,7 +622,19 @@ def _requests(
     visible = Q(project_id__in=ids) | Q(pk__in=tasks)
     if not rest:
         visible |= Q(source__original_project_id__in=list(ids)) & ~Q(status="PENDING")
-    kinds = ["LEAVE", "EXTRACT"] if rest else ["TRANSFER", "SECONDMENT"]
+    else:
+        visible |= Q(
+            kind="SECONDMENT",
+            leave_record__isnull=False,
+            source__original_project_id__in=list(ids),
+        ) & ~Q(status="PENDING")
+    kind_filter = (
+        Q(kind__in=["LEAVE", "EXTRACT"]) | Q(kind="SECONDMENT", leave_record__isnull=False)
+        if rest
+        else Q(kind__in=["TRANSFER", "SECONDMENT"])
+    )
+    if arrangement_id:
+        kind_filter |= Q(kind="RELEASE")
     historical_requester = Q(
         manager_id=active_person_id(actor), source__has_key="historical_evidence", status="PENDING"
     )
@@ -574,7 +642,7 @@ def _requests(
         historical_requester &= Q(project_id=project_filter)
     if not rest:
         visible |= historical_requester
-    plans = _plans().filter(visible, kind__in=[*kinds, "RELEASE"] if arrangement_id else kinds)
+    plans = _plans().filter(visible).filter(kind_filter)
     if arrangement_id:
         plans = plans.filter(pk=arrangement_id)
     pending = {
@@ -585,7 +653,18 @@ def _requests(
     if todo:
         plans = plans.filter(pk__in=[pk for pk, kind in pending.items() if kind == todo])
     order = [Case(When(pk__in=pending, then=0), default=1)] if pending and not rest else []
-    for plan in plans.order_by(*order, "-pk"):
+    ordered_plans = list(plans.order_by(*order, "-pk"))
+    claimed_leave_ids = (
+        set(
+            PersonnelArrangement.objects.filter(
+                leave_record_id__in=[p.pk for p in ordered_plans if p.kind == "LEAVE"],
+                occupies_leave=True,
+            ).values_list("leave_record_id", flat=True)
+        )
+        if ordered_plans
+        else set()
+    )
+    for plan in ordered_plans:
         row = _plan_row(plan)
         plan_source = source_dict(plan.source)
         needs_history_access = (
@@ -634,11 +713,30 @@ def _requests(
                 row["actions"].append(
                     "decide_" + ("backfill_" if row["historical"] else "") + suffix
                 )
-        elif plan.status == "CONFIRMED":
-            if plan.kind == "LEAVE" and "change" in rights:
+        elif plan.kind == "LEAVE":
+            owner_pm_matches = projects.get(plan.project_id, {}).get("pm_id") == plan.manager_id
+            if (
+                owner_pm_matches
+                and effective_rest_mode(plan) == "PLANNED"
+                and plan.status in {"CONFIRMED", "ACTIVE"}
+                and plan.restored_on is None
+                and plan.pk not in claimed_leave_ids
+                and ("leave" in rights or "change" in rights)
+            ):
+                row["actions"] = (
+                    ["edit_rest", "cancel_rest", "convert_rest_direct"]
+                    if plan.status == "CONFIRMED"
+                    else ["edit_rest", "recall_rest", "convert_rest_direct"]
+                )
+            elif (
+                owner_pm_matches
+                and plan.status == "CONFIRMED"
+                and "change" in rights
+                and plan.pk not in claimed_leave_ids
+            ):
                 row["actions"].append("cancel_rest")
-            elif plan.kind == "EXTRACT" and "change" in rights:
-                row["actions"].append("cancel_claim")
+        elif plan.status == "CONFIRMED" and plan.kind == "EXTRACT" and "change" in rights:
+            row["actions"].append("cancel_claim")
         row["_related_project_ids"] = related_pids
         yield row
 
@@ -864,16 +962,26 @@ def _complete_case_row(row):
             if not d["resolved"] and not d["pending"]
         }
         choices = []
-        works = PersonnelArrangement.objects.filter(
-            person_id=result["person_id"],
-            manager_id=result["manager_id"],
-            kind="WORK",
-            status__in=["ACTIVE", "ENDED"],
-        ).exclude(project_id=result["project_id"])
+        works = (
+            PersonnelArrangement.objects.filter(
+                person_id=result["person_id"],
+                manager_id=result["manager_id"],
+            )
+            .filter(
+                Q(kind="WORK", status__in=["ACTIVE", "ENDED"])
+                | Q(kind="LEAVE", rest_mode="PLANNED")
+            )
+            .exclude(project_id=result["project_id"])
+        )
         for pid, name in works.values_list("project_id", "project__project_name").distinct():
             for day in uncovered:
                 try:
-                    _historical_origin(result["person_id"], pid, (day, day))
+                    _historical_origin(
+                        result["person_id"],
+                        pid,
+                        (day, day),
+                        allow_planned_rest_intern=True,
+                    )
                 except (SchedulingVerificationRequired, SchedulingConflict):
                     continue
                 choices.append(dict(id=pid, name=name))
@@ -1058,8 +1166,12 @@ def _audit_timeline(actor, row):
         "restored_on",
         "planned_restoration",
         "planned_ends_on",
+        "planned_rest_ends_on",
         "actual_returned_on",
         "return_mode",
+        "rest_mode",
+        "resolution_kind",
+        "loan_subtype",
         "decided_at",
         "confirmed_at",
         "status",
@@ -1530,7 +1642,10 @@ def scheduling_rows(
             }
         source_sync = _source_sync_status(sync_project_ids, projects)
     if view in {"intern", "rests"}:
-        _add_rest_summaries([r for r in items if r["kind"] in {"LEAVE", "EXTRACT"}], projects)
+        _add_rest_summaries(
+            [r for r in items if r["kind"] in {"LEAVE", "EXTRACT", "SECONDMENT"}],
+            projects,
+        )
     project_options = sorted(
         observed_projects.values(),
         key=lambda p: (not p["current"], p["name"], p["id"]),

@@ -27579,6 +27579,17 @@
             "title": "Change Reason",
             "type": "string"
           },
+          "change_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Source"
+          },
           "changed_by_id": {
             "anyOf": [
               {
@@ -27848,12 +27859,72 @@
             "title": "Company Name",
             "type": "string"
           },
+          "current_department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Department Id"
+          },
+          "current_manager_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Manager Id"
+          },
+          "current_manager_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Manager Name"
+          },
+          "current_position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Position Id"
+          },
           "departments": {
             "items": {
               "$ref": "#/components/schemas/CompanyResourceOption"
             },
             "title": "Departments",
             "type": "array"
+          },
+          "manager_lock_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Lock Reason"
+          },
+          "manager_locked": {
+            "default": false,
+            "title": "Manager Locked",
+            "type": "boolean"
           },
           "managers": {
             "items": {
@@ -73013,6 +73084,17 @@
             "title": "Can Release",
             "type": "boolean"
           },
+          "change_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Source"
+          },
           "change_type": {
             "title": "Change Type",
             "type": "string"
@@ -73149,6 +73231,17 @@
               }
             ],
             "title": "Applied At"
+          },
+          "change_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Source"
           },
           "change_type": {
             "title": "Change Type",
@@ -93170,6 +93263,21 @@
             "title": "Represented Pm Id",
             "type": "integer"
           },
+          "rest_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DIRECT",
+                  "PLANNED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest Mode"
+          },
           "starts_on": {
             "anyOf": [
               {
@@ -93627,6 +93735,18 @@
             ],
             "title": "Original Pm Name"
           },
+          "planned_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Ends On"
+          },
           "planned_resume_on": {
             "anyOf": [
               {
@@ -93661,6 +93781,17 @@
             ],
             "title": "Receiver Project Name"
           },
+          "resolution_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Kind"
+          },
           "rest_days": {
             "anyOf": [
               {
@@ -93671,6 +93802,17 @@
               }
             ],
             "title": "Rest Days"
+          },
+          "rest_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest Mode"
           },
           "restored_on": {
             "anyOf": [
@@ -93683,6 +93825,17 @@
               }
             ],
             "title": "Restored On"
+          },
+          "source_pm_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Pm Name"
           },
           "starts_on": {
             "format": "date",
@@ -93745,6 +93898,18 @@
             "title": "Actor Name",
             "type": "string"
           },
+          "actual_returned_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Returned On"
+          },
           "arrangement_id": {
             "anyOf": [
               {
@@ -93760,6 +93925,17 @@
             "default": "",
             "title": "Authorizer Name",
             "type": "string"
+          },
+          "blocked_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Error Code"
           },
           "case_id": {
             "anyOf": [
@@ -94022,6 +94198,17 @@
             "title": "Overdue",
             "type": "boolean"
           },
+          "overdue_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Days"
+          },
           "pending_request_ids": {
             "anyOf": [
               {
@@ -94046,6 +94233,18 @@
               }
             ],
             "title": "Person Id"
+          },
+          "planned_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Ends On"
           },
           "project_code": {
             "anyOf": [
@@ -94103,6 +94302,28 @@
             "title": "Relation",
             "type": "string"
           },
+          "resolution_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Kind"
+          },
+          "rest_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest Mode"
+          },
           "rest_summary": {
             "anyOf": [
               {
@@ -94112,6 +94333,28 @@
                 "type": "null"
               }
             ]
+          },
+          "return_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Mode"
+          },
+          "source_pm_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Pm Name"
           },
           "starts_on": {
             "anyOf": [

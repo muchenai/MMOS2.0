@@ -53,3 +53,12 @@ it('全职池把长期、短期合并为一个入口，其他视图保持原动�
   expect(displayActions(['transfer', 'publish'], 'roster')).toEqual(['transfer', 'publish']);
   expect(displayActions(['claim'], 'intern')).toEqual(['claim']);
 });
+
+it('预计调休领用只能选择跨 PM 且有申请或提取权的有效目标项目', () => {
+  const plannedLeave = { ...member, kind: 'LEAVE' };
+  expect(eligibleTarget(target, 'borrow_rest', [plannedLeave])).toBe(true);
+  expect(eligibleTarget({ ...target, actions: ['extract'] }, 'borrow_rest', [plannedLeave])).toBe(true);
+  expect(eligibleTarget({ ...target, pm_id: 7 }, 'borrow_rest', [plannedLeave])).toBe(false);
+  expect(eligibleTarget({ ...target, id: 1 }, 'borrow_rest', [plannedLeave])).toBe(false);
+  expect(eligibleTarget({ ...target, actions: ['release'] }, 'borrow_rest', [plannedLeave])).toBe(false);
+});

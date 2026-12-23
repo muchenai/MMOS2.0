@@ -22,7 +22,7 @@ from ..models import (
     Project,
     SchedulingProjectManagerPeriod,
 )
-from .intern_rests import resume_intern_rest, start_intern_rest
+from .intern_rests import expire_planned_intern_rest, resume_intern_rest, start_intern_rest
 from .personnel_digest import digest_publish_failed, prepare_daily_digests
 from .personnel_loans import expire_personnel_loan, start_personnel_loan
 from .personnel_notices import (
@@ -75,6 +75,15 @@ def discover_personnel_jobs():
         # 只有历史补办的借调按截止日自动结束；当前借调到期后每日 10:00 持续提醒借入方归还。
         ("end_loan", expired_loans.filter(source__has_key="historical_evidence")),
         ("start_rest", due.filter(kind="LEAVE", status="CONFIRMED")),
+        (
+            "expire_planned_rest",
+            due.filter(
+                kind="LEAVE",
+                rest_mode="PLANNED",
+                status="ACTIVE",
+                ends_on__lt=today,
+            ),
+        ),
         ("resume_rest", due.filter(kind="EXTRACT", status="CONFIRMED")),
         ("release", due.filter(kind="RELEASE", status="PUBLISHED")),
     ]
@@ -225,6 +234,7 @@ def run_personnel_job(operation, subject_id, version):
         "end_loan": expire_personnel_loan,
         "overdue_loan": _overdue_loan,
         "start_rest": start_intern_rest,
+        "expire_planned_rest": expire_planned_intern_rest,
         "resume_rest": resume_intern_rest,
         "observation": _observation,
         "release": _release,

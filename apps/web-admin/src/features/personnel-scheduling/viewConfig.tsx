@@ -89,7 +89,30 @@ const listColumns: TableColumnsType<Row> = [
   educationMajorColumn,
   abilityTagsColumn,
   periodColumn,
-  { title: '所属 / 前任 PM', width: 125, render: (_, r) => r.manager_name || '未记录' },
+  {
+    title: '当前所属 PM',
+    width: 155,
+    render: (_, r) => {
+      if (r.kind === 'LEAVE' && r.rest_mode !== 'PLANNED') {
+        const sourcePm = r.source_pm_name || r.manager_name || '未记录';
+        return (
+          <>
+            无所属PM
+            <small>调休来源：{sourcePm}</small>
+          </>
+        );
+      }
+      if (r.kind === 'LEAVE' && r.rest_mode === 'PLANNED') {
+        return (
+          <>
+            {r.manager_name || '未记录'}
+            <small>预计调休保留归属</small>
+          </>
+        );
+      }
+      return r.manager_name || '未记录';
+    },
+  },
   statusColumn,
 ];
 // 在项人员的状态列是全职人员的预计释放安排，和筛选标题一致。
@@ -140,7 +163,7 @@ const recordStatuses = ['PENDING', 'CONFIRMED', 'ACTIVE', 'REJECTED', 'CANCELLED
 export const statusOptions: Record<View, string[]> = {
   roster: ['PUBLISHED', 'UNPUBLISHED'],
   fulltime: ['PUBLISHED'],
-  intern: ['ACTIVE', 'CLAIMED'],
+  intern: ['CONFIRMED', 'ACTIVE', 'CLAIMED'],
   requests: recordStatuses,
   rests: recordStatuses,
   cases: ['OPEN', 'PENDING_CONFIRMATION'],
@@ -148,7 +171,7 @@ export const statusOptions: Record<View, string[]> = {
 };
 export const statusTitle = (view: View) =>
   view === 'roster' ? '预计释放' : view === 'intern' ? '调休状态' : '状态';
-export const pmTitle = (view: View) => (view === 'intern' ? '前任 PM' : '所属 PM');
+export const pmTitle = (view: View) => (view === 'intern' ? '调休来源PM' : '当前所属 PM');
 export const choices = (values: string[]) => values.map((value) => ({ value, label: label(value) }));
 export const dateTitles: Record<Exclude<View, 'history'>, string> = {
   roster: '预计可用日期',
@@ -162,7 +185,7 @@ export const dateTitles: Record<Exclude<View, 'history'>, string> = {
 export const batchGrants: Partial<Record<View, Record<string, string>>> = {
   roster: { publish: 'release', rest: 'leave', withdraw: 'release' },
   fulltime: { pick: 'request', withdraw: 'release' },
-  intern: { claim: 'extract' },
+  intern: { claim: 'extract', borrow_rest: 'request' },
   requests: { decide_transfer: 'confirm', decide_loan: 'confirm' },
 };
 export const isListView = (view: View) => view === 'roster' || view === 'intern' || view === 'fulltime';
