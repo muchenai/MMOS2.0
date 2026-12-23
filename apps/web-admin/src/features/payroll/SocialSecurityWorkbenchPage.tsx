@@ -995,18 +995,18 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                   (overview?.second_half_pending_count ?? 0) +
                   (overview?.remove_pending_count ?? 0)
                 }
-                offset={[8, 0]}
+                offset={[-2, 2]}
                 size="small"
               >
-                两轮增减员与回执
+                <span style={{ paddingRight: 18 }}>两轮增减员与回执</span>
               </Badge>
             ),
           },
           {
             key: 'payments',
             label: (
-              <Badge count={overview?.open_alert_count ?? 0} offset={[8, 0]} size="small">
-                实缴导入与对账台账
+              <Badge count={overview?.open_alert_count ?? 0} offset={[-2, 2]} size="small">
+                <span style={{ paddingRight: 18 }}>实缴导入与对账台账</span>
               </Badge>
             ),
           },
@@ -1193,11 +1193,11 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                   scroll={{ x: 'max-content' }}
                   pagination={{ pageSize: 20, showSizeChanger: false }}
                     columns={[
-                      { title: '工号', dataIndex: 'employee_no', width: 115 },
+                      { title: '工号', dataIndex: 'employee_no', width: 155 },
                       {
                         title: '姓名',
                         dataIndex: 'person_name',
-                        width: 110,
+                        width: 150,
                         render: (name: string, row) => (
                           <Space size={4}>
                             <span>{name}</span>
@@ -1450,7 +1450,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       {
                         title: '批次',
                         dataIndex: 'batch_round_label',
-                        width: 175,
+                        width: 225,
                       },
                       {
                         title: '类型',
@@ -1462,8 +1462,8 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                           </Tag>
                         ),
                       },
-                      { title: '工号', dataIndex: 'employee_no', width: 110 },
-                      { title: '姓名', dataIndex: 'person_name', width: 95 },
+                      { title: '工号', dataIndex: 'employee_no', width: 155 },
+                      { title: '姓名', dataIndex: 'person_name', width: 145 },
                       { title: '参保主体', dataIndex: 'payroll_entity_name', width: 150 },
                       {
                         title: '状态',
@@ -1476,7 +1476,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                         ),
                       },
                       { title: '生效月', dataIndex: 'effective_month', width: 85, render: v => v || '—' },
-                      { title: '触发来源', dataIndex: 'trigger_source_label', width: 110 },
+                      { title: '触发来源', dataIndex: 'trigger_source_label', width: 155 },
                       { title: '触发日期', dataIndex: 'trigger_date', width: 105, render: v => v || '—' },
                       {
                         title: '回执凭证',
@@ -1886,8 +1886,8 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       pagination={{ pageSize: 20, showSizeChanger: false }}
                       columns={[
                         { title: '主体', dataIndex: 'payroll_entity_name', width: 150 },
-                        { title: '工号', dataIndex: 'employee_no', width: 110, render: v => v || '未匹配' },
-                        { title: '姓名', dataIndex: 'person_name', width: 95 },
+                        { title: '工号', dataIndex: 'employee_no', width: 150, render: v => v || '未匹配' },
+                        { title: '姓名', dataIndex: 'person_name', width: 140 },
                         { title: '证件号（脱敏）', dataIndex: 'id_number_masked', width: 165 },
                         {
                           title: '个人养老',
@@ -1997,8 +1997,8 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                             ),
                           },
                           { title: '主体', dataIndex: 'payroll_entity_name', width: 145 },
-                          { title: '工号', dataIndex: 'employee_no', width: 105, render: v => v || '—' },
-                          { title: '姓名', dataIndex: 'person_name', width: 95, render: v => v || '—' },
+                          { title: '工号', dataIndex: 'employee_no', width: 145, render: v => v || '—' },
+                          { title: '姓名', dataIndex: 'person_name', width: 140, render: v => v || '—' },
                           {
                             title: '预警说明',
                             dataIndex: 'summary',
@@ -2084,8 +2084,8 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                               </Tag>
                             ),
                           },
-                          { title: '工号', dataIndex: 'employee_no', width: 110 },
-                          { title: '姓名', dataIndex: 'person_name', width: 95 },
+                          { title: '工号', dataIndex: 'employee_no', width: 145 },
+                          { title: '姓名', dataIndex: 'person_name', width: 140 },
                           {
                             title: '离职最后工作日',
                             dataIndex: 'resignation_last_working_date',
@@ -2455,8 +2455,8 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
           pagination={false}
           dataSource={stopReminderData?.items ?? []}
           columns={[
-            { title: '工号', dataIndex: 'employee_no', width: 110 },
-            { title: '姓名', dataIndex: 'person_name', width: 100 },
+            { title: '工号', dataIndex: 'employee_no', width: 145 },
+            { title: '姓名', dataIndex: 'person_name', width: 140 },
             { title: '参保主体', dataIndex: 'payroll_entity_name', width: 150 },
             { title: '离职最后工作日', dataIndex: 'last_working_date', width: 130 },
             { title: '当前参保状态', dataIndex: 'profile_status_label', width: 110 },

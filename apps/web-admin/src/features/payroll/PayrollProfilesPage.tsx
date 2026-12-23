@@ -31,7 +31,7 @@ import {
   type PayrollProfilePersonOption,
 } from './api';
 import { PayrollProfileDetailDrawer } from './PayrollProfileDetailDrawer';
-import { SALARY_LINE_LABELS, formatPamSummary } from './presentation';
+import { SALARY_LINE_LABELS, formatPamSummary, validatePersonIdNumber } from './presentation';
 
 type ProfileTab = 'all' | 'PROJECT' | 'FUNCTIONAL' | 'conflict';
 const PAGE_SIZE = 20;
@@ -68,6 +68,7 @@ export function PayrollProfilesPage() {
   // Create profile modal
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm] = Form.useForm();
+  const createIsProbation = Form.useWatch('is_probation', createForm);
   const [personOptions, setPersonOptions] = useState<PayrollProfilePersonOption[]>([]);
   const [personLoading, setPersonLoading] = useState(false);
   const [createSubmitting, setCreateSubmitting] = useState(false);
@@ -141,6 +142,7 @@ export function PayrollProfilesPage() {
       m_unit: 'MONTHLY',
       is_probation: false,
       probation_ratio: 0.8,
+      intern_probation_offset_days: 0,
     });
     setCreateOpen(true);
     loadPersonOptions('');
@@ -174,9 +176,10 @@ export function PayrollProfilesPage() {
         position_grade: (v.position_grade ?? '').trim(),
         default_performance_plan: (v.default_performance_plan ?? '').trim(),
         is_probation: Boolean(v.is_probation),
-        probation_ratio: Number(v.probation_ratio ?? 0.8).toFixed(4),
-        probation_months: v.probation_months != null ? Number(v.probation_months) : null,
-        probation_end_date: v.probation_end_date ? v.probation_end_date.format('YYYY-MM-DD') : null,
+        probation_ratio: v.is_probation ? Number(v.probation_ratio ?? 0.8).toFixed(4) : '0.8000',
+        probation_months: v.is_probation && v.probation_months != null ? Number(v.probation_months) : null,
+        probation_end_date: v.is_probation && v.probation_end_date ? v.probation_end_date.format('YYYY-MM-DD') : null,
+        intern_probation_offset_days: v.is_probation ? Number(v.intern_probation_offset_days ?? 0) : 0,
         p_amount: Number(v.p_amount ?? 0).toFixed(2),
         p_unit: v.p_unit,
         a_amount: Number(v.a_amount ?? 0).toFixed(2),
@@ -219,7 +222,7 @@ export function PayrollProfilesPage() {
       link.download = res.filename;
       link.click();
       URL.revokeObjectURL(url);
-      message.success(`已导出 ${res.row_count} 条薪资记录（审计 #${res.audit_log_id}，SHA256 ${res.export_sha256.slice(0, 12)}…）`);
+      message.success(`已导出 ${res.row_count} 条薪资记录，本次导出已记入审计日志（记录编号 #${res.audit_log_id}）`);
       setExportOpen(false);
       setExportReason('');
     } catch (err) {
@@ -303,11 +306,21 @@ export function PayrollProfilesPage() {
               }}
               options={[
                 { value: 'EMPLOYED', label: '在职' },
+                { value: 'LEAVING', label: '离职中' },
                 { value: 'PENDING_ONBOARDING', label: '待入职' },
                 { value: 'LEFT', label: '已离职' },
               ]}
             />
           </Space>
+        }
+        summary={
+          tab === 'conflict' ? (
+            <Alert
+              type="info"
+              showIcon
+              title="同一员工在同一生效日存在多条薪资变动时，需在此人工确认生效顺序。"
+            />
+          ) : undefined
         }
         footer={
           state.data ? (
@@ -543,25 +556,46 @@ export function PayrollProfilesPage() {
           </Row>
           <Row gutter={12}>
             <Col span={4}>
-              <Form.Item name="is_probation" label="试用期" valuePropName="checked">
+              <Form.Item name="is_probation" label="是否试用期" valuePropName="checked">
                 <Switch />
               </Form.Item>
             </Col>
-            <Col span={6}>
-              <Form.Item name="probation_ratio" label="试用折算">
-                <InputNumber min={0.1} max={1} step={0.05} precision={2} style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-            <Col span={6}>
-              <Form.Item name="probation_months" label="试用期月数">
-                <InputNumber min={1} max={24} precision={0} style={{ width: '100%' }} placeholder="如 3" />
-              </Form.Item>
-            </Col>
-            <Col span={8}>
-              <Form.Item name="probation_end_date" label="预计转正日期">
-                <DatePicker style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
+            {createIsProbation && (
+              <>
+                <Col span={5}>
+                  <Form.Item
+                    name="probation_ratio"
+                    label="试用折算比例"
+                    rules={[{ required: true, message: '请填写试用折算比例' }]}
+                  >
+                    <InputNumber min={0.1} max={1} step={0.05} precision={2} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+                <Col span={5}>
+                  <Form.Item
+                    name="probation_months"
+                    label="试用期月数"
+                    rules={[{ required: true, message: '请填写试用期月数' }]}
+                  >
+                    <InputNumber min={1} max={24} precision={0} style={{ width: '100%' }} placeholder="如 3" />
+                  </Form.Item>
+                </Col>
+                <Col span={5}>
+                  <Form.Item
+                    name="probation_end_date"
+                    label="预计转正日期"
+                    rules={[{ required: true, message: '请选择预计转正日期' }]}
+                  >
+                    <DatePicker style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+                <Col span={5}>
+                  <Form.Item name="intern_probation_offset_days" label="实习抵扣试用天数">
+                    <InputNumber min={0} max={366} precision={0} style={{ width: '100%' }} placeholder="默认 0" />
+                  </Form.Item>
+                </Col>
+              </>
+            )}
           </Row>
           <Row gutter={12}>
             <Col span={6}>
@@ -592,8 +626,20 @@ export function PayrollProfilesPage() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="id_number" label="身份证号（选填，加密保存）">
-                <Input.Password autoComplete="off" maxLength={32} />
+              <Form.Item
+                name="id_number"
+                label="身份证号（选填，加密保存）"
+                rules={[
+                  {
+                    validator: (_, value?: string) => {
+                      if (!value || !value.trim()) return Promise.resolve();
+                      const err = validatePersonIdNumber(value);
+                      return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                    },
+                  },
+                ]}
+              >
+                <Input.Password autoComplete="off" maxLength={32} placeholder="加密保存，列表默认隐藏出生日期" />
               </Form.Item>
             </Col>
           </Row>
@@ -617,7 +663,7 @@ export function PayrollProfilesPage() {
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          title="导出操作将计算导出文件 SHA256 指纹并写入不可变薪资审计日志。"
+          title="本次导出将记录操作人、导出原因与审计日志，请注意敏感信息保密。"
         />
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           <Space>

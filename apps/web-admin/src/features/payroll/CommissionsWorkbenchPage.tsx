@@ -753,8 +753,8 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   ];
 
   const finalResultColumns: ColumnsType<CommissionFinalResultOut> = [
-    { title: '员工编号', dataIndex: 'employee_no', width: 130, fixed: 'left' },
-    { title: '姓名', dataIndex: 'person_name', width: 100, fixed: 'left' },
+    { title: '员工编号', dataIndex: 'employee_no', width: 165, fixed: 'left' },
+    { title: '姓名', dataIndex: 'person_name', width: 140, fixed: 'left' },
     {
       title: '人员类别',
       dataIndex: 'person_category_label',
@@ -836,7 +836,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     {
       title: '调整/备注说明',
       dataIndex: 'remarks',
-      width: 190,
+      width: 260,
       render: (v) => (v ? <ClampedCellText text={v} lines={2} /> : '—'),
     },
     ...(canManage
@@ -844,7 +844,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           {
             title: '操作',
             key: 'actions',
-            width: 165,
+            width: 170,
             fixed: 'right' as const,
             render: (_: unknown, r: CommissionFinalResultOut) => (
               <Space size={4} wrap>
@@ -888,9 +888,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   );
 
   const importRowColumns: ColumnsType<CommissionImportRowOut> = [
-    { title: '源行号', dataIndex: 'source_row_no', width: 80 },
-    { title: '员工编号', dataIndex: 'employee_no', width: 130 },
-    { title: '姓名', dataIndex: 'person_name', width: 100 },
+    { title: '源行号', dataIndex: 'source_row_no', width: 85 },
+    { title: '员工编号', dataIndex: 'employee_no', width: 165 },
+    { title: '姓名', dataIndex: 'person_name', width: 140 },
     {
       title: '人员类别',
       dataIndex: 'person_category_label',
@@ -923,7 +923,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     {
       title: '调整/备注说明',
       dataIndex: 'remarks',
-      width: 220,
+      width: 260,
       render: (v) => (v ? <ClampedCellText text={v} lines={2} /> : '—'),
     },
     ...(canManage && !isViewingSupersededBatch
@@ -931,7 +931,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           {
             title: '操作',
             key: 'actions',
-            width: 165,
+            width: 170,
             fixed: 'right' as const,
             render: (_: unknown, r: CommissionImportRowOut) => (
               <Space size={4}>
@@ -1369,7 +1369,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                     loading={loading}
                     columns={finalResultColumns}
                     dataSource={resultsData?.items ?? []}
-                    scroll={{ x: 'max-content' }}
+                    scroll={{ x: 1980 }}
                     pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条核算结果` }}
                   />
                 ) : (
@@ -1393,7 +1393,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                       loading={loading}
                       columns={importRowColumns}
                       dataSource={resultsData?.import_rows ?? []}
-                      scroll={{ x: 'max-content' }}
+                      scroll={{ x: 1320 }}
                       pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条导入明细` }}
                     />
                   </>
@@ -1414,7 +1414,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                 <Alert
                   type="warning"
                   showIcon
-                  title="独立亏损结转红线：PM 历史亏损台账仅用于记录历史未结亏损结转与对账提醒，绝不对财务导入的净提成做二次重复扣减。期末待抵扣结余 = MAX(期初 + 本月新增 - 本月抵扣, 0)。"
+                  title="独立亏损结转红线：PM 历史亏损台账仅用于记录历史未结亏损结转与对账提醒，绝不对财务导入的净提成做二次重复扣减。期末待抵扣结余 = 期初 + 本月新增 − 本月抵扣，最低为 0。"
                 />
                 <div
                   style={{

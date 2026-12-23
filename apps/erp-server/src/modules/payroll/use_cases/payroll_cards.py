@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import re
+
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -72,6 +74,23 @@ def person_payroll_card_overview(actor, person_id: int) -> dict:
     }
 
 
+_BANK_NAME_ALLOWED_RE = re.compile(r"^[\u4e00-\u9fffA-Za-z0-9\s()（）·\-&]+$")
+_BANK_NAME_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+
+
+def validate_bank_name(bank_name: str | None) -> str:
+    """校验银行名称，拦截纯英文/乱码/非法符号，要求至少包含 2 个中文汉字。"""
+    clean = (bank_name or "").strip()
+    if not clean:
+        raise HttpError(422, "请填写开户银行名称（如：招商银行）")
+    if len(_BANK_NAME_CJK_RE.findall(clean)) < 2 or not _BANK_NAME_ALLOWED_RE.fullmatch(clean):
+        raise HttpError(
+            422,
+            "开户银行名称格式无效，请输入包含至少 2 个中文汉字的规范银行名称（如：招商银行）",
+        )
+    return clean
+
+
 @transaction.atomic
 @sensitive_variables()
 def switch_payroll_card(
@@ -90,6 +109,8 @@ def switch_payroll_card(
     clean_reason = (reason or "").strip()
     if not clean_reason:
         raise HttpError(422, "变更发薪卡必须填写变更原因")
+    if target_account_id is None or bank_name is not None:
+        bank_name = validate_bank_name(bank_name)
     if entrypoint not in {
         PayrollCardChangeLog.Entrypoint.PAYROLL_PROFILE,
         PayrollCardChangeLog.Entrypoint.PERSON_BANK_TAB,

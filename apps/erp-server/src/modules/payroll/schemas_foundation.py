@@ -424,6 +424,7 @@ class PayrollProfileCreateIn(StrictSchema):
     probation_ratio: Decimal = Field(default=Decimal("0.8000"), gt=0, le=1)
     probation_months: int | None = Field(None, ge=1, le=24)
     probation_end_date: date | None = None
+    intern_probation_offset_days: int = Field(default=0, ge=0, le=366)
     p_amount: Decimal = Field(default=Decimal("0.00"))
     p_unit: PayUnitLiteral | None = None
     a_amount: Decimal = Field(default=Decimal("0.00"))
