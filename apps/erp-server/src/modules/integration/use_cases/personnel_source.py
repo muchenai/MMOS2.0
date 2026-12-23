@@ -1570,11 +1570,6 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
             changed_rows.append(row)
 
     with transaction.atomic():
-        # 与单人刷新相同的加锁顺序（先组织结构锁，再快照与人员）：回填看到的任职段
-        # 不会与 HR 任职变更交错，也不会与单人刷新互相等待。
-        from modules.organization.services import lock_structure_mutation
-
-        lock_structure_mutation()
         for prev in previous_changed_rows:
             _reserve_master_attachments(prev)
         if to_create:
@@ -1598,7 +1593,6 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
             )
         for row in changed_rows:
             _reserve_master_attachments(row)
-        _sync_person_fields_from_snapshots(matched_person_snapshots, now=attempted_at)
         if actor is not None:
             from modules.audit.services import record_business_operation
 
@@ -1617,6 +1611,13 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
                     "mapping_digest": mapping_digest,
                 },
             )
+    # 人员字段回填单独一个短事务，只在这里取组织结构锁：回填看到的当前任职不会与 HR 任职
+    # 变更交错，也不必在改写上千条快照期间一直占着全局结构锁。回填幂等，失败时下次重做。
+    with transaction.atomic():
+        from modules.organization.services import lock_structure_mutation
+
+        lock_structure_mutation()
+        _sync_person_fields_from_snapshots(matched_person_snapshots, now=attempted_at)
     return {
         "state": "completed",
         "total_people": len(people),
