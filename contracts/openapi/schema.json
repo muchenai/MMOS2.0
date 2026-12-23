@@ -55364,6 +55364,34 @@
         "title": "OnboardingMaterialCheck",
         "type": "object"
       },
+      "OnboardingMaterialSensitiveRevealOut": {
+        "properties": {
+          "bank_account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account"
+          },
+          "identity_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Number"
+          }
+        },
+        "title": "OnboardingMaterialSensitiveRevealOut",
+        "type": "object"
+      },
       "OnboardingOfferSourceSyncOut": {
         "additionalProperties": false,
         "properties": {
@@ -70183,6 +70211,25 @@
           }
         },
         "title": "PersonAttendanceSummary",
+        "type": "object"
+      },
+      "PersonBankAccountRevealOut": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "account_number": {
+            "title": "Account Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "account_number"
+        ],
+        "title": "PersonBankAccountRevealOut",
         "type": "object"
       },
       "PersonBankAccountSourceView": {
@@ -103548,6 +103595,16 @@
                 "type": "null"
               }
             ]
+          },
+          "can_reveal_bank": {
+            "default": false,
+            "title": "Can Reveal Bank",
+            "type": "boolean"
+          },
+          "can_reveal_identity": {
+            "default": false,
+            "title": "Can Reveal Identity",
+            "type": "boolean"
           },
           "contact_correction": {
             "anyOf": [
@@ -170891,6 +170948,93 @@
         ]
       }
     },
+    "/api/v1/hr/onboarding-materials/{intake_id}/sensitive/reveal": {
+      "post": {
+        "operationId": "revealOnboardingMaterialSensitive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "intake_id",
+            "required": true,
+            "schema": {
+              "title": "Intake Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingMaterialSensitiveRevealOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Reveal Onboarding Material Sensitive",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/onboarding-samples": {
       "get": {
         "operationId": "localOnboardingAccounts",
@@ -174224,6 +174368,102 @@
           }
         ],
         "summary": "Person Bank Accounts",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people/{person_id}/bank-accounts/{account_id}/reveal": {
+      "post": {
+        "operationId": "revealPersonBankAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonBankAccountRevealOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Reveal Person Bank Account",
         "tags": [
           "hr"
         ]

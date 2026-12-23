@@ -8608,6 +8608,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/onboarding-materials/{intake_id}/sensitive/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reveal Onboarding Material Sensitive */
+        post: operations["revealOnboardingMaterialSensitive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/onboarding-samples": {
         parameters: {
             query?: never;
@@ -9031,6 +9048,23 @@ export interface paths {
         get: operations["listPersonBankAccounts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people/{person_id}/bank-accounts/{account_id}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reveal Person Bank Account */
+        post: operations["revealPersonBankAccount"];
         delete?: never;
         options?: never;
         head?: never;
@@ -33400,6 +33434,13 @@ export interface components {
              */
             state: "UNLINKED" | "REVIEW" | "SUBMITTED" | "INCOMPLETE" | "COMPLETE";
         };
+        /** OnboardingMaterialSensitiveRevealOut */
+        OnboardingMaterialSensitiveRevealOut: {
+            /** Bank Account */
+            bank_account?: string | null;
+            /** Identity Number */
+            identity_number?: string | null;
+        };
         /** OnboardingOfferSourceSyncOut */
         OnboardingOfferSourceSyncOut: {
             /**
@@ -38502,6 +38543,13 @@ export interface components {
             overtime_hours?: string | null;
             /** Required Days */
             required_days?: string | null;
+        };
+        /** PersonBankAccountRevealOut */
+        PersonBankAccountRevealOut: {
+            /** Account Id */
+            account_id: number;
+            /** Account Number */
+            account_number: string;
         };
         /** PersonBankAccountSourceView */
         PersonBankAccountSourceView: {
@@ -49582,6 +49630,16 @@ export interface components {
             /** Attachments */
             attachments: ("identity_file" | "education_file" | "bank_file")[];
             bank_correction?: components["schemas"]["MaterialProfileCorrectionAccess"] | null;
+            /**
+             * Can Reveal Bank
+             * @default false
+             */
+            can_reveal_bank: boolean;
+            /**
+             * Can Reveal Identity
+             * @default false
+             */
+            can_reveal_identity: boolean;
             contact_correction?: components["schemas"]["ContactCorrectionAccess"] | null;
             education_correction?: components["schemas"]["EducationCorrectionAccess"] | null;
             /** Fields */
@@ -91573,6 +91631,73 @@ export interface operations {
             };
         };
     };
+    revealOnboardingMaterialSensitive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingMaterialSensitiveRevealOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     localOnboardingAccounts: {
         parameters: {
             query?: {
@@ -93580,6 +93705,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonBankAccountView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    revealPersonBankAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonBankAccountRevealOut"];
                 };
             };
             /** @description Unauthorized */

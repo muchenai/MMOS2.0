@@ -256786,6 +256786,16 @@
             ],
             "default": null
           },
+          "can_reveal_bank": {
+            "default": false,
+            "title": "Can Reveal Bank",
+            "type": "boolean"
+          },
+          "can_reveal_identity": {
+            "default": false,
+            "title": "Can Reveal Identity",
+            "type": "boolean"
+          },
           "contact_correction": {
             "anyOf": [
               {
@@ -256877,6 +256887,77 @@
       "risk": "read",
       "scope": "hr:onboarding-material:sensitive:read",
       "title_zh": "查看已提交入职材料详情（敏感）"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "hr",
+        "onboarding-material",
+        "sensitive",
+        "reveal"
+      ],
+      "command_id": "hr.onboarding-material.sensitive.reveal",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "POST /api/v1/hr/onboarding-materials/{intake_id}/sensitive/reveal",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "intake_id": {
+            "exclusiveMinimum": 0,
+            "title": "Intake Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "intake_id"
+        ],
+        "title": "IntakeIdInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "bank_account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bank Account"
+          },
+          "identity_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Identity Number"
+          }
+        },
+        "title": "OnboardingMaterialSensitiveRevealOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "hr:onboarding-material:sensitive:read",
+      "title_zh": "受控查看入职材料证件号与银行卡号明文（敏感）"
     },
     {
       "audit_action": "cli_command",
@@ -278791,6 +278872,72 @@
       "risk": "read",
       "scope": "hr:onboarding-material:sensitive:read",
       "title_zh": "受控查看员工人员档案敏感证件明文"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "hr",
+        "person",
+        "bank-account",
+        "reveal"
+      ],
+      "command_id": "hr.person.bank-account.reveal",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "POST /api/v1/hr/people/{person_id}/bank-accounts/{account_id}/reveal",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "exclusiveMinimum": 0,
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "account_id"
+        ],
+        "title": "PersonBankAccountRevealInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "account_number": {
+            "title": "Account Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "account_number"
+        ],
+        "title": "PersonBankAccountRevealOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "hr:bank-account:read",
+      "title_zh": "受控查看员工指定银行卡完整卡号"
     },
     {
       "audit_action": "cli_command",
@@ -326843,8 +326990,8 @@
       "order": 40
     },
     {
-      "available_count": 196,
-      "command_count": 201,
+      "available_count": 198,
+      "command_count": 203,
       "domain": "hr",
       "label": "人事管理",
       "not_enabled_count": 5,
@@ -330615,6 +330762,7 @@
     {
       "availability": "available",
       "commands": [
+        "hr.person.bank-account.reveal",
         "hr.person.bank-accounts"
       ],
       "confirmation_mode": "none",
@@ -330816,6 +330964,7 @@
         "hr.onboarding-material.education-corrections.list",
         "hr.onboarding-material.get",
         "hr.onboarding-material.profile-corrections.list",
+        "hr.onboarding-material.sensitive.reveal",
         "hr.onboarding-material.submissions.list",
         "hr.person.dossier.sensitive.reveal"
       ],

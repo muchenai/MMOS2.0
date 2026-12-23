@@ -238,6 +238,11 @@ class PersonSensitiveDossierRevealOut(StrictSchema):
     passport_number: str | None = None
 
 
+class PersonBankAccountRevealOut(StrictSchema):
+    account_id: int
+    account_number: str
+
+
 class PersonBankAccountSourceView(StrictSchema):
     reference: str
     bank_name: str | None = None

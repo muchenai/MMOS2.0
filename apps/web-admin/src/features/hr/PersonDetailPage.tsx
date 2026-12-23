@@ -140,10 +140,13 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       key: 'bank',
       label: '银行资料',
       children: <PersonBankPanel
+        key={id}
+        active={selectedTab === 'bank'}
         data={row.benefits}
         personId={id}
         personName={row.name}
         canChangePayrollCard={canChangePayrollCard}
+        canViewBankDetails={hasBusinessAccess(capabilities, 'hr.view_person_bank_details')}
         onCardSwitched={state.reload}
       />,
     }] : []),

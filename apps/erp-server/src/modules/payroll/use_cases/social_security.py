@@ -196,7 +196,18 @@ def _iso_dt(value: datetime | None) -> str | None:
     return timezone.localtime(value, SHANGHAI).isoformat()
 
 
+class _ExcelTextNumber(str):
+    """标记长数字文本（如身份证号/银行卡号），在 CSV 导出时以制表符前缀防 Excel 科学计数法截断。"""
+
+
 def _csv_cell(value: object) -> str:
+    if isinstance(value, _ExcelTextNumber):
+        text = str(value).strip()
+        if not text:
+            return ""
+        if text[0] in ("\t", "\r", "\n") or text.lstrip()[:1] in _FORMULA_TRIGGER_CHARS:
+            return "\t'" + text
+        return "\t" + text
     text = "" if value is None else str(value)
     if text and (text[0] in ("\t", "\r", "\n") or text.lstrip()[:1] in _FORMULA_TRIGGER_CHARS):
         return "'" + text
@@ -1966,7 +1977,7 @@ def export_social_change_tasks_csv(
             item["employee_no"],
             item["person_name"],
             (
-                plain_ids.get(item["person_id"], "")
+                _ExcelTextNumber(plain_ids.get(item["person_id"], ""))
                 if include_plaintext_id
                 else item["id_number_masked"]
             ),

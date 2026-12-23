@@ -848,21 +848,29 @@ def _extract_feishu_workday_and_daily(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> tuple[Decimal, Decimal, list[dict]]:
-    """提取飞书原值工作日出勤天数与打卡明细（迟到/早退/缺卡不二次扣减）。"""
+    """提取飞书原值工作日出勤天数与打卡明细。
+
+    统一 52102/52107 与每日 8h 封顶，迟到/早退/缺卡不二次扣减。
+    """
     if read_obj is None:
         return ZERO, ZERO, []
-    mapping = read_obj.mapping if isinstance(read_obj.mapping, dict) else {}
+    from modules.integration import services as integration_services
+
+    resolved = integration_services.resolve_feishu_attendance_snapshot(read_obj)
     snap = read_obj.source_snapshot if isinstance(read_obj.source_snapshot, dict) else {}
+    resolved_summary = resolved.get("summary")
     summary = (
-        mapping.get("summary")
-        if isinstance(mapping.get("summary"), dict) and mapping.get("summary")
+        resolved_summary
+        if isinstance(resolved_summary, dict) and resolved_summary
         else (snap.get("summary") if isinstance(snap.get("summary"), dict) else {})
     )
-    daily_list = read_obj.daily if isinstance(read_obj.daily, list) else []
+    daily_list = resolved.get("daily") if isinstance(resolved.get("daily"), list) else []
 
-    # 整月口径优先取飞书统计汇总原值 actual_days / total_days（迟到早退缺卡不扣减）
+    # 整月口径优先取飞书统计汇总原值 actual_days（含 52102 恢复）/ total_days（迟到早退缺卡不扣减）
     if date_from is None and date_to is None:
         actual = _dec(summary.get("actual_days"), None)
+        if actual is None:
+            actual = _dec(resolved.get("total_days"), None)
         if actual is None:
             actual = _dec(read_obj.total_days, None)
         if actual is None and daily_list:
@@ -878,7 +886,7 @@ def _extract_feishu_workday_and_daily(
         ot_summary_hours = _dec(summary.get("overtime_hours"), ZERO)
         return actual or ZERO, ot_summary_hours, daily_list
 
-    # 月中跨线分段口径：按日期区间精确截取飞书每日打卡明细（严格排除 NoNeedCheck 等免打卡休息日）
+    # 月中跨线分段口径：按日期区间精确截取飞书每日打卡明细（已统一 8h 封顶，严格排除免打卡休息日）
     filtered_daily = []
     work_days = ZERO
     for d in daily_list:

@@ -49,7 +49,10 @@ def _text(value):
     number = _decimal(value)
     if number is None:
         return None
-    return format(number.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP), "f")
+    quantized = number.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    normalized = quantized.normalize()
+    text = format(normalized, "f")
+    return "0" if text in {"-0", "0.0", "-0.0"} else text
 
 
 def _raw_text(value):
@@ -562,20 +565,36 @@ def _mapping_summary(mapping):
 
 def _cap_daily_entry(entry):
     if not isinstance(entry, dict):
-        return entry
+        return entry, False
     values = entry.get("values")
     if not isinstance(values, dict):
-        return entry
+        return entry, False
     hours = _decimal(values.get("hours"))
-    if hours is None or hours <= MAX_DAILY_HOURS:
-        return entry
-    return {**entry, "values": {**values, "hours": _text(MAX_DAILY_HOURS)}}
+    if hours is None:
+        return entry, False
+    was_capped = hours > MAX_DAILY_HOURS
+    capped = MAX_DAILY_HOURS if was_capped else hours
+    formatted = _text(capped)
+    if not was_capped and values.get("hours") == formatted:
+        return entry, False
+    return {**entry, "values": {**values, "hours": formatted}}, was_capped
+
+
+def _cap_daily_list_with_flag(daily):
+    if not isinstance(daily, list):
+        return [], False
+    capped_items = []
+    any_capped = False
+    for item in daily:
+        capped_item, was_capped = _cap_daily_entry(item)
+        capped_items.append(capped_item)
+        any_capped = any_capped or was_capped
+    return capped_items, any_capped
 
 
 def _cap_daily_list(daily):
-    if not isinstance(daily, list):
-        return []
-    return [_cap_daily_entry(item) for item in daily]
+    capped_items, _ = _cap_daily_list_with_flag(daily)
+    return capped_items
 
 
 def _resolved_row_summary_and_days(row):
@@ -589,14 +608,66 @@ def _resolved_row_summary_and_days(row):
         for key, value in recovered.items():
             if key not in base_summary:
                 base_summary[key] = value
-    total_days = row.total_days or None
-    raw_total_days = mapping.get("raw_total_days")
+    total_days = _text(row.total_days) if row.total_days else None
+    raw_total_days = (
+        _raw_text(mapping.get("raw_total_days"))
+        if mapping.get("raw_total_days") is not None
+        else None
+    )
     if not had_actual_days and "actual_days" in base_summary:
         actual_dec = _decimal(base_summary["actual_days"])
         if actual_dec is not None:
             total_days = _text(actual_dec)
-            raw_total_days = base_summary["actual_days"]
+            raw_total_days = _raw_text(actual_dec)
     return (base_summary or None), total_days, raw_total_days
+
+
+def resolve_feishu_attendance_snapshot(row) -> dict:
+    """Resolve authoritative summary (52102/52107), 8h-capped daily list, and clean totals."""
+    if row is None:
+        return {
+            "summary": None,
+            "total_hours": None,
+            "total_days": None,
+            "raw_total_hours": None,
+            "raw_total_days": None,
+            "daily": [],
+        }
+    mapping = row.mapping if isinstance(row.mapping, dict) else {}
+    summary, total_days, raw_total_days = _resolved_row_summary_and_days(row)
+    capped_daily, had_capped_hours = _cap_daily_list_with_flag(row.daily)
+    raw_hours_val = mapping.get("raw_total_hours")
+    raw_total_hours = _raw_text(raw_hours_val) if raw_hours_val is not None else None
+    if had_capped_hours and mapping.get("duration_mode") == "TASK_SPAN":
+        capped_sum = Decimal("0")
+        has_any_hours = False
+        for entry in capped_daily:
+            if not isinstance(entry, dict):
+                continue
+            vals = entry.get("values")
+            if not isinstance(vals, dict):
+                continue
+            h = _decimal(vals.get("hours"))
+            if h is not None:
+                capped_sum += h
+                has_any_hours = True
+        total_hours = (
+            _text(capped_sum)
+            if has_any_hours
+            else (_text(row.total_hours) if row.total_hours else None)
+        )
+        if raw_total_hours is None and row.total_hours:
+            raw_total_hours = _raw_text(row.total_hours)
+    else:
+        total_hours = _text(row.total_hours) if row.total_hours else None
+    return {
+        "summary": summary,
+        "total_hours": total_hours,
+        "total_days": total_days,
+        "raw_total_hours": raw_total_hours,
+        "raw_total_days": raw_total_days,
+        "daily": capped_daily,
+    }
 
 
 def _parse_approval_date(value) -> date | None:
@@ -846,24 +917,22 @@ def _projection(person_id, month):
     )
     history = []
     for row in rows:
-        row_summary, row_total_days, row_raw_total_days = _resolved_row_summary_and_days(row)
+        resolved = resolve_feishu_attendance_snapshot(row)
         history.append(
             {
                 "read_at": row.read_at or row.attempted_at,
-                "total_hours": row.total_hours or None,
-                "total_days": row_total_days,
-                "raw_total_hours": (
-                    row.mapping.get("raw_total_hours") if isinstance(row.mapping, dict) else None
-                ),
-                "raw_total_days": row_raw_total_days,
-                "summary": row_summary,
+                "total_hours": resolved["total_hours"],
+                "total_days": resolved["total_days"],
+                "raw_total_hours": resolved["raw_total_hours"],
+                "raw_total_days": resolved["raw_total_days"],
+                "summary": resolved["summary"],
                 "source": SOURCE,
                 "read_mode": row.read_mode,
                 "version": row.version,
                 "state": row.state,
                 "is_original_snapshot": row.pk == original,
                 "failure_reason": row.failure_reason or None,
-                "daily": _cap_daily_list(row.daily),
+                "daily": resolved["daily"],
             }
         )
     if not success:
@@ -883,21 +952,17 @@ def _projection(person_id, month):
             "last_attempt_at": latest.attempted_at,
             "last_success_at": None,
         }
-    success_summary, success_total_days, success_raw_total_days = _resolved_row_summary_and_days(
-        success
-    )
+    resolved_success = resolve_feishu_attendance_snapshot(success)
     return {
         "state": "AVAILABLE",
         "month": month.strftime("%Y-%m"),
-        "total_hours": success.total_hours or None,
-        "total_days": success_total_days,
-        "raw_total_hours": (
-            success.mapping.get("raw_total_hours") if isinstance(success.mapping, dict) else None
-        ),
-        "raw_total_days": success_raw_total_days,
-        "summary": success_summary,
+        "total_hours": resolved_success["total_hours"],
+        "total_days": resolved_success["total_days"],
+        "raw_total_hours": resolved_success["raw_total_hours"],
+        "raw_total_days": resolved_success["raw_total_days"],
+        "summary": resolved_success["summary"],
         "read_at": success.read_at,
-        "daily": _cap_daily_list(success.daily),
+        "daily": resolved_success["daily"],
         "history": history,
         "source": SOURCE,
         "failure_reason": (

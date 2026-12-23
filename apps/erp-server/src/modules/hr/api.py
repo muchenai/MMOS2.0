@@ -61,6 +61,7 @@ from .candidate_sample_schemas import (
     MaterialReviewPage,
     OnboardingAnomalyView,
     OnboardingHandoffView,
+    OnboardingMaterialSensitiveRevealOut,
     OnboardingPreparation,
     OnboardingPreparationInput,
     RegistrationOptionKind,
@@ -200,6 +201,7 @@ from .schemas import (
     PeopleDashboardQuery,
     PeoplePage,
     PersonAttendance,
+    PersonBankAccountRevealOut,
     PersonBankAccountView,
     PersonDetail,
     PersonFeishuSource,
@@ -480,6 +482,18 @@ def person_bank_accounts(request, person_id: int):
     if result is None:
         raise PermissionDenied
     return result
+
+
+@router.post(
+    "people/{person_id}/bank-accounts/{account_id}/reveal",
+    response={200: PersonBankAccountRevealOut, **ERRORS},
+    operation_id="revealPersonBankAccount",
+)
+@sensitive_variables()
+def reveal_person_bank_account(request, person_id: int, account_id: int, response: HttpResponse):
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return services.reveal_person_bank_account(request.auth, person_id, account_id)
 
 
 @router.get("people/{person_id}/attendance", response={200: PersonAttendance, **ERRORS})
@@ -1470,6 +1484,18 @@ def retry_material_match(request, intake_id: int):
 def retry_material_match_result(request, intake_id: int, response: HttpResponse):
     response["Cache-Control"] = "private, no-store"
     return services.retry_material_match_result(request.auth, intake_id)
+
+
+@router.post(
+    "onboarding-materials/{intake_id}/sensitive/reveal",
+    response={200: OnboardingMaterialSensitiveRevealOut, **ERRORS},
+    operation_id="revealOnboardingMaterialSensitive",
+)
+@sensitive_variables()
+def reveal_onboarding_material_sensitive(request, intake_id: int, response: HttpResponse):
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return services.reveal_submitted_material_sensitive(request.auth, intake_id)
 
 
 @router.get(

@@ -57,6 +57,7 @@ from .candidate_sample_schemas import (
     MaterialReviewPage,
     OnboardingAnomalyView,
     OnboardingHandoffView,
+    OnboardingMaterialSensitiveRevealOut,
     OnboardingPreparation,
     OnboardingPreparationInput,
     RegistrationOptionKind,
@@ -508,6 +509,16 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="查看已提交入职材料详情（敏感）",
+    ),
+    read_spec(
+        "hr.onboarding-material.sensitive.reveal",
+        "hr:onboarding-material:sensitive:read",
+        IntakeIdInput,
+        OnboardingMaterialSensitiveRevealOut,
+        f"POST {_PREFIX}onboarding-materials/{{intake_id}}/sensitive/reveal",
+        domain="hr",
+        group="hr",
+        title_zh="受控查看入职材料证件号与银行卡号明文（敏感）",
     ),
     read_spec(
         "hr.onboarding-material.contact-corrections.list",
@@ -1256,6 +1267,8 @@ def handle_read(actor, command_id: str, params: dict):
         )
     if command_id == "hr.onboarding-material.get":
         return services.submitted_material_detail(actor, params["intake_id"])
+    if command_id == "hr.onboarding-material.sensitive.reveal":
+        return services.reveal_submitted_material_sensitive(actor, params["intake_id"])
     if command_id == "hr.onboarding-material.contact-corrections.list":
         return services.contact_correction_history(
             actor, params["intake_id"], offset=params.get("offset", 0)

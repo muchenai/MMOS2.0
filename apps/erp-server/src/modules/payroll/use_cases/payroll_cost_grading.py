@@ -149,14 +149,12 @@ def resolve_standard_cost_label(person: Person, version: PayrollProfileVersion) 
             return "小语种实习生线上" if is_online else "小语种实习生线下"
         return "线上实习生" if is_online else "线下实习生"
 
-    # 3. 常规全职：按公司月度薪资标准落入 L0~L8 档位
+    # 3. 常规全职：按公司月度薪资标准连续无盲区落入 L0~L8 档位
     monthly_std = _standard_monthly_salary(version)
     bands = _grade_bands()
-    for label, low, high in bands:
-        if low <= monthly_std <= high:
+    for label, _low, high in bands:
+        if monthly_std <= Decimal(high):
             return label
-    if monthly_std < bands[0][1]:
-        return bands[0][0]
     return bands[-1][0]
 
 

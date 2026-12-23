@@ -377,7 +377,7 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
                   <dd>
                     <span className="cd-summary-main">
                       {materialsStatusLabel !== "—"
-                        ? `${onboardingStatusLabel} · 资料${materialsStatusLabel}`
+                        ? `${onboardingStatusLabel} · ${materialsStatusLabel}`
                         : onboardingStatusLabel}
                     </span>
                     <span className="cd-summary-sub">

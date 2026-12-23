@@ -636,8 +636,15 @@ class SubmittedMaterial(Schema):
     has_registered_binding: bool = False
     material_check: OnboardingMaterialCheck | None = None
     submitted_at: datetime
+    can_reveal_identity: bool = False
+    can_reveal_bank: bool = False
     fields: list[SubmittedMaterialField]
     attachments: list[Literal["identity_file", "education_file", "bank_file"]]
+
+
+class OnboardingMaterialSensitiveRevealOut(Schema):
+    identity_number: str | None = None
+    bank_account: str | None = None
 
 
 class MaterialReviewRow(Schema):

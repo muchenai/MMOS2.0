@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MaterialAttachmentCorrection, MaterialCorrection } from "./MaterialContactCorrection";
 import { Alert, Button, Descriptions, Modal, Space, Spin, Tag, Typography } from "antd";
 import { ResourceState } from "../projects/ResourceState";
@@ -35,6 +35,20 @@ const fieldSections: Array<{ title: string; labels: string[] }> = [
 
 const booleanFlagLabels = new Set(["是否有曾用名"]);
 
+type MaterialRevealKey = "identity_number" | "bank_account";
+
+const LABEL_TO_REVEAL_KEY: Record<string, MaterialRevealKey> = {
+  "证件号码": "identity_number",
+  "银行卡号": "bank_account",
+};
+
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException && error.name === "AbortError")
+    || (error instanceof Error && error.name === "AbortError")
+  );
+}
+
 function isTruthyFlag(value: unknown): boolean | undefined {
   if (typeof value === "boolean") return value;
   if (value === 1 || value === "1") return true;
@@ -63,19 +77,68 @@ function maskSensitiveMaterialValue(label: string, value: unknown) {
   return `****${text.slice(-4)}`;
 }
 
-function materialFieldValue(label: string, value: unknown, fieldMap: Map<string, unknown>) {
+function MaterialFieldValue({
+  label,
+  value,
+  fieldMap,
+  canRevealIdentity,
+  canRevealBank,
+  revealed,
+  loadingKey,
+  onReveal,
+  onHide,
+}: {
+  label: string;
+  value: unknown;
+  fieldMap: Map<string, unknown>;
+  canRevealIdentity: boolean;
+  canRevealBank: boolean;
+  revealed: Partial<Record<MaterialRevealKey, string>>;
+  loadingKey: MaterialRevealKey | null;
+  onReveal: (key: MaterialRevealKey) => void;
+  onHide: (key: MaterialRevealKey) => void;
+}) {
   const hasValue = value !== null && value !== undefined && value !== "";
   if (!hasValue && isFieldNotApplicable(label, fieldMap)) {
     return <Typography.Text type="secondary">无需填写</Typography.Text>;
   }
   const flag = typeof value === "boolean" || booleanFlagLabels.has(label) ? isTruthyFlag(value) : undefined;
+  const revealKey = LABEL_TO_REVEAL_KEY[label];
+  const canReveal = Boolean(
+    hasValue
+      && revealKey
+      && ((revealKey === "identity_number" && canRevealIdentity)
+        || (revealKey === "bank_account" && canRevealBank)),
+  );
+  const plain = canReveal && revealKey ? revealed[revealKey] : undefined;
   const masked = maskSensitiveMaterialValue(label, value);
   const display = flag !== undefined ? (flag ? "有" : "没有") : hasValue ? String(masked) : "—";
   return <Space size={6} wrap>
-    <span>{display}</span>
+    {plain ? (
+      <Typography.Text copyable={{ text: plain }}>{plain}</Typography.Text>
+    ) : (
+      <span>{display}</span>
+    )}
     <Tag color={hasValue ? "green" : undefined} style={{ marginInlineEnd: 0 }}>
       {hasValue ? "已提供" : "待补齐"}
     </Tag>
+    {canReveal && revealKey && (
+      plain ? (
+        <Button key="hide" type="link" size="small" autoInsertSpace={false} onClick={() => onHide(revealKey)}>
+          隐藏
+        </Button>
+      ) : (
+        <Button
+          key="reveal"
+          type="link"
+          size="small"
+          disabled={loadingKey === revealKey}
+          onClick={() => onReveal(revealKey)}
+        >
+          {loadingKey === revealKey ? "加载中..." : "查看完整号码"}
+        </Button>
+      )
+    )}
   </Space>;
 }
 
@@ -96,23 +159,141 @@ function groupFields(fields: Array<{ label: string; value: unknown }>) {
   return sections;
 }
 
+type MaterialRevealState = {
+  intakeId: number;
+  fields: Partial<Record<MaterialRevealKey, string>>;
+  loadingKey: MaterialRevealKey | null;
+  error: string | null;
+};
+
 export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
   intakeId: number; close: () => void; onSaved?: () => void;
 }) {
   const [saved, setSaved] = useState<string>();
+  const [prevIntakeId, setPrevIntakeId] = useState(intakeId);
+  const [revealState, setRevealState] = useState<MaterialRevealState>({
+    intakeId,
+    fields: {},
+    loadingKey: null,
+    error: null,
+  });
+  const revealAbortRef = useRef<AbortController | null>(null);
+  const revealSeqRef = useRef(0);
+
+  if (prevIntakeId !== intakeId) {
+    setPrevIntakeId(intakeId);
+    setRevealState({ intakeId, fields: {}, loadingKey: null, error: null });
+  }
+
+  useEffect(() => {
+    revealAbortRef.current?.abort();
+    revealAbortRef.current = null;
+    revealSeqRef.current += 1;
+    return () => {
+      revealAbortRef.current?.abort();
+      revealAbortRef.current = null;
+      revealSeqRef.current += 1;
+    };
+  }, [intakeId]);
+
+  const activeReveal = revealState.intakeId === intakeId
+    ? revealState
+    : { intakeId, fields: {}, loadingKey: null, error: null };
+
   const load = useCallback((signal: AbortSignal) => hrApi.submittedOnboardingMaterial(intakeId, signal), [intakeId]);
   const state = useResource(load, { refreshOnPermissionsChanged: true });
-  const savedCategory = (label: string) => { setSaved(label); state.reload(); onSaved?.(); };
-  const reload = () => { setSaved(undefined); state.reload(); };
+  const savedCategory = (label: string) => {
+    setSaved(label);
+    setRevealState({ intakeId, fields: {}, loadingKey: null, error: null });
+    state.reload();
+    onSaved?.();
+  };
+  const reload = () => {
+    setSaved(undefined);
+    setRevealState({ intakeId, fields: {}, loadingKey: null, error: null });
+    state.reload();
+  };
+
+  const handleClose = () => {
+    revealAbortRef.current?.abort();
+    revealAbortRef.current = null;
+    revealSeqRef.current += 1;
+    setRevealState({ intakeId, fields: {}, loadingKey: null, error: null });
+    close();
+  };
+
+  const handleReveal = async (key: MaterialRevealKey) => {
+    const targetIntakeId = intakeId;
+    revealAbortRef.current?.abort();
+    const controller = new AbortController();
+    revealAbortRef.current = controller;
+    const seq = revealSeqRef.current + 1;
+    revealSeqRef.current = seq;
+    setRevealState(prev => ({
+      intakeId: targetIntakeId,
+      fields: prev.intakeId === targetIntakeId ? prev.fields : {},
+      loadingKey: key,
+      error: null,
+    }));
+    try {
+      const data = await hrApi.revealOnboardingMaterialSensitive(targetIntakeId, controller.signal);
+      if (controller.signal.aborted || revealSeqRef.current !== seq) return;
+      const plain = typeof data?.[key] === "string" ? data[key].trim() : "";
+      if (!plain) {
+        setRevealState(prev => ({
+          intakeId: targetIntakeId,
+          fields: prev.intakeId === targetIntakeId ? prev.fields : {},
+          loadingKey: null,
+          error: "当前暂无可展示的完整号码",
+        }));
+        return;
+      }
+      setRevealState(prev => ({
+        intakeId: targetIntakeId,
+        fields: { ...(prev.intakeId === targetIntakeId ? prev.fields : {}), [key]: plain },
+        loadingKey: null,
+        error: null,
+      }));
+    } catch (error) {
+      if (controller.signal.aborted || revealSeqRef.current !== seq || isAbortError(error)) return;
+      const message = error instanceof Error && error.message ? error.message : "无权查看完整号码或读取失败";
+      setRevealState(prev => ({
+        intakeId: targetIntakeId,
+        fields: prev.intakeId === targetIntakeId ? prev.fields : {},
+        loadingKey: null,
+        error: message,
+      }));
+    } finally {
+      if (revealSeqRef.current === seq) {
+        if (revealAbortRef.current === controller) revealAbortRef.current = null;
+        setRevealState(prev =>
+          prev.intakeId === targetIntakeId && prev.loadingKey === key
+            ? { ...prev, loadingKey: null }
+            : prev,
+        );
+      }
+    }
+  };
+
+  const handleHide = (key: MaterialRevealKey) => {
+    setRevealState(prev => {
+      if (prev.intakeId !== intakeId) return { intakeId, fields: {}, loadingKey: null, error: null };
+      const next = { ...prev.fields };
+      delete next[key];
+      return { ...prev, fields: next, error: null };
+    });
+  };
 
   const fieldMap = new Map((state.data?.fields ?? []).map(field => [field.label, field.value]));
   const sections = state.data ? groupFields(state.data.fields) : [];
+  const canRevealIdentity = Boolean(state.data?.can_reveal_identity);
+  const canRevealBank = Boolean(state.data?.can_reveal_bank);
 
   return <Modal
     open
     centered
     title="入职资料"
-    onCancel={close}
+    onCancel={handleClose}
     footer={null}
     width={840}
     styles={{ body: { maxHeight: "72vh", overflowY: "auto", paddingRight: 8 } }}
@@ -122,6 +303,16 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
         {state.data.has_registered_binding && state.data.match_issue && <Alert type="warning" showIcon
           title="已保留原建档关联。如需更正，请按人事信息变更流程处理。" />}
         {saved && <Alert type="success" showIcon title={saved + "已更正"} />}
+        {activeReveal.error && (
+          <Alert
+            type="error"
+            showIcon
+            closable
+            onClose={() => setRevealState(prev => (prev.intakeId === intakeId ? { ...prev, error: null } : prev))}
+            title="无法查看完整号码"
+            description={activeReveal.error}
+          />
+        )}
 
         <Descriptions bordered column={{ xs: 1, sm: 2 }} size="small" title="关联与核验状态"
           styles={{ label: { whiteSpace: "nowrap", minWidth: 120 } }}
@@ -159,7 +350,19 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
               key: label,
               label,
               span: label.includes("地址") || label.includes("开户行") ? 2 : 1,
-              children: materialFieldValue(label, value, fieldMap),
+              children: (
+                <MaterialFieldValue
+                  label={label}
+                  value={value}
+                  fieldMap={fieldMap}
+                  canRevealIdentity={canRevealIdentity}
+                  canRevealBank={canRevealBank}
+                  revealed={activeReveal.fields}
+                  loadingKey={activeReveal.loadingKey}
+                  onReveal={key => { void handleReveal(key); }}
+                  onHide={handleHide}
+                />
+              ),
             }))}
           />
         ))}

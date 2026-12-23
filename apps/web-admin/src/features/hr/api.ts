@@ -125,6 +125,12 @@ export const hrApi = {
   personBankAccounts: (person_id: number, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/people/{person_id}/bank-accounts', { params: { path: { person_id } }, signal }),
   ),
+  revealPersonBankAccount: (person_id: number, account_id: number, signal?: AbortSignal) => result(
+    erpApi.POST('/api/v1/hr/people/{person_id}/bank-accounts/{account_id}/reveal', {
+      params: { path: { person_id, account_id } },
+      signal,
+    }),
+  ),
   contractRenewal: (renewal_id: number, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/contract-renewals/{renewal_id}', { params: { path: { renewal_id } }, signal }),
   ),
@@ -227,6 +233,12 @@ export const hrApi = {
   submittedOnboardingMaterial: (intake_id: number, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/', {
       params: { path: { intake_id } }, signal,
+    }),
+  ),
+  revealOnboardingMaterialSensitive: (intake_id: number, signal?: AbortSignal) => result(
+    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/sensitive/reveal', {
+      params: { path: { intake_id } },
+      signal,
     }),
   ),
   correctMaterialContacts: (intake_id: number, body: MaterialContactInput) => result(

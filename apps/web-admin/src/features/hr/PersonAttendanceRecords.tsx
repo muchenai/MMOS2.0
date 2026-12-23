@@ -42,6 +42,53 @@ function isIsoDate(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && dayjs(value).isValid();
 }
 
+function formatCleanDecimal(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "";
+  const text = String(value).trim();
+  if (!text) return "";
+  const num = Number(text);
+  if (!Number.isFinite(num)) return text;
+  const rounded = Math.round(num * 1000) / 1000;
+  return Object.is(rounded, -0) ? "0" : String(rounded);
+}
+
+function isNumericallyEqual(
+  a: string | number | null | undefined,
+  b: string | number | null | undefined,
+): boolean {
+  if (a === null || a === undefined || a === "" || b === null || b === undefined || b === "") {
+    return false;
+  }
+  const numA = Number(a);
+  const numB = Number(b);
+  if (Number.isFinite(numA) && Number.isFinite(numB)) return numA === numB;
+  return String(a).trim() === String(b).trim();
+}
+
+function stripTrailingZeros(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "";
+  const text = String(value).trim();
+  if (!text) return "";
+  if (/^-?\d+(\.\d+)?$/.test(text)) {
+    const cleaned = text.includes(".") ? text.replace(/\.?0+$/, "") : text;
+    return cleaned === "-0" || cleaned === "" ? "0" : cleaned;
+  }
+  return text;
+}
+
+function formatMetricWithRaw(
+  value: string | null | undefined,
+  raw: string | null | undefined,
+  unit: string,
+  emptyText: string,
+): string {
+  const clean = formatCleanDecimal(value);
+  if (!clean) return emptyText;
+  const cleanRaw = stripTrailingZeros(raw);
+  const showRaw = Boolean(cleanRaw) && !isNumericallyEqual(cleanRaw, clean);
+  return `${clean} ${unit}${showRaw ? `（原值 ${cleanRaw} ${unit}）` : ""}`;
+}
+
 function isAttendanceSubTab(value: unknown): value is PersonAttendanceSubTab {
   return value === "daily" || value === "LEAVE" || value === "OVERTIME";
 }
@@ -201,7 +248,7 @@ function formatSegmentParts(record: Record<string, unknown>, rowDate?: string, i
   if (outLoc) parts.push(`下班地点：${outLoc}`);
 
   if (includeHours && record.hours !== null && record.hours !== undefined && record.hours !== "") {
-    parts.push(`工时 ${String(record.hours)} 小时`);
+    parts.push(`工时 ${formatCleanDecimal(String(record.hours))} 小时`);
   }
   return parts;
 }
@@ -237,7 +284,7 @@ function formatDailyValues(value: unknown, rowDate?: string): string {
       }
     });
     if (record.hours !== null && record.hours !== undefined && record.hours !== "") {
-      parts.push(`工时 ${String(record.hours)} 小时`);
+      parts.push(`工时 ${formatCleanDecimal(String(record.hours))} 小时`);
     }
   } else {
     parts.push(...formatSegmentParts(record, rowDate, true));
@@ -582,16 +629,12 @@ export function PersonAttendanceRecords({
                       {
                         key: "hours",
                         label: "月度总工时",
-                        children: monthly.total_hours
-                          ? `${monthly.total_hours}${monthly.raw_total_hours && monthly.raw_total_hours !== monthly.total_hours ? `（原值 ${monthly.raw_total_hours}）` : ""}`
-                          : "未取得工时",
+                        children: formatMetricWithRaw(monthly.total_hours, monthly.raw_total_hours, "小时", "未取得工时"),
                       },
                       {
                         key: "days",
                         label: "月度出勤天数",
-                        children: monthly.total_days
-                          ? `${monthly.total_days}${monthly.raw_total_days && monthly.raw_total_days !== monthly.total_days ? `（原值 ${monthly.raw_total_days}）` : ""}`
-                          : "未汇总",
+                        children: formatMetricWithRaw(monthly.total_days, monthly.raw_total_days, "天", "未汇总"),
                       },
                       {
                         key: "source",
@@ -606,18 +649,18 @@ export function PersonAttendanceRecords({
                       {
                         key: "leave_days",
                         label: "月度请假天数",
-                        children: `${monthly.summary?.leave_days || "0"} 天`,
+                        children: `${formatCleanDecimal(monthly.summary?.leave_days) || "0"} 天`,
                       },
                       {
                         key: "overtime_hours",
                         label: "月度加班总时长",
-                        children: `${monthly.summary?.overtime_hours || "0"} 小时`,
+                        children: `${formatCleanDecimal(monthly.summary?.overtime_hours) || "0"} 小时`,
                       },
                       ...(monthly.summary?.required_days
-                        ? [{ key: "required_days", label: "应出勤天数", children: `${monthly.summary.required_days} 天` }]
+                        ? [{ key: "required_days", label: "应出勤天数", children: `${formatCleanDecimal(monthly.summary.required_days)} 天` }]
                         : []),
-                      ...(monthly.summary?.actual_days
-                        ? [{ key: "actual_days", label: "实际出勤天数", children: `${monthly.summary.actual_days} 天` }]
+                      ...(monthly.summary?.actual_days && !isNumericallyEqual(monthly.summary.actual_days, monthly.total_days)
+                        ? [{ key: "actual_days", label: "实际出勤天数", children: `${formatCleanDecimal(monthly.summary.actual_days)} 天` }]
                         : []),
                       ...(monthly.summary?.late_count != null
                         ? [{ key: "late_count", label: "迟到次数", children: `${monthly.summary.late_count} 次` }]
@@ -722,14 +765,15 @@ export function PersonAttendanceRecords({
                           />
                         ),
                       },
-                      { title: "总工时", dataIndex: "total_hours", render: (v) => v ?? "—" },
+                      {
+                        title: "总工时",
+                        dataIndex: "total_hours",
+                        render: (v, row) => formatMetricWithRaw(v, row.raw_total_hours, "小时", "—"),
+                      },
                       {
                         title: "出勤天数",
                         dataIndex: "total_days",
-                        render: (v, row) =>
-                          v
-                            ? `${v}${row.raw_total_days && row.raw_total_days !== v ? `（原值 ${row.raw_total_days}）` : ""}`
-                            : "—",
+                        render: (v, row) => formatMetricWithRaw(v, row.raw_total_days, "天", "—"),
                       },
                       {
                         title: "逐日明细数",

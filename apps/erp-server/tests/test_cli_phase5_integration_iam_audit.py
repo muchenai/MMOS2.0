@@ -68,12 +68,12 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
         "approval": 37,
         "organization": 32,
         "payroll": 185,
-        "hr": 201,
+        "hr": 203,
         "integration": 95,
         "iam": 17,
         "audit": 3,
     }
-    assert len(cmds) == 940
+    assert len(cmds) == 942
     assert by_id["requirement.attachment.ocr-extract"]["scope"] == "requirement:ocr"
     approval_link = by_id["payroll.closing.approval-link"]
     assert approval_link["http_reference"] == "POST /api/v1/payroll/closing/approval-link"

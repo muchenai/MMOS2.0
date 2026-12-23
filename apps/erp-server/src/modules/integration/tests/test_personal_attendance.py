@@ -45,7 +45,7 @@ def test_normalize_user_tasks_converts_epoch_times_and_span_hours():
     )
 
     assert daily[0]["date"] == "2026-11-25"
-    assert daily[0]["values"]["hours"] == "8.000"
+    assert daily[0]["values"]["hours"] == "8"
     assert daily[0]["values"]["check_in_at"].startswith("2026-11-25T")
     assert snapshot == [
         {"day": "2026-11-25", "group_id": "group-1", "shift_id": "shift-1", "record_count": 1}
@@ -130,8 +130,8 @@ def test_normalize_tasks_caps_daily_hours_at_8_for_single_and_multi_segments():
         date(2026, 11, 1),
     )
     by_day = {item["date"]: item for item in daily}
-    assert by_day["2026-11-25"]["values"]["hours"] == "8.000"
-    assert by_day["2026-11-26"]["values"]["hours"] == "8.000"
+    assert by_day["2026-11-25"]["values"]["hours"] == "8"
+    assert by_day["2026-11-26"]["values"]["hours"] == "8"
 
 
 @pytest.mark.django_db
@@ -170,8 +170,8 @@ def test_stats_52102_52107_parsing_and_historical_snapshot_hot_compat(settings, 
     )
 
     result = pa.read_personal_attendance(person, month)
-    assert result["total_hours"] == "139.400"
-    assert result["total_days"] == "17.000"
+    assert result["total_hours"] == "139.4"
+    assert result["total_days"] == "17"
     assert result["mapping"]["raw_total_days"] == "17"
     assert result["mapping"]["summary"]["actual_days"] == "17"
     assert result["mapping"]["summary"]["overtime_hours"] == "25.65"
@@ -205,17 +205,21 @@ def test_stats_52102_52107_parsing_and_historical_snapshot_hot_compat(settings, 
 
     proj = pa._projection(person.pk, month)
     assert proj is not None
-    assert proj["total_days"] == "17.000"
+    # STATS 模式下月度总工时保留飞书统计口径（去尾部 .000），逐日明细仍执行 8h 封顶
+    assert proj["total_hours"] == "139.4"
+    assert proj["raw_total_hours"] == "139.4"
+    assert proj["total_days"] == "17"
     assert proj["raw_total_days"] == "17"
     assert proj["summary"]["actual_days"] == "17"
     assert proj["summary"]["overtime_hours"] == "25.65"
     assert proj["summary"]["required_days"] == "17"
-    assert [d["values"]["hours"] for d in proj["daily"]] == ["8.000", "8.000", "7.500"]
+    assert [d["values"]["hours"] for d in proj["daily"]] == ["8", "8", "7.5"]
     assert [d["values"]["hours"] for d in proj["history"][0]["daily"]] == [
-        "8.000",
-        "8.000",
-        "7.500",
+        "8",
+        "8",
+        "7.5",
     ]
+    assert proj["history"][0]["total_hours"] == "139.4"
     # Historical DB record remains untouched
     hist_row.refresh_from_db()
     assert hist_row.daily[0]["values"]["hours"] == "9.848"

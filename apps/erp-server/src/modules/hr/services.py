@@ -170,6 +170,7 @@ from .use_cases.person_bank_accounts import (
     is_cmb_bank_name,
     person_bank_accounts,
     person_payroll_bank_cards,
+    reveal_person_bank_account,
     reveal_person_payroll_bank_card_number,
     switch_person_payroll_bank_card,
     sync_person_bank_account_from_intake,
@@ -233,6 +234,14 @@ from .use_cases.work_locations import (
     prepare_person_work_location,
     save_onboarding_work_location,
 )
+
+
+def reveal_submitted_material_sensitive(actor, intake_id: int):
+    from .use_cases.onboarding_material_intake import (
+        reveal_submitted_material_sensitive as execute,
+    )
+
+    return execute(actor, intake_id)
 
 
 def personnel_source_attachment(actor, person_id, field_id, key):
@@ -2104,4 +2113,6 @@ __all__ += [
     "sync_person_identity_from_hr",
     "scan_or_backfill_person_identities",
     "reveal_person_sensitive_dossier",
+    "reveal_person_bank_account",
+    "reveal_submitted_material_sensitive",
 ]

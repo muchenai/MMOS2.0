@@ -466,6 +466,7 @@ BUSINESS_FIELDS = {
         "transfer_id",
         "effective_date",
         "fields",
+        "account_id",
     },
     "person_monthly_cost_label": {
         "batch_id",
@@ -1088,7 +1089,12 @@ BUSINESS_ACTIONS.update({"authorization.diagnosed", "onboarding.anomaly_recipien
 
 BUSINESS_FIELDS["company_history"] = {"source_model", "source_id", "company_id", "digest", "status"}
 BUSINESS_FIELDS["project_member_permissions"] = {"version", "defaults", "members"}
-BUSINESS_FIELDS["onboarding_material_intake"] |= {"field", "attachment_version"}
+BUSINESS_FIELDS["onboarding_material_intake"] |= {
+    "field",
+    "attachment_version",
+    "intake_id",
+    "fields",
+}
 BUSINESS_ACTIONS.add("onboarding.material_attachment_corrected")
 BUSINESS_ACTIONS.add("project.member_permissions_updated")
 BUSINESS_ACTIONS.update(
@@ -2287,7 +2293,13 @@ BUSINESS_ACTIONS.update({"requirement.attachments_bound", "requirement.ocr_extra
 BUSINESS_FIELDS["requirement"].update({"file_ids", "supplement", "application_id"})
 
 BUSINESS_ACTIONS.update({"audit.exported", "project.output_configured"})
-BUSINESS_ACTIONS.add("hr.person_sensitive_dossier_revealed")
+BUSINESS_ACTIONS.update(
+    {
+        "hr.person_sensitive_dossier_revealed",
+        "hr.person_bank_account_revealed",
+        "hr.onboarding_material_sensitive_revealed",
+    }
+)
 BUSINESS_FIELDS["business_audit"] = {"count", "source"}
 
 

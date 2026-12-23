@@ -22,11 +22,11 @@ from .person_dossier import _verified_intake
 
 BANK_NUMBER_IN_TEXT = re.compile(r"(?:[0-9][\s-]*){11,}[0-9]")
 SOURCE_BANK_FIELDS = (
-    ("中国银行", "中国银行卡号", "中国银行开户行信息", "中国银行卡正反面pdf文件"),
-    ("浙商银行", "浙商银行卡号", "浙商银行开户行信息", "浙商银行卡正反面pdf文件"),
-    ("招商银行", "招商银行卡号", "招商银行开户行信息", "招商银行卡正反面pdf文件"),
-    ("工商银行", "银行卡号（工商银行）", "开户行信息（工商银行）", ""),
-    ("其他银行", "其他银行卡号", "其他银行开户行信息", "其他银行卡正反面pdf文件"),
+    ("中国银行", ("中国银行卡号",), "中国银行开户行信息", "中国银行卡正反面pdf文件"),
+    ("浙商银行", ("浙商银行卡号",), "浙商银行开户行信息", "浙商银行卡正反面pdf文件"),
+    ("招商银行", ("招商银行卡号",), "招商银行开户行信息", "招商银行卡正反面pdf文件"),
+    ("工商银行", ("银行卡号（工商银行）", "工商银行卡号"), "开户行信息（工商银行）", ""),
+    ("其他银行", ("其他银行卡号",), "其他银行开户行信息", "其他银行卡正反面pdf文件"),
 )
 
 
@@ -234,7 +234,16 @@ def _project_feishu_accounts(actor, person_id, result, by_key, *, attachment_vis
         return
     fields = source["fields"]
     match_keys = source["account_match_keys"]
-    for bank, number_field, branch_field, attachment_field in SOURCE_BANK_FIELDS:
+    for bank, number_fields, branch_field, attachment_field in SOURCE_BANK_FIELDS:
+        number_field = next(
+            (
+                candidate
+                for candidate in number_fields
+                if _canonical(_bank_source_text(fields.get(candidate)))
+                or fields.get(candidate) not in (None, "", [])
+            ),
+            number_fields[0],
+        )
         number = _canonical(_bank_source_text(fields.get(number_field)))
         branch = _bank_source_text(fields.get(branch_field))
         attachment = (
@@ -733,3 +742,49 @@ def reveal_person_payroll_bank_card_number(
     except Exception:
         raise HttpError(503, "银行卡解密密钥不可用，请检查密钥配置") from None
     return {**_payroll_card_summary(account), "account_number_plain": plaintext}
+
+
+@sensitive_variables()
+def reveal_person_bank_account(actor, person_id: int, account_id: int) -> dict:
+    """受控明文查看单张银行卡完整卡号：校验对象级权限、防跨人 IDOR 并落审计日志。"""
+    from django.http import Http404
+    from ninja.errors import HttpError
+
+    from modules.audit.services import record_business_operation
+    from modules.iam import services as iam
+
+    from ..models import Person
+
+    people_scope = iam.business_read_scope(actor, "hr.view_people")
+    bank_scope = iam.business_object_scope(actor, "hr.view_person_bank_details")
+    person = Person.objects.filter(
+        people_scope.people_filter(), bank_scope.people_filter(), pk=person_id
+    ).first()
+    if person is None:
+        if (
+            bank_scope.allow_all
+            and not bank_scope.deny_departments
+            and not bank_scope.deny_people
+            and not Person.objects.filter(pk=person_id).exists()
+        ):
+            raise Http404("人员不存在")
+        raise PermissionDenied
+
+    account = PersonBankAccount.objects.filter(pk=account_id, person_id=person.pk).first()
+    if account is None:
+        raise HttpError(404, "未找到该员工的银行卡记录")
+    try:
+        plaintext = _unprotect(
+            account.account_number_ciphertext, account.account_number_key_version
+        )
+    except Exception:
+        raise HttpError(503, "银行卡解密密钥不可用，请检查密钥配置") from None
+
+    record_business_operation(
+        actor=actor,
+        action="hr.person_bank_account_revealed",
+        object_type="person",
+        object_id=person.pk,
+        after={"account_id": account.pk},
+    )
+    return {"account_id": account.pk, "account_number": plaintext}
