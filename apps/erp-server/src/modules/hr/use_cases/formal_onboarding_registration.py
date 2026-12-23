@@ -18,7 +18,7 @@ from modules.iam.models import FeishuIdentity
 from modules.integration import services as integration
 from modules.organization import services as organization
 
-from ..material_intake_form import saved_material_check
+from ..material_intake_form import effective_material_fields, saved_material_check
 from ..models import (
     Candidate,
     CandidateNumberReservation,
@@ -426,8 +426,16 @@ def _create_profile(row, actor, facts):
     receipt.save(update_fields=["bound_person", "updated_at"])
     _store(row, state="registered", person=person, receipt=receipt)
     from .formal_onboarding_signing import consume_stored_signature
+    from .person_contact_identity import sync_person_identity_from_hr
     from .work_experience import carry_candidate_work_experience
 
+    submitted_fields = effective_material_fields(facts.submission)
+    sync_person_identity_from_hr(
+        person_id=person.pk,
+        id_number=str(submitted_fields.get("identity_number") or ""),
+        actor=actor,
+        overwrite=False,
+    )
     carry_candidate_work_experience(facts.candidate, person.pk)
     consume_stored_signature(row)
     person_pk = person.pk

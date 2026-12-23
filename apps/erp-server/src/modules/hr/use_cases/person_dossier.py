@@ -199,6 +199,7 @@ def person_dossier(actor, person_id):
         return None
     from modules.integration.services import personnel_approval_attachments
 
+    from .person_contact_identity import resolve_encrypted_person_id_number
     from .personal_information import approved_personal_information
 
     state, intake = _verified_intake(person_id)
@@ -210,6 +211,7 @@ def person_dossier(actor, person_id):
         ).exists()
     except PermissionDenied:
         can_sensitive = False
+    encrypted_id_number = resolve_encrypted_person_id_number(person_id) if can_sensitive else ""
     can_attachments = can_view_person_material_attachments(actor, person_id)
     documents = (
         [
@@ -220,9 +222,11 @@ def person_dossier(actor, person_id):
         if can_attachments
         else []
     )
-    if intake is None and not changes and not documents:
+    if intake is None and not changes and not documents and not encrypted_id_number:
         return {"state": state}
     fields = {**(effective_material_fields(intake) if intake else {}), **changes}
+    if encrypted_id_number:
+        fields["identity_number"] = encrypted_id_number
     values = {}
     for key in (
         "gender",

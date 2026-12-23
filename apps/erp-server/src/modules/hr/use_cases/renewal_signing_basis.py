@@ -12,6 +12,7 @@ from ninja.errors import HttpError
 from modules.integration.services import personnel_contract_source
 
 from ..material_intake_form import effective_material_fields
+from .person_contact_identity import resolve_person_contact_identity
 from .person_dossier import _verified_intake
 
 
@@ -37,7 +38,14 @@ def signing_context(person, details, reference, *, require_company=True):
     source = personnel_contract_source(person.pk)
     values = source["fields"] if source and isinstance(source.get("fields"), dict) else {}
     _, intake = _verified_intake(person.pk)
-    material = effective_material_fields(intake) if intake else {}
+    material = dict(effective_material_fields(intake)) if intake else {}
+    resolved = resolve_person_contact_identity(person=person, onboarding=None)
+    if resolved["mobile"]:
+        material["phone"] = resolved["mobile"]
+    if resolved["address"]:
+        material["address"] = resolved["address"]
+    if resolved["id_number"]:
+        material["identity_number"] = resolved["id_number"]
     return {
         "config": {
             "openCorpId": settings.FADADA_OPEN_CORP_ID,

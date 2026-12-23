@@ -1736,8 +1736,25 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
     row.details = {**row.details, "local_registered_at": timezone.now().isoformat()}
     row.save(update_fields=["person", "work_location", "details", "updated_at"])
     preserve_registered_material_binding(row)
+    from ..material_intake_form import effective_material_fields
+    from .person_contact_identity import sync_person_identity_from_hr
     from .work_experience import carry_candidate_work_experience
 
+    linked_intake = (
+        OnboardingMaterialIntake.objects.filter(
+            receipt__onboarding=row,
+            submitted_at__isnull=False,
+        )
+        .order_by("-pk")
+        .first()
+    )
+    if linked_intake is not None:
+        sync_person_identity_from_hr(
+            person_id=person.pk,
+            id_number=str(effective_material_fields(linked_intake).get("identity_number") or ""),
+            actor=actor,
+            overwrite=False,
+        )
     carry_candidate_work_experience(candidate, person.pk)
     record_business_operation(
         actor=actor,
