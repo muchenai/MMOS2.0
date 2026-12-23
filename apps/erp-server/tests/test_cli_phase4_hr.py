@@ -76,7 +76,7 @@ def test_phase4_hr_registry_coverage_and_security_invariants():
     cmds = manifest["commands"]
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
-    assert len(hr_services.cli_operations()) == 200
+    assert len(hr_services.cli_operations()) == 201
     assert len(cmds) >= 575
 
     for scope_entry in manifest["scopes"]:

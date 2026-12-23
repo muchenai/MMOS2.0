@@ -180,6 +180,7 @@ from .use_cases.person_contact_identity import (
     scan_or_backfill_person_identities,
     sync_person_identity_from_hr,
 )
+from .use_cases.person_dossier import reveal_person_sensitive_dossier
 from .use_cases.personnel_queries import (
     person_detail,
     personnel_change_detail,
@@ -2102,4 +2103,5 @@ __all__ += [
     "resolve_people_contact_identities",
     "sync_person_identity_from_hr",
     "scan_or_backfill_person_identities",
+    "reveal_person_sensitive_dossier",
 ]

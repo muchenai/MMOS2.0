@@ -9037,6 +9037,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/people/{person_id}/dossier/sensitive/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reveal Person Sensitive Dossier */
+        post: operations["revealPersonSensitiveDossier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/people/{person_id}/feishu-source/attachments/{field_id}/{key}": {
         parameters: {
             query?: never;
@@ -39196,6 +39213,19 @@ export interface components {
              * @enum {string}
              */
             status: "CURRENT" | "HISTORICAL" | "UNCONFIRMED";
+        };
+        /** PersonSensitiveDossierRevealOut */
+        PersonSensitiveDossierRevealOut: {
+            /** Identity Card Number */
+            identity_card_number?: string | null;
+            /** Identity Number */
+            identity_number?: string | null;
+            /** Passport Number */
+            passport_number?: string | null;
+            /** Return Permit Number */
+            return_permit_number?: string | null;
+            /** Taiwan Permit Number */
+            taiwan_permit_number?: string | null;
         };
         /** PersonSocialMonthlyRowOut */
         PersonSocialMonthlyRowOut: {
@@ -93550,6 +93580,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonBankAccountView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    revealPersonSensitiveDossier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonSensitiveDossierRevealOut"];
                 };
             };
             /** @description Unauthorized */

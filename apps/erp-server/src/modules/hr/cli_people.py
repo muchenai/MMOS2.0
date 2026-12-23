@@ -71,6 +71,7 @@ from .schemas import (
     PersonnelChangesPage,
     PersonnelSourceBatchSyncOut,
     PersonOut,
+    PersonSensitiveDossierRevealOut,
     PersonUpdateInput,
     WorkExperienceBackfillIn,
     WorkExperienceBackfillOut,
@@ -447,6 +448,16 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         group="hr",
         title_zh="查询人员飞书花名册源表同步任务状态",
     ),
+    read_spec(
+        "hr.person.dossier.sensitive.reveal",
+        "hr:onboarding-material:sensitive:read",
+        PersonIdInput,
+        PersonSensitiveDossierRevealOut,
+        f"POST {_PREFIX}people/{{person_id}}/dossier/sensitive/reveal",
+        domain="hr",
+        group="hr",
+        title_zh="受控查看员工人员档案敏感证件明文",
+    ),
 )
 
 _DOWNLOAD_SPECS: tuple[OperationSpec, ...] = (
@@ -782,6 +793,8 @@ def handle_read(actor, command_id: str, params: dict):
         if items is None:
             raise PermissionDenied
         return {"items": items, "count": len(items)}
+    if command_id == "hr.person.dossier.sensitive.reveal":
+        return services.reveal_person_sensitive_dossier(actor, params["person_id"])
     if command_id == "hr.person.attendance.get":
         selected = _parse_month(params.get("month", ""))
         return services.person_attendance(actor, params["person_id"], selected)

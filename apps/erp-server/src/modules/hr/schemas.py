@@ -230,6 +230,14 @@ class PersonDossier(StrictSchema):
     attachment_fields: list[Literal["identity_file", "education_file", "bank_file"]] = []
 
 
+class PersonSensitiveDossierRevealOut(StrictSchema):
+    identity_number: str | None = None
+    identity_card_number: str | None = None
+    return_permit_number: str | None = None
+    taiwan_permit_number: str | None = None
+    passport_number: str | None = None
+
+
 class PersonBankAccountSourceView(StrictSchema):
     reference: str
     bank_name: str | None = None

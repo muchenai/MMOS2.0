@@ -478,6 +478,40 @@ def personnel_source_snapshot(actor, person_id):
 
 
 @sensitive_variables()
+def personnel_source_sensitive_numbers(actor, person_id):
+    """Read raw sensitive ID/permit numbers from verified snapshot after object permission check."""
+    _person(actor, person_id)
+    if not _object_permission(actor, "hr.view_person_sensitive_profile", person_id):
+        raise PermissionDenied
+    row = (
+        FeishuPersonnelSourceSnapshot.objects.select_related("person")
+        .filter(person_id=person_id, source=SOURCE)
+        .first()
+    )
+    if (
+        row is None
+        or row.employee_no_snapshot != row.person.employee_no
+        or not isinstance(row.snapshot, dict)
+    ):
+        return {}
+    snapshot = row.snapshot
+    out: dict[str, str] = {}
+    mapping = (
+        ("identity_card_number", ("身份证号",)),
+        ("return_permit_number", ("港澳通行证", "回乡证")),
+        ("taiwan_permit_number", ("台胞证",)),
+        ("passport_number", ("护照号",)),
+    )
+    for key, names in mapping:
+        for name in names:
+            text = _extract_plain_text(snapshot.get(name))
+            if text:
+                out[key] = text
+                break
+    return out
+
+
+@sensitive_variables()
 def personnel_contract_source(person_id):
     """Private business input, bound to the current employee and verified mapping."""
     source = _verified_personnel_source(person_id)

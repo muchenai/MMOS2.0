@@ -44,6 +44,7 @@ export type CandidateSyncPreviewInput = paths['/api/v1/integrations/candidate-sy
 export type CandidateSyncPreviewPage = paths['/api/v1/integrations/candidate-sync-jobs/preview']['post']['responses'][200]['content']['application/json'];
 export type CandidateSyncJob = paths['/api/v1/integrations/candidate-sync-jobs/{job_id}']['get']['responses'][200]['content']['application/json'];
 export type PersonAttendance = paths['/api/v1/hr/people/{person_id}/attendance']['get']['responses'][200]['content']['application/json'];
+export type PersonSensitiveDossierReveal = paths['/api/v1/hr/people/{person_id}/dossier/sensitive/reveal']['post']['responses'][200]['content']['application/json'];
 export type PersonBankAccountView = paths['/api/v1/hr/people/{person_id}/bank-accounts']['get']['responses'][200]['content']['application/json'][number];
 export type ContractRenewalQuery = NonNullable<paths['/api/v1/hr/contract-renewals']['get']['parameters']['query']>;
 export type ContractRenewalPage = paths['/api/v1/hr/contract-renewals']['get']['responses'][200]['content']['application/json'];
@@ -425,6 +426,12 @@ export const hrApi = {
   onboardingOfferSourceSyncStatus: (job_id: number, signal?: AbortSignal) =>
     result(erpApi.GET('/api/v1/hr/onboarding-materials/offer-sources/sync/{job_id}', { params: { path: { job_id } }, signal })),
   person: (person_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/people/{person_id}', { params: { path: { person_id } }, signal })),
+  revealPersonSensitiveDossier: (person_id: number, signal?: AbortSignal) => result(
+    erpApi.POST('/api/v1/hr/people/{person_id}/dossier/sensitive/reveal', {
+      params: { path: { person_id } },
+      signal,
+    }),
+  ),
   refreshPersonFeishuSource: (person_id: number) => result(
     erpApi.POST('/api/v1/hr/people/{person_id}/feishu-source/refresh', { params: { path: { person_id } } }),
   ),

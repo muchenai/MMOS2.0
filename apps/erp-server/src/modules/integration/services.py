@@ -1422,6 +1422,12 @@ def personnel_source_attachment(actor, person_id, field_id, key):
     return execute(actor, person_id, field_id, key)
 
 
+def personnel_source_sensitive_numbers(actor, person_id):
+    from .use_cases.personnel_source import personnel_source_sensitive_numbers as execute
+
+    return execute(actor, person_id)
+
+
 def get_renewal_contract_provider():
     from .adapters.fadada_renewal import FadadaRenewalProvider
 
@@ -2161,6 +2167,7 @@ __all__ += [
     "sync_project_master_record",
     "request_personnel_source_sync",
     "get_personnel_source_sync_status",
+    "personnel_source_sensitive_numbers",
     "request_onboarding_offer_sync",
     "get_onboarding_offer_sync_status",
     "run_hr_background_sync",

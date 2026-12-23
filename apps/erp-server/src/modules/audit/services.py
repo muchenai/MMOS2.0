@@ -465,6 +465,7 @@ BUSINESS_FIELDS = {
         "assignment_version",
         "transfer_id",
         "effective_date",
+        "fields",
     },
     "person_monthly_cost_label": {
         "batch_id",
@@ -2286,6 +2287,7 @@ BUSINESS_ACTIONS.update({"requirement.attachments_bound", "requirement.ocr_extra
 BUSINESS_FIELDS["requirement"].update({"file_ids", "supplement", "application_id"})
 
 BUSINESS_ACTIONS.update({"audit.exported", "project.output_configured"})
+BUSINESS_ACTIONS.add("hr.person_sensitive_dossier_revealed")
 BUSINESS_FIELDS["business_audit"] = {"count", "source"}
 
 

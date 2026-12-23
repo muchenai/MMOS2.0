@@ -278686,6 +278686,115 @@
     {
       "audit_action": "cli_command",
       "availability": "available",
+      "cli_path": [
+        "hr",
+        "person",
+        "dossier",
+        "sensitive",
+        "reveal"
+      ],
+      "command_id": "hr.person.dossier.sensitive.reveal",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "POST /api/v1/hr/people/{person_id}/dossier/sensitive/reveal",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id"
+        ],
+        "title": "PersonIdInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "identity_card_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Identity Card Number"
+          },
+          "identity_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Identity Number"
+          },
+          "passport_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Passport Number"
+          },
+          "return_permit_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Return Permit Number"
+          },
+          "taiwan_permit_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Taiwan Permit Number"
+          }
+        },
+        "title": "PersonSensitiveDossierRevealOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "hr:onboarding-material:sensitive:read",
+      "title_zh": "受控查看员工人员档案敏感证件明文"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
       "binary_spec": {
         "max_bytes": 50000000
       },
@@ -326734,8 +326843,8 @@
       "order": 40
     },
     {
-      "available_count": 195,
-      "command_count": 200,
+      "available_count": 196,
+      "command_count": 201,
       "domain": "hr",
       "label": "人事管理",
       "not_enabled_count": 5,
@@ -330707,7 +330816,8 @@
         "hr.onboarding-material.education-corrections.list",
         "hr.onboarding-material.get",
         "hr.onboarding-material.profile-corrections.list",
-        "hr.onboarding-material.submissions.list"
+        "hr.onboarding-material.submissions.list",
+        "hr.person.dossier.sensitive.reveal"
       ],
       "confirmation_mode": "none",
       "domain": "hr",

@@ -212,6 +212,7 @@ from .schemas import (
     PersonnelChangesPage,
     PersonnelSourceBatchSyncOut,
     PersonOut,
+    PersonSensitiveDossierRevealOut,
     PersonUpdateInput,
     RenewalActionResult,
     RenewalConfirmerInput,
@@ -413,6 +414,18 @@ def backfill_personnel_source_attachments(request, payload: PersonnelAttachmentB
 def person_detail(request, person_id: int, response: HttpResponse):
     response["Cache-Control"] = "private, no-store"
     return services.person_detail(request.auth, person_id)
+
+
+@router.post(
+    "people/{person_id}/dossier/sensitive/reveal",
+    response={200: PersonSensitiveDossierRevealOut, **ERRORS},
+    operation_id="revealPersonSensitiveDossier",
+)
+@sensitive_variables()
+def reveal_person_sensitive_dossier(request, person_id: int, response: HttpResponse):
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return services.reveal_person_sensitive_dossier(request.auth, person_id)
 
 
 @router.post(

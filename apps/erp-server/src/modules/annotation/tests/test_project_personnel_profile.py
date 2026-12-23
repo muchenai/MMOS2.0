@@ -459,11 +459,11 @@ def test_full_hr_privileged_actor_still_receives_no_pii_from_project_profile(out
     member, _ = _create_member_with_pii_sources(f.project, f.person, f.actor)
 
     client = _login_client(f.actor)
-    # 对照确认：持全量 HR 敏感权限的账号调人事主库可见隐私，但项目画像接口绝不下发。
+    # 对照确认：持全量 HR 敏感权限的账号调人事主库可见隐私（证件号默认脱敏），项目画像绝不下发。
     hr_resp = client.get(f"/api/v1/hr/people/{member.pk}")
     assert hr_resp.status_code == 200
     assert hr_resp.json()["dossier"]["values"]["phone"] == "13800138000"
-    assert hr_resp.json()["dossier"]["values"]["identity_number"] == "500101199901011234"
+    assert hr_resp.json()["dossier"]["values"]["identity_number"] == "**************1234"
 
     response = client.get(
         f"/api/v1/annotation-projects/projects/{f.project.pk}/personnel/person:{member.pk}/profile"

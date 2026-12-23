@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Descriptions, Space, Tag, Typography } from 'antd';
 import type { Schema } from '../projects/api';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { spaLinkProps } from '../../shared/navigation/spaLink';
+import { hrApi } from './api';
 import { PersonnelAttachmentLink } from './PersonnelAttachmentLink';
 import { personnelSourceAttachments, personnelSourceValue } from './personnelSourceValues';
 
@@ -28,13 +30,158 @@ const education = [
 const resume = [['resume_supplement', '简历补充', '简历补充']] as const;
 const ability = [['english', '英语水平', '英语水平'], ['ability_tags', '能力标签', '能力标签']] as const;
 
-export function PersonDossierPanel({ dossier, source, canViewSensitive = true, canViewAttachments = true, navigate }: {
+type RevealableIdentityField =
+  | 'identity_number'
+  | 'identity_card_number'
+  | 'return_permit_number'
+  | 'taiwan_permit_number'
+  | 'passport_number';
+
+const REVEALABLE_IDENTITY_FIELDS = new Set<RevealableIdentityField>([
+  'identity_number',
+  'identity_card_number',
+  'return_permit_number',
+  'taiwan_permit_number',
+  'passport_number',
+]);
+
+function isRevealableIdentityField(key: string): key is RevealableIdentityField {
+  return REVEALABLE_IDENTITY_FIELDS.has(key as RevealableIdentityField);
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException && error.name === 'AbortError')
+    || (error instanceof Error && error.name === 'AbortError')
+  );
+}
+
+type RevealState = {
+  scopeKey: string;
+  fields: Partial<Record<RevealableIdentityField, string>>;
+  loadingField: RevealableIdentityField | null;
+  error: string | null;
+};
+
+const EMPTY_REVEAL_STATE: RevealState = {
+  scopeKey: '',
+  fields: {},
+  loadingField: null,
+  error: null,
+};
+
+export function PersonDossierPanel({
+  personId,
+  active = true,
+  dossier,
+  source,
+  canViewSensitive = true,
+  canViewAttachments = true,
+  navigate,
+}: {
+  personId?: number;
+  active?: boolean;
   dossier: Schema['PersonDossier'];
   source?: Schema['PersonFeishuSource'] | null;
   canViewSensitive?: boolean;
   canViewAttachments?: boolean;
   navigate?: (path: string) => void;
 }) {
+  const scopeKey = active && canViewSensitive && personId != null ? String(personId) : '';
+  const [prevScopeKey, setPrevScopeKey] = useState(scopeKey);
+  const [revealState, setRevealState] = useState<RevealState>(EMPTY_REVEAL_STATE);
+  const abortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
+
+  if (prevScopeKey !== scopeKey) {
+    setPrevScopeKey(scopeKey);
+    setRevealState(EMPTY_REVEAL_STATE);
+  }
+
+  const activeReveal = revealState.scopeKey === scopeKey ? revealState : EMPTY_REVEAL_STATE;
+  const revealedFields = activeReveal.fields;
+  const loadingField = activeReveal.loadingField;
+  const revealError = activeReveal.error;
+
+  useEffect(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    requestSeqRef.current += 1;
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      requestSeqRef.current += 1;
+    };
+  }, [scopeKey]);
+
+  const handleRevealField = async (field: RevealableIdentityField) => {
+    if (!scopeKey || personId == null) return;
+    const currentScope = scopeKey;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = requestSeqRef.current + 1;
+    requestSeqRef.current = seq;
+    setRevealState(prev => ({
+      scopeKey: currentScope,
+      fields: prev.scopeKey === currentScope ? prev.fields : {},
+      loadingField: field,
+      error: null,
+    }));
+    try {
+      const data = await hrApi.revealPersonSensitiveDossier(personId, controller.signal);
+      if (controller.signal.aborted || requestSeqRef.current !== seq) return;
+      const plain = typeof data?.[field] === 'string' ? data[field].trim() : '';
+      if (!plain) {
+        setRevealState(prev => ({
+          scopeKey: currentScope,
+          fields: prev.scopeKey === currentScope ? prev.fields : {},
+          loadingField: null,
+          error: '当前暂无可展示的完整证件号码',
+        }));
+        return;
+      }
+      setRevealState(prev => ({
+        scopeKey: currentScope,
+        fields: { ...(prev.scopeKey === currentScope ? prev.fields : {}), [field]: plain },
+        loadingField: null,
+        error: null,
+      }));
+    } catch (error) {
+      if (controller.signal.aborted || requestSeqRef.current !== seq || isAbortError(error)) return;
+      const message =
+        error instanceof Error && error.message ? error.message : '无权查看完整证件号码或读取失败';
+      setRevealState(prev => ({
+        scopeKey: currentScope,
+        fields: prev.scopeKey === currentScope ? prev.fields : {},
+        loadingField: null,
+        error: message,
+      }));
+    } finally {
+      if (requestSeqRef.current === seq) {
+        if (abortRef.current === controller) abortRef.current = null;
+        setRevealState(prev =>
+          prev.scopeKey === currentScope && prev.loadingField === field
+            ? { ...prev, loadingField: null }
+            : prev,
+        );
+      }
+    }
+  };
+
+  const handleHideField = (field: RevealableIdentityField) => {
+    setRevealState(prev => {
+      if (prev.scopeKey !== scopeKey) return EMPTY_REVEAL_STATE;
+      const nextFields = { ...prev.fields };
+      delete nextFields[field];
+      return { ...prev, fields: nextFields, error: null };
+    });
+  };
+
+  const clearRevealError = () => {
+    setRevealState(prev => (prev.scopeKey === scopeKey ? { ...prev, error: null } : prev));
+  };
+
   const canReadSource = source?.state === 'AVAILABLE' || source?.state === 'STALE';
   if (dossier.state === 'NOT_CONNECTED' && !canReadSource) {
     return <Alert type="info" showIcon title="人员档案来源待接入"
@@ -68,9 +215,34 @@ export function PersonDossierPanel({ dossier, source, canViewSensitive = true, c
   };
   const fieldContent = (key: string, value: unknown) => {
     const hasValue = value !== null && value !== undefined && value !== '';
+    const revealable = canViewSensitive && personId != null && hasValue && isRevealableIdentityField(key);
+    const revealedValue = revealable ? revealedFields[key] : undefined;
     return <Space size={6} wrap>
-      {hasValue ? <span>{display(key, value)}</span> : <Typography.Text type="secondary">—</Typography.Text>}
+      {hasValue ? (
+        revealedValue ? (
+          <Typography.Text copyable={{ text: revealedValue }}>{revealedValue}</Typography.Text>
+        ) : (
+          <span>{display(key, value)}</span>
+        )
+      ) : (
+        <Typography.Text type="secondary">—</Typography.Text>
+      )}
       <Tag color={hasValue ? 'green' : undefined}>{hasValue ? '已提供' : '暂无资料'}</Tag>
+      {revealable && (
+        revealedValue ? (
+          <Button key="hide" type="link" size="small" autoInsertSpace={false} onClick={() => handleHideField(key)}>隐藏</Button>
+        ) : (
+          <Button
+            key="reveal"
+            type="link"
+            size="small"
+            disabled={loadingField === key}
+            onClick={() => void handleRevealField(key)}
+          >
+            {loadingField === key ? '加载中...' : '查看完整号码'}
+          </Button>
+        )
+      )}
     </Space>;
   };
   return <div className="person-dossier">
@@ -82,6 +254,17 @@ export function PersonDossierPanel({ dossier, source, canViewSensitive = true, c
       {canReadSource && <Typography.Text type="secondary">飞书人员主库最近成功读取 {formatDateTime(source.last_success_at)}</Typography.Text>}
       {source?.state === 'STALE' && <Tag color="orange">沿用最近成功的飞书资料</Tag>}
     </Space>
+    {revealError && (
+      <Alert
+        type="error"
+        showIcon
+        closable
+        onClose={clearRevealError}
+        title="无法查看完整证件号码"
+        description={revealError}
+        style={{ marginBottom: 12 }}
+      />
+    )}
     <div className="person-dossier__grid">{[
       { title: '个人资料', fields: personal },
       { title: '紧急联系', fields: emergency },
