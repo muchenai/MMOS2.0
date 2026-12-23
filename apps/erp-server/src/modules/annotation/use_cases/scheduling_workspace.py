@@ -59,6 +59,7 @@ from .personnel_scheduling_state import (
     covering_secondments,
     day_start,
     is_overdue_loan,
+    loan_return_fields,
     schedule_today,
     scheduling_classification,
     source_dict,
@@ -144,7 +145,7 @@ def _plan_row(plan):
         ends_on=plan.ends_on,
         decided_at=str(source.get("decided_at") or source.get("confirmed_at") or ""),
         historical="historical_evidence" in source,
-        overdue=is_overdue_loan(plan),
+        **{"overdue": is_overdue_loan(plan), **loan_return_fields(plan)},
     )
 
 
@@ -499,8 +500,8 @@ def _roster(projects, project_ids):
                     version=loan.version,
                     starts_on=loan.starts_on,
                     ends_on=loan.ends_on,
-                    overdue=is_overdue_loan(loan, today),
                     origin_project_name=origin_project_names.get(origin_pid, ""),
+                    **loan_return_fields(loan, today),
                 )
                 if loan.status == "ACTIVE" and "return" in project["actions"]:
                     row["actions"] = ["return"]
@@ -1057,6 +1058,8 @@ def _audit_timeline(actor, row):
         "restored_on",
         "planned_restoration",
         "planned_ends_on",
+        "actual_returned_on",
+        "return_mode",
         "decided_at",
         "confirmed_at",
         "status",

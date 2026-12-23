@@ -155,44 +155,127 @@ def test_early_return_frees_only_following_dates(loan_roster, monkeypatch, withd
     assert pool(f) == ([] if withdraw else [published["result"]])
 
 
-def test_overdue_loan_stays_held_and_reminds_borrowing_side_once(loan_roster, monkeypatch):
+def test_overdue_loan_stays_held_and_reminds_three_parties_daily_at_10am(
+    loan_roster, settings, monkeypatch
+):
+    from datetime import datetime, time
+    from zoneinfo import ZoneInfo
+
+    from tests.granular_helpers import create_ready_actor
+
+    from .test_scheduling_workspace import ROOT, authenticated_client
+
     f = loan_roster
+    _, target_pa_person = create_ready_actor(settings, suffix="loan-target-pa")
     target_pa = ProjectRoleAssignment.objects.create(
-        project=f.target, person=f.pa_role.person, role="PA"
+        project=f.target, person=target_pa_person, role="PA"
     )
+    pmo_actor, pmo_person = create_ready_actor(settings, suffix="loan-pmo")
+    for code in (
+        "annotation.view_project",
+        "annotation.read_personnel_schedule",
+        "annotation.confirm_personnel_schedule",
+    ):
+        grant_operation(pmo_person, code, scope="all")
+
     confirmed = decide(f, request(f, release(f, starts_on=TODAY)))
     active = start(confirmed)
     loan_id, version = active["arrangement_id"], active["version"]
     assert start(confirmed)["status"] == "STALE"
     set_date(monkeypatch, TOMORROW)
     assert services.expire_personnel_loan(loan_id, version=version)["status"] == "NOT_DUE"
-    assert ("overdue_loan", loan_id, version) not in services.discover_personnel_jobs()
-    overdue_day = TOMORROW + timedelta(days=1)
-    set_date(monkeypatch, overdue_day)
-    # 当前借调到期不自动结束，须借入方主动归还。
+    assert not any(op == "overdue_loan" for op, _, _ in services.discover_personnel_jobs())
+
+    overdue_day1 = TOMORROW + timedelta(days=1)
+    # 1. 北京时间 10:00 之前（09:59）不触发当日超期催办。
+    before_10 = datetime.combine(overdue_day1, time(9, 59), ZoneInfo("Asia/Shanghai"))
+    monkeypatch.setattr(timezone, "now", lambda: before_10)
+    assert not any(op == "overdue_loan" for op, _, _ in services.discover_personnel_jobs())
     assert services.expire_personnel_loan(loan_id, version=version) == {
         "status": "BLOCKED",
         "version": version,
         "error_code": "RETURN_REQUIRED",
     }
+
+    # 2. 到达北京时间 10:00：向借入 PM/PA、原所属 PM/PA、PMO 发送第 1 天双通道催办。
+    set_date(monkeypatch, overdue_day1)
     jobs = services.discover_personnel_jobs()
     assert ("end_loan", loan_id, version) not in jobs
-    key = ("overdue_loan", loan_id, version)
-    assert key in jobs
-    assert services.run_personnel_job(*key)["status"] == "COMPLETE"
-    services.run_personnel_job(*key)
-    assert key not in services.discover_personnel_jobs()
+    day1_key = ("overdue_loan", loan_id, int(overdue_day1.strftime("%Y%m%d")))
+    assert day1_key in jobs
+    assert services.run_personnel_job(*day1_key)["status"] == "COMPLETE"
+    services.run_personnel_job(*day1_key)
+    assert day1_key not in services.discover_personnel_jobs()
     assert PersonnelArrangement.objects.get(pk=loan_id).status == "ACTIVE"
-    assert [row["person_id"] for row in staffing(f, overdue_day)] == [f.worker.pk]
+    assert [row["person_id"] for row in staffing(f, overdue_day1)] == [f.worker.pk]
     assert pool(f) == []
-    event = PersonnelScheduleEvent.objects.get(action="loan_overdue")
-    assert set(event.notices.values_list("person_id", flat=True)) == {
+
+    event_day1 = PersonnelScheduleEvent.objects.get(
+        event_key=f"loan_overdue:{loan_id}:{overdue_day1.isoformat()}"
+    )
+    assert set(event_day1.notices.values_list("person_id", flat=True)) == {
         f.receiver_person.pk,
         target_pa.person_id,
+        f.original_person.pk,
+        f.pa_role.person_id,
+        pmo_person.pk,
     }
-    # 通知用页面称谓“短期使用”，不再出现“借调”。
-    for title in event.notices.values_list("title", flat=True):
-        assert "短期使用已到期待归还" in title and "借调" not in title
+    for title in event_day1.notices.values_list("title", flat=True):
+        assert "短期使用超期未归还" in title and "已超期 1 天" in title and "借调" not in title
+
+    # 3. 次日（第 2 天）10:00 仍未归还：继续发送第 2 天催办，页面行展示 overdue_days=2。
+    overdue_day2 = overdue_day1 + timedelta(days=1)
+    set_date(monkeypatch, overdue_day2)
+    day2_key = ("overdue_loan", loan_id, int(overdue_day2.strftime("%Y%m%d")))
+    assert day2_key in services.discover_personnel_jobs()
+    assert services.run_personnel_job(*day2_key)["status"] == "COMPLETE"
+    event_day2 = PersonnelScheduleEvent.objects.get(
+        event_key=f"loan_overdue:{loan_id}:{overdue_day2.isoformat()}"
+    )
+    assert any("已超期 2 天" in t for t in event_day2.notices.values_list("title", flat=True))
+
+    roster_resp = authenticated_client(f.receiver).get(
+        ROOT + "rows", {"view": "roster", "project_id": f.target.pk}
+    )
+    assert roster_resp.status_code == 200
+    (borrowed_row,) = [r for r in roster_resp.json()["items"] if r["person_id"] == f.worker.pk]
+    assert (
+        borrowed_row["overdue"],
+        borrowed_row["overdue_days"],
+        borrowed_row["planned_ends_on"],
+        borrowed_row["actual_returned_on"],
+    ) == (True, 2, TOMORROW.isoformat(), None)
+
+    # 4. PMO 调用归还接口被拒绝，仅借入方手动归还成功并同时通知原 PM 与原项目 PA。
+    row = edit_row(f, {"result": active, "version": active["version"]})
+    pmo_refused = services.return_personnel_loans(pmo_actor, request_key="pmo-return", rows=[row])
+    assert pmo_refused[0]["error_code"] == "FORBIDDEN"
+
+    returned = return_loan(f, active)
+    assert returned["result"]["status"] == "RETURNED"
+    assert returned["result"]["actual_returned_on"] == overdue_day2.isoformat()
+    assert returned["result"]["return_mode"] == "MANUAL_RETURN"
+    ret_event = PersonnelScheduleEvent.objects.get(action="loan_returned")
+    assert {f.original_person.pk, f.pa_role.person_id} <= set(
+        ret_event.notices.values_list("person_id", flat=True)
+    )
+
+    req_resp = authenticated_client(f.receiver).get(
+        ROOT + "rows", {"view": "requests", "project_id": f.target.pk}
+    )
+    (ret_row,) = [r for r in req_resp.json()["items"] if r["arrangement_id"] == loan_id]
+    assert (
+        ret_row["overdue"],
+        ret_row["planned_ends_on"],
+        ret_row["actual_returned_on"],
+        ret_row["return_mode"],
+        ret_row["overdue_days"],
+    ) == (False, TOMORROW.isoformat(), overdue_day2.isoformat(), "MANUAL_RETURN", 2)
+
+    # 5. 第 3 天 10:00 自动停止催办。
+    set_date(monkeypatch, overdue_day2 + timedelta(days=1))
+    assert not any(op == "overdue_loan" for op, _, _ in services.discover_personnel_jobs())
+    assert PersonnelScheduleEvent.objects.filter(action="loan_overdue").count() == 2
     assert not PersonnelScheduleEvent.objects.filter(action="loan_ended").exists()
     assert not BusinessOperation.objects.filter(action="personnel_schedule.loan_ended").exists()
 
@@ -363,10 +446,19 @@ def test_current_borrowing_project_operator_can_finish_loan_after_reassignment(
     assert result["result"]["manager_id"] == f.receiver_person.pk
     assert result["version"] == plan["version"] + 1
     stored = PersonnelArrangement.objects.get(pk=original.pk)
+    expected_source = (
+        {
+            **original.source,
+            "actual_returned_on": TODAY.isoformat(),
+            "return_mode": "MANUAL_RETURN",
+        }
+        if action == "return"
+        else original.source
+    )
     assert (stored.actor_id, stored.manager_id, stored.source) == (
         f.receiver.pk,
         f.receiver_person.pk,
-        original.source,
+        expected_source,
     )
     event_action = f"loan_{expected_status.lower()}"
     event = PersonnelScheduleEvent.objects.get(action=event_action)
@@ -891,3 +983,118 @@ def test_worker_reports_incomplete_legacy_plan_without_recording_a_transition(
     loan.refresh_from_db()
     assert loan.status == status
     assert not PersonnelScheduleEvent.objects.filter(action__startswith="loan_").exists()
+
+
+def test_origin_project_ended_return_and_unreturned_loan_transfer_block_notices(
+    loan_roster, settings, monkeypatch
+):
+    """PRD 案例 11② & 12：前笔借调未还阻断后续换项并通知三方；原项目已结束归还发无项目提醒。"""
+    from tests.granular_helpers import create_ready_actor
+
+    from modules.annotation.use_cases import personnel_transfers
+
+    f = loan_roster
+    third_actor, third_pm = create_ready_actor(settings, suffix="case12-target-pm")
+    for action in ("request", "read"):
+        grant_operation(third_pm, f"annotation.{action}_personnel_schedule", scope="self")
+    third_project = Project.objects.create(
+        project_code="CASE12-P",
+        project_name="后续预约换项项目",
+        customer=f.source.customer,
+        pm=third_pm,
+        status="OPERATING",
+    )
+    _, pmo_person = create_ready_actor(settings, suffix="case12-pmo")
+    for code in (
+        "annotation.view_project",
+        "annotation.read_personnel_schedule",
+        "annotation.confirm_personnel_schedule",
+    ):
+        grant_operation(pmo_person, code, scope="all")
+
+    published = release(f, starts_on=TODAY)
+    active = start(decide(f, request(f, published, ends_on=TODAY)))
+
+    # 模拟历史已确认的后续预约换项：生效日到达时因前笔借调未归还而挂起 AWAITING_RETURN 并通知三方。
+    later_day = TODAY + timedelta(days=2)
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            personnel_transfers, "find_secondment_conflict", lambda *a, **kw: (None, None)
+        )
+        t_pending = services.request_personnel_transfers(
+            third_actor,
+            request_key="case12-transfer-req",
+            rows=[
+                request_row(
+                    f,
+                    published,
+                    project_id=third_project.pk,
+                    represented_pm_id=third_pm.pk,
+                    starts_on=later_day,
+                )
+            ],
+        )[0]
+        t_confirmed = services.decide_personnel_transfers(
+            f.original,
+            request_key="case12-transfer-ok",
+            rows=[decision_row(f, t_pending)],
+        )[0]
+    assert t_confirmed["status"] == "SUCCEEDED"
+
+    set_date(monkeypatch, later_day)
+    transfer_id = t_confirmed["result"]["arrangement_id"]
+    blocked = services.run_personnel_job("transfer", transfer_id, t_confirmed["version"])
+    assert (blocked["status"], blocked["error_code"]) == ("BLOCKED", "AWAITING_RETURN")
+    block_event = PersonnelScheduleEvent.objects.get(action="transfer_blocked_return")
+    assert {
+        f.original_person.pk,
+        f.receiver_person.pk,
+        third_pm.pk,
+        pmo_person.pk,
+    } <= set(block_event.notices.values_list("person_id", flat=True))
+
+    # 借入方手动归还时原项目已终态结束：立即推送原项目已结束提醒给原 PM、原项目 PA 及 PMO。
+    f.source.status = "CANCELLED"
+    f.source.save(update_fields=["status"])
+    returned = return_loan(f, active, key="case11-ended-return")
+    assert returned["result"]["status"] == "RETURNED"
+    ended_event = PersonnelScheduleEvent.objects.get(action="return_origin_project_ended")
+    assert {f.original_person.pk, f.pa_role.person_id, pmo_person.pk} <= set(
+        ended_event.notices.values_list("person_id", flat=True)
+    )
+
+
+def test_monthly_attendance_roster_includes_active_overdue_and_returned_secondments(
+    loan_roster, monkeypatch
+):
+    """月度出勤名册覆盖借入中、超期未归还及归还当月的 SECONDMENT 人员，归还次月起自动移出。"""
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo
+
+    from modules.annotation.attendance_roster import roster_snapshot
+
+    f = loan_roster
+    nov_start = date(2026, 11, 20)
+    nov_planned_end = date(2026, 11, 25)
+    dec_return_day = date(2026, 12, 5)
+    set_date(monkeypatch, nov_start)
+    published = release(f, starts_on=nov_start)
+    active = start(decide(f, request(f, published, starts_on=nov_start, ends_on=nov_planned_end)))
+
+    # 12 月 3 日仍超期未归还：借入项目 11 月与 12 月的出勤名册均包含该借入人员。
+    dec_3_ts = datetime(2026, 12, 3, 12, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
+    nov_keys = {r["person_id"] for r in roster_snapshot(f.target, dec_3_ts, date(2026, 11, 1))}
+    dec_keys = {r["person_id"] for r in roster_snapshot(f.target, dec_3_ts, date(2026, 12, 1))}
+    assert f.worker.pk in nov_keys
+    assert f.worker.pk in dec_keys
+
+    # 12 月 5 日手动归还后：12 月名册仍保留，次年 1 月名册不再包含。
+    set_date(monkeypatch, dec_return_day)
+    assert return_loan(f, active)["result"]["status"] == "RETURNED"
+    jan_10_ts = datetime(2027, 1, 10, 12, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
+    dec_after_keys = {
+        r["person_id"] for r in roster_snapshot(f.target, jan_10_ts, date(2026, 12, 1))
+    }
+    jan_keys = {r["person_id"] for r in roster_snapshot(f.target, jan_10_ts, date(2027, 1, 1))}
+    assert f.worker.pk in dec_after_keys
+    assert f.worker.pk not in jan_keys

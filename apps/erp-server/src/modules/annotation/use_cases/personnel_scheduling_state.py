@@ -385,6 +385,47 @@ def is_overdue_loan(plan, day=None):
     )
 
 
+def loan_return_fields(plan, day=None) -> dict:
+    """Return planned/actual return dates, return_mode, overdue flag, and overdue_days for loans."""
+    if plan.kind != "SECONDMENT":
+        return {}
+    today = day or schedule_today()
+    source = source_dict(plan.source)
+    raw_planned = source.get("planned_ends_on")
+    planned = None
+    if isinstance(raw_planned, (str, date)) and raw_planned:
+        with suppress(ValueError):
+            planned = schedule_date(raw_planned)
+    if planned is None:
+        planned = plan.ends_on
+    raw_actual = source.get("actual_returned_on")
+    actual = None
+    if isinstance(raw_actual, (str, date)) and raw_actual:
+        with suppress(ValueError):
+            actual = schedule_date(raw_actual)
+    if actual is None and plan.status in {"RETURNED", "ENDED"}:
+        actual = plan.ends_on
+    return_mode = str(source.get("return_mode") or "")
+    if not return_mode:
+        if "historical_evidence" in source and plan.status == "ENDED":
+            return_mode = "HISTORICAL_BACKFILL"
+        elif plan.status == "RETURNED":
+            return_mode = "MANUAL_RETURN"
+    overdue = is_overdue_loan(plan, today)
+    overdue_days = None
+    if overdue and planned is not None and today > planned:
+        overdue_days = (today - planned).days
+    elif actual is not None and planned is not None and actual > planned:
+        overdue_days = (actual - planned).days
+    return {
+        "overdue": overdue,
+        "planned_ends_on": planned,
+        "actual_returned_on": actual,
+        "return_mode": return_mode,
+        "overdue_days": overdue_days,
+    }
+
+
 def active_memberships(person_id):
     return ProjectMember.objects.filter(
         person_id=person_id,

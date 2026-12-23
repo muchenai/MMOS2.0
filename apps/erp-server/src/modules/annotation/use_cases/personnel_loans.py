@@ -68,6 +68,9 @@ def _loan_details(loan):
             "confirmed_at",
         )
     }
+    for optional_key in ("actual_returned_on", "return_mode"):
+        if loan.source.get(optional_key):
+            details[optional_key] = loan.source[optional_key]
     details.update({k: v for k, v in loan.source.items() if k.startswith("handling_")})
     if "historical_evidence" in loan.source:
         details["historical_evidence_ids"] = [
@@ -320,6 +323,9 @@ def _apply_decision(
     if approved:
         loan.source["confirmed_at"] = decided_at
         if historical_basis is not None:
+            loan.source["return_mode"] = "HISTORICAL_BACKFILL"
+            if approval_status == "ENDED" and loan.ends_on is not None:
+                loan.source["actual_returned_on"] = loan.ends_on.isoformat()
             loan.source["historical_confirmation"] = {
                 "actor_id": item.request.actor_id,
                 "represented_pm_id": represented_pm_id,
@@ -411,17 +417,48 @@ def _finish_loans(actor, request_key, rows, *, action):
                 raise SchedulingConflict("FOLLOWING_PLAN_EXISTS", current_version=loan.version)
             loan.status = "RETURNED"
             loan.ends_on = today
+            loan.source = {
+                **loan.source,
+                "actual_returned_on": today.isoformat(),
+                "return_mode": "MANUAL_RETURN",
+            }
         else:
             raise SchedulingConflict("INVALID_STATE", current_version=loan.version)
         loan.version += 1
-        loan.save(update_fields=["status", "ends_on", "version"])
-        return _save_loan(
+        loan.save(update_fields=["status", "ends_on", "version", "source"])
+        result = _save_loan(
             item,
             loan,
             f"loan_{loan.status.lower()}",
             represented_pm_id=row["represented_pm_id"],
             before=before,
         )
+        if loan.status == "RETURNED":
+            origin_pid = handling_project(loan)
+            origin_project = Project.objects.filter(pk=origin_pid).first() if origin_pid else None
+            origin_ended = origin_project is None
+            if origin_project is not None:
+                try:
+                    require_work_project(origin_project, schedule_today())
+                except (SchedulingConflict, SchedulingVerificationRequired):
+                    origin_ended = True
+            if origin_ended:
+                from .personnel_notices import system_event
+
+                origin_pm_id = loan.source.get("handling_pm_id") or loan.source.get(
+                    "original_pm_id"
+                )
+                system_event(
+                    f"return_origin_project_ended:{loan.pk}:{loan.version}",
+                    "return_origin_project_ended",
+                    {
+                        **arrangement_snapshot(loan),
+                        "original_pm_id": origin_pm_id,
+                        "original_project_id": origin_pid,
+                    },
+                    origin_pm_id,
+                )
+        return result
 
     return scheduling_operation(
         actor, request_key, f"loan_{action}", rows, authorize, apply, authorize_row=authorize_row
@@ -506,8 +543,14 @@ def _run_loan_plan(arrangement_id, version, *, start):
         return {**blocked, "error_code": "FORBIDDEN"}
     before = {**arrangement_snapshot(loan), **_loan_details(loan)}
     loan.status = "ACTIVE" if start else "ENDED"
+    if not start and "historical_evidence" in loan.source:
+        loan.source = {
+            **loan.source,
+            "return_mode": "HISTORICAL_BACKFILL",
+            "actual_returned_on": loan.ends_on.isoformat(),
+        }
     loan.version += 1
-    loan.save(update_fields=["status", "version"])
+    loan.save(update_fields=["status", "version", "source"])
     return record_arrangement_change(
         item,
         loan,

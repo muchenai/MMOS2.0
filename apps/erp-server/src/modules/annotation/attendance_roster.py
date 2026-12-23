@@ -115,14 +115,15 @@ def roster_snapshot(project, submitted_at, month=None):
                 reason=reason,
             )
     # 排班名册可只建 WORK 安排、不建 ProjectMember；调配等建的成员记录角色为空。
-    # 与成员同口径：本月有重叠、且在提交时已开始的 WORK 安排同样是在项目上的证据。
+    # 本月有重叠、且在提交时已开始的 WORK 或 SECONDMENT（含超期未归还）同样是在项目上的证据。
+    submitted_day = submitted_at.astimezone(SHANGHAI).date()
     works = (
         PersonnelArrangement.objects.filter(
             project=project,
             kind="WORK",
             status__in=("ACTIVE", "ENDED"),
             starts_on__lt=next_month,
-            starts_on__lte=submitted_at.astimezone(SHANGHAI).date(),
+            starts_on__lte=submitted_day,
         )
         .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=month))
         .select_related("person")
@@ -131,6 +132,24 @@ def roster_snapshot(project, submitted_at, month=None):
     for work in works:
         if not result.get(f"person:{work.person_id}", {}).get("roles"):
             add_person(work.person, WORK_ROLE)
+    secondment_end_filter = Q(ends_on__isnull=True) | Q(ends_on__gte=month)
+    if submitted_day >= month:
+        secondment_end_filter |= Q(status="ACTIVE") & ~Q(source__has_key="historical_evidence")
+    secondments = (
+        PersonnelArrangement.objects.filter(
+            project=project,
+            kind="SECONDMENT",
+            status__in=("ACTIVE", "RETURNED", "ENDED"),
+            starts_on__lt=next_month,
+            starts_on__lte=submitted_day,
+        )
+        .filter(secondment_end_filter)
+        .select_related("person")
+        .order_by("pk")
+    )
+    for loan in secondments:
+        if not result.get(f"person:{loan.person_id}", {}).get("roles"):
+            add_person(loan.person, WORK_ROLE)
     # 任一来源给出角色即可；空角色的成员记录不能抹掉其他来源已确认的角色。
     for item in result.values():
         if not item["roles"]:

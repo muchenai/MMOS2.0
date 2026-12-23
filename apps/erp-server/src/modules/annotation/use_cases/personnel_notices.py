@@ -48,6 +48,9 @@ SYSTEM_ACTIONS = {
     "rest_started",
     "rest_resumed",
     "rest_corrected",
+    "loan_overdue",
+    "return_origin_project_ended",
+    "transfer_blocked_return",
     "manager_sync_blocked",
     "historical_transfer_hr_review",
     "settlement_exceeds_attendance",
@@ -74,7 +77,9 @@ LABELS = {
     "loan_returned": "短期使用已归还",
     "loan_started": "短期使用已开始",
     "loan_ended": "短期使用已结束",
-    "loan_overdue": "短期使用已到期待归还",
+    "loan_overdue": "短期使用超期未归还",
+    "return_origin_project_ended": "原项目已结束，归还人员当前无在项项目请重新安排",
+    "transfer_blocked_return": "前笔短期使用超期未归还，预约长期使用已挂起待归还后生效",
     "transfer_activated": "长期使用已生效",
     "rest_started": "调休已开始",
     "rest_planned": "调休计划已确认",
@@ -325,12 +330,20 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
         "transfer_requested",
         "loan_requested",
         "release_due",
-        "loan_returned",
         "transfer_changed",
         "transfer_cancelled",
         "loan_cancelled",
     }:
         recipients = {original}
+    elif action == "loan_returned":
+        recipients = {original}
+        origin_pid = data.get("handling_project_id") or data.get("original_project_id")
+        if origin_pid:
+            recipients.update(
+                ProjectRoleAssignment.objects.filter(project_id=origin_pid, role="PA").values_list(
+                    "person_id", flat=True
+                )
+            )
     elif action in {
         "transfer_confirmed",
         "loan_confirmed",
@@ -342,14 +355,33 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
     elif action in {"loan_ended", "route_changed"}:
         recipients = {original, receiver}
     elif action == "loan_overdue":
-        # 到期不自动结束：提醒借入 PM 和借入项目的 PA 主动归还。
-        recipients = {receiver}
+        # 2.12.1：每日 10:00 向借入 PM/PA、原所属 PM/PA 及 PMO 发送双通道持续催办。
+        recipients = {receiver, original} | resolve_coordinators()
         recipients.update(Project.objects.filter(pk=project).values_list("pm_id", flat=True))
         recipients.update(
             ProjectRoleAssignment.objects.filter(project_id=project, role="PA").values_list(
                 "person_id", flat=True
             )
         )
+        origin_pid = data.get("handling_project_id") or data.get("original_project_id")
+        if origin_pid:
+            recipients.update(Project.objects.filter(pk=origin_pid).values_list("pm_id", flat=True))
+            recipients.update(
+                ProjectRoleAssignment.objects.filter(project_id=origin_pid, role="PA").values_list(
+                    "person_id", flat=True
+                )
+            )
+    elif action == "return_origin_project_ended":
+        recipients = {original} | resolve_coordinators()
+        origin_pid = data.get("handling_project_id") or data.get("original_project_id")
+        if origin_pid:
+            recipients.update(
+                ProjectRoleAssignment.objects.filter(project_id=origin_pid, role="PA").values_list(
+                    "person_id", flat=True
+                )
+            )
+    elif action == "transfer_blocked_return":
+        recipients = {original, receiver, data.get("borrowing_pm_id")} | resolve_coordinators()
     elif action in {
         "settlement_exceeds_attendance",
         "output_without_clockin",
@@ -405,11 +437,15 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
         recipients.update(Project.objects.filter(pk=project).values_list("pm_id", flat=True))
     proxy = active_person_id(event.actor) if event.actor_id and not system else None
     represented = event.represented_pm_id
+    if action == "loan_returned" and proxy and proxy != original:
+        recipients.discard(proxy)
     if proxy and proxy != represented and action != "roster_confirmed":
         recipients.add(represented)
     else:
         proxy = None
     label = LABELS.get(action, "人员调配事项已处理")
+    if action == "loan_overdue" and data.get("loan_subtype") == "PLANNED_REST_BORROW":
+        label = "预计调休领用超期未归还"
     worker_name = (
         (Person.objects.filter(pk=worker).values_list("name", flat=True).first() or "").strip()
         if worker
@@ -459,16 +495,57 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
             data["error_code"], str(data["error_code"])
         )
         title += f" · {reason_text}"
-    proxy_name = Person.objects.get(pk=proxy).name if proxy else ""
-    for person_id in recipients - {None}:
-        origin_project = data.get("handling_project_id") or data.get("original_project_id")
-        target = schedule_target(
-            case_id=data.get("case_id"),
-            arrangement_id=data.get("arrangement_id"),
-            project_id=(origin_project if person_id == original and origin_project else project),
-            intern=action.startswith("rest_"),
-            view="cases" if action == "coordination" and data.get("summary") else "",
+    if action == "loan_overdue" and data.get("overdue_days"):
+        planned_end = data.get("planned_ends_on") or data.get("ends_on") or ""
+        title += (
+            f" · 预计归还 {planned_end}，已超期 {data['overdue_days']} 天，请借入方尽快办理归还"
         )
+    proxy_name = Person.objects.get(pk=proxy).name if proxy else ""
+    origin_project = data.get("handling_project_id") or data.get("original_project_id")
+    origin_pa_ids = (
+        set(
+            ProjectRoleAssignment.objects.filter(project_id=origin_project, role="PA").values_list(
+                "person_id", flat=True
+            )
+        )
+        if origin_project
+        else set()
+    )
+    target_operator_ids = {receiver}
+    if project:
+        target_operator_ids.update(
+            ProjectRoleAssignment.objects.filter(project_id=project, role="PA").values_list(
+                "person_id", flat=True
+            )
+        )
+    for person_id in recipients - {None}:
+        if (
+            action == "transfer_blocked_return"
+            and person_id == data.get("borrowing_pm_id")
+            and person_id not in {original, receiver}
+            and data.get("blocking_loan_id")
+            and data.get("borrowing_project_id")
+        ):
+            target = schedule_target(
+                arrangement_id=data["blocking_loan_id"],
+                project_id=data["borrowing_project_id"],
+                view="requests",
+            )
+        else:
+            use_origin = bool(
+                origin_project
+                and (
+                    person_id == original
+                    or (person_id in origin_pa_ids and person_id not in target_operator_ids)
+                )
+            )
+            target = schedule_target(
+                case_id=data.get("case_id"),
+                arrangement_id=data.get("arrangement_id"),
+                project_id=origin_project if use_origin else project,
+                intern=action.startswith("rest_"),
+                view="cases" if action == "coordination" and data.get("summary") else "",
+            )
         message = (f"{proxy_name}已代办 · " if proxy and person_id == represented else "") + title
         notice, created = PersonnelScheduleNotice.objects.get_or_create(
             event=event,
