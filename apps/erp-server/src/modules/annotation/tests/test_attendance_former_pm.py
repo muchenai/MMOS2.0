@@ -183,3 +183,117 @@ def test_departed_former_pm_is_not_offered_as_a_submission_owner(reassigned):
     assert f.old_pm.pk in set(
         owner_ids(f.pa_actor, NOVEMBER, submit=False).values_list("pk", flat=True)
     )
+
+
+def test_partial_pa_cannot_submit_online_full_month_missing_former_pm_project(
+    reassigned, settings, monkeypatch
+):
+    """M4：局部 PA 仅负责前任 PM 的部分项目时，不得绕过完整月表权限校验提交 ONLINE 整表。"""
+    from django.core.exceptions import PermissionDenied
+
+    from modules.annotation import services
+    from modules.annotation.use_cases import attendance_month_changes as changes
+    from modules.integration import services as integration
+
+    f = reassigned
+    current_project = models.Project.objects.create(
+        project_code="FPM-CUR",
+        project_name="Old PM Still Owns",
+        customer=f.project.customer,
+        pm=f.old_pm,
+    )
+    partial_pa_actor, partial_pa = create_ready_actor(settings, suffix="partial-pa")
+    grant_operation(partial_pa, "annotation.view_monthly_attendance", "self")
+    grant_operation(partial_pa, "annotation.submit_monthly_attendance", "self")
+    current_project.role_assignments.create(person=partial_pa, role="PA")
+
+    now = datetime(2026, 11, 20, 10, tzinfo=ZoneInfo("Asia/Shanghai"))
+    locator = integration.ProjectTableLocator("SHEETS", "synthetic-doc", "sheet")
+    monkeypatch.setattr(changes, "attendance_now", lambda real_now=None: now)
+    monkeypatch.setattr(integration, "resolve_project_table_source", lambda url: locator)
+    monkeypatch.setattr(changes, "enqueue_attendance_month_change", lambda *args: None)
+
+    payload = {
+        "owner_pm_id": f.old_pm.pk,
+        "month": "2026-11",
+        "idempotency_key": uuid4(),
+        "source_url": "https://example.feishu.cn/sheets/doc?sheet=tab",
+    }
+    with pytest.raises(PermissionDenied, match="完整月表需要全部归集对象的提报权限"):
+        services.create_attendance_month_change(partial_pa_actor, payload)
+
+    # 覆盖全部归集对象（包含前任 PM 任期项目）时，完整月表提报正常创建。
+    created = services.create_attendance_month_change(
+        f.old_actor, {**payload, "idempotency_key": uuid4()}
+    )
+    assert created["status"] == "QUEUED"
+
+
+def test_hr_left_former_pm_blocked_for_submit_but_kept_in_month_owners_for_history_view(
+    reassigned,
+):
+    """M4：HR 审批离职（status=ACTIVE, employment_status=LEFT）的前任 PM 不可提报，
+    但历史月份已有出勤记录时，兼具查看和提报权限的 PA 仍可在 month_owners 选到查看。"""
+    from django.core.exceptions import PermissionDenied
+
+    from modules.annotation.attendance_month_queries import month_owners
+
+    f = reassigned
+    f.old_pm.employment_status = "LEFT"
+    f.old_pm.save(update_fields=["employment_status"])
+
+    with pytest.raises(PermissionDenied):
+        authorized_targets(f.pa_actor, f.old_pm.pk, NOVEMBER, submit=True)
+    assert f.old_pm.pk not in _owners(f.pa_actor, NOVEMBER)
+    assert f.old_pm.pk not in {
+        item["id"] for item in month_owners(f.pa_actor, {"month": "2026-11"})["items"]
+    }
+
+    october = models.AttendanceMonth.objects.create(owner_pm=f.old_pm, month=OCTOBER)
+    assert october.pk not in _submittable(f.pa_actor)
+    assert f.old_pm.pk in {
+        item["id"] for item in month_owners(f.pa_actor, {"month": "2026-10"})["items"]
+    }
+
+
+def test_former_pm_is_included_in_split_month_project_roster_for_self_reporting(
+    reassigned, monkeypatch
+):
+    """M4：拆分月改派后，前任 PM 虽不再是 project.pm 且无成员行，仍留在名册内便于填报本人出勤。"""
+    from modules.annotation import attendance_month_queries as queries
+
+    f = reassigned
+    # 当月（11-20）与次月窗口（12-02 填报 11 月）名册均包含前任 PM 与新 PM。
+    for now in (
+        datetime(2026, 11, 20, 10, tzinfo=ZoneInfo("Asia/Shanghai")),
+        datetime(2026, 12, 2, 10, tzinfo=ZoneInfo("Asia/Shanghai")),
+    ):
+        monkeypatch.setattr(queries, "attendance_now", lambda now=now: now)
+        roster = queries.month_roster(
+            f.old_actor,
+            {
+                "owner_pm_id": f.old_pm.pk,
+                "month": "2026-11",
+                "target_type": "PROJECT",
+                "target_id": f.project.pk,
+            },
+        )["items"]
+        by_id = {item["person_id"]: item for item in roster}
+        assert f.old_pm.pk in by_id and "PM" in by_id[f.old_pm.pk]["roles"]
+        assert f.new_pm.pk in by_id and "PM" in by_id[f.new_pm.pk]["roles"]
+
+    # 12 月已不在前任 PM 任期内：12 月名册不再包含前任 PM。
+    dec_now = datetime(2026, 12, 2, 10, tzinfo=ZoneInfo("Asia/Shanghai"))
+    monkeypatch.setattr(queries, "attendance_now", lambda: dec_now)
+    dec_roster = queries.month_roster(
+        f.new_actor,
+        {
+            "owner_pm_id": f.new_pm.pk,
+            "month": "2026-12",
+            "target_type": "PROJECT",
+            "target_id": f.project.pk,
+        },
+    )["items"]
+    dec_ids = {item["person_id"] for item in dec_roster}
+    assert f.new_pm.pk in dec_ids
+    assert f.old_pm.pk not in dec_ids

@@ -7,8 +7,11 @@ from django.db.models import F, Q
 from modules.hr.models import Person
 
 from .attendance_clock import SHANGHAI
-from .models import PersonnelArrangement, ProjectMember
+from .attendance_pm_tenure import month_end, recorded_pm_history
+from .models import PersonnelArrangement, Project, ProjectMember
 from .project_roles import role_owners
+from .use_cases.operations.manager_periods import manager_segments
+from .use_cases.operations.periods import DateRange
 
 # 排班 WORK 安排没有项目角色；只在本人没有更具体角色时按项目成员计入。
 WORK_ROLE = "MEMBER"
@@ -56,8 +59,21 @@ def roster_snapshot(project, submitted_at, month=None):
         (project.mentor_pm_id, "MENTOR_PM"),
     ]
     owners.extend(role_owners(project))
-    if month != submitted_at.astimezone(SHANGHAI).date().replace(day=1):
+    submitted_day = submitted_at.astimezone(SHANGHAI).date()
+    if month != submitted_day.replace(day=1):
         owners = []
+    # 有已核实 PM 任期记录的项目，把任期覆盖本月（且不晚于提交日）的各任 PM 纳入名册，
+    # 使拆分月的前任 PM 能填报本人出勤；无任期记录的项目保持历史月不推断当前负责人的口径。
+    history_projects, _ = recorded_pm_history([project.pk])
+    if project.pk in history_projects:
+        cutoff = min(month_end(month), submitted_day)
+        if cutoff >= month:
+            for segment in manager_segments(
+                Project.objects.filter(pk=project.pk).only("pk", "pm_id"),
+                DateRange(month, cutoff),
+            ).get(project.pk, ()):
+                if segment.manager_id is not None:
+                    owners.append((segment.manager_id, "PM"))
     people = {p.pk: p for p in Person.objects.filter(pk__in=[p for p, r in owners if p])}
     for pk, role in owners:
         if pk in people:

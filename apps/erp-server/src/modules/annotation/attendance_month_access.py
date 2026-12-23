@@ -7,6 +7,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 
 from modules.hr.models import Person
+from modules.hr.services import is_current_employee
 from modules.iam.services import business_permissions_enabled, project_authorization_summary
 
 from .attendance_access import SUBMIT, VIEW, authorization
@@ -51,7 +52,7 @@ def authorized_targets(actor, owner_pm_id, month, *, submit=False):
     fresh, scopes, person_id = month_authorization(actor)
     owner = get_object_or_404(Person, pk=owner_pm_id)
     month = month_value(month)
-    if submit and (owner.status != "ACTIVE" or owner.person_type != "INTERNAL"):
+    if submit and not is_current_employee(owner, allow_leaving=True):
         raise PermissionDenied
     code = SUBMIT if submit else VIEW
     scope = scopes.get(code, "none")

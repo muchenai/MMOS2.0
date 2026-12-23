@@ -9,6 +9,7 @@ from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
 
 from modules.hr.models import EmploymentAssignment, Person
+from modules.hr.services import current_employee_q
 
 from .attendance_access import SUBMIT, VIEW
 from .attendance_clock import SHANGHAI, attendance_now
@@ -99,10 +100,10 @@ def owner_ids(actor, month, *, submit=False):
     for project_id in pa_with_history:
         former_owners |= tenure.managers(project_id, month)
     if submit and former_owners:
-        # 与提交时的负责人校验一致：已离职或非内部人员不再列为可提交的负责人。
+        # 与提交时的负责人校验一致：按 hr 统一在职口径排除已离职、停用、待入职或非内部人员。
         former_owners = set(
             Person.objects.filter(
-                pk__in=former_owners, status="ACTIVE", person_type="INTERNAL"
+                current_employee_q(allow_leaving=True), pk__in=former_owners
             ).values_list("pk", flat=True)
         )
     return (
@@ -120,8 +121,22 @@ def owner_ids(actor, month, *, submit=False):
 def month_owners(actor, params):
     month = month_value(params["month"])
     offset, limit = pagination(params)
-    submit = month_authorization(actor)[1].get(SUBMIT, "none") != "none"
-    query = Person.objects.filter(pk__in=owner_ids(actor, month, submit=submit)).order_by("pk")
+    _, scopes, _ = month_authorization(actor)
+    can_read = scopes.get(VIEW, "none") != "none"
+    can_submit = scopes.get(SUBMIT, "none") != "none"
+    if can_read and can_submit:
+        ids = set(owner_ids(actor, month, submit=True).values_list("pk", flat=True))
+        # 兼具查看与提报权限时，保留本月已有出勤记录的只读历史负责人（如已离职的前任 PM）。
+        ids |= set(
+            AttendanceMonth.objects.filter(
+                month=month, owner_pm_id__in=owner_ids(actor, month, submit=False)
+            ).values_list("owner_pm_id", flat=True)
+        )
+        query = Person.objects.filter(pk__in=ids).order_by("pk")
+    else:
+        query = Person.objects.filter(pk__in=owner_ids(actor, month, submit=can_submit)).order_by(
+            "pk"
+        )
     return dict(
         items=[
             dict(id=p.pk, name=p.name, employee_no=p.employee_no or "", code=p.employee_no or "")
@@ -250,7 +265,7 @@ def _former_pm_effectives(query, person, pa_projects):
     """前任 PM 在自己任期覆盖月份里提交的项目记录：负责人本人和该项目 PA 可见。"""
     triples = set(
         query.filter(project__isnull=False)
-        .exclude(project__pm_id=F("month__owner_pm_id"))
+        .filter(Q(project__pm_id__isnull=True) | ~Q(project__pm_id=F("month__owner_pm_id")))
         .filter(Q(month__owner_pm_id=person) | Q(project_id__in=pa_projects))
         .values_list("month__owner_pm_id", "project_id", "month__month")
         .distinct()
@@ -325,8 +340,7 @@ def submittable_months(actor, query):
         _implicit_submission=Exists(implicit), _explicit_submission=Exists(responsibility)
     ).filter(
         Q(_implicit_submission=True) | Q(_explicit_submission=True) | former_pm,
-        owner_pm__status="ACTIVE",
-        owner_pm__person_type="INTERNAL",
+        current_employee_q(allow_leaving=True, prefix="owner_pm__"),
     )
 
 
@@ -374,7 +388,12 @@ def month_list(actor, params):
         own = Q(owner_pm_id=person) if scopes.get(VIEW) in {"self", "all"} else Q(pk__in=[])
         accessible = Q(pk__in=visible.values("month_id")) | own
         if person and scopes.get(SUBMIT) in {"self", "all"}:
-            metadata = submittable_months(actor, AttendanceMonth.objects.all()).values("pk")
+            submittable_base = AttendanceMonth.objects.all()
+            if selected:
+                submittable_base = submittable_base.filter(month=selected)
+            if params.get("owner_pm_id"):
+                submittable_base = submittable_base.filter(owner_pm_id=params["owner_pm_id"])
+            metadata = submittable_months(actor, submittable_base).values("pk")
             accessible |= Q(pk__in=metadata)
         query = query.filter(accessible)
     if params.get("owner_pm_id"):

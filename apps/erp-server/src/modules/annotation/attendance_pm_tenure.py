@@ -51,10 +51,15 @@ def recorded_pm_history(project_ids):
 
     没有任期记录的项目只按当前 PM 计，不会产生前任 PM，调用方可直接跳过。
     """
+    project_ids = set(project_ids)
+    if not project_ids:
+        return set(), set()
     rows = SchedulingProjectManagerPeriod.objects.filter(
         project_id__in=project_ids, evidence__verified=True
     )
     projects = set(rows.values_list("project_id", flat=True))
+    if not projects:
+        return set(), set()
     people = set(rows.filter(superseded_at__isnull=True).values_list("manager_id", flat=True))
     for snapshot in rows.filter(evidence__source_system="project_pm_change").values_list(
         "evidence__snapshot", flat=True
