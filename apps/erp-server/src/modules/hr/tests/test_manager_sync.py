@@ -267,6 +267,23 @@ def test_update_person_manager_refuses_new_segment_over_conflicting_projection(
     )
 
 
+def test_unchanged_manager_is_not_blocked_by_projection_conflict(hr_company_fixture):
+    """同一 PM 内的正式换项不改直属经理：即使任职与投影不一致也照常生效，不永久卡住。"""
+    f = hr_company_fixture
+    f.assignment.employment_type = "STUDENT_INTERN"
+    f.assignment.save(update_fields=["employment_type"])
+
+    result = services.update_person_manager_for_project_transfer(
+        f.actor,
+        f.worker.pk,
+        manager_id=f.old_manager.pk,
+        effective_date=date(2026, 12, 8),
+        transfer_id=511,
+    )
+
+    assert result["changed"] is False
+
+
 def test_update_person_manager_on_the_segment_start_day_stays_in_place(hr_company_fixture):
     f = hr_company_fixture
     f.assignment.effective_from = date(2026, 6, 1)

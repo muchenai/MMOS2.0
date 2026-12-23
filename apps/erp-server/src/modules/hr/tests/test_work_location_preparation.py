@@ -276,6 +276,79 @@ def test_onboarding_location_fills_hire_segment_and_later_manager_only_segments(
     assert person.work_location_ref_id == location.pk
 
 
+def _hire_with_assignment(person, hire_date):
+    manager = Person.objects.create(name="入职经理", company_id=person.company_id)
+    person.manager = manager
+    person.hire_date = hire_date
+    person.save(update_fields=["manager", "hire_date"])
+    EmploymentAssignment.objects.filter(person=person).update(
+        manager=manager, effective_from=hire_date
+    )
+    return EmploymentAssignment.objects.get(person=person)
+
+
+def test_onboarding_location_still_fills_after_same_day_correction(prepared):
+    """入职当天 HR 更正任职（当天被替换的记录不在链上），与原先一样可以补录。"""
+    from modules.hr.use_cases.assignment_write import replace_assignment
+
+    user, person, location = prepared
+    hire = _hire_with_assignment(person, timezone.localdate())
+    person.job_level = "P6"
+    person.save(update_fields=["job_level"])
+    corrected = replace_assignment(
+        actor=None,
+        person=person,
+        current=hire,
+        company=hire.company,
+        department=hire.organization,
+        position=hire.position,
+        manager=hire.manager,
+        date=hire.effective_from,
+        reason="入职当天更正职级",
+    )
+    onboarding = PendingOnboarding.objects.create(person=person, work_location=location)
+
+    services.apply_onboarding_work_location(user, onboarding.pk, {"expected_version": 0})
+
+    corrected.refresh_from_db()
+    hire.refresh_from_db()
+    assert corrected.work_location_id == location.pk
+    assert hire.work_location_id is None
+
+
+def test_onboarding_location_rejects_chain_with_changed_facts(prepared):
+    from datetime import timedelta
+
+    from modules.hr.use_cases.assignment_write import replace_assignment
+
+    user, person, location = prepared
+    hire = _hire_with_assignment(person, timezone.localdate() - timedelta(days=10))
+    person.job_level = "P6"
+    person.save(update_fields=["job_level"])
+    later = replace_assignment(
+        actor=None,
+        person=person,
+        current=hire,
+        company=hire.company,
+        department=hire.organization,
+        position=hire.position,
+        manager=hire.manager,
+        date=timezone.localdate() - timedelta(days=3),
+        reason="职级调整",
+    )
+    onboarding = PendingOnboarding.objects.create(person=person, work_location=location)
+
+    with pytest.raises(HttpError) as exc:
+        services.apply_onboarding_work_location(user, onboarding.pk, {"expected_version": 0})
+
+    assert exc.value.status_code == 409
+    assert "当前任职不是地点为空的入职任职" in str(exc.value.message)
+    hire.refresh_from_db()
+    later.refresh_from_db()
+    assert hire.work_location_id is None
+    assert later.work_location_id is None
+
+
 def test_onboarding_location_registration_requires_complete_assignment(prepared):
     user, person, location = prepared
     onboarding = PendingOnboarding.objects.create(person=person, work_location=location)

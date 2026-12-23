@@ -40,7 +40,7 @@ class PersonManagerSyncError(Exception):
 
 
 def validate_person_manager_for_project_transfer(
-    person_id: int, manager_id: int | None
+    person_id: int, manager_id: int | None, *, check_assignment: bool = True
 ) -> str | None:
     """只读校验目标 PM 能否作为人员主库直属经理；返回错误码或 None。
 
@@ -83,9 +83,10 @@ def validate_person_manager_for_project_transfer(
         return "INVALID_MANAGER"
     if person.company_id is not None and manager.company_id != person.company_id:
         return "INVALID_MANAGER"
-    current = _current_assignment(person).first()
-    if current is not None and _projection_conflict(person, current):
-        return "ASSIGNMENT_CONFLICT"
+    if check_assignment:
+        current = _current_assignment(person).first()
+        if current is not None and _projection_conflict(person, current):
+            return "ASSIGNMENT_CONFLICT"
     seen = {person.pk}
     node = manager
     while node is not None:
@@ -140,7 +141,11 @@ def _update_person_manager(actor, person_id, *, manager_id, effective_date, sour
     manager = locked.get(manager_id)
     if person is None or manager is None:
         raise PersonManagerSyncError("INVALID_MANAGER")
-    error_code = validate_person_manager_for_project_transfer(person.pk, manager.pk)
+    # 写入时只在真要开新段时要求投影一致（见 _require_projection）：同一 PM 内的正式换项
+    # 直属经理不变、无需写入，不能因投影问题永久卡在生效前。
+    error_code = validate_person_manager_for_project_transfer(
+        person.pk, manager.pk, check_assignment=False
+    )
     if error_code is not None:
         raise PersonManagerSyncError(error_code)
 

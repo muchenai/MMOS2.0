@@ -1,5 +1,6 @@
 """人员地点接入底座：准备服务只校验，不保存、不代表审批通过。"""
 
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
@@ -172,20 +173,30 @@ def apply_onboarding_work_location(actor, onboarding_id, payload):
     if assignment is None:
         raise HttpError(409, "人员缺少有效主任职")
     # 入职任职之后若只因正式换项、调休恢复换过直属经理（开了新段），这些段与入职任职同属一段
-    # 任职事实，地点一并补录；部门、岗位等有过变化或任一段已有地点时走变更流程。
-    segments = list(
-        EmploymentAssignment.objects.select_for_update()
-        .filter(person=person, is_primary=True, effective_from__gte=person.hire_date)
-        .order_by("effective_from", "pk")
-    )
+    # 任职事实，地点一并补录。从当前任职往前只沿首尾相接的前一段回溯到入职日（当天被替换的
+    # 记录不在链上）；部门、岗位等有过变化或任一段已有地点时走变更流程。
+    segments = [assignment]
+    while segments[0].effective_from > person.hire_date:
+        previous = (
+            EmploymentAssignment.objects.select_for_update()
+            .filter(
+                person=person,
+                is_primary=True,
+                effective_from__lt=segments[0].effective_from,
+                effective_to=segments[0].effective_from - timedelta(days=1),
+            )
+            .order_by("-effective_from", "-pk")
+            .first()
+        )
+        if previous is None or previous.effective_from < person.hire_date:
+            raise HttpError(409, "当前任职不是地点为空的入职任职，请先核对任职历史")
+        segments.insert(0, previous)
     facts = ("company_id", "organization_id", "position_id", "employment_type", "job_level")
     if (
-        not segments
-        or segments[0].effective_from != person.hire_date
-        or segments[-1].pk != assignment.pk
+        segments[0].effective_from != person.hire_date
         or any(s.work_location_id or s.work_location_name_snapshot for s in segments)
         or any(
-            [getattr(s, name) for name in facts] != [getattr(segments[0], name) for name in facts]
+            [getattr(s, name) for name in facts] != [getattr(assignment, name) for name in facts]
             for s in segments
         )
     ):
