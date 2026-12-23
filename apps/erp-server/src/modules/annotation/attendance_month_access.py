@@ -10,6 +10,7 @@ from modules.hr.models import Person
 from modules.iam.services import business_permissions_enabled, project_authorization_summary
 
 from .attendance_access import SUBMIT, VIEW, authorization
+from .attendance_pm_tenure import former_pm_project_ids
 from .attendance_queries import month_date
 from .models import AttendanceResponsibility, Project
 
@@ -61,8 +62,12 @@ def authorized_targets(actor, owner_pm_id, month, *, submit=False):
         .select_related("project", "department")
         .prefetch_related("pa_delegates", "project__role_assignments")
     )
+    # 当前 PM 的项目，加上此人任期覆盖本月、现已改派给别人的项目（前任 PM 口径）。
     projects = {
-        p.pk: p for p in Project.objects.filter(pm_id=owner.pk).prefetch_related("role_assignments")
+        p.pk: p
+        for p in Project.objects.filter(
+            Q(pm_id=owner.pk) | Q(pk__in=former_pm_project_ids(owner.pk, month))
+        ).prefetch_related("role_assignments")
     }
     explicit = {}
     for row in responsibilities:
