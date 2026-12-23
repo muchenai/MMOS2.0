@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from django.contrib.auth.models import Permission
 from django.contrib.sessions.models import Session
 from django.core.checks import run_checks
 from django.db import IntegrityError, close_old_connections, connection
@@ -283,9 +282,15 @@ def test_logout_requires_csrf_and_invalidates_session(grant, profile):
 
 
 def test_audit_requires_permission_and_filters_before_pagination(client, grant, profile):
+    from granular_helpers import grant_operation, link_ready_person
+
     complete(client, begin(client))
     assert client.get("/api/v1/audit/security-events").status_code == 403
-    grant.user.user_permissions.add(Permission.objects.get(codename="view_auditevent"))
+    # The SSO login created the identity; GRANULAR grants are made to the linked person.
+    person = link_ready_person(
+        grant.user, suffix="audit", tenant_key="tenant-test", app_id="test-app"
+    )
+    grant_operation(person, "audit.view_auditevent", "self")
     another = provision_access(
         tenant_key="tenant-test", employee_no="E002", display_name="其他员工"
     )
@@ -293,7 +298,7 @@ def test_audit_requires_permission_and_filters_before_pagination(client, grant, 
     response = client.get("/api/v1/audit/security-events", {"user_id": another.user_id})
     assert response.json()["total"] == own_count
     assert all(row["actor_id"] == grant.user_id for row in response.json()["items"])
-    grant.user.user_permissions.add(Permission.objects.get(codename="view_all_audit_events"))
+    grant_operation(person, "audit.view_all_audit_events")
     assert client.get("/api/v1/audit/security-events").json()["total"] == AuditEvent.objects.count()
     assert client.get("/api/v1/audit/security-events", {"page": 0}).status_code == 422
 

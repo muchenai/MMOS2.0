@@ -606,6 +606,7 @@ def test_cancel_only_without_cash_journal_view_is_denied(actor, account, setting
     assert services.bank_import_detail(actor, batch["id"])["status"] == "PREVIEW"
 
 
+@pytest.mark.legacy_permissions
 def test_legacy_import_actions_require_the_cash_journal_view(actor, account, settings):
     from django.contrib.auth.models import Permission
 

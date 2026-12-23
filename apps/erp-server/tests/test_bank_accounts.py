@@ -382,14 +382,14 @@ def test_import_completeness_reconciliation_requires_coverage_zero_and_fresh(act
     assert services.bank_balances(actor)["items"][0]["readiness"] == "PENDING_REVIEW"
 
 
-def test_bank_read_permission_does_not_disclose_ungranted_financial_fields(actor):
-    from django.contrib.auth.models import Permission
+def test_bank_read_permission_does_not_disclose_ungranted_financial_fields(actor, settings):
+    from granular_helpers import create_ready_actor, grant_operation
 
     row = opened(actor)
-    reader = User.objects.create_user(username="bank-reader")
-    reader.user_permissions.add(
-        Permission.objects.get(codename="view_bank_accounts", content_type__app_label="annotation")
-    )
+    reader, person = create_ready_actor(settings, suffix="bank-reader")
+    # Finance workspace entry plus the bank-account read; no financial field grants yet.
+    grant_operation(person, "iam.access_finance")
+    grant_operation(person, "annotation.view_bank_accounts")
     value = services.bank_accounts(reader)
     assert not value["company_options"]
     assert (
@@ -399,11 +399,7 @@ def test_bank_read_permission_does_not_disclose_ungranted_financial_fields(actor
     assert value["items"][0]["account_number"] is None
     assert value["items"][0]["opening_amount"] is None
     assert services.bank_balances(reader)["total_balance"] is None
-    reader.user_permissions.add(
-        Permission.objects.get(
-            codename="fin_bank_account_number_mask", content_type__app_label="iam"
-        )
-    )
+    grant_operation(person, "iam.fin_bank_account_number_mask")
     assert services.bank_accounts(reader)["items"][0]["account_number"].endswith(
         row["account_number"][-4:]
     )
