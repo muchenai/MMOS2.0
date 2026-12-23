@@ -269,6 +269,7 @@ it('renders full monthly attendance summary fields and multi-segment punch locat
     summary: {
       actual_days: '20',
       required_days: '21',
+      leave_days: '0.5',
       leave_hours: '4',
       overtime_hours: '6',
       late_count: '1',
@@ -312,11 +313,67 @@ it('renders full monthly attendance summary fields and multi-segment punch locat
   render(<PersonAttendanceRecords personId={7} />);
   expect(await screen.findByText('21 天')).toBeVisible();
   expect(screen.getByText('20 天')).toBeVisible();
-  expect(screen.getByText('4 小时')).toBeVisible();
+  expect(screen.getByText('月度请假天数')).toBeVisible();
+  expect(screen.getByText('0.5 天')).toBeVisible();
+  expect(screen.getByText('月度加班总时长')).toBeVisible();
   expect(screen.getByText('6 小时')).toBeVisible();
+  expect(screen.queryByText('请假时长')).not.toBeInTheDocument();
+  expect(screen.queryByText('加班时长')).not.toBeInTheDocument();
   expect(screen.getAllByText('1 次')).toHaveLength(3);
   expect(screen.getByText('0 天')).toBeVisible();
   expect(screen.getByText(/第1段.*渝中办公室.*第2段.*早退.*工时 7\.500 小时.*下午提前签退/)).toBeVisible();
+});
+
+it('always displays 月度请假天数 and 月度加班总时长 with 0 defaults and non-zero values', async () => {
+  vi.mocked(hrApi.personAttendance).mockResolvedValueOnce({
+    can_refresh: false,
+    state: 'AVAILABLE',
+    month: '2026-11',
+    total_hours: '136.000',
+    total_days: '17.000',
+    raw_total_hours: '136',
+    raw_total_days: '17',
+    read_at: '2026-11-30T10:00:00+08:00',
+    source: 'FEISHU_PERSONAL_ATTENDANCE',
+    failure_reason: null,
+    last_attempt_at: '2026-11-30T10:00:00+08:00',
+    last_success_at: '2026-11-30T10:00:00+08:00',
+    daily: [],
+    history: [],
+  });
+
+  const { unmount } = render(<PersonAttendanceRecords personId={7} />);
+  expect(await screen.findByText('月度请假天数')).toBeVisible();
+  expect(screen.getByText('0 天')).toBeVisible();
+  expect(screen.getByText('月度加班总时长')).toBeVisible();
+  expect(screen.getByText('0 小时')).toBeVisible();
+  unmount();
+
+  vi.mocked(hrApi.personAttendance).mockResolvedValueOnce({
+    can_refresh: false,
+    state: 'AVAILABLE',
+    month: '2026-11',
+    total_hours: '136.000',
+    total_days: '17.000',
+    raw_total_hours: '136',
+    raw_total_days: '17',
+    summary: {
+      actual_days: '17',
+      leave_days: '1.5',
+      overtime_hours: '25.65',
+    },
+    read_at: '2026-11-30T10:00:00+08:00',
+    source: 'FEISHU_PERSONAL_ATTENDANCE',
+    failure_reason: null,
+    last_attempt_at: '2026-11-30T10:00:00+08:00',
+    last_success_at: '2026-11-30T10:00:00+08:00',
+    daily: [],
+    history: [],
+  });
+
+  render(<PersonAttendanceRecords personId={7} />);
+  expect(await screen.findByText('1.5 天')).toBeVisible();
+  expect(screen.getByText('25.65 小时')).toBeVisible();
 });
 
 it('displays 每日自动刷新 label for DAILY_REFRESH attendance history entries', async () => {

@@ -276964,6 +276964,18 @@
                 "default": null,
                 "title": "Late Count"
               },
+              "leave_days": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Leave Days"
+              },
               "leave_hours": {
                 "anyOf": [
                   {
@@ -279041,6 +279053,18 @@
                 ],
                 "default": null,
                 "title": "Late Count"
+              },
+              "leave_days": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Leave Days"
               },
               "leave_hours": {
                 "anyOf": [

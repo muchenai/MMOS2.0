@@ -70137,6 +70137,17 @@
             ],
             "title": "Late Count"
           },
+          "leave_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leave Days"
+          },
           "leave_hours": {
             "anyOf": [
               {

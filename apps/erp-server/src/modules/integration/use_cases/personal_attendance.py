@@ -3,7 +3,7 @@
 import re
 from calendar import monthrange
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
@@ -22,6 +22,8 @@ from ..models import FeishuPersonalAttendanceRead, FeishuPersonMapping
 
 BEIJING = ZoneInfo("Asia/Shanghai")
 SOURCE = "FEISHU_PERSONAL_ATTENDANCE"
+MAX_DAILY_HOURS = Decimal("8")
+HOURS_PER_WORKDAY = Decimal("8")
 _UNSIGNED_NUMBER = re.compile(r"^\d+(?:\.\d+)?$")
 _HOURS_AND_MINUTES = re.compile(
     r"^(?:(?P<hours>\d+(?:\.\d+)?)\s*(?:小时|时|hours?|hrs?|h))?"
@@ -57,6 +59,16 @@ def _raw_text(value):
     normalized = number.normalize()
     text = format(normalized, "f")
     return "0" if text in {"-0", "0.0"} else text
+
+
+def _clean_decimal_text(value, *, scale: str = "0.001") -> str:
+    number = _decimal(value)
+    if number is None:
+        return "0"
+    quantized = number.quantize(Decimal(scale), rounding=ROUND_HALF_UP)
+    normalized = quantized.normalize()
+    text = format(normalized, "f")
+    return "0" if text in {"-0", "0.0", "-0.0"} else text
 
 
 def _epoch(value):
@@ -122,11 +134,29 @@ _DURATION_TITLE_ALIASES = frozenset(
         "工作总时长",
     }
 )
+_SUMMARY_CODE_FIELDS = {
+    "52102": "actual_days",
+    "52107": "overtime_hours",
+}
 _SUMMARY_TITLE_FIELDS = (
-    ("actual_days", {"实际出勤天数", "出勤天数", "实际出勤", "计薪出勤天数", "打卡天数"}),
+    (
+        "actual_days",
+        {
+            "实际出勤天数",
+            "出勤天数",
+            "实际出勤",
+            "计薪出勤天数",
+            "打卡天数",
+            "工作日出勤天数-旧",
+            "工作日出勤天数",
+        },
+    ),
     ("required_days", {"应出勤天数", "排班天数", "计划出勤天数", "应出勤"}),
     ("leave_hours", {"请假时长", "请假总时长", "请假时间", "休假时长", "请假", "请假天数"}),
-    ("overtime_hours", {"加班时长", "加班总时长", "加班时间", "有效加班时长", "加班"}),
+    (
+        "overtime_hours",
+        {"加班时长", "加班总时长", "加班时间", "有效加班时长", "加班工作时长", "加班"},
+    ),
     ("late_count", {"迟到次数", "迟到"}),
     ("early_count", {"早退次数", "早退"}),
     ("lack_count", {"缺卡次数", "缺卡"}),
@@ -234,7 +264,15 @@ def _stats_summary(data):
         for field, aliases in _SUMMARY_TITLE_FIELDS
     }
     summary = {}
-    for item in _stat_items(data):
+    items = _stat_items(data)
+    for item in items:
+        code = str(item.get("code") or "").strip()
+        field_by_code = _SUMMARY_CODE_FIELDS.get(code)
+        if field_by_code and field_by_code not in summary:
+            parsed = _stat_number(item.get("value"))
+            if parsed is not None:
+                summary[field_by_code] = _clean_decimal_text(parsed)
+    for item in items:
         normalized_title = _normalize_stat_title(item.get("title"))
         if not normalized_title:
             continue
@@ -243,7 +281,7 @@ def _stats_summary(data):
                 continue
             parsed = _stat_number(item.get("value"))
             if parsed is not None:
-                summary[field] = _raw_text(parsed)
+                summary[field] = _clean_decimal_text(parsed)
     return summary
 
 
@@ -289,7 +327,10 @@ def _record(record):
     check_out_at = _epoch(check_out.get("check_time")) if isinstance(check_out, dict) else None
     hours = None
     if check_in_at and check_out_at and check_out_at >= check_in_at:
-        hours = Decimal(str((check_out_at - check_in_at).total_seconds())) / Decimal("3600")
+        hours = min(
+            Decimal(str((check_out_at - check_in_at).total_seconds())) / Decimal("3600"),
+            MAX_DAILY_HOURS,
+        )
     check_in_result = record.get("check_in_result") or None
     check_out_result = record.get("check_out_result") or None
     check_in_location = _record_location(check_in)
@@ -373,7 +414,11 @@ def _normalize_tasks(data, month):
                         if seg_out_results
                         else {}
                     ),
-                    **({"hours": _text(sum(seg_hours, Decimal("0")))} if seg_hours else {}),
+                    **(
+                        {"hours": _text(min(sum(seg_hours, Decimal("0")), MAX_DAILY_HOURS))}
+                        if seg_hours
+                        else {}
+                    ),
                     **({"note": "；".join(seg_notes)} if seg_notes else {}),
                     "segments": [seg[2] for seg in segments],
                 }
@@ -515,6 +560,269 @@ def _mapping_summary(mapping):
     return summary if isinstance(summary, dict) and summary else None
 
 
+def _cap_daily_entry(entry):
+    if not isinstance(entry, dict):
+        return entry
+    values = entry.get("values")
+    if not isinstance(values, dict):
+        return entry
+    hours = _decimal(values.get("hours"))
+    if hours is None or hours <= MAX_DAILY_HOURS:
+        return entry
+    return {**entry, "values": {**values, "hours": _text(MAX_DAILY_HOURS)}}
+
+
+def _cap_daily_list(daily):
+    if not isinstance(daily, list):
+        return []
+    return [_cap_daily_entry(item) for item in daily]
+
+
+def _resolved_row_summary_and_days(row):
+    mapping = row.mapping if isinstance(row.mapping, dict) else {}
+    base_summary = dict(_mapping_summary(mapping) or {})
+    had_actual_days = "actual_days" in base_summary
+    snap = row.source_snapshot if isinstance(row.source_snapshot, dict) else {}
+    stats = snap.get("stats") if isinstance(snap.get("stats"), dict) else None
+    if stats and ("actual_days" not in base_summary or "overtime_hours" not in base_summary):
+        recovered = _stats_summary(stats)
+        for key, value in recovered.items():
+            if key not in base_summary:
+                base_summary[key] = value
+    total_days = row.total_days or None
+    raw_total_days = mapping.get("raw_total_days")
+    if not had_actual_days and "actual_days" in base_summary:
+        actual_dec = _decimal(base_summary["actual_days"])
+        if actual_dec is not None:
+            total_days = _text(actual_dec)
+            raw_total_days = base_summary["actual_days"]
+    return (base_summary or None), total_days, raw_total_days
+
+
+def _parse_approval_date(value) -> date | None:
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    if isinstance(value, datetime):
+        return (
+            timezone.localtime(value, BEIJING).date() if timezone.is_aware(value) else value.date()
+        )
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return timezone.localtime(dt, BEIJING).date() if timezone.is_aware(dt) else dt.date()
+    except ValueError:
+        for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d"):
+            try:
+                return datetime.strptime(text[:10], fmt).date()
+            except ValueError:
+                continue
+        return None
+
+
+def _approval_duration_to_hours(duration_val, unit_val: str) -> Decimal:
+    num = _decimal(duration_val)
+    if num is None or num <= 0:
+        return Decimal("0")
+    unit = str(unit_val or "").strip().upper()
+    if "HALF_DAY" in unit or "半天" in unit:
+        return num * Decimal("4")
+    if "DAY" in unit or "天" in unit:
+        return num * HOURS_PER_WORKDAY
+    if "MIN" in unit or "分" in unit:
+        return num / Decimal("60")
+    return num
+
+
+def _approval_duration_to_days(duration_val, unit_val: str) -> Decimal:
+    num = _decimal(duration_val)
+    if num is None or num <= 0:
+        return Decimal("0")
+    unit = str(unit_val or "").strip().upper()
+    if "HALF_DAY" in unit or "半天" in unit:
+        return num * Decimal("0.5")
+    if "HOUR" in unit or "时" in unit or unit == "H":
+        return num / HOURS_PER_WORKDAY
+    if "MIN" in unit or "分" in unit:
+        return num / (HOURS_PER_WORKDAY * Decimal("60"))
+    return num
+
+
+def _clip_hours_by_timestamps(
+    fields: dict, hours: Decimal, month_start: date, month_end: date
+) -> Decimal | None:
+    unit = str(fields.get("duration_unit") or "").strip().upper()
+    if unit not in {"HOUR", "HOURS", "H", "小时", "MINUTE", "MINUTES", "MIN", "分钟"}:
+        return None
+    try:
+        start = datetime.fromisoformat(str(fields["start_at"]).replace("Z", "+00:00"))
+        end = datetime.fromisoformat(str(fields["end_at"]).replace("Z", "+00:00"))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if timezone.is_naive(start) or timezone.is_naive(end):
+        return None
+    start, end = start.astimezone(BEIJING), end.astimezone(BEIJING)
+
+    def elapsed_hours(until: datetime) -> Decimal:
+        return Decimal((until - start) // timedelta(microseconds=1)) / Decimal("3600000000")
+
+    if elapsed_hours(end) != hours:
+        return None
+    total = Decimal("0")
+    day = max(start.date(), month_start)
+    while day <= min(end.date(), month_end):
+        midnight = datetime.combine(day, time.min, BEIJING)
+        before = elapsed_hours(max(midnight, start))
+        after = elapsed_hours(min(midnight + timedelta(days=1), end))
+        portion = after.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP) - before.quantize(
+            Decimal("0.001"), rounding=ROUND_HALF_UP
+        )
+        if portion > 0:
+            total += portion
+        day += timedelta(days=1)
+    return total
+
+
+def _clip_cross_month_leave_days(
+    fields: dict,
+    start_day: date,
+    end_day: date,
+    days: Decimal,
+    month_start: date,
+    month_end: date,
+    calendars: dict,
+) -> Decimal:
+    if start_day >= month_start and end_day <= month_end:
+        return days
+    hours = _approval_duration_to_hours(fields.get("duration"), fields.get("duration_unit") or "")
+    clipped_hours = _clip_hours_by_timestamps(fields, hours, month_start, month_end)
+    if clipped_hours is not None:
+        return clipped_hours / HOURS_PER_WORKDAY
+    unit = str(fields.get("duration_unit") or "").strip().upper()
+    if (
+        unit in {"DAY", "DAYS", "D", "天", "工作日", ""}
+        and days == days.to_integral_value()
+        and 0 < (end_day - start_day).days <= 366
+    ):
+        key = (start_day, end_day)
+        if key not in calendars:
+            from modules.organization.services import (
+                company_calendar_projection,
+                sole_calendar_company_id,
+            )
+
+            company = sole_calendar_company_id()
+            projection = (
+                company_calendar_projection(company, start_day, end_day) if company else None
+            )
+            if projection and not projection["missing_days"]:
+                calendars[key] = [d for d, is_work in projection["days"].items() if is_work]
+            else:
+                calendars[key] = None
+        workdays = calendars[key]
+        if workdays and days == Decimal(len(workdays)):
+            return Decimal(sum(1 for d in workdays if month_start <= d <= month_end))
+    total_span = (end_day - start_day).days + 1
+    overlap_start = max(start_day, month_start)
+    overlap_end = min(end_day, month_end)
+    overlap_days = max(0, (overlap_end - overlap_start).days + 1)
+    if total_span <= 0 or overlap_days <= 0:
+        return Decimal("0")
+    return (days * Decimal(overlap_days)) / Decimal(total_span)
+
+
+def _clip_cross_month_overtime_hours(
+    fields: dict,
+    start_day: date,
+    end_day: date,
+    hours: Decimal,
+    month_start: date,
+    month_end: date,
+) -> Decimal:
+    if start_day >= month_start and end_day <= month_end:
+        return hours
+    clipped = _clip_hours_by_timestamps(fields, hours, month_start, month_end)
+    if clipped is not None:
+        return clipped
+    total_span = (end_day - start_day).days + 1
+    overlap_start = max(start_day, month_start)
+    overlap_end = min(end_day, month_end)
+    overlap_days = max(0, (overlap_end - overlap_start).days + 1)
+    if total_span <= 0 or overlap_days <= 0:
+        return Decimal("0")
+    return (hours * Decimal(overlap_days)) / Decimal(total_span)
+
+
+def monthly_attendance_approval_summary(person_id: int, month: date) -> dict[str, str | None]:
+    """只读汇总单人单月已通过飞书请假审批（天）与加班审批（小时）。"""
+    from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
+    from .approval_display import approved_attendance_display_records
+
+    month_start = month.replace(day=1)
+    month_end = month.replace(day=monthrange(month.year, month.month)[1])
+    codes = {key: mapping.approval_code for key, mapping in DISPLAY_MAPPINGS.items()}
+    leave_code = codes.get("LEAVE", "")
+    ot_code = codes.get("OVERTIME", "")
+    target_codes = [code for code in (leave_code, ot_code) if code]
+    if not target_codes:
+        return {"leave_days": "0", "overtime_hours": None}
+
+    metas = approved_attendance_display_records(
+        person_ids=[person_id],
+        approval_codes=target_codes,
+    )
+    total_leave_days = Decimal("0")
+    total_ot_hours = Decimal("0")
+    has_ot_approval = False
+    calendars: dict = {}
+
+    for meta in metas:
+        ev = meta.source_event
+        if ev is None or (ev.approval_status or "").upper() != "APPROVED":
+            continue
+        fields = meta.outing_fields if isinstance(meta.outing_fields, dict) else {}
+        if str(fields.get("feishu_status") or "").strip().upper() == "REVERTED":
+            continue
+        start_day = _parse_approval_date(fields.get("start_at")) or (
+            timezone.localtime(meta.effective_at, BEIJING).date()
+            if meta.effective_at
+            else (timezone.localtime(ev.occurred_at, BEIJING).date() if ev.occurred_at else None)
+        )
+        end_day = _parse_approval_date(fields.get("end_at")) or start_day
+        if start_day is None:
+            continue
+        if end_day < start_day:
+            end_day = start_day
+        if end_day < month_start or start_day > month_end:
+            continue
+
+        if meta.approval_code == leave_code:
+            days = _approval_duration_to_days(
+                fields.get("duration"), fields.get("duration_unit") or ""
+            )
+            if days > 0:
+                total_leave_days += _clip_cross_month_leave_days(
+                    fields, start_day, end_day, days, month_start, month_end, calendars
+                )
+        elif meta.approval_code == ot_code:
+            hours = _approval_duration_to_hours(
+                fields.get("duration"), fields.get("duration_unit") or ""
+            )
+            if hours > 0:
+                clipped = _clip_cross_month_overtime_hours(
+                    fields, start_day, end_day, hours, month_start, month_end
+                )
+                if clipped > 0:
+                    has_ot_approval = True
+                    total_ot_hours += clipped
+
+    return {
+        "leave_days": _clean_decimal_text(total_leave_days),
+        "overtime_hours": _clean_decimal_text(total_ot_hours) if has_ot_approval else None,
+    }
+
+
 def _projection(person_id, month):
     rows = list(
         FeishuPersonalAttendanceRead.objects.filter(person_id=person_id, month=month).order_by(
@@ -536,28 +844,28 @@ def _projection(person_id, month):
         ),
         None,
     )
-    history = [
-        {
-            "read_at": row.read_at or row.attempted_at,
-            "total_hours": row.total_hours or None,
-            "total_days": row.total_days or None,
-            "raw_total_hours": (
-                row.mapping.get("raw_total_hours") if isinstance(row.mapping, dict) else None
-            ),
-            "raw_total_days": (
-                row.mapping.get("raw_total_days") if isinstance(row.mapping, dict) else None
-            ),
-            "summary": _mapping_summary(row.mapping),
-            "source": SOURCE,
-            "read_mode": row.read_mode,
-            "version": row.version,
-            "state": row.state,
-            "is_original_snapshot": row.pk == original,
-            "failure_reason": row.failure_reason or None,
-            "daily": row.daily if isinstance(row.daily, list) else [],
-        }
-        for row in rows
-    ]
+    history = []
+    for row in rows:
+        row_summary, row_total_days, row_raw_total_days = _resolved_row_summary_and_days(row)
+        history.append(
+            {
+                "read_at": row.read_at or row.attempted_at,
+                "total_hours": row.total_hours or None,
+                "total_days": row_total_days,
+                "raw_total_hours": (
+                    row.mapping.get("raw_total_hours") if isinstance(row.mapping, dict) else None
+                ),
+                "raw_total_days": row_raw_total_days,
+                "summary": row_summary,
+                "source": SOURCE,
+                "read_mode": row.read_mode,
+                "version": row.version,
+                "state": row.state,
+                "is_original_snapshot": row.pk == original,
+                "failure_reason": row.failure_reason or None,
+                "daily": _cap_daily_list(row.daily),
+            }
+        )
     if not success:
         return {
             "state": "FAILED",
@@ -575,20 +883,21 @@ def _projection(person_id, month):
             "last_attempt_at": latest.attempted_at,
             "last_success_at": None,
         }
+    success_summary, success_total_days, success_raw_total_days = _resolved_row_summary_and_days(
+        success
+    )
     return {
         "state": "AVAILABLE",
         "month": month.strftime("%Y-%m"),
         "total_hours": success.total_hours or None,
-        "total_days": success.total_days or None,
+        "total_days": success_total_days,
         "raw_total_hours": (
             success.mapping.get("raw_total_hours") if isinstance(success.mapping, dict) else None
         ),
-        "raw_total_days": (
-            success.mapping.get("raw_total_days") if isinstance(success.mapping, dict) else None
-        ),
-        "summary": _mapping_summary(success.mapping),
+        "raw_total_days": success_raw_total_days,
+        "summary": success_summary,
         "read_at": success.read_at,
-        "daily": success.daily if isinstance(success.daily, list) else [],
+        "daily": _cap_daily_list(success.daily),
         "history": history,
         "source": SOURCE,
         "failure_reason": (
