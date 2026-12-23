@@ -90,6 +90,36 @@ def test_unrelated_global_reader_is_not_an_incident_recipient(sync_fixture, sett
     assert services.reminder_unread_count(observer) == {"unread_count": 0}
 
 
+def test_runtime_incidents_follow_granular_all_audit_grant_not_django_permission(db, settings):
+    from django.contrib.auth.models import Permission
+
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+    actor, person = create_ready_actor(settings, suffix="reminder-runtime-reader")
+    now = timezone.now()
+    runtime = ReminderIncident.objects.create(
+        key="runtime:granular-reader",
+        kind="runtime",
+        title="运行异常",
+        reason="测试",
+        first_occurred_at=now,
+        last_occurred_at=now,
+    )
+    # A Django permission is a LEGACY source and must not open global runtime incidents.
+    actor.user_permissions.add(
+        Permission.objects.get(content_type__app_label="audit", codename="view_all_audit_events")
+    )
+    assert services.reminder_list(actor, status="all")["count"] == 0
+    assert services.reminder_unread_count(actor) == {"unread_count": 0}
+    grant = grant_operation(person, "audit.view_all_audit_events")
+    assert [item["id"] for item in services.reminder_list(actor)["items"]] == [runtime.pk]
+    assert services.reminder_unread_count(actor) == {"unread_count": 1}
+    deny = grant_operation(person, "audit.view_all_audit_events", effect="deny")
+    assert services.reminder_list(actor, status="all")["count"] == 0
+    deny.delete()
+    grant.delete()
+    assert services.reminder_unread_count(actor) == {"unread_count": 0}
+
+
 def test_cost_administrator_company_scope_applies_to_count_list_and_read_all(db, settings):
     actor, person = create_ready_actor(settings, suffix="reminder-cost-admin")
     company = attach_company_fixture(person)
