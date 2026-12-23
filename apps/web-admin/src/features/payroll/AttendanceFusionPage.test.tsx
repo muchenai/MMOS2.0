@@ -461,6 +461,16 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
                     status: 'Lack',
                     values: { check_in_result: 'Lack' },
                   },
+                  {
+                    date: '2026-11-07',
+                    status: 'BusinessTrip',
+                    values: { hours: '   ', note: '  ', check_in_result: '', check_out_result: 'OnDuty' },
+                  },
+                  {
+                    date: '2026-11-08',
+                    status: 'Invalid',
+                    values: { check_out_result: 'Invalid' },
+                  },
                 ],
                 overtimes: [],
                 leaves: [],
@@ -487,9 +497,12 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     expect(screen.getByText('免打卡/休息日')).toBeInTheDocument();
     expect(screen.getByText('缺卡（不二次扣减）')).toBeInTheDocument();
     expect(screen.getByText('缺卡')).toBeInTheDocument();
+    expect(screen.getByText('出差')).toBeInTheDocument();
+    expect(screen.getByText('出勤')).toBeInTheDocument();
+    expect(screen.getAllByText('无效').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('8 小时').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('7.5 小时')).toBeInTheDocument();
-    expect(screen.queryByText(/SeriousLate|NotSigned|NoNeedCheck|9\.848|Outside|Holiday|\bTodo\b|\bLack\b/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/SeriousLate|NotSigned|NoNeedCheck|9\.848|Outside|Holiday|BusinessTrip|OnDuty|Invalid|\bTodo\b|\bLack\b/)).not.toBeInTheDocument();
   });
 
   function mockEmptyFusion() {

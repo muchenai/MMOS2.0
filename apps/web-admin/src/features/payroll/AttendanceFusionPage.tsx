@@ -119,7 +119,9 @@ const FEISHU_DAILY_STATUS_LABELS: Record<string, string> = {
   Todo: '待打卡',
   Leave: '请假',
   Trip: '出差',
+  BusinessTrip: '出差',
   OnBusiness: '出差',
+  OnDuty: '出勤',
   Out: '外出',
   Outside: '外勤打卡',
   NoNeedCheck: '免打卡/休息日',
@@ -130,6 +132,7 @@ const FEISHU_DAILY_STATUS_LABELS: Record<string, string> = {
   Overtime: '加班',
   Shift: '排班正常',
   Absent: '旷工',
+  Invalid: '无效',
   NO_RECORD: '无打卡记录',
 };
 
@@ -148,7 +151,9 @@ const FEISHU_CHECK_RESULT_LABELS: Record<string, string> = {
   Todo: '待打卡',
   Leave: '请假',
   Trip: '出差',
+  BusinessTrip: '出差',
   OnBusiness: '出差',
+  OnDuty: '出勤',
   Out: '外出',
   Outside: '外勤打卡',
   NoNeedCheck: '免打卡/休息日',
@@ -159,12 +164,14 @@ const FEISHU_CHECK_RESULT_LABELS: Record<string, string> = {
   Overtime: '加班',
   Shift: '排班正常',
   Absent: '旷工',
+  Invalid: '无效',
   NO_RECORD: '无打卡记录',
 };
 
 function formatDailyCappedHours(raw: unknown): string | null {
-  if (raw === undefined || raw === null || raw === '') return null;
-  const num = Number(raw);
+  const normalized = typeof raw === 'string' ? raw.trim() : raw;
+  if (normalized === undefined || normalized === null || normalized === '') return null;
+  const num = Number(normalized);
   if (!Number.isFinite(num) || num < 0) return null;
   const capped = Math.min(num, 8);
   const rounded = Math.round(capped * 1000) / 1000;
@@ -1637,9 +1644,19 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                           if (formattedHours) {
                             return formattedHours;
                           }
-                          return translateFeishuCheckDetail(
-                            vals.note ?? vals.check_in_result ?? r.remark ?? r.check_in_result,
+                          const detailSource = [
+                            vals.note,
+                            vals.check_in_result,
+                            vals.check_out_result,
+                            r.remark,
+                            r.check_in_result,
+                            r.check_out_result,
+                          ].find(item =>
+                            typeof item === 'string'
+                              ? item.trim() !== ''
+                              : item !== undefined && item !== null,
                           );
+                          return translateFeishuCheckDetail(detailSource);
                         },
                       },
                     ]}

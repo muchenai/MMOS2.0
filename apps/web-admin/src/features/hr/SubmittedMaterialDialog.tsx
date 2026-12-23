@@ -170,7 +170,6 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
   intakeId: number; close: () => void; onSaved?: () => void;
 }) {
   const [saved, setSaved] = useState<string>();
-  const [prevIntakeId, setPrevIntakeId] = useState(intakeId);
   const [revealState, setRevealState] = useState<MaterialRevealState>({
     intakeId,
     fields: {},
@@ -180,8 +179,15 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
   const revealAbortRef = useRef<AbortController | null>(null);
   const revealSeqRef = useRef(0);
 
-  if (prevIntakeId !== intakeId) {
-    setPrevIntakeId(intakeId);
+  const load = useCallback((signal: AbortSignal) => hrApi.submittedOnboardingMaterial(intakeId, signal), [intakeId]);
+  const state = useResource(load, { refreshOnPermissionsChanged: true });
+  const canRevealIdentity = Boolean(state.data?.can_reveal_identity);
+  const canRevealBank = Boolean(state.data?.can_reveal_bank);
+  const revealScopeKey = `${intakeId}:${canRevealIdentity ? 1 : 0}:${canRevealBank ? 1 : 0}`;
+  const [prevRevealScopeKey, setPrevRevealScopeKey] = useState(revealScopeKey);
+
+  if (prevRevealScopeKey !== revealScopeKey) {
+    setPrevRevealScopeKey(revealScopeKey);
     setRevealState({ intakeId, fields: {}, loadingKey: null, error: null });
   }
 
@@ -194,31 +200,33 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
       revealAbortRef.current = null;
       revealSeqRef.current += 1;
     };
-  }, [intakeId]);
+  }, [revealScopeKey]);
 
   const activeReveal = revealState.intakeId === intakeId
     ? revealState
     : { intakeId, fields: {}, loadingKey: null, error: null };
 
-  const load = useCallback((signal: AbortSignal) => hrApi.submittedOnboardingMaterial(intakeId, signal), [intakeId]);
-  const state = useResource(load, { refreshOnPermissionsChanged: true });
+  const abortAndClearReveal = () => {
+    revealAbortRef.current?.abort();
+    revealAbortRef.current = null;
+    revealSeqRef.current += 1;
+    setRevealState({ intakeId, fields: {}, loadingKey: null, error: null });
+  };
+
   const savedCategory = (label: string) => {
     setSaved(label);
-    setRevealState({ intakeId, fields: {}, loadingKey: null, error: null });
+    abortAndClearReveal();
     state.reload();
     onSaved?.();
   };
   const reload = () => {
     setSaved(undefined);
-    setRevealState({ intakeId, fields: {}, loadingKey: null, error: null });
+    abortAndClearReveal();
     state.reload();
   };
 
   const handleClose = () => {
-    revealAbortRef.current?.abort();
-    revealAbortRef.current = null;
-    revealSeqRef.current += 1;
-    setRevealState({ intakeId, fields: {}, loadingKey: null, error: null });
+    abortAndClearReveal();
     close();
   };
 
@@ -286,8 +294,6 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
 
   const fieldMap = new Map((state.data?.fields ?? []).map(field => [field.label, field.value]));
   const sections = state.data ? groupFields(state.data.fields) : [];
-  const canRevealIdentity = Boolean(state.data?.can_reveal_identity);
-  const canRevealBank = Boolean(state.data?.can_reveal_bank);
 
   return <Modal
     open

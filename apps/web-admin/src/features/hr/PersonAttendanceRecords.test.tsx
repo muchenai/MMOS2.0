@@ -338,6 +338,7 @@ it('Wave 1 #4: cleans trailing zeros, shows units, suppresses equal raw values a
       required_days: '22',
       leave_days: '0',
       overtime_hours: '0',
+      absent_days: '0.000',
     },
     read_at: '2026-12-03T03:00:00+08:00',
     source: 'FEISHU_PERSONAL_ATTENDANCE',
@@ -375,6 +376,7 @@ it('Wave 1 #4: cleans trailing zeros, shows units, suppresses equal raw values a
   expect(screen.queryByText(/原值/)).not.toBeInTheDocument();
   expect(screen.queryByText('176.000')).not.toBeInTheDocument();
   expect(screen.queryByText('22.000')).not.toBeInTheDocument();
+  expect(screen.queryByText(/0\.000/)).not.toBeInTheDocument();
   expect(screen.queryByText('实际出勤天数')).not.toBeInTheDocument();
   expect(screen.getByText('工时 8 小时')).toBeVisible();
 });

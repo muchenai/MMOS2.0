@@ -34,6 +34,7 @@ from .candidate_training import (
     _training_scope,
     recruitment_number_verified,
 )
+from .formal_candidate_intake import formal_training_scope_confirmed
 from .onboarding_access import (
     can_access_submitted_bank_field,
     permits_material_review,
@@ -329,7 +330,12 @@ def _submitted_materials_for_review(actor):
         raise PermissionDenied
     return OnboardingMaterialIntake.objects.filter(
         submitted_at__isnull=False, receipt__isnull=False
-    ).select_related("receipt__candidate", "receipt__bound_person", "offer_source")
+    ).select_related(
+        "receipt__candidate",
+        "receipt__bound_person",
+        "receipt__onboarding",
+        "offer_source",
+    )
 
 
 @sensitive_variables()
@@ -407,34 +413,58 @@ def _can_reveal_material_sensitive(actor, intake) -> tuple[bool, bool]:
     from ..models import Person
 
     receipt = intake.receipt
-    bound_person_id = receipt.bound_person_id if receipt is not None else None
-    candidate = intake.candidate or (receipt.candidate if receipt is not None else None)
-    dept_id = candidate.training_department_id if candidate is not None else None
+    if receipt is None:
+        return False, False
 
-    def _allowed_for_permission(permission_code: str) -> bool:
-        if bound_person_id:
-            if permission_code == "hr.view_person_bank_details":
-                return can_access_submitted_bank_field(actor, intake, permission_code)
+    # 银行卡明文查看与 submitted_material_detail / can_view_intake_bank_attachment 严格同口径：
+    # 细粒度权限下统一经 can_access_submitted_bank_field（未绑定或非核验原单时严格 fail-closed）。
+    can_bank = can_access_submitted_bank_field(actor, intake, "hr.view_person_bank_details")
+
+    def _can_reveal_identity() -> bool:
+        # 若入职单和回执均绑定候选人但不一致，严格 fail-closed
+        if intake.candidate_id and receipt.candidate_id not in (None, intake.candidate_id):
+            return False
+        candidate = intake.candidate or receipt.candidate
+        offer = intake.offer_source
+        if not candidate and (intake.candidate_id or receipt.candidate_id or not offer):
+            return False
+
+        # 解析关联员工 ID：同时兼容 receipt.bound_person_id 与 receipt.onboarding.person_id
+        person_id = receipt.bound_person_id
+        if receipt.onboarding_id:
+            person_id = person_id or receipt.onboarding.person_id
+        if person_id:
             try:
                 people_scope = iam.business_read_scope(actor, "hr.view_people")
-                sensitive_scope = iam.business_object_scope(actor, permission_code)
+                sensitive_scope = iam.business_object_scope(
+                    actor, "hr.view_person_sensitive_profile"
+                )
             except PermissionDenied:
                 return False
             return Person.objects.filter(
-                people_scope.people_filter(), sensitive_scope.people_filter(), pk=bound_person_id
+                people_scope.people_filter(), sensitive_scope.people_filter(), pk=person_id
             ).exists()
+
         try:
-            scope = iam.business_object_scope(actor, permission_code)
+            scope = iam.business_object_scope(actor, "hr.view_person_sensitive_profile")
         except PermissionDenied:
             return False
-        if scope.allow_all and not scope.deny_departments:
+        if scope.allow_all and not scope.deny_departments and not scope.deny_people:
             return True
-        return bool(dept_id and scope.department_allowed(dept_id))
+        if intake.offer_source_id and (not offer or not offer.is_active or receipt.match_issue):
+            return False
+        if receipt.match_issue:
+            return False
+        if candidate is None or not candidate.training_department_id:
+            return False
+        if _is_formal(candidate) and (
+            not hasattr(candidate, "formal_source")
+            or not formal_training_scope_confirmed(candidate)
+        ):
+            return False
+        return bool(scope.department_allowed(candidate.training_department_id))
 
-    return (
-        _allowed_for_permission("hr.view_person_sensitive_profile"),
-        _allowed_for_permission("hr.view_person_bank_details"),
-    )
+    return _can_reveal_identity(), can_bank
 
 
 def submitted_material_detail(actor, intake_id):

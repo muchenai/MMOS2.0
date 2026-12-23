@@ -658,6 +658,11 @@ def resolve_feishu_attendance_snapshot(row) -> dict:
         )
         if raw_total_hours is None and row.total_hours:
             raw_total_hours = _raw_text(row.total_hours)
+        has_valid_actual_days = bool(summary and _decimal(summary.get("actual_days")) is not None)
+        if has_any_hours and not has_valid_actual_days:
+            total_days = _text(capped_sum / HOURS_PER_WORKDAY)
+            if raw_total_days is None and row.total_days:
+                raw_total_days = _raw_text(row.total_days)
     else:
         total_hours = _text(row.total_hours) if row.total_hours else None
     return {

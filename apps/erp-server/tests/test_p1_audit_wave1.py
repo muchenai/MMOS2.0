@@ -229,6 +229,8 @@ def test_wave1_fix4_task_span_legacy_snapshot_recomputes_total_hours_and_strips_
     resolved = integration_services.resolve_feishu_attendance_snapshot(row)
     assert resolved["total_hours"] == "23.5"
     assert resolved["raw_total_hours"] == "27.939"
+    assert resolved["total_days"] == "2.938"
+    assert resolved["raw_total_days"] == "3.492"
     assert [d["values"]["hours"] for d in resolved["daily"]] == ["8", "8", "7.5"]
 
 
@@ -241,8 +243,9 @@ def test_wave1_fix6_bank_icbc_alias_and_controlled_reveal_api(roster, settings, 
     from modules.integration.use_cases import personnel_source
 
     r = roster
-    # ICBC alias recognition in Feishu snapshot ("工商银行卡号")
+    # ICBC alias ("工商银行卡号") fallback even when primary field is whitespace
     fields = {
+        "银行卡号（工商银行）": "   ",
         "工商银行卡号": "6222021234567890",
         "开户行信息（工商银行）": "中国工商银行重庆两江支行",
     }
@@ -324,6 +327,11 @@ def test_wave1_fix6_bank_icbc_alias_and_controlled_reveal_api(roster, settings, 
     assert op.after == {"account_id": peer_acct.pk}
     assert "6222029999888877" not in str(op.before)
     assert "6222029999888877" not in str(op.after)
+
+    # P2-1: bank_scope=all but people_scope=department_tree must return 403 (not 404) for missing id
+    grant_operation(r.person, "hr.view_person_bank_details", "all")
+    missing_resp = r.client.post("/api/v1/hr/people/99999999/bank-accounts/1/reveal")
+    assert missing_resp.status_code == 403
 
 
 # ---------------------------------------------------------------------------
@@ -461,3 +469,167 @@ def test_wave1_fix7_onboarding_material_sensitive_reveal_independent_perms_and_a
     svc_result = hr_services.reveal_submitted_material_sensitive(r.actor, intake.pk)
     assert svc_result["identity_number"] == "500101199808081234"
     assert svc_result["bank_account"] == "6225880199998888"
+
+
+def test_wave1_fix7_onboarding_material_reveal_fail_closed_boundaries_and_no_audit_on_403(
+    roster, settings, monkeypatch
+):
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    r = roster
+    grant_operation(r.person, "hr.view_people", "department_tree")
+    grant_operation(r.person, "hr.review_onboarding_materials")
+    grant_operation(r.person, "hr.view_person_sensitive_profile", "department_tree")
+    grant_operation(r.person, "hr.view_person_bank_details", "all")
+
+    # 1. Cross-department bound intake -> 403 and zero audit rows
+    outsider_intake = _create_submitted_intake(
+        r.outsider,
+        r.actor,
+        id_no="500101199707079999",
+        bank_no="6225880100001111",
+    )
+    before_audit = BusinessOperation.objects.filter(
+        action="hr.onboarding_material_sensitive_revealed"
+    ).count()
+    cross_resp = r.client.post(
+        f"/api/v1/hr/onboarding-materials/{outsider_intake.pk}/sensitive/reveal"
+    )
+    assert cross_resp.status_code == 403
+    assert (
+        BusinessOperation.objects.filter(action="hr.onboarding_material_sensitive_revealed").count()
+        == before_audit
+    )
+
+    # 2a. Unconfirmed formal candidate -> P1-3 #4 fail-closed (403)
+    unconfirmed_formal = Candidate.objects.create(
+        source_key=f"feishu-candidate:{'d' * 64}:unbound-formal",
+        training_department=r.department,
+    )
+    formal_receipt = OnboardingMaterialReceipt.objects.create(
+        source_submission_key="W1-UNBOUND-FORMAL",
+        recruitment_number="W1-UNBOUND-FORMAL",
+        candidate=unconfirmed_formal,
+        match_status=OnboardingMaterialReceipt.MatchStatus.MATCHED,
+    )
+    formal_intake = OnboardingMaterialIntake.objects.create(
+        candidate=unconfirmed_formal,
+        recruitment_number="W1-UNBOUND-FORMAL",
+        token_digest=f"{88000:064x}",
+        issued_by=r.actor,
+        expires_at=timezone.now(),
+        receipt=formal_receipt,
+        submitted_at=timezone.now(),
+        materials={"name": "未确认正式候选人", "identity_number": "500101199505051111"},
+        attachment_paths={},
+    )
+    assert (
+        r.client.post(
+            f"/api/v1/hr/onboarding-materials/{formal_intake.pk}/sensitive/reveal"
+        ).status_code
+        == 403
+    )
+
+    # 2b. Unbound local candidate in dept: identity allowed, bank MUST stay fail-closed (P1-2)
+    unbound_candidate = Candidate.objects.create(
+        source_key="candidate-copy:unbound-1",
+        training_department=r.department,
+    )
+    unbound_receipt = OnboardingMaterialReceipt.objects.create(
+        source_submission_key="W1-UNBOUND-1",
+        recruitment_number="W1-UNBOUND-1",
+        candidate=unbound_candidate,
+        match_status=OnboardingMaterialReceipt.MatchStatus.MATCHED,
+    )
+    unbound_intake = OnboardingMaterialIntake.objects.create(
+        candidate=unbound_candidate,
+        recruitment_number="W1-UNBOUND-1",
+        token_digest=f"{88001:064x}",
+        issued_by=r.actor,
+        expires_at=timezone.now(),
+        receipt=unbound_receipt,
+        submitted_at=timezone.now(),
+        materials={
+            "name": "未建档候选人",
+            "identity_number": "500101199606061111",
+            "bank": "招商银行",
+            "bank_account": "6225880177776666",
+        },
+        attachment_paths={},
+    )
+    unbound_detail = r.client.get(f"/api/v1/hr/onboarding-materials/{unbound_intake.pk}/").json()
+    assert unbound_detail["can_reveal_identity"] is True
+    assert unbound_detail["can_reveal_bank"] is False
+    unbound_reveal = r.client.post(
+        f"/api/v1/hr/onboarding-materials/{unbound_intake.pk}/sensitive/reveal"
+    )
+    assert unbound_reveal.status_code == 200
+    assert unbound_reveal.json() == {
+        "identity_number": "500101199606061111",
+        "bank_account": None,
+    }
+
+    # 3. Only receipt.onboarding.person_id set (bound_person=None) -> still checks outsider scope
+    outsider_case = PendingOnboarding.objects.create(person=r.outsider)
+    unbound_receipt.onboarding = outsider_case
+    unbound_receipt.save(update_fields=["onboarding"])
+    onb_resp = r.client.post(
+        f"/api/v1/hr/onboarding-materials/{unbound_intake.pk}/sensitive/reveal"
+    )
+    assert onb_resp.status_code == 403
+
+    # 4. Candidate mismatch between intake and receipt -> strict fail-closed 403
+    unbound_receipt.onboarding = None
+    other_candidate = Candidate.objects.create(
+        source_key=f"feishu-candidate:{'e' * 64}:mismatch",
+        training_department=r.department,
+    )
+    unbound_receipt.candidate = other_candidate
+    unbound_receipt.save(update_fields=["onboarding", "candidate"])
+    mismatch_resp = r.client.post(
+        f"/api/v1/hr/onboarding-materials/{unbound_intake.pk}/sensitive/reveal"
+    )
+    assert mismatch_resp.status_code == 403
+
+    # 5a. allow_all + deny_departments on unbound intake without department -> 403 & no audit
+    unbound_receipt.candidate = unbound_candidate
+    unbound_receipt.save(update_fields=["candidate"])
+    unbound_candidate.training_department = None
+    unbound_candidate.save(update_fields=["training_department"])
+    grant_operation(r.person, "hr.view_person_sensitive_profile", "all")
+    deny_dept = grant_operation(
+        r.person, "hr.view_person_sensitive_profile", "department", effect="deny"
+    )
+    audit_before_deny = BusinessOperation.objects.filter(
+        action="hr.onboarding_material_sensitive_revealed"
+    ).count()
+    deny_dept_resp = r.client.post(
+        f"/api/v1/hr/onboarding-materials/{unbound_intake.pk}/sensitive/reveal"
+    )
+    assert deny_dept_resp.status_code == 403
+    assert (
+        BusinessOperation.objects.filter(action="hr.onboarding_material_sensitive_revealed").count()
+        == audit_before_deny
+    )
+
+    # 5b. allow_all + deny_people (without deny_departments) -> 403 & no audit
+    from modules.hr.use_cases import onboarding_material_intake as omi
+    from modules.iam.types import OrganizationObjectScope
+
+    deny_dept.delete()
+    monkeypatch.setattr(
+        omi.iam,
+        "business_object_scope",
+        lambda actor, code: OrganizationObjectScope(
+            company_id=r.company.pk,
+            allow_all=True,
+            deny_people=frozenset({r.peer.pk}),
+        ),
+    )
+    deny_people_resp = r.client.post(
+        f"/api/v1/hr/onboarding-materials/{unbound_intake.pk}/sensitive/reveal"
+    )
+    assert deny_people_resp.status_code == 403
+    assert (
+        BusinessOperation.objects.filter(action="hr.onboarding_material_sensitive_revealed").count()
+        == audit_before_deny
+    )

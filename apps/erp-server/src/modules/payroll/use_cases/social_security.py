@@ -205,7 +205,7 @@ def _csv_cell(value: object) -> str:
         text = str(value).strip()
         if not text:
             return ""
-        if text[0] in ("\t", "\r", "\n") or text.lstrip()[:1] in _FORMULA_TRIGGER_CHARS:
+        if text[0] in _FORMULA_TRIGGER_CHARS:
             return "\t'" + text
         return "\t" + text
     text = "" if value is None else str(value)

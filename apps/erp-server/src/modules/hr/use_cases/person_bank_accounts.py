@@ -239,10 +239,22 @@ def _project_feishu_accounts(actor, person_id, result, by_key, *, attachment_vis
             (
                 candidate
                 for candidate in number_fields
-                if _canonical(_bank_source_text(fields.get(candidate)))
-                or fields.get(candidate) not in (None, "", [])
+                if match_keys.get(candidate)
+                or (
+                    len(cand_num := _canonical(_bank_source_text(fields.get(candidate)))) > 4
+                    and cand_num[-4:].isdigit()
+                )
             ),
-            number_fields[0],
+            next(
+                (
+                    candidate
+                    for candidate in number_fields
+                    if any(
+                        ch.isdigit() for ch in _canonical(_bank_source_text(fields.get(candidate)))
+                    )
+                ),
+                number_fields[0],
+            ),
         )
         number = _canonical(_bank_source_text(fields.get(number_field)))
         branch = _bank_source_text(fields.get(branch_field))
@@ -762,7 +774,10 @@ def reveal_person_bank_account(actor, person_id: int, account_id: int) -> dict:
     ).first()
     if person is None:
         if (
-            bank_scope.allow_all
+            people_scope.allow_all
+            and not people_scope.deny_departments
+            and not people_scope.deny_people
+            and bank_scope.allow_all
             and not bank_scope.deny_departments
             and not bank_scope.deny_people
             and not Person.objects.filter(pk=person_id).exists()

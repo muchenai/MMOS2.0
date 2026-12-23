@@ -346,3 +346,42 @@ it("Wave 1 #7: supports independent controlled reveal for identity and bank numb
   });
   expect(screen.queryByText("500101199901011234")).not.toBeInTheDocument();
 });
+
+it("Wave 1 P2-6: aborts in-flight reveal and drops stale plaintext when permissions are revoked on reload", async () => {
+  vi.mocked(hrApi.submittedOnboardingMaterial)
+    .mockResolvedValueOnce({
+      ...detail,
+      can_reveal_identity: true,
+      can_reveal_bank: false,
+      fields: [{ label: "证件号码", value: "5001**********1234" }],
+    })
+    .mockResolvedValue({
+      ...detail,
+      can_reveal_identity: false,
+      can_reveal_bank: false,
+      fields: [{ label: "证件号码", value: "5001**********1234" }],
+    });
+  let resolveReveal!: (value: { identity_number?: string | null; bank_account?: string | null }) => void;
+  let capturedSignal: AbortSignal | undefined;
+  vi.mocked(hrApi.revealOnboardingMaterialSensitive).mockImplementation((_id, signal) => {
+    capturedSignal = signal;
+    return new Promise((resolve) => {
+      resolveReveal = resolve;
+    });
+  });
+
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看完整号码" }));
+  expect(capturedSignal?.aborted).toBe(false);
+
+  act(() => {
+    window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT));
+  });
+  await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
+
+  await act(async () => {
+    resolveReveal({ identity_number: "500101199901011234", bank_account: null });
+  });
+  expect(screen.queryByText("500101199901011234")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "查看完整号码" })).not.toBeInTheDocument();
+});

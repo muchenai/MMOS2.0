@@ -672,7 +672,7 @@ export function PersonAttendanceRecords({
                         ? [{ key: "lack_count", label: "缺卡次数", children: `${monthly.summary.lack_count} 次` }]
                         : []),
                       ...(monthly.summary?.absent_days != null
-                        ? [{ key: "absent_days", label: "旷工天数", children: `${monthly.summary.absent_days} 天` }]
+                        ? [{ key: "absent_days", label: "旷工天数", children: `${formatCleanDecimal(monthly.summary.absent_days) || "0"} 天` }]
                         : []),
                     ]}
                   />
