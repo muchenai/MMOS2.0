@@ -3,18 +3,27 @@ from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth.models import Permission
-from tests.granular_helpers import create_ready_actor
+from django.contrib.contenttypes.models import ContentType
+from tests.granular_helpers import create_ready_actor, grant_operation
 
 from modules.annotation import models, services
 from modules.annotation.models import Customer, Project
 from modules.annotation.project_status import ProjectStatus
-from modules.annotation.use_cases import output_sources
+from modules.annotation.use_cases import output_access, output_sources
 from modules.annotation.use_cases import output_sources as domain
+from modules.iam.models import BusinessPermissionCutover
 from modules.integration.dto.project_tables import (
     OUTPUT_COLUMNS,
     ProjectTableRow,
     ProjectTableSnapshot,
 )
+
+# Output permissions a PM holds for their own projects, with their migration display names.
+OUTPUT_PM_PERMISSIONS = {
+    domain.MANAGE: "维护产出配置",
+    output_access.VIEW: "查看项目产出",
+    output_access.SYNC: "同步项目产出",
+}
 
 
 @pytest.fixture
@@ -23,6 +32,21 @@ def output_fixture(db, monkeypatch, settings):
     actor.user_permissions.add(
         Permission.objects.get(codename="change_project", content_type__app_label="annotation")
     )
+    # GRANULAR equivalent of the LEGACY change_project grant above: as PM the actor manages,
+    # reads and syncs the output of their own projects. GRANULAR ignores the Django permission.
+    # Granted only when the test runs in GRANULAR (the root conftest sets the mode first):
+    # LEGACY also reads PermissionScope rows, and LEGACY tests clear the Django permissions to
+    # prove output access ends. Tests that switch to GRANULAR themselves still grant what they
+    # need. Review/bypass stay ungranted, as in LEGACY (no manage_all_projects).
+    if BusinessPermissionCutover.objects.filter(pk=1, mode="GRANULAR").exists():
+        project_type = ContentType.objects.get_for_model(Project)
+        for code, name in OUTPUT_PM_PERMISSIONS.items():
+            # A transactional flush drops rows written by data migrations (iam.0014/0019 put
+            # these on annotation.project); restore them before granting.
+            Permission.objects.get_or_create(
+                content_type=project_type, codename=code.split(".")[1], defaults={"name": name}
+            )
+            grant_operation(person, code, "self")
     # Explicitly non-trial: the model default is TRIAL, whose output scope only
     # admits "试标" rows. Trial-scope tests set TRIAL themselves.
     project = Project.objects.create(

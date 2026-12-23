@@ -13,7 +13,9 @@ class Command(BaseCommand):
         try:
             result = services.read_personnel_record(options["employee_no"])
         except ValueError as exc:
-            raise CommandError(str(exc)) from None
+            problems = getattr(exc, "problems", ())
+            detail = "：" + "；".join(problems) if problems else ""
+            raise CommandError(f"{exc}{detail}") from None
         self.stdout.write(
             f"state=validated source_record_id={result['source_record_id']} "
             f"mapped_fields={result['mapped_fields']} returned_fields={len(result['fields'])}"

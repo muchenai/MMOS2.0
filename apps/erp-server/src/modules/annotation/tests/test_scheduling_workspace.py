@@ -331,6 +331,10 @@ def test_rest_summary_separates_open_and_planned_dates_and_masks_private_receive
         original_pm_name=f.original_person.name,
         receiver_pm_name=None,
         receiver_project_name=None,
+        rest_mode="DIRECT",
+        planned_ends_on=None,
+        resolution_kind="",
+        source_pm_name=f.original_person.name,
     )
     assert rest_row(f.original, f.source, leave_id)["rest_summary"] == open_summary
     assert rest_row(f.receiver, f.target, leave_id, view="intern")["rest_summary"] == open_summary
@@ -386,6 +390,10 @@ def test_rest_summary_uses_verified_restoration_and_historical_pm(intern, monkey
         original_pm_name=f.original_person.name,
         receiver_pm_name=f.receiver_person.name,
         receiver_project_name=f.target.project_name,
+        rest_mode="DIRECT",
+        planned_ends_on=None,
+        resolution_kind="EXTRACTED",
+        source_pm_name=f.original_person.name,
     )
     assert rest_row(f.original, f.source, leave["arrangement_id"])["rest_summary"] == summary
     claim_id = claimed["result"]["arrangement_id"]
@@ -469,6 +477,10 @@ def test_corrected_rest_uses_current_evidence_and_only_proven_receiver(
         original_pm_name=f.original_person.name,
         receiver_pm_name=f.receiver_person.name if verified_destination else None,
         receiver_project_name=f.target.project_name if verified_destination else None,
+        rest_mode="DIRECT",
+        planned_ends_on=None,
+        resolution_kind="",
+        source_pm_name=f.original_person.name,
     )
     superseded = rest_row(f.receiver, f.target, claimed["arrangement_id"])
     assert superseded["status"] == "SUPERSEDED"

@@ -1,6 +1,6 @@
 import { formatAssignmentEndDate } from "../../shared/presentation/dateTime";
 import { createUuid } from "../../shared/api/idempotencyKey";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Select, Space, Table } from "antd";
 import { api, ApiError, type Schema } from "./api";
 import { AssignmentImpact } from "./AssignmentImpact";
@@ -27,17 +27,51 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
   const [search, setSearch] = useState("");
   const [prepared, setPrepared] = useState<Prepared>();
   const request = useRef<Schema["CompanyAssignmentInput"] | undefined>(undefined);
+  const initializedVersion = useRef<number | null>(null);
   const options = useResource(useCallback((signal: AbortSignal) => canChange ? api.assignmentOptions(person.id, signal, search) : Promise.resolve(null), [canChange, person.id, search]));
   const history = useResource(useCallback((signal: AbortSignal) => canHistory ? api.assignmentHistory(person.id, signal) : Promise.resolve(null), [canHistory, person.id]));
   const mutation = useMutation((error) => { onClose(); onDenied?.(error); });
+  useEffect(() => {
+    const context = options.data;
+    if (!context || initializedVersion.current === context.assignment_version) return;
+    initializedVersion.current = context.assignment_version;
+    const patch: Partial<Values> = {};
+    if (context.current_department_id !== undefined && context.current_department_id !== null) {
+      patch.department_id = context.current_department_id;
+    }
+    if (context.current_position_id !== undefined) {
+      patch.position_id = context.current_position_id;
+    }
+    if (context.current_manager_id !== undefined) {
+      patch.manager_id = context.current_manager_id;
+    }
+    if (Object.keys(patch).length > 0) {
+      form.setFieldsValue(patch);
+    }
+  }, [form, options.data]);
   const clearPreview = () => { setPrepared(undefined); request.current = undefined; };
   const mapped = (items: Pick<Schema["CompanyResourceOption"], "id" | "name">[]) => items.map((item) => ({ value: item.id, label: item.name }));
+  const managerLocked = Boolean(options.data?.manager_locked);
+  const managerSelectOptions = (() => {
+    const base = mapped((options.data?.managers ?? []).filter((item) => item.id !== person.id));
+    const currentId = options.data?.current_manager_id;
+    if (currentId && !base.some((item) => item.value === currentId)) {
+      base.unshift({
+        value: currentId,
+        label: options.data?.current_manager_name || `#${currentId}`,
+      });
+    }
+    return base;
+  })();
   const preview = (values: Values) => {
     const context = options.data;
     if (!context) return;
+    const resolvedManagerId = context.manager_locked
+      ? (context.current_manager_id ?? values.manager_id ?? null)
+      : (values.manager_id ?? null);
     // Network retries retain the same command/key; editing invalidates the preview.
     const command = request.current ?? {
-      ...values, position_id: values.position_id ?? null, manager_id: values.manager_id ?? null,
+      ...values, position_id: values.position_id ?? null, manager_id: resolvedManagerId,
       company_id: context.company_id, expected_version: context.assignment_version,
       idempotency_key: createUuid(),
     };
@@ -59,7 +93,24 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
         <Select showSearch optionFilterProp="label" loading={options.loading} options={mapped(options.data?.departments ?? [])} />
       </Form.Item>
       <Form.Item name="position_id" label="职位"><Select loading={options.loading} showSearch optionFilterProp="label" allowClear options={mapped(options.data?.positions ?? [])} /></Form.Item>
-      <Form.Item name="manager_id" label="主管"><Select allowClear showSearch optionFilterProp="label" options={mapped((options.data?.managers ?? []).filter((item) => item.id !== person.id))} /></Form.Item>
+      <Form.Item
+        name="manager_id"
+        label="主管"
+        extra={
+          managerLocked
+            ? (options.data?.manager_lock_reason ||
+                "该人员归属由项目调配管理，请通过项目人员调配变更所属PM。")
+            : undefined
+        }
+      >
+        <Select
+          allowClear={!managerLocked}
+          disabled={managerLocked}
+          showSearch
+          optionFilterProp="label"
+          options={managerSelectOptions}
+        />
+      </Form.Item>
       <Form.Item name="reason" label="变更原因" rules={[{ required: true, whitespace: true, message: "请填写变更原因" }]}><Input.TextArea maxLength={1000} autoSize={{ minRows: 2, maxRows: 5 }} showCount /></Form.Item>
       {prepared && <AssignmentImpact impact={prepared.impact} />}
       {mutation.error && <Alert type="error" title={mutation.error.message} description="未确认成功。版本或预览已失效时，请关闭窗口重新读取；网络失败可使用原请求重试。" />}
@@ -80,9 +131,19 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
         { title: "部门", dataIndex: "department_name_snapshot", width: 112, ellipsis: true, render: snapshot },
         { title: "职位", dataIndex: "position_name_snapshot", width: 112, ellipsis: true, render: snapshot },
         { title: "主管", dataIndex: "manager_name_snapshot", width: 92, ellipsis: true, render: snapshot },
+        { title: "变更来源", dataIndex: "change_source", width: 120, render: formatChangeSource },
         { title: "原因", dataIndex: "change_reason", width: 220, render: (value: string | null | undefined) => <span style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{value || "—"}</span> },
       ]} />)}
   </Modal>;
 }
 
+const CHANGE_SOURCE_LABELS: Record<string, string> = {
+  SCHEDULE_TRANSFER_SYNC: "正式换项联动",
+  SCHEDULE_REST_EXTRACT_SYNC: "调休提取联动",
+  SCHEDULE_TRANSFER_BACKFILL_SYNC: "历史换项补办",
+  SCHEDULE_BASELINE_RECONCILE: "上线基线对齐",
+  HR_ASSIGNMENT_CHANGE: "人事任职调整",
+};
+const formatChangeSource = (value: string | null | undefined) =>
+  value ? (CHANGE_SOURCE_LABELS[value] ?? value) : "—";
 const snapshot = (value: string | null) => value ?? "历史未采集";

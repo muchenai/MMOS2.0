@@ -24350,6 +24350,8 @@ export interface components {
             assignment_id: number;
             /** Change Reason */
             change_reason: string;
+            /** Change Source */
+            change_source?: string | null;
             /** Changed By Id */
             changed_by_id: number | null;
             /** Company Id */
@@ -24419,8 +24421,23 @@ export interface components {
             company_id: number;
             /** Company Name */
             company_name: string;
+            /** Current Department Id */
+            current_department_id?: number | null;
+            /** Current Manager Id */
+            current_manager_id?: number | null;
+            /** Current Manager Name */
+            current_manager_name?: string | null;
+            /** Current Position Id */
+            current_position_id?: number | null;
             /** Departments */
             departments: components["schemas"]["CompanyResourceOption"][];
+            /** Manager Lock Reason */
+            manager_lock_reason?: string | null;
+            /**
+             * Manager Locked
+             * @default false
+             */
+            manager_locked: boolean;
             /** Managers */
             managers: components["schemas"]["CompanyManagerOption"][];
             /** Positions */
@@ -39559,6 +39576,8 @@ export interface components {
              * @default false
              */
             can_release: boolean;
+            /** Change Source */
+            change_source?: string | null;
             /** Change Type */
             change_type: string;
             /**
@@ -39593,6 +39612,8 @@ export interface components {
         PersonnelChangeEntry: {
             /** Applied At */
             applied_at: string | null;
+            /** Change Source */
+            change_source?: string | null;
             /** Change Type */
             change_type: string;
             /**
@@ -46504,6 +46525,8 @@ export interface components {
             release_id?: number | null;
             /** Represented Pm Id */
             represented_pm_id: number;
+            /** Rest Mode */
+            rest_mode?: ("DIRECT" | "PLANNED") | null;
             /** Starts On */
             starts_on?: string | null;
             /** Verified Through */
@@ -46653,16 +46676,24 @@ export interface components {
         ScheduleRestSummary: {
             /** Original Pm Name */
             original_pm_name: string | null;
+            /** Planned Ends On */
+            planned_ends_on?: string | null;
             /** Planned Resume On */
             planned_resume_on: string | null;
             /** Receiver Pm Name */
             receiver_pm_name: string | null;
             /** Receiver Project Name */
             receiver_project_name: string | null;
+            /** Resolution Kind */
+            resolution_kind?: string | null;
             /** Rest Days */
             rest_days: number | null;
+            /** Rest Mode */
+            rest_mode?: string | null;
             /** Restored On */
             restored_on: string | null;
+            /** Source Pm Name */
+            source_pm_name?: string | null;
             /**
              * Starts On
              * Format: date
@@ -46684,6 +46715,8 @@ export interface components {
              * @default
              */
             actor_name: string;
+            /** Actual Returned On */
+            actual_returned_on?: string | null;
             /** Arrangement Id */
             arrangement_id?: number | null;
             /**
@@ -46691,6 +46724,8 @@ export interface components {
              * @default
              */
             authorizer_name: string;
+            /** Blocked Error Code */
+            blocked_error_code?: string | null;
             /** Case Id */
             case_id?: number | null;
             /** Case Parts */
@@ -46762,10 +46797,14 @@ export interface components {
              * @default false
              */
             overdue: boolean;
+            /** Overdue Days */
+            overdue_days?: number | null;
             /** Pending Request Ids */
             pending_request_ids?: number[] | null;
             /** Person Id */
             person_id: number | null;
+            /** Planned Ends On */
+            planned_ends_on?: string | null;
             /** Project Code */
             project_code?: string | null;
             /** Project Id */
@@ -46791,7 +46830,15 @@ export interface components {
              * @default
              */
             relation: string;
+            /** Resolution Kind */
+            resolution_kind?: string | null;
+            /** Rest Mode */
+            rest_mode?: string | null;
             rest_summary?: components["schemas"]["ScheduleRestSummary"] | null;
+            /** Return Mode */
+            return_mode?: string | null;
+            /** Source Pm Name */
+            source_pm_name?: string | null;
             /** Starts On */
             starts_on?: string | null;
             /** Status */

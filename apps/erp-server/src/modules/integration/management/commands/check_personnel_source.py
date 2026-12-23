@@ -10,7 +10,9 @@ class Command(BaseCommand):
         try:
             result = services.check_personnel_source()
         except ValueError as exc:
-            raise CommandError(str(exc)) from None
+            problems = getattr(exc, "problems", ())
+            detail = "：" + "；".join(problems) if problems else ""
+            raise CommandError(f"{exc}{detail}") from None
         if result["state"] != "validated":
             raise CommandError(result["state"])
         self.stdout.write(" ".join(f"{key}={value}" for key, value in result.items()))

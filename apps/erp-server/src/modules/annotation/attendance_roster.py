@@ -7,8 +7,11 @@ from django.db.models import F, Q
 from modules.hr.models import Person
 
 from .attendance_clock import SHANGHAI
-from .models import PersonnelArrangement, ProjectMember
+from .attendance_pm_tenure import month_end, recorded_pm_history
+from .models import PersonnelArrangement, Project, ProjectMember
 from .project_roles import role_owners
+from .use_cases.operations.manager_periods import manager_segments
+from .use_cases.operations.periods import DateRange
 
 # 排班 WORK 安排没有项目角色；只在本人没有更具体角色时按项目成员计入。
 WORK_ROLE = "MEMBER"
@@ -56,8 +59,21 @@ def roster_snapshot(project, submitted_at, month=None):
         (project.mentor_pm_id, "MENTOR_PM"),
     ]
     owners.extend(role_owners(project))
-    if month != submitted_at.astimezone(SHANGHAI).date().replace(day=1):
+    submitted_day = submitted_at.astimezone(SHANGHAI).date()
+    if month != submitted_day.replace(day=1):
         owners = []
+    # 有已核实 PM 任期记录的项目，把任期覆盖本月（且不晚于提交日）的各任 PM 纳入名册，
+    # 使拆分月的前任 PM 能填报本人出勤；无任期记录的项目保持历史月不推断当前负责人的口径。
+    history_projects, _ = recorded_pm_history([project.pk])
+    if project.pk in history_projects:
+        cutoff = min(month_end(month), submitted_day)
+        if cutoff >= month:
+            for segment in manager_segments(
+                Project.objects.filter(pk=project.pk).only("pk", "pm_id"),
+                DateRange(month, cutoff),
+            ).get(project.pk, ()):
+                if segment.manager_id is not None:
+                    owners.append((segment.manager_id, "PM"))
     people = {p.pk: p for p in Person.objects.filter(pk__in=[p for p, r in owners if p])}
     for pk, role in owners:
         if pk in people:
@@ -99,14 +115,15 @@ def roster_snapshot(project, submitted_at, month=None):
                 reason=reason,
             )
     # 排班名册可只建 WORK 安排、不建 ProjectMember；调配等建的成员记录角色为空。
-    # 与成员同口径：本月有重叠、且在提交时已开始的 WORK 安排同样是在项目上的证据。
+    # 本月有重叠、且在提交时已开始的 WORK 或 SECONDMENT（含超期未归还）同样是在项目上的证据。
+    submitted_day = submitted_at.astimezone(SHANGHAI).date()
     works = (
         PersonnelArrangement.objects.filter(
             project=project,
             kind="WORK",
             status__in=("ACTIVE", "ENDED"),
             starts_on__lt=next_month,
-            starts_on__lte=submitted_at.astimezone(SHANGHAI).date(),
+            starts_on__lte=submitted_day,
         )
         .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=month))
         .select_related("person")
@@ -115,6 +132,24 @@ def roster_snapshot(project, submitted_at, month=None):
     for work in works:
         if not result.get(f"person:{work.person_id}", {}).get("roles"):
             add_person(work.person, WORK_ROLE)
+    secondment_end_filter = Q(ends_on__isnull=True) | Q(ends_on__gte=month)
+    if submitted_day >= month:
+        secondment_end_filter |= Q(status="ACTIVE") & ~Q(source__has_key="historical_evidence")
+    secondments = (
+        PersonnelArrangement.objects.filter(
+            project=project,
+            kind="SECONDMENT",
+            status__in=("ACTIVE", "RETURNED", "ENDED"),
+            starts_on__lt=next_month,
+            starts_on__lte=submitted_day,
+        )
+        .filter(secondment_end_filter)
+        .select_related("person")
+        .order_by("pk")
+    )
+    for loan in secondments:
+        if not result.get(f"person:{loan.person_id}", {}).get("roles"):
+            add_person(loan.person, WORK_ROLE)
     # 任一来源给出角色即可；空角色的成员记录不能抹掉其他来源已确认的角色。
     for item in result.values():
         if not item["roles"]:

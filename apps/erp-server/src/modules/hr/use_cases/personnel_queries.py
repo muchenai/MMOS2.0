@@ -14,6 +14,7 @@ from ..models import (
     ProbationConversion,
 )
 from .approval_changes import PAST_EFFECTIVE_ERROR, SUPERSEDED_ERROR
+from .company_assignment_queries import resolve_personnel_change_source
 from .monthly_cost_labels import monthly_cost_label_edit_options
 from .people_queries import directory_entries
 from .person_dossier import person_benefits, person_dossier
@@ -106,6 +107,7 @@ def _entry(change, references):
         employee_no=change.person.employee_no,
         person_name=change.person.name,
         change_type=change.change_type or "ASSIGNMENT",
+        change_source=resolve_personnel_change_source(change),
         status=change.status,
         source_instance_code=references.get(change.source_event_id),
         effective_at=change.effective_at,
@@ -203,6 +205,12 @@ def personnel_change_detail(actor, change_id):
             "PROBATION_CONVERSION",
         }
         before = _summary(change.assignment if same_assignment else previous)
+        if not same_assignment and previous is None and isinstance(change.details, dict):
+            raw_before = change.details.get("before")
+            if isinstance(raw_before, dict) and "manager_name" in raw_before:
+                before = dict(after)
+                before["manager_id"] = raw_before.get("manager_id")
+                before["manager_name"] = raw_before.get("manager_name")
     elif change.status == "WAITING" and change.change_type != "HISTORICAL_ASSIGNMENT":
         today = timezone.localdate()
         current_assignment = (

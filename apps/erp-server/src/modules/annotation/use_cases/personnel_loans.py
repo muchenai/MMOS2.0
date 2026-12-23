@@ -68,6 +68,15 @@ def _loan_details(loan):
             "confirmed_at",
         )
     }
+    for optional_key in (
+        "actual_returned_on",
+        "return_mode",
+        "planned_rest_ends_on",
+        "loan_subtype",
+        "leave_record_id",
+    ):
+        if loan.source.get(optional_key):
+            details[optional_key] = loan.source[optional_key]
     details.update({k: v for k, v in loan.source.items() if k.startswith("handling_")})
     if "historical_evidence" in loan.source:
         details["historical_evidence_ids"] = [
@@ -272,6 +281,92 @@ def request_personnel_loans(actor, *, request_key, rows):
     )
 
 
+def _authorize_rest_loan_project(actor, project_id, represented_pm_id):
+    try:
+        return personnel_schedule_project(actor, project_id, represented_pm_id, "request")
+    except PermissionDenied:
+        return personnel_schedule_project(actor, project_id, represented_pm_id, "extract")
+
+
+def request_intern_rest_loans(actor, *, request_key, rows):
+    """跨 PM 领用预计调休实习生：走带归还期的 SECONDMENT 借调闭环，不改变直属经理。"""
+
+    def authorize_row(row):
+        _authorize_rest_loan_project(actor, row.get("project_id"), row.get("represented_pm_id"))
+        require_arrangement_scope(row, "LEAVE")
+
+    def authorize(item, row):
+        leave = require_arrangement_scope(row, "LEAVE")
+        lock_schedule_projects(row.get("project_id"), leave.project_id)
+        authorize_row(row)
+
+    def apply(item, row):
+        today = schedule_today()
+        starts_on, ends_on = _loan_dates(row)
+        if starts_on < today:
+            raise SchedulingConflict("PAST_DATE")
+        leave = arrangement_for(item, row, "LEAVE")
+        check_version(leave, row.get("version"))
+        if (
+            leave.rest_mode != "PLANNED"
+            or leave.status not in {"CONFIRMED", "ACTIVE"}
+            or leave.restored_on is not None
+        ):
+            raise SchedulingConflict("REST_UNAVAILABLE", current_version=leave.version)
+        if PersonnelArrangement.objects.filter(leave_record=leave, occupies_leave=True).exists():
+            raise SchedulingConflict("REST_HAS_ACTIVE_CLAIM", current_version=leave.version)
+        if starts_on < leave.starts_on or (leave.ends_on is not None and starts_on > leave.ends_on):
+            raise SchedulingConflict("INVALID_DATES", current_version=leave.version)
+        period = require_scheduling_person(item.person, "INTERN", day=today)
+        if period.manager_id != leave.manager_id:
+            raise SchedulingConflict("OWNERSHIP_CHANGED", current_version=leave.version)
+        _, target = _authorize_rest_loan_project(actor, row["project_id"], row["represented_pm_id"])
+        if target.pk == leave.project_id or target.pm_id == leave.manager_id:
+            raise SchedulingConflict("SAME_PROJECT", current_version=leave.version)
+        require_work_project(target, starts_on, current_version=leave.version)
+        _require_management_window(period, starts_on, ends_on, version=leave.version)
+        code, conflict = find_secondment_conflict(
+            item.person_id, starts_on, ends_on, unreturned_only=True
+        )
+        if code:
+            raise SchedulingConflict(code, current_version=leave.version, conflict=conflict)
+        _loan_conflicts(item.person_id, starts_on, ends_on)
+        loan = PersonnelArrangement.objects.create(
+            person_id=item.person_id,
+            project=target,
+            manager_id=target.pm_id,
+            actor=item.request.actor,
+            kind=LOAN_KIND,
+            status="PENDING",
+            starts_on=starts_on,
+            ends_on=ends_on,
+            version=1,
+            leave_record=leave,
+            occupies_leave=True,
+            source={
+                "original_project_id": leave.project_id,
+                "original_pm_id": leave.manager_id,
+                "planned_ends_on": ends_on.isoformat(),
+                "planned_rest_ends_on": leave.ends_on.isoformat() if leave.ends_on else "",
+                "loan_subtype": "PLANNED_REST_BORROW",
+                "leave_record_id": leave.pk,
+                "management_evidence_id": period.evidence_id,
+                "request_item_id": item.pk,
+            },
+        )
+        return _save_loan(item, loan, "loan_requested")
+
+    return scheduling_operation(
+        actor,
+        request_key,
+        "intern_rest_loan_request",
+        rows,
+        authorize,
+        apply,
+        authorize_row=authorize_row,
+    )
+
+
 def _decision_values(row, version):
     approved = row.get("approved")
     reason = row.get("reason", "")
@@ -282,15 +377,46 @@ def _decision_values(row, version):
     return approved, reason.strip() if not approved else ""
 
 
+def _is_planned_rest_borrow(loan) -> bool:
+    return (
+        loan.leave_record_id is not None or loan.source.get("loan_subtype") == "PLANNED_REST_BORROW"
+    )
+
+
 def _revalidate_live_loan(loan, person, today, *, booking=True):
+    is_rest_borrow = _is_planned_rest_borrow(loan)
+    expected_class = "INTERN" if is_rest_borrow else "FULL_TIME"
     try:
-        period = require_scheduling_person(person, "FULL_TIME", day=today)
+        period = require_scheduling_person(person, expected_class, day=today)
     except (SchedulingConflict, SchedulingVerificationRequired) as exc:
         exc.current_version = loan.version
         raise
-    original = Project.objects.get(pk=handling_project(loan))
-    _require_origin(person.pk, original, period, today)
-    _, target = personnel_schedule_project(loan.actor, loan.project_id, loan.manager_id, "request")
+    if is_rest_borrow:
+        allowed_leave_statuses = (
+            {"CONFIRMED", "ACTIVE"}
+            if loan.status == "PENDING"
+            else {"CONFIRMED", "ACTIVE", "CLAIMED"}
+        )
+        leave = PersonnelArrangement.objects.filter(
+            pk=loan.leave_record_id,
+            person_id=person.pk,
+            kind="LEAVE",
+            rest_mode="PLANNED",
+        ).first()
+        if (
+            leave is None
+            or leave.restored_on is not None
+            or leave.status not in allowed_leave_statuses
+            or leave.manager_id != period.manager_id
+        ):
+            raise SchedulingConflict("REST_UNAVAILABLE", current_version=loan.version)
+        _, target = _authorize_rest_loan_project(loan.actor, loan.project_id, loan.manager_id)
+    else:
+        original = Project.objects.get(pk=handling_project(loan))
+        _require_origin(person.pk, original, period, today)
+        _, target = personnel_schedule_project(
+            loan.actor, loan.project_id, loan.manager_id, "request"
+        )
     require_work_project(target, loan.starts_on, current_version=loan.version)
     _require_management_window(period, loan.starts_on, loan.ends_on, version=loan.version)
     _loan_conflicts(person.pk, loan.starts_on, loan.ends_on, loan=loan, booking=booking)
@@ -320,6 +446,9 @@ def _apply_decision(
     if approved:
         loan.source["confirmed_at"] = decided_at
         if historical_basis is not None:
+            loan.source["return_mode"] = "HISTORICAL_BACKFILL"
+            if approval_status == "ENDED" and loan.ends_on is not None:
+                loan.source["actual_returned_on"] = loan.ends_on.isoformat()
             loan.source["historical_confirmation"] = {
                 "actor_id": item.request.actor_id,
                 "represented_pm_id": represented_pm_id,
@@ -328,7 +457,9 @@ def _apply_decision(
                 "ends_on": loan.ends_on.isoformat(),
                 **historical_basis,
             }
-    loan.save(update_fields=["status", "version", "source"])
+    if not approved and loan.occupies_leave:
+        loan.occupies_leave = False
+    loan.save(update_fields=["status", "version", "source", "occupies_leave"])
     return _save_loan(
         item,
         loan,
@@ -358,6 +489,13 @@ def decide_personnel_loans(actor, *, request_key, rows):
                 raise SchedulingConflict("PAST_DATE", current_version=loan.version)
             period = _revalidate_live_loan(loan, item.person, schedule_today())
             loan.source["handling_management_evidence_id"] = period.evidence_id
+            if loan.leave_record_id is not None:
+                leave = PersonnelArrangement.objects.select_for_update().get(
+                    pk=loan.leave_record_id
+                )
+                leave.status = "CLAIMED"
+                leave.version += 1
+                leave.save(update_fields=["status", "version"])
         return _apply_decision(
             item,
             loan,
@@ -391,6 +529,59 @@ def _finish_loans(actor, request_key, rows, *, action):
         before = {**arrangement_snapshot(loan), **_loan_details(loan)}
         if action == "change" and loan.status in {"PENDING", "CONFIRMED"}:
             loan.status = "CANCELLED"
+            if loan.leave_record_id is not None and loan.occupies_leave:
+                from .intern_rests import (
+                    _close_members_and_work,
+                    _entry_snapshot,
+                    _evidence,
+                    _intern_management,
+                    _prepare_rest_projects,
+                    employment_type_evidence,
+                    restore_planned_rest_origin,
+                )
+
+                leave = PersonnelArrangement.objects.select_for_update().get(
+                    pk=loan.leave_record_id
+                )
+                loan.occupies_leave = False
+                if leave.status in {"CONFIRMED", "ACTIVE", "CLAIMED"} and leave.restored_on is None:
+                    today = schedule_today()
+                    leave_src = dict(leave.source) if isinstance(leave.source, dict) else {}
+                    if leave.starts_on <= today and "evidence_id" not in leave_src:
+                        period = _intern_management(item.person, today)
+                        classification_ev = employment_type_evidence(item.person)
+                        work_to_close = _prepare_rest_projects(leave)
+                        members, closed_work = _close_members_and_work(leave, work_to_close)
+                        snapshot = _entry_snapshot(
+                            leave, period, classification_ev, members, closed_work
+                        )
+                        entry_ev = _evidence(leave, snapshot)
+                        leave_src["evidence_id"] = entry_ev.pk
+                        leave.source = leave_src
+                    if leave.ends_on is not None and leave.ends_on < today:
+                        restored_on = leave.ends_on + today.resolution
+                        evidence, _, _ = restore_planned_rest_origin(
+                            leave, item.person, restored_on, actor=leave.actor
+                        )
+                        leave.status = "RESTORED"
+                        leave.restored_on = restored_on
+                        leave.resolution_kind = "AUTO_EXPIRED"
+                        leave.restoration_evidence = evidence
+                        leave.version += 1
+                        leave.save(
+                            update_fields=[
+                                "status",
+                                "restored_on",
+                                "resolution_kind",
+                                "restoration_evidence",
+                                "source",
+                                "version",
+                            ]
+                        )
+                    else:
+                        leave.status = "ACTIVE" if leave.starts_on <= today else "CONFIRMED"
+                        leave.version += 1
+                        leave.save(update_fields=["status", "source", "version"])
         elif action == "return" and loan.status == "ACTIVE":
             today = schedule_today()
             # 当前借调到期不自动结束，超过计划截止日仍须由借入方归还；归还当日为实际最后一天。
@@ -411,17 +602,80 @@ def _finish_loans(actor, request_key, rows, *, action):
                 raise SchedulingConflict("FOLLOWING_PLAN_EXISTS", current_version=loan.version)
             loan.status = "RETURNED"
             loan.ends_on = today
+            loan.source = {
+                **loan.source,
+                "actual_returned_on": today.isoformat(),
+                "return_mode": "MANUAL_RETURN",
+            }
         else:
             raise SchedulingConflict("INVALID_STATE", current_version=loan.version)
         loan.version += 1
-        loan.save(update_fields=["status", "ends_on", "version"])
-        return _save_loan(
+        loan.save(update_fields=["status", "ends_on", "version", "source", "occupies_leave"])
+        result = _save_loan(
             item,
             loan,
             f"loan_{loan.status.lower()}",
             represented_pm_id=row["represented_pm_id"],
             before=before,
         )
+        if loan.status == "RETURNED":
+            today = schedule_today()
+            origin_pid = handling_project(loan)
+            origin_pm_id = loan.source.get("handling_pm_id") or loan.source.get("original_pm_id")
+            if _is_planned_rest_borrow(loan) and loan.leave_record_id is not None:
+                from .intern_rests import restore_planned_rest_origin
+
+                leave = PersonnelArrangement.objects.select_for_update().get(
+                    pk=loan.leave_record_id
+                )
+                resume_day = today + today.resolution
+                restore_planned_rest_origin(
+                    leave,
+                    item.person,
+                    resume_day,
+                    actor=item.request.actor,
+                    emit_ended_notice=False,
+                )
+                raw_planned_rest_end = loan.source.get("planned_rest_ends_on")
+                if isinstance(raw_planned_rest_end, str) and raw_planned_rest_end:
+                    planned_rest_end = schedule_date(raw_planned_rest_end)
+                    if today < planned_rest_end:
+                        from .personnel_notices import system_event
+
+                        system_event(
+                            f"planned_rest_early_returned:{loan.pk}:{loan.version}",
+                            "planned_rest_early_returned",
+                            {
+                                **arrangement_snapshot(loan),
+                                "original_pm_id": origin_pm_id,
+                                "original_project_id": origin_pid,
+                                "actual_returned_on": today.isoformat(),
+                                "resume_work_on": resume_day.isoformat(),
+                                "planned_rest_ends_on": planned_rest_end.isoformat(),
+                            },
+                            origin_pm_id,
+                        )
+            origin_project = Project.objects.filter(pk=origin_pid).first() if origin_pid else None
+            origin_ended = origin_project is None
+            if origin_project is not None:
+                try:
+                    require_work_project(origin_project, today)
+                except (SchedulingConflict, SchedulingVerificationRequired):
+                    origin_ended = True
+            if origin_ended:
+                from .personnel_notices import system_event
+
+                system_event(
+                    f"return_origin_project_ended:{loan.pk}:{loan.version}",
+                    "return_origin_project_ended",
+                    {
+                        **arrangement_snapshot(loan),
+                        "original_pm_id": origin_pm_id,
+                        "original_project_id": origin_pid,
+                    },
+                    origin_pm_id,
+                )
+        return result
 
     return scheduling_operation(
         actor, request_key, f"loan_{action}", rows, authorize, apply, authorize_row=authorize_row
@@ -440,11 +694,12 @@ def _require_start_authority(loan, person, today):
     # 已确认的计划开始时按计划区间复核；仍在使用中的其他借调由调用方先行拦截。
     period = _revalidate_live_loan(loan, person, today, booking=False)
     validate_approved_route(loan, period, today)
-    if loan.source.get("release_id") is not None:
+    if loan.source.get("release_id") is not None or _is_planned_rest_borrow(loan):
         approver = User.objects.get(pk=loan.source["decision_actor_id"])
         personnel_schedule_project(approver, handling_project(loan), period.manager_id, "confirm")
     else:
         personnel_schedule_project(loan.actor, handling_project(loan), period.manager_id, "request")
+    return period
 
 
 @transaction.atomic
@@ -478,7 +733,11 @@ def _run_loan_plan(arrangement_id, version, *, start):
         pk=request_item_id,
         person_id=loan.person_id,
         request__actor_id=loan.actor_id,
-        request__action__in=["loan_request", "historical_loan_request"],
+        request__action__in=[
+            "loan_request",
+            "historical_loan_request",
+            "intern_rest_loan_request",
+        ],
         result__arrangement_id=loan.pk,
     ).first()
     if item is None:
@@ -499,15 +758,48 @@ def _run_loan_plan(arrangement_id, version, *, start):
                 raise SchedulingConflict("AWAITING_RETURN")
             if loan.ends_on < today:
                 raise SchedulingConflict("LOAN_WINDOW_ELAPSED")
-            _require_start_authority(loan, person, today)
+            start_period = _require_start_authority(loan, person, today)
     except (SchedulingConflict, SchedulingVerificationRequired) as exc:
         return {**blocked, "error_code": exc.code}
     except (PermissionDenied, ObjectDoesNotExist):
         return {**blocked, "error_code": "FORBIDDEN"}
+    if start and loan.leave_record_id is not None:
+        from .intern_rests import (
+            _close_members_and_work,
+            _entry_snapshot,
+            _evidence,
+            _prepare_rest_projects,
+            employment_type_evidence,
+        )
+
+        leave = PersonnelArrangement.objects.select_for_update().get(pk=loan.leave_record_id)
+        leave_src = dict(leave.source) if isinstance(leave.source, dict) else {}
+        if leave.status == "CONFIRMED" or "evidence_id" not in leave_src:
+            try:
+                work_to_close = _prepare_rest_projects(leave)
+                classification_ev = employment_type_evidence(person)
+            except (SchedulingConflict, SchedulingVerificationRequired) as exc:
+                return {**blocked, "error_code": exc.code}
+            members, closed_work = _close_members_and_work(leave, work_to_close)
+            snapshot = _entry_snapshot(leave, start_period, classification_ev, members, closed_work)
+            entry_ev = _evidence(leave, snapshot)
+            leave_src["evidence_id"] = entry_ev.pk
+        leave.status = "RESTORED"
+        leave.resolution_kind = "BORROWED_END"
+        leave.restored_on = max(leave.starts_on, loan.starts_on)
+        leave.source = leave_src
+        leave.version += 1
+        leave.save(update_fields=["status", "resolution_kind", "restored_on", "source", "version"])
     before = {**arrangement_snapshot(loan), **_loan_details(loan)}
     loan.status = "ACTIVE" if start else "ENDED"
+    if not start and "historical_evidence" in loan.source:
+        loan.source = {
+            **loan.source,
+            "return_mode": "HISTORICAL_BACKFILL",
+            "actual_returned_on": loan.ends_on.isoformat(),
+        }
     loan.version += 1
-    loan.save(update_fields=["status", "version"])
+    loan.save(update_fields=["status", "version", "source"])
     return record_arrangement_change(
         item,
         loan,
@@ -660,14 +952,33 @@ def _historical_evidence(row, dates):
     return snapshots
 
 
-def _historical_origin(person_id, project_id, dates, *, version=0):
+def _historical_origin(person_id, project_id, dates, *, version=0, allow_planned_rest_intern=False):
     starts_on, ends_on = dates
     original = _historical_project_pm(project_id, starts_on, ends_on)
     management = management_on(person_id, starts_on)
     _require_management_window(management, starts_on, ends_on, version=version)
     if management.classification == "UNKNOWN":
         raise SchedulingVerificationRequired("CLASSIFICATION_UNVERIFIED", current_version=version)
-    if management.classification != "FULL_TIME":
+    planned_leave_ev_ids: list[int] = []
+    if management.classification == "INTERN":
+        if not allow_planned_rest_intern:
+            raise SchedulingConflict("CLASSIFICATION_INELIGIBLE", current_version=version)
+        planned_leaves = PersonnelArrangement.objects.filter(
+            person_id=person_id,
+            project_id=project_id,
+            manager_id=management.manager_id,
+            kind="LEAVE",
+            rest_mode="PLANNED",
+            starts_on__lte=starts_on,
+        )
+        if not planned_leaves.exists():
+            raise SchedulingConflict("CLASSIFICATION_INELIGIBLE", current_version=version)
+        planned_leave_ev_ids = [
+            pk
+            for pk in planned_leaves.values_list("source__evidence_id", flat=True)
+            if type(pk) is int
+        ]
+    elif management.classification != "FULL_TIME":
         raise SchedulingConflict("CLASSIFICATION_INELIGIBLE", current_version=version)
     work = PersonnelArrangement.objects.filter(
         person_id=person_id,
@@ -680,6 +991,8 @@ def _historical_origin(person_id, project_id, dates, *, version=0):
     evidence_ids = [
         pk for pk in work.values_list("source__evidence_id", flat=True) if type(pk) is int
     ]
+    if not evidence_ids and planned_leave_ev_ids:
+        evidence_ids = planned_leave_ev_ids
     verified_work_evidence = list(
         PersonnelScheduleEvidence.objects.filter(pk__in=evidence_ids, verified=True)
         .order_by("pk")
@@ -720,7 +1033,10 @@ def request_historical_personnel_loans(actor, *, request_key, rows, require_exce
             raise SchedulingConflict("PERSON_INELIGIBLE")
         target = _historical_project_pm(row["project_id"], *dates)
         original, management, _ = _historical_origin(
-            item.person_id, row["original_project_id"], dates
+            item.person_id,
+            row["original_project_id"],
+            dates,
+            allow_planned_rest_intern=True,
         )
         source = {
             "original_pm_id": original.manager_id,
@@ -761,7 +1077,11 @@ def decide_historical_personnel_loans(actor, *, request_key, rows):
 
     def authorized_origin(loan, row):
         original, management, work_evidence_ids = _historical_origin(
-            loan.person_id, row["project_id"], (loan.starts_on, loan.ends_on), version=loan.version
+            loan.person_id,
+            row["project_id"],
+            (loan.starts_on, loan.ends_on),
+            version=loan.version,
+            allow_planned_rest_intern=True,
         )
         if original.manager_id != row["represented_pm_id"]:
             raise PermissionDenied

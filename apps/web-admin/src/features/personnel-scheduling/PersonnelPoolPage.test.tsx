@@ -153,7 +153,7 @@ it.each(['intern', 'fulltime'] as const)('%s 支持按项目名称和编号搜�
   );
 
   const pmCombo = screen.getByRole('combobox', {
-    name: view === 'intern' ? '筛选前任 PM' : '筛选所属 PM',
+    name: view === 'intern' ? '筛选调休来源PM' : '筛选当前所属 PM',
   });
   fireEvent.mouseDown(pmCombo);
   fireEvent.click(await screen.findByText('经理甲', { selector: '.ant-select-item-option-content' }));
@@ -318,3 +318,51 @@ it.each(['intern', 'fulltime'] as const)(
     expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toEqual({ view, offset: 0, limit: 10 });
   },
 );
+
+it('调休实习生池区分直接调休（无所属PM+调休来源）与预计调休（保留原PM+预计天数）', async () => {
+  window.history.replaceState(null, '', '/project-intern-pool?view=intern');
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    total: 2,
+    items: [
+      {
+        ...releaseRow,
+        key: 'a:21',
+        name: '直休生',
+        employee_no: 'I01',
+        kind: 'LEAVE',
+        rest_mode: 'DIRECT',
+        source_pm_name: '经理甲',
+        status: 'ACTIVE',
+        classification: 'INTERN',
+        starts_on: '2026-12-01',
+        actions: ['claim'],
+      },
+      {
+        ...releaseRow,
+        key: 'a:22',
+        name: '预休生',
+        employee_no: 'I02',
+        kind: 'LEAVE',
+        rest_mode: 'PLANNED',
+        source_pm_name: '经理甲',
+        status: 'ACTIVE',
+        classification: 'INTERN',
+        starts_on: '2026-12-01',
+        ends_on: '2026-12-05',
+        actions: ['borrow_rest'],
+      },
+    ],
+  });
+  render(<PersonnelPoolPage navigate={vi.fn()} />);
+  const directRow = await screen.findByRole('row', { name: /直休生.*I01/ });
+  expect(directRow).toHaveTextContent('无所属PM');
+  expect(directRow).toHaveTextContent('调休来源：经理甲');
+  expect(directRow).toHaveTextContent('直接调休');
+
+  const plannedRow = await screen.findByRole('row', { name: /预休生.*I02/ });
+  expect(plannedRow).toHaveTextContent('经理甲');
+  expect(plannedRow).toHaveTextContent('预计调休保留归属');
+  expect(plannedRow).toHaveTextContent('预计调休');
+  expect(plannedRow).toHaveTextContent('预计 5 天');
+  expect(plannedRow).toHaveTextContent('领用');
+});

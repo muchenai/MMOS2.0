@@ -87,6 +87,12 @@ def actual_intern_rests(person_id):
     )
 
 
+def effective_rest_mode(arrangement) -> str:
+    if arrangement.kind != "LEAVE":
+        return ""
+    return "PLANNED" if arrangement.rest_mode == "PLANNED" else "DIRECT"
+
+
 @dataclass(frozen=True)
 class LiveManagement:
     """Live management ownership backed by hr.Person.manager (and optional matching period)."""
@@ -181,6 +187,55 @@ def management_on(person_id, day):
     if len(periods) != 1 or not periods[0].evidence.verified:
         raise SchedulingVerificationRequired("MANAGEMENT_UNVERIFIED")
     return periods[0]
+
+
+def is_person_managed_by_project_scheduling(person_id: int) -> bool:
+    """判定人员当前是否属于由项目调配管理归属的一线交付人员（全职/实习生）。
+
+    满足以下全部条件时返回 True（人事端应锁定直属经理为只读）：
+    1. 有效内部在职/离职中员工（INTERNAL + ACTIVE + employment_status in {EMPLOYED, LEAVING}）；
+    2. 用工类型映射为 FULL_TIME 或 INTERN；
+    3. 存在有效项目调配纳管事实（未失效 PersonnelManagementPeriod、当前在项内部 ProjectMember，
+       或有效/已确认的 WORK / LEAVE / EXTRACT / TRANSFER / SECONDMENT / RELEASE 安排）；
+    4. 本人不是任何项目的项目经理（Project.pm）或启用部门的部门负责人（Organization.manager_user）。
+    """
+    from modules.organization.models import Organization
+
+    person = (
+        Person.objects.filter(pk=person_id)
+        .only("pk", "person_type", "status", "employment_status", "employment_type")
+        .first()
+    )
+    if (
+        person is None
+        or person.person_type != "INTERNAL"
+        or person.status != "ACTIVE"
+        or person.employment_status not in ("EMPLOYED", "LEAVING")
+        or scheduling_employment_category(person.employment_type) not in ("FULL_TIME", "INTERN")
+    ):
+        return False
+    if Project.objects.filter(pm_id=person_id).exists():
+        return False
+    if Organization.objects.filter(
+        deleted_at__isnull=True,
+        status="ACTIVE",
+        manager_user__userpersonlink__person_id=person_id,
+    ).exists():
+        return False
+    today = schedule_today()
+    return (
+        effective_management_periods(person_id)
+        .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=today))
+        .exists()
+        or active_memberships(person_id).exists()
+        or PersonnelArrangement.objects.filter(
+            person_id=person_id,
+            kind__in=("WORK", "LEAVE", "EXTRACT", "TRANSFER", "SECONDMENT", "RELEASE"),
+            status__in=("CONFIRMED", "ACTIVE", "CLAIMED", "PUBLISHED"),
+        )
+        .filter(~Q(kind="WORK") | Q(ends_on__isnull=True) | Q(ends_on__gte=today))
+        .exists()
+    )
 
 
 def require_scheduling_employment(person):
@@ -336,6 +391,47 @@ def is_overdue_loan(plan, day=None):
     )
 
 
+def loan_return_fields(plan, day=None) -> dict:
+    """Return planned/actual return dates, return_mode, overdue flag, and overdue_days for loans."""
+    if plan.kind != "SECONDMENT":
+        return {}
+    today = day or schedule_today()
+    source = source_dict(plan.source)
+    raw_planned = source.get("planned_ends_on")
+    planned = None
+    if isinstance(raw_planned, (str, date)) and raw_planned:
+        with suppress(ValueError):
+            planned = schedule_date(raw_planned)
+    if planned is None:
+        planned = plan.ends_on
+    raw_actual = source.get("actual_returned_on")
+    actual = None
+    if isinstance(raw_actual, (str, date)) and raw_actual:
+        with suppress(ValueError):
+            actual = schedule_date(raw_actual)
+    if actual is None and plan.status in {"RETURNED", "ENDED"}:
+        actual = plan.ends_on
+    return_mode = str(source.get("return_mode") or "")
+    if not return_mode:
+        if "historical_evidence" in source and plan.status == "ENDED":
+            return_mode = "HISTORICAL_BACKFILL"
+        elif plan.status == "RETURNED":
+            return_mode = "MANUAL_RETURN"
+    overdue = is_overdue_loan(plan, today)
+    overdue_days = None
+    if overdue and planned is not None and today > planned:
+        overdue_days = (today - planned).days
+    elif actual is not None and planned is not None and actual > planned:
+        overdue_days = (actual - planned).days
+    return {
+        "overdue": overdue,
+        "planned_ends_on": planned,
+        "actual_returned_on": actual,
+        "return_mode": return_mode,
+        "overdue_days": overdue_days,
+    }
+
+
 def active_memberships(person_id):
     return ProjectMember.objects.filter(
         person_id=person_id,
@@ -452,7 +548,7 @@ def arrangement_for(item, row, kind):
 
 
 def arrangement_snapshot(arrangement):
-    return {
+    snapshot = {
         "arrangement_id": arrangement.pk,
         "person_id": arrangement.person_id,
         "kind": arrangement.kind,
@@ -463,6 +559,11 @@ def arrangement_snapshot(arrangement):
         "ends_on": arrangement.ends_on.isoformat() if arrangement.ends_on else None,
         "version": arrangement.version,
     }
+    if arrangement.kind == "LEAVE":
+        snapshot["rest_mode"] = effective_rest_mode(arrangement)
+    if arrangement.resolution_kind:
+        snapshot["resolution_kind"] = arrangement.resolution_kind
+    return snapshot
 
 
 def record_schedule_event(

@@ -789,6 +789,7 @@ class PersonnelChangeEntry(StrictSchema):
     employee_no: str | None
     person_name: str
     change_type: str
+    change_source: str | None = None
     status: str
     source_instance_code: str | None
     effective_at: datetime | None
@@ -903,6 +904,12 @@ class CompanyAssignmentOptions(StrictSchema):
     company_id: int
     company_name: str
     assignment_version: int
+    current_department_id: int | None = None
+    current_position_id: int | None = None
+    current_manager_id: int | None = None
+    current_manager_name: str | None = None
+    manager_locked: bool = False
+    manager_lock_reason: str | None = None
     departments: list[CompanyResourceOption]
     positions: list[CompanyResourceOption]
     managers: list[CompanyManagerOption]
@@ -919,6 +926,7 @@ class CompanyAssignmentHistoryEntry(StrictSchema):
     status: str
     changed_by_id: int | None
     change_reason: str
+    change_source: str | None = None
     created_at: datetime
     company_name_snapshot: str | None
     department_name_snapshot: str | None

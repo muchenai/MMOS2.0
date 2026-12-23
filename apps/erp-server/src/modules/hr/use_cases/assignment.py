@@ -10,7 +10,13 @@ from modules.organization.services import lock_structure_mutation
 
 from ..models import Person, PersonnelChange
 from ..types import AssignmentCommand
-from .assignment_preview import command_data, command_digest, current_for_change, validate_preview
+from .assignment_preview import (
+    command_data,
+    command_digest,
+    current_for_change,
+    require_direct_manager_editable,
+    validate_preview,
+)
 from .assignment_validation import assignment_ids, target_resources
 from .assignment_write import replace_assignment
 
@@ -44,6 +50,7 @@ def change_primary_assignment(actor, person_id, command: AssignmentCommand, *, p
         return receipt.assignment
     if person.assignment_version != data["expected_version"]:
         raise HttpError(409, "任职已更新，请重新加载后编辑")
+    require_direct_manager_editable(person, current, data["manager_id"])
     company, department, position, manager = target_resources(person, data)
     validate_preview(actor, person, data, preview_token)
     before = assignment_ids(current) if current else {}
@@ -82,13 +89,15 @@ def change_primary_assignment(actor, person_id, command: AssignmentCommand, *, p
         )
     else:
         assignment = current
-    PersonnelChange.objects.create(
+    change = PersonnelChange.objects.create(
         person=person,
+        company_id=company.pk,
         assignment=assignment,
         idempotency_key=data["idempotency_key"],
         request_digest=digest,
         result_version=person.assignment_version,
         status="APPLIED" if changed else "UNCHANGED",
+        applied_at=timezone.now(),
         details={
             "source": "MANUAL_ASSIGNMENT",
             "actor_id": actor.pk,
@@ -97,4 +106,7 @@ def change_primary_assignment(actor, person_id, command: AssignmentCommand, *, p
             "reason": data["reason"],
         },
     )
+    if changed and assignment is not None and assignment.source_change_id is None:
+        assignment.source_change_id = change.pk
+        assignment.save(update_fields=["source_change_id", "updated_at"])
     return assignment
