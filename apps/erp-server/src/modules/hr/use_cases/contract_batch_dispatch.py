@@ -28,7 +28,6 @@ from modules.iam import services as iam
 from modules.integration import services as integration_services
 from modules.organization.models import Organization
 
-from ..material_intake_form import effective_material_fields
 from ..models import (
     Candidate,
     ContractDispatchBatch,
@@ -41,8 +40,6 @@ from ..models import (
     EmploymentContract,
     InternRetentionContractDraft,
     OfferCompensationSnapshot,
-    OnboardingMaterialIntake,
-    OnboardingMaterialReceipt,
     PartTimeContractExceptionRequest,
     PendingOnboarding,
     Person,
@@ -71,7 +68,7 @@ from .contract_docx_render import (
 )
 from .contract_exit import apply_late_signature_exit, is_main_contract
 from .onboarding_access import permits_contract_action, permits_contract_template_action
-from .person_dossier import _verified_intake
+from .person_contact_identity import resolve_person_contact_identity
 from .personnel_summary import confirmed_candidate_dates
 from .renewal_policy import record_person_id, record_version, renewal_round
 
@@ -296,87 +293,8 @@ def _resolve_person_contact_identity(
     person: Person | None,
     onboarding: PendingOnboarding | None,
 ) -> dict[str, str]:
-    """Read mobile, id_number, and address from onboarding materials or personnel source."""
-
-    mobile = ""
-    id_number = ""
-    address = ""
-
-    # 1. Verified intake on person
-    if person is not None:
-        dossier = _verified_intake(person.pk)
-        if dossier.intake is not None:
-            mat = effective_material_fields(dossier.intake)
-            mobile = str(mat.get("phone") or "").strip()
-            id_number = str(mat.get("identity_number") or "").strip()
-            address = str(mat.get("address") or "").strip()
-
-    # 2. Onboarding material intake linked directly to onboarding case (or person's active case)
-    effective_onboarding = onboarding
-    if effective_onboarding is None and person is not None:
-        effective_onboarding = (
-            PendingOnboarding.objects.filter(person_id=person.pk, status="ACTIVE")
-            .order_by("-pk")
-            .first()
-        )
-    if effective_onboarding is not None and not (mobile and id_number and address):
-        receipt = (
-            OnboardingMaterialReceipt.objects.filter(onboarding_id=effective_onboarding.pk)
-            .order_by("-pk")
-            .first()
-        )
-        if receipt is not None:
-            intake = (
-                OnboardingMaterialIntake.objects.filter(receipt_id=receipt.pk)
-                .order_by("-pk")
-                .first()
-            )
-            if intake is not None:
-                mat = effective_material_fields(intake)
-                mobile = mobile or str(mat.get("phone") or "").strip()
-                id_number = id_number or str(mat.get("identity_number") or "").strip()
-                address = address or str(mat.get("address") or "").strip()
-        details = (
-            effective_onboarding.details if isinstance(effective_onboarding.details, dict) else {}
-        )
-        mobile = mobile or str(details.get("mobile") or details.get("phone") or "").strip()
-        id_number = (
-            id_number
-            or str(details.get("id_number") or details.get("identity_number") or "").strip()
-        )
-        address = address or str(details.get("address") or "").strip()
-
-    # 3. Personnel contract source fallback for existing employees
-    if person is not None and not (mobile and id_number and address):
-        try:
-            source = integration_services.personnel_contract_source(person.pk)
-        except Exception:
-            source = None
-        if isinstance(source, dict) and isinstance(source.get("fields"), dict):
-            fields = source["fields"]
-            mobile = (
-                mobile
-                or str(
-                    fields.get("手机号")
-                    or fields.get("联系电话")
-                    or fields.get("当前联系电话")
-                    or ""
-                ).strip()
-            )
-            id_number = (
-                id_number or str(fields.get("身份证号") or fields.get("证件号码") or "").strip()
-            )
-            address = (
-                address
-                or str(
-                    fields.get("通讯地址")
-                    or fields.get("联系地址")
-                    or fields.get("当前联系地址")
-                    or ""
-                ).strip()
-            )
-
-    return {"mobile": mobile, "id_number": id_number, "address": address}
+    """Read authoritative mobile, id_number, and address via unified HR service."""
+    return resolve_person_contact_identity(person=person, onboarding=onboarding)
 
 
 def _resolve_offer_snapshot(

@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from ninja.errors import HttpError
 
 from modules.hr.models import EmploymentAssignment, Person
@@ -122,8 +123,10 @@ def test_sync_denies_unprivileged_actor_and_does_not_write(hr_actor):
 @pytest.mark.django_db
 def test_batch_detail_is_limited_to_configured_tenant(hr_actor):
     hidden = IntegrationSyncBatch.objects.create(tenant_key="tenant-b", status="PREVIEW")
-    # 旧权限不能获得结构化查询权限；精确租户/对象范围另由 test_sync_queries 验证。
-    with pytest.raises(PermissionDenied):
+    visible = IntegrationSyncBatch.objects.create(tenant_key="tenant-a", status="PREVIEW")
+    # 即使是超级管理员，也只能看到已配置租户的历史批次；精确对象范围另由 test_sync_queries 验证。
+    assert directory_batch(hr_actor, visible.pk)["id"] == visible.pk
+    with pytest.raises(Http404):
         directory_batch(hr_actor, hidden.pk)
 
 

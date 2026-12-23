@@ -370,6 +370,19 @@ def correct_material(actor, intake_id, payload, *, category=CONTACT):
         after=after,
         material_check=saved_material_check(intake),
     )
+    if "identity_number" in after:
+        bound_person_id = intake.receipt.bound_person_id or (
+            intake.receipt.onboarding.person_id if intake.receipt.onboarding_id else None
+        )
+        if bound_person_id:
+            from .person_contact_identity import sync_person_identity_from_hr
+
+            sync_person_identity_from_hr(
+                person_id=bound_person_id,
+                id_number=str(after["identity_number"] or ""),
+                actor=actor,
+                overwrite=True,
+            )
     record_business_operation(
         actor=actor,
         action={

@@ -203,6 +203,14 @@ from .use_cases.payroll_entities import (  # noqa: E402
     set_payroll_entity_enabled,
     update_payroll_entity,
 )
+from .use_cases.payroll_identity import (  # noqa: E402
+    ID_CARD_PATTERN,
+    canonical_id_number,
+    decrypt_id_number,
+    id_number_digest_for_lookup,
+    payroll_identity_storage_ready,
+    save_person_identity,
+)
 from .use_cases.payroll_profiles import (  # noqa: E402
     add_payroll_line_segment,
     create_payroll_profile,
@@ -250,6 +258,12 @@ __all__ += [
     "add_payroll_line_segment",
     "update_payroll_person_identity",
     "get_payroll_person_identity",
+    "ID_CARD_PATTERN",
+    "canonical_id_number",
+    "decrypt_id_number",
+    "id_number_digest_for_lookup",
+    "payroll_identity_storage_ready",
+    "save_person_identity",
     "set_retention_subsidy_status",
     "update_retention_subsidy_action",
     "reveal_payroll_sensitive",

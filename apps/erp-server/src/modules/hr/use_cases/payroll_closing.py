@@ -9,7 +9,6 @@ from django.db.models import F, Q
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
-from ..material_intake_form import effective_material_fields
 from ..models import (
     CandidateNumberReservation,
     EmploymentAssignment,
@@ -28,7 +27,8 @@ from .person_bank_accounts import (
     _unprotect,
     bank_summary_text,
 )
-from .person_dossier import _verified_intake
+from .person_contact_identity import resolve_people_contact_identities
+from .person_dossier import _verified_intake, _verified_intakes
 
 
 def _day(v):
@@ -110,6 +110,8 @@ def payroll_closing_people(person_ids, *, as_of, lock=False):
 
         day = stamp.astimezone(ZoneInfo("Asia/Shanghai")).date()
         exits[pid] = max(day, exits.get(pid, day))
+    intakes_by_person = _verified_intakes(ids)
+    contacts_by_person = resolve_people_contact_identities(ids)
     out = {}
     for p in people:
         row = cards.get(p.pk)
@@ -132,9 +134,8 @@ def payroll_closing_people(person_ids, *, as_of, lock=False):
             except Exception:
                 # 加密、字符解码、配置等异常均不可把原字段输出到日志。
                 raise HttpError(503, "发薪卡密文或密钥无法验证") from None
-        state, intake = _verified_intake(p.pk)
-        contact = effective_material_fields(intake) if state == "AVAILABLE" else {}
-        phone = contact.get("phone") if isinstance(contact, dict) else None
+        intake = intakes_by_person.get(p.pk)
+        phone = contacts_by_person.get(p.pk, {}).get("mobile", "")
         dates = starts.get(p.pk, set())
         out[p.pk] = {
             "employee_no": p.employee_no or "",
