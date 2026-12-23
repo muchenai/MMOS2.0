@@ -1053,9 +1053,9 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                               {
                                 title: '核验操作',
                                 key: 'resolve_action',
-                                width: 110,
+                                width: 120,
                                 render: (_: unknown, r: AttendancePrecheckIssueRow) =>
-                                  !r.is_resolved && r.severity === 'BLOCKING' ? (
+                                  !r.is_resolved && (r.severity === 'BLOCKING' || r.severity === 'WARNING') ? (
                                     <Button
                                       type="link"
                                       size="small"
@@ -1065,7 +1065,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                                         setResolveError(null);
                                       }}
                                     >
-                                      人工核验放行
+                                      {r.severity === 'BLOCKING' ? '人工核验放行' : '确认已复核'}
                                     </Button>
                                   ) : (
                                     '—'
@@ -1671,8 +1671,8 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
       {/* 人工核验确认/放行预检异常弹窗 */}
       <Modal
         open={resolveIssue !== null}
-        title="人工核验确认预检异常"
-        okText="确认核验放行"
+        title={resolveIssue?.severity === 'WARNING' ? '确认已复核预检预警' : '人工核验确认预检异常'}
+        okText={resolveIssue?.severity === 'WARNING' ? '确认已复核' : '确认核验放行'}
         cancelText="取消"
         confirmLoading={resolveSubmitting}
         onOk={handleSubmitResolveIssue}
@@ -1689,7 +1689,11 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
               type="warning"
               showIcon
               title={`${resolveIssue.rule_label} · ${resolveIssue.employee_name || resolveIssue.row_location}`}
-              description={`${resolveIssue.summary}（人工核验放行仅解除当月错误提示并留存审计记录，绝不自动修改人员主库）`}
+              description={
+                resolveIssue.severity === 'WARNING'
+                  ? `${resolveIssue.summary}（确认已复核仅标记当月预警已人工知悉并留存审计记录，绝不自动修改人员主库）`
+                  : `${resolveIssue.summary}（人工核验放行仅解除当月错误提示并留存审计记录，绝不自动修改人员主库）`
+              }
             />
           )}
           <Input.TextArea

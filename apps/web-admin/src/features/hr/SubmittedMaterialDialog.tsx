@@ -324,7 +324,14 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
           styles={{ label: { whiteSpace: "nowrap", minWidth: 120 } }}
           items={[
           { key: "recruitment", label: "招聘编号", children: state.data.recruitment_number || "待核对" },
-          { key: "match", label: "匹配状态", children: state.data.match_status },
+          {
+            key: "match",
+            label: "匹配状态",
+            children:
+              ({ MATCHED: "已关联", PENDING: "待关联", REVIEW: "关联异常" } as Record<string, string>)[
+                state.data.match_status
+              ] ?? "待核对",
+          },
           ...(state.data.material_check ? [{
             key: "completeness",
             label: "本人资料",

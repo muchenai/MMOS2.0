@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { Alert, App, Button, Collapse, Descriptions, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline } from "antd";
+import { Alert, App, Button, Collapse, Descriptions, Empty, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs, Tag, Timeline } from "antd";
 import { recruitmentApi, type RecruitmentBatch, type RecruitmentRequest } from "./api";
 import { RecruitmentEditor } from "./RecruitmentEntry";
 import { confirmDiscardIfDirty } from "./confirmDiscard";
@@ -53,10 +53,21 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
   const deliveryStatusLabel = request.deliveries.length ? representativeDeliveryStatus(request.deliveries) : undefined;
   const status = <Tag color={statusColors[request.status]}>{statuses[request.status] ?? request.status}</Tag>;
   const controls = <Space wrap>
-      {canReview && <><Button type="primary" loading={mutation.pending} onClick={approve}>审批通过</Button><Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button></>}
+      {canReview && <>
+        <Popconfirm
+          title="确认审批通过该招聘提报？"
+          description={`岗位：${request.position_name || "—"} · 需求人数：${request.headcount} 人`}
+          okText="确认通过"
+          cancelText="取消"
+          onConfirm={approve}
+        >
+          <Button type="primary" loading={mutation.pending}>审批通过</Button>
+        </Popconfirm>
+        <Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button>
+      </>}
       {request.capabilities.can_resubmit && <Button onClick={() => { setEditDirty(false); setEditing(true); }}>修改并重提</Button>}
       {(request.capabilities.can_assign || request.capabilities.can_reassign) && <Button onClick={() => setAssignment(true)}>{request.capabilities.can_reassign ? "改派HR" : "分配HR"}</Button>}
-      {request.capabilities.can_retry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id), changed)}>重试回写</Button>}
+      {request.capabilities.can_retry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id), changed)}>重新同步到飞书</Button>}
     </Space>;
   const summary = <>
     {state.error && <Alert type="error" title={state.error.message} action={<Button onClick={state.reload}>重新加载</Button>} />}
@@ -64,14 +75,14 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
     {todoTask && (!todoTask.canReview || request.version !== todoTask.round) && <Alert type="info" showIcon title={`当前待办对应第 ${todoTask.round} 版审批，仅展示历史核对结果`} />}
     {request.rejection_reason && <Alert type="warning" showIcon title="驳回原因" description={request.rejection_reason} />}
     {request.end_reason && <Alert type="info" title="结束原因" description={`${valueLabels[request.end_reason] ?? request.end_reason} · ${formatDateTime(request.ended_at)}`} />}
-    {failedDeliveries.length > 0 && <Alert type="error" showIcon title={`存在 ${failedDeliveries.length} 项飞书回写失败`} description={failedDeliveries.map(d => `${deliveryOperations[d.operation] ?? d.operation}：${d.error_message || d.error_code}`).join("；")} />}
+    {failedDeliveries.length > 0 && <Alert type="error" showIcon title={`存在 ${failedDeliveries.length} 项飞书同步失败`} description={failedDeliveries.map(d => `${deliveryOperations[d.operation] ?? d.operation}：${d.error_message || d.error_code}`).join("；")} />}
     <section aria-label="招聘概况" className="requirement-focus">
       <div className="requirement-focus-heading">
         <Space wrap>
           {inDialog && <><strong>{request.position_name}</strong>{status}<span>第 {request.version} 版</span></>}
           {request.form.capability_direction && <Tag title="能力方向">{request.form.capability_direction}</Tag>}
           {request.form.priority && <Tag color="blue" title="申请优先级">{request.form.priority}</Tag>}
-          {deliveryStatusLabel && <Tag>{`回写：${deliveryStatusLabel}`}</Tag>}
+          {deliveryStatusLabel && <Tag>{`飞书同步：${deliveryStatusLabel}`}</Tag>}
         </Space>
         {inDialog && controls}
       </div>
@@ -103,14 +114,14 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
           ...formFields.filter(([name]) => name !== "test_reviewer_ids").map(([name, label]) => ({ key: name, label, children: displayValue(recordValue(revision.snapshot.form, name)) })),
         ]} />,
       }))} /> : <Empty description="暂无提交记录" /> },
-      { key: "delivery", label: "飞书回写记录", children: <><Descriptions items={[{ key: "external", label: "飞书需求编号", children: request.external_number || "—" }, { key: "record", label: "飞书记录ID", children: request.external_record_id || "—" }]} /><Table rowKey="id" tableLayout="fixed" scroll={{ x: 780 }} pagination={false} dataSource={request.deliveries} columns={[
+      { key: "delivery", label: "飞书同步记录", children: <><Descriptions items={[{ key: "external", label: "飞书需求编号", children: request.external_number || "—" }, { key: "record", label: "飞书记录ID", children: request.external_record_id || "—" }]} /><Table rowKey="id" tableLayout="fixed" scroll={{ x: 820 }} pagination={false} dataSource={request.deliveries} columns={[
         { title: "任务ID", dataIndex: "id", width: 80 },
-        { title: "回写动作", dataIndex: "operation", width: 110, render: value => deliveryOperations[value] ?? value },
+        { title: "同步动作", dataIndex: "operation", width: 110, render: value => deliveryOperations[value] ?? value },
         { title: "版本/轮次", width: 120, render: (_, d) => `v${d.version}（第 ${d.round ?? d.version} 轮）` },
-        { title: "进度", dataIndex: "status", width: 90, render: value => deliveries[value] ?? value },
+        { title: "进度", dataIndex: "status", width: 96, render: value => deliveries[value] ?? value },
         { title: "说明", dataIndex: "error_message", width: 200, render: (value, d) => <ClampedCellText text={value || d.error_code} /> },
         { title: "外部记录/批注", width: 120, render: (_, d) => <ClampedCellText text={d.external_comment_id ? `${d.record_id || "—"}（批注 ${d.external_comment_id}）` : d.record_id} /> },
-        { title: "操作", width: 60, render: (_, d) => d.status === "FAILED" && request.capabilities.can_retry ? <Button size="small" loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id, d.id), changed)}>重试</Button> : "—" },
+        { title: "操作", width: 96, render: (_, d) => d.status === "FAILED" && request.capabilities.can_retry ? <Button size="small" loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id, d.id), changed)}>重试</Button> : "—" },
       ]} /></> },
     ]} /> },
   ];
@@ -163,7 +174,7 @@ function recordValue(value: unknown, key: string): unknown {
   return value !== null && typeof value === "object" ? Reflect.get(value, key) : undefined;
 }
 
-const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "回写任务", delivery_ids: "回写任务", assignment_version: "分配版本", operation: "动作", previous_status: "结束前状态", name: "名称", id: "编号", record_id: "记录编号", source_status: "原记录状态", migration_note: "迁移说明" };
+const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "飞书同步任务", delivery_ids: "飞书同步任务", assignment_version: "分配版本", operation: "动作", previous_status: "结束前状态", name: "名称", id: "编号", record_id: "记录编号", source_status: "原记录状态", migration_note: "迁移说明" };
 const valueLabels: Record<string, string> = { ...endReasons, APPROVED: "通过", REJECTED: "驳回" };
 
 function isEmptyRecord(value: unknown): boolean {

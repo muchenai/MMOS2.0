@@ -48,10 +48,10 @@ export function RecruitmentEditor({ projectId, trialId, source = "RECRUITMENT", 
   if (saved) {
     const ended = saved.status === "ENDED";
     const latestDelivery = saved.deliveries?.at(-1);
-    const deliveryText = latestDelivery ? (deliveries[latestDelivery.status] ?? latestDelivery.status) : "待回写";
+    const deliveryText = latestDelivery ? (deliveries[latestDelivery.status] ?? latestDelivery.status) : "待同步";
     return <Result status={ended ? "warning" : "success"}
       title={ended ? `招聘提报 #${saved.id} 已结束` : `招聘提报 #${saved.id} 已保存`}
-      subTitle={ended ? (saved.end_reason ? (endReasons[saved.end_reason] ?? "已结束") : (statuses[saved.status] ?? "已结束")) : `状态：${statuses[saved.status] ?? saved.status} · 回写状态：${deliveryText}`}
+      subTitle={ended ? (saved.end_reason ? (endReasons[saved.end_reason] ?? "已结束") : (statuses[saved.status] ?? "已结束")) : `状态：${statuses[saved.status] ?? saved.status} · 飞书同步状态：${deliveryText}`}
       extra={<Button type={navigate ? "primary" : "default"} {...spaLinkProps(`/recruitment-requests/${saved.id}`, navigate)}>查看提报详情</Button>} />;
   }
   if (!(request ? request.capabilities?.can_resubmit : state.data.capabilities?.can_submit)) return <Alert type="warning" title="当前无招聘提报权限" />;

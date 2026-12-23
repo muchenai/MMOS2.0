@@ -812,4 +812,113 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     expect(await screen.findByText(/请先补齐 .* 企业工作日历后再执行核查与封口/)).toBeInTheDocument();
     expect(screen.queryByText(/考勤核查已通过/)).not.toBeInTheDocument();
   });
+
+  it('allows confirming WARNING precheck issues with 确认已复核 button', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/api/v1/payroll/attendance-fusion/overview') {
+        return Promise.resolve(
+          ok({
+            month: '2026-11',
+            cycle_id: 1,
+            status: 'EXCEPTIONS_PENDING',
+            version: 2,
+            required_work_days: '21.00',
+            calendar_ready: true,
+            calendar_missing_days: [],
+            last_precheck_at: '2026-12-04T09:00:00+08:00',
+            blocking_issue_count: 0,
+            warning_issue_count: 1,
+            baseline_frozen_at: null,
+            baseline_mode: 'MANUAL',
+            pending_late_review_count: 0,
+            sealed_at: null,
+            fusion_generated_at: null,
+            fusion_row_count: 0,
+            latest_push: null,
+            latest_functional_import: null,
+            can_manage: true,
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/precheck/issues') {
+        return Promise.resolve(
+          ok({
+            month: '2026-11',
+            cycle_status: 'EXCEPTIONS_PENDING',
+            run_seq: 1,
+            last_precheck_at: '2026-12-04T09:00:00+08:00',
+            blocking_count: 0,
+            warning_count: 1,
+            normal_count: 0,
+            groups: [
+              {
+                rule_code: 'RULE_7',
+                rule_label: '规则7：出勤天数异常预警',
+                blocking_count: 0,
+                warning_count: 1,
+                normal_count: 0,
+                total_count: 1,
+                items: [
+                  {
+                    id: 202,
+                    rule_code: 'RULE_7',
+                    rule_label: '规则7：出勤天数异常预警',
+                    severity: 'WARNING',
+                    issue_type: 'attendance_high_warning',
+                    owner_pm_id: 10,
+                    owner_pm_name: '王经理',
+                    person_id: 31,
+                    project_id: 5,
+                    row_location: '第3行',
+                    employee_no: 'MCE30200',
+                    employee_name: '预警测试员',
+                    project_code: 'PRJ-01',
+                    project_name: '测试项目',
+                    summary: '单月出勤偏高请复核',
+                    details: {},
+                    is_resolved: false,
+                    resolved_note: '',
+                    resolved_at: null,
+                    resolved_by_name: null,
+                  },
+                ],
+              },
+            ],
+            items: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/baseline/diff') {
+        return Promise.resolve(
+          ok({
+            month: '2026-11',
+            baseline_frozen: false,
+            baseline_frozen_at: null,
+            added_count: 0,
+            modified_count: 0,
+            removed_count: 0,
+            unchanged_count: 0,
+            pending_late_changes: [],
+            items: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/functional/imports') {
+        return Promise.resolve(ok({ month: '2026-11', items: [] }));
+      }
+      return Promise.resolve(ok({ month: '2026-11', total: 0, items: [] }));
+    });
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <AttendanceFusionPage />
+      </ConfigProvider>,
+    );
+    expect(await screen.findByText('预警测试员')).toBeInTheDocument();
+    const confirmBtn = screen.getByRole('button', { name: '确认已复核' });
+    expect(confirmBtn).toBeInTheDocument();
+    fireEvent.click(confirmBtn);
+    expect(await screen.findByText('确认已复核预检预警')).toBeInTheDocument();
+    expect(screen.getByText(/仅标记当月预警已人工知悉并留存审计记录/)).toBeInTheDocument();
+  });
 });

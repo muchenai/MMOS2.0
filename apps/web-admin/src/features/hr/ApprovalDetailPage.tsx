@@ -28,8 +28,8 @@ const metadataErrorLabels: Record<string, string> = {
 };
 
 const transportLabels: Record<string, string> = {
-  HTTP_SIGNED: 'HTTP 回调',
-  SDK_WEBSOCKET: '飞书长连接',
+  HTTP_SIGNED: '飞书实时推送',
+  SDK_WEBSOCKET: '系统定时同步',
   POLL_RECOVERY: '定时补拉',
   HISTORY_BACKFILL: '历史补读',
   MANUAL_SYNC: '手动同步',
@@ -131,7 +131,7 @@ function ExecutionDifference({ row }: { row: Schema['ApprovalDisplayDetail'] }) 
   ] as const;
   if (!row.execution_before && !row.execution_after) return null;
   const display = (value: string | null | undefined, key: typeof fields[number]['key']) => value == null ? '未提供' : key === 'employment_status' ? <EnumTag domain="employment" value={value} /> : key === 'probation_status' ? <EnumTag domain="probation" value={value} /> : value;
-  return <><Typography.Title level={2}>执行前后内容</Typography.Title><Table rowKey="key" pagination={false} dataSource={fields.map(field => ({ ...field, before: row.execution_before?.[field.key], after: row.execution_after?.[field.key] }))} columns={[
+  return <><Typography.Title level={2}>执行前后内容</Typography.Title><Table rowKey="key" pagination={false} scroll={{ x: 600 }} dataSource={fields.map(field => ({ ...field, before: row.execution_before?.[field.key], after: row.execution_after?.[field.key] }))} columns={[
     { title: '字段', dataIndex: 'label' }, { title: '执行前', render: (_, item) => display(item.before, item.key) }, { title: '执行后', render: (_, item) => display(item.after, item.key) },
   ]} /></>;
 }
@@ -173,10 +173,10 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       {row.erp_status === 'OBSERVED' && (
         <p className="ant-typography-secondary">
           {isLifecycle
-            ? '仅展示记录，未自动修改人员主库档案。'
+            ? '仅作记录展示，不自动改档案。'
             : isAttendanceReadOnly
-              ? '只读审批记录，已关联至该员工「飞书出勤记录」供核对，不修改员工基础档案。'
-              : '只读审批记录，仅作查看留存，不修改员工基础档案。'}
+              ? '仅作记录展示，不自动改档案；已关联至该员工「飞书出勤记录」供核对。'
+              : '仅作记录展示，不自动改档案。'}
         </p>
       )}
       {row.instance_code.startsWith('LOCAL-TEST-') && <Alert type="info" showIcon title="本地测试数据" description="该记录仅用于本地只读验收，不代表真实飞书审批。" />}
@@ -336,7 +336,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       )}
       {row.execution_error && row.execution_error !== row.unprocessed_reason && <Alert type="warning" showIcon title="执行说明" description={row.execution_error} />}
       {isLifecycle && <ExecutionDifference row={row} />}
-      {isLifecycle && canReadChanges(capabilities) && <><Typography.Title level={2}>关联人事异动</Typography.Title><Space wrap>{row.personnel_change_ids.length ? row.personnel_change_ids.map(id => <Button key={id} type="link" onClick={() => navigate(`/personnel-changes/${id}`)}>异动 #{id}</Button>) : '暂无可见人事异动'}</Space></>}
+      {isLifecycle && canReadChanges(capabilities) && <><Typography.Title level={2}>关联人事异动</Typography.Title><Space wrap>{row.personnel_change_ids.length ? row.personnel_change_ids.map((id, idx) => <Button key={id} type="link" onClick={() => navigate(`/personnel-changes/${id}`)}>{row.personnel_change_ids.length > 1 ? `查看关联人事异动（第 ${idx + 1} 条）` : '查看关联人事异动'}</Button>) : '暂无可见人事异动'}</Space></>}
       <Typography.Title level={2}>事件时间线</Typography.Title>
       <Table bordered rowKey="id" dataSource={timelineRows} pagination={false} scroll={{ x: 760 }} columns={[
         { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },

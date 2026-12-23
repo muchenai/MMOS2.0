@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { CopyOutlined } from "@ant-design/icons";
 import { EntityListPage } from "@mmos/ui";
-import { Alert, Button, Collapse, DatePicker, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, Button, Collapse, DatePicker, Descriptions, Empty, Form, Input, message, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
+import { formatDateTime } from "../../shared/presentation/dateTime";
+import { ResourceState } from "../projects/ResourceState";
 import { CandidateArrivals, CandidateCheckouts, TrainingCheckoutCode } from "./CandidateActivities";
 import { useMutation, useResource } from "../projects/useResource";
 import { CandidateSyncDialog, type CandidateSyncPermissions } from "./CandidateSyncDialog";
@@ -223,10 +226,14 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
   }, [setPageState]);
   useClampPage(records.data?.total, query.page ?? 1, query.page_size ?? 20, handleClampCandidatesPage, tab === "candidates");
 
+  const { reload: reloadCandidates } = records;
   useEffect(() => {
     if (tab !== "candidates") return;
     form.setFieldsValue(queryToFormValues(query));
-  }, [form, tab, query]);
+    if (!records.data && !records.loading && !records.error) {
+      reloadCandidates();
+    }
+  }, [form, tab, query, records.data, records.loading, records.error, reloadCandidates]);
 
   const canUseSync = Object.values(syncPermissions).some(Boolean);
 
@@ -328,8 +335,13 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
         </div>
       </section>
     </Form>
-    {records.error && <Alert type="error" title={records.error.message} style={{ marginBottom: 12 }} />}
-    <Table rowKey="id" sticky loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1382 }}
+    {!records.data ? (
+      <ResourceState error={records.error} reload={records.reload} />
+    ) : (
+      <>
+        {records.error && <Alert type="error" title={records.error.message} style={{ marginBottom: 12 }} />}
+        <Table rowKey="id" sticky loading={records.loading} dataSource={records.data.items} scroll={{ x: 1382 }}
+          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无符合条件的候选人" /> }}
       pagination={{
         current: query.page, pageSize: query.page_size, total: records.data?.total ?? 0,
         showSizeChanger: true,
@@ -388,6 +400,8 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
         } },
       ]}
     />
+      </>
+    )}
     </>}
     {(tab === "arrivals" || tab === "unsigned") && (
       <CandidateArrivals
@@ -417,7 +431,42 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh, navigate }: {
   const [trainingBusy, setTrainingBusy] = useState(false);
   const [assignScope, setAssignScope] = useState(false);
   const [material, setMaterial] = useState(false);
-  const [link, setLink] = useState<string>();
+  const [link, setLink] = useState<{ url: string; expiresAt: string | null }>();
+  const [linkCopied, setLinkCopied] = useState(false);
+  const copyLink = async () => {
+    if (!link) return;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link.url);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied && typeof document !== "undefined") {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = link.url;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(textarea);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 1800);
+    } else {
+      setLinkCopied(false);
+      message.warning("复制失败，请手动选中上方链接复制");
+    }
+  };
   const load = useCallback((signal: AbortSignal) => hrApi.candidateDetail(id, signal), [id]);
   const record = useResource(load, { refreshOnPermissionsChanged: true });
   const mutation = useMutation(record.deny);
@@ -444,11 +493,32 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh, navigate }: {
         {candidate.can_assign_scope && <Button disabled={busy} onClick={() => setAssignScope(true)}>核对培训归属</Button>}
         {candidate.can_issue_material_link && !candidate.material_intake_id && <Button type="primary" disabled={trainingBusy} loading={mutation.pending}
           onClick={() => void mutation.run(() => hrApi.issueOnboardingMaterialsLink(id),
-            receipt => { setLink(new URL(receipt.path, window.location.origin).href); refresh(); })}>生成入职资料链接</Button>}
+            receipt => { setLink({ url: new URL(receipt.path, window.location.origin).href, expiresAt: receipt.expires_at ?? null }); setLinkCopied(false); refresh(); })}>生成入职资料链接</Button>}
         {candidate.material_intake_id && <Button disabled={busy} onClick={() => setMaterial(true)}>查看入职资料</Button>}
       </Space>}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      {link && candidate.can_issue_material_link && <Typography.Paragraph copyable style={{ marginBottom: 0 }}>{link}</Typography.Paragraph>}
+      {link && candidate.can_issue_material_link && (
+        <Alert
+          type="success"
+          showIcon
+          title="入职资料填写链接已生成"
+          description={
+            <Space orientation="vertical" size={4} style={{ width: "100%", minWidth: 0 }}>
+              <Space align="center" wrap style={{ width: "100%", minWidth: 0 }}>
+                <Typography.Text code style={{ maxWidth: "100%", wordBreak: "break-all", whiteSpace: "normal" }}>
+                  {link.url}
+                </Typography.Text>
+                <Button size="small" type="primary" icon={<CopyOutlined />} onClick={() => void copyLink()}>
+                  {linkCopied ? "已复制链接" : "一键复制链接"}
+                </Button>
+              </Space>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {link.expiresAt ? `有效至 ${formatDateTime(link.expiresAt)}，请发给候选人本人填写。` : "请发给候选人本人填写。"}
+              </Typography.Text>
+            </Space>
+          }
+        />
+      )}
       <CandidateTrainingPanel row={candidate} busy={trainingBusy} setBusy={setTrainingBusy}
         loading={mutation.pending} saved={saved} navigate={navigate} />
       <Descriptions size="small" column={2} items={[

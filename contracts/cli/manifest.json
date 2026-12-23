@@ -242929,6 +242929,11 @@
                 "title": "Actor Id",
                 "type": "integer"
               },
+              "actor_name": {
+                "default": "",
+                "title": "Actor Name",
+                "type": "string"
+              },
               "after": {
                 "$ref": "#/$defs/TrainingSubsidyBasis"
               },
@@ -243494,6 +243499,11 @@
               "actor_id": {
                 "title": "Actor Id",
                 "type": "integer"
+              },
+              "actor_name": {
+                "default": "",
+                "title": "Actor Name",
+                "type": "string"
               },
               "after": {
                 "$ref": "#/$defs/TrainingSubsidyBasis"
@@ -245338,6 +245348,11 @@
               "actor_id": {
                 "title": "Actor Id",
                 "type": "integer"
+              },
+              "actor_name": {
+                "default": "",
+                "title": "Actor Name",
+                "type": "string"
               },
               "after": {
                 "$ref": "#/$defs/TrainingSubsidyBasis"
@@ -253722,6 +253737,11 @@
                 "title": "Actor Id",
                 "type": "integer"
               },
+              "actor_name": {
+                "default": "",
+                "title": "Actor Name",
+                "type": "string"
+              },
               "after": {
                 "$ref": "#/$defs/TrainingSubsidyBasis"
               },
@@ -255145,6 +255165,11 @@
               "actor_id": {
                 "title": "Actor Id",
                 "type": "integer"
+              },
+              "actor_name": {
+                "default": "",
+                "title": "Actor Name",
+                "type": "string"
               },
               "after": {
                 "$ref": "#/$defs/TrainingSubsidyBasis"
@@ -281423,9 +281448,19 @@
           "FeishuEmploymentSyncIssue": {
             "additionalProperties": false,
             "properties": {
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
               "person_id": {
                 "title": "Person Id",
                 "type": "integer"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
               },
               "reason": {
                 "title": "Reason",
@@ -316014,6 +316049,18 @@
                 ],
                 "title": "Effective At"
               },
+              "employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Employee No"
+              },
               "execution_error": {
                 "anyOf": [
                   {
@@ -316044,6 +316091,30 @@
                   }
                 ],
                 "title": "Last Checked At"
+              },
+              "person_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Person Name"
+              },
+              "serial_number": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Serial Number"
               },
               "source_created_at": {
                 "anyOf": [

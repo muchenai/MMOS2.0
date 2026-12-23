@@ -21,7 +21,7 @@ const labels: Record<string, string> = {
   FAILED: "读取失败", LOCAL_RECORDED: "已记录本地试提交", LOCAL_FAILED: "本地试提交失败",
 };
 const feishuStatusFilterOptions = ["PENDING", "APPROVED", "REJECTED", "CANCELED", "DELETED", "REVERTED"] as const;
-const readStatusFilterOptions = ["READ", "NOT_READ", "FAILED", "LOCAL_RECORDED", "LOCAL_FAILED"] as const;
+const readStatusFilterOptions = ["READ", "NOT_READ", "FAILED"] as const;
 const feishuReadinessMessages: Record<Schema["OutingPage"]["feishu_readiness"], string> = {
   READY: "HR 飞书应用和审批同步配置已就绪。",
   PROFILE_NOT_HR: "当前后端仍使用旧审批应用配置，请切换到 HR 飞书应用。",
@@ -317,7 +317,7 @@ export function OutingApprovalPage() {
         {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
         {rematchRow.error && <Alert type="error" showIcon title={rematchRow.error.message} />}
         {!state.data.feishu_configured && <Alert type="warning" showIcon title="飞书外出审批读取未配置" description={feishuReadinessMessages[state.data.feishu_readiness]} />}
-        {state.data.feishu_configured && !state.data.observation_enabled && <Alert type="info" showIcon title="飞书审批事件监听尚未启用" description="页面可以读取已保存记录，审批状态由受控刷新补偿。" />}
+        {state.data.feishu_configured && !state.data.observation_enabled && <Alert type="info" showIcon title="飞书外出审批实时同步暂未开启" description="页面仍可查看已保存的外出记录，如需获取最新审批状态可点击上方「同步近24小时」手动更新。" />}
         {showProgressBanner && (
           <Alert
             type={state.data.history_read_state === "FAILED" ? "warning" : "info"}

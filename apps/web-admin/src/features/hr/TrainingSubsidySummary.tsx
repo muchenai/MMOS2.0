@@ -48,7 +48,7 @@ export function TrainingSubsidySummary({ subsidy, candidateId, reload, busy, sho
       {showAmounts && money && money.history.some(row => row.before) && <details>
         <summary>查看补贴更正历史</summary>
         <ul>{money.history.filter(row => row.before).map(row => <li key={row.recorded_at}>
-          {formatDateTime(row.recorded_at)} · 操作人 {row.actor_id} · {row.before?.days} 天／
+          {formatDateTime(row.recorded_at)} · 操作人 {row.actor_name || "系统处理"} · {row.before?.days} 天／
           {row.before?.amount} 元 → {row.after.days} 天／{row.after.amount} 元 · {row.reason || bases[row.after.basis]}
         </li>)}</ul>
       </details>}

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CopyOutlined } from "@ant-design/icons";
 import { DetailPageHeader } from "@mmos/ui";
-import { Alert, Button, Skeleton, Space, Tag, Typography } from "antd";
+import { Alert, Button, message, Skeleton, Space, Tag, Typography } from "antd";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 import { CandidateTrainingPanel } from "./LocalCandidateTraining";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 import { TrainingScopeDialog } from "./TrainingScopeDialog";
@@ -26,7 +28,10 @@ function displayValue(value: unknown): string {
     return value.length ? value.map((item) => displayValue(item)).join("、") : "—";
   }
   if (typeof value === "object") {
-    return JSON.stringify(value);
+    const entries = Object.values(value as Record<string, unknown>)
+      .map((item) => displayValue(item))
+      .filter((text) => text && text !== "—");
+    return entries.length ? entries.join(" / ") : "—";
   }
   return String(value);
 }
@@ -85,7 +90,42 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
   const [trainingBusy, setTrainingBusy] = useState(false);
   const [assignScope, setAssignScope] = useState(false);
   const [material, setMaterial] = useState(false);
-  const [link, setLink] = useState<string>();
+  const [link, setLink] = useState<{ url: string; expiresAt: string | null }>();
+  const [linkCopied, setLinkCopied] = useState(false);
+  const copyLink = async () => {
+    if (!link) return;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link.url);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied && typeof document !== "undefined") {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = link.url;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(textarea);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 1800);
+    } else {
+      setLinkCopied(false);
+      message.warning("复制失败，请手动选中上方链接复制");
+    }
+  };
   const [activeTab, setActiveTab] = usePersistedEntityState<string>(
     "detail.candidate.tab",
     id,
@@ -169,7 +209,7 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
       : typeof onboardingStatusField?.value === "string" && onboardingStatusField.value
         ? onboardingStatusField.value
         : candidate.onboarding_id
-          ? `已生成 (#${candidate.onboarding_id})`
+          ? "已生成入职清单"
           : candidate.onboarding_link_issue
             ? "入职待核对"
             : "待进入入职";
@@ -226,7 +266,8 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
             void mutation.run(
               () => hrApi.issueOnboardingMaterialsLink(id),
               (receipt) => {
-                setLink(new URL(receipt.path, window.location.origin).href);
+                setLink({ url: new URL(receipt.path, window.location.origin).href, expiresAt: receipt.expires_at ?? null });
+                setLinkCopied(false);
                 reloadSnapshot();
               },
             )
@@ -322,7 +363,28 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
               </Space>
             )}
             {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-            {link && <Typography.Paragraph copyable style={{ marginBottom: 0 }}>{link}</Typography.Paragraph>}
+            {link && (
+              <Alert
+                type="success"
+                showIcon
+                title="入职资料填写链接已生成"
+                description={
+                  <Space orientation="vertical" size={4} style={{ width: "100%", minWidth: 0 }}>
+                    <Space align="center" wrap style={{ width: "100%", minWidth: 0 }}>
+                      <Typography.Text code style={{ maxWidth: "100%", wordBreak: "break-all", whiteSpace: "normal" }}>
+                        {link.url}
+                      </Typography.Text>
+                      <Button size="small" type="primary" icon={<CopyOutlined />} onClick={() => void copyLink()}>
+                        {linkCopied ? "已复制链接" : "一键复制链接"}
+                      </Button>
+                    </Space>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {link.expiresAt ? `有效至 ${formatDateTime(link.expiresAt)}，请发给候选人本人填写。` : "请发给候选人本人填写。"}
+                    </Typography.Text>
+                  </Space>
+                }
+              />
+            )}
 
             <section className="cd-summary-strip" aria-label="核心重点概览">
               <dl className="cd-summary-grid">

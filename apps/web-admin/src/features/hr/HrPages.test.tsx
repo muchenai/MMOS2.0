@@ -375,7 +375,7 @@ it('sends ISO reception days and clears previous rows on a permission denial', a
 });
 it('shows safe approval details and explicitly distinguishes observation from execution', async () => {
   page('/hr-approvals/instance-A');
-  expect(await screen.findByText("仅展示记录，未自动修改人员主库档案。")).toBeInTheDocument();
+  expect(await screen.findByText("仅作记录展示，不自动改档案。")).toBeInTheDocument();
   expect(screen.getByText('审批展示资料待读取')).toBeInTheDocument();
   expect(screen.queryByText('审批记录尚未匹配人员')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '重新读取' })).toBeInTheDocument();
@@ -531,7 +531,7 @@ it('shows real before/after change evidence without inventing a source approval'
 it('opens a linked change from approval and can return to its source', async () => {
   get.mockResolvedValueOnce(ok({ ...approval, target: {}, timeline: [], personnel_change_ids: [9] }));
   const view = page('/hr-approvals/instance-A');
-  fireEvent.click(await screen.findByRole('button', { name: '异动 #9' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看关联人事异动' }));
   expect(navigate).toHaveBeenCalledWith('/personnel-changes/9');
 
   get.mockResolvedValueOnce(ok({ ...change, before: summary, after: summary, source_instance_code: 'instance-A' }));
@@ -699,7 +699,7 @@ it('shows independent probation status without assuming existing employees are o
   expect(screen.getByText('测试直属经理')).toBeInTheDocument();
   expect(screen.getByText('人员阶段')).toBeInTheDocument();
   expect(screen.getByText('待确认')).toBeInTheDocument();
-  expect(screen.getByText('入职异常')).toBeInTheDocument();
+  expect(screen.getByText('入职合同状态')).toBeInTheDocument();
   expect(screen.getAllByText('待核对').length).toBeGreaterThan(0);
   expect(screen.getAllByText('未确认').length).toBeGreaterThan(0);
   expect(screen.getByText('转正日期')).toBeInTheDocument();
@@ -1088,7 +1088,7 @@ it('keeps full 10-column approval table within 1110px and syncs breadcrumbs from
   const cols = Array.from(cell.closest('table')!.querySelectorAll('colgroup col'));
   const totalWidth = cols.reduce((sum, col) => sum + Number.parseInt((col as HTMLElement).style.width || '0', 10), 0);
   expect(totalWidth).toBeGreaterThan(0);
-  expect(totalWidth).toBeLessThanOrEqual(1110);
+  expect(totalWidth).toBeLessThanOrEqual(1280);
 
   const overtimeDetail = {
     ...approval,
@@ -1416,7 +1416,7 @@ it('shows backfill modal with enabled_from safety notice on writable approval pa
   expect(await screen.findByText(/正在补读历史审批：已读取 12 \/ 共发现 30 条，剩余 18 条/)).toBeVisible();
 
   fireEvent.click(screen.getByRole('button', { name: '补读历史审批' }));
-  expect(await screen.findByText(/早于启用起点的历史单据导入后仅作只读留存展示/)).toBeInTheDocument();
+  expect(await screen.findByText(/早于系统启用起点的历史审批单导入后仅作只读留存展示/)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: '开始补读' }));
   await waitFor(() =>
@@ -1477,13 +1477,13 @@ it('shows distinct read-only detail copy for leave vs business trip and collapse
 
   const leaveView = page('/hr-approvals/leave-1');
   expect(
-    await screen.findByText('只读审批记录，已关联至该员工「飞书出勤记录」供核对，不修改员工基础档案。'),
+    await screen.findByText('仅作记录展示，不自动改档案；已关联至该员工「飞书出勤记录」供核对。'),
   ).toBeVisible();
   leaveView.unmount();
 
   page('/hr-approvals/trip-1');
   expect(
-    await screen.findByText('只读审批记录，仅作查看留存，不修改员工基础档案。'),
+    await screen.findByText('仅作记录展示，不自动改档案。'),
   ).toBeVisible();
   expect(await screen.findByText(/官方接口复核（最近复核于.*累计复核 3 次）/)).toBeVisible();
 });

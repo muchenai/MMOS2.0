@@ -285,6 +285,11 @@ function normalizePeopleViewState(raw: unknown, fallback: PeopleViewState): Peop
   const page = typeof candidate.page === "number" && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1;
   const rawLinks = candidate.linkFilters && typeof candidate.linkFilters === "object" ? candidate.linkFilters : undefined;
   const rawPeople = candidate.peopleFilters && typeof candidate.peopleFilters === "object" ? candidate.peopleFilters : {};
+  const peopleFilters: PeopleFilters = { ...rawPeople };
+  if (peopleFilters.hire_from && peopleFilters.hire_to && peopleFilters.hire_from > peopleFilters.hire_to) {
+    delete peopleFilters.hire_from;
+    delete peopleFilters.hire_to;
+  }
   return {
     search: typeof candidate.search === "string" ? candidate.search : "",
     page,
@@ -293,7 +298,7 @@ function normalizePeopleViewState(raw: unknown, fallback: PeopleViewState): Peop
       login_state: typeof rawLinks?.login_state === "string" ? rawLinks.login_state : "",
       hr_state: typeof rawLinks?.hr_state === "string" ? rawLinks.hr_state : "",
     },
-    peopleFilters: { ...rawPeople },
+    peopleFilters,
   };
 }
 
@@ -517,7 +522,13 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       peopleFilters={peopleFilters}
       advancedOpen={advancedOpen}
       onAdvancedOpen={setAdvancedOpen}
-      onPeopleFilters={value => setPeopleState(prev => ({ ...prev, peopleFilters: value, page: 1 }))}
+      onPeopleFilters={value => {
+        const sanitized = { ...value };
+        if (sanitized.hire_from && sanitized.hire_to && sanitized.hire_from > sanitized.hire_to) {
+          sanitized.hire_to = sanitized.hire_from;
+        }
+        setPeopleState(prev => ({ ...prev, peopleFilters: sanitized, page: 1 }));
+      }}
       onIdentityMode={value => {
         if (!value) stripQueryParams(["identity_links"]);
         setPeopleState(prev => ({ ...prev, identityMode: value, page: 1, linkFilters: { login_state: '', hr_state: '' } }));
@@ -694,6 +705,7 @@ function LoadedMasterDataPage({
   ] : [];
   const peopleActions = (
     <Space wrap>
+      <Button loading={tableLoading} onClick={state.reload}>刷新</Button>
       {can("view_people") && <Button loading={sourceSync.pending || sourceSyncJobId !== null} onClick={() => {
         setSourceSyncPollError(undefined);
         void sourceSync.run(
@@ -861,15 +873,32 @@ function LoadedMasterDataPage({
                 options={[{ value: "INTERNSHIP", label: "实习期" }, { value: "PROBATION", label: "试用期" }, { value: "REGULAR", label: "已转正" }, { value: "REEMPLOYED", label: "劳务返聘" }, { value: "UNKNOWN", label: "待确认" }]}
               />
               <Select<PeopleFilters["onboarding_contract_status"]>
-                aria-label="筛选入职异常" placeholder="入职异常" allowClear style={{ minWidth: 130 }}
+                aria-label="筛选入职合同状态" placeholder="入职合同状态" allowClear style={{ minWidth: 140 }}
                 value={peopleFilters.onboarding_contract_status}
                 onChange={value => onPeopleFilters({ ...peopleFilters, onboarding_contract_status: value })}
                 options={[{ value: "UNSIGNED", label: "合同未签署" }]}
               />
-              <DatePicker.RangePicker
-                placeholder={["入职日期起", "入职日期止"]}
-                value={[peopleFilters.hire_from ? dayjs(peopleFilters.hire_from) : null, peopleFilters.hire_to ? dayjs(peopleFilters.hire_to) : null]}
-                onChange={dates => onPeopleFilters({ ...peopleFilters, hire_from: dates?.[0]?.format("YYYY-MM-DD"), hire_to: dates?.[1]?.format("YYYY-MM-DD") })}
+              <DatePicker
+                aria-label="入职日期起"
+                placeholder="入职日期起"
+                value={peopleFilters.hire_from ? dayjs(peopleFilters.hire_from) : null}
+                disabledDate={current => Boolean(peopleFilters.hire_to && current && current.isAfter(dayjs(peopleFilters.hire_to), "day"))}
+                onChange={value => {
+                  const nextFrom = value ? value.format("YYYY-MM-DD") : undefined;
+                  const nextTo = nextFrom && peopleFilters.hire_to && nextFrom > peopleFilters.hire_to ? nextFrom : peopleFilters.hire_to;
+                  onPeopleFilters({ ...peopleFilters, hire_from: nextFrom, hire_to: nextTo });
+                }}
+              />
+              <DatePicker
+                aria-label="入职日期止"
+                placeholder="入职日期止"
+                value={peopleFilters.hire_to ? dayjs(peopleFilters.hire_to) : null}
+                disabledDate={current => Boolean(peopleFilters.hire_from && current && current.isBefore(dayjs(peopleFilters.hire_from), "day"))}
+                onChange={value => {
+                  const nextTo = value ? value.format("YYYY-MM-DD") : undefined;
+                  const nextFrom = nextTo && peopleFilters.hire_from && nextTo < peopleFilters.hire_from ? nextTo : peopleFilters.hire_from;
+                  onPeopleFilters({ ...peopleFilters, hire_from: nextFrom, hire_to: nextTo });
+                }}
               />
               <Checkbox checked={!!peopleFilters.cost_label_pending}
                 onChange={event => onPeopleFilters({ ...peopleFilters, cost_label_pending: event.target.checked || undefined })}>仅看待补标签</Checkbox>
@@ -953,7 +982,7 @@ function LoadedMasterDataPage({
                   { title: "人员阶段", render: (_: unknown, row: Row) => <PersonnelStage value={row.personnelStage} /> },
                   { title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" },
                   { title: "在岗时长", dataIndex: "onDutyDays", render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
-                  { title: "入职异常", render: (_: unknown, row: Row) => <OnboardingContractStatus value={row.onboardingContractStatus} /> },
+                  { title: "入职合同状态", render: (_: unknown, row: Row) => <OnboardingContractStatus value={row.onboardingContractStatus} /> },
                 ] : []),
               ]
             : []),
@@ -966,7 +995,9 @@ function LoadedMasterDataPage({
           ...(identityMode ? [{ title: '飞书关联', render: (_: unknown, row: Row) => row.identity && <Space orientation="vertical" size={0}><span>通讯录：{linkLabels[row.identity.links.login.state]}</span><span>审批：{linkLabels[row.identity.links.hr.state]}</span><span>登录：{accessLabels[row.identity.login_access]}</span></Space> }] : []),
           {
             title: "操作",
-            ...(kind === "customers" ? { width: 160 } : {}),
+            ...(kind === "customers"
+              ? { width: 160 }
+              : { fixed: "right" as const, width: legacyPeopleWrite ? 260 : 128 }),
             render: (_, row) => (
               <Space>{(kind === "customers" ? customerCan("edit_customer") : legacyPeopleWrite && can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
                 {kind === "customers" && !customerCan("edit_customer") && customerCan("delete_customer") && <CustomerDeleteButton row={row} onDeleted={state.reload} deny={state.deny} />}

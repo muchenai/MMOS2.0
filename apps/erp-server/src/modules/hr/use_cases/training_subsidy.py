@@ -4,6 +4,7 @@ from django.db import DatabaseError, transaction
 from django.db.models.fields.json import KeyTextTransform
 from ninja.errors import HttpError
 
+from modules.iam import services as iam
 from modules.payroll import services as payroll
 
 from ..models import PendingOnboarding
@@ -123,6 +124,14 @@ def subsidy_projections(actor, candidates):
         return {}
     show_amount = can_view_amount(actor)
     records = payroll.read_training_subsidies(facts, include_amount=show_amount)
+    actor_ids = {
+        rev["actor_id"]
+        for rec in records.values()
+        if rec
+        for rev in (rec.get("revisions") or [])
+        if isinstance(rev.get("actor_id"), int)
+    }
+    actor_names = iam.user_display_names(actor_ids) if actor_ids else {}
     may_retry = permits_onboarding_action(actor, "hr.change_candidate")
     may_correct = permits_onboarding_action(actor, "hr.correct_candidate_training")
     projections = {}
@@ -168,7 +177,13 @@ def subsidy_projections(actor, candidates):
                 else format(record["days"], ".1f"),
                 "unit_rate": 80,
                 "amount": record["amount"],
-                "history": record["revisions"],
+                "history": [
+                    {
+                        **rev,
+                        "actor_name": actor_names.get(rev.get("actor_id"), ""),
+                    }
+                    for rev in (record["revisions"] or [])
+                ],
             }
             if show_amount and record
             else None,

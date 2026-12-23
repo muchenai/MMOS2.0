@@ -1,15 +1,26 @@
 import { useState } from "react";
-import { Alert, Button, Descriptions, Modal, Radio, Segmented, Space, Table, Tabs, Typography } from "antd";
+import { Alert, Button, Descriptions, Modal, Popconfirm, Radio, Segmented, Space, Table, Tabs, Typography } from "antd";
 import type { Schema } from "../projects/api";
 import { useMutation } from "../projects/useResource";
 import { hrApi } from "./api";
 
 const countLabels: Record<string, string> = {
   EMPLOYED: "核验为在职",
+  LEFT: "核验为离职",
   RESIGNED: "核验为离职",
   UNCHANGED: "保持不变",
   REVIEW: "待人工核对",
   UNMAPPED: "未映射账号",
+};
+
+const syncIssueReasonLabels: Record<string, string> = {
+  account_not_visible: "飞书通讯录未查询到该账号（可能不可见或权限范围不足）",
+  no_unique_employee_match: "飞书通讯录中未找到唯一匹配工号的账号",
+  mapping_identity_conflict: "已有账号映射与人员主库工号或公司不一致",
+  employee_no_conflict: "飞书账号工号与人员主库工号不一致",
+  local_lifecycle_conflict: "人员主库已离职或已停用，需人工核实后处理",
+  pending_onboarding: "人员处于待入职状态，需核实签署结果后再转在职",
+  account_not_usable: "飞书账号未激活、已冻结或未加入企业",
 };
 
 function makeBatchKey() {
@@ -92,14 +103,26 @@ function EmploymentSyncTab({
         <Button loading={previewMutation.pending} onClick={runPreview}>
           预览变更差异
         </Button>
-        <Button
-          type="primary"
+        <Popconfirm
+          title="确认应用本次飞书任职状态变更？"
+          description={
+            preview
+              ? `将按预览结果更新在职/离职状态（在职 ${preview.counts.EMPLOYED ?? 0} 人，离职 ${(preview.counts.LEFT ?? 0) + (preview.counts.RESIGNED ?? 0)} 人），离职人员将同步收回登录权限。`
+              : "将按最新预览结果批量更新人员在职状态。"
+          }
+          okText="确认应用"
+          cancelText="取消"
           disabled={!preview || Boolean(applied)}
-          loading={applyMutation.pending}
-          onClick={runApply}
+          onConfirm={runApply}
         >
-          确认应用变更
-        </Button>
+          <Button
+            type="primary"
+            disabled={!preview || Boolean(applied)}
+            loading={applyMutation.pending}
+          >
+            确认应用变更
+          </Button>
+        </Popconfirm>
       </Space>
       {error && <Alert type="error" showIcon title={error.message} />}
       {applied && (
@@ -116,7 +139,11 @@ function EmploymentSyncTab({
             size="small"
             column={2}
             items={[
-              { key: "app", label: "飞书应用", children: preview.app_id },
+              {
+                key: "app",
+                label: "同步来源",
+                children: profile === "directory" ? "飞书通讯录应用" : "飞书独立人事应用",
+              },
               { key: "updated", label: "已更新人数", children: preview.updated },
               ...countsEntries.map(([key, value]) => ({
                 key,
@@ -129,11 +156,17 @@ function EmploymentSyncTab({
             <Table
               rowKey={(row) => `${row.person_id}-${row.reason}`}
               size="small"
+              scroll={{ x: 560 }}
               pagination={{ pageSize: 5 }}
               dataSource={preview.issues}
               columns={[
-                { title: "人员 ID", dataIndex: "person_id", width: 100 },
-                { title: "待核对原因", dataIndex: "reason" },
+                { title: "姓名", dataIndex: "person_name", width: 110, render: (v: string | undefined) => v || "—" },
+                { title: "员工编号", dataIndex: "employee_no", width: 130, render: (v: string | undefined) => v || "—" },
+                {
+                  title: "待核对原因",
+                  dataIndex: "reason",
+                  render: (v: string) => syncIssueReasonLabels[v] ?? "待人工核对飞书账号与主库信息",
+                },
               ]}
             />
           )}
@@ -184,7 +217,7 @@ function WorkExperienceTab({ onDeny }: { onDeny?: (error: Error) => void }) {
         </Button>
         {result?.has_more && (
           <Button loading={mutation.pending} onClick={() => runBatch(result.last_id)}>
-            继续下一批（游标 &gt; {result.last_id}）
+            继续下一批
           </Button>
         )}
       </Space>
@@ -196,7 +229,7 @@ function WorkExperienceTab({ onDeny }: { onDeny?: (error: Error) => void }) {
           title={`已完成 ${result.pages} 页扫描：共扫描 ${result.scanned} 条，新投递 ${result.scheduled} 个提取任务`}
           description={
             result.has_more
-              ? `当前游标 ID 为 ${result.last_id}，仍有后续存量记录，可点击「继续下一批」。`
+              ? "后续仍有存量记录未扫描，可点击「继续下一批」。"
               : "当前范围内已扫描完毕。"
           }
         />
@@ -256,7 +289,7 @@ function PersonnelAttachmentsTab({ onDeny }: { onDeny?: (error: Error) => void }
             loading={applyMutation.pending}
             onClick={() => run(true, cursor)}
           >
-            继续排队下一批（游标 &gt; {cursor}）
+            继续排队下一批
           </Button>
         )}
       </Space>
@@ -277,7 +310,7 @@ function PersonnelAttachmentsTab({ onDeny }: { onDeny?: (error: Error) => void }
         <Alert
           type="success"
           showIcon
-          title={`已为 ${applied.matched} 份人员快照排队附件归档（当前游标 ID：${applied.after_id}）`}
+          title={`已为 ${applied.matched} 份人员快照排队附件归档`}
           description={
             applied.has_more
               ? "后续仍有更多人员快照，可点击「继续排队下一批」。"

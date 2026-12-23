@@ -36,14 +36,30 @@ import { SALARY_LINE_LABELS, formatPamSummary } from './presentation';
 type ProfileTab = 'all' | 'PROJECT' | 'FUNCTIONAL' | 'conflict';
 const PAGE_SIZE = 20;
 
+function readInitialSearchFromUrl(): string {
+  if (typeof window === 'undefined') return '';
+  return (new URLSearchParams(window.location.search).get('search') || '').trim();
+}
+
 export function PayrollProfilesPage() {
   const [tab, setTab] = useState<ProfileTab>('all');
-  const [searchInput, setSearchInput] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
+  const [searchInput, setSearchInput] = useState<string>(readInitialSearchFromUrl);
+  const [appliedSearch, setAppliedSearch] = useState<string>(readInitialSearchFromUrl);
   const [entityId, setEntityId] = useState<number | undefined>(undefined);
   const [costLabel, setCostLabel] = useState<string>('');
   const [employmentStatus, setEmploymentStatus] = useState<string>('');
   const [page, setPage] = useState(1);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncFromUrl = () => {
+      const next = readInitialSearchFromUrl();
+      setSearchInput(next);
+      setAppliedSearch(next);
+      setPage(1);
+    };
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, []);
 
   const [entities, setEntities] = useState<PayrollEntityOptionRow[]>([]);
   const [costCatalog, setCostCatalog] = useState<CostGradeCatalogItem[]>([]);

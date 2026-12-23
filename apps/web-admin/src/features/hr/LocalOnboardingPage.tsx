@@ -1,7 +1,7 @@
 import { TrainingSubsidySummary } from "./TrainingSubsidySummary";
 import { RightOutlined } from "@ant-design/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Checkbox, Descriptions, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useReturnOrigin, type ReturnOrigin } from "../../shared/navigation/pilotNavigation";
@@ -179,11 +179,50 @@ function OnboardingAnomalySection({
   onResolve: (id: number) => void;
 }) {
   const anomalies = row.anomalies ?? [];
+  const [expanded, setExpanded] = useState(false);
+  const openCount = anomalies.filter(a => a.state !== "RESOLVED").length;
+  const shouldCollapse = anomalies.length > 1 && !expanded;
+  const latest = anomalies[0];
+  const visibleAnomalies = shouldCollapse ? [] : anomalies;
   return <section className="onboarding-dialog__panel" aria-label="入职异常提醒">
-    <h3 className="onboarding-dialog__heading">入职异常提醒</h3>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <Space wrap size={[6, 4]}>
+        <h3 className="onboarding-dialog__heading">入职异常提醒</h3>
+        {anomalies.length > 1 && (
+          <Tag color={openCount > 0 ? "orange" : "green"}>
+            共 {anomalies.length} 条{openCount > 0 ? `（待处理 ${openCount} 条）` : "（已全部解决）"}
+          </Tag>
+        )}
+      </Space>
+      {anomalies.length > 1 && (
+        <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => setExpanded(prev => !prev)}>
+          {expanded ? "收起异常提醒" : `展开全部 ${anomalies.length} 条`}
+        </Button>
+      )}
+    </div>
     {!anomalies.length && <Typography.Text type="secondary">暂无异常提醒</Typography.Text>}
-    {anomalies.length > 0 && <div className="onboarding-anomaly-list">
-      {anomalies.map(anomaly => (
+    {shouldCollapse && latest && (
+      <div className="onboarding-anomaly-card">
+        <div className="onboarding-anomaly-card__header">
+          <Space wrap size={[6, 4]}>
+            <Typography.Text strong>最新：{anomalyLabels[latest.kind]}</Typography.Text>
+            <Tag color={latest.state === "RESOLVED" ? "green" : latest.state === "NEEDS_REVIEW" ? "orange" : "red"}>
+              {anomalyStateLabels[latest.state]}
+            </Tag>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              提醒日期：{latest.reminder_date}
+            </Typography.Text>
+          </Space>
+        </div>
+        {latest.reason && (
+          <div className="onboarding-anomaly-card__reason">
+            <Typography.Text type="warning">{latest.reason}</Typography.Text>
+          </div>
+        )}
+      </div>
+    )}
+    {visibleAnomalies.length > 0 && <div className="onboarding-anomaly-list">
+      {visibleAnomalies.map(anomaly => (
         <div key={anomaly.id} className="onboarding-anomaly-card">
           <div className="onboarding-anomaly-card__header">
             <Space wrap size={[6, 4]}>
@@ -203,8 +242,17 @@ function OnboardingAnomalySection({
                 <Button size="small" loading={busy === anomaly.id} disabled={disabled}
                   onClick={() => onRecheck(anomaly.id)}>重新核对</Button>
                 {anomaly.state !== "RESOLVED" && (
-                  <Button size="small" type="link" loading={busy === anomaly.id} disabled={disabled}
-                    onClick={() => onResolve(anomaly.id)}>确认已解决</Button>
+                  <Popconfirm
+                    title="确认已解决该入职异常？"
+                    description="确认后将停止该项异常提醒，请确保对应问题已实际处理完成。"
+                    okText="确认已解决"
+                    cancelText="取消"
+                    onConfirm={() => onResolve(anomaly.id)}
+                  >
+                    <Button size="small" type="link" loading={busy === anomaly.id} disabled={disabled}>
+                      确认已解决
+                    </Button>
+                  </Popconfirm>
                 )}
               </Space>
             )}
@@ -672,7 +720,7 @@ export function LocalOnboardingPage({
       <Alert type="warning" showIcon title={`单批最多选择 ${MAX_BATCH_PEOPLE} 人，当前已选 ${selectedBatchList.length} 人。`} />
     )}
     {state.error && <Alert type="error" title="无法读取入职清单" />}
-    <Table<LocalOnboardingRow> sticky scroll={{ x: 1140 }} rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
+    <Table<LocalOnboardingRow> sticky scroll={{ x: 1240 }} rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
       dataSource={pageItems}
       rowSelection={canDispatchContracts ? {
         preserveSelectedRowKeys: true,
@@ -709,28 +757,29 @@ export function LocalOnboardingPage({
         onChange: nextPage => setFilters(prev => ({ ...prev, page: nextPage })),
       }}
       locale={{ emptyText: hasFilters ? "没有符合条件的入职记录" : "暂无入职记录" }} columns={[
-        { title: "姓名", dataIndex: "person_name", width: 88, ellipsis: true, render: value => value || "—" },
+        { title: "姓名", dataIndex: "person_name", width: 92, ellipsis: true, render: value => value || "—" },
         { title: "招聘编号", dataIndex: "recruitment_number", width: 164, ellipsis: true, render: value => value || "—" },
-        { title: "需求项目", dataIndex: "project", width: 132, ellipsis: true, render: value => value || "—" },
-        { title: "培训通过日期", dataIndex: "training_passed_date", width: 108, render: value => value || "—" },
+        { title: "需求项目", dataIndex: "project", width: 136, ellipsis: true, render: value => value || "—" },
+        { title: "培训通过日期", dataIndex: "training_passed_date", width: 112, render: value => value || "—" },
         { title: "办理状态", width: 112, render: (_, row) => <Tag style={{ marginInlineEnd: 0, whiteSpace: "nowrap" }}>{processingStatus(row)}</Tag> },
-        { title: "飞书账号", width: 116, render: (_, row) => <Tag style={{ marginInlineEnd: 0, whiteSpace: "nowrap" }} color={row.account.status === "activated" ? "green" : undefined}>{accountLabel(row)}</Tag> },
-        { title: "资料完整情况", width: 116, render: (_, row) => {
+        { title: "飞书账号", width: 124, render: (_, row) => <Tag style={{ marginInlineEnd: 0, whiteSpace: "nowrap" }} color={row.account.status === "activated" ? "green" : undefined}>{accountLabel(row)}</Tag> },
+        { title: "资料完整情况", width: 120, render: (_, row) => {
           const status = materialsStatus(row);
           return <Tag style={{ marginInlineEnd: 0, whiteSpace: "nowrap" }} color={status === "齐全" ? "green" : "orange"}>{status}</Tag>;
         } },
-        { title: "建档结果", width: 116, render: (_, row) => row.registration_completed
+        { title: "建档结果", width: 120, render: (_, row) => row.registration_completed
           ? <Tag style={{ marginInlineEnd: 0, whiteSpace: "nowrap" }} color="green">已建档</Tag>
           : <Tag style={{ marginInlineEnd: 0, whiteSpace: "nowrap" }} color={row.account.abandoned_at ? "red" : "orange"}>{registrationStatus(row)}</Tag> },
         { title: "合同签署", width: 112, render: (_, row) => <Tag style={{ marginInlineEnd: 0, whiteSpace: "nowrap" }} color={row.contract_status === "signed" ? "green" : undefined}>
           {contractLabels[row.contract_status]}
         </Tag> },
-        { title: "操作", width: 76, fixed: "right", render: (_, row) => <Button type="link"
+        { title: "操作", width: 84, fixed: "right", render: (_, row) => <Button type="link"
           aria-label={`办理入职清单 ${row.id}`}
           onClick={() => { setError(""); setSelectedId(row.id); }}>办理</Button> },
       ]} />
-    {selectedId !== undefined && <Modal open width={720}
-      title={`入职办理 · ${selected?.recruitment_number || selectedId}`}
+    {selectedId !== undefined && <Modal open centered width={760}
+      styles={{ body: { maxHeight: "72vh", overflowY: "auto" } }}
+      title={`入职办理 · ${selected?.person_name ? `${selected.person_name}（${selected.recruitment_number || selectedId}）` : (selected?.recruitment_number || selectedId)}`}
       onCancel={() => {
         if (pendingId !== undefined) return;
         setError("");
@@ -950,16 +999,28 @@ export function LocalOnboardingPage({
     </Modal>}
     {intakeOpen && selected?.material_intake_id &&
       <SubmittedMaterialDialog intakeId={selected.material_intake_id} onSaved={reloadList} close={() => setIntakeOpen(false)} />}
-    {exitReason !== undefined && selected?.can_request_exit && <Modal open
+    {exitReason !== undefined && selected?.can_request_exit && <Modal open centered
       title={selected.hiring_intent == null ? "确认不入职" : "确认退出办理"}
       okText="保存退出处理" confirmLoading={pendingId === selected.id}
       okButtonProps={{ disabled: disabled || !exitReason.trim(), danger: true }}
       onCancel={() => { if (pendingId === undefined) setExitReason(undefined); }}
       onOk={() => void requestExit(selected)}>
-      <Alert type="warning" title="保存后，本次入职将停止继续办理。" />
-      {error && <Alert type="error" title={error} />}
-      <Input.TextArea aria-label="确认不入职的依据" value={exitReason} maxLength={200}
-        onChange={event => setExitReason(event.target.value)} />
+      <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+        <Alert type="warning" showIcon title="保存后，本次入职将停止继续办理。" />
+        {error && <Alert type="error" showIcon title={error} />}
+        <Form layout="vertical">
+          <Form.Item label="退出/不入职原因" required style={{ marginBottom: 0 }}>
+            <Input.TextArea
+              aria-label="确认不入职的依据"
+              rows={3}
+              value={exitReason}
+              maxLength={200}
+              placeholder="请填写退出或不入职的具体原因（如：候选人主动放弃、资料核验未通过等）"
+              onChange={event => setExitReason(event.target.value)}
+            />
+          </Form.Item>
+        </Form>
+      </Space>
     </Modal>}
     {canDispatchContracts && (
       <ContractBatchDispatchModal

@@ -11,6 +11,7 @@ import { hrApi, type ContractRenewalDetail, type ContractRenewalDiscoveryResult,
 import { RenewalExecutionActions } from './RenewalExecutionActions';
 import { ContractBatchDispatchModal, type BatchDispatchSeedPerson } from '../contracts/ContractBatchDispatchModal';
 import { MAX_BATCH_PEOPLE } from '../contracts/contractDispatchApi';
+import { contractScenariosApi, type PersonScenarioContractItem } from '../contracts/contractScenariosApi';
 
 type RenewalTab = 'intern' | 'full-time';
 type RenewalDates = [string | null, string | null] | null;
@@ -133,9 +134,23 @@ const signingStatusLabels: Record<string, string> = {
 };
 
 const noticeStateLabels: Record<string, string> = {
+  SCHEDULED_LOCAL: '本地已排期',
   QUEUED: '待发送', SENDING: '发送中', SENT: '已发送', BLOCKED: '待补齐配置',
   FAILED: '发送失败', UNKNOWN: '发送结果待核实', CANCELED: '已取消',
 };
+
+const decisionValueLabels: Record<string, string> = {
+  renew: '同意续签',
+  approve: '同意续签',
+  not_renewed: '不续签',
+};
+
+const TERMINAL_RENEWAL_STAGES = new Set(['已完成', '不续签']);
+
+function formatRenewalAssignee(stage: string, assigneeName?: string | null, assigneeKind?: string | null) {
+  if (TERMINAL_RENEWAL_STAGES.has(stage)) return '—';
+  return assigneeName || (assigneeKind === 'HR' ? '人事' : '待指定');
+}
 
 const reminderRecipientLabels: Record<string, string> = {
   HR: '人事',
@@ -266,6 +281,7 @@ function RenewalList({
         }}
         placeholder={['原合同到期起', '原合同到期止']}
       />
+      <Button loading={state.loading} onClick={state.reload}>刷新</Button>
       {canDispatchContracts && (
         <Button
           type="primary"
@@ -279,7 +295,14 @@ function RenewalList({
     {canDispatchContracts && selectedBatchList.length > MAX_BATCH_PEOPLE && (
       <Alert type="warning" showIcon title={`单批最多选择 ${MAX_BATCH_PEOPLE} 人，当前已选 ${selectedBatchList.length} 人。`} style={{ marginBottom: 12 }} />
     )}
-    {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Table
+    {!data ? <ResourceState error={state.error} reload={state.reload} /> : !state.loading && data.items.length === 0 ? (
+      <div style={{ padding: '40px 0', background: '#fff', border: '1px solid #f0f0f0', borderRadius: 8 }}>
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={hasFilters ? '没有符合条件的续签记录' : (tab === 'full-time' ? '暂无全职员工续签记录' : '暂无实习生续签记录')}
+        />
+      </div>
+    ) : <Table
       bordered
       size="small"
       rowKey="id"
@@ -348,7 +371,8 @@ function RenewalList({
           key: 'assignee',
           title: '待处理人',
           width: 150,
-          render: (_: unknown, row: ContractRenewalPage['items'][number]) => row.assignee_name || (row.assignee_kind === 'HR' ? '人事' : '待指定'),
+          render: (_: unknown, row: ContractRenewalPage['items'][number]) =>
+            formatRenewalAssignee(row.stage, row.assignee_name, row.assignee_kind),
         },
         {
           key: 'actions',
@@ -452,8 +476,10 @@ function RenewalDetail({ row, renewalId, canManage, canViewOriginal, refreshBoth
   if (confirmation && !(confirmation.kind === 'employee' ? row.can_record_employee_decision : row.can_record_pm_decision)) {
     setConfirmation(undefined);
   }
+  const isTerminal = TERMINAL_RENEWAL_STAGES.has(row.stage);
+  const assigneeDisplay = formatRenewalAssignee(row.stage, row.assignee_name, row.assignee_kind);
   return <>
-      <Typography.Title level={4}>{row.stage} · {row.assignee_name || '暂无待处理人'}</Typography.Title>
+      <Typography.Title level={4}>{isTerminal ? row.stage : `${row.stage} · ${assigneeDisplay}`}</Typography.Title>
       <Typography.Paragraph strong>{row.renewal_starts_on || '待核对'} 至 {row.renewal_ends_on || '待核对'}{salary && ` · ${salary}`}</Typography.Paragraph>
       {row.salary_issue && <Alert type="warning" title={row.salary_issue} />}
       {row.signing_issue && <Alert type="warning" title="签署办理待核对" description={signingIssueLabels[row.signing_issue] || '请人事核对本轮签署记录'} />}
@@ -481,11 +507,11 @@ function RenewalDetail({ row, renewalId, canManage, canViewOriginal, refreshBoth
         { key: 'salary', label: '本轮实际薪资', children: salary || '待核对或无字段查看权限' },
         { key: 'type', label: '续签合同类型', children: row.renewal_type || '待核对' },
         { key: 'replacement', label: '合同替代关系', children: <Space orientation="vertical" size={2}>
-          <span>{row.original_contract_id ? `原合同 #${row.original_contract_id}` : '原合同待核对'} → {row.new_contract_id ? `新合同 #${row.new_contract_id}` : '新合同待关联'}</span>
+          <span>{row.original_contract_number || (row.original_contract_id ? '原合同已关联' : '原合同待核对')} → {row.contract_number || (row.new_contract_id ? '新合同已关联' : '新合同待关联')}</span>
           <SmallText>{row.replacement_status || '待建立'}{row.replacement_effective_on ? ` · 替代生效日 ${row.replacement_effective_on}` : ''}</SmallText>
         </Space> },
-        { key: 'stage', label: '当前进度', children: <Tag color={row.stage === '已完成' ? 'green' : 'blue'}>{row.stage}</Tag> },
-        { key: 'assignee', label: '待处理人', children: row.assignee_name || (row.assignee_kind === 'HR' ? '人事' : '待指定') },
+        { key: 'stage', label: '当前进度', children: <Tag color={row.stage === '已完成' ? 'green' : row.stage === '不续签' ? 'default' : 'blue'}>{row.stage}</Tag> },
+        { key: 'assignee', label: '待处理人', children: assigneeDisplay },
         { key: 'contract', label: '合同归属/签署单位', children: [row.contract_affiliation, row.signing_company].filter(Boolean).join(' / ') || '待核对' },
       ]} />
       {(() => {
@@ -553,7 +579,7 @@ function RenewalDetail({ row, renewalId, canManage, canViewOriginal, refreshBoth
             <span>{reminderDueText(reminder.due_days)} · 原合同到期 {reminder.original_ends_on}</span>
             {reminder.reasons?.includes('initial') && <SmallText>首次纳入续签提醒{reminder.reasons.includes('expiry') ? '，已合并当日到期节点' : ''}</SmallText>}
             <SmallText>收件人：{reminder.recipient_name}（{reminderRecipientLabels[reminder.recipient_kind] ?? reminder.recipient_kind}） · 计划时间：{formatDateTime(reminder.scheduled_for)}</SmallText>
-            <SmallText>状态：{reminder.state === 'SCHEDULED_LOCAL' ? '本地已排期' : reminder.state}</SmallText>
+            <SmallText>状态：{noticeStateLabels[reminder.state] ?? '待核对'}</SmallText>
           </Space>
         </div>)}
       </section>}
@@ -579,9 +605,11 @@ function RenewalDetail({ row, renewalId, canManage, canViewOriginal, refreshBoth
         </Space>}
         style={{ marginTop: 16 }}
       />}
-      {!canManage && <Alert type="info" showIcon title="当前仅支持查看" description="当前账号没有续签办理权限。" style={{ marginTop: 16 }} />}
+      {!canManage && !row.can_record_employee_decision && !row.can_record_pm_decision && (
+        <Alert type="info" showIcon title="当前仅支持查看" description="当前账号没有续签办理权限。" style={{ marginTop: 16 }} />
+      )}
       {canManage && <RenewalExecutionActions row={row} reload={refreshBoth} />}
-      {(row.notifications?.length ?? 0) > 0 && <Table size="small" title={() => '处理记录 · 通知'} rowKey="id" dataSource={row.notifications} pagination={{ pageSize: 5 }} columns={[
+      {(row.notifications?.length ?? 0) > 0 && <Table size="small" scroll={{ x: 640 }} title={() => '处理记录 · 通知'} rowKey="id" dataSource={row.notifications} pagination={{ pageSize: 5 }} columns={[
         { title: '接收角色', dataIndex: 'recipient_role', render: value => ({ HR: '人事', PM: 'PM', EMPLOYEE: '员工' })[value as 'HR' | 'PM' | 'EMPLOYEE'] || '待核对' },
         { title: '应发时间', dataIndex: 'scheduled_for', render: formatDateTime },
         { title: '实发时间', dataIndex: 'sent_at', render: value => value ? formatDateTime(value) : '—' },
@@ -596,7 +624,7 @@ function RenewalDetail({ row, renewalId, canManage, canViewOriginal, refreshBoth
             <span>{historyActionLabels[item.action] ?? item.action} · {formatDateTime(item.created_at)}</span>
             <span>状态：{item.before_stage || '—'} → {item.after_stage || '—'}</span>
             {item.result && <span>结果：{resultLabels[item.result] || item.result}</span>}
-            {item.decision && <span>决定：{item.decision}</span>}
+            {item.decision && <span>决定：{decisionValueLabels[item.decision] ?? item.decision}</span>}
             <span>依据：{item.reason || '—'}</span>
           </Space>
         </div>)}
@@ -606,7 +634,7 @@ function RenewalDetail({ row, renewalId, canManage, canViewOriginal, refreshBoth
           {canTransfer && <Button onClick={() => setTransferOpen(true)}>{row.stage === '待人事办理' ? '开始人事办理' : '转人事办理'}</Button>}
           {canRestart && <Button onClick={() => setRestartOpen(true)}>重新发起确认</Button>}
           {canRecordResult && <Button onClick={() => setManualResultOpen(true)}>登记不续签</Button>}
-          {canRecordResult && canViewOriginal && <ManualCompletion canRecordSalary={row.can_record_manual_salary}
+          {canRecordResult && canViewOriginal && <ManualCompletion personId={row.person_id} canRecordSalary={row.can_record_manual_salary}
             pending={manualComplete.pending} error={manualComplete.error} submit={body => void manualComplete.run(
               () => hrApi.completeContractRenewalFromContract(renewalId, body), refreshBoth,
             )} />}
@@ -689,13 +717,44 @@ function RenewalDetail({ row, renewalId, canManage, canViewOriginal, refreshBoth
 
 const emptyCompletion = { contractId: '', reason: '', amount: '', unit: '', signingCompany: '' };
 
-function ManualCompletion({ canRecordSalary, pending, error, submit }: {
-  canRecordSalary: boolean; pending: boolean; error?: Error; submit: (body: ContractRenewalManualCompleteInput) => void;
+function ManualCompletion({ personId, canRecordSalary, pending, error, submit }: {
+  personId?: number | null; canRecordSalary: boolean; pending: boolean; error?: Error; submit: (body: ContractRenewalManualCompleteInput) => void;
 }) {
   const [draft, setDraft] = useState<typeof emptyCompletion>();
+  const isOpen = draft !== undefined;
+  const [contracts, setContracts] = useState<PersonScenarioContractItem[]>([]);
+  const [contractsLoading, setContractsLoading] = useState(false);
+  const [contractsError, setContractsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !personId) return;
+    const controller = new AbortController();
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      setContractsLoading(true);
+      setContractsError(null);
+      return contractScenariosApi.listPersonContracts(personId, controller.signal).then(
+        res => {
+          if (!controller.signal.aborted) {
+            setContracts(res.items ?? []);
+            setContractsLoading(false);
+          }
+        },
+        err => {
+          if (!controller.signal.aborted) {
+            setContracts([]);
+            setContractsError(err instanceof Error ? err.message : '读取该员工合同列表失败');
+            setContractsLoading(false);
+          }
+        },
+      );
+    });
+    return () => controller.abort();
+  }, [isOpen, personId]);
+
   return <>
     <Button disabled={pending} onClick={() => setDraft(emptyCompletion)}>登记已完成</Button>
-    {draft && <Modal open title="登记已完成" okText="确认登记" confirmLoading={pending}
+    {draft && <Modal open centered title="登记已完成" okText="确认登记" confirmLoading={pending}
       okButtonProps={{ disabled: !draft.contractId.trim() || !draft.reason.trim() }}
       onCancel={() => { if (!pending) setDraft(undefined); }}
       onOk={() => submit({
@@ -706,10 +765,32 @@ function ManualCompletion({ canRecordSalary, pending, error, submit }: {
         ...(draft.signingCompany.trim() ? { signing_company: draft.signingCompany.trim() } : {}),
       })}>
       <Form layout="vertical" disabled={pending}>
-        <Form.Item label="人员合同记录编号" required>
-          <Input aria-label="人员合同记录编号" type="number" min={1} value={draft.contractId}
-            onChange={event => setDraft({ ...draft, contractId: event.target.value })} placeholder="请输入人员合同记录编号" />
+        <Form.Item label="选择已签新合同" required extra={contractsError ? undefined : '仅展示该员工名下合同，按合同类型、公司主体与起止日期核对选择'}>
+          {personId ? (
+            <Select
+              aria-label="人员合同记录编号"
+              showSearch
+              optionFilterProp="label"
+              loading={contractsLoading}
+              placeholder="请选择该员工已签署的合同"
+              value={draft.contractId ? Number(draft.contractId) : undefined}
+              onChange={val => {
+                const picked = contracts.find(c => c.id === val);
+                setDraft(prev => prev ? {
+                  ...prev,
+                  contractId: val ? String(val) : '',
+                  signingCompany: prev.signingCompany || picked?.company_name || '',
+                } : prev);
+              }}
+              notFoundContent={contractsLoading ? '正在加载该员工合同...' : '该员工暂无可选合同记录'}
+              options={contracts.map(c => ({ value: c.id, label: c.label }))}
+            />
+          ) : (
+            <Input aria-label="人员合同记录编号" type="number" min={1} value={draft.contractId}
+              onChange={event => setDraft({ ...draft, contractId: event.target.value })} placeholder="请输入人员合同记录编号" />
+          )}
         </Form.Item>
+        {contractsError && <Alert type="warning" showIcon title={contractsError} style={{ marginBottom: 12 }} />}
         {canRecordSalary && <>
           <Form.Item label="实际续签薪资">
             <Input aria-label="实际续签薪资" type="number" min={0} step="0.01" value={draft.amount}

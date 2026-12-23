@@ -321,6 +321,8 @@ class FeishuEmploymentSyncIn(StrictSchema):
 
 class FeishuEmploymentSyncIssue(StrictSchema):
     person_id: int
+    employee_no: str = ""
+    person_name: str = ""
     reason: str
 
 
