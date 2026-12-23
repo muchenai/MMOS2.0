@@ -1,5 +1,7 @@
 # Granular business permission cutover
 
+> **2026-12-22 更新（LEGACY 退役 1C，迁移 `iam.0048_fresh_install_granular`）**：空库新装跑完整迁移图后直接处于 GRANULAR，不再需要执行下面的切换命令。迁移只改"没有任何用户、Django 组权限、角色绑定和授权范围"的库；已有数据的库保持原样。生产和 LAN 早已是 GRANULAR。本手册只适用于仍处于 LEGACY 且有授权数据的旧库，LEGACY 退役完成后整体归档。全新环境的 PMO 审核人策略用 `configure_pmo_policy` 配置，见 [权限说明](../permissions/README.md)。
+
 2026-10-09 integrated runtime: all 86 business actions are integrated in code and covered
 by explicit legacy mapping and domain comparison (`retained-execution-files.v3`).
 The catalog retains eight read-only historical definitions (94 total). This does not

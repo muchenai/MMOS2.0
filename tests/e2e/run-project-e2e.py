@@ -730,7 +730,9 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.permission_catalog import BUSINESS_CATALOG
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
-        assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
+        fresh = BusinessPermissionCutover.objects.get(pk=1)
+        # iam.0048: a freshly migrated, empty database starts in GRANULAR.
+        assert (fresh.mode, fresh.mapping) == ("GRANULAR", {"origin": "fresh_install"})
         assert len(BUSINESS_CATALOG) == 702
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
@@ -783,11 +785,15 @@ def main(mode, arguments, *, partition=None):
             == 0
         )
         print(
-            f"Fresh migrated origin: default LEGACY, exact catalog {len(BUSINESS_CATALOG)} "
+            f"Fresh migrated origin: default GRANULAR, exact catalog {len(BUSINESS_CATALOG)} "
             f"({len(coverage['manual_only_operations'])} manual-only, {len(pending)} pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )
+        # The historical synthetic fixtures are still seeded as LEGACY sources and, for the
+        # GRANULAR run, converted with the public service. Reset only this owned database;
+        # LEGACY retirement phase 3 replaces this with direct GRANULAR seeding.
+        BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY", mapping={})
         call_command("check")
         call_command("makemigrations", check=True, dry_run=True, verbosity=1)
         call_command("initialize_project_roles", verbosity=0)

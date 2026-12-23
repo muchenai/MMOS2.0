@@ -657,8 +657,8 @@ def test_cli_rejects_preview_credentials_in_another_git_checkout(admin, tmp_path
 
 
 @pytest.mark.django_db(transaction=True)
-def test_empty_database_migration_graph_starts_legacy_with_business_catalog():
-    """全新安装：空库跑完整迁移图后处于 LEGACY，且业务权限目录齐全。"""
+def test_empty_database_migration_graph_starts_granular_with_business_catalog():
+    """全新安装：空库跑完整迁移图后直接处于 GRANULAR（iam.0048），且业务权限目录齐全。"""
     import os
     import subprocess
     import sys
@@ -698,6 +698,7 @@ def test_empty_database_migration_graph_starts_legacy_with_business_catalog():
         )
         assert completed.returncode == 0, completed.stdout + completed.stderr
         assert "Applying iam.0010_permission_conversion_state... OK" in completed.stdout
+        assert "Applying iam.0048_fresh_install_granular... OK" in completed.stdout
         with (
             psycopg.connect(
                 dbname=database,
@@ -708,8 +709,10 @@ def test_empty_database_migration_graph_starts_legacy_with_business_catalog():
             ) as isolated,
             isolated.cursor() as cursor,
         ):
-            cursor.execute("SELECT mode, batch_id FROM iam_businesspermissioncutover WHERE id=1")
-            assert cursor.fetchone() == ("LEGACY", None)
+            cursor.execute(
+                "SELECT mode, batch_id, mapping FROM iam_businesspermissioncutover WHERE id=1"
+            )
+            assert cursor.fetchone() == ("GRANULAR", None, {"origin": "fresh_install"})
             cursor.execute("SELECT app, name FROM django_migrations")
             assert set(leaves).issubset(set(cursor.fetchall()))
             cursor.execute(
@@ -717,7 +720,7 @@ def test_empty_database_migration_graph_starts_legacy_with_business_catalog():
                 "JOIN django_content_type ct ON ct.id = p.content_type_id"
             )
             assert set(BUSINESS_CATALOG).issubset({row[0] for row in cursor.fetchall()})
-        print(f"Fresh database {database}: full forward graph verified; mode LEGACY")
+        print(f"Fresh database {database}: full forward graph verified; mode GRANULAR")
     finally:
         # Only this exact, randomly named database was created by this test.
         # Verify ownership and locality before dropping it; never terminate sessions.
