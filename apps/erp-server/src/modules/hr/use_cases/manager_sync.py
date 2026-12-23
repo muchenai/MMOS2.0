@@ -16,7 +16,7 @@
 ``STRUCTURE_BUSY``，换项或调休保持待生效由调度下次重试，避免锁顺序倒置死锁与汇报环竞态。
 """
 
-from django.db import transaction
+from django.db import OperationalError, transaction
 
 from modules.audit.services import record_business_operation
 from modules.organization.services import try_lock_structure_mutation
@@ -152,12 +152,15 @@ def _update_person_manager(actor, person_id, *, manager_id, effective_date, sour
         if manager is None:
             raise PersonManagerSyncError("INVALID_MANAGER")
         current = _current_assignment(person).select_for_update().first()
-        if current is not None and (
-            current.manager_id != manager.pk or current.manager_name_snapshot != manager.name
+        if (
+            current is not None
+            and current.manager_id == manager.pk
+            and current.manager_name_snapshot != manager.name
         ):
-            current.manager = manager
+            if not try_lock_structure_mutation():
+                raise PersonManagerSyncError("STRUCTURE_BUSY")
             current.manager_name_snapshot = manager.name
-            current.save(update_fields=["manager", "manager_name_snapshot", "updated_at"])
+            current.save(update_fields=["manager_name_snapshot", "updated_at"])
         return {
             "changed": False,
             "before_manager_id": before_manager_id,
@@ -165,11 +168,21 @@ def _update_person_manager(actor, person_id, *, manager_id, effective_date, sour
             "assignment_id": current.pk if current else None,
         }
 
-    # 直属经理确需变化：先以非阻塞方式拿到组织结构锁，再锁目标经理并做汇报环与投影校验，
-    # 避免与 HR 变更锁序倒置死锁、消除汇报环 TOCTOU，并保护全部写入分支。
+    # 直属经理确需变化：先以非阻塞方式拿到组织结构锁，再在独立 savepoint 内非阻塞锁目标经理
+    # （避免与不拿结构锁的多人批量锁如合同派发、对账按主键升序锁产生死锁），随后做汇报环与投影校验。
     if not try_lock_structure_mutation():
         raise PersonManagerSyncError("STRUCTURE_BUSY")
-    manager = Person.objects.select_for_update(no_key=True).filter(pk=manager_id).first()
+    try:
+        with transaction.atomic():
+            manager = (
+                Person.objects.select_for_update(no_key=True, nowait=True)
+                .filter(pk=manager_id)
+                .first()
+            )
+    except OperationalError as exc:
+        if getattr(exc.__cause__, "sqlstate", None) != "55P03":
+            raise
+        raise PersonManagerSyncError("STRUCTURE_BUSY") from exc
     if manager is None:
         raise PersonManagerSyncError("INVALID_MANAGER")
     error_code = validate_person_manager_for_project_transfer(

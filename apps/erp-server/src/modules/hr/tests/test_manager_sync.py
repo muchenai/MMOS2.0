@@ -546,6 +546,8 @@ def test_update_person_manager_requires_structure_lock_for_all_write_branches(
             transfer_id=513,
         )
     assert caught_in_place.value.code == "STRUCTURE_BUSY"
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.old_manager.pk
 
     worker_no_assignment = Person.objects.create(
         employee_no="EMP-LOCK-NO-ASSIGN",
@@ -603,3 +605,77 @@ def test_rest_resume_supports_system_actor_none(hr_company_fixture):
     assert BusinessOperation.objects.filter(
         action="hr.person_manager_updated_by_rest", object_id=f.worker.pk, actor__isnull=True
     ).exists()
+
+
+def test_update_person_manager_backs_off_when_manager_row_is_locked_nowait(
+    hr_company_fixture, monkeypatch
+):
+    """目标经理行已被其他多人批量事务锁定时，nowait 立即退避返回 STRUCTURE_BUSY，不形成死锁。"""
+    from django.db import OperationalError
+
+    f = hr_company_fixture
+    f.assignment.effective_from = date(2026, 1, 1)
+    f.assignment.save(update_fields=["effective_from"])
+
+    class FakeLockNotAvailable(Exception):
+        sqlstate = "55P03"
+
+    original_select = Person.objects.select_for_update
+
+    def fake_select(*args, **kwargs):
+        if kwargs.get("nowait"):
+            err = OperationalError("could not obtain lock on row")
+            err.__cause__ = FakeLockNotAvailable()
+            raise err
+        return original_select(*args, **kwargs)
+
+    monkeypatch.setattr(Person.objects, "select_for_update", fake_select)
+    with pytest.raises(services.PersonManagerSyncError) as caught:
+        services.update_person_manager_for_project_transfer(
+            f.actor,
+            f.worker.pk,
+            manager_id=f.new_manager.pk,
+            effective_date=date(2026, 6, 1),
+            transfer_id=516,
+        )
+    assert caught.value.code == "STRUCTURE_BUSY"
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.old_manager.pk
+
+
+def test_unchanged_manager_does_not_silently_overwrite_diverged_assignment_manager(
+    hr_company_fixture, monkeypatch
+):
+    """同经理分支不静默覆盖不一致的任职经理；仅修快照时也需获取组织结构锁。"""
+    from modules.hr.use_cases import manager_sync
+
+    f = hr_company_fixture
+    f.assignment.manager = f.new_manager
+    f.assignment.manager_name_snapshot = f.new_manager.name
+    f.assignment.save(update_fields=["manager", "manager_name_snapshot"])
+
+    result = services.update_person_manager_for_project_transfer(
+        f.actor,
+        f.worker.pk,
+        manager_id=f.old_manager.pk,
+        effective_date=f.assignment.effective_from,
+        transfer_id=517,
+    )
+    assert result["changed"] is False
+    f.assignment.refresh_from_db()
+    assert f.assignment.manager_id == f.new_manager.pk
+
+    # 任职经理一致但姓名快照过期时，修复快照前须持结构锁。
+    f.assignment.manager = f.old_manager
+    f.assignment.manager_name_snapshot = "过期快照"
+    f.assignment.save(update_fields=["manager", "manager_name_snapshot"])
+    monkeypatch.setattr(manager_sync, "try_lock_structure_mutation", lambda: False)
+    with pytest.raises(services.PersonManagerSyncError) as caught:
+        services.update_person_manager_for_project_transfer(
+            f.actor,
+            f.worker.pk,
+            manager_id=f.old_manager.pk,
+            effective_date=f.assignment.effective_from,
+            transfer_id=518,
+        )
+    assert caught.value.code == "STRUCTURE_BUSY"
