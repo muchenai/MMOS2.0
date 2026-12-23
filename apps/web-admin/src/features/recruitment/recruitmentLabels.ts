@@ -9,26 +9,26 @@ export const statusColors: Record<string, string> = {
   ENDED: "purple",
 };
 export const filterDeliveryStatuses: Record<string, string> = {
-  PENDING: "待回写",
-  RUNNING: "回写中",
-  SUCCEEDED: "已回写",
-  FAILED: "回写失败",
-  UNKNOWN: "回写状态待核",
-  STOPPED: "已停止回写",
+  PENDING: "待同步",
+  RUNNING: "同步中",
+  SUCCEEDED: "已同步",
+  FAILED: "同步失败",
+  UNKNOWN: "同步状态待核",
+  STOPPED: "已停止同步",
 };
 export const deliveries: Record<string, string> = {
   ...filterDeliveryStatuses,
-  WAITING: "待回写",
+  WAITING: "待同步",
 };
 
 export function representativeDeliveryStatus(list?: RecruitmentRequest["deliveries"]): string {
-  if (!list?.length) return "待回写";
+  if (!list?.length) return "待同步";
   if (list.some(d => d.status === "FAILED")) return deliveries.FAILED;
   if (list.some(d => d.status === "UNKNOWN")) return deliveries.UNKNOWN;
   if (list.some(d => d.status === "RUNNING")) return deliveries.RUNNING;
   if (list.some(d => d.status === "PENDING")) return deliveries.PENDING;
   const last = list.at(-1)!;
-  return deliveries[last.status] ?? "回写状态待核";
+  return deliveries[last.status] ?? "同步状态待核";
 }
 export const deliveryOperations: Record<string, string> = {
   CREATE: "首次建档",
@@ -45,7 +45,7 @@ export const actions: Record<string, string> = {
   RESUBMITTED: "修改重提",
   APPROVED: "审批通过",
   REVIEWED: "审批",
-  RETRY: "重试回写",
+  RETRY: "重新同步到飞书",
   REJECTED: "驳回",
   ASSIGNED: "分配HR",
   REASSIGNED: "改派HR",

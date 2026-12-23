@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Descriptions, Empty, Form, Input, Modal, Space, Table, Typography } from 'antd';
+import { Alert, Button, Card, Checkbox, DatePicker, Descriptions, Empty, Form, Modal, Space, Table, Typography } from 'antd';
+import dayjs from 'dayjs';
 import { ClampedCellText, useStickyStack } from '@mmos/ui';
 import type { Capabilities } from '../projects/api';
 import { canOperate } from '../projects/permissions';
@@ -11,8 +12,33 @@ import { EnumTag } from '../../shared/presentation/EnumTag';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
 import { useClampPage, usePersistedEntityState } from '../../shared/navigation/usePersistedState';
-import { hrApi } from './api';
+import { approvalPath, hrApi } from './api';
 import { ApprovalExecutionMappings } from './ApprovalExecutionMappings';
+
+const scanErrorLabels: Record<string, string> = {
+  approval_read_unavailable: '飞书审批服务暂不可用，请稍后重试',
+  approval_read_rejected: '飞书审批读取权限被拒绝，请检查应用授权',
+  approval_read_not_configured: '飞书审批应用未配置，暂无法核查',
+  approval_detail_invalid: '飞书审批详情格式异常，暂无法解析',
+  approval_fields_not_verified: '飞书审批表单字段尚未完成核验，请先核对审批映射',
+  probation_fields_not_verified: '转正审批表单字段尚未完成核验，请先核对审批映射',
+  transfer_fields_not_verified: '调岗审批表单字段尚未完成核验，请先核对审批映射',
+  resignation_fields_not_verified: '离职审批表单字段尚未完成核验，请先核对审批映射',
+  personal_info_fields_not_verified: '个人信息变更审批表单字段尚未完成核验，请先核对审批映射',
+};
+
+function formatScanError(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '最近核查未完成，请稍后重试';
+  if (scanErrorLabels[trimmed]) return scanErrorLabels[trimmed];
+  if (trimmed.endsWith('_fields_not_verified')) {
+    return '飞书审批表单字段尚未完成核验，请先核对审批字段配置';
+  }
+  if (/^[a-z0-9_.:-]+$/i.test(trimmed)) {
+    return '飞书审批核查异常，请稍后重试或联系管理员检查配置';
+  }
+  return trimmed;
+}
 
 type Configuration = Awaited<ReturnType<typeof hrApi.executionConfigurations>>['items'][number];
 type Preflight = Awaited<ReturnType<typeof hrApi.executionPreflight>>;
@@ -25,22 +51,22 @@ function formatCutoff(value: string) {
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}.${parts.fractionalSecond}`;
 }
 
-export function ApprovalExecutionSettings({ capabilities }: { capabilities: Capabilities }) {
+export function ApprovalExecutionSettings({ capabilities, navigate }: { capabilities: Capabilities; navigate?: (path: string) => void }) {
   if (!canOperate(capabilities, 'integration.configure_hr_approvals')) return <Alert type="info" showIcon title="当前账号无权配置人事审批自动生效。" />;
-  return <ConfigurationList capabilities={capabilities} />;
+  return <ConfigurationList capabilities={capabilities} navigate={navigate} />;
 }
 
-function ConfigurationList({ capabilities }: { capabilities: Capabilities }) {
+function ConfigurationList({ capabilities, navigate }: { capabilities: Capabilities; navigate?: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.executionConfigurations(signal), []), { refreshOnPermissionsChanged: true });
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <Space vertical size="large" style={{ width: '100%' }}>
     <Alert type="info" showIcon title="只核验启用起点后新发起的审批，启用前观察记录保留查询。" description="按北京时间执行：转正、调岗在生效日零点，离职在最后工作日次日零点。未来计划到期会重新核验飞书。个人信息变更只核验该类型启用后发起、经飞书批准的本人申请。暂停后恢复沿用各自首次启用起点。" />
     {!state.data.items.length && <Empty description="暂无可配置的 HR 审批公司" />}
-    {state.data.items.map(config => <ConfigurationEditor key={`${config.config_id}:${config.version}:${config.config_version}`} capabilities={capabilities} config={config} onSaved={state.reload} onDenied={state.deny} />)}
+    {state.data.items.map(config => <ConfigurationEditor key={`${config.config_id}:${config.version}:${config.config_version}`} capabilities={capabilities} config={config} onSaved={state.reload} onDenied={state.deny} navigate={navigate} />)}
   </Space>;
 }
 
-function ConfigurationEditor({ config, capabilities, onSaved, onDenied }: { config: Configuration; capabilities: Capabilities; onSaved: () => void; onDenied: (error: Error) => void }) {
+function ConfigurationEditor({ config, capabilities, onSaved, onDenied, navigate }: { config: Configuration; capabilities: Capabilities; onSaved: () => void; onDenied: (error: Error) => void; navigate?: (path: string) => void }) {
   const [enabledTypes, setEnabledTypes] = useState<Configuration['enabled_types']>(config.enabled_types);
   const initialExpiry = config.valid_until ? formatDateTime(config.valid_until).replace(' ', 'T') : '';
   const [expiry, setExpiry] = useState(initialExpiry);
@@ -68,13 +94,25 @@ function ConfigurationEditor({ config, capabilities, onSaved, onDenied }: { conf
       { key: 'scan', label: '最近核查时间', children: formatDateTime(config.last_scan_at) },
       { key: 'mapping', label: '目标映射', children: `部门 ${config.department_mapping_count} 项 · 职位 ${config.position_mapping_count} 项` },
     ]} />
-    {config.last_scan_error && <Alert type="warning" showIcon title="最近核查未完成" description={config.last_scan_error} />}
+    {config.last_scan_error && <Alert type="warning" showIcon title="最近核查未完成" description={formatScanError(config.last_scan_error)} />}
     <Form layout="vertical" style={{ marginTop: 16 }}>
       <Form.Item label="自动生效的审批类型" validateStatus={enabledTypes.length ? undefined : 'error'} help={enabledTypes.length ? undefined : '至少选择一种审批类型'}>
         <Checkbox.Group disabled={!config.can_manage || busy} value={enabledTypes} options={types.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={values => { setEnabledTypes(types.filter(type => values.includes(type))); setPreflight(undefined); }} />
       </Form.Item>
       <Form.Item label="授权有效期（北京时间）" extra="到期后停止执行；留空时是否可开启由预检判断。" validateStatus={validExpiry ? undefined : 'error'} help={validExpiry ? undefined : '请填写有效的北京时间'}>
-        <Input aria-label="授权有效期（北京时间）" type="datetime-local" value={expiry} disabled={!config.can_manage || busy} onChange={event => { setExpiry(event.target.value); setPreflight(undefined); }} />
+        <DatePicker
+          aria-label="授权有效期（北京时间）"
+          showTime={{ format: 'HH:mm' }}
+          format="YYYY-MM-DD HH:mm"
+          placeholder="请选择授权到期时间（留空则由预检判断）"
+          style={{ width: '100%', maxWidth: 320 }}
+          value={expiry && dayjs(expiry).isValid() ? dayjs(expiry) : null}
+          disabled={!config.can_manage || busy}
+          onChange={value => {
+            setExpiry(value ? value.format('YYYY-MM-DDTHH:mm') : '');
+            setPreflight(undefined);
+          }}
+        />
       </Form.Item>
       {dirty && <Alert type="info" title="开启前须保存配置并重新预检。" />}
       {(check.error || (!confirm && mutation.error)) && <Alert type="error" showIcon title={(mutation.error ?? check.error)?.message} description="输入已保留；重新读取将丢弃未保存修改。" action={<Button disabled={busy} onClick={onSaved}>重新读取配置</Button>} />}
@@ -90,7 +128,7 @@ function ConfigurationEditor({ config, capabilities, onSaved, onDenied }: { conf
       { title: '说明', dataIndex: 'detail', render: (value: string | null | undefined) => <ClampedCellText text={value} /> },
     ]} /></>}
     <ApprovalExecutionMappings configId={config.config_id} configVersion={config.config_version} capabilities={capabilities} enabled={config.can_manage} onSaved={onSaved} onDenied={onDenied} />
-    {canOperate(capabilities, 'integration.view_approval_events') && canOperate(capabilities, 'hr.view_people') && <ExecutionJobs configId={config.config_id} onDenied={onDenied} />}
+    {canOperate(capabilities, 'integration.view_approval_events') && canOperate(capabilities, 'hr.view_people') && <ExecutionJobs configId={config.config_id} onDenied={onDenied} navigate={navigate} />}
     <Modal open={confirm !== undefined} title={confirm === 'pause' ? '暂停人事审批自动生效' : confirm === 'save' ? '更新正在执行的审批配置' : '开启人事审批自动生效'} okText={confirm === 'pause' ? '确认暂停' : confirm === 'save' ? '确认保存' : '确认开启'} cancelText="取消" confirmLoading={mutation.pending} closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: false }} onCancel={() => { if (!mutation.pending) setConfirm(undefined); }} onOk={() => {
       if (confirm === 'enable' && !canEnable) return;
       save(confirm !== 'pause', confirm === 'pause');
@@ -108,7 +146,7 @@ const jobLayers = [':scope > .approval-job-filters'];
 type ExecutionJobsViewState = { q: string; page: number };
 const DEFAULT_EXECUTION_JOBS_VIEW: ExecutionJobsViewState = { q: '', page: 1 };
 
-function ExecutionJobs({ configId, onDenied }: { configId: number; onDenied: (error: Error) => void }) {
+function ExecutionJobs({ configId, onDenied, navigate }: { configId: number; onDenied: (error: Error) => void; navigate?: (path: string) => void }) {
   const list = useRef<HTMLElement>(null);
   useStickyStack(list, jobLayers);
   const [view, setView, resetView] = usePersistedEntityState<ExecutionJobsViewState>(
@@ -138,7 +176,7 @@ function ExecutionJobs({ configId, onDenied }: { configId: number; onDenied: (er
     <Space wrap className="approval-job-filters" style={{ width: '100%', marginBottom: 12 }}>
       <ControlledSearchInput
         aria-label="搜索审批执行任务"
-        placeholder="搜索审批实例编号"
+        placeholder="搜索审批单号、申请人姓名、工号或实例编号"
         maxLength={128}
         value={q}
         onSearch={value => setView({ q: value, page: 1 })}
@@ -146,15 +184,55 @@ function ExecutionJobs({ configId, onDenied }: { configId: number; onDenied: (er
       {q && <Button onClick={resetView}>清除条件</Button>}
       <Button onClick={state.reload} disabled={state.loading}>刷新执行任务</Button>
     </Space>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table sticky rowKey="job_id" dataSource={state.data.items} scroll={{ x: 1100 }} pagination={{ current: page, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: nextPage => setView(prev => ({ ...prev, page: nextPage })) }} columns={[
-      { title: '审批实例编号', dataIndex: 'instance_code' },
-      { title: '审批类型', dataIndex: 'approval_type', render: value => <EnumTag domain="hrApprovalType" value={value} /> },
-      { title: '系统生效状态', dataIndex: 'state', render: value => <EnumTag domain="hrExecution" value={value} /> },
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table sticky rowKey="job_id" dataSource={state.data.items} scroll={{ x: 1260 }} pagination={{ current: page, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: nextPage => setView(prev => ({ ...prev, page: nextPage })) }} columns={[
+      {
+        title: '飞书审批单号',
+        dataIndex: 'serial_number',
+        width: 150,
+        render: (value: string | null | undefined, row: ExecutionJob) => {
+          const label = value || '待读取';
+          return navigate && row.instance_code ? (
+            <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => navigate(approvalPath(row.instance_code))}>
+              {label}
+            </Button>
+          ) : label;
+        },
+      },
+      {
+        title: '申请人',
+        key: 'applicant',
+        width: 150,
+        render: (_: unknown, row: ExecutionJob) => {
+          if (!row.person_name && !row.employee_no) return '待核对';
+          return (
+            <Space orientation="vertical" size={0}>
+              <span>{row.person_name || '待核对'}</span>
+              {row.employee_no && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{row.employee_no}</Typography.Text>}
+            </Space>
+          );
+        },
+      },
+      { title: '审批类型', dataIndex: 'approval_type', width: 120, render: value => <EnumTag domain="hrApprovalType" value={value} /> },
+      { title: '系统生效状态', dataIndex: 'state', width: 120, render: value => <EnumTag domain="hrExecution" value={value} /> },
       { title: '执行说明', dataIndex: 'execution_error', width: 240, render: (value: string | null | undefined) => <ClampedCellText text={value} /> },
-      { title: '飞书发起时间', dataIndex: 'source_created_at', render: formatDateTime },
-      { title: '生效时间', dataIndex: 'effective_at', render: formatDateTime },
-      { title: '最近核验时间', dataIndex: 'last_checked_at', render: formatDateTime },
-      { title: '操作', render: (_, row) => row.can_retry ? <RetryJob key={`${row.job_id}:${row.state}`} job={row} reload={state.reload} deny={deny} /> : '—' },
+      { title: '飞书发起时间', dataIndex: 'source_created_at', width: 150, render: formatDateTime },
+      { title: '生效时间', dataIndex: 'effective_at', width: 150, render: formatDateTime },
+      { title: '最近核验时间', dataIndex: 'last_checked_at', width: 150, render: formatDateTime },
+      {
+        title: '操作',
+        width: 140,
+        fixed: 'right',
+        render: (_: unknown, row: ExecutionJob) => (
+          <Space size={4} wrap>
+            {navigate && row.instance_code && (
+              <Button type="link" size="small" style={{ paddingInline: 4 }} onClick={() => navigate(approvalPath(row.instance_code))}>
+                查看详情
+              </Button>
+            )}
+            {row.can_retry ? <RetryJob key={`${row.job_id}:${row.state}`} job={row} reload={state.reload} deny={deny} /> : (!navigate ? '—' : null)}
+          </Space>
+        ),
+      },
     ]} />}
   </section>;
 }

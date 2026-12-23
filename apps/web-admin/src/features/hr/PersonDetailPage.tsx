@@ -157,6 +157,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         data={row.benefits}
         source={source}
         personId={id}
+        personSearchKey={row.employee_no || row.name}
         canViewPayrollProfile={canViewPayrollProfile}
         canViewLegacySalary={row.benefits?.benefits != null}
         canViewSocialSecurity={canViewSocial}

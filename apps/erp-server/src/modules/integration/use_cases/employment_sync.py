@@ -88,7 +88,8 @@ def _plan(mappings, states, extras):
         plan.append(
             {
                 "person_id": person.pk,
-                "employee_no": person.employee_no,
+                "employee_no": person.employee_no or "",
+                "person_name": person.name or "",
                 "updated_at": person.updated_at.isoformat(),
                 "target": target,
                 "reason": reason,
@@ -193,7 +194,12 @@ def sync_feishu_employment(actor, *, batch_key, expected_digest=None, app_profil
         "counts": dict(Counter(r["target"] for r in plan)),
         "updated": 0,
         "issues": [
-            {"person_id": r["person_id"], "reason": r["reason"]}
+            {
+                "person_id": r["person_id"],
+                "employee_no": r.get("employee_no") or "",
+                "person_name": r.get("person_name") or "",
+                "reason": r["reason"],
+            }
             for r in plan
             if r["target"] in {"REVIEW", "UNMAPPED"}
         ],

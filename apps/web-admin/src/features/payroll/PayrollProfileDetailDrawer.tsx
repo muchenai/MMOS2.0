@@ -91,6 +91,12 @@ export function PayrollProfileDetailDrawer({
   const [specialForm] = Form.useForm();
   const [specialSubmitting, setSpecialSubmitting] = useState(false);
 
+  // Retention subsidy modal
+  const [retentionModalOpen, setRetentionModalOpen] = useState(false);
+  const [retentionForm] = Form.useForm();
+  const [retentionSubmitting, setRetentionSubmitting] = useState(false);
+  const [retentionError, setRetentionError] = useState<string | null>(null);
+
   // Plaintext reveal modal
   const [revealModalOpen, setRevealModalOpen] = useState(false);
   const [revealReason, setRevealReason] = useState('');
@@ -537,9 +543,35 @@ export function PayrollProfileDetailDrawer({
                   : '已过试用期 / 非试用'}
               </Descriptions.Item>
               <Descriptions.Item label="稳岗补贴">
-                {detail.retention_subsidy_active
-                  ? <Tag color="green">生效中（{detail.retention_subsidy_amount} 元/月）</Tag>
-                  : <Typography.Text type="secondary">未生效</Typography.Text>}
+                <Space size={6} wrap>
+                  {detail.retention_subsidy_active
+                    ? <Tag color="green">生效中（{detail.retention_subsidy_amount} 元/月）</Tag>
+                    : <Typography.Text type="secondary">未生效</Typography.Text>}
+                  {detail.can_manage && (
+                    <Button
+                      type="link"
+                      size="small"
+                      style={{ paddingInline: 0 }}
+                      onClick={() => {
+                        setRetentionError(null);
+                        retentionForm.setFieldsValue({
+                          active: detail.retention_subsidy_active,
+                          amount: Number(detail.retention_subsidy_amount || '500'),
+                          effective_month: detail.retention_subsidy_effective_month
+                            ? dayjs(detail.retention_subsidy_effective_month)
+                            : null,
+                          cancelled_month: detail.retention_subsidy_cancelled_month
+                            ? dayjs(detail.retention_subsidy_cancelled_month)
+                            : null,
+                          note: '',
+                        });
+                        setRetentionModalOpen(true);
+                      }}
+                    >
+                      编辑
+                    </Button>
+                  )}
+                </Space>
               </Descriptions.Item>
               <Descriptions.Item label="生效成本标签">
                 <Space size={6}>
@@ -1200,6 +1232,72 @@ export function PayrollProfileDetailDrawer({
           onChange={e => setRevealReason(e.target.value)}
           maxLength={500}
         />
+      </Modal>
+
+      <Modal
+        open={retentionModalOpen}
+        centered
+        title="维护稳岗补贴"
+        okText="保存"
+        cancelText="取消"
+        confirmLoading={retentionSubmitting}
+        onCancel={() => {
+          if (!retentionSubmitting) setRetentionModalOpen(false);
+        }}
+        onOk={async () => {
+          if (!detail) return;
+          try {
+            const values = await retentionForm.validateFields();
+            setRetentionSubmitting(true);
+            setRetentionError(null);
+            await payrollApi.updateRetentionSubsidy(detail.person_id, {
+              active: Boolean(values.active),
+              amount: Number(values.amount ?? 500).toFixed(2),
+              effective_month: values.effective_month
+                ? values.effective_month.startOf('month').format('YYYY-MM-DD')
+                : null,
+              cancelled_month: values.cancelled_month
+                ? values.cancelled_month.startOf('month').format('YYYY-MM-DD')
+                : null,
+              note: (values.note || '').trim(),
+              expected_version: detail.version,
+            });
+            message.success('稳岗补贴状态已更新');
+            setRetentionModalOpen(false);
+            await loadDetail(detail.person_id, asOf);
+            onChanged();
+            void loadAuditLogs(detail.person_id);
+          } catch (err) {
+            if (err && typeof err === 'object' && 'errorFields' in err) return;
+            setRetentionError(err instanceof Error ? err.message : '保存稳岗补贴失败');
+          } finally {
+            setRetentionSubmitting(false);
+          }
+        }}
+        destroyOnHidden
+      >
+        {retentionError && <Alert type="error" showIcon title={retentionError} style={{ marginBottom: 12 }} />}
+        <Form form={retentionForm} layout="vertical" disabled={retentionSubmitting}>
+          <Form.Item name="active" label="稳岗补贴生效状态" valuePropName="checked">
+            <Switch checkedChildren="生效中" unCheckedChildren="未生效" />
+          </Form.Item>
+          <Form.Item
+            name="amount"
+            label="月度稳岗补贴金额（元/月）"
+            rules={[{ required: true, message: '请输入稳岗补贴金额' }]}
+          >
+            <InputNumber min={0} step={50} precision={2} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="effective_month" label="生效月份（可选）">
+            <DatePicker picker="month" style={{ width: '100%' }} placeholder="请选择生效月份" />
+          </Form.Item>
+          <Form.Item name="cancelled_month" label="停发月份（可选）">
+            <DatePicker picker="month" style={{ width: '100%' }} placeholder="如取消稳岗补贴可填写停发月份" />
+          </Form.Item>
+          <Form.Item name="note" label="变更说明">
+            <Input.TextArea rows={2} maxLength={255} placeholder="请填写本次调整原因或依据" />
+          </Form.Item>
+        </Form>
       </Modal>
 
       {detail && (

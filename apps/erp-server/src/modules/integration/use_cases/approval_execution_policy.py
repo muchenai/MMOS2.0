@@ -498,18 +498,65 @@ def _job_approval_type(approval_code: str) -> str:
 
 
 def approval_execution_jobs(actor, config_id, *, q="", offset=0, limit=20):
+    from django.db.models import Q
+
+    from ..models import ApprovalDisplayMetadata
+
     config = _config(actor, config_id)
     page = validated(SyncPageQuery, dict(q=q, offset=offset, limit=limit))
     q, offset, limit = page["q"], page["offset"], page["limit"]
     rows = _visible_jobs(actor).filter(config=config).select_related("policy")
     if q:
-        rows = rows.filter(instance_code__icontains=q)
-    return {
-        "total": rows.count(),
-        "items": [
+        matched_codes = list(
+            ApprovalDisplayMetadata.objects.filter(config=config)
+            .filter(
+                Q(serial_number__icontains=q)
+                | Q(person_mapping__person__name__icontains=q)
+                | Q(person_mapping__person__employee_no__icontains=q)
+                | Q(subject_ref_name__icontains=q)
+                | Q(subject_ref_employee_no__icontains=q)
+            )
+            .values_list("instance_code", flat=True)[:500]
+        )
+        cond = Q(instance_code__icontains=q)
+        if matched_codes:
+            cond |= Q(instance_code__in=matched_codes)
+        rows = rows.filter(cond)
+    total = rows.count()
+    page_jobs = list(rows.order_by("-updated_at", "-pk")[offset : offset + limit])
+    codes = [job.instance_code for job in page_jobs]
+    meta_by_code: dict[str, ApprovalDisplayMetadata] = {}
+    if codes:
+        for meta in (
+            ApprovalDisplayMetadata.objects.select_related("person_mapping__person")
+            .filter(config=config, instance_code__in=codes)
+            .order_by("pk")
+        ):
+            meta_by_code[meta.instance_code] = meta
+
+    items = []
+    for job in page_jobs:
+        meta = meta_by_code.get(job.instance_code)
+        person = (
+            meta.person_mapping.person
+            if meta is not None and meta.person_mapping_id and meta.person_mapping.person_id
+            else None
+        )
+        items.append(
             dict(
                 job_id=job.pk,
                 instance_code=job.instance_code,
+                serial_number=(meta.serial_number or None) if meta is not None else None,
+                person_name=(
+                    person.name
+                    if person is not None
+                    else ((meta.subject_ref_name or None) if meta is not None else None)
+                ),
+                employee_no=(
+                    person.employee_no
+                    if person is not None
+                    else ((meta.subject_ref_employee_no or None) if meta is not None else None)
+                ),
                 approval_type=_job_approval_type(job.approval_code),
                 state=job.state,
                 execution_error=(
@@ -525,8 +572,10 @@ def approval_execution_jobs(actor, config_id, *, q="", offset=0, limit=20):
                 last_checked_at=job.last_checked_at,
                 can_retry=_retryable(job),
             )
-            for job in rows.order_by("-updated_at", "-pk")[offset : offset + limit]
-        ],
+        )
+    return {
+        "total": total,
+        "items": items,
     }
 
 

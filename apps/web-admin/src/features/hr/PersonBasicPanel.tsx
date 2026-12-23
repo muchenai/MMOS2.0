@@ -35,7 +35,7 @@ export function PersonBasicPanel({ row, monthlyCostLabel }: { row: Schema['Perso
     ...(monthlyCostLabel ? [{ key: 'cost-label', label: '人员成本级别', children: monthlyCostLabel }] : []),
     { key: 'probation', label: '试用阶段', children: <EnumTag domain="probation" value={row.probation_status} /> },
     { key: 'stage', label: '人员阶段', children: <PersonnelStage value={row.personnel_stage} /> },
-    { key: 'contract', label: '入职异常', children: <OnboardingContractStatus value={row.onboarding_contract_status} /> },
+    { key: 'contract', label: '入职合同状态', children: <OnboardingContractStatus value={row.onboarding_contract_status} /> },
     { key: 'conversion', label: '转正日期', children: row.conversion_date ?? '—' },
     { key: 'status', label: '档案状态', children: <EnumTag domain="person" value={row.status} /> },
     { key: 'created', label: '建档时间', children: <Typography.Text type="secondary">{formatDateTime(row.created_at)}</Typography.Text> },

@@ -249,7 +249,7 @@ export function PersonDossierPanel({
     <Space className="person-dossier__source" size={8} wrap>
       {dossier.submitted_at && <><Typography.Text type="secondary">来源为已核验的入职资料，提交时间 {formatDateTime(dossier.submitted_at)}</Typography.Text>
         <Tag color="green">来源已核验</Tag></>}
-      {dossier.approved_info_at && <Typography.Text type="secondary">飞书个人信息审批最近入账 {formatDateTime(dossier.approved_info_at)}</Typography.Text>}
+      {dossier.approved_info_at && <Typography.Text type="secondary">飞书个人信息审批最近更新 {formatDateTime(dossier.approved_info_at)}</Typography.Text>}
       {dossier.approved_info_review_required && <Tag color="orange">审批状态已变化，沿用最近可信资料，待核对</Tag>}
       {canReadSource && <Typography.Text type="secondary">飞书人员主库最近成功读取 {formatDateTime(source.last_success_at)}</Typography.Text>}
       {source?.state === 'STALE' && <Tag color="orange">沿用最近成功的飞书资料</Tag>}

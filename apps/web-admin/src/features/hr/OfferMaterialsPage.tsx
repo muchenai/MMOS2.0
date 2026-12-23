@@ -241,8 +241,8 @@ function MaterialReview({
         value={search}
         onSearch={value => onChange({ page: 1, search: value })}
       />
-      <Select aria-label="关联状态" value={status} onChange={value => onChange({ page: 1, status: value })}
-        options={[...Object.entries(statuses).map(([value, label]) => ({ value, label })), { value: "all", label: "全部" }]} />
+      <Select aria-label="关联状态" placeholder="关联状态" style={{ minWidth: 148 }} value={status} onChange={value => onChange({ page: 1, status: value })}
+        options={[{ value: "all", label: "关联状态：全部" }, ...Object.entries(statuses).map(([value, label]) => ({ value, label }))]} />
       <Button
         loading={offerSync.pending || offerSyncJobId !== null}
         disabled={!offerSyncAvailable}
@@ -335,18 +335,18 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   </>;
   return <>
     {feedback && !items.some(row => row.id === feedback.id) && notice}
-    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1518 }}
+    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1620 }}
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
-        { title: "资料编号", dataIndex: "id", width: 64 },
-        { title: "姓名", dataIndex: "name", width: 76, ellipsis: true, render: value => value || "待核对" },
-        { title: "联系方式", dataIndex: "phone", width: 112, render: value => value || "待核对" },
-        { title: "Offer 来源", dataIndex: "source_key", width: 92, ellipsis: true, render: formatOfferSource },
-        { title: "招聘编号", dataIndex: "recruitment_number", width: 132, ellipsis: true, render: value => value || "待核对" },
+        { title: "资料编号", dataIndex: "id", width: 72 },
+        { title: "姓名", dataIndex: "name", width: 84, ellipsis: true, render: value => value || "待核对" },
+        { title: "联系方式", dataIndex: "phone", width: 118, render: value => value || "待核对" },
+        { title: "Offer 来源", dataIndex: "source_key", width: 100, ellipsis: true, render: formatOfferSource },
+        { title: "招聘编号", dataIndex: "recruitment_number", width: 136, ellipsis: true, render: value => value || "待核对" },
         { title: "员工编号", dataIndex: "employee_no", width: 148, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value || "待关联" },
-        { title: "企业账号关联", dataIndex: "enterprise_account_linked", width: 84, render: value => value === true ? "已关联" : "待核验" },
-        { title: "提交时间", dataIndex: "submitted_at", width: 146, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: formatDateTime },
+        { title: "企业账号关联", dataIndex: "enterprise_account_linked", width: 96, render: value => value === true ? "已关联" : "待核验" },
+        { title: "提交时间", dataIndex: "submitted_at", width: 148, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: formatDateTime },
         {
           title: "本人资料",
           width: 112,
@@ -358,7 +358,7 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
         },
         {
           title: "具体缺项",
-          width: 220,
+          width: 240,
           onCell: () => ({ style: { overflow: "hidden" } }),
           render: (_, row) => (
             <MissingFieldsCell
@@ -367,18 +367,18 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
             />
           ),
         },
-        { title: "关联状态", width: 84, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (_, row) => statuses[row.match_status] },
-        { title: "关联异常", width: 124, render: (_, row) => <Space orientation="vertical" size={0}>
+        { title: "关联状态", width: 92, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (_, row) => statuses[row.match_status] },
+        { title: "关联异常", width: 134, render: (_, row) => <Space orientation="vertical" size={0}>
           <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>
           {row.has_registered_binding && row.match_issue && <Typography.Text type="secondary">原建档关联已保留</Typography.Text>}
         </Space> },
-        { title: "操作", width: 124, fixed: "right", render: (_, row) => <Space size={4} wrap>
+        { title: "操作", width: 140, fixed: "right", render: (_, row) => <Space size={4} wrap>
           <Button type="link" style={{ paddingInline: 4 }} onClick={() => setSelected(row.id)}>查看资料</Button>
           {row.match_status !== "MATCHED" && <Button type="link" style={{ paddingInline: 4 }} loading={retry.pending.has(row.id)}
             onClick={() => { void retry.run(row); }}>{retry.pending.has(row.id) ? "核对中" : "重新核对关联"}</Button>}
         </Space> },
       ]} />
-    <Pagination current={page} pageSize={pageSize} showSizeChanger={false} total={state.data?.count ?? 0} onChange={onPageChange} />
+    <Pagination current={page} pageSize={pageSize} showSizeChanger={false} showTotal={total => `共 ${total} 条`} total={state.data?.count ?? 0} onChange={onPageChange} />
     {selected !== undefined && <SubmittedMaterialDialog intakeId={selected} onSaved={state.reload} close={() => setSelected(undefined)} />}
   </>;
 }

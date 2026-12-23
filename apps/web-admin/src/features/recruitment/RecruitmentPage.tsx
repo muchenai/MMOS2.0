@@ -165,7 +165,7 @@ function RecruitmentList({ navigate }: { navigate: (path: string) => void }) {
             setSelected([]);
           }}
         />
-        <Select aria-label="回写状态" placeholder="全部回写状态" allowClear value={deliveryStatus} options={Object.entries(filterDeliveryStatuses).map(([value, label]) => ({ value, label }))} style={{ width: 150 }} onChange={value => { setFilters(prev => ({ ...prev, deliveryStatus: value, page: 1 })); setSelected([]); }} />
+        <Select aria-label="飞书同步状态" placeholder="全部同步状态" allowClear value={deliveryStatus} options={Object.entries(filterDeliveryStatuses).map(([value, label]) => ({ value, label }))} style={{ width: 150 }} onChange={value => { setFilters(prev => ({ ...prev, deliveryStatus: value, page: 1 })); setSelected([]); }} />
         {hasFilters && <Button onClick={() => { resetFilters(); setSelected([]); }}>清除条件</Button>}
       </Space>
       <Space wrap>

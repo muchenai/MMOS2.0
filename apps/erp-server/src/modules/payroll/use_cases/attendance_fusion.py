@@ -1524,7 +1524,7 @@ def import_resigned_functional_attendance(
                 continue
 
         work_days = _dec(item["workday_attendance_days"], None)
-        if work_days is None or work_days < ZERO:
+        if work_days is None:
             errors.append(
                 {
                     "row_number": rnum,
@@ -1534,9 +1534,15 @@ def import_resigned_functional_attendance(
                 }
             )
             continue
+        if work_days < ZERO or work_days > Decimal("31"):
+            raise HttpError(
+                400,
+                f"第 {rnum} 行工作日出勤天数超限（当前值：{work_days}），"
+                "月度出勤天数须在 0 至 31 天之间",
+            )
 
         ot_hours = _dec(item["overtime_hours"] or "0", None)
-        if ot_hours is None or ot_hours < ZERO or ot_hours > Decimal("9999999.999"):
+        if ot_hours is None:
             errors.append(
                 {
                     "row_number": rnum,
@@ -1546,6 +1552,12 @@ def import_resigned_functional_attendance(
                 }
             )
             continue
+        if ot_hours < ZERO or ot_hours > Decimal("744"):
+            raise HttpError(
+                400,
+                f"第 {rnum} 行加班时长超限（当前值：{ot_hours}），"
+                "月度加班时长须在 0 至 744 小时之间",
+            )
 
         # 仅补来源证明，不改变一期对原文件的接受口径。缺列、空值或无效值不能在工资里冒充零。
         annual_known = _dec(item["leave_annual"], Decimal(-1)) >= 0

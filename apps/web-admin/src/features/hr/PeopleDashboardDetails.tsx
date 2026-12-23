@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Alert, Button, Drawer, Pagination, Segmented, Table, Tag, Typography } from "antd";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
+import { spaLinkProps } from "../../shared/navigation/spaLink";
 import { peopleDashboardApi, type PeopleDashboardDetailsQuery, type PeopleDashboardQuery } from "./peopleDashboardApi";
 import {
   attributedName, detailEventLabel, eventLabels, scopeText, sourceLabel, stateLabel, type EventType,
@@ -18,7 +19,7 @@ export type DetailsRequest = {
 };
 
 /** Person-level drill-down for a dashboard card, trend point or structure group, opened on demand. */
-export function PeopleDashboardDetails({ request, onClose }: { request: DetailsRequest; onClose: () => void }) {
+export function PeopleDashboardDetails({ request, onClose, navigate }: { request: DetailsRequest; onClose: () => void; navigate?: (path: string) => void }) {
   const [eventType, setEventType] = useState<EventType>(request.eventType);
   const [page, setPage] = useState(1);
   const query = useMemo<PeopleDashboardDetailsQuery>(() => ({
@@ -57,7 +58,30 @@ export function PeopleDashboardDetails({ request, onClose }: { request: DetailsR
         locale={{ emptyText: `当前期间没有${eventLabels[eventType]}记录` }}
         columns={[
           { title: "员工编号", dataIndex: "employee_no", width: 120, className: "people-dashboard-employee-no", render: (value: string | null) => value ?? "—" },
-          { title: "姓名", dataIndex: "name", width: 88, ellipsis: { showTitle: true } },
+          {
+            title: "姓名",
+            dataIndex: "name",
+            width: 96,
+            ellipsis: { showTitle: true },
+            render: (value: string, row) =>
+              row.person_id ? (
+                <a
+                  {...spaLinkProps(`/people/${row.person_id}`, path => {
+                    onClose();
+                    if (navigate) {
+                      navigate(path);
+                    } else if (typeof window !== "undefined") {
+                      window.history.pushState(null, "", path);
+                      window.dispatchEvent(new PopStateEvent("popstate"));
+                    }
+                  })}
+                >
+                  {value}
+                </a>
+              ) : (
+                value
+              ),
+          },
           { title: "类型", dataIndex: "event_type", width: 64, render: detailEventLabel },
           { title: dateTitles[eventType], dataIndex: "business_date", width: 104 },
           { title: "周期", dataIndex: "period", width: 84 },

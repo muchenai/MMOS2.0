@@ -73,6 +73,7 @@ it("shows all onboarding anomalies with handoff and review reasons", async () =>
   render(<LocalOnboardingPage initialId={row.id} />);
   const dialog = within(await screen.findByRole("dialog"));
   const panel = within(dialog.getByRole("region", { name: "入职异常提醒" }));
+  fireEvent.click(panel.getByRole("button", { name: "展开全部 3 条" }));
   expect(panel.getByText("企业账号未激活")).toBeInTheDocument();
   expect(panel.getByText("合同未签")).toBeInTheDocument();
   expect(panel.getByText("入职资料不全")).toBeInTheDocument();
@@ -117,6 +118,9 @@ it("rechecks anomalies and only offers resolve to a user who can process onboard
   const resolve = await panel.findByRole("button", { name: /确认已解决/ });
   await waitFor(() => expect(resolve).not.toBeDisabled());
   fireEvent.click(resolve);
+  const confirmPop = await screen.findByText("确认已解决该入职异常？");
+  const popEl = confirmPop.closest(".ant-popover") as HTMLElement;
+  fireEvent.click(within(popEl).getByRole("button", { name: /确认已解决/ }));
   await waitFor(() => expect(hrApi.resolveOnboardingAnomaly).toHaveBeenCalledWith(31));
 });
 
@@ -802,7 +806,7 @@ it("blocks a second contract launch until the off-page onboarding record has ref
 
   render(<LocalOnboardingPage initialId={999} />);
   const dialog = within(await screen.findByRole("dialog"));
-  expect(await dialog.findByText("入职办理 · OFFPAGE-999")).toBeInTheDocument();
+  expect(await dialog.findByText("入职办理 · 跨页直达新人（OFFPAGE-999）")).toBeInTheDocument();
   fireEvent.click(dialog.getByRole("button", { name: "模拟发起签约" }));
 
   await waitFor(() => expect(loadOne).toHaveBeenCalledTimes(2));

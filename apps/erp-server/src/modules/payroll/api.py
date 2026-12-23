@@ -334,7 +334,10 @@ def payroll_special_cost_plan_deactivate(
     "profiles/{person_id}/sensitive/reveal",
     response={200: PayrollSensitiveRevealOut, 503: Error, **ERRORS},
 )
-def payroll_sensitive_reveal(request, person_id: PositiveId, payload: PayrollSensitiveRevealIn):
+def payroll_sensitive_reveal(
+    request, response: HttpResponse, person_id: PositiveId, payload: PayrollSensitiveRevealIn
+):
+    response["Cache-Control"] = "private, no-store"
     return services.reveal_payroll_sensitive(request.auth, person_id, **payload.model_dump())
 
 
@@ -457,7 +460,7 @@ _MAX_RESIGNED_IMPORT_BYTES = 10 * 1024 * 1024
 
 @router.post(
     "attendance-fusion/functional/resigned-import",
-    response={200: FunctionalImportRowOut, **ERRORS},
+    response={200: FunctionalImportRowOut, 400: Error, **ERRORS},
 )
 def payroll_attendance_resigned_import(
     request, month: str, file: File[UploadedFile], note: str = ""

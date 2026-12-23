@@ -14,6 +14,7 @@ export function PersonManagerHistory({ entries }: { entries: ManagerEntry[] }) {
   if (!entries.length) return <Alert type="info" showIcon title="暂无经理履历" />;
   return <Table<ManagerEntry>
     size="small"
+    rowKey={(row, idx) => `${row.manager_name}-${row.starts_on ?? 'none'}-${row.ends_on ?? 'none'}-${row.status}-${idx ?? 0}`}
     dataSource={entries}
     pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
     scroll={{ x: 700 }}

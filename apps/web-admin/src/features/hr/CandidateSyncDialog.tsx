@@ -208,7 +208,7 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
     });
   }
 
-  return <Modal open width={1040} title="从飞书同步候选人" footer={null} onCancel={close}>
+  return <Modal open centered width={1040} styles={{ body: { maxHeight: "72vh", overflowY: "auto" } }} title="从飞书同步候选人" footer={null} onCancel={close}>
     <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
       {(error || mutation.error || job.error || history.error) && <Alert type="error"
         title={error || mutation.error?.message || job.error?.message || history.error?.message} />}
@@ -247,7 +247,7 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
             }}>重新预览</Button>
           } />}
           {!preview?.error && <Table<PreviewItem> key={preview?.data ? "result" : "pending"} rowKey="record_id" size="small" loading={!preview?.data}
-            dataSource={preview?.data?.items ?? []} pagination={false}
+            dataSource={preview?.data?.items ?? []} pagination={false} scroll={{ x: 780 }}
             locale={{ emptyText: !preview?.data ? "正在查询飞书候选人表..." : "飞书候选人表中暂未找到匹配人员" }}
             columns={[
               { title: "姓名", dataIndex: "name", width: 112, render: value => value || "—" },
@@ -280,7 +280,7 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
         <Descriptions size="small" items={[{
           key: "last", label: "最近成功同步", children: formatSourceTime(history.data?.last_complete_read_at),
         }]} />
-        <Table rowKey="id" size="small" loading={history.loading} dataSource={history.data?.items ?? []}
+        <Table rowKey="id" size="small" loading={history.loading} dataSource={history.data?.items ?? []} scroll={{ x: 840 }}
           pagination={{ current: historyPage, total: history.data?.total ?? 0, pageSize: 10, onChange: setHistoryPage }}
           columns={[
             {
@@ -332,7 +332,7 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
           { key: "count", label: "本次处理人数", children: job.data.total },
         ]} />
         {job.data.error_code && <Alert type="warning" title={candidateIssue(job.data.error_code)} />}
-        <Table rowKey="record_id" size="small" loading={job.loading && !job.data} dataSource={job.data.results}
+        <Table rowKey="record_id" size="small" loading={job.loading && !job.data} dataSource={job.data.results} scroll={{ x: 640 }}
           pagination={{ current: resultPage, total: job.data.total, pageSize: 10, onChange: setResultPage }}
           columns={[
             {

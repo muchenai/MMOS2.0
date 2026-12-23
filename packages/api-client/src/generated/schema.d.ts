@@ -16715,6 +16715,8 @@ export interface components {
             can_retry: boolean;
             /** Effective At */
             effective_at: string | null;
+            /** Employee No */
+            employee_no?: string | null;
             /** Execution Error */
             execution_error: string | null;
             /** Instance Code */
@@ -16723,6 +16725,10 @@ export interface components {
             job_id: number;
             /** Last Checked At */
             last_checked_at: string | null;
+            /** Person Name */
+            person_name?: string | null;
+            /** Serial Number */
+            serial_number?: string | null;
             /** Source Created At */
             source_created_at: string | null;
             /** State */
@@ -29635,8 +29641,18 @@ export interface components {
         };
         /** FeishuEmploymentSyncIssue */
         FeishuEmploymentSyncIssue: {
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
             /** Person Id */
             person_id: number;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
             /** Reason */
             reason: string;
         };
@@ -51048,6 +51064,11 @@ export interface components {
         TrainingSubsidyRevision: {
             /** Actor Id */
             actor_id: number;
+            /**
+             * Actor Name
+             * @default
+             */
+            actor_name: string;
             after: components["schemas"]["TrainingSubsidyBasis"];
             before: components["schemas"]["TrainingSubsidyBasis"] | null;
             /** Reason */
@@ -109465,6 +109486,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FunctionalImportRowOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Unauthorized */

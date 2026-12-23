@@ -42,6 +42,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import { ClampedCellText, ScrollableListPage } from '@mmos/ui';
+import { payrollApi, type PayrollSensitiveRevealOut } from './api';
 import {
   socialSecurityApi,
   triggerSocialCsvDownload,
@@ -118,21 +119,23 @@ function currentYearMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function parseSearchPatch(search?: string): { month?: string; tab?: MainTab } {
+function parseSearchPatch(search?: string): { month?: string; tab?: MainTab; q?: string } {
   const qs = new URLSearchParams(search || '');
   const rawMonth = qs.get('month') || '';
   const month = /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(rawMonth) ? rawMonth : undefined;
   const rawTab = qs.get('tab') || '';
   const tab: MainTab | undefined =
     rawTab === 'tasks' || rawTab === 'payments' || rawTab === 'profiles' ? rawTab : undefined;
-  return { month, tab };
+  const rawQ = (qs.get('search') || '').trim();
+  return { month, tab, q: rawQ || undefined };
 }
 
-function parseInitialParams(search?: string): { month: string; tab: MainTab } {
+function parseInitialParams(search?: string): { month: string; tab: MainTab; q: string } {
   const patch = parseSearchPatch(search);
   return {
     month: patch.month ?? currentYearMonth(),
     tab: patch.tab ?? 'profiles',
+    q: patch.q ?? '',
   };
 }
 
@@ -162,8 +165,22 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
   const [profileCityFilter, setProfileCityFilter] = useState<string>('');
   const [debouncedProfileCity, setDebouncedProfileCity] = useState<string>('');
   const [profileStatusFilter, setProfileStatusFilter] = useState<string | undefined>(undefined);
-  const [profileSearch, setProfileSearch] = useState('');
-  const [debouncedProfileSearch, setDebouncedProfileSearch] = useState('');
+  const [profileSearch, setProfileSearch] = useState(initial.q);
+  const [debouncedProfileSearch, setDebouncedProfileSearch] = useState(initial.q);
+  const [revealTarget, setRevealTarget] = useState<SocialSecurityProfileOut | null>(null);
+  const [revealReason, setRevealReason] = useState('');
+  const [revealBusy, setRevealBusy] = useState(false);
+  const [revealError, setRevealError] = useState<string | null>(null);
+  const [revealedId, setRevealedId] = useState<{ personId: number; data: PayrollSensitiveRevealOut } | null>(null);
+  const revealSeqRef = useRef(0);
+  const closeRevealModal = useCallback(() => {
+    revealSeqRef.current += 1;
+    setRevealTarget(null);
+    setRevealReason('');
+    setRevealError(null);
+    setRevealedId(null);
+    setRevealBusy(false);
+  }, []);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<SocialSecurityProfileOut | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
@@ -238,11 +255,18 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
         resetImportPreview();
       }
       if (patch.tab) {
+        if (patch.tab !== 'profiles') {
+          closeRevealModal();
+        }
         setActiveTab(patch.tab);
+      }
+      if (patch.q !== undefined) {
+        setProfileSearch(patch.q);
+        setDebouncedProfileSearch(patch.q);
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, closeRevealModal]);
 
   // AbortController 与防抖定时器引用
   const overviewCtrlRef = useRef<AbortController | null>(null);
@@ -262,6 +286,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
       if (personSearchTimerRef.current !== null) {
         window.clearTimeout(personSearchTimerRef.current);
       }
+      revealSeqRef.current += 1;
     };
   }, []);
 
@@ -467,12 +492,18 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
     [searchPeople],
   );
 
-  const handleTabChange = useCallback((nextTab: string) => {
-    profilesCtrlRef.current?.abort();
-    tasksCtrlRef.current?.abort();
-    ledgerCtrlRef.current?.abort();
-    setActiveTab(nextTab as MainTab);
-  }, []);
+  const handleTabChange = useCallback(
+    (nextTab: string) => {
+      profilesCtrlRef.current?.abort();
+      tasksCtrlRef.current?.abort();
+      ledgerCtrlRef.current?.abort();
+      if (nextTab !== 'profiles') {
+        closeRevealModal();
+      }
+      setActiveTab(nextTab as MainTab);
+    },
+    [closeRevealModal],
+  );
 
   const mergedPersonOptions = useMemo(() => {
     const map = new Map<number, SocialSecurityPersonOptionOut>();
@@ -1202,8 +1233,28 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       {
                         title: '身份证号（脱敏）',
                         dataIndex: 'id_number_masked',
-                        width: 165,
-                        render: v => v || '未登记',
+                        width: 215,
+                        render: (v: string, row: SocialSecurityProfileOut) => (
+                          <Space size={4} wrap>
+                            <span>{v || '未登记'}</span>
+                            {canExportSensitive && v && (
+                              <Button
+                                type="link"
+                                size="small"
+                                style={{ paddingInline: 0 }}
+                                onClick={() => {
+                                  revealSeqRef.current += 1;
+                                  setRevealTarget(row);
+                                  setRevealReason('');
+                                  setRevealError(null);
+                                  setRevealedId(null);
+                                }}
+                              >
+                                查看完整号
+                              </Button>
+                            )}
+                          </Space>
+                        ),
                       },
                       {
                         title: '暂缓/代缴说明',
@@ -2424,6 +2475,92 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
             onChange={e => setResolveAlertNote(e.target.value)}
             placeholder="请填写核验依据与处理说明（必填）"
           />
+        </Space>
+      </Modal>
+
+      {/* 单人受控查看完整身份证号弹窗（强审计、切换/关闭清空） */}
+      <Modal
+        open={revealTarget !== null}
+        centered
+        title={
+          revealTarget
+            ? `受控查看完整身份证号 · ${revealTarget.person_name}（${revealTarget.employee_no || revealTarget.person_id}）`
+            : '受控查看完整身份证号'
+        }
+        onCancel={closeRevealModal}
+        footer={
+          revealedId && revealTarget && revealedId.personId === revealTarget.person_id ? (
+            <Button type="primary" onClick={closeRevealModal}>
+              隐藏并关闭
+            </Button>
+          ) : (
+            <Space>
+              <Button onClick={closeRevealModal}>取消</Button>
+              <Button
+                type="primary"
+                danger
+                loading={revealBusy}
+                disabled={!revealReason.trim()}
+                onClick={async () => {
+                  if (!revealTarget || !revealReason.trim()) return;
+                  const targetPid = revealTarget.person_id;
+                  const seq = ++revealSeqRef.current;
+                  setRevealBusy(true);
+                  setRevealError(null);
+                  try {
+                    const res = await payrollApi.revealSensitive(targetPid, {
+                      fields: ['id_number'],
+                      reason: revealReason.trim(),
+                    });
+                    if (revealSeqRef.current !== seq) return;
+                    setRevealedId({ personId: targetPid, data: res });
+                  } catch (err) {
+                    if (revealSeqRef.current !== seq) return;
+                    setRevealError(getErrMsg(err, '查看完整身份证号失败，请检查授权'));
+                  } finally {
+                    if (revealSeqRef.current === seq) setRevealBusy(false);
+                  }
+                }}
+              >
+                确认查看明文
+              </Button>
+            </Space>
+          )
+        }
+        destroyOnHidden
+      >
+        <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+          <Alert
+            type="warning"
+            showIcon
+            title="本次查看完整身份证号将立即写入不可变薪资敏感审计日志（不记录明文），关闭弹窗或切换页签后将自动清空展示。"
+          />
+          {revealError && <Alert type="error" showIcon title={revealError} />}
+          {revealedId && revealTarget && revealedId.personId === revealTarget.person_id ? (
+            <Descriptions bordered size="small" column={1}>
+              <Descriptions.Item label="员工">
+                {`${revealTarget.person_name}（${revealTarget.employee_no || revealTarget.person_id}）`}
+              </Descriptions.Item>
+              <Descriptions.Item label="完整身份证号">
+                {revealedId.data.id_number_plain ? (
+                  <Typography.Text copyable={{ text: revealedId.data.id_number_plain }}>
+                    {revealedId.data.id_number_plain}
+                  </Typography.Text>
+                ) : (
+                  <Typography.Text type="secondary">未登记加密身份证号</Typography.Text>
+                )}
+              </Descriptions.Item>
+              <Descriptions.Item label="审计留痕">已登记敏感查看审计日志</Descriptions.Item>
+            </Descriptions>
+          ) : (
+            <Input.TextArea
+              rows={2}
+              maxLength={500}
+              value={revealReason}
+              onChange={e => setRevealReason(e.target.value)}
+              placeholder="必填：请输入查看完整身份证号的业务原因（如：社保网报核对参保人证件号）"
+            />
+          )}
         </Space>
       </Modal>
 

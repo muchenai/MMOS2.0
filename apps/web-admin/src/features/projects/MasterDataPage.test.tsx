@@ -437,7 +437,7 @@ it("shows the standard personnel columns and switches the employment status tab"
   expect(within(row).getByText("待核对")).toBeInTheDocument();
   expect(screen.getAllByRole("columnheader").map(header => header.textContent)).toEqual([
     "员工编号", "员工姓名", "员工类型", "所属部门", "岗位", "人员成本级别", "工作地点", "直属经理",
-    "在职状态", "人员阶段", "入职日期", "在岗时长", "入职异常", "操作",
+    "在职状态", "人员阶段", "入职日期", "在岗时长", "入职合同状态", "操作",
   ]);
   expect(screen.queryByRole("combobox", { name: "筛选在职状态" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "离职中" }));

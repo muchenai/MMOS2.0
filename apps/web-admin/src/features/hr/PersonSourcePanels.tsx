@@ -128,6 +128,8 @@ export function PersonRecruitmentPanel({ personId, source, navigate, readOnly = 
 
 export function PersonAttendancePanel({
   personId,
+  canReadApprovalRecords,
+  navigate,
   attendanceState,
   onAttendanceChange,
 }: {
@@ -141,6 +143,8 @@ export function PersonAttendancePanel({
     <PersonAttendanceRecords
       key={personId}
       personId={personId}
+      canReadApprovalRecords={canReadApprovalRecords}
+      navigate={navigate}
       persistedState={attendanceState}
       onPersistChange={onAttendanceChange}
     />
@@ -164,7 +168,18 @@ const personnelSourceFailureLabels: Record<string, string> = {
   personnel_record_not_found: '飞书人员主库未找到对应工号记录',
   personnel_source_unavailable: '飞书人员主库暂时无法读取，请稍后重试',
   personnel_source_unconfigured: '尚未配置飞书人员主库来源映射',
+  personnel_source_rejected: '飞书人员主库读取权限被拒绝，请检查应用授权',
+  personnel_fields_not_verified: '飞书人员主库字段映射尚未完成核验',
+  personnel_employee_no_missing: '员工缺少有效员工编号，暂无法匹配飞书主库',
 };
+
+function formatPersonnelSourceFailure(reason: string): string {
+  const trimmed = reason.trim();
+  if (personnelSourceFailureLabels[trimmed]) return personnelSourceFailureLabels[trimmed];
+  if (trimmed.endsWith('_fields_not_verified')) return '飞书来源字段映射尚未完成核验，请先核对字段配置';
+  if (/^[a-z0-9_.:-]+$/i.test(trimmed)) return '飞书人员主库读取异常，请稍后重试或联系管理员检查配置';
+  return trimmed;
+}
 
 function renderSourceFieldValue(value: unknown) {
   if (isSourceAttachmentList(value)) {
@@ -200,7 +215,7 @@ export function PersonFeishuSourcePanel({
       <Button loading={refresh.pending} onClick={() => void refresh.run(() => hrApi.refreshPersonFeishuSource(personId), () => { void message.success?.('飞书来源资料已刷新'); reload(); })}>刷新飞书来源</Button>
     </Flex>
     {refresh.error && <Alert type="error" showIcon title={refresh.error.message} />}
-    {source?.failure_reason && <Alert type="warning" showIcon title="最近一次读取失败" description={personnelSourceFailureLabels[source.failure_reason] ?? source.failure_reason} />}
+    {source?.failure_reason && <Alert type="warning" showIcon title="最近一次读取失败" description={formatPersonnelSourceFailure(source.failure_reason)} />}
     {source?.state && (source.source || source.last_attempt_at) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
       { key: 'source', label: '来源', children: personnelSourceNameLabels[source.source] ?? source.source },
       { key: 'record', label: '记录关联', children: source.source_record_id ? '已匹配飞书主库记录' : '暂未匹配' },

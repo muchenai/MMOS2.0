@@ -267,6 +267,7 @@ class TrainingSubsidyRevision(Schema):
     before: TrainingSubsidyBasis | None
     after: TrainingSubsidyBasis
     actor_id: int
+    actor_name: str = ""
     reason: str
     recorded_at: datetime
 

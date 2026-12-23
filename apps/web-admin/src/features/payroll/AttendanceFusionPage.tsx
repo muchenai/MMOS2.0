@@ -1053,9 +1053,9 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                               {
                                 title: '核验操作',
                                 key: 'resolve_action',
-                                width: 110,
+                                width: 120,
                                 render: (_: unknown, r: AttendancePrecheckIssueRow) =>
-                                  !r.is_resolved && r.severity === 'BLOCKING' ? (
+                                  !r.is_resolved && (r.severity === 'BLOCKING' || r.severity === 'WARNING') ? (
                                     <Button
                                       type="link"
                                       size="small"
@@ -1065,7 +1065,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                                         setResolveError(null);
                                       }}
                                     >
-                                      人工核验放行
+                                      {r.severity === 'BLOCKING' ? '人工核验放行' : '确认已复核'}
                                     </Button>
                                   ) : (
                                     '—'

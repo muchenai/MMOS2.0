@@ -16,7 +16,7 @@ const impact: Schema["CompanyAssignmentPreview"] = {
 
 it("does not label restricted effective access as all or self", () => {
   render(<AppProviders><AssignmentImpact impact={impact} /></AppProviders>);
-  const row = screen.getByText("hr.view_people").closest("tr")!;
+  const row = screen.getByText("查看人员主库").closest("tr")!;
   expect(within(row).getByText("全部")).toBeInTheDocument();
   expect(within(row).getByText("限定部门 / 人员范围")).toBeInTheDocument();
   expect(within(row).queryByText("本人")).not.toBeInTheDocument();

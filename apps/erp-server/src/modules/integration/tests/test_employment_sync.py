@@ -153,7 +153,12 @@ def test_activated_account_keeps_pending_person_eligible_for_first_contract(rost
         },
     )
     preview = services.sync_feishu_employment(actor, batch_key="pending")
-    assert {"person_id": person.pk, "reason": "pending_onboarding"} in preview["issues"]
+    assert {
+        "person_id": person.pk,
+        "employee_no": person.employee_no,
+        "person_name": person.name,
+        "reason": "pending_onboarding",
+    } in preview["issues"]
     result = services.sync_feishu_employment(
         actor, batch_key="pending", expected_digest=preview["digest"]
     )

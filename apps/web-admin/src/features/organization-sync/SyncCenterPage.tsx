@@ -93,7 +93,7 @@ export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capab
     return <DirectorySyncCenter capabilities={capabilities} navigate={navigate} />;
   }
   if (canOperate(capabilities, 'integration.configure_hr_approvals')) {
-    return <EntityListPage title="人事审批自动生效" showHeader={false}><ApprovalExecutionSettings capabilities={capabilities} /></EntityListPage>;
+    return <EntityListPage title="人事审批自动生效" showHeader={false}><ApprovalExecutionSettings capabilities={capabilities} navigate={navigate} /></EntityListPage>;
   }
   return <PageState state="forbidden" />;
 }
@@ -184,7 +184,7 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
   const settingsItems = [
     { key: 'mapping', label: '目录映射', children: mapping(false) },
     { key: 'approvalMapping', label: '审批映射', children: mapping(true) },
-    ...(canConfigure ? [{ key: 'approval', label: '人事审批自动生效', children: <ApprovalExecutionSettings capabilities={capabilities} /> }] : []),
+    ...(canConfigure ? [{ key: 'approval', label: '人事审批自动生效', children: <ApprovalExecutionSettings capabilities={capabilities} navigate={navigate} /> }] : []),
   ];
 
   const activeSettings = settingsItems.some(row => row.key === settingsTab) ? settingsTab : 'mapping';

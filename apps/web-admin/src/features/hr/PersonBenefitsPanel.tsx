@@ -442,6 +442,7 @@ export function PersonBenefitsPanel({
   data,
   source,
   personId,
+  personSearchKey,
   canViewPayrollProfile = false,
   canViewLegacySalary = false,
   canViewSocialSecurity = false,
@@ -450,11 +451,15 @@ export function PersonBenefitsPanel({
   data?: Schema['PersonBenefits'] | null;
   source?: Schema['PersonFeishuSource'] | null;
   personId?: number;
+  personSearchKey?: string | null;
   canViewPayrollProfile?: boolean;
   canViewLegacySalary?: boolean;
   canViewSocialSecurity?: boolean;
   navigate?: (path: string) => void;
 }) {
+  const searchQuery = personSearchKey?.trim() ? `?search=${encodeURIComponent(personSearchKey.trim())}` : '';
+  const profilesPath = `/payroll/profiles${searchQuery}`;
+  const socialPath = `/payroll/social-security${searchQuery}`;
   const [payrollState, setPayrollState] = useState<{
     personId: number;
     status: 'loaded' | 'error';
@@ -557,7 +562,7 @@ export function PersonBenefitsPanel({
               <span>个人薪资档案</span>
               <Tag color="green">薪资核算标准</Tag>
               {navigate && (
-                <Button type="link" size="small" onClick={() => navigate('/payroll/profiles')}>
+                <Button type="link" size="small" onClick={() => navigate(profilesPath)}>
                   前往个人薪资档案
                 </Button>
               )}
@@ -632,7 +637,7 @@ export function PersonBenefitsPanel({
           showIcon
           title="尚未建立个人薪资档案"
           description="请前往「薪资管理 → 个人薪资档案」完成建档后在此同步展示。"
-          action={navigate && <Button size="small" onClick={() => navigate('/payroll/profiles')}>前往建档</Button>}
+          action={navigate && <Button size="small" onClick={() => navigate(profilesPath)}>前往建档</Button>}
         />
       )
     ) : (
@@ -664,7 +669,7 @@ export function PersonBenefitsPanel({
                 <span>社保（五险）</span>
                 <Tag color="blue">{activeSocial.profile.status_label}</Tag>
                 {navigate && (
-                  <Button type="link" size="small" onClick={() => navigate('/payroll/social-security')}>
+                  <Button type="link" size="small" onClick={() => navigate(socialPath)}>
                     前往五险台账
                   </Button>
                 )}
@@ -689,6 +694,7 @@ export function PersonBenefitsPanel({
               size="small"
               rowKey={row => `${row.fee_month}-${row.payroll_entity_name}`}
               pagination={false}
+              scroll={{ x: 880 }}
               dataSource={activeSocial.recent_summaries}
               columns={[
                 { title: '费款所属月', dataIndex: 'fee_month', width: 110 },
@@ -719,7 +725,7 @@ export function PersonBenefitsPanel({
           showIcon
           title="社保（五险）：尚未建立五险参保档案"
           description="请前往「薪资管理 → 社保五险管理」完成建档或两轮增员回执确认。"
-          action={navigate && <Button size="small" onClick={() => navigate('/payroll/social-security')}>前往社保五险管理</Button>}
+          action={navigate && <Button size="small" onClick={() => navigate(socialPath)}>前往社保五险管理</Button>}
         />
       )
     )}

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App, Button, DatePicker, Descriptions, Flex, Segmented, Space, Table, Tabs, Tag } from "antd";
 import dayjs from "dayjs";
-import { ClampedCellText } from "@mmos/ui";
-import { hrApi } from "./api";
+import { ClampedCellText, clickableRow } from "@mmos/ui";
+import { approvalPath, hrApi } from "./api";
 import { useMutation, useResource } from "../projects/useResource";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { AttendanceApprovalBackfillModal } from "./AttendanceApprovalBackfillModal";
@@ -121,7 +121,7 @@ const readModeLabels: Record<string, string> = {
 
 const attendanceSourceLabels: Record<string, string> = {
   FEISHU_PERSONAL_ATTENDANCE: "飞书个人考勤",
-  attendance_month: "月度考勤快照",
+  attendance_month: "飞书月度出勤",
 };
 
 const attendanceStatusLabels: Record<string, string> = {
@@ -320,11 +320,15 @@ function PersonalApprovals({
   kind,
   from,
   through,
+  canReadApprovalRecords = false,
+  navigate,
 }: {
   personId: number;
   kind: "LEAVE" | "OVERTIME";
   from: string;
   through: string;
+  canReadApprovalRecords?: boolean;
+  navigate?: (path: string) => void;
 }) {
   const { message } = App.useApp();
   const [page, setPage] = useState(1);
@@ -413,6 +417,11 @@ function PersonalApprovals({
         loading={state.loading}
         dataSource={state.data?.items ?? []}
         scroll={{ x: 680 }}
+        onRow={
+          canReadApprovalRecords && navigate
+            ? row => (row.instance_code ? clickableRow(() => navigate(approvalPath(row.instance_code))) : {})
+            : undefined
+        }
         pagination={{
           current: page,
           total: state.data?.count ?? 0,
@@ -420,7 +429,25 @@ function PersonalApprovals({
           onChange: setPage,
         }}
         columns={[
-          { title: "审批编号", dataIndex: "serial_number", width: 140, ellipsis: true },
+          {
+            title: "审批编号",
+            dataIndex: "serial_number",
+            width: 140,
+            ellipsis: true,
+            render: (value: string | null | undefined, row) =>
+              canReadApprovalRecords && navigate && row.instance_code ? (
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ paddingInline: 0, height: "auto" }}
+                  onClick={() => navigate(approvalPath(row.instance_code))}
+                >
+                  {value || "待读取"}
+                </Button>
+              ) : (
+                value || "—"
+              ),
+          },
           {
             title: kind === "LEAVE" ? "请假类型" : "加班类型",
             key: "kind",
@@ -462,10 +489,14 @@ function PersonalApprovals({
 
 export function PersonAttendanceRecords({
   personId,
+  canReadApprovalRecords = false,
+  navigate,
   persistedState,
   onPersistChange,
 }: {
   personId: number;
+  canReadApprovalRecords?: boolean;
+  navigate?: (path: string) => void;
   persistedState?: Partial<PersonAttendanceViewState>;
   onPersistChange?: (next: PersonAttendanceViewState) => void;
 }) {
@@ -806,6 +837,8 @@ export function PersonAttendanceRecords({
                 kind={kind}
                 from={from}
                 through={through}
+                canReadApprovalRecords={canReadApprovalRecords}
+                navigate={navigate}
               />
             ),
           })),

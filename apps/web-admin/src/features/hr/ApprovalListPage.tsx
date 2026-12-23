@@ -141,21 +141,48 @@ export function ApprovalTable({
   const showErpStatus = !isReadOnlyCategory;
   const effectiveTitle = (approvalType && EFFECTIVE_COLUMN_LABELS[approvalType]) || '生效时间';
   const formTitle = (approvalType && FORM_COLUMN_TITLES[approvalType]) || '申请内容';
+  const openRowDetail = useCallback(
+    (row: Schema['ApprovalDisplayEntry']) => {
+      if (!row.instance_code) return;
+      if (!embedded) {
+        const targetCategory = approvalType ?? row.approval_type;
+        if (hasApprovalCategoryPage(targetCategory)) {
+          rememberApprovalReturnPath(approvalCategoryPath(targetCategory));
+        } else {
+          clearApprovalReturnPath();
+        }
+      }
+      navigate(approvalPath(row.instance_code));
+    },
+    [approvalType, embedded, navigate],
+  );
   const columns = [
     {
       title: '审批编号',
       dataIndex: 'serial_number',
-      width: 126,
+      width: 140,
       ellipsis: true,
       render: (value: string | null, row: Schema['ApprovalDisplayEntry']) => (
         <>
-          {row.instance_code.startsWith('LOCAL-TEST-') && <Tag color="blue">本地测试</Tag>} {value ?? '待读取'}
+          {row.instance_code.startsWith('LOCAL-TEST-') && <Tag color="blue">本地测试</Tag>}{' '}
+          {row.instance_code ? (
+            <Button
+              type="link"
+              size="small"
+              style={{ paddingInline: 0, height: 'auto' }}
+              onClick={() => openRowDetail(row)}
+            >
+              {value ?? '待读取'}
+            </Button>
+          ) : (
+            value ?? '待读取'
+          )}
         </>
       ),
     },
     ...(!approvalType ? [{ title: '审批类型', dataIndex: 'approval_type', width: 112, render: (value: string) => <EnumTag domain="hrApprovalType" value={value} /> }] : []),
     { title: '工号', dataIndex: 'employee_no', width: 116, ellipsis: true, onCell: () => ({ style: { whiteSpace: 'nowrap' } }), render: (_: string | null, row: Schema['ApprovalDisplayEntry']) => formatApprovalEmployeeNo(row) },
-    { title: '姓名', dataIndex: 'person_name', width: 72, ellipsis: true, render: (_: string | null, row: Schema['ApprovalDisplayEntry']) => formatApprovalPersonName(row) },
+    { title: '姓名', dataIndex: 'person_name', width: 104, ellipsis: true, render: (_: string | null, row: Schema['ApprovalDisplayEntry']) => formatApprovalPersonName(row) },
     ...(showForm ? [{
       title: formTitle, key: 'form_detail', width: 152,
       render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => {
@@ -185,7 +212,7 @@ export function ApprovalTable({
     {
       title: '处理说明',
       key: 'processing',
-      width: 96,
+      width: 200,
       ellipsis: { showTitle: false },
       render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => (
         <ClampedCellText
@@ -215,19 +242,7 @@ export function ApprovalTable({
       locale={{ emptyText: '暂无符合条件的审批记录' }}
       scroll={{ x: scrollWidth }}
       pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: onPage }}
-      onRow={row =>
-        clickableRow(() => {
-          if (!embedded) {
-            const targetCategory = approvalType ?? row.approval_type;
-            if (hasApprovalCategoryPage(targetCategory)) {
-              rememberApprovalReturnPath(approvalCategoryPath(targetCategory));
-            } else {
-              clearApprovalReturnPath();
-            }
-          }
-          navigate(approvalPath(row.instance_code));
-        })
-      }
+      onRow={row => (row.instance_code ? clickableRow(() => openRowDetail(row)) : {})}
       columns={columns}
     />
   );
@@ -371,6 +386,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     )}
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
     {!isReadOnlyCategory && <Select aria-label="系统同步状态" placeholder="系统同步状态" showSearch={{ optionFilterProp: 'label' }} value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />}
+    <Button loading={state.loading} onClick={state.reload}>刷新</Button>
     {!embedded && (
       <Tooltip title="仅快速同步近 24 小时内的飞书审批变动；如需补拉更早历史记录，请点击右侧「补读历史审批」">
         <Button
@@ -441,13 +457,13 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     { label: '待审批', value: stats?.pending },
     { label: '已通过', value: stats?.approved },
     { label: '需关注', value: stats?.needs_attention },
-    { label: '仅展示', value: stats?.observed },
+    { label: '仅作记录展示（不自动改档案）', value: stats?.observed },
   ] : [
     { label: '待审批', value: stats?.pending },
     { label: '已通过', value: stats?.approved },
     { label: '待生效', value: stats?.waiting },
     { label: '需关注', value: stats?.needs_attention },
-    { label: '仅展示', value: stats?.observed },
+    { label: '仅作记录展示（不自动改档案）', value: stats?.observed },
   ]} />;
   return (
     <>

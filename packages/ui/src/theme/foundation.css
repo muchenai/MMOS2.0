@@ -29,9 +29,17 @@
 }
 .ant-descriptions.ant-descriptions-bordered .ant-descriptions-item-content { background: transparent; }
 
-/* Body-mounted overlays use the same root variables as the application shell. */
-.ant-modal .ant-modal-container {
-  background-image: var(--mmos-atmosphere-surface);
+/* Body-mounted overlays use solid opaque surfaces so underlying table text never bleeds through. */
+.ant-modal-mask {
+  background-color: rgba(16, 29, 51, 0.48);
+  backdrop-filter: none;
+}
+.ant-modal .ant-modal-container,
+.ant-modal .ant-modal-content {
+  background-color: var(--mmos-surface, #ffffff) !important;
+  background-image: linear-gradient(115deg, #ffffff 0%, #f7fbff 100%);
+  backdrop-filter: none;
+  opacity: 1;
   border: 1px solid var(--mmos-atmosphere-line);
   box-shadow: var(--mmos-shadow-overlay);
 }

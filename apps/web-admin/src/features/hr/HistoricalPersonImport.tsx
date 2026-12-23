@@ -1,12 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Checkbox, Descriptions, Form, Input, Select, Space } from 'antd';
+import { Alert, Button, Checkbox, DatePicker, Descriptions, Form, Input, Select, Space } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
 import { api, type Schema } from '../projects/api';
 import { useMutation, useResource } from '../projects/useResource';
 import { employmentTypeLabel, onboardingEmploymentTypeOptions } from './employmentTypeLabels';
 
 const employmentTypeOptions = onboardingEmploymentTypeOptions;
 
-type FormValues = Omit<Schema['HistoricalPersonInput'], 'employee_no'>;
+type FormValues = Omit<Schema['HistoricalPersonInput'], 'employee_no' | 'hire_date' | 'assignment_date'> & {
+  hire_date?: Dayjs | string;
+  assignment_date?: Dayjs | string;
+};
+
+function toDayjsDate(value?: Dayjs | string | null): Dayjs | undefined {
+  if (!value) return undefined;
+  const parsed = dayjs.isDayjs(value) ? value : dayjs(value);
+  return parsed.isValid() ? parsed : undefined;
+}
+
+function toIsoDate(value?: Dayjs | string | null): string {
+  if (!value) return '';
+  if (dayjs.isDayjs(value)) return value.format('YYYY-MM-DD');
+  return String(value);
+}
 
 function uniqueMatchId<T extends { id: number; name: string }>(items: T[], target?: string | null): number | undefined {
   const normalized = target?.trim();
@@ -106,14 +122,19 @@ export function HistoricalPersonImport({
         initialValues={{
           name: verifiedEvidence?.name ?? undefined,
           employment_type: verifiedEvidence?.employment_type ?? undefined,
-          hire_date: verifiedEvidence?.hire_date ?? undefined,
-          assignment_date: verifiedEvidence?.hire_date ?? undefined,
+          hire_date: toDayjsDate(verifiedEvidence?.hire_date),
+          assignment_date: toDayjsDate(verifiedEvidence?.hire_date),
           source_reference: verifiedEvidence?.source_reference ?? undefined,
           account_evidence_reference: verifiedEvidence?.account_evidence_reference ?? undefined,
         }}
         onValuesChange={() => setConfirmation(undefined)}
         onFinish={values => {
-          const input: Schema['HistoricalPersonInput'] = { ...values, employee_no: employeeNo };
+          const input: Schema['HistoricalPersonInput'] = {
+            ...values,
+            hire_date: toIsoDate(values.hire_date),
+            assignment_date: toIsoDate(values.assignment_date),
+            employee_no: employeeNo,
+          };
           void mutation.run(() => api.previewHistoricalPerson(input), preview => setConfirmation({ input, preview }));
         }}
       >
@@ -157,10 +178,10 @@ export function HistoricalPersonImport({
           />
         </Form.Item>
         <Form.Item name="hire_date" label="原入职日期" rules={[{ required: true, message: '请选择原入职日期' }]}>
-          <Input type="date" />
+          <DatePicker aria-label="原入职日期" placeholder="请选择原入职日期" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item name="assignment_date" label="当前任职的原生效日期" rules={[{ required: true, message: '请选择当前任职的原生效日期' }]}>
-          <Input type="date" />
+          <DatePicker aria-label="当前任职的原生效日期" placeholder="请选择当前任职的原生效日期" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item name="source_reference" label="历史来源记录编号" rules={[{ required: true, whitespace: true, message: '请填写历史来源记录编号' }]}>
           <Input maxLength={128} readOnly={!!verifiedEvidence?.source_reference} />

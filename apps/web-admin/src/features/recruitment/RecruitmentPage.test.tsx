@@ -31,6 +31,8 @@ it("retains a failed approval and displays the server error", async () => {
   review.mockRejectedValue(new Error("版本已变更，请刷新"));
   render(<AppProviders><RecruitmentPage path="/recruitment-requests/4" navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "审批通过" }));
+  const confirmBtn = await screen.findByRole("button", { name: "确认通过" });
+  fireEvent.click(confirmBtn);
   expect(await screen.findByText("版本已变更，请刷新")).toBeInTheDocument();
   expect(screen.getByText("项目甲")).toBeInTheDocument();
 });
@@ -126,7 +128,7 @@ it("retains external identifiers for imported requests without delivery jobs", a
   fireEvent.click(screen.getByRole("tab", { name: "招聘进度" }));
   expect(screen.getByRole("tabpanel", { name: "招聘进度" })).toHaveTextContent("暂无进度");
   fireEvent.click(screen.getByRole("tab", { name: "操作记录" }));
-  fireEvent.click(screen.getByText("飞书回写记录"));
+  fireEvent.click(screen.getByText("飞书同步记录"));
   expect(await screen.findByText("HR-IMPORT-9")).toBeInTheDocument();
   expect(screen.getByText("rec-import-9")).toBeInTheDocument();
 });
@@ -168,7 +170,7 @@ it("displays 2.9.1 active/writeback labels, latest_submitted_at, inline reject e
   render(<AppProviders><RecruitmentPage path="/recruitment-requests/4" navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("进行中")).toBeInTheDocument();
   expect(screen.getByText("最近提交时间")).toBeInTheDocument();
-  expect(screen.getByText(/存在 1 项飞书回写失败/)).toBeInTheDocument();
+  expect(screen.getByText(/存在 1 项飞书同步失败/)).toBeInTheDocument();
   expect(screen.getByText(/飞书驳回批注：批注写入超时/)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("tab", { name: "操作记录" }));
@@ -275,10 +277,10 @@ it("offers UNKNOWN filter and renders consistent FAILED/UNKNOWN delivery status 
       </PilotNavigationProvider>
     </AppProviders>,
   );
-  expect(await screen.findByText("回写状态待核")).toBeInTheDocument();
+  expect(await screen.findByText("同步状态待核")).toBeInTheDocument();
   const selects = screen.getAllByRole("combobox");
   fireEvent.mouseDown(selects[selects.length - 1]);
-  const unknownOption = await screen.findByText("回写状态待核", { selector: ".ant-select-item-option-content" });
+  const unknownOption = await screen.findByText("同步状态待核", { selector: ".ant-select-item-option-content" });
   fireEvent.click(unknownOption);
   await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ delivery_status: "UNKNOWN" })));
 
@@ -289,7 +291,7 @@ it("offers UNKNOWN filter and renders consistent FAILED/UNKNOWN delivery status 
       </PilotNavigationProvider>
     </AppProviders>,
   );
-  expect(await screen.findByText("回写：回写状态待核")).toBeInTheDocument();
+  expect(await screen.findByText("飞书同步：同步状态待核")).toBeInTheDocument();
 
   // Clicking back restores saved deliveryStatus filter from sessionStorage.
   list.mockClear();

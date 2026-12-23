@@ -56,12 +56,12 @@ export function AttendanceApprovalBackfillModal({
   onDeny?: (error: Error) => void;
 }) {
   const { message } = App.useApp();
-  const [range, setRange] = useState<[Dayjs, Dayjs]>(() =>
-    defaultRange(initialFrom, initialThrough),
-  );
+  const [startDate, setStartDate] = useState<Dayjs | null>(() => defaultRange(initialFrom, initialThrough)[0]);
+  const [endDate, setEndDate] = useState<Dayjs | null>(() => defaultRange(initialFrom, initialThrough)[1]);
   const mutation = useMutation(onDeny);
   const typeLabel = approvalType ? APPROVAL_TYPE_LABELS[approvalType] : "请假与加班审批";
   const isWritableType = Boolean(approvalType && WRITABLE_BACKFILL_TYPES.has(approvalType));
+  const invalidDateRange = !startDate || !endDate || startDate.isAfter(endDate, "day");
 
   const presets: Array<{ label: string; value: [Dayjs, Dayjs] }> = [
     { label: "本月", value: [dayjs().startOf("month"), dayjs()] },
@@ -77,11 +77,12 @@ export function AttendanceApprovalBackfillModal({
   ];
 
   const handleSubmit = () => {
+    if (!startDate || !endDate || startDate.isAfter(endDate, "day")) return;
     void mutation.run(
       () =>
         hrApi.backfillAttendanceApprovals({
-          start_date: range[0].format("YYYY-MM-DD"),
-          through_date: range[1].format("YYYY-MM-DD"),
+          start_date: startDate.format("YYYY-MM-DD"),
+          through_date: endDate.format("YYYY-MM-DD"),
           ...(approvalType ? { approval_types: [approvalType] } : {}),
         }),
       (result) => {
@@ -97,12 +98,13 @@ export function AttendanceApprovalBackfillModal({
   return (
     <Modal
       open={open}
+      centered
       title={approvalType ? `补读历史${typeLabel}` : "补读历史请假与加班审批"}
       onCancel={onClose}
       footer={
         <Space>
           <Button onClick={onClose}>取消</Button>
-          <Button type="primary" loading={mutation.pending} onClick={handleSubmit}>
+          <Button type="primary" disabled={invalidDateRange} loading={mutation.pending} onClick={handleSubmit}>
             开始补读
           </Button>
         </Space>
@@ -111,14 +113,14 @@ export function AttendanceApprovalBackfillModal({
     >
       <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-          按所选日期区间从飞书批量补读全状态「{typeLabel}」记录（单次最多 366 天）。任务提交后由后台异步队列按 7 天窗口切片拉取，页面顶部会实时展示进度并自动刷新。
+          按所选日期区间从飞书批量补读全状态「{typeLabel}」记录（单次最多 366 天）。任务提交后系统将在后台分批拉取，页面顶部会实时展示进度并自动刷新。
         </Typography.Paragraph>
         {isWritableType && (
           <Alert
             type="warning"
             showIcon
             title="安全边界提示：仅只读留存，不触发主库变更"
-            description="历史补读严格遵守启用起点（enabled_from）保护规则：早于启用起点的历史单据导入后仅作只读留存展示，不会自动修改人员主库档案，也不会补发任何通知。本次操作将校验管理权限并记入审计日志。"
+            description="早于系统启用起点的历史审批单导入后仅作只读留存展示，不会自动修改人员主库档案，也不会补发任何通知。本次操作将校验管理权限并记入审计日志。"
           />
         )}
         <Space wrap size="small">
@@ -127,24 +129,49 @@ export function AttendanceApprovalBackfillModal({
               key={preset.label}
               size="small"
               onClick={() => {
-                setRange(preset.value);
+                setStartDate(preset.value[0]);
+                setEndDate(preset.value[1]);
               }}
             >
               {preset.label}
             </Button>
           ))}
         </Space>
-        <DatePicker.RangePicker
-          aria-label="补读历史审批日期区间"
-          value={range}
-          allowClear={false}
-          style={{ width: "100%" }}
-          onChange={(values) => {
-            if (values?.[0] && values?.[1]) {
-              setRange([values[0], values[1]]);
-            }
-          }}
-        />
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div>
+            <Typography.Text type="secondary" style={{ display: "block", marginBottom: 4, fontSize: 12 }}>
+              开始日期
+            </Typography.Text>
+            <DatePicker
+              aria-label="补读开始日期"
+              placeholder="选择开始日期"
+              value={startDate}
+              allowClear={false}
+              style={{ width: "100%" }}
+              onChange={(value) => {
+                setStartDate(value);
+              }}
+            />
+          </div>
+          <div>
+            <Typography.Text type="secondary" style={{ display: "block", marginBottom: 4, fontSize: 12 }}>
+              结束日期（默认今天）
+            </Typography.Text>
+            <DatePicker
+              aria-label="补读结束日期"
+              placeholder="选择结束日期"
+              value={endDate}
+              allowClear={false}
+              style={{ width: "100%" }}
+              onChange={(value) => {
+                setEndDate(value);
+              }}
+            />
+          </div>
+        </div>
+        {startDate && endDate && startDate.isAfter(endDate, "day") && (
+          <Alert type="warning" showIcon title="开始日期不能晚于结束日期，请调整后提交。" />
+        )}
         {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
       </Space>
     </Modal>

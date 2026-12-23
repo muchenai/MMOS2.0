@@ -1701,7 +1701,18 @@ def reveal_payroll_sensitive(actor, person_id: int, *, fields: list[str], reason
     requested = [f for f in fields if f in {"bank_card", "id_number"}]
     if not requested:
         raise HttpError(422, "请至少指定一个要查看的敏感字段")
-    get_object_or_404(PayrollPersonProfile.objects.only("pk"), person_id=person_id)
+    has_salary_profile = PayrollPersonProfile.objects.filter(person_id=person_id).exists()
+    if "bank_card" in requested:
+        if not has_salary_profile:
+            get_object_or_404(PayrollPersonProfile.objects.only("pk"), person_id=person_id)
+    elif not has_salary_profile:
+        from ..models import PayrollSocialSecurityProfile
+
+        has_social_profile = PayrollSocialSecurityProfile.objects.filter(
+            person_id=person_id
+        ).exists()
+        if not has_social_profile:
+            get_object_or_404(PayrollPersonProfile.objects.only("pk"), person_id=person_id)
 
     bank_plain = None
     bank_name = None
@@ -1791,6 +1802,29 @@ def export_payroll_profiles_csv(
             "身份证号",
         ]
     )
+    employment_status_labels = {
+        "EMPLOYED": "在职",
+        "LEFT": "已离职",
+        "LEAVING": "离职办理中",
+        "PENDING_ONBOARDING": "待入职",
+        "INACTIVE": "已停用",
+    }
+    tax_type_labels = {
+        "WAGES_SALARIES": "工资薪金",
+        "CONTINUOUS_LABOR": "连续劳务",
+        "NON_CONTINUOUS_LABOR": "非连续劳务",
+        "LABOR_REMUNERATION": "劳务报酬",
+        "INTERN_STIPEND": "实习劳务",
+    }
+    salary_line_labels = {
+        "PROJECT": "项目线",
+        "FUNCTIONAL": "职能线",
+    }
+    pay_unit_labels = {
+        "MONTHLY": "元/月",
+        "DAILY": "元/天",
+    }
+
     for profile in profiles:
         latest = version_as_of_date(profile, today)
         source = latest or profile
@@ -1816,21 +1850,25 @@ def export_payroll_profiles_csv(
         if ident is not None:
             id_text = decrypt_id_number(ident) if include_plaintext else ident.id_number_masked
 
+        emp_status_code = profile.person.employment_status or ""
+        p_unit_code = latest.p_unit if latest else "MONTHLY"
+        a_unit_code = latest.a_unit if latest else "MONTHLY"
+        m_unit_code = latest.m_unit if latest else "MONTHLY"
         writer.writerow(
             [
                 profile.person_id,
                 _csv_safe_text(profile.person.employee_no or ""),
                 _csv_safe_text(profile.person.name or ""),
-                profile.person.employment_status or "",
+                employment_status_labels.get(emp_status_code, emp_status_code),
                 _csv_safe_text(source.payroll_entity.name or ""),
-                source.tax_type,
-                profile.active_line,
+                tax_type_labels.get(source.tax_type, source.tax_type),
+                salary_line_labels.get(profile.active_line, profile.active_line),
                 _fmt_money(latest.p_amount) if latest else "0.00",
-                latest.p_unit if latest else "MONTHLY",
+                pay_unit_labels.get(p_unit_code, p_unit_code),
                 _fmt_money(latest.a_amount) if latest else "0.00",
-                latest.a_unit if latest else "MONTHLY",
+                pay_unit_labels.get(a_unit_code, a_unit_code),
                 _fmt_money(latest.m_amount) if latest else "0.00",
-                latest.m_unit if latest else "MONTHLY",
+                pay_unit_labels.get(m_unit_code, m_unit_code),
                 "是" if source.is_probation else "否",
                 _fmt_ratio(source.probation_ratio),
                 _fmt_money(profile.retention_subsidy_amount)
