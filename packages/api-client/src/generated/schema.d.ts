@@ -38477,6 +38477,8 @@ export interface components {
             lack_count?: string | null;
             /** Late Count */
             late_count?: string | null;
+            /** Leave Days */
+            leave_days?: string | null;
             /** Leave Hours */
             leave_hours?: string | null;
             /** Overtime Hours */

@@ -577,6 +577,21 @@ def attendance_daily_records(actor, person_id, **query):
     return execute(actor, person_id, **query)
 
 
+def _enrich_person_attendance_summary(payload: dict, person_id: int, month) -> dict:
+    from modules.integration import services as integration_services
+
+    approval_summary = integration_services.monthly_attendance_approval_summary(person_id, month)
+    existing_summary = (
+        dict(payload.get("summary")) if isinstance(payload.get("summary"), dict) else {}
+    )
+    existing_summary["leave_days"] = approval_summary["leave_days"]
+    if approval_summary["overtime_hours"] is not None:
+        existing_summary["overtime_hours"] = approval_summary["overtime_hours"]
+    elif existing_summary.get("overtime_hours") in (None, ""):
+        existing_summary["overtime_hours"] = "0"
+    return {**payload, "summary": existing_summary}
+
+
 def person_attendance(actor, person_id, month):
     from zoneinfo import ZoneInfo
 
@@ -587,8 +602,10 @@ def person_attendance(actor, person_id, month):
 
     current_month = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")).replace(day=1)
     is_future_month = month.replace(day=1) > current_month
+    payload = annotation_services.person_attendance(actor, person_id, month)
+    enriched = _enrich_person_attendance_summary(payload, person_id, month)
     return {
-        **annotation_services.person_attendance(actor, person_id, month),
+        **enriched,
         "can_refresh": (
             not is_future_month and integration_services.can_refresh_personal_attendance(actor)
         ),
@@ -598,7 +615,8 @@ def person_attendance(actor, person_id, month):
 def refresh_personal_attendance(actor, person_id, month):
     from modules.integration import services as integration_services
 
-    return integration_services.refresh_personal_attendance(actor, person_id, month)
+    payload = integration_services.refresh_personal_attendance(actor, person_id, month)
+    return _enrich_person_attendance_summary(payload, person_id, month)
 
 
 __all__ = [

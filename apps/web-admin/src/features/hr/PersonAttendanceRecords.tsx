@@ -469,7 +469,7 @@ export function PersonAttendanceRecords({
   const currentMonthStart = dayjs(`${currentMonth}-01`).startOf("month");
   const isFutureSelectedMonth = month.isAfter(currentMonthStart, "month");
   return (
-    <Flex vertical gap={16}>
+    <Flex vertical gap={16} style={{ width: "100%", minWidth: 0 }}>
       <Flex gap={12} wrap align="center">
         <Segmented
           aria-label="出勤日期筛选方式"
@@ -571,12 +571,13 @@ export function PersonAttendanceRecords({
             key: "daily",
             label: "每日打卡",
             children: (
-              <Space orientation="vertical" style={{ width: "100%" }}>
+              <Space orientation="vertical" style={{ width: "100%", minWidth: 0 }}>
                 {monthly && (
                   <Descriptions
                     bordered
                     size="small"
-                    column={2}
+                    column={{ xs: 1, sm: 2 }}
+                    style={{ width: "100%" }}
                     items={[
                       {
                         key: "hours",
@@ -602,17 +603,21 @@ export function PersonAttendanceRecords({
                         label: "最近读取时间",
                         children: formatDateTime(monthly.read_at),
                       },
+                      {
+                        key: "leave_days",
+                        label: "月度请假天数",
+                        children: `${monthly.summary?.leave_days || "0"} 天`,
+                      },
+                      {
+                        key: "overtime_hours",
+                        label: "月度加班总时长",
+                        children: `${monthly.summary?.overtime_hours || "0"} 小时`,
+                      },
                       ...(monthly.summary?.required_days
                         ? [{ key: "required_days", label: "应出勤天数", children: `${monthly.summary.required_days} 天` }]
                         : []),
                       ...(monthly.summary?.actual_days
                         ? [{ key: "actual_days", label: "实际出勤天数", children: `${monthly.summary.actual_days} 天` }]
-                        : []),
-                      ...(monthly.summary?.leave_hours
-                        ? [{ key: "leave_hours", label: "请假时长", children: `${monthly.summary.leave_hours} 小时` }]
-                        : []),
-                      ...(monthly.summary?.overtime_hours
-                        ? [{ key: "overtime_hours", label: "加班时长", children: `${monthly.summary.overtime_hours} 小时` }]
                         : []),
                       ...(monthly.summary?.late_count != null
                         ? [{ key: "late_count", label: "迟到次数", children: `${monthly.summary.late_count} 次` }]

@@ -383,6 +383,7 @@ class PersonAttendanceDay(StrictSchema):
 class PersonAttendanceSummary(StrictSchema):
     actual_days: str | None = None
     required_days: str | None = None
+    leave_days: str | None = None
     leave_hours: str | None = None
     overtime_hours: str | None = None
     late_count: str | None = None
