@@ -268,7 +268,7 @@ def run_hr_background_sync(job_id: int) -> dict | None:
     from modules.iam.models import User
 
     from .onboarding_offer_sync import sync_onboarding_offer_sources
-    from .personnel_source import sync_all_personnel_sources
+    from .personnel_source import _problem_summary, sync_all_personnel_sources
 
     with transaction.atomic():
         job = HrBackgroundSyncJob.objects.select_for_update().filter(pk=job_id).first()
@@ -288,7 +288,12 @@ def run_hr_background_sync(job_id: int) -> dict | None:
                 "synced_at": result["synced_at"].isoformat() if result.get("synced_at") else None,
             }
             succeeded = result.get("state") == "completed"
-            error_msg = "" if succeeded else f"人员资料同步状态：{result.get('state', 'failed')}"
+            error_msg = ""
+            if not succeeded:
+                reason = f"（{result['reason']}）" if result.get("reason") else ""
+                prefix = f"人员资料同步状态：{result.get('state', 'failed')}{reason}"
+                problems = result.get("field_problems") or []
+                error_msg = (prefix + _problem_summary(problems, prefix))[:256]
         elif job.kind == HrBackgroundSyncJob.Kind.ONBOARDING_OFFER:
             result = sync_onboarding_offer_sources(check_only=False)
             state = result.get("state")
