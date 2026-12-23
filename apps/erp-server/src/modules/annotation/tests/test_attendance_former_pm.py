@@ -95,42 +95,91 @@ def test_former_pm_is_a_month_owner_only_within_tenure(reassigned):
     assert f.key in authorized_targets(f.pa_actor, f.old_pm.pk, NOVEMBER, submit=True)[2]
 
 
-def test_former_pm_month_stays_submittable_and_its_rows_visible(reassigned):
-    f = reassigned
-    worker = Person.objects.create(employee_no="FPM-W", name="出勤人员")
-    november = models.AttendanceMonth.objects.create(owner_pm=f.old_pm, month=NOVEMBER)
-    december = models.AttendanceMonth.objects.create(owner_pm=f.old_pm, month=DECEMBER)
+def _effective(month, actor, worker, project):
     change = models.AttendanceMonthChange.objects.create(
-        month=november,
-        actor=f.old_actor,
+        month=month,
+        actor=actor,
         submitted_at=timezone.now(),
         idempotency_key=uuid4(),
         status="APPLIED",
     )
     values = {"attendance_days": "10"}
     row = models.AttendanceMonthRow.objects.create(
-        change=change, ordinal=1, person=worker, values=values, project=f.project
+        change=change, ordinal=1, person=worker, values=values, project=project
     )
-    effective = models.AttendanceMonthEffective.objects.create(
-        month=november,
+    return models.AttendanceMonthEffective.objects.create(
+        month=month,
         person=worker,
         row=row,
         values=values,
         effective_at=timezone.now(),
         submitted_at=change.submitted_at,
-        project=f.project,
+        project=project,
     )
 
-    submittable = set(
-        submittable_months(f.old_actor, models.AttendanceMonth.objects.all()).values_list(
-            "pk", flat=True
-        )
+
+def _visible(actor, month=None):
+    return set(visible_effectives(actor, month).values_list("pk", flat=True))
+
+
+def _submittable(actor):
+    query = submittable_months(actor, models.AttendanceMonth.objects.all())
+    return set(query.values_list("pk", flat=True))
+
+
+def test_former_pm_month_stays_submittable_and_its_rows_visible(reassigned, settings):
+    f = reassigned
+    worker = Person.objects.create(employee_no="FPM-W", name="出勤人员")
+    november = models.AttendanceMonth.objects.create(owner_pm=f.old_pm, month=NOVEMBER)
+    december = models.AttendanceMonth.objects.create(owner_pm=f.old_pm, month=DECEMBER)
+    in_tenure = _effective(november, f.old_actor, worker, f.project)
+    after_tenure = _effective(december, f.old_actor, worker, f.project)
+
+    # 前任 PM 与项目 PA：任期内的月份可提交、可见；任期之后的不行（不传月份也一样）。
+    for actor in (f.old_actor, f.pa_actor):
+        assert november.pk in _submittable(actor)
+        assert december.pk not in _submittable(actor)
+        assert in_tenure.pk in _visible(actor, NOVEMBER)
+        assert in_tenure.pk in _visible(actor)
+        assert after_tenure.pk not in _visible(actor)
+    # 当前 PM 不因此看到前任 PM 名下的月份。
+    assert in_tenure.pk not in _visible(f.new_actor, NOVEMBER)
+    # 别的项目的 PA 什么也看不到。
+    stranger_actor, stranger = create_ready_actor(settings, suffix="former-stranger")
+    grant_operation(stranger, "annotation.view_monthly_attendance", "self")
+    grant_operation(stranger, "annotation.submit_monthly_attendance", "self")
+    other = models.Project.objects.create(
+        project_code="FPM-O", project_name="Other", customer=f.project.customer, pm=f.new_pm
     )
-    assert november.pk in submittable
-    assert december.pk not in submittable
-    assert effective.pk in set(
-        visible_effectives(f.old_actor, NOVEMBER).values_list("pk", flat=True)
+    other.role_assignments.create(person=stranger, role="PA")
+    assert in_tenure.pk not in _visible(stranger_actor, NOVEMBER)
+    assert november.pk not in _submittable(stranger_actor)
+
+
+def test_reassignment_on_the_first_leaves_that_month_to_the_new_pm(reassigned, monkeypatch):
+    f = reassigned
+    project = models.Project.objects.create(
+        project_code="FPM-1ST", project_name="Month start", customer=f.project.customer, pm=f.old_pm
     )
-    assert effective.pk in set(
-        visible_effectives(f.pa_actor, NOVEMBER).values_list("pk", flat=True)
+    instant = datetime.combine(DECEMBER, time(10), ZoneInfo("Asia/Shanghai"))
+    with monkeypatch.context() as patch:
+        patch.setattr(timezone, "now", lambda: instant)
+        before = {"pm_id": project.pm_id}
+        project.pm = f.new_pm
+        project.save(update_fields=["pm"])
+        record_project_pm_change(project, before, f.new_actor)
+
+    assert ("PROJECT", project.pk) in _targets(f.old_actor, f.old_pm, NOVEMBER)
+    assert ("PROJECT", project.pk) not in _targets(f.old_actor, f.old_pm, DECEMBER)
+
+
+def test_departed_former_pm_is_not_offered_as_a_submission_owner(reassigned):
+    f = reassigned
+    f.old_pm.status = "INACTIVE"
+    f.old_pm.save(update_fields=["status"])
+
+    assert f.old_pm.pk not in _owners(f.pa_actor, NOVEMBER)
+    # 查看时仍可选到，便于核对历史月份。
+    assert f.old_pm.pk in set(
+        owner_ids(f.pa_actor, NOVEMBER, submit=False).values_list("pk", flat=True)
     )

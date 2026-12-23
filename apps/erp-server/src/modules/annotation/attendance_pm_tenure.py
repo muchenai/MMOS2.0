@@ -7,7 +7,7 @@
 
 from calendar import monthrange
 
-from .models import Project
+from .models import Project, SchedulingProjectManagerPeriod
 from .use_cases.operations.manager_periods import historical_project_ids, manager_segments
 from .use_cases.operations.periods import DateRange
 
@@ -23,7 +23,7 @@ class PmTenure:
         project_ids = set(project_ids)
         self._segments = (
             manager_segments(
-                Project.objects.filter(pk__in=project_ids),
+                Project.objects.filter(pk__in=project_ids).only("pk", "pm_id"),
                 DateRange(first_month, month_end(last_month)),
             )
             if project_ids
@@ -44,6 +44,25 @@ class PmTenure:
 
     def managers(self, project_id, month):
         return {segment.manager_id for segment in self._in_month(project_id, month)}
+
+
+def recorded_pm_history(project_ids):
+    """有 PM 任期记录的项目，以及其中出现过的各任 PM（与 historical_project_ids 同一口径）。
+
+    没有任期记录的项目只按当前 PM 计，不会产生前任 PM，调用方可直接跳过。
+    """
+    rows = SchedulingProjectManagerPeriod.objects.filter(
+        project_id__in=project_ids, evidence__verified=True
+    )
+    projects = set(rows.values_list("project_id", flat=True))
+    people = set(rows.filter(superseded_at__isnull=True).values_list("manager_id", flat=True))
+    for snapshot in rows.filter(evidence__source_system="project_pm_change").values_list(
+        "evidence__snapshot", flat=True
+    ):
+        previous = snapshot.get("previous_pm_id") if isinstance(snapshot, dict) else None
+        if type(previous) is int:
+            people.add(previous)
+    return projects, people
 
 
 def former_pm_candidates(person_id):

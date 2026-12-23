@@ -22,7 +22,12 @@ from .attendance_month_access import (
     require_month_access,
     require_operation,
 )
-from .attendance_pm_tenure import PmTenure, former_pm_candidates, former_pm_project_ids
+from .attendance_pm_tenure import (
+    PmTenure,
+    former_pm_candidates,
+    former_pm_project_ids,
+    recorded_pm_history,
+)
 from .attendance_queries import selectable_months
 from .attendance_roster import roster_snapshot
 from .models import (
@@ -87,12 +92,19 @@ def owner_ids(actor, month, *, submit=False):
         .filter(Q(to_month__isnull=True) | Q(to_month__gte=month))
         .filter(Q(owner_pm_id=person) | Q(pa_delegates=person) | Q(project_id__in=pa_projects))
     )
-    # 前任 PM：本人任期覆盖本月的项目，以及本人担任 PA 的项目在本月的各任 PM。
+    # 前任 PM：本人任期覆盖本月的项目，以及本人担任 PA、有任期记录的项目在本月的各任 PM。
     former_owners = {person} if former_pm_project_ids(person, month) else set()
-    pa_project_ids = set(pa_projects.values_list("project_id", flat=True))
-    tenure = PmTenure(pa_project_ids, month, month)
-    for project_id in pa_project_ids:
+    pa_with_history, _ = recorded_pm_history(pa_projects.values_list("project_id", flat=True))
+    tenure = PmTenure(pa_with_history, month, month)
+    for project_id in pa_with_history:
         former_owners |= tenure.managers(project_id, month)
+    if submit and former_owners:
+        # 与提交时的负责人校验一致：已离职或非内部人员不再列为可提交的负责人。
+        former_owners = set(
+            Person.objects.filter(
+                pk__in=former_owners, status="ACTIVE", person_type="INTERNAL"
+            ).values_list("pk", flat=True)
+        )
     return (
         Person.objects.filter(
             Q(pk__in=Project.objects.filter(pm_id=person).values("pm_id"))
@@ -321,10 +333,12 @@ def submittable_months(actor, query):
 def _former_pm_month_ids(query, person, pa_projects):
     """负责人在该月做过、现已改派的项目 PM 的月份：负责人本人，或该项目 PA 可提交。"""
     own = former_pm_candidates(person)
-    pa = set(pa_projects.values_list("project_id", flat=True))
-    if not own and not pa:
+    # 没有任期记录的 PA 项目只有当前 PM，已由上面的当前 PM 条件覆盖。
+    pa, pa_pms = recorded_pm_history(pa_projects.values_list("project_id", flat=True))
+    owners = ({person} if own else set()) | pa_pms
+    if not owners:
         return []
-    months = list(query.values_list("pk", "owner_pm_id", "month"))
+    months = list(query.filter(owner_pm_id__in=owners).values_list("pk", "owner_pm_id", "month"))
     if not months:
         return []
     tenure = PmTenure(own | pa, min(row[2] for row in months), max(row[2] for row in months))
@@ -394,7 +408,7 @@ def month_detail(actor, month_id):
     except PermissionDenied:
         require_month_access(actor, month, submit=True)
         return month_result(month, None)
-    rows = list(visible_effectives(actor).filter(month=month))
+    rows = list(visible_effectives(actor, month.month).filter(month=month))
     status = ""
     _, scopes, person = month_authorization(actor)
     if person == month.owner_pm_id or (
@@ -410,7 +424,7 @@ def month_effective_targets(actor, month_id):
     month = get_object_or_404(AttendanceMonth, pk=month_id)
     require_month_access(actor, month)
     # Choices use the exact read projection, not submission authority or the current page.
-    rows = visible_effectives(actor).filter(month=month)
+    rows = visible_effectives(actor, month.month).filter(month=month)
     targets = {}
     for row in rows.values(
         "project_id",
@@ -447,7 +461,7 @@ def month_effective(actor, month_id, params):
     require_month_access(actor, month)
     offset, limit = pagination(params)
     query = (
-        visible_effectives(actor)
+        visible_effectives(actor, month.month)
         .filter(month=month)
         .select_related("person", "project", "department")
     )
