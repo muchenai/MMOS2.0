@@ -450,10 +450,20 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
             >
               <Select
                 placeholder="仅已发布模板可启用"
-                options={(data?.template_options ?? []).map(t => ({
-                  value: t.id,
-                  label: `${t.name}（${t.code} / ${t.extra === 'PUBLISHED' ? '已发布' : t.extra}）`,
-                }))}
+                options={(data?.template_options ?? []).map(t => {
+                  const statusLabel =
+                    t.extra === 'PUBLISHED'
+                      ? '已发布'
+                      : t.extra === 'DRAFT'
+                        ? '草稿'
+                        : t.extra === 'DISABLED'
+                          ? '已停用'
+                          : t.extra;
+                  return {
+                    value: t.id,
+                    label: `${t.name}（${t.code} / ${statusLabel}）`,
+                  };
+                })}
               />
             </Form.Item>
             <Form.Item
@@ -617,7 +627,7 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
                 title={
                   simResult.matched
                     ? `已命中规则：${simResult.matched_rule_name}`
-                    : '未命中任何已启用规则（UNMATCHED）'
+                    : '未命中任何已启用规则'
                 }
                 description={
                   simResult.matched

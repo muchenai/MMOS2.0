@@ -10,6 +10,7 @@ vi.mock("./api", () => ({ hrApi: {
   correctMaterialEducation: vi.fn(), materialEducationHistory: vi.fn(),
   correctMaterialProfile: vi.fn(), materialProfileHistory: vi.fn(),
   correctMaterialAttachment: vi.fn(), materialAttachmentHistory: vi.fn(),
+  revealOnboardingMaterialSensitive: vi.fn(),
 } }));
 const check = { state: "INCOMPLETE", missing_fields: ["学历证明附件"] } as const;
 const access = {
@@ -21,6 +22,7 @@ const access = {
 } satisfies NonNullable<SubmittedOnboardingMaterial["contact_correction"]>;
 const detail: SubmittedOnboardingMaterial = {
   recruitment_number: "QA-CONTACT", match_status: "已关联", match_issue: "", has_registered_binding: false,
+  can_reveal_identity: false, can_reveal_bank: false,
   material_check: { state: "INCOMPLETE", missing_fields: ["当前联系电话", "学历证明附件"] },
   submitted_at: "2026-11-18T02:00:00Z", fields: [
     { label: "当前联系电话", value: null },
@@ -290,4 +292,96 @@ it("masks sensitive identity and bank numbers and shows readable attachment link
     "href",
     "/api/v1/hr/onboarding-materials/9/attachments/bank_file/",
   );
+  expect(screen.queryByRole("button", { name: "查看完整号码" })).not.toBeInTheDocument();
+});
+
+it("Wave 1 #7: supports independent controlled reveal for identity and bank numbers and clears on intakeId switch", async () => {
+  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValue({
+    ...detail,
+    can_reveal_identity: true,
+    can_reveal_bank: false,
+    fields: [
+      { label: "证件号码", value: "5001**********1234" },
+      { label: "银行卡号", value: "****5678" },
+    ],
+    attachments: [],
+  });
+  let resolveReveal!: (value: { identity_number?: string | null; bank_account?: string | null }) => void;
+  let capturedSignal: AbortSignal | undefined;
+  vi.mocked(hrApi.revealOnboardingMaterialSensitive).mockImplementation((_id, signal) => {
+    capturedSignal = signal;
+    return new Promise((resolve) => {
+      resolveReveal = resolve;
+    });
+  });
+
+  const { rerender } = render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+  expect(await screen.findByText("****1234")).toBeInTheDocument();
+  expect(screen.getByText("****5678")).toBeInTheDocument();
+
+  // Only identity reveal button is shown because can_reveal_bank is false
+  const revealButtons = screen.getAllByRole("button", { name: "查看完整号码" });
+  expect(revealButtons).toHaveLength(1);
+  fireEvent.click(revealButtons[0]);
+  expect(hrApi.revealOnboardingMaterialSensitive).toHaveBeenCalledWith(9, expect.any(AbortSignal));
+
+  await act(async () => {
+    resolveReveal({ identity_number: "500101199901011234", bank_account: null });
+  });
+  expect(await screen.findByText("500101199901011234")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "隐藏" })).toBeInTheDocument();
+
+  // Click 隐藏 restores mask
+  fireEvent.click(screen.getByRole("button", { name: "隐藏" }));
+  expect(screen.queryByText("500101199901011234")).not.toBeInTheDocument();
+  expect(screen.getByText("****1234")).toBeInTheDocument();
+
+  // Start another reveal and switch intakeId while in-flight -> must abort and drop stale response
+  fireEvent.click(screen.getByRole("button", { name: "查看完整号码" }));
+  expect(capturedSignal?.aborted).toBe(false);
+  rerender(<SubmittedMaterialDialog intakeId={10} close={() => {}} />);
+  expect(capturedSignal?.aborted).toBe(true);
+  await act(async () => {
+    resolveReveal({ identity_number: "500101199901011234", bank_account: null });
+  });
+  expect(screen.queryByText("500101199901011234")).not.toBeInTheDocument();
+});
+
+it("Wave 1 P2-6: aborts in-flight reveal and drops stale plaintext when permissions are revoked on reload", async () => {
+  vi.mocked(hrApi.submittedOnboardingMaterial)
+    .mockResolvedValueOnce({
+      ...detail,
+      can_reveal_identity: true,
+      can_reveal_bank: false,
+      fields: [{ label: "证件号码", value: "5001**********1234" }],
+    })
+    .mockResolvedValue({
+      ...detail,
+      can_reveal_identity: false,
+      can_reveal_bank: false,
+      fields: [{ label: "证件号码", value: "5001**********1234" }],
+    });
+  let resolveReveal!: (value: { identity_number?: string | null; bank_account?: string | null }) => void;
+  let capturedSignal: AbortSignal | undefined;
+  vi.mocked(hrApi.revealOnboardingMaterialSensitive).mockImplementation((_id, signal) => {
+    capturedSignal = signal;
+    return new Promise((resolve) => {
+      resolveReveal = resolve;
+    });
+  });
+
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看完整号码" }));
+  expect(capturedSignal?.aborted).toBe(false);
+
+  act(() => {
+    window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT));
+  });
+  await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
+
+  await act(async () => {
+    resolveReveal({ identity_number: "500101199901011234", bank_account: null });
+  });
+  expect(screen.queryByText("500101199901011234")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "查看完整号码" })).not.toBeInTheDocument();
 });

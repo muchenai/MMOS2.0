@@ -1,13 +1,13 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
   Card,
   Col,
   Descriptions,
+  Drawer,
   Form,
   Input,
-  InputNumber,
   Pagination,
   Row,
   Select,
@@ -19,16 +19,35 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { createUuid } from '../../shared/api/idempotencyKey';
+import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
+import { contractDispatchApi, type ResolvedBatchPerson } from './contractDispatchApi';
+import { formatEmploymentType } from './contractPresentation';
 import {
   contractScenariosApi,
   type CrossCompanyResignDispatchOut,
   type CrossCompanyResignPreflightOut,
   type HistoricalBackfillBatchOut,
   type MissingMainContractPerson,
+  type PersonScenarioContractItem,
   type SocialSecurityConfirmation,
 } from './contractScenariosApi';
+
+const MAX_BACKFILL_PDF_BYTES = 10 * 1024 * 1024;
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = raw.indexOf(',');
+      resolve(commaIdx >= 0 ? raw.slice(commaIdx + 1) : raw);
+    };
+    reader.onerror = () => reject(new Error('读取 PDF 文件失败，请重新选择'));
+    reader.readAsDataURL(file);
+  });
+}
 
 type CrossCompanyDocPlan = CrossCompanyResignPreflightOut['termination_document'];
 type HistoricalBackfillResultRow = NonNullable<HistoricalBackfillBatchOut['results']>[number];
@@ -102,15 +121,140 @@ export function ContractSpecialScenariosTab({
     current_version_no?: number;
   }>;
 
+  // 共用员工搜索下拉 + 按人加载合同列表（杜绝手填纯数字数据库主键 ID）
+  const [personOptions, setPersonOptions] = useState<ResolvedBatchPerson[]>([]);
+  const [personSearching, setPersonSearching] = useState(false);
+  const personSearchSeqRef = useRef(0);
+  const personSearchAbortRef = useRef<AbortController | null>(null);
+
+  const [ccContracts, setCcContracts] = useState<PersonScenarioContractItem[]>([]);
+  const [ccContractsLoading, setCcContractsLoading] = useState(false);
+  const ccContractSeqRef = useRef(0);
+  const ccContractAbortRef = useRef<AbortController | null>(null);
+
+  const [bfContracts, setBfContracts] = useState<PersonScenarioContractItem[]>([]);
+  const [bfContractsLoading, setBfContractsLoading] = useState(false);
+  const bfContractSeqRef = useRef(0);
+  const bfContractAbortRef = useRef<AbortController | null>(null);
+
+  const searchPeople = useCallback(async (q: string) => {
+    personSearchAbortRef.current?.abort();
+    const controller = new AbortController();
+    personSearchAbortRef.current = controller;
+    const seq = ++personSearchSeqRef.current;
+    setPersonSearching(true);
+    try {
+      const res = await contractDispatchApi.resolvePeople(
+        { query: q.trim(), page: 1, limit: 30 },
+        controller.signal,
+      );
+      if (personSearchSeqRef.current !== seq || controller.signal.aborted) return;
+      setPersonOptions(res.matched ?? []);
+    } catch (err) {
+      if (
+        controller.signal.aborted ||
+        (err instanceof Error && err.name === 'AbortError') ||
+        personSearchSeqRef.current !== seq
+      ) {
+        return;
+      }
+      message.error(err instanceof Error ? err.message : '搜索员工失败，请重试');
+    } finally {
+      if (personSearchSeqRef.current === seq) setPersonSearching(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    personSearchAbortRef.current = controller;
+    const seq = ++personSearchSeqRef.current;
+    void contractDispatchApi
+      .resolvePeople({ query: '', page: 1, limit: 30 }, controller.signal)
+      .then(res => {
+        if (personSearchSeqRef.current !== seq || controller.signal.aborted) return;
+        setPersonOptions(res.matched ?? []);
+      })
+      .catch(() => {
+        // 初始列表加载失败时，用户仍可在输入框键入关键词重试搜索
+      });
+    return () => {
+      personSearchSeqRef.current += 1;
+      personSearchAbortRef.current?.abort();
+      ccContractSeqRef.current += 1;
+      ccContractAbortRef.current?.abort();
+      bfContractSeqRef.current += 1;
+      bfContractAbortRef.current?.abort();
+    };
+  }, []);
+
+  async function loadCcPersonContracts(personId: number | undefined) {
+    ccContractAbortRef.current?.abort();
+    const seq = ++ccContractSeqRef.current;
+    setCcContracts([]);
+    if (!personId) {
+      setCcContractsLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    ccContractAbortRef.current = controller;
+    setCcContractsLoading(true);
+    try {
+      const res = await contractScenariosApi.listPersonContracts(personId, controller.signal);
+      if (ccContractSeqRef.current !== seq || controller.signal.aborted) return;
+      setCcContracts(res.items ?? []);
+    } catch {
+      if (ccContractSeqRef.current === seq) setCcContracts([]);
+    } finally {
+      if (ccContractSeqRef.current === seq) setCcContractsLoading(false);
+    }
+  }
+
+  async function loadBfPersonContracts(personId: number | undefined) {
+    bfContractAbortRef.current?.abort();
+    const seq = ++bfContractSeqRef.current;
+    setBfContracts([]);
+    if (!personId) {
+      setBfContractsLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    bfContractAbortRef.current = controller;
+    setBfContractsLoading(true);
+    try {
+      const res = await contractScenariosApi.listPersonContracts(personId, controller.signal);
+      if (bfContractSeqRef.current !== seq || controller.signal.aborted) return;
+      setBfContracts(res.items ?? []);
+    } catch {
+      if (bfContractSeqRef.current === seq) setBfContracts([]);
+    } finally {
+      if (bfContractSeqRef.current === seq) setBfContractsLoading(false);
+    }
+  }
+
+  const personSelectOptions = personOptions.map(p => ({
+    value: p.person_id,
+    label: `${p.name}（${p.employee_no || '无工号'}${p.department_name ? ` · ${p.department_name}` : ''}）`,
+  }));
+
   // --- 1. 跨公司换签双文书 ---
   const [ccForm] = Form.useForm<CrossCompanyFormValues>();
   const [ccPlan, setCcPlan] = useState<CrossCompanyResignPreflightOut | null>(null);
+  const [ccTerminationOverrides, setCcTerminationOverrides] = useState<Record<string, string>>({});
+  const [ccNewContractOverrides, setCcNewContractOverrides] = useState<Record<string, string>>({});
   const [ccIdempotencyKey, setCcIdempotencyKey] = useState<string | null>(null);
   const [ccDispatchResult, setCcDispatchResult] = useState<CrossCompanyResignDispatchOut | null>(
     null,
   );
   const ccPreflightMut = useMutation();
   const ccDispatchMut = useMutation();
+
+  function buildNonEmptyOverrides(source: Record<string, string>): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(source)) {
+      if (v.trim() !== '') out[k] = v.trim();
+    }
+    return out;
+  }
 
   async function handleCcPreflight() {
     let values: CrossCompanyFormValues;
@@ -132,6 +276,8 @@ export function ContractSpecialScenariosTab({
           new_starts_on: values.new_starts_on,
           termination_template_id: Number(values.termination_template_id),
           new_contract_template_id: Number(values.new_contract_template_id),
+          termination_field_overrides: buildNonEmptyOverrides(ccTerminationOverrides),
+          new_contract_field_overrides: buildNonEmptyOverrides(ccNewContractOverrides),
         }),
       res => {
         setCcPlan(res);
@@ -162,6 +308,8 @@ export function ContractSpecialScenariosTab({
           new_starts_on: values.new_starts_on,
           termination_template_id: Number(values.termination_template_id),
           new_contract_template_id: Number(values.new_contract_template_id),
+          termination_field_overrides: buildNonEmptyOverrides(ccTerminationOverrides),
+          new_contract_field_overrides: buildNonEmptyOverrides(ccNewContractOverrides),
         }),
       res => {
         message.success(
@@ -169,6 +317,8 @@ export function ContractSpecialScenariosTab({
         );
         setCcDispatchResult(res);
         setCcPlan(null);
+        setCcTerminationOverrides({});
+        setCcNewContractOverrides({});
         setCcIdempotencyKey(null);
       },
     );
@@ -179,6 +329,7 @@ export function ContractSpecialScenariosTab({
   const ssReasonCode = Form.useWatch('reason_code', ssForm);
   const ssCreateMut = useMutation();
   const [ssPage, setSsPage] = useState(1);
+  const [ssDetailRow, setSsDetailRow] = useState<SocialSecurityConfirmation | null>(null);
   const loadSsList = useCallback(
     (signal: AbortSignal) =>
       contractScenariosApi.listSocialSecurityConfirmations(
@@ -203,7 +354,7 @@ export function ContractSpecialScenariosTab({
           note: values.note?.trim() ?? '',
         }),
       () => {
-        message.success('社保专项确认书已发起并独立归档');
+        message.success('社保专项确认书已登记留档');
         ssForm.resetFields();
         ssListState.reload();
       },
@@ -216,8 +367,34 @@ export function ContractSpecialScenariosTab({
   const bfCategory = Form.useWatch('contract_category', bfForm);
   const bfMut = useMutation();
   const [bfResult, setBfResult] = useState<HistoricalBackfillBatchOut | null>(null);
+  const [bfPdfFile, setBfPdfFile] = useState<File | null>(null);
+  const [bfPdfInputKey, setBfPdfInputKey] = useState(0);
 
   async function handleBackfillSubmit(values: BackfillFormValues) {
+    const cleanEmpNo = values.employee_no?.trim() ?? '';
+    if (!values.person_id && !cleanEmpNo) {
+      message.warning('请先选择员工或填写员工编号');
+      return;
+    }
+    let pdfBase64: string | null = null;
+    let pdfFilename = '';
+    if (bfPdfFile) {
+      if (!bfPdfFile.name.toLowerCase().endsWith('.pdf')) {
+        message.error('仅支持上传 PDF 格式的扫描件');
+        return;
+      }
+      if (bfPdfFile.size > MAX_BACKFILL_PDF_BYTES) {
+        message.error('PDF 扫描件大小不能超过 10MB');
+        return;
+      }
+      try {
+        pdfBase64 = await readFileAsBase64(bfPdfFile);
+        pdfFilename = bfPdfFile.name;
+      } catch (err) {
+        message.error(err instanceof Error ? err.message : '读取 PDF 扫描件失败');
+        return;
+      }
+    }
     await bfMut.run(
       () =>
         contractScenariosApi.batchBackfillHistorical({
@@ -225,7 +402,7 @@ export function ContractSpecialScenariosTab({
             {
               request_key: createUuid(),
               person_id: values.person_id ? Number(values.person_id) : null,
-              employee_no: values.employee_no?.trim() ?? '',
+              employee_no: cleanEmpNo,
               company_id: values.company_id ? Number(values.company_id) : null,
               affiliation: '',
               contract_category: values.contract_category,
@@ -239,13 +416,16 @@ export function ContractSpecialScenariosTab({
                 ? Number(values.terminates_contract_id)
                 : null,
               termination_effective_on: values.termination_effective_on || null,
-              pdf_filename: '',
+              pdf_base64: pdfBase64,
+              pdf_filename: pdfFilename,
               reason: values.reason.trim(),
             },
           ],
         }),
       res => {
         setBfResult(res);
+        setBfPdfFile(null);
+        setBfPdfInputKey(k => k + 1);
         const summaryText = `补录完成：绑定 ${res.bound_count}、待核对 ${res.pending_review_count}、去重 ${res.duplicate_count}、异常 ${res.error_count}`;
         if (res.error_count === 0) {
           message.success(summaryText);
@@ -296,12 +476,32 @@ export function ContractSpecialScenariosTab({
           : row.reason_label,
     },
     { title: '资料提交期限', dataIndex: 'material_deadline', width: 130 },
+    {
+      title: '操作',
+      fixed: 'right',
+      width: 96,
+      render: (_, row) => (
+        <Button
+          type="link"
+          size="small"
+          style={{ padding: 0 }}
+          onClick={() => setSsDetailRow(row)}
+        >
+          查看详情
+        </Button>
+      ),
+    },
   ];
 
   const missingColumns: ColumnsType<MissingMainContractPerson> = [
     { title: '姓名', dataIndex: 'name', width: 110 },
     { title: '员工编号', dataIndex: 'employee_no', width: 130, render: v => v || '—' },
-    { title: '用工类型', dataIndex: 'employment_type', width: 130 },
+    {
+      title: '用工类型',
+      dataIndex: 'employment_type',
+      width: 130,
+      render: (v: string) => formatEmploymentType(v),
+    },
     { title: '所属公司', dataIndex: 'company_name', width: 180, render: v => v || '—' },
     { title: '所属部门', dataIndex: 'department_name', width: 150, render: v => v || '—' },
     { title: '入职日期', dataIndex: 'hire_date', width: 120, render: v => v || '—' },
@@ -341,7 +541,15 @@ export function ContractSpecialScenariosTab({
     { title: '明细说明', dataIndex: 'message', width: 280 },
   ];
 
-  function renderCrossCompanyDocCard(title: string, doc: CrossCompanyDocPlan) {
+  function renderCrossCompanyDocCard(
+    title: string,
+    doc: CrossCompanyDocPlan,
+    overrides: Record<string, string>,
+    onChangeOverride: (fieldName: string, value: string) => void,
+  ) {
+    const missingFields = doc.missing_fields ?? [];
+    const extraEditableKeys = Object.keys(overrides).filter(k => !missingFields.includes(k));
+    const fieldsToEdit = [...missingFields, ...extraEditableKeys];
     return (
       <Card
         size="small"
@@ -358,7 +566,7 @@ export function ContractSpecialScenariosTab({
               : '未选择有效模板'}
           </Descriptions.Item>
           <Descriptions.Item label="缺失字段">
-            {(doc.missing_fields ?? []).length ? (doc.missing_fields ?? []).join('、') : '无'}
+            {missingFields.length ? missingFields.join('、') : '无'}
           </Descriptions.Item>
           <Descriptions.Item label="阻断原因">
             {(doc.blockers ?? []).length ? (
@@ -368,6 +576,23 @@ export function ContractSpecialScenariosTab({
             )}
           </Descriptions.Item>
         </Descriptions>
+        {fieldsToEdit.length > 0 && (
+          <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <Typography.Text strong>请补填以下缺失字段后点击「核对解除协议与新合同信息」：</Typography.Text>
+            {fieldsToEdit.map(fieldName => (
+              <div key={fieldName} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <Typography.Text style={{ fontSize: 12 }}>{fieldName}</Typography.Text>
+                <Input
+                  aria-label={`${title}-${fieldName}`}
+                  placeholder={`请填写「${fieldName}」`}
+                  value={overrides[fieldName] ?? ''}
+                  disabled={!canDispatch || ccPreflightMut.pending || ccDispatchMut.pending}
+                  onChange={e => onChangeOverride(fieldName, e.target.value)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </Card>
     );
   }
@@ -386,7 +611,7 @@ export function ContractSpecialScenariosTab({
                   type="info"
                   showIcon
                   style={{ marginBottom: 12 }}
-                  title="跨公司换签分体独立用章红线（§1.3）"
+                  title="跨公司换签分体独立用章规则"
                   description="一次提交在同一换签组下生成两份独立文书与两个独立法大大任务：原公司 A 解除协议（盖 A 公章）+ 新公司 B 新劳动合同（盖 B 公章），严禁共用公章或回退母公司公章。"
                 />
                 {ccPreflightMut.error && (
@@ -420,20 +645,44 @@ export function ContractSpecialScenariosTab({
                   <Row gutter={12}>
                     <Col xs={24} md={8}>
                       <Form.Item
-                        label="员工 ID"
+                        label="选择员工"
                         name="person_id"
-                        rules={[{ required: true, message: '请输入员工 ID' }]}
+                        rules={[{ required: true, message: '请搜索并选择员工' }]}
                       >
-                        <InputNumber min={1} style={{ width: '100%' }} />
+                        <Select
+                          aria-label="换签选择员工"
+                          showSearch
+                          filterOption={false}
+                          loading={personSearching}
+                          placeholder="输入姓名或工号搜索员工"
+                          onSearch={q => void searchPeople(q)}
+                          onChange={val => {
+                            ccForm.setFieldValue('original_contract_id', undefined);
+                            setCcTerminationOverrides({});
+                            setCcNewContractOverrides({});
+                            void loadCcPersonContracts(val);
+                          }}
+                          options={personSelectOptions}
+                        />
                       </Form.Item>
                     </Col>
                     <Col xs={24} md={8}>
                       <Form.Item
-                        label="原主合同 ID（公司 A）"
+                        label="原主合同（公司 A）"
                         name="original_contract_id"
-                        rules={[{ required: true, message: '请输入原主合同 ID' }]}
+                        rules={[{ required: true, message: '请选择原主合同' }]}
                       >
-                        <InputNumber min={1} style={{ width: '100%' }} />
+                        <Select
+                          aria-label="选择原主合同"
+                          showSearch
+                          optionFilterProp="label"
+                          loading={ccContractsLoading}
+                          placeholder="先选择员工后，下拉选择原主合同"
+                          options={ccContracts.map(c => ({
+                            value: c.id,
+                            label: c.label,
+                          }))}
+                        />
                       </Form.Item>
                     </Col>
                     <Col xs={24} md={8}>
@@ -527,12 +776,22 @@ export function ContractSpecialScenariosTab({
                         {renderCrossCompanyDocCard(
                           '文书一：原公司 A 解除协议',
                           ccPlan.termination_document,
+                          ccTerminationOverrides,
+                          (fieldName, val) => {
+                            setCcTerminationOverrides(prev => ({ ...prev, [fieldName]: val }));
+                            setCcIdempotencyKey(null);
+                          },
                         )}
                       </Col>
                       <Col xs={24} md={12}>
                         {renderCrossCompanyDocCard(
                           '文书二：新公司 B 新劳动合同',
                           ccPlan.new_contract_document,
+                          ccNewContractOverrides,
+                          (fieldName, val) => {
+                            setCcNewContractOverrides(prev => ({ ...prev, [fieldName]: val }));
+                            setCcIdempotencyKey(null);
+                          },
                         )}
                       </Col>
                     </Row>
@@ -575,7 +834,13 @@ export function ContractSpecialScenariosTab({
             label: '社保专项确认书',
             children: (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
-                <Card size="small" title="人事手动发起社保专项确认书（绝不随入职自动签发）">
+                <Card size="small" title="登记社保专项确认书留档（仅记留档台账，不触发法大大电子签）">
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    title="本功能用于在人事台账中登记并归档社保专项确认书记录（绝不随入职自动签发，亦不自动向法大大发起线上电子签署）。"
+                  />
                   {ssCreateMut.error && (
                     <Alert
                       type="error"
@@ -597,11 +862,19 @@ export function ContractSpecialScenariosTab({
                     <Row gutter={12}>
                       <Col xs={24} md={6}>
                         <Form.Item
-                          label="员工 ID"
+                          label="选择员工"
                           name="person_id"
-                          rules={[{ required: true, message: '请输入员工 ID' }]}
+                          rules={[{ required: true, message: '请搜索并选择员工' }]}
                         >
-                          <InputNumber min={1} style={{ width: '100%' }} />
+                          <Select
+                            aria-label="社保确认书选择员工"
+                            showSearch
+                            filterOption={false}
+                            loading={personSearching}
+                            placeholder="输入姓名或工号搜索员工"
+                            onSearch={q => void searchPeople(q)}
+                            options={personSelectOptions}
+                          />
                         </Form.Item>
                       </Col>
                       <Col xs={24} md={6}>
@@ -701,12 +974,12 @@ export function ContractSpecialScenariosTab({
                       loading={ssCreateMut.pending}
                       disabled={!canDispatch}
                     >
-                      发起社保专项确认书
+                      登记留档确认书
                     </Button>
                   </Form>
                 </Card>
 
-                <Card size="small" title="已发起社保专项确认书台账">
+                <Card size="small" title="已登记留档社保专项确认书台账">
                   {ssListState.error ? (
                     <ResourceState error={ssListState.error} reload={ssListState.reload} />
                   ) : (
@@ -769,7 +1042,42 @@ export function ContractSpecialScenariosTab({
                 >
                   <Row gutter={12}>
                     <Col xs={24} md={6}>
-                      <Form.Item label="员工编号" name="employee_no">
+                      <Form.Item label="选择员工（推荐）" name="person_id">
+                        <Select
+                          aria-label="补录选择员工"
+                          allowClear
+                          showSearch
+                          filterOption={false}
+                          loading={personSearching}
+                          placeholder="输入姓名或工号搜索员工"
+                          onSearch={q => void searchPeople(q)}
+                          onChange={val => {
+                            bfForm.setFieldValue('terminates_contract_id', undefined);
+                            const picked = personOptions.find(p => p.person_id === val);
+                            bfForm.setFieldValue('employee_no', picked?.employee_no ?? '');
+                            void loadBfPersonContracts(val);
+                          }}
+                          options={personSelectOptions}
+                        />
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24} md={6}>
+                      <Form.Item
+                        label="员工编号（未选员工时必填）"
+                        name="employee_no"
+                        dependencies={['person_id']}
+                        rules={[
+                          {
+                            validator: (_, val) => {
+                              const pid = bfForm.getFieldValue('person_id');
+                              if (!pid && !String(val ?? '').trim()) {
+                                return Promise.reject(new Error('请先选择员工或填写员工编号'));
+                              }
+                              return Promise.resolve();
+                            },
+                          },
+                        ]}
+                      >
                         <Input placeholder="例如 MCE00001234" />
                       </Form.Item>
                     </Col>
@@ -777,7 +1085,7 @@ export function ContractSpecialScenariosTab({
                       <Form.Item label="合同分类" name="contract_category">
                         <Select
                           options={[
-                            { value: 'MAIN', label: '主合同（MAIN）' },
+                            { value: 'MAIN', label: '主合同' },
                             { value: 'AUXILIARY', label: '附属协议（保密/竞业）' },
                             { value: 'TERMINATION', label: '纸质解除协议' },
                             { value: 'SPECIAL_CONFIRMATION', label: '专项确认书' },
@@ -833,8 +1141,19 @@ export function ContractSpecialScenariosTab({
                     {bfCategory === 'TERMINATION' && (
                       <>
                         <Col xs={24} md={6}>
-                          <Form.Item label="关联原主合同 ID" name="terminates_contract_id">
-                            <InputNumber min={1} style={{ width: '100%' }} />
+                          <Form.Item label="关联原主合同" name="terminates_contract_id">
+                            <Select
+                              aria-label="补录关联原主合同"
+                              allowClear
+                              showSearch
+                              optionFilterProp="label"
+                              loading={bfContractsLoading}
+                              placeholder="先选择员工后下拉选择原主合同"
+                              options={bfContracts.map(c => ({
+                                value: c.id,
+                                label: c.label,
+                              }))}
+                            />
                           </Form.Item>
                         </Col>
                         <Col xs={24} md={6}>
@@ -844,6 +1163,17 @@ export function ContractSpecialScenariosTab({
                         </Col>
                       </>
                     )}
+                    <Col xs={24} md={6}>
+                      <Form.Item label="合同 PDF 扫描件（可选，最大 10MB）">
+                        <input
+                          key={bfPdfInputKey}
+                          aria-label="上传历史合同PDF扫描件"
+                          type="file"
+                          accept=".pdf,application/pdf"
+                          onChange={e => setBfPdfFile(e.target.files?.[0] ?? null)}
+                        />
+                      </Form.Item>
+                    </Col>
                     <Col xs={24} md={12}>
                       <Form.Item
                         label="补录来源依据"
@@ -950,6 +1280,37 @@ export function ContractSpecialScenariosTab({
           },
         ]}
       />
+
+      <Drawer
+        open={Boolean(ssDetailRow)}
+        title={ssDetailRow ? `社保专项确认书留档详情：${ssDetailRow.person_name}` : '社保专项确认书详情'}
+        size={520}
+        onClose={() => setSsDetailRow(null)}
+        destroyOnHidden
+      >
+        {ssDetailRow && (
+          <Descriptions size="small" bordered column={1}>
+            <Descriptions.Item label="留档记录编号">#{ssDetailRow.contract_id}</Descriptions.Item>
+            <Descriptions.Item label="员工姓名">{ssDetailRow.person_name}</Descriptions.Item>
+            <Descriptions.Item label="员工编号">{ssDetailRow.employee_no || '—'}</Descriptions.Item>
+            <Descriptions.Item label="甲方签约公司">{ssDetailRow.company_name || '—'}</Descriptions.Item>
+            <Descriptions.Item label="劳动关系阶段">
+              {ssDetailRow.labor_relation_stage === 'ESTABLISHED'
+                ? '已建立劳动关系'
+                : '拟建立劳动关系'}
+            </Descriptions.Item>
+            <Descriptions.Item label="专项原因">
+              {ssDetailRow.reason_code === 'OTHER'
+                ? `${ssDetailRow.reason_label}：${ssDetailRow.other_reason_detail}`
+                : ssDetailRow.reason_label}
+            </Descriptions.Item>
+            <Descriptions.Item label="资料提交期限">{ssDetailRow.material_deadline}</Descriptions.Item>
+            <Descriptions.Item label="登记时间">
+              {formatDateTime(ssDetailRow.created_at)}
+            </Descriptions.Item>
+          </Descriptions>
+        )}
+      </Drawer>
     </div>
   );
 }

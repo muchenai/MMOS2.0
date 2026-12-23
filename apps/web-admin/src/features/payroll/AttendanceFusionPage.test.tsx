@@ -330,6 +330,181 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     expect(screen.getByText('免打卡/休息日')).toBeInTheDocument();
   });
 
+  it('Wave 1 #1: caps daily hours at 8h and translates all Feishu English status/check results in fusion drawer', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/api/v1/payroll/attendance-fusion/overview') {
+        return Promise.resolve(
+          ok({
+            month: '2026-11',
+            cycle_id: 2,
+            status: 'FUSED',
+            version: 1,
+            required_work_days: '21.00',
+            calendar_ready: true,
+            calendar_missing_days: [],
+            last_precheck_at: '2026-12-04T09:00:00+08:00',
+            blocking_issue_count: 0,
+            warning_issue_count: 0,
+            baseline_frozen_at: '2026-12-04T09:10:00+08:00',
+            baseline_mode: 'MANUAL',
+            pending_late_review_count: 0,
+            sealed_at: null,
+            fusion_generated_at: '2026-12-08T10:00:00+08:00',
+            fusion_row_count: 1,
+            latest_push: null,
+            latest_functional_import: null,
+            can_manage: true,
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/precheck/issues') {
+        return Promise.resolve(
+          ok({
+            month: '2026-11',
+            cycle_status: 'FUSED',
+            run_seq: 1,
+            last_precheck_at: '2026-12-04T09:00:00+08:00',
+            blocking_count: 0,
+            warning_count: 0,
+            normal_count: 0,
+            groups: [],
+            items: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/baseline/diff') {
+        return Promise.resolve(
+          ok({
+            month: '2026-11',
+            baseline_frozen: true,
+            baseline_frozen_at: '2026-12-04T09:10:00+08:00',
+            added_count: 0,
+            removed_count: 0,
+            modified_count: 0,
+            unchanged_count: 0,
+            total_count: 0,
+            pending_late_changes: [],
+            items: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/functional/imports') {
+        return Promise.resolve(ok({ items: [] }));
+      }
+      return Promise.resolve(
+        ok({
+          month: '2026-11',
+          cycle_status: 'FUSED',
+          total: 1,
+          offset: 0,
+          limit: 20,
+          items: [
+            {
+              id: 2,
+              person_id: 11,
+              employee_no: 'MCE32009',
+              person_name: '考勤翻译测试',
+              employment_status: 'EMPLOYED',
+              department_name: '运营部',
+              position_name: '运营专员',
+              salary_line: 'FUNCTIONAL',
+              line_segments: [],
+              required_work_days: '21.00',
+              project_attendance_days: '0.000',
+              discarded_project_attendance_days: '0.000',
+              feishu_workday_days: '17.000',
+              feishu_overtime_hours: '0.000',
+              converted_overtime_days: '0.0000',
+              total_attendance_days: '17.0000',
+              effective_overtime_days: '0.0000',
+              leave_annual_days: '0.000',
+              leave_comp_off_days: '0.000',
+              leave_sick_days: '0.000',
+              leave_personal_days: '0.000',
+              leave_statutory_days: '0.000',
+              leave_other_days: '0.000',
+              project_performance_amount: '0.00',
+              project_extra_amount: '0.00',
+              cross_line_reward_retained: false,
+              functional_source: 'FEISHU_API',
+              project_details: [],
+              feishu_details: {
+                source: 'FEISHU_API',
+                daily: [
+                  {
+                    date: '2026-11-01',
+                    status: 'SeriousLate',
+                    values: { hours: '9.848', check_in_result: 'SeriousLate', check_out_result: 'Normal' },
+                  },
+                  {
+                    date: '2026-11-02',
+                    status: 'NotSigned',
+                    values: { hours: '7.500', check_in_result: 'NotSigned', check_out_result: 'Lack' },
+                  },
+                  {
+                    date: '2026-11-03',
+                    status: 'Todo',
+                    values: { check_in_result: 'Todo', check_out_result: 'Todo' },
+                  },
+                  {
+                    date: '2026-11-04',
+                    status: 'Outside',
+                    values: { hours: '8.000', check_in_result: 'Outside', check_out_result: 'Normal' },
+                  },
+                  {
+                    date: '2026-11-05',
+                    status: 'Holiday',
+                    values: { check_in_result: 'NoNeedCheck', check_out_result: 'NoNeedCheck' },
+                  },
+                  {
+                    date: '2026-11-06',
+                    status: 'Lack',
+                    values: { check_in_result: 'Lack' },
+                  },
+                  {
+                    date: '2026-11-07',
+                    status: 'BusinessTrip',
+                    values: { hours: '   ', note: '  ', check_in_result: '', check_out_result: 'OnDuty' },
+                  },
+                  {
+                    date: '2026-11-08',
+                    status: 'Invalid',
+                    values: { check_out_result: 'Invalid' },
+                  },
+                ],
+                overtimes: [],
+                leaves: [],
+              },
+              anomaly_flags: [],
+              diff_status: 'UNCHANGED',
+              updated_at: '2026-12-08T10:00:00Z',
+            },
+          ],
+        }),
+      );
+    });
+
+    render(<AttendanceFusionPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: '月度考勤汇总表' }));
+    await waitFor(() => expect(screen.getByText('考勤翻译测试')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '下钻明细' }));
+
+    expect(await screen.findByText('严重迟到（不二次扣减）')).toBeInTheDocument();
+    expect(screen.getByText('未打卡')).toBeInTheDocument();
+    expect(screen.getAllByText('待打卡').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('外勤打卡')).toBeInTheDocument();
+    expect(screen.getByText('节假日')).toBeInTheDocument();
+    expect(screen.getByText('免打卡/休息日')).toBeInTheDocument();
+    expect(screen.getByText('缺卡（不二次扣减）')).toBeInTheDocument();
+    expect(screen.getByText('缺卡')).toBeInTheDocument();
+    expect(screen.getByText('出差')).toBeInTheDocument();
+    expect(screen.getByText('出勤')).toBeInTheDocument();
+    expect(screen.getAllByText('无效').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('8 小时').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('7.5 小时')).toBeInTheDocument();
+    expect(screen.queryByText(/SeriousLate|NotSigned|NoNeedCheck|9\.848|Outside|Holiday|BusinessTrip|OnDuty|Invalid|\bTodo\b|\bLack\b/)).not.toBeInTheDocument();
+  });
+
   function mockEmptyFusion() {
     get.mockImplementation((path: string) => {
       if (path === '/api/v1/payroll/attendance-fusion/overview') {

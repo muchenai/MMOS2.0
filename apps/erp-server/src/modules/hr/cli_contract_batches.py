@@ -70,6 +70,11 @@ class ContractSigningUrlInput(StrictSchema):
     contract_id: PositiveId
 
 
+class ContractBatchItemActionInput(StrictSchema):
+    batch_id: PositiveId
+    item_id: PositiveId
+
+
 ContractBatchPreflightCliInput = strict_input_from(
     "ContractBatchPreflightCliInput",
     ContractBatchPreflightIn,
@@ -159,6 +164,26 @@ SPECS: tuple[OperationSpec, ...] = (
         title_zh="查询单个合同批量发送批次及逐人明细",
     ),
     write_spec(
+        "hr.contract-batches.items.retry",
+        "hr:contract-batch:dispatch",
+        ContractBatchItemActionInput,
+        ContractDispatchBatchDetailOut,
+        f"POST {_PREFIX}contract-batches/{{batch_id}}/items/{{item_id}}/retry",
+        domain="hr",
+        group="hr",
+        title_zh="对批量发单中明确失败且未建任务的明细执行受控单条重试",
+    ),
+    write_spec(
+        "hr.contract-batches.items.rollback-source",
+        "hr:contract-batch:dispatch",
+        ContractBatchItemActionInput,
+        ContractDispatchBatchDetailOut,
+        f"POST {_PREFIX}contract-batches/{{batch_id}}/items/{{item_id}}/rollback-source",
+        domain="hr",
+        group="hr",
+        title_zh="将失败发单明细关联的实习留任或兼职申请安全退回可重发状态",
+    ),
+    write_spec(
         "hr.contracts.claim-external-fadada",
         "hr:contract-batch:dispatch",
         ExternalFadadaClaimCliInput,
@@ -240,6 +265,14 @@ def handle_write(actor, command_id: str, params: dict):
     if command_id == "hr.contract-batches.dispatch":
         out = services.dispatch_contract_batch(actor, params)
         return {"batch_id": out["id"]}, out
+    if command_id == "hr.contract-batches.items.retry":
+        out = services.retry_contract_batch_item(actor, params["batch_id"], params["item_id"])
+        return {"batch_id": out["id"]}, out
+    if command_id == "hr.contract-batches.items.rollback-source":
+        out = services.rollback_contract_batch_item_source(
+            actor, params["batch_id"], params["item_id"]
+        )
+        return {"batch_id": out["id"]}, out
     if command_id == "hr.contracts.claim-external-fadada":
         out = services.claim_external_fadada_contract(actor, params)
         return {
@@ -261,7 +294,11 @@ def handle_write_result(actor, command_id: str, reference: dict):
     from . import services
     from .models import EmploymentContract
 
-    if command_id == "hr.contract-batches.dispatch":
+    if command_id in {
+        "hr.contract-batches.dispatch",
+        "hr.contract-batches.items.retry",
+        "hr.contract-batches.items.rollback-source",
+    }:
         return services.get_contract_batch_detail(actor, reference["batch_id"])
     if command_id == "hr.contracts.claim-external-fadada":
         contract = EmploymentContract.objects.filter(pk=reference["contract_id"]).first()

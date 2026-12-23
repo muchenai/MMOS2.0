@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Checkbox, Drawer, Form, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Checkbox, Drawer, Form, Input, Modal, Pagination, Select, Space, Table, Tag, Typography } from "antd";
 import { ClampedCellText } from "@mmos/ui";
 import { createUuid } from "../../shared/api/idempotencyKey";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -9,7 +9,7 @@ import { hrApi, type HistoricalContractDraft, type HistoricalContractRow } from 
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { executionLabels } from "./contractExecution";
-import { contractScenariosApi } from "./contractScenariosApi";
+import { contractScenariosApi, type PersonScenarioContractItem } from "./contractScenariosApi";
 
 const pageSize = 25;
 
@@ -278,8 +278,11 @@ function HistoricalContractForm({ close, saved, editing }: {
   const [file, setFile] = useState<File>();
   const [requestKey] = useState(createUuid);
   const [companyOptions, setCompanyOptions] = useState<Array<{ id: number; name: string }>>([]);
+  const [personContracts, setPersonContracts] = useState<PersonScenarioContractItem[]>([]);
+  const [contractsLoading, setContractsLoading] = useState(false);
   const [form] = Form.useForm<Values>();
   const termType = Form.useWatch("term_type", form);
+  const watchedPersonId = Form.useWatch("person_id", form);
   useEffect(() => {
     const controller = new AbortController();
     void contractScenariosApi
@@ -292,6 +295,43 @@ function HistoricalContractForm({ close, saved, editing }: {
       });
     return () => controller.abort();
   }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadContracts() {
+      let targetPid: number | undefined = typeof watchedPersonId === "number" ? watchedPersonId : undefined;
+      if (!targetPid && editing) {
+        const keyword = (editing.employee_no || editing.person_name || "").trim();
+        if (keyword) {
+          try {
+            const matched = await hrApi.historicalContractPeople(keyword, controller.signal);
+            const exact =
+              matched.find(p => editing.employee_no && p.label.includes(editing.employee_no)) ??
+              matched.find(p => p.label.includes(editing.person_name));
+            targetPid = exact?.id;
+          } catch {
+            // 静默降级
+          }
+        }
+      }
+      if (!targetPid || controller.signal.aborted) {
+        if (!controller.signal.aborted) setPersonContracts([]);
+        return;
+      }
+      setContractsLoading(true);
+      try {
+        const res = await contractScenariosApi.listPersonContracts(targetPid, controller.signal);
+        if (!controller.signal.aborted) {
+          setPersonContracts((res.items ?? []).filter(item => item.id !== editing?.id));
+        }
+      } catch {
+        if (!controller.signal.aborted) setPersonContracts([]);
+      } finally {
+        if (!controller.signal.aborted) setContractsLoading(false);
+      }
+    }
+    void loadContracts();
+    return () => controller.abort();
+  }, [watchedPersonId, editing]);
   const loadPeople = useCallback((signal: AbortSignal) =>
     editing ? Promise.resolve([]) : hrApi.historicalContractPeople(search, signal), [search, editing]);
   const initialSignedTime = editing?.signed_at ? formatDateTime(editing.signed_at).replace(" ", "T") : "";
@@ -342,12 +382,17 @@ function HistoricalContractForm({ close, saved, editing }: {
       {editing ? <Form.Item label="关联人员">{editing.person_name}</Form.Item> : <Form.Item label="关联人员" name="person_id" rules={[{ required: true, message: "请选择人员" }]}>
         <Select aria-label="关联人员" showSearch={{ filterOption: false, onSearch: setSearch }}
           placeholder="搜索姓名或员工编号" loading={people.loading}
+          onChange={() => {
+            setPersonContracts([]);
+            form.setFieldValue("replaces_contract_id", undefined);
+            form.setFieldValue("terminates_contract_id", undefined);
+          }}
           options={people.data?.map(item => ({ value: item.id, label: item.label }))} />
       </Form.Item>}
       <Form.Item label="合同类型" name="contract_type"><Input maxLength={100} /></Form.Item>
       <Form.Item label="合同分类" name="contract_category">
         <Select allowClear placeholder="按类型自动识别" options={[
-          { value: "MAIN", label: "主合同（MAIN）" },
+          { value: "MAIN", label: "主合同" },
           { value: "AUXILIARY", label: "附属协议（保密/竞业）" },
           { value: "TERMINATION", label: "解除协议" },
           { value: "SPECIAL_CONFIRMATION", label: "专项确认书" },
@@ -365,14 +410,40 @@ function HistoricalContractForm({ close, saved, editing }: {
         <Form.Item label="合同形式" name="contract_form"><Input maxLength={100} /></Form.Item>
         <Form.Item label="归属" name="affiliation"><Input maxLength={200} /></Form.Item>
       </Space>
-      <Space wrap>
-        <Form.Item label="替换原主合同 ID" name="replaces_contract_id">
-          <InputNumber min={1} placeholder="新签衔接旧主合同 ID" />
-        </Form.Item>
-        <Form.Item label="解除原主合同 ID" name="terminates_contract_id">
-          <InputNumber min={1} placeholder="解除协议对应原主合同 ID" />
-        </Form.Item>
-      </Space>
+      <Form.Item label="替换原主合同（可选）" name="replaces_contract_id">
+        <Select
+          aria-label="替换原主合同"
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          loading={contractsLoading}
+          placeholder="先选择关联人员后，下拉选择被替换的原主合同"
+          options={[
+            ...personContracts.map(c => ({ value: c.id, label: c.label })),
+            ...(editing?.replaces_contract_id &&
+            !personContracts.some(c => c.id === editing.replaces_contract_id)
+              ? [{ value: editing.replaces_contract_id, label: `已关联原合同 #${editing.replaces_contract_id}` }]
+              : []),
+          ]}
+        />
+      </Form.Item>
+      <Form.Item label="解除原主合同（可选）" name="terminates_contract_id">
+        <Select
+          aria-label="解除原主合同"
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          loading={contractsLoading}
+          placeholder="解除协议对应的原主合同，请下拉选择"
+          options={[
+            ...personContracts.map(c => ({ value: c.id, label: c.label })),
+            ...(editing?.terminates_contract_id &&
+            !personContracts.some(c => c.id === editing.terminates_contract_id)
+              ? [{ value: editing.terminates_contract_id, label: `已关联原合同 #${editing.terminates_contract_id}` }]
+              : []),
+          ]}
+        />
+      </Form.Item>
       <Form.Item label="期限类型" name="term_type">
         <Select allowClear placeholder="待核对" options={[
           { value: "fixed", label: "固定期限" }, { value: "open_ended", label: "无固定期限" },

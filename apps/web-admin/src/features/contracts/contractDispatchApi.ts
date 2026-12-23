@@ -108,6 +108,22 @@ export const contractDispatchApi = {
       }),
     ),
 
+  retryBatchItem: (batch_id: number, item_id: number, signal?: AbortSignal) =>
+    result(
+      erpApi.POST('/api/v1/hr/contract-batches/{batch_id}/items/{item_id}/retry', {
+        params: { path: { batch_id, item_id } },
+        signal,
+      }),
+    ),
+
+  rollbackBatchItemSource: (batch_id: number, item_id: number, signal?: AbortSignal) =>
+    result(
+      erpApi.POST('/api/v1/hr/contract-batches/{batch_id}/items/{item_id}/rollback-source', {
+        params: { path: { batch_id, item_id } },
+        signal,
+      }),
+    ),
+
   claimExternalFadada: (body: ExternalFadadaClaimBody, signal?: AbortSignal) =>
     result(erpApi.POST('/api/v1/hr/contracts/claim-external-fadada', { body, signal })),
 

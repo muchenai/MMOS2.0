@@ -552,3 +552,46 @@ it("normalizes legacy persisted overview tab key to 基础信息 and persists �
   expect(await screen.findByRole("region", { name: "应聘与项目" })).toBeVisible();
   expect(screen.getByRole("tab", { name: "应聘与项目" })).toHaveAttribute("aria-selected", "true");
 });
+
+it("Wave 1 #8: renders onboarding material status without duplicated 资料 prefix", async () => {
+  for (const [materialsState, expectedLabel] of [
+    ["COMPLETE", "资料完整"],
+    ["INCOMPLETE", "资料不全"],
+    ["SUBMITTED", "已提交"],
+    [null, "待本人提交"],
+  ] as const) {
+    api.candidateDetail.mockResolvedValueOnce({
+      ...candidate,
+      can_issue_material_link: materialsState === null,
+      material_intake_id: null,
+      detail_groups: candidate.detail_groups.map((group) =>
+        group.key === "onboarding"
+          ? {
+              ...group,
+              fields: [
+                ...group.fields.filter((f) => f.key !== "onboarding_summary"),
+                {
+                  key: "onboarding_summary",
+                  label: "入职摘要",
+                  value: materialsState ? { materials: materialsState } : {},
+                  source_value: null,
+                  redacted: false,
+                  source_field: false,
+                },
+              ],
+            }
+          : group,
+      ),
+    });
+    const { unmount } = render(
+      <AppProviders>
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <CandidateDetailPage id={42} navigate={vi.fn()} />
+        </ConfigProvider>
+      </AppProviders>,
+    );
+    expect(await screen.findByText(new RegExp(expectedLabel))).toBeVisible();
+    expect(screen.queryByText(/资料资料/)).not.toBeInTheDocument();
+    unmount();
+  }
+});

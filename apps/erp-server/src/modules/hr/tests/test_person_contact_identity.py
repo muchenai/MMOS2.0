@@ -520,11 +520,11 @@ def test_all_five_business_flows_and_dossier_read_authoritative_values(
     denied_dossier = person_dossier(reviewer_user, no_intake_person.pk)
     assert denied_dossier["state"] == "NOT_CONNECTED"
 
-    # With hr.view_person_sensitive_profile: backfills authoritative identity_number
+    # With hr.view_person_sensitive_profile: default dossier returns masked identity_number only
     grant_operation(reviewer_person, "hr.view_person_sensitive_profile", "all")
     allowed_dossier = person_dossier(reviewer_user, no_intake_person.pk)
     assert allowed_dossier["state"] == "AVAILABLE"
-    assert allowed_dossier["values"]["identity_number"] == "500101199304047777"
+    assert allowed_dossier["values"]["identity_number"] == "**************7777"
 
 
 def test_sync_person_identity_from_hr_and_registration_and_correction_hooks(

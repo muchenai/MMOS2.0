@@ -139,12 +139,12 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
       </ConfigProvider>,
     );
 
-    expect(await screen.findByText('跨公司换签分体独立用章红线（§1.3）')).toBeVisible();
+    expect(await screen.findByText('跨公司换签分体独立用章规则')).toBeVisible();
     expect(screen.getByRole('button', { name: '核对解除协议与新合同信息' })).toBeVisible();
 
     // Switch to 社保专项确认书 tab
     fireEvent.click(screen.getByRole('tab', { name: '社保专项确认书' }));
-    expect(await screen.findByText(/人事手动发起社保专项确认书/)).toBeVisible();
+    expect(await screen.findByText(/登记社保专项确认书留档/)).toBeVisible();
     expect(screen.queryByLabelText('其他原因具体说明')).not.toBeInTheDocument();
 
     // Select OTHER reason -> dynamic required detail input appears
@@ -154,9 +154,12 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     expect(await screen.findByLabelText('其他原因具体说明')).toBeVisible();
 
     // Attempt submit without other_reason_detail -> validation blocks API call
-    fireEvent.click(screen.getByRole('button', { name: '发起社保专项确认书' }));
+    fireEvent.click(screen.getByRole('button', { name: '登记留档确认书' }));
     expect(await screen.findByText('选择「其他原因」时必须填写具体说明')).toBeVisible();
-    expect(post).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalledWith(
+      '/api/v1/hr/contract-scenarios/social-security-confirmations',
+      expect.anything(),
+    );
   });
 
   it('TC-13: PM part-time exception submission dialog submits to HR review and has no dispatch/seal actions', async () => {
@@ -303,10 +306,10 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     // Open Person A and type mobile & ID
     fireEvent.click(reviewButtons[0]!);
     const drawerA = await screen.findByRole('dialog');
-    fireEvent.change(within(drawerA).getByPlaceholderText('11 位手机号'), {
+    fireEvent.change(within(drawerA).getByPlaceholderText('输入新手机号或留空沿用已留存号码'), {
       target: { value: '13800001111' },
     });
-    fireEvent.change(within(drawerA).getByPlaceholderText('身份证号码'), {
+    fireEvent.change(within(drawerA).getByPlaceholderText('输入新身份证号或留空沿用已留存证件号'), {
       target: { value: '500101199901011111' },
     });
 
@@ -316,8 +319,8 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
 
     fireEvent.click(reviewButtons[1]!);
     const drawerB = await screen.findByRole('dialog');
-    expect(within(drawerB).getByPlaceholderText('11 位手机号')).toHaveValue('');
-    expect(within(drawerB).getByPlaceholderText('身份证号码')).toHaveValue('');
+    expect(within(drawerB).getByPlaceholderText('输入新手机号或留空沿用已留存号码')).toHaveValue('');
+    expect(within(drawerB).getByPlaceholderText('输入新身份证号或留空沿用已留存证件号')).toHaveValue('');
 
     // Switch to REJECT -> submit ONLY decision & review_note (no identity/company/salary keys)
     fireEvent.click(within(drawerB).getByLabelText('驳回提报'));
@@ -356,10 +359,73 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
           }),
         );
       }
+      if (url === '/api/v1/hr/contract-scenarios/people/{person_id}/contracts') {
+        return Promise.resolve(
+          ok({
+            person_id: 5,
+            total: 2,
+            items: [
+              {
+                id: 88,
+                contract_type: '全职劳动合同',
+                contract_category: 'MAIN',
+                contract_category_label: '主合同',
+                company_id: 1,
+                company_name: '重庆沐晨人工智能科技有限公司',
+                starts_on: '2025-01-01',
+                ends_on: '2028-01-01',
+                state: 'archived',
+                state_label: '已归档',
+                is_main: true,
+                label: '全职劳动合同｜主合同｜重庆沐晨人工智能科技有限公司｜2025-01-01 ~ 2028-01-01｜已归档',
+              },
+              {
+                id: 89,
+                contract_type: '全职劳动合同',
+                contract_category: 'MAIN',
+                contract_category_label: '主合同',
+                company_id: 1,
+                company_name: '重庆沐晨人工智能科技有限公司',
+                starts_on: '2026-01-01',
+                ends_on: '2029-01-01',
+                state: 'archived',
+                state_label: '已归档',
+                is_main: true,
+                label: '全职劳动合同｜主合同｜重庆沐晨人工智能科技有限公司｜2026-01-01 ~ 2029-01-01｜已归档',
+              },
+            ],
+          }),
+        );
+      }
       return Promise.resolve(ok({ total: 0, offset: 0, limit: 20, items: [] }));
     });
 
     post.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-batches/resolve-people') {
+        return Promise.resolve(
+          ok({
+            matched: [
+              {
+                person_id: 5,
+                employee_no: 'MCE-5',
+                name: '王换签',
+                company_id: 1,
+                company_name: '重庆沐晨人工智能科技有限公司',
+                department_name: '数据交付部',
+                position_name: '工程师',
+                employment_type: 'FULL_TIME',
+                employment_status: 'EMPLOYED',
+              },
+            ],
+            ambiguous: [],
+            unmatched: [],
+            duplicate_count: 0,
+            total: 1,
+            page: 1,
+            page_size: 30,
+          }),
+        );
+      }
       if (url === '/api/v1/hr/contract-scenarios/cross-company-resign/preflight') {
         return Promise.resolve(
           ok({
@@ -459,9 +525,17 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
       </ConfigProvider>,
     );
 
-    // Fill cross-company resign form
-    fireEvent.change(await screen.findByLabelText('员工 ID'), { target: { value: '5' } });
-    fireEvent.change(screen.getByLabelText('原主合同 ID（公司 A）'), { target: { value: '88' } });
+    // Fill cross-company resign form via searchable employee & contract selectors
+    fireEvent.mouseDown(await screen.findByLabelText('换签选择员工'));
+    fireEvent.click(await screen.findByText(/王换签（MCE-5/));
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(
+        '/api/v1/hr/contract-scenarios/people/{person_id}/contracts',
+        expect.anything(),
+      ),
+    );
+    fireEvent.mouseDown(screen.getByLabelText('选择原主合同'));
+    fireEvent.click(await screen.findByText(/2025-01-01 ~ 2028-01-01/));
     fireEvent.mouseDown(screen.getByLabelText('新合同甲方公司（公司 B）'));
     fireEvent.click(await screen.findByText('成都橙晨数据科技有限公司'));
     fireEvent.change(screen.getByLabelText('新合同生效日（旧约于前一日止）'), {
@@ -481,7 +555,8 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     expect(screen.getByText('B公司新劳动合同模板（v3）')).toBeVisible();
 
     // Changing any field clears stale plan & disables confirm dispatch
-    fireEvent.change(screen.getByLabelText('原主合同 ID（公司 A）'), { target: { value: '89' } });
+    fireEvent.mouseDown(screen.getByLabelText('选择原主合同'));
+    fireEvent.click(await screen.findByText(/2026-01-01 ~ 2029-01-01/));
     await waitFor(() =>
       expect(screen.queryByText('文书一：原公司 A 解除协议')).not.toBeInTheDocument(),
     );
@@ -498,6 +573,9 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
 
     // Switch to historical backfill tab and verify per-row error & pending_review rendering
     fireEvent.click(screen.getByRole('tab', { name: '纸质扫描与历史补录' }));
+    fireEvent.change(await screen.findByPlaceholderText('例如 MCE00001234'), {
+      target: { value: 'MCE-5' },
+    });
     fireEvent.change(await screen.findByLabelText('补录来源依据'), {
       target: { value: '纸质档整理补录' },
     });
@@ -557,9 +635,69 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
           }),
         );
       }
+      if (url === '/api/v1/hr/contract-scenarios/people/{person_id}/contracts') {
+        return Promise.resolve(
+          ok({
+            person_id: 5,
+            total: 1,
+            items: [
+              {
+                id: 88,
+                contract_type: '全职劳动合同',
+                contract_category: 'MAIN',
+                contract_category_label: '主合同',
+                company_id: 1,
+                company_name: '重庆沐晨人工智能科技有限公司',
+                starts_on: '2025-01-01',
+                ends_on: '2028-01-01',
+                state: 'archived',
+                state_label: '已归档',
+                is_main: true,
+                label: '全职劳动合同｜主合同｜重庆沐晨人工智能科技有限公司｜2025-01-01 ~ 2028-01-01｜已归档',
+              },
+            ],
+          }),
+        );
+      }
       return Promise.resolve(ok({ total: 0, offset: 0, limit: 20, items: [] }));
     });
     post.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-batches/resolve-people') {
+        return Promise.resolve(
+          ok({
+            matched: [
+              {
+                person_id: 5,
+                employee_no: 'MCE-5',
+                name: '王换签',
+                company_id: 1,
+                company_name: '重庆沐晨人工智能科技有限公司',
+                department_name: '数据交付部',
+                position_name: '工程师',
+                employment_type: 'FULL_TIME',
+                employment_status: 'EMPLOYED',
+              },
+              {
+                person_id: 6,
+                employee_no: 'MCE-6',
+                name: '赵换签',
+                company_id: 1,
+                company_name: '重庆沐晨人工智能科技有限公司',
+                department_name: '数据交付部',
+                position_name: '工程师',
+                employment_type: 'FULL_TIME',
+                employment_status: 'EMPLOYED',
+              },
+            ],
+            ambiguous: [],
+            unmatched: [],
+            duplicate_count: 0,
+            total: 2,
+            page: 1,
+            page_size: 30,
+          }),
+        );
+      }
       if (url === '/api/v1/hr/contract-scenarios/cross-company-resign/preflight') {
         preflightCalls += 1;
         if (preflightCalls === 1) {
@@ -622,12 +760,23 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
 
     // 1) Clicking preflight on empty form handles validation rejection cleanly without API call
     fireEvent.click(await screen.findByRole('button', { name: '核对解除协议与新合同信息' }));
-    expect(await screen.findByText('请输入员工 ID')).toBeVisible();
-    expect(post).not.toHaveBeenCalled();
+    expect(await screen.findByText('请搜索并选择员工')).toBeVisible();
+    expect(post).not.toHaveBeenCalledWith(
+      '/api/v1/hr/contract-scenarios/cross-company-resign/preflight',
+      expect.anything(),
+    );
 
     // 2) Fill form -> first preflight succeeds -> confirm button enabled
-    fireEvent.change(screen.getByLabelText('员工 ID'), { target: { value: '5' } });
-    fireEvent.change(screen.getByLabelText('原主合同 ID（公司 A）'), { target: { value: '88' } });
+    fireEvent.mouseDown(screen.getByLabelText('换签选择员工'));
+    fireEvent.click(await screen.findByText(/王换签（MCE-5/));
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(
+        '/api/v1/hr/contract-scenarios/people/{person_id}/contracts',
+        expect.anything(),
+      ),
+    );
+    fireEvent.mouseDown(screen.getByLabelText('选择原主合同'));
+    fireEvent.click(await screen.findByText(/2025-01-01 ~ 2028-01-01/));
     fireEvent.mouseDown(screen.getByLabelText('新合同甲方公司（公司 B）'));
     fireEvent.click(await screen.findByText('成都橙晨数据科技有限公司'));
     fireEvent.change(screen.getByLabelText('新合同生效日（旧约于前一日止）'), {
@@ -650,7 +799,8 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     expect(screen.queryByText('文书一：原公司 A 解除协议')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '确认发起跨公司双文书' })).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText('员工 ID'), { target: { value: '6' } });
+    fireEvent.mouseDown(screen.getByLabelText('换签选择员工'));
+    fireEvent.click(await screen.findByText(/赵换签（MCE-6/));
     await waitFor(() =>
       expect(screen.queryByText('主体签章配置失效')).not.toBeInTheDocument(),
     );

@@ -9,6 +9,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Popconfirm,
   Select,
   Space,
   Spin,
@@ -148,6 +149,7 @@ export function ContractTemplatesTab({
     items: TemplateFieldMappingItem[];
   } | null>(null);
   const saveMut = useMutation();
+  const [publishingVersionId, setPublishingVersionId] = useState<number | null>(null);
 
   const detailMappings = (() => {
     const ver = detailState.data?.current_version;
@@ -319,6 +321,27 @@ export function ContractTemplatesTab({
         listState.reload();
       },
     );
+  }
+
+  async function handlePublishVersion(templateId: number, version: ContractTemplateVersion) {
+    setPublishingVersionId(version.id);
+    try {
+      await saveMut.run(
+        () =>
+          contractTemplatesApi.updateTemplate(templateId, {
+            current_version_id: version.id,
+            status: 'PUBLISHED',
+            change_note: `将 v${version.version_no} 发布为当前生效版本`,
+          }),
+        () => {
+          message.success(`已将 v${version.version_no} 发布为当前生效版本`);
+          listState.reload();
+          detailState.reload();
+        },
+      );
+    } finally {
+      setPublishingVersionId(prev => (prev === version.id ? null : prev));
+    }
   }
 
   async function handleUploadVersionSubmit() {
@@ -1147,9 +1170,26 @@ export function ContractTemplatesTab({
                   {
                     title: '操作',
                     fixed: 'right',
-                    width: 190,
+                    width: 280,
                     render: (_, v) => (
                       <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
+                        {canManage && v.id !== detailState.data?.current_version_id && (
+                          <Popconfirm
+                            title={`确认将 v${v.version_no} 发布为当前生效版本？`}
+                            description="切换后新发起的合同将使用该版本底稿，不影响已签署的历史合同。"
+                            okText="确认发布"
+                            cancelText="取消"
+                            onConfirm={() => void handlePublishVersion(detailState.data!.id, v)}
+                          >
+                            <Button
+                              type="link"
+                              size="small"
+                              loading={saveMut.pending && publishingVersionId === v.id}
+                            >
+                              发布为当前版本
+                            </Button>
+                          </Popconfirm>
+                        )}
                         <Button
                           type="link"
                           size="small"

@@ -101,7 +101,7 @@ it('HXFP-153/172/175: 展示计算原值、失败保留截至时间与历史批�
   expect(await screen.findByText('最近一次读取失败，保留上次成功数据')).toBeVisible();
   expect(screen.getAllByText(/飞书考勤时长字段未映射/).length).toBeGreaterThanOrEqual(2);
   expect(screen.queryByText(/attendance_duration_unmapped/)).toBeNull();
-  expect(screen.getAllByText(/0\.125（原值 0\.125125）/).length).toBeGreaterThanOrEqual(2);
+  expect(screen.getAllByText(/0\.125 天（原值 0\.125125 天）/).length).toBeGreaterThanOrEqual(2);
   expect(screen.getByText(/每月3日自动读取 · 3日原始快照/)).toBeVisible();
   expect(screen.getByText('2 天')).toBeVisible();
   expect(screen.getByText('正常')).toBeVisible();
@@ -321,7 +321,64 @@ it('renders full monthly attendance summary fields and multi-segment punch locat
   expect(screen.queryByText('加班时长')).not.toBeInTheDocument();
   expect(screen.getAllByText('1 次')).toHaveLength(3);
   expect(screen.getByText('0 天')).toBeVisible();
-  expect(screen.getByText(/第1段.*渝中办公室.*第2段.*早退.*工时 7\.500 小时.*下午提前签退/)).toBeVisible();
+  expect(screen.getByText(/第1段.*渝中办公室.*第2段.*早退.*工时 7\.5 小时.*下午提前签退/)).toBeVisible();
+});
+
+it('Wave 1 #4: cleans trailing zeros, shows units, suppresses equal raw values and hides duplicate 实际出勤天数', async () => {
+  vi.mocked(hrApi.personAttendance).mockResolvedValue({
+    can_refresh: false,
+    state: 'AVAILABLE',
+    month: '2026-11',
+    total_hours: '176.000',
+    total_days: '22.000',
+    raw_total_hours: '176',
+    raw_total_days: '22',
+    summary: {
+      actual_days: '22.000',
+      required_days: '22',
+      leave_days: '0',
+      overtime_hours: '0',
+      absent_days: '0.000',
+    },
+    read_at: '2026-12-03T03:00:00+08:00',
+    source: 'FEISHU_PERSONAL_ATTENDANCE',
+    failure_reason: null,
+    last_attempt_at: '2026-12-03T03:00:00+08:00',
+    last_success_at: '2026-12-03T03:00:00+08:00',
+    daily: [
+      {
+        date: '2026-11-01',
+        status: 'Normal',
+        values: { hours: '8.000' },
+      },
+    ],
+    history: [
+      {
+        read_at: '2026-12-03T03:00:00+08:00',
+        total_hours: '176.000',
+        total_days: '22.000',
+        raw_total_hours: '176',
+        raw_total_days: '22',
+        source: 'FEISHU_PERSONAL_ATTENDANCE',
+        read_mode: 'PREVIOUS_MONTH',
+        version: 1,
+        state: 'SUCCESS',
+        is_original_snapshot: true,
+        failure_reason: null,
+        daily: [],
+      },
+    ],
+  });
+
+  render(<PersonAttendanceRecords personId={7} />);
+  expect(await screen.findAllByText('176 小时')).toHaveLength(2);
+  expect(screen.getAllByText('22 天').length).toBeGreaterThanOrEqual(2);
+  expect(screen.queryByText(/原值/)).not.toBeInTheDocument();
+  expect(screen.queryByText('176.000')).not.toBeInTheDocument();
+  expect(screen.queryByText('22.000')).not.toBeInTheDocument();
+  expect(screen.queryByText(/0\.000/)).not.toBeInTheDocument();
+  expect(screen.queryByText('实际出勤天数')).not.toBeInTheDocument();
+  expect(screen.getByText('工时 8 小时')).toBeVisible();
 });
 
 it('always displays 月度请假天数 and 月度加班总时长 with 0 defaults and non-zero values', async () => {

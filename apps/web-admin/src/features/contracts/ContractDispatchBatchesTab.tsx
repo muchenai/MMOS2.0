@@ -4,6 +4,7 @@ import {
   Button,
   Descriptions,
   Drawer,
+  Popconfirm,
   Select,
   Table,
   Tag,
@@ -18,6 +19,7 @@ import {
   type ContractDispatchBatchItem,
   type ContractDispatchBatchSummary,
 } from './contractDispatchApi';
+import { formatDeliveryErrorReason } from './contractPresentation';
 
 const ENTRY_LABELS: Record<string, string> = {
   ONBOARDING_LIST: '入职清单',
@@ -57,6 +59,9 @@ export function ContractDispatchBatchesTab({
   const [itemStatusFilter, setItemStatusFilter] = useState<string | undefined>();
   const signingUrlMut = useMutation();
   const [copyingContractId, setCopyingContractId] = useState<number | null>(null);
+  const retryItemMut = useMutation();
+  const rollbackSourceMut = useMutation();
+  const [busyItemId, setBusyItemId] = useState<number | null>(null);
 
   const loadList = useCallback(
     (signal: AbortSignal) =>
@@ -107,6 +112,44 @@ export function ContractDispatchBatchesTab({
       );
     } finally {
       setCopyingContractId(null);
+    }
+  }
+
+  async function handleRetryItem(item: ContractDispatchBatchItem) {
+    if (!detailBatchId) return;
+    setBusyItemId(item.id);
+    retryItemMut.reset();
+    rollbackSourceMut.reset();
+    try {
+      await retryItemMut.run(
+        () => contractDispatchApi.retryBatchItem(detailBatchId, item.id),
+        () => {
+          message.success(`已重新提交「${item.person_name || '该人员'}」的发单任务`);
+          detailState.reload();
+          listState.reload();
+        },
+      );
+    } finally {
+      setBusyItemId(prev => (prev === item.id ? null : prev));
+    }
+  }
+
+  async function handleRollbackSource(item: ContractDispatchBatchItem) {
+    if (!detailBatchId) return;
+    setBusyItemId(item.id);
+    retryItemMut.reset();
+    rollbackSourceMut.reset();
+    try {
+      await rollbackSourceMut.run(
+        () => contractDispatchApi.rollbackBatchItemSource(detailBatchId, item.id),
+        () => {
+          message.success('已将关联原申请退回可重发状态，可前往原列表重新发起批量发送');
+          detailState.reload();
+          listState.reload();
+        },
+      );
+    } finally {
+      setBusyItemId(prev => (prev === item.id ? null : prev));
     }
   }
 
@@ -225,6 +268,8 @@ export function ContractDispatchBatchesTab({
                     type="link"
                     size="small"
                     onClick={() => {
+                      retryItemMut.reset();
+                      rollbackSourceMut.reset();
                       setItemStatusFilter(undefined);
                       setDetailBatchId(row.id);
                     }}
@@ -242,7 +287,11 @@ export function ContractDispatchBatchesTab({
         open={detailBatchId !== null}
         title={detailBatchId ? `批量发合同明细 · 批次 #${detailBatchId}` : '批次明细'}
         size="large"
-        onClose={() => setDetailBatchId(null)}
+        onClose={() => {
+          retryItemMut.reset();
+          rollbackSourceMut.reset();
+          setDetailBatchId(null);
+        }}
         destroyOnHidden
         extra={
           <Button onClick={detailState.reload} loading={detailState.loading}>
@@ -290,6 +339,25 @@ export function ContractDispatchBatchesTab({
               </Typography.Text>
             </div>
 
+            {retryItemMut.error && (
+              <Alert
+                type="error"
+                showIcon
+                title={retryItemMut.error.message}
+                closable
+                onClose={retryItemMut.reset}
+              />
+            )}
+            {rollbackSourceMut.error && (
+              <Alert
+                type="error"
+                showIcon
+                title={rollbackSourceMut.error.message}
+                closable
+                onClose={rollbackSourceMut.reset}
+              />
+            )}
+
             <Table<ContractDispatchBatchItem>
               bordered
               size="small"
@@ -334,29 +402,70 @@ export function ContractDispatchBatchesTab({
                   title: '原因 / 备注',
                   width: 220,
                   render: (_, row) =>
-                    row.error_message || row.template_switch_reason || '—',
+                    row.error_message ||
+                    row.template_switch_reason ||
+                    formatDeliveryErrorReason(row.error_code, row.error_message),
                 },
                 {
                   title: '操作',
                   key: 'actions',
                   fixed: 'right',
-                  width: 130,
-                  render: (_, row) => (
-                    <div style={{ display: 'inline-flex', whiteSpace: 'nowrap' }}>
-                      {canDispatch && row.can_get_signing_url && row.contract_id ? (
-                        <Button
-                          type="link"
-                          size="small"
-                          loading={copyingContractId === row.contract_id}
-                          onClick={() => void handleCopySigningUrl(row.contract_id!)}
-                        >
-                          复制催签链接
-                        </Button>
-                      ) : (
-                        <Typography.Text type="secondary">—</Typography.Text>
-                      )}
-                    </div>
-                  ),
+                  width: 220,
+                  render: (_, row) => {
+                    const hasSigningUrl = Boolean(
+                      canDispatch && row.can_get_signing_url && row.contract_id,
+                    );
+                    const hasRetry = Boolean(canDispatch && row.can_retry);
+                    const hasRollback = Boolean(canDispatch && row.can_rollback_source);
+                    if (!hasSigningUrl && !hasRetry && !hasRollback) {
+                      return <Typography.Text type="secondary">—</Typography.Text>;
+                    }
+                    return (
+                      <div style={{ display: 'inline-flex', gap: 6, whiteSpace: 'nowrap' }}>
+                        {hasSigningUrl && (
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{ padding: 0 }}
+                            loading={copyingContractId === row.contract_id}
+                            onClick={() => void handleCopySigningUrl(row.contract_id!)}
+                          >
+                            复制催签链接
+                          </Button>
+                        )}
+                        {hasRetry && (
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{ padding: 0 }}
+                            loading={retryItemMut.pending && busyItemId === row.id}
+                            onClick={() => void handleRetryItem(row)}
+                          >
+                            重试发单
+                          </Button>
+                        )}
+                        {hasRollback && (
+                          <Popconfirm
+                            title="确认退回原申请重发？"
+                            description="将把关联的实习留任或兼职申请退回待发单状态，并作废当前失败的待发记录。"
+                            okText="确认退回"
+                            cancelText="取消"
+                            onConfirm={() => void handleRollbackSource(row)}
+                          >
+                            <Button
+                              type="link"
+                              size="small"
+                              danger
+                              style={{ padding: 0 }}
+                              loading={rollbackSourceMut.pending && busyItemId === row.id}
+                            >
+                              退回原申请
+                            </Button>
+                          </Popconfirm>
+                        )}
+                      </div>
+                    );
+                  },
                 },
               ]}
             />

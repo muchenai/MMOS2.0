@@ -175,6 +175,116 @@ def list_contract_scenario_options(actor) -> dict[str, Any]:
     return {"companies": companies, "templates": templates}
 
 
+_CONTRACT_CATEGORY_LABELS: dict[str, str] = {
+    "MAIN": "主合同",
+    "AUXILIARY": "附属协议",
+    "TERMINATION": "解除协议",
+    "SPECIAL_CONFIRMATION": "专项确认书",
+    "RESIGNATION_CONFIRMATION": "离职确认单",
+}
+
+_CONTRACT_STATE_LABELS: dict[str, str] = {
+    "archived": "已归档",
+    "signed": "已签署",
+    "launched": "已发送待签",
+    "signing": "签署中",
+    "launch_pending": "排队发送中",
+    "launching": "发送中",
+    "failed": "发送失败",
+    "needs_review": "待人工核对",
+    "superseded": "已替换",
+    "terminated": "已解除",
+    "cancelled": "已作废",
+    "draft": "草稿",
+}
+
+
+def list_person_contracts_for_scenarios(actor, person_id: int) -> dict[str, Any]:
+    """按人员返回其名下有效合同下拉选项（杜绝前端手填主键 ID）。"""
+
+    if not (
+        permits_contract_template_action(actor, "hr.dispatch_contracts")
+        or permits_contract_action(actor, "hr.view_employmentcontract")
+        or permits_contract_action(actor, "hr.add_employmentcontract")
+        or permits_contract_action(actor, "hr.change_employmentcontract")
+    ):
+        raise PermissionDenied
+    visible_people_qs, _ = _visible_people_scope_and_qs(actor, allow_contract_view_fallback=True)
+    _assert_person_visible(visible_people_qs, person_id)
+
+    rows = list(
+        EmploymentContract.objects.filter(
+            status="ACTIVE",
+            details__person_id=person_id,
+        ).order_by("-pk")
+    )
+    company_ids: set[int] = set()
+    for c in rows:
+        det = c.details if isinstance(c.details, dict) else {}
+        cid = det.get("company_id")
+        if isinstance(cid, int):
+            company_ids.add(cid)
+    company_names = (
+        dict(
+            Organization.objects.filter(pk__in=company_ids).values_list(
+                "organization_id", "organization_name"
+            )
+        )
+        if company_ids
+        else {}
+    )
+
+    items: list[dict[str, Any]] = []
+    for c in rows:
+        det = c.details if isinstance(c.details, dict) else {}
+        cid = det.get("company_id") if isinstance(det.get("company_id"), int) else None
+        company_name = (
+            (company_names.get(cid) if cid is not None else "")
+            or str(det.get("signing_company") or det.get("affiliation") or "")
+        ).strip()
+        ctype = str(det.get("contract_type") or "合同").strip()
+        category = (
+            str(det.get("contract_category") or ("MAIN" if is_main_contract(det) else "AUXILIARY"))
+            .strip()
+            .upper()
+        )
+        category_label = _CONTRACT_CATEGORY_LABELS.get(category, category)
+        starts_on = str(det.get("starts_on") or "").strip()
+        ends_on = str(det.get("ends_on") or "").strip()
+        state = str(det.get("state") or det.get("signing_status") or "").strip()
+        state_label = _CONTRACT_STATE_LABELS.get(state, state or "有效")
+        date_span = (
+            f"{starts_on} ~ {ends_on}"
+            if starts_on and ends_on
+            else (starts_on or ends_on or "未填期限")
+        )
+        label_parts = [
+            p for p in (ctype, category_label, company_name, date_span, state_label) if p
+        ]
+        items.append(
+            {
+                "id": c.pk,
+                "contract_type": ctype,
+                "contract_category": category,
+                "contract_category_label": category_label,
+                "company_id": cid,
+                "company_name": company_name,
+                "starts_on": starts_on,
+                "ends_on": ends_on,
+                "state": state,
+                "state_label": state_label,
+                "is_main": bool(is_main_contract(det)),
+                "label": "｜".join(label_parts),
+            }
+        )
+
+    return {
+        "person_id": person_id,
+        "total": len(items),
+        "items": items,
+    }
+
+
 # ---------------------------------------------------------------------------
 # 1. 跨公司换签双文书（TC-16，§1.2/1.3/6.3）
 # ---------------------------------------------------------------------------

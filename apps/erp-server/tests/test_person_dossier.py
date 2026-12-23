@@ -347,3 +347,121 @@ def test_person_permissions_require_the_original_verified_intake(
     assert r.client.get(file_path).status_code == 403
     person = r.client.get(f"/api/v1/hr/people/{r.peer.pk}").json()
     assert "核对后测试支行" not in repr(person) and file_path not in repr(person)
+
+
+def test_sensitive_dossier_reveal_requires_permission_keeps_detail_masked_and_audits(
+    roster, settings
+):
+    from cryptography.fernet import Fernet
+
+    from modules.audit.models import BusinessOperation
+    from modules.integration.models import FeishuPersonnelSourceSnapshot
+    from modules.payroll import services as payroll_services
+
+    r = roster
+    settings.PAYROLL_IDENTITY_ENCRYPTION_KEYS = {"v1": Fernet.generate_key().decode()}
+    settings.PAYROLL_IDENTITY_ACTIVE_KEY = "v1"
+    settings.PAYROLL_IDENTITY_LOOKUP_KEY = "k" * 40
+    settings.FEISHU_PERSONNEL_SOURCE = {
+        "fields": {
+            "身份证号": "fld_id_card",
+            "港澳通行证": "fld_return_permit",
+            "台胞证": "fld_taiwan_permit",
+            "护照号": "fld_passport",
+        }
+    }
+
+    intake = bound_intake(r.peer, r.actor)
+    intake.materials["identity_number"] = "500101199001010001"
+    intake.save(update_fields=["materials"])
+    payroll_services.save_person_identity(
+        person_id=r.peer.pk,
+        id_number="500101199001014865",
+        actor=r.actor,
+    )
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=r.peer,
+        employee_no_snapshot=r.peer.employee_no,
+        source_record_id="rec_peer_reveal",
+        snapshot={
+            "身份证号": "500101199001010002",
+            "港澳通行证": "H12348888",
+            "台胞证": "01237777",
+            "护照号": "E99886666",
+        },
+        mapped_field_count=4,
+        mapping_digest="a" * 64,
+        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+        last_success_at=timezone.now(),
+    )
+
+    reveal_path = f"/api/v1/hr/people/{r.peer.pk}/dossier/sensitive/reveal"
+    outsider_reveal_path = f"/api/v1/hr/people/{r.outsider.pk}/dossier/sensitive/reveal"
+
+    # 1. PM / ordinary viewer without hr.view_person_sensitive_profile -> 403
+    grant_operation(r.person, "hr.view_people", "department")
+    grant_operation(r.person, "hr.review_onboarding_materials", "all")
+    grant_operation(r.person, "annotation.view_project", "all")
+    assert r.client.post(reveal_path).status_code == 403
+    assert not BusinessOperation.objects.filter(
+        action="hr.person_sensitive_dossier_revealed"
+    ).exists()
+
+    # 2. Scoped HR (department only) calling outsider -> 403
+    grant_operation(r.person, "hr.view_person_sensitive_profile", "department")
+    assert r.client.post(outsider_reveal_path).status_code == 403
+    assert not BusinessOperation.objects.filter(
+        action="hr.person_sensitive_dossier_revealed"
+    ).exists()
+
+    # 3. Default GET person detail / feishu_source MUST remain masked (no plaintext leaked)
+    detail_resp = r.client.get(f"/api/v1/hr/people/{r.peer.pk}")
+    assert detail_resp.status_code == 200
+    detail_json = detail_resp.json()
+    assert detail_json["dossier"]["values"]["identity_number"] == "**************4865"
+    feishu_fields = {f["name"]: f["value"] for f in detail_json["feishu_source"]["fields"]}
+    assert feishu_fields["身份证号"] == "**************0002"
+    assert feishu_fields["港澳通行证"] == "*****8888"
+    assert feishu_fields["台胞证"] == "****7777"
+    assert feishu_fields["护照号"] == "*****6666"
+    serialized_detail = repr(detail_json)
+    for plain in (
+        "500101199001014865",
+        "500101199001010001",
+        "500101199001010002",
+        "H12348888",
+        "01237777",
+        "E99886666",
+    ):
+        assert plain not in serialized_detail
+
+    # 4. Authorized HR POST reveal -> 200 with full numbers, no-store headers, and clean audit
+    reveal_resp = r.client.post(reveal_path)
+    assert reveal_resp.status_code == 200
+    assert reveal_resp["Cache-Control"] == "private, no-store"
+    assert reveal_resp["X-Content-Type-Options"] == "nosniff"
+    assert reveal_resp.json() == {
+        "identity_number": "500101199001014865",
+        "identity_card_number": "500101199001014865",
+        "return_permit_number": "H12348888",
+        "taiwan_permit_number": "01237777",
+        "passport_number": "E99886666",
+    }
+
+    audit = BusinessOperation.objects.get(
+        action="hr.person_sensitive_dossier_revealed",
+        object_type="person",
+        object_id=str(r.peer.pk),
+    )
+    assert audit.after == {
+        "fields": [
+            "identity_card_number",
+            "identity_number",
+            "passport_number",
+            "return_permit_number",
+            "taiwan_permit_number",
+        ]
+    }
+    audit_dump = repr({"before": audit.before, "after": audit.after})
+    for plain in ("500101199001014865", "H12348888", "01237777", "E99886666"):
+        assert plain not in audit_dump

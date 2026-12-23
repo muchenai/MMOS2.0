@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PersonnelAttachmentLink } from './PersonnelAttachmentLink';
 import { Alert, Button, Descriptions, Space, Spin, Table, Tag, Typography } from 'antd';
 import type { Schema } from '../projects/api';
+import { hrApi } from './api';
 import { personnelSourceValue } from './personnelSourceValues';
 import { payrollApi, type PayrollPersonProfileSummaryOut } from '../payroll/api';
 import { socialSecurityApi, type PersonSocialSecuritySummaryOut } from '../payroll/socialSecurityApi';
@@ -43,11 +44,38 @@ type BankAccountView = {
   source_details?: Schema['PersonBankAccountView']['source_details'];
 };
 
+const BANK_PLACEHOLDER_VALUES = new Set(['待接入', '待核对', '暂无', '暂无资料', '暂无附件', '—', '']);
+
+function isRealBankValue(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '' && !BANK_PLACEHOLDER_VALUES.has(value.trim());
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException && error.name === 'AbortError')
+    || (error instanceof Error && error.name === 'AbortError')
+  );
+}
+
 function valueWithState(value: ReactNode, hasValue: boolean, emptyLabel: string) {
   return <Space size={6} wrap>
     {hasValue ? <span>{value}</span> : <Typography.Text type="secondary">—</Typography.Text>}
     <Tag color={hasValue ? 'green' : undefined}>{hasValue ? '已提供' : emptyLabel}</Tag>
   </Space>;
+}
+
+function collectSourceAttachments(account: BankAccountView): Schema['PersonSourceAttachmentView'][] {
+  const seen = new Set<string>();
+  const files: Schema['PersonSourceAttachmentView'][] = [];
+  for (const source of account.source_details ?? []) {
+    for (const file of source.attachments ?? []) {
+      if (file.download_url && !seen.has(file.download_url)) {
+        seen.add(file.download_url);
+        files.push(file);
+      }
+    }
+  }
+  return files;
 }
 
 function formatBankSourceReference(reference: string): string {
@@ -68,14 +96,102 @@ function formatBankSourceReference(reference: string): string {
   return reference;
 }
 
-function bankDescriptions(account: BankAccountView) {
-  const items: Array<{ key: string; label: string; children: ReactNode }> = bankFields.map(([key, label]) => ({
-    key,
-    label,
-    children: key === 'attachment' && account.attachment_url
-      ? valueWithState(<Button type="link" href={account.attachment_url} target="_blank" rel="noopener noreferrer">查看银行卡附件</Button>, true, '待接入')
-      : valueWithState(account[key] ?? '待接入', Boolean(account[key]), '待接入'),
-  }));
+function BankAccountDescriptions({
+  account,
+  canReveal,
+  revealedNumbers,
+  loadingAccountId,
+  onReveal,
+  onHide,
+}: {
+  account: BankAccountView;
+  canReveal?: boolean;
+  revealedNumbers?: Record<number, string>;
+  loadingAccountId?: number | null;
+  onReveal?: (accountId: number) => void;
+  onHide?: (accountId: number) => void;
+}) {
+  const sourceAttachments = collectSourceAttachments(account);
+  const items: Array<{ key: string; label: string; children: ReactNode }> = bankFields.map(([key, label]) => {
+    if (key === 'attachment') {
+      if (account.attachment_url) {
+        return {
+          key,
+          label,
+          children: valueWithState(
+            <Button type="link" href={account.attachment_url} target="_blank" rel="noopener noreferrer">
+              查看银行卡附件
+            </Button>,
+            true,
+            '暂无附件',
+          ),
+        };
+      }
+      if (sourceAttachments.length > 0) {
+        return {
+          key,
+          label,
+          children: valueWithState(
+            <Space wrap>
+              {sourceAttachments.map(file => (
+                <PersonnelAttachmentLink key={file.download_url} file={file} />
+              ))}
+            </Space>,
+            true,
+            '暂无附件',
+          ),
+        };
+      }
+      const rawStatus = typeof account.attachment === 'string' ? account.attachment.trim() : '';
+      const neutralLabel = rawStatus && rawStatus !== '待接入' && rawStatus !== '待核对' ? rawStatus : '暂无附件';
+      return {
+        key,
+        label,
+        children: valueWithState(null, false, neutralLabel),
+      };
+    }
+
+    const rawValue = account[key];
+    const hasReal = isRealBankValue(rawValue);
+    if (key === 'account_number' && hasReal && canReveal && account.account_id != null && onReveal && onHide) {
+      const accountId = account.account_id;
+      const plain = revealedNumbers?.[accountId];
+      return {
+        key,
+        label,
+        children: <Space size={6} wrap>
+          {plain ? (
+            <Typography.Text copyable={{ text: plain }}>{plain}</Typography.Text>
+          ) : (
+            <span>{rawValue}</span>
+          )}
+          <Tag color="green">已提供</Tag>
+          {plain ? (
+            <Button key="hide" type="link" size="small" autoInsertSpace={false} onClick={() => onHide(accountId)}>
+              隐藏
+            </Button>
+          ) : (
+            <Button
+              key="reveal"
+              type="link"
+              size="small"
+              disabled={loadingAccountId === accountId}
+              onClick={() => onReveal(accountId)}
+            >
+              {loadingAccountId === accountId ? '加载中...' : '查看完整卡号'}
+            </Button>
+          )}
+        </Space>,
+      };
+    }
+
+    const emptyLabel = typeof rawValue === 'string' && rawValue.trim() ? rawValue.trim() : '待接入';
+    return {
+      key,
+      label,
+      children: valueWithState(hasReal ? rawValue : null, hasReal, emptyLabel),
+    };
+  });
   return <>
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 4 }} styles={{ label: { whiteSpace: 'nowrap' } }} items={items} />
     <Descriptions size="small" column={{ xs: 1, sm: 2 }} styles={{ label: { whiteSpace: 'nowrap' } }} items={[
@@ -104,22 +220,127 @@ function bankDescriptions(account: BankAccountView) {
   </>;
 }
 
+type BankRevealState = {
+  scopeKey: string;
+  numbers: Record<number, string>;
+  loadingAccountId: number | null;
+  error: string | null;
+};
+
+const EMPTY_BANK_REVEAL: BankRevealState = {
+  scopeKey: '',
+  numbers: {},
+  loadingAccountId: null,
+  error: null,
+};
+
 export function PersonBankPanel({
+  active = true,
   data,
   personId,
   personName,
   canChangePayrollCard = false,
+  canViewBankDetails = false,
   onCardSwitched,
 }: {
+  active?: boolean;
   data?: Schema['PersonBenefits'] | null;
   personId?: number;
   personName?: string;
   canChangePayrollCard?: boolean;
+  canViewBankDetails?: boolean;
   onCardSwitched?: () => void;
 }) {
   const [switchOpen, setSwitchOpen] = useState(false);
   const [payrollCardsState, setPayrollCardsState] = useState<{ personId: number; cards: BankAccountView[] } | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+
+  const revealScopeKey = active && canViewBankDetails && personId != null ? String(personId) : '';
+  const [prevRevealScope, setPrevRevealScope] = useState(revealScopeKey);
+  const [revealState, setRevealState] = useState<BankRevealState>(EMPTY_BANK_REVEAL);
+  const revealAbortRef = useRef<AbortController | null>(null);
+  const revealSeqRef = useRef(0);
+
+  if (prevRevealScope !== revealScopeKey) {
+    setPrevRevealScope(revealScopeKey);
+    setRevealState(EMPTY_BANK_REVEAL);
+  }
+
+  useEffect(() => {
+    revealAbortRef.current?.abort();
+    revealAbortRef.current = null;
+    revealSeqRef.current += 1;
+    return () => {
+      revealAbortRef.current?.abort();
+      revealAbortRef.current = null;
+      revealSeqRef.current += 1;
+    };
+  }, [revealScopeKey]);
+
+  const activeReveal = revealState.scopeKey === revealScopeKey ? revealState : EMPTY_BANK_REVEAL;
+
+  const handleRevealCard = async (accountId: number) => {
+    if (!revealScopeKey || personId == null) return;
+    const currentScope = revealScopeKey;
+    revealAbortRef.current?.abort();
+    const controller = new AbortController();
+    revealAbortRef.current = controller;
+    const seq = revealSeqRef.current + 1;
+    revealSeqRef.current = seq;
+    setRevealState(prev => ({
+      scopeKey: currentScope,
+      numbers: prev.scopeKey === currentScope ? prev.numbers : {},
+      loadingAccountId: accountId,
+      error: null,
+    }));
+    try {
+      const res = await hrApi.revealPersonBankAccount(personId, accountId, controller.signal);
+      if (controller.signal.aborted || revealSeqRef.current !== seq) return;
+      const plain = typeof res?.account_number === 'string' ? res.account_number.trim() : '';
+      if (!plain) {
+        setRevealState(prev => ({
+          scopeKey: currentScope,
+          numbers: prev.scopeKey === currentScope ? prev.numbers : {},
+          loadingAccountId: null,
+          error: '当前暂无可展示的完整银行卡号',
+        }));
+        return;
+      }
+      setRevealState(prev => ({
+        scopeKey: currentScope,
+        numbers: { ...(prev.scopeKey === currentScope ? prev.numbers : {}), [accountId]: plain },
+        loadingAccountId: null,
+        error: null,
+      }));
+    } catch (error) {
+      if (controller.signal.aborted || revealSeqRef.current !== seq || isAbortError(error)) return;
+      const message = error instanceof Error && error.message ? error.message : '无权查看完整银行卡号或读取失败';
+      setRevealState(prev => ({
+        scopeKey: currentScope,
+        numbers: prev.scopeKey === currentScope ? prev.numbers : {},
+        loadingAccountId: null,
+        error: message,
+      }));
+    } finally {
+      if (revealSeqRef.current === seq) {
+        if (revealAbortRef.current === controller) revealAbortRef.current = null;
+        setRevealState(prev =>
+          prev.scopeKey === currentScope && prev.loadingAccountId === accountId
+            ? { ...prev, loadingAccountId: null }
+            : prev,
+        );
+      }
+    }
+  };
+
+  const handleHideCard = (accountId: number) => {
+    setRevealState(prev => {
+      if (prev.scopeKey !== revealScopeKey) return EMPTY_BANK_REVEAL;
+      const next = { ...prev.numbers };
+      delete next[accountId];
+      return { ...prev, numbers: next, error: null };
+    });
+  };
 
   const hasHrAccounts = Boolean(data?.bank_accounts?.length);
   const shouldFetchPayrollCards = canChangePayrollCard && personId != null && !hasHrAccounts;
@@ -174,12 +395,29 @@ export function PersonBankPanel({
           </Button>
         </Space>
       )}
+      {activeReveal.error && (
+        <Alert
+          type="error"
+          showIcon
+          closable
+          onClose={() => setRevealState(prev => (prev.scopeKey === revealScopeKey ? { ...prev, error: null } : prev))}
+          title="无法查看完整银行卡号"
+          description={activeReveal.error}
+        />
+      )}
       {sortedAccounts.map((account, index) => <section className="person-benefits__bank-account" key={account.account_id ?? index}>
         <Space size={8} style={{ marginBottom: 6 }}>
           <Typography.Text type="secondary">资料来源：{account.source ?? '待接入'}</Typography.Text>
           {account.is_payroll_card && <Tag color="blue">当前发薪卡</Tag>}
         </Space>
-        {bankDescriptions(account)}
+        <BankAccountDescriptions
+          account={account}
+          canReveal={Boolean(revealScopeKey)}
+          revealedNumbers={activeReveal.numbers}
+          loadingAccountId={activeReveal.loadingAccountId}
+          onReveal={id => { void handleRevealCard(id); }}
+          onHide={handleHideCard}
+        />
         {account.reason && <Typography.Text type="warning">{account.reason}</Typography.Text>}
       </section>)}
     </Space>

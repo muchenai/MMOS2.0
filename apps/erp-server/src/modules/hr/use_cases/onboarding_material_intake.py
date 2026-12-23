@@ -34,6 +34,7 @@ from .candidate_training import (
     _training_scope,
     recruitment_number_verified,
 )
+from .formal_candidate_intake import formal_training_scope_confirmed
 from .onboarding_access import (
     can_access_submitted_bank_field,
     permits_material_review,
@@ -329,7 +330,12 @@ def _submitted_materials_for_review(actor):
         raise PermissionDenied
     return OnboardingMaterialIntake.objects.filter(
         submitted_at__isnull=False, receipt__isnull=False
-    ).select_related("receipt__candidate", "receipt__bound_person", "offer_source")
+    ).select_related(
+        "receipt__candidate",
+        "receipt__bound_person",
+        "receipt__onboarding",
+        "offer_source",
+    )
 
 
 @sensitive_variables()
@@ -401,11 +407,72 @@ def _mask_sensitive_material_value(key, value):
     return f"****{text[-4:]}"
 
 
+@sensitive_variables()
+def _can_reveal_material_sensitive(actor, intake) -> tuple[bool, bool]:
+    """按字段独立校验入职资料证件号与银行卡号的受控明文查看权限。"""
+    from ..models import Person
+
+    receipt = intake.receipt
+    if receipt is None:
+        return False, False
+
+    # 银行卡明文查看与 submitted_material_detail / can_view_intake_bank_attachment 严格同口径：
+    # 细粒度权限下统一经 can_access_submitted_bank_field（未绑定或非核验原单时严格 fail-closed）。
+    can_bank = can_access_submitted_bank_field(actor, intake, "hr.view_person_bank_details")
+
+    def _can_reveal_identity() -> bool:
+        # 若入职单和回执均绑定候选人但不一致，严格 fail-closed
+        if intake.candidate_id and receipt.candidate_id not in (None, intake.candidate_id):
+            return False
+        candidate = intake.candidate or receipt.candidate
+        offer = intake.offer_source
+        if not candidate and (intake.candidate_id or receipt.candidate_id or not offer):
+            return False
+
+        # 解析关联员工 ID：同时兼容 receipt.bound_person_id 与 receipt.onboarding.person_id
+        person_id = receipt.bound_person_id
+        if receipt.onboarding_id:
+            person_id = person_id or receipt.onboarding.person_id
+        if person_id:
+            try:
+                people_scope = iam.business_read_scope(actor, "hr.view_people")
+                sensitive_scope = iam.business_object_scope(
+                    actor, "hr.view_person_sensitive_profile"
+                )
+            except PermissionDenied:
+                return False
+            return Person.objects.filter(
+                people_scope.people_filter(), sensitive_scope.people_filter(), pk=person_id
+            ).exists()
+
+        try:
+            scope = iam.business_object_scope(actor, "hr.view_person_sensitive_profile")
+        except PermissionDenied:
+            return False
+        if scope.allow_all and not scope.deny_departments and not scope.deny_people:
+            return True
+        if intake.offer_source_id and (not offer or not offer.is_active or receipt.match_issue):
+            return False
+        if receipt.match_issue:
+            return False
+        if candidate is None or not candidate.training_department_id:
+            return False
+        if _is_formal(candidate) and (
+            not hasattr(candidate, "formal_source")
+            or not formal_training_scope_confirmed(candidate)
+        ):
+            return False
+        return bool(scope.department_allowed(candidate.training_department_id))
+
+    return _can_reveal_identity(), can_bank
+
+
 def submitted_material_detail(actor, intake_id):
     intake = read_submitted_material(actor, intake_id)
     if intake is None:
         raise HttpError(404, "未找到已提交的入职资料")
     fields = effective_material_fields(intake)
+    can_reveal_identity, can_reveal_bank = _can_reveal_material_sensitive(actor, intake)
     if iam.business_permissions_enabled():
         if can_access_submitted_bank_field(actor, intake, "hr.view_person_bank_summary"):
             for key in ("bank", "bank_branch"):
@@ -426,6 +493,8 @@ def submitted_material_detail(actor, intake_id):
         "has_registered_binding": intake.receipt.bound_person_id is not None,
         "material_check": saved_material_check(intake),
         "submitted_at": intake.submitted_at,
+        "can_reveal_identity": can_reveal_identity,
+        "can_reveal_bank": can_reveal_bank,
         "fields": [
             {
                 "label": item.label,
@@ -436,6 +505,38 @@ def submitted_material_detail(actor, intake_id):
         ],
         "attachments": readable_material_attachments(actor, intake),
     }
+
+
+@sensitive_variables()
+def reveal_submitted_material_sensitive(actor, intake_id: int) -> dict[str, str | None]:
+    """受控明文查看已提交入职资料中的证件号和/或银行卡号（按字段独立鉴权并强制审计）。"""
+    intake = read_submitted_material(actor, intake_id)
+    if intake is None:
+        raise HttpError(404, "未找到已提交的入职资料")
+    can_identity, can_bank = _can_reveal_material_sensitive(actor, intake)
+    if not can_identity and not can_bank:
+        raise PermissionDenied
+    fields = effective_material_fields(intake)
+
+    def _clean(raw: object) -> str | None:
+        if raw is None or isinstance(raw, bool):
+            return None
+        text = str(raw).strip()
+        return text or None
+
+    result: dict[str, str | None] = {
+        "identity_number": _clean(fields.get("identity_number")) if can_identity else None,
+        "bank_account": _clean(fields.get("bank_account")) if can_bank else None,
+    }
+    revealed_fields = sorted(key for key, value in result.items() if value)
+    record_business_operation(
+        actor=actor,
+        action="hr.onboarding_material_sensitive_revealed",
+        object_type="onboarding_material_intake",
+        object_id=intake.pk,
+        after={"intake_id": intake.pk, "fields": revealed_fields},
+    )
+    return result
 
 
 def _match_facts(receipt):

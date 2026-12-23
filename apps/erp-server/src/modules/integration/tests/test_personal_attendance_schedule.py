@@ -194,9 +194,9 @@ def test_auto_snapshot_survives_manual_reread_and_late_retry_never_replaces_it(
     request.refresh_from_db()
     assert request.state == "succeeded" and request.attempt_count == 2
     view = services.personal_attendance(f.actor, f.person.pk, request.month)
-    assert view["total_hours"] == "160.000"
+    assert view["total_hours"] == "160"
     original = [item for item in view["history"] if item["is_original_snapshot"]]
-    assert len(original) == 1 and original[0]["total_hours"] == "80.000"
+    assert len(original) == 1 and original[0]["total_hours"] == "80"
     assert original[0]["read_mode"] == "PREVIOUS_MONTH"
     assert FeishuPersonalAttendanceRead.objects.filter(person=f.person).count() == 3
 
@@ -413,12 +413,12 @@ def test_daily_current_month_and_third_day_previous_month_do_not_interfere(
     services.read_monthly_personal_attendance(dec_monthly_req.pk)
 
     nov_view = services.personal_attendance(f.actor, f.person.pk, date(2026, 11, 1))
-    assert nov_view["total_hours"] == "168.000"
+    assert nov_view["total_hours"] == "168"
     assert nov_view["history"][0]["read_mode"] == "PREVIOUS_MONTH"
     assert nov_view["history"][0]["is_original_snapshot"] is True
 
     dec_view = services.personal_attendance(f.actor, f.person.pk, date(2026, 12, 1))
-    assert dec_view["total_hours"] == "176.000"
+    assert dec_view["total_hours"] == "176"
     assert [item["read_mode"] for item in dec_view["history"]] == [
         "PREVIOUS_MONTH",
         "DAILY_REFRESH",

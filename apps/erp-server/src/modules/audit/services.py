@@ -466,6 +466,8 @@ BUSINESS_FIELDS = {
         "transfer_id",
         "rest_id",
         "effective_date",
+        "fields",
+        "account_id",
         "personnel_change_id",
         "change_source",
         "skipped_reason",
@@ -1095,7 +1097,12 @@ BUSINESS_ACTIONS.update({"authorization.diagnosed", "onboarding.anomaly_recipien
 
 BUSINESS_FIELDS["company_history"] = {"source_model", "source_id", "company_id", "digest", "status"}
 BUSINESS_FIELDS["project_member_permissions"] = {"version", "defaults", "members"}
-BUSINESS_FIELDS["onboarding_material_intake"] |= {"field", "attachment_version"}
+BUSINESS_FIELDS["onboarding_material_intake"] |= {
+    "field",
+    "attachment_version",
+    "intake_id",
+    "fields",
+}
 BUSINESS_ACTIONS.add("onboarding.material_attachment_corrected")
 BUSINESS_ACTIONS.add("project.member_permissions_updated")
 BUSINESS_ACTIONS.update(
@@ -1172,6 +1179,12 @@ BUSINESS_FIELDS["contract_dispatch_batch"] = {
     "skipped_count",
     "preview_fingerprint",
 }
+BUSINESS_FIELDS["contract_dispatch_batch_item"] = {
+    "batch_id",
+    "contract_id",
+    "person_id",
+    "item_status",
+}
 BUSINESS_FIELDS["intern_retention_draft"] = {
     "person_id",
     "status",
@@ -1245,11 +1258,14 @@ BUSINESS_ACTIONS.update(
         "contract_signing_entity.updated",
         "contract_signing_entity.verified",
         "contract_dispatch_batch.created",
+        "contract_dispatch_batch_item.retried",
         "contract_scenario.cross_company_resign_dispatched",
         "intern_retention_draft.created",
         "intern_retention_draft.updated",
+        "intern_retention_draft.rolled_back",
         "part_time_exception.submitted",
         "part_time_exception.reviewed",
+        "part_time_exception.rolled_back",
         "employment_contract.word_pdf_launched",
         "employment_contract.word_pdf_failed",
         "employment_contract.word_pdf_needs_review",
@@ -1269,11 +1285,13 @@ BUSINESS_ACTIONS.update(
         "certificate_application.created",
         "certificate_dispatch_batch.created",
         "certificate_record.resignation_auto_queued",
+        "certificate_record.resignation_reverified",
         "certificate_record.delivered",
         "certificate_record.delivery_failed",
         "certificate_record.delivery_result_pending",
         "certificate_record.delivery_checked",
         "certificate_record.delivery_retried",
+        "certificate_record.reverified",
         "school_document.uploaded",
         "school_document.seal_updated",
         "company_calendar.statutory_paid_saved",
@@ -2318,6 +2336,13 @@ BUSINESS_ACTIONS.update({"requirement.attachments_bound", "requirement.ocr_extra
 BUSINESS_FIELDS["requirement"].update({"file_ids", "supplement", "application_id"})
 
 BUSINESS_ACTIONS.update({"audit.exported", "project.output_configured"})
+BUSINESS_ACTIONS.update(
+    {
+        "hr.person_sensitive_dossier_revealed",
+        "hr.person_bank_account_revealed",
+        "hr.onboarding_material_sensitive_revealed",
+    }
+)
 BUSINESS_FIELDS["business_audit"] = {"count", "source"}
 
 

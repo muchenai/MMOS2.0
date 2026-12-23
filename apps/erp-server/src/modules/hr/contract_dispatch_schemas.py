@@ -146,6 +146,8 @@ class ContractDispatchBatchItemOut(Schema):
     error_message: str = ""
     template_switch_reason: str = ""
     can_get_signing_url: bool = False
+    can_retry: bool = False
+    can_rollback_source: bool = False
     created_at: datetime
     updated_at: datetime
 

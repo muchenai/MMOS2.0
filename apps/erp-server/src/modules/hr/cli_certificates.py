@@ -488,6 +488,16 @@ SPECS: tuple[OperationSpec, ...] = (
         group="hr",
         title_zh="对明确失败证明按原账号与原成品 PDF 执行受控单条重试",
     ),
+    write_spec(
+        "hr.certificate-records.reverify",
+        "hr:certificate-dispatch:write",
+        CertificateRecordIdInput,
+        CertificateRecordOut,
+        f"POST {_PREFIX}certificate-records/{{record_id}}/reverify",
+        domain="hr",
+        group="hr",
+        title_zh="对人工复核或失败证明重新核验前置条件并重新入队推送",
+    ),
     # 6. 学校三类原件（4）
     read_spec(
         "hr.school-documents.list",
@@ -808,6 +818,9 @@ def handle_write(actor, command_id: str, params: dict):
     if command_id == "hr.certificate-records.retry-delivery":
         out = services.retry_certificate_delivery(actor, params["record_id"])
         return {"record_id": out["id"]}, out
+    if command_id == "hr.certificate-records.reverify":
+        out = services.reverify_certificate_record(actor, params["record_id"])
+        return {"record_id": out["id"]}, out
     raise ValueError(f"Unknown hr certificate write: {command_id}")
 
 
@@ -885,6 +898,7 @@ def handle_write_result(actor, command_id: str, reference: dict):
     if command_id in {
         "hr.certificate-records.query-delivery",
         "hr.certificate-records.retry-delivery",
+        "hr.certificate-records.reverify",
     }:
         return services.get_certificate_record_detail(actor, reference["record_id"])
     raise ValueError(f"Unknown hr certificate write result: {command_id}")

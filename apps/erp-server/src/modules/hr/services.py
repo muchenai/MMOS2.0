@@ -173,6 +173,7 @@ from .use_cases.person_bank_accounts import (
     is_cmb_bank_name,
     person_bank_accounts,
     person_payroll_bank_cards,
+    reveal_person_bank_account,
     reveal_person_payroll_bank_card_number,
     switch_person_payroll_bank_card,
     sync_person_bank_account_from_intake,
@@ -183,6 +184,7 @@ from .use_cases.person_contact_identity import (
     scan_or_backfill_person_identities,
     sync_person_identity_from_hr,
 )
+from .use_cases.person_dossier import reveal_person_sensitive_dossier
 from .use_cases.personnel_queries import (
     person_detail,
     personnel_change_detail,
@@ -235,6 +237,14 @@ from .use_cases.work_locations import (
     prepare_person_work_location,
     save_onboarding_work_location,
 )
+
+
+def reveal_submitted_material_sensitive(actor, intake_id: int):
+    from .use_cases.onboarding_material_intake import (
+        reveal_submitted_material_sensitive as execute,
+    )
+
+    return execute(actor, intake_id)
 
 
 def personnel_source_attachment(actor, person_id, field_id, key):
@@ -1844,6 +1854,9 @@ from .use_cases.certificate_dispatch import (  # noqa: E402
     retry_certificate_delivery as retry_certificate_delivery,
 )
 from .use_cases.certificate_dispatch import (  # noqa: E402
+    reverify_certificate_record as reverify_certificate_record,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
     trigger_resignation_certificate_evaluation_api,
 )
 from .use_cases.certificate_templates import (  # noqa: E402
@@ -1927,6 +1940,12 @@ from .use_cases.contract_batch_dispatch import (  # noqa: E402
 from .use_cases.contract_batch_dispatch import (  # noqa: E402
     resolve_contract_batch_people as resolve_contract_batch_people,
 )
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    retry_contract_batch_item as retry_contract_batch_item,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    rollback_contract_batch_item_source as rollback_contract_batch_item_source,
+)
 from .use_cases.contract_company_resolution import (  # noqa: E402
     resolve_contract_company_for_event as resolve_contract_company_for_event,
 )
@@ -1959,6 +1978,9 @@ from .use_cases.contract_scenarios import (  # noqa: E402
 )
 from .use_cases.contract_scenarios import (  # noqa: E402
     list_part_time_exception_requests as list_part_time_exception_requests,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_person_contracts_for_scenarios as list_person_contracts_for_scenarios,
 )
 from .use_cases.contract_scenarios import (  # noqa: E402
     list_social_security_confirmations as list_social_security_confirmations,
@@ -2016,6 +2038,7 @@ __all__ += [
     "download_certificate_record_pdf",
     "query_certificate_delivery_status",
     "retry_certificate_delivery",
+    "reverify_certificate_record",
     "evaluate_resignation_certificate_readiness",
     "trigger_resignation_certificate_evaluation_api",
     "list_school_documents",
@@ -2034,6 +2057,7 @@ __all__ += [
     "update_intern_retention_draft",
     "submit_part_time_exception_requests",
     "list_part_time_exception_requests",
+    "list_person_contracts_for_scenarios",
     "review_part_time_exception_request",
     "batch_backfill_historical_contracts",
     "list_missing_main_contracts",
@@ -2051,6 +2075,8 @@ __all__ += [
     "claim_external_fadada_contract",
     "get_contract_signing_url",
     "resolve_contract_batch_people",
+    "retry_contract_batch_item",
+    "rollback_contract_batch_item_source",
     "process_contract_dispatch_item",
     "process_word_pdf_contract_followup",
     "request_word_pdf_contract_followup",
@@ -2108,4 +2134,7 @@ __all__ += [
     "resolve_people_contact_identities",
     "sync_person_identity_from_hr",
     "scan_or_backfill_person_identities",
+    "reveal_person_sensitive_dossier",
+    "reveal_person_bank_account",
+    "reveal_submitted_material_sensitive",
 ]

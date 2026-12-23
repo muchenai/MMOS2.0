@@ -3,11 +3,13 @@ import {
   Alert,
   Button,
   Card,
+  Collapse,
   Descriptions,
   Drawer,
   Form,
   Input,
   Modal,
+  Popconfirm,
   Select,
   Space,
   Spin,
@@ -166,8 +168,14 @@ export function CertificateTemplatesTab({
   const [uploadTarget, setUploadTarget] = useState<CertificateTemplateItem | null>(null);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadInputKey, setUploadInputKey] = useState(0);
+  const [uploadCustomMappings, setUploadCustomMappings] = useState<TemplateFieldMappingItem[]>([]);
   const [uploadForm] = Form.useForm();
   const uploadMut = useMutation();
+  const uploadPrefillSeqRef = useRef(0);
+  const uploadPrefillAbortRef = useRef<AbortController | null>(null);
+
+  // 变量速查抽屉
+  const [guideOpen, setGuideOpen] = useState(false);
 
   // 详情与配置抽屉
   const [detailId, setDetailId] = useState<number | null>(null);
@@ -186,6 +194,7 @@ export function CertificateTemplatesTab({
   } | null>(null);
   const [detailForm] = Form.useForm();
   const saveMut = useMutation();
+  const [publishingVersionId, setPublishingVersionId] = useState<number | null>(null);
 
   const currentDetailVersion = useMemo(() => {
     const d = detailState.data;
@@ -236,6 +245,8 @@ export function CertificateTemplatesTab({
       wizardPreviewAbortRef.current?.abort();
       previewReqRef.current += 1;
       previewAbortRef.current?.abort();
+      uploadPrefillSeqRef.current += 1;
+      uploadPrefillAbortRef.current?.abort();
     };
   }, []);
 
@@ -339,7 +350,7 @@ export function CertificateTemplatesTab({
         setWizardBaseplateId(created.template.baseplate_id ?? approvedSameCo?.id);
         setWizardStep(1);
         templateState.reload();
-        message.success('Step 1 体检完成，请核对字段映射并绑定同公司已核准底板');
+        message.success('底稿体检完成，请核对字段映射并绑定同公司已核准底板');
       },
     );
   }
@@ -444,6 +455,65 @@ export function CertificateTemplatesTab({
     );
   }
 
+  async function handlePublishVersion(templateId: number, version: CertificateTemplateVersion) {
+    setPublishingVersionId(version.id);
+    try {
+      await saveMut.run(
+        () =>
+          certificatesApi.updateTemplate(templateId, {
+            current_version_id: version.id,
+            status: 'PUBLISHED',
+            ...(version.baseplate_id ? { baseplate_id: version.baseplate_id } : {}),
+            change_note: `将 v${version.version_no} 发布为当前生效版本`,
+          }),
+        () => {
+          message.success(`已将 v${version.version_no} 发布为当前生效版本`);
+          templateState.reload();
+          detailState.reload();
+        },
+      );
+    } finally {
+      setPublishingVersionId(prev => (prev === version.id ? null : prev));
+    }
+  }
+
+  function openUploadVersionModal(row: CertificateTemplateItem) {
+    uploadPrefillAbortRef.current?.abort();
+    const seq = ++uploadPrefillSeqRef.current;
+    uploadForm.resetFields();
+    uploadForm.setFieldsValue({
+      baseplate_id: row.baseplate_id ?? undefined,
+      publish_immediately: false,
+      change_note: '',
+    });
+    setUploadFile(null);
+    setUploadInputKey(k => k + 1);
+    uploadMut.reset();
+    setUploadTarget(row);
+    if (detailState.data?.template.id === row.id) {
+      const curVer =
+        detailState.data.versions.find(v => v.id === detailState.data!.template.current_version_id) ??
+        detailState.data.versions[0];
+      setUploadCustomMappings(normalizeFieldMappings(curVer?.field_mappings ?? []));
+      return;
+    }
+    setUploadCustomMappings([]);
+    const controller = new AbortController();
+    uploadPrefillAbortRef.current = controller;
+    void certificatesApi
+      .getTemplate(row.id, controller.signal)
+      .then(detail => {
+        if (uploadPrefillSeqRef.current !== seq || controller.signal.aborted) return;
+        const curVer =
+          detail.versions.find(v => v.id === detail.template.current_version_id) ??
+          detail.versions[0];
+        setUploadCustomMappings(normalizeFieldMappings(curVer?.field_mappings ?? []));
+      })
+      .catch(() => {
+        // 预填失败时仍可手动新增字段配置
+      });
+  }
+
   async function handleUploadNewVersion() {
     if (!uploadTarget) return;
     const values = await uploadForm.validateFields();
@@ -455,6 +525,9 @@ export function CertificateTemplatesTab({
     fd.append('change_note', (values.change_note || '').trim());
     fd.append('publish_immediately', values.publish_immediately ? 'true' : 'false');
     if (values.baseplate_id) fd.append('baseplate_id', String(values.baseplate_id));
+    if (uploadCustomMappings.length > 0) {
+      fd.append('field_mappings_json', JSON.stringify(uploadCustomMappings));
+    }
     fd.append('file', uploadFile);
     await uploadMut.run(
       () => certificatesApi.uploadVersion(uploadTarget.id, fd),
@@ -462,6 +535,7 @@ export function CertificateTemplatesTab({
         message.success(`已上传新版 v${updated.versions[0]?.version_no ?? ''}`);
         setUploadTarget(null);
         setUploadFile(null);
+        setUploadCustomMappings([]);
         setUploadInputKey(k => k + 1);
         templateState.reload();
         if (detailId === uploadTarget.id) detailState.reload();
@@ -522,6 +596,28 @@ export function CertificateTemplatesTab({
       bp => bp.company_id === detailState.data!.template.company_id && bp.status === 'APPROVED',
     );
   }, [allBaseplates, detailState.data]);
+
+  const uploadCompanyBaseplates = useMemo(() => {
+    if (!uploadTarget) return [];
+    return allBaseplates.filter(
+      bp => bp.company_id === uploadTarget.company_id && bp.status === 'APPROVED',
+    );
+  }, [allBaseplates, uploadTarget]);
+
+  const variableGroups = useMemo(() => {
+    const groups: Record<string, Array<{ key: string; label: string; description: string; example: string }>> = {};
+    for (const v of varState.data?.items ?? []) {
+      const g = v.group_label || v.group || '通用字段';
+      if (!groups[g]) groups[g] = [];
+      groups[g].push({
+        key: v.name,
+        label: v.placeholder || `{{${v.name}}}`,
+        description: v.description,
+        example: v.mock_value,
+      });
+    }
+    return Object.entries(groups);
+  }, [varState.data]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: '100%', minWidth: 0 }}>
@@ -638,30 +734,35 @@ export function CertificateTemplatesTab({
         size="small"
         title="证明模板库（同公司 + 同类型唯一生效版本）"
         extra={
-          canManage ? (
-            <Button
-              type="primary"
-              size="small"
-              onClick={() => {
-                wizardForm.resetFields();
-                wizardForm.setFieldsValue({
-                  company_id: companyOptions[0]?.id,
-                  certificate_type: certTypes[0] ?? '在职证明',
-                });
-                setWizardStep(0);
-                setWizardFile(null);
-                setWizardDetail(null);
-                setWizardMappings([]);
-                setWizardBaseplateId(undefined);
-                setWizardInputKey(k => k + 1);
-                wizardMut.reset();
-                clearWizardPreview();
-                setWizardOpen(true);
-              }}
-            >
-              三步新建证明模板
+          <Space size={8}>
+            <Button size="small" onClick={() => setGuideOpen(true)}>
+              变量速查
             </Button>
-          ) : null
+            {canManage && (
+              <Button
+                type="primary"
+                size="small"
+                onClick={() => {
+                  wizardForm.resetFields();
+                  wizardForm.setFieldsValue({
+                    company_id: companyOptions[0]?.id,
+                    certificate_type: certTypes[0] ?? '在职证明',
+                  });
+                  setWizardStep(0);
+                  setWizardFile(null);
+                  setWizardDetail(null);
+                  setWizardMappings([]);
+                  setWizardBaseplateId(undefined);
+                  setWizardInputKey(k => k + 1);
+                  wizardMut.reset();
+                  clearWizardPreview();
+                  setWizardOpen(true);
+                }}
+              >
+                三步新建证明模板
+              </Button>
+            )}
+          </Space>
         }
       >
         <div
@@ -780,18 +881,7 @@ export function CertificateTemplatesTab({
                       <Button
                         type="link"
                         size="small"
-                        onClick={() => {
-                          uploadForm.resetFields();
-                          uploadForm.setFieldsValue({
-                            baseplate_id: row.baseplate_id ?? undefined,
-                            publish_immediately: false,
-                            change_note: '',
-                          });
-                          setUploadFile(null);
-                          setUploadInputKey(k => k + 1);
-                          uploadMut.reset();
-                          setUploadTarget(row);
-                        }}
+                        onClick={() => openUploadVersionModal(row)}
                       >
                         上传新版
                       </Button>
@@ -1042,8 +1132,13 @@ export function CertificateTemplatesTab({
       <Modal
         open={Boolean(uploadTarget)}
         destroyOnHidden
+        width={760}
         title={`上传证明模板新版：${uploadTarget?.name ?? ''}`}
-        onCancel={() => setUploadTarget(null)}
+        onCancel={() => {
+          uploadPrefillSeqRef.current += 1;
+          uploadPrefillAbortRef.current?.abort();
+          setUploadTarget(null);
+        }}
         onOk={() => void handleUploadNewVersion()}
         okText="上传新版"
         confirmLoading={uploadMut.pending}
@@ -1056,6 +1151,25 @@ export function CertificateTemplatesTab({
               type="file"
               accept=".docx"
               onChange={e => setUploadFile(e.target.files?.[0] ?? null)}
+            />
+          </Form.Item>
+          <Form.Item label="绑定同公司预盖章底板（可选，默认沿用当前底板）" name="baseplate_id">
+            <Select
+              aria-label="新版绑定预盖章底板"
+              allowClear
+              placeholder="选择同公司已核准预盖章底板"
+              options={uploadCompanyBaseplates.map(bp => ({
+                value: bp.id,
+                label: `${bp.name}（${bp.code} · ${bp.file_type}）`,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item label="证明自定义字段配置（可选）">
+            <TemplateFieldMappingsEditor
+              value={uploadCustomMappings}
+              onChange={setUploadCustomMappings}
+              lockedSystemVars={CERTIFICATE_LOCKED_SYSTEM_VARS}
+              allowApplicationSource
             />
           </Form.Item>
           <Form.Item label="修订说明" name="change_note">
@@ -1235,9 +1349,28 @@ export function CertificateTemplatesTab({
                   {
                     title: '操作',
                     fixed: 'right',
-                    width: 170,
+                    width: 280,
                     render: (_, v) => (
                       <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
+                        {canManage && v.id !== detailState.data?.template.current_version_id && (
+                          <Popconfirm
+                            title={`确认将 v${v.version_no} 发布为当前生效版本？`}
+                            description="切换后新办理的证明将使用该版本底稿，不影响已开具的历史证明。"
+                            okText="确认发布"
+                            cancelText="取消"
+                            onConfirm={() =>
+                              void handlePublishVersion(detailState.data!.template.id, v)
+                            }
+                          >
+                            <Button
+                              type="link"
+                              size="small"
+                              loading={saveMut.pending && publishingVersionId === v.id}
+                            >
+                              发布为当前版本
+                            </Button>
+                          </Popconfirm>
+                        )}
                         <Button
                           type="link"
                           size="small"
@@ -1299,6 +1432,80 @@ export function CertificateTemplatesTab({
           </div>
         )}
       </Modal>
+
+      {/* 证明标准化占位变量速查抽屉 */}
+      <Drawer
+        open={guideOpen}
+        size={640}
+        title="证明模板可用字段速查"
+        onClose={() => setGuideOpen(false)}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <Alert
+            type="info"
+            showIcon
+            title="在 Word 模板中直接写入 {{字段名}} 即可由系统自动填充"
+            description="点击右侧按钮可复制占位符到 Word 中使用；若需新增业务自定义字段，可在上传或编辑模板的「证明自定义字段」中声明。"
+          />
+          {varState.loading ? (
+            <Spin />
+          ) : varState.error ? (
+            <ResourceState error={varState.error} reload={varState.reload} />
+          ) : (
+            <Collapse
+              defaultActiveKey={variableGroups.map(([g]) => g)}
+              items={variableGroups.map(([groupName, vars]) => ({
+                key: groupName,
+                label: `${groupName}（${vars.length}）`,
+                children: (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {vars.map(v => (
+                      <div
+                        key={v.key}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: '6px 8px',
+                          borderRadius: 6,
+                          background: '#fafafa',
+                        }}
+                      >
+                        <div>
+                          <Tag color="blue">{`{{${v.key}}}`}</Tag>
+                          <Typography.Text>{v.description || v.label}</Typography.Text>
+                          {v.example && (
+                            <Typography.Text type="secondary" style={{ marginLeft: 6 }}>
+                              （示例：{v.example}）
+                            </Typography.Text>
+                          )}
+                        </div>
+                        <Button
+                          size="small"
+                          onClick={() => {
+                            const token = `{{${v.key}}}`;
+                            if (navigator.clipboard?.writeText) {
+                              void navigator.clipboard.writeText(token).then(
+                                () => message.success(`已复制 ${token}`),
+                                () => message.info(`请复制占位符：${token}`),
+                              );
+                            } else {
+                              message.info(`请复制占位符：${token}`);
+                            }
+                          }}
+                        >
+                          复制占位符
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                ),
+              }))}
+            />
+          )}
+        </div>
+      </Drawer>
     </div>
   );
 }

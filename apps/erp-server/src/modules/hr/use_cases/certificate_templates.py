@@ -215,7 +215,7 @@ def list_certificate_baseplates(
     }
     names = iam.user_display_names(uids)
     companies = list(
-        Organization.objects.filter(organization_type="COMPANY")
+        Organization.objects.filter(organization_type="COMPANY", status="ACTIVE")
         .order_by("organization_id")
         .values("organization_id", "organization_name", "organization_code")
     )

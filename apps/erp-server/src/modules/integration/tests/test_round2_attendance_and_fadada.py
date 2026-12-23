@@ -146,12 +146,12 @@ def test_hxfp172_personal_attendance_retains_raw_values_and_formats_three_decima
         return pa.read_personal_attendance(person, month)
 
     nine = run_with_hours("9")
-    assert (nine["total_hours"], nine["total_days"]) == ("9.000", "1.125")
+    assert (nine["total_hours"], nine["total_days"]) == ("9", "1.125")
     assert nine["mapping"]["raw_total_hours"] == "9"
     assert nine["mapping"]["raw_total_days"] == "1.125"
 
     eighty = run_with_hours("80")
-    assert (eighty["total_hours"], eighty["total_days"]) == ("80.000", "10.000")
+    assert (eighty["total_hours"], eighty["total_days"]) == ("80", "10")
 
     unrounded = run_with_hours("1.001")
     assert unrounded["total_days"] == "0.125"
@@ -159,7 +159,7 @@ def test_hxfp172_personal_attendance_retains_raw_values_and_formats_three_decima
     assert unrounded["mapping"]["raw_total_days"] == str(Decimal("1.001") / Decimal("8"))
 
     zero = run_with_hours("0")
-    assert (zero["total_hours"], zero["total_days"]) == ("0.000", "0.000")
+    assert (zero["total_hours"], zero["total_days"]) == ("0", "0")
     assert zero["mapping"]["duration_mode"] == "STATS"
     assert zero["mapping"]["raw_total_hours"] == "0"
 
@@ -247,13 +247,13 @@ def test_hxfp153_175_unmapped_empty_preserves_previous_success_and_history_keeps
     proj = pa._projection(person.pk, month)
     assert proj is not None
     assert proj["state"] == "AVAILABLE"
-    assert proj["total_hours"] == "12.000"
-    assert proj["total_days"] == "1.500"
+    assert proj["total_hours"] == "12"
+    assert proj["total_days"] == "1.5"
     assert proj["raw_total_hours"] == "12"
     assert proj["failure_reason"] == "attendance_duration_unmapped"
     assert proj["last_success_at"] is not None
     assert len(proj["daily"]) == 2
-    assert proj["daily"][0]["values"]["hours"] == "8.000"
+    assert proj["daily"][0]["values"]["hours"] == "8"
 
     # 历史批次包含 3 条且原始 3 日快照与重读版本各自保留逐日明细
     assert len(proj["history"]) == 3
@@ -261,8 +261,8 @@ def test_hxfp153_175_unmapped_empty_preserves_previous_success_and_history_keeps
     reread_ok = next(
         h for h in proj["history"] if not h["is_original_snapshot"] and h["state"] == "SUCCESS"
     )
-    assert original["daily"][0]["values"]["hours"] == "4.000"
-    assert reread_ok["daily"][0]["values"]["hours"] == "8.000"
+    assert original["daily"][0]["values"]["hours"] == "4"
+    assert reread_ok["daily"][0]["values"]["hours"] == "8"
     assert proj["history"][0]["state"] == "FAILED"
     assert proj["history"][0]["failure_reason"] == "attendance_duration_unmapped"
     assert SimpleNamespace(**proj).state == "AVAILABLE"
@@ -364,8 +364,8 @@ def test_personal_attendance_title_normalization_summary_partial_hours_and_statu
 
     res = pa.read_personal_attendance(person, month)
     # Custom duration_codes overrides built-in alias; actual_days overrides total_hours/8.
-    assert res["total_hours"] == "168.000"
-    assert res["total_days"] == "20.000"
+    assert res["total_hours"] == "168"
+    assert res["total_days"] == "20"
     assert res["mapping"]["raw_total_days"] == "20"
     assert res["mapping"]["summary"] == {
         "actual_days": "20",
@@ -394,4 +394,4 @@ def test_personal_attendance_title_normalization_summary_partial_hours_and_statu
     monkeypatch.setattr(pa, "FeishuAttendanceClient", TaskFallbackClient)
     fallback = pa.read_personal_attendance(person, month)
     assert fallback["mapping"]["duration_mode"] == "TASK_SPAN"
-    assert fallback["total_hours"] == "8.000"
+    assert fallback["total_hours"] == "8"

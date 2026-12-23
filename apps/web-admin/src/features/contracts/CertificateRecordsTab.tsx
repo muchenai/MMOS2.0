@@ -10,6 +10,7 @@ import {
   Select,
   Space,
   Table,
+  Tabs,
   Tag,
   Typography,
   message,
@@ -20,9 +21,12 @@ import { useMutation, useResource } from '../projects/useResource';
 import { contractDispatchApi, type ResolvedBatchPerson } from './contractDispatchApi';
 import {
   certificatesApi,
+  type CertificateApplicationItem,
   type CertificateDeliveryAttemptItem,
   type CertificateRecordItem,
+  type ResignationCertificateTriggerOut,
 } from './certificatesApi';
+import { formatDeliveryErrorReason } from './contractPresentation';
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
   NEEDS_REVIEW: { label: '人工复核', color: 'warning' },
@@ -51,6 +55,20 @@ const DEFAULT_CERTIFICATE_TYPES = [
   '线下单位接收函',
 ];
 
+const APP_APPROVAL_STATUS_META: Record<string, { label: string; color: string }> = {
+  APPROVED: { label: '审批已通过', color: 'success' },
+  PENDING: { label: '审批中', color: 'processing' },
+  REJECTED: { label: '已驳回', color: 'error' },
+  CANCELLED: { label: '已撤回', color: 'default' },
+};
+
+const APP_SOURCE_LABELS: Record<string, string> = {
+  HR_MANUAL_EVIDENCE: '人事按审批凭据登记',
+  APPROVAL_SYNC: '飞书审批同步',
+  FEISHU_APPROVAL: '飞书审批同步',
+  RESIGNATION_AUTO: '离职双条件自动触发',
+};
+
 export function CertificateRecordsTab({
   canIssue,
   onOpenBatchDispatch,
@@ -58,10 +76,13 @@ export function CertificateRecordsTab({
   canIssue: boolean;
   onOpenBatchDispatch?: () => void;
 }) {
+  const [activeSubTab, setActiveSubTab] = useState<'records' | 'applications'>('records');
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [typeFilter, setTypeFilter] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [appPage, setAppPage] = useState(1);
+  const [appTypeFilter, setAppTypeFilter] = useState('');
   const pageSize = 20;
 
   const loadList = useCallback(
@@ -79,6 +100,25 @@ export function CertificateRecordsTab({
     [statusFilter, typeFilter, search, page],
   );
   const listState = useResource(loadList, {
+    preserveDataOnReload: true,
+    refreshOnPermissionsChanged: true,
+  });
+
+  const loadApplications = useCallback(
+    (signal: AbortSignal) =>
+      canIssue
+        ? certificatesApi.listApplications(
+            {
+              ...(appTypeFilter.trim() ? { certificate_type: appTypeFilter.trim() } : {}),
+              offset: (appPage - 1) * pageSize,
+              limit: pageSize,
+            },
+            signal,
+          )
+        : Promise.resolve(null),
+    [canIssue, appTypeFilter, appPage],
+  );
+  const applicationsState = useResource(loadApplications, {
     preserveDataOnReload: true,
     refreshOnPermissionsChanged: true,
   });
@@ -104,8 +144,16 @@ export function CertificateRecordsTab({
   const queryMut = useMutation();
   const selectedQueryStatus = Form.useWatch('resolved_status', queryForm);
 
-  // 单条重试
+  // 单条重试 & 重新核验重发
   const retryMut = useMutation();
+  const reverifyMut = useMutation();
+  const [reverifyingId, setReverifyingId] = useState<number | null>(null);
+
+  // 离职证明双条件核验/触发弹窗
+  const [resignModalOpen, setResignModalOpen] = useState(false);
+  const [resignForm] = Form.useForm();
+  const resignMut = useMutation();
+  const [resignResult, setResignResult] = useState<ResignationCertificateTriggerOut | null>(null);
 
   useEffect(() => {
     return () => {
@@ -154,6 +202,7 @@ export function CertificateRecordsTab({
       created => {
         message.success(`已登记证明申请单 ${created.application_no || `#${created.id}`}`);
         setAppModalOpen(false);
+        applicationsState.reload();
       },
     );
   }
@@ -188,6 +237,52 @@ export function CertificateRecordsTab({
     );
   }
 
+  async function handleReverify(rec: CertificateRecordItem) {
+    setReverifyingId(rec.id);
+    reverifyMut.reset();
+    try {
+      await reverifyMut.run(
+        () => certificatesApi.reverifyRecord(rec.id),
+        updated => {
+          if (updated.status === 'NEEDS_REVIEW') {
+            message.warning(
+              `重新核验后仍存在待处理项：${updated.skip_or_block_reason || '请查看详情'}`,
+            );
+          } else {
+            message.success('前置条件重新核验通过，已重新入队推送');
+          }
+          if (detailRec?.id === updated.id) setDetailRec(updated);
+          listState.reload();
+        },
+      );
+    } finally {
+      setReverifyingId(prev => (prev === rec.id ? null : prev));
+    }
+  }
+
+  async function handleResignTrigger() {
+    const values = await resignForm.validateFields();
+    setResignResult(null);
+    await resignMut.run(
+      () =>
+        certificatesApi.triggerResignationEvaluation({
+          person_id: Number(values.person_id),
+        }),
+      res => {
+        setResignResult(res);
+        if (res.triggered && res.status === 'QUEUED') {
+          message.success(res.reason || '已触发离职证明推送');
+        } else if (res.status === 'NEEDS_REVIEW') {
+          message.warning(res.reason || '离职证明核验未完全通过，已更新为人工复核');
+        } else {
+          message.info(res.reason || '已完成离职证明条件核验');
+        }
+        listState.reload();
+        applicationsState.reload();
+      },
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
       <Alert
@@ -205,53 +300,68 @@ export function CertificateRecordsTab({
           justifyContent: 'space-between',
         }}
       >
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          <Input
-            aria-label="搜索员工或申请单号"
-            placeholder="搜索姓名/工号/申请单号"
-            allowClear
-            style={{ width: 220 }}
-            value={search}
-            onChange={e => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-          <Select
-            aria-label="筛选证明类型"
-            placeholder="证明类型"
-            allowClear
-            style={{ width: 140 }}
-            value={typeFilter || undefined}
-            onChange={v => {
-              setTypeFilter(v || '');
-              setPage(1);
-            }}
-            options={DEFAULT_CERTIFICATE_TYPES.map(t => ({
-              value: t,
-              label: t,
-            }))}
-          />
-          <Select
-            aria-label="筛选推送状态"
-            placeholder="推送状态"
-            allowClear
-            style={{ width: 140 }}
-            value={statusFilter}
-            onChange={v => {
-              setStatusFilter(v);
-              setPage(1);
-            }}
-            options={Object.entries(STATUS_META).map(([value, m]) => ({
-              value,
-              label: m.label,
-            }))}
-          />
-          <Button onClick={listState.reload}>刷新</Button>
-        </div>
+        {activeSubTab === 'records' ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <Input
+              aria-label="搜索员工或申请单号"
+              placeholder="搜索姓名/工号/申请单号"
+              allowClear
+              style={{ width: 220 }}
+              value={search}
+              onChange={e => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+            <Select
+              aria-label="筛选证明类型"
+              placeholder="证明类型"
+              allowClear
+              style={{ width: 140 }}
+              value={typeFilter || undefined}
+              onChange={v => {
+                setTypeFilter(v || '');
+                setPage(1);
+              }}
+              options={DEFAULT_CERTIFICATE_TYPES.map(t => ({
+                value: t,
+                label: t,
+              }))}
+            />
+            <Select
+              aria-label="筛选推送状态"
+              placeholder="推送状态"
+              allowClear
+              style={{ width: 140 }}
+              value={statusFilter}
+              onChange={v => {
+                setStatusFilter(v);
+                setPage(1);
+              }}
+              options={Object.entries(STATUS_META).map(([value, m]) => ({
+                value,
+                label: m.label,
+              }))}
+            />
+            <Button onClick={listState.reload}>刷新</Button>
+          </div>
+        ) : (
+          <div />
+        )}
 
         {canIssue && (
-          <Space>
+          <Space wrap>
+            <Button
+              onClick={() => {
+                resignForm.resetFields();
+                resignMut.reset();
+                setResignResult(null);
+                setResignModalOpen(true);
+                void searchPeople('');
+              }}
+            >
+              离职证明核验/触发
+            </Button>
             <Button
               onClick={() => {
                 appForm.resetFields();
@@ -284,114 +394,237 @@ export function CertificateRecordsTab({
           onClose={retryMut.reset}
         />
       )}
-
-      {listState.error ? (
-        <ResourceState error={listState.error} reload={listState.reload} />
-      ) : (
-        <Table<CertificateRecordItem>
-          rowKey="id"
-          size="small"
-          loading={listState.loading}
-          dataSource={listState.data?.items ?? []}
-          scroll={{ x: 'max-content' }}
-          pagination={{
-            current: page,
-            pageSize,
-            total: listState.data?.total ?? 0,
-            showSizeChanger: false,
-            onChange: setPage,
-          }}
-          locale={{ emptyText: '暂无证明办理记录' }}
-          columns={[
-            {
-              title: '员工',
-              width: 140,
-              render: (_, r) => `${r.person_name}${r.employee_no ? ` (${r.employee_no})` : ''}`,
-            },
-            { title: '证明类型', dataIndex: 'certificate_type', width: 120 },
-            { title: '归属主体', dataIndex: 'company_name', width: 190 },
-            { title: '申请单号', dataIndex: 'application_no', width: 145, render: v => v || '—' },
-            { title: '开具日期', dataIndex: 'issue_date', width: 110, render: v => v || '—' },
-            {
-              title: '投递渠道',
-              width: 95,
-              render: () => <Tag color="blue">飞书单聊</Tag>,
-            },
-            {
-              title: '状态',
-              width: 115,
-              render: (_, r) => {
-                const meta = STATUS_META[r.status] ?? { label: r.status, color: 'default' };
-                return <Tag color={meta.color}>{meta.label}</Tag>;
-              },
-            },
-            {
-              title: '飞书账号（脱敏）',
-              dataIndex: 'verified_receive_id_masked',
-              width: 140,
-              render: v => v || '—',
-            },
-            {
-              title: '消息 ID',
-              dataIndex: 'latest_message_id',
-              width: 170,
-              render: v => v || '—',
-            },
-            {
-              title: '送达时间',
-              width: 155,
-              render: (_, r) => (r.latest_sent_at ? formatDateTime(r.latest_sent_at) : '—'),
-            },
-            {
-              title: '操作',
-              fixed: 'right',
-              width: 245,
-              render: (_, r) => (
-                <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
-                  <Button type="link" size="small" onClick={() => setDetailRec(r)}>
-                    详情
-                  </Button>
-                  {r.has_pdf && (
-                    <Button
-                      type="link"
-                      size="small"
-                      href={certificatesApi.recordPdfPath(r.id)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      下载 PDF
-                    </Button>
-                  )}
-                  {r.can_query_delivery && (
-                    <Button
-                      type="link"
-                      size="small"
-                      onClick={() => {
-                        queryForm.resetFields();
-                        queryForm.setFieldsValue({ resolved_status: 'SENT' });
-                        queryMut.reset();
-                        setQueryTarget(r);
-                      }}
-                    >
-                      核查结果
-                    </Button>
-                  )}
-                  {r.can_retry && (
-                    <Button
-                      type="link"
-                      size="small"
-                      loading={retryMut.pending}
-                      onClick={() => void handleRetry(r)}
-                    >
-                      单条重试
-                    </Button>
-                  )}
-                </div>
-              ),
-            },
-          ]}
+      {reverifyMut.error && (
+        <Alert
+          type="error"
+          showIcon
+          title={reverifyMut.error.message}
+          closable
+          onClose={reverifyMut.reset}
         />
       )}
+
+      <Tabs
+        activeKey={activeSubTab}
+        onChange={k => setActiveSubTab(k as 'records' | 'applications')}
+        items={[
+          {
+            key: 'records',
+            label: `证明办理记录（${listState.data?.total ?? 0}）`,
+            children: listState.error ? (
+              <ResourceState error={listState.error} reload={listState.reload} />
+            ) : (
+              <Table<CertificateRecordItem>
+                rowKey="id"
+                size="small"
+                loading={listState.loading}
+                dataSource={listState.data?.items ?? []}
+                scroll={{ x: 'max-content' }}
+                pagination={{
+                  current: page,
+                  pageSize,
+                  total: listState.data?.total ?? 0,
+                  showSizeChanger: false,
+                  onChange: setPage,
+                }}
+                locale={{ emptyText: '暂无证明办理记录' }}
+                columns={[
+                  {
+                    title: '员工',
+                    width: 140,
+                    render: (_, r) => `${r.person_name}${r.employee_no ? ` (${r.employee_no})` : ''}`,
+                  },
+                  { title: '证明类型', dataIndex: 'certificate_type', width: 120 },
+                  { title: '归属主体', dataIndex: 'company_name', width: 190, render: v => v || '—' },
+                  { title: '申请单号', dataIndex: 'application_no', width: 145, render: v => v || '—' },
+                  { title: '开具日期', dataIndex: 'issue_date', width: 110, render: v => v || '—' },
+                  {
+                    title: '投递渠道',
+                    width: 95,
+                    render: () => <Tag color="blue">飞书单聊</Tag>,
+                  },
+                  {
+                    title: '状态',
+                    width: 115,
+                    render: (_, r) => {
+                      const meta = STATUS_META[r.status] ?? { label: r.status, color: 'default' };
+                      return <Tag color={meta.color}>{meta.label}</Tag>;
+                    },
+                  },
+                  {
+                    title: '飞书账号（脱敏）',
+                    dataIndex: 'verified_receive_id_masked',
+                    width: 140,
+                    render: v => v || '—',
+                  },
+                  {
+                    title: '消息 ID',
+                    dataIndex: 'latest_message_id',
+                    width: 170,
+                    render: v => v || '—',
+                  },
+                  {
+                    title: '送达时间',
+                    width: 155,
+                    render: (_, r) => (r.latest_sent_at ? formatDateTime(r.latest_sent_at) : '—'),
+                  },
+                  {
+                    title: '操作',
+                    fixed: 'right',
+                    width: 280,
+                    render: (_, r) => (
+                      <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
+                        <Button type="link" size="small" onClick={() => setDetailRec(r)}>
+                          详情
+                        </Button>
+                        {r.has_pdf && (
+                          <Button
+                            type="link"
+                            size="small"
+                            href={certificatesApi.recordPdfPath(r.id)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            下载 PDF
+                          </Button>
+                        )}
+                        {r.can_query_delivery && (
+                          <Button
+                            type="link"
+                            size="small"
+                            onClick={() => {
+                              queryForm.resetFields();
+                              queryForm.setFieldsValue({ resolved_status: 'SENT' });
+                              queryMut.reset();
+                              setQueryTarget(r);
+                            }}
+                          >
+                            核查结果
+                          </Button>
+                        )}
+                        {r.can_retry && (
+                          <Button
+                            type="link"
+                            size="small"
+                            loading={retryMut.pending}
+                            onClick={() => void handleRetry(r)}
+                          >
+                            单条重试
+                          </Button>
+                        )}
+                        {r.can_reverify && (
+                          <Button
+                            type="link"
+                            size="small"
+                            loading={reverifyMut.pending && reverifyingId === r.id}
+                            onClick={() => void handleReverify(r)}
+                          >
+                            重新核验并重发
+                          </Button>
+                        )}
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            ),
+          },
+          ...(canIssue
+            ? [
+                {
+                  key: 'applications',
+                  label: `证明申请记录（${applicationsState.data?.total ?? 0}）`,
+                  children: (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                        <Select
+                          aria-label="按证明类型筛选申请"
+                          placeholder="按证明类型筛选"
+                          allowClear
+                          style={{ width: 160 }}
+                          value={appTypeFilter || undefined}
+                          onChange={v => {
+                            setAppTypeFilter(v || '');
+                            setAppPage(1);
+                          }}
+                          options={DEFAULT_CERTIFICATE_TYPES.map(t => ({ value: t, label: t }))}
+                        />
+                        <Button onClick={applicationsState.reload}>刷新申请列表</Button>
+                      </div>
+                      {applicationsState.error ? (
+                        <ResourceState
+                          error={applicationsState.error}
+                          reload={applicationsState.reload}
+                        />
+                      ) : (
+                        <Table<CertificateApplicationItem>
+                          rowKey="id"
+                          size="small"
+                          loading={applicationsState.loading}
+                          dataSource={applicationsState.data?.items ?? []}
+                          scroll={{ x: 'max-content' }}
+                          pagination={{
+                            current: appPage,
+                            pageSize,
+                            total: applicationsState.data?.total ?? 0,
+                            showSizeChanger: false,
+                            onChange: setAppPage,
+                          }}
+                          locale={{ emptyText: '暂无证明申请登记记录' }}
+                          columns={[
+                            {
+                              title: '员工',
+                              width: 150,
+                              render: (_, a) =>
+                                `${a.person_name}${a.employee_no ? ` (${a.employee_no})` : ''}`,
+                            },
+                            { title: '证明类型', dataIndex: 'certificate_type', width: 120 },
+                            {
+                              title: '申请单号',
+                              dataIndex: 'application_no',
+                              width: 150,
+                              render: v => v || '—',
+                            },
+                            {
+                              title: '申请来源',
+                              dataIndex: 'source_channel',
+                              width: 160,
+                              render: (v: string) => APP_SOURCE_LABELS[v] ?? v,
+                            },
+                            {
+                              title: '审批状态',
+                              dataIndex: 'approval_status',
+                              width: 110,
+                              render: (st: string) => {
+                                const meta = APP_APPROVAL_STATUS_META[st] ?? {
+                                  label: st,
+                                  color: 'default',
+                                };
+                                return <Tag color={meta.color}>{meta.label}</Tag>;
+                              },
+                            },
+                            {
+                              title: '凭据备注',
+                              dataIndex: 'evidence_note',
+                              width: 220,
+                              render: v => v || '—',
+                            },
+                            { title: '登记人', dataIndex: 'created_by_name', width: 100 },
+                            {
+                              title: '登记时间',
+                              width: 155,
+                              render: (_, a) => formatDateTime(a.created_at),
+                            },
+                          ]}
+                        />
+                      )}
+                    </div>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
 
       {/* 办理记录与飞书投递历史抽屉 */}
       <Drawer
@@ -450,10 +683,9 @@ export function CertificateRecordsTab({
                   { title: '脱敏账号', dataIndex: 'verified_receive_id_masked', width: 135 },
                   { title: '消息 ID', dataIndex: 'feishu_message_id', width: 170, render: v => v || '—' },
                   {
-                    title: '错误码/原因',
+                    title: '失败原因',
                     width: 220,
-                    render: (_, a) =>
-                      a.error_code ? `${a.error_code}: ${a.error_message}` : '—',
+                    render: (_, a) => formatDeliveryErrorReason(a.error_code, a.error_message),
                   },
                   {
                     title: '时间',
@@ -605,6 +837,62 @@ export function CertificateRecordsTab({
           </Form.Item>
         </Form>
         {queryMut.error && <Alert type="error" showIcon title={queryMut.error.message} />}
+      </Modal>
+
+      {/* 离职证明双条件核验与触发弹窗 */}
+      <Modal
+        open={resignModalOpen}
+        destroyOnHidden
+        title="离职证明双条件核验与触发"
+        onCancel={() => {
+          if (!resignMut.pending) setResignModalOpen(false);
+        }}
+        onOk={() => void handleResignTrigger()}
+        okText="开始核验并触发"
+        confirmLoading={resignMut.pending}
+      >
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title="系统将自动核验员工是否同时满足「离职审批已通过」与「离职确认单已双签」，并在通过后开具/重发离职证明；若此前处于「人工复核」或「发送失败」，补齐模板/底板/账号后可在此重新核验放行。"
+        />
+        <Form form={resignForm} layout="vertical" disabled={resignMut.pending}>
+          <Form.Item
+            label="选择员工"
+            name="person_id"
+            rules={[{ required: true, message: '请搜索并选择员工' }]}
+          >
+            <Select
+              aria-label="选择离职核验员工"
+              showSearch
+              filterOption={false}
+              onSearch={q => void searchPeople(q)}
+              placeholder="输入姓名或工号搜索员工"
+              options={personOptions.map(p => ({
+                value: p.person_id,
+                label: `${p.name}（${p.employee_no || '无工号'}）`,
+              }))}
+            />
+          </Form.Item>
+        </Form>
+        {resignMut.error && (
+          <Alert type="error" showIcon title={resignMut.error.message} style={{ marginTop: 8 }} />
+        )}
+        {resignResult && (
+          <Alert
+            type={
+              resignResult.status === 'QUEUED' || resignResult.status === 'SENT'
+                ? 'success'
+                : resignResult.status === 'NEEDS_REVIEW'
+                  ? 'warning'
+                  : 'info'
+            }
+            showIcon
+            style={{ marginTop: 8 }}
+            title={resignResult.reason}
+          />
+        )}
       </Modal>
     </div>
   );

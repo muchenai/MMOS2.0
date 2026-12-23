@@ -2,6 +2,8 @@ import { erpApi } from '../../shared/api/client';
 import { result, type Schema } from '../projects/api';
 
 export type ContractScenarioOptions = Schema['ContractScenarioOptionsOut'];
+export type PersonScenarioContractItem = Schema['PersonScenarioContractItemOut'];
+export type PersonScenarioContractList = Schema['PersonScenarioContractListOut'];
 export type ResolveContractCompanyBody = Schema['ResolveContractCompanyIn'];
 export type ResolveContractCompanyOut = Schema['ResolveContractCompanyOut'];
 export type CrossCompanyResignPreflightBody = Schema['CrossCompanyResignPreflightIn'];
@@ -28,6 +30,14 @@ export type SocialSecurityConfirmationCreateBody = Schema['SocialSecurityConfirm
 export const contractScenariosApi = {
   options: (signal?: AbortSignal) =>
     result(erpApi.GET('/api/v1/hr/contract-scenarios/options', { signal })),
+
+  listPersonContracts: (person_id: number, signal?: AbortSignal) =>
+    result(
+      erpApi.GET('/api/v1/hr/contract-scenarios/people/{person_id}/contracts', {
+        params: { path: { person_id } },
+        signal,
+      }),
+    ),
 
   resolveCompany: (body: ResolveContractCompanyBody, signal?: AbortSignal) =>
     result(erpApi.POST('/api/v1/hr/contract-scenarios/resolve-company', { body, signal })),

@@ -122,8 +122,16 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     { key: 'basic', label: '基本资料', children: row && <PersonBasicPanel row={row} monthlyCostLabel={row.monthly_cost_label &&
       <MonthlyCostLabel key={`${id}-${row.monthly_cost_label.version}`} personId={id} record={row.monthly_cost_label}
         options={row.monthly_cost_label_options ?? []} editable={!!row.can_edit_monthly_cost_label} reload={state.reload} deny={state.deny} />} /> },
-    { key: 'dossier', label: '人员档案', children: row && <PersonDossierPanel dossier={dossier} source={source}
-      canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} navigate={navigate} /> },
+    { key: 'dossier', label: '人员档案', children: row && <PersonDossierPanel
+      key={id}
+      personId={id}
+      active={selectedTab === 'dossier'}
+      dossier={dossier}
+      source={source}
+      canViewSensitive={readSensitiveDossier}
+      canViewAttachments={readDossierAttachments}
+      navigate={navigate}
+    /> },
     ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),
     ...(row?.project_manager_history != null && hasBusinessAccess(capabilities, 'annotation.read_personnel_schedule') ? [{
       key: 'manager-history', label: '项目经理履历', children: <PersonManagerHistory entries={row.project_manager_history} />,
@@ -132,10 +140,13 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       key: 'bank',
       label: '银行资料',
       children: <PersonBankPanel
+        key={id}
+        active={selectedTab === 'bank'}
         data={row.benefits}
         personId={id}
         personName={row.name}
         canChangePayrollCard={canChangePayrollCard}
+        canViewBankDetails={hasBusinessAccess(capabilities, 'hr.view_person_bank_details')}
         onCardSwitched={state.reload}
       />,
     }] : []),

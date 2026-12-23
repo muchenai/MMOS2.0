@@ -193,6 +193,23 @@ def _verified_intakes(person_ids) -> dict[int, OnboardingMaterialIntake]:
 
 
 @sensitive_variables()
+def _mask_sensitive_number(value: str | None) -> str | None:
+    text = value.strip() if isinstance(value, str) else ""
+    if not text:
+        return None
+    if len(text) <= 4:
+        return "*" * len(text)
+    return f"{'*' * (len(text) - 4)}{text[-4:]}"
+
+
+def _clean_plain_value(value: object) -> str | None:
+    if value is None or isinstance(value, bool):
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+@sensitive_variables()
 def person_dossier(actor, person_id):
     # The caller already checked the employee's scope. Directory access alone never grants PII.
     if iam.business_permission_scope(actor, "hr.review_onboarding_materials") != "all":
@@ -250,7 +267,8 @@ def person_dossier(actor, person_id):
         sensitive = {"identity_type", "identity_number", "entered_on", "leaves_on"}
         value = fields.get(key) if key not in sensitive or can_sensitive else None
         if isinstance(value, str):
-            values[key] = value.strip() or None
+            cleaned = value.strip() or None
+            values[key] = _mask_sensitive_number(cleaned) if key == "identity_number" else cleaned
         elif key == "has_previous_name" and isinstance(value, bool):
             values[key] = value
         else:
@@ -267,6 +285,61 @@ def person_dossier(actor, person_id):
         if intake and can_attachments
         else [],
     }
+
+
+@sensitive_variables()
+def reveal_person_sensitive_dossier(actor, person_id: int) -> dict[str, str | None]:
+    """Controlled plaintext reveal of sensitive identity numbers with strict scope & audit."""
+    from django.http import Http404
+
+    from modules.audit.services import record_business_operation
+    from modules.integration import services as integration_services
+
+    from .person_contact_identity import resolve_person_contact_identity
+
+    people_scope = iam.business_read_scope(actor, "hr.view_people")
+    sensitive_scope = iam.business_object_scope(actor, "hr.view_person_sensitive_profile")
+    person = Person.objects.filter(
+        people_scope.people_filter(), sensitive_scope.people_filter(), pk=person_id
+    ).first()
+    if person is None:
+        if (
+            sensitive_scope.allow_all
+            and not sensitive_scope.deny_departments
+            and not sensitive_scope.deny_people
+            and not Person.objects.filter(pk=person_id).exists()
+        ):
+            raise Http404("人员不存在")
+        raise PermissionDenied
+
+    resolved = resolve_person_contact_identity(person=person, onboarding=None)
+    authoritative_id = _clean_plain_value(resolved.get("id_number"))
+
+    _, intake = _verified_intake(person.pk)
+    intake_fields = effective_material_fields(intake) if intake is not None else {}
+
+    source_numbers = integration_services.personnel_source_sensitive_numbers(actor, person.pk)
+
+    revealed: dict[str, str | None] = {
+        "identity_number": authoritative_id,
+        "identity_card_number": authoritative_id
+        or _clean_plain_value(source_numbers.get("identity_card_number")),
+        "return_permit_number": _clean_plain_value(intake_fields.get("return_permit_number"))
+        or _clean_plain_value(source_numbers.get("return_permit_number")),
+        "taiwan_permit_number": _clean_plain_value(intake_fields.get("taiwan_permit_number"))
+        or _clean_plain_value(source_numbers.get("taiwan_permit_number")),
+        "passport_number": _clean_plain_value(intake_fields.get("passport_number"))
+        or _clean_plain_value(source_numbers.get("passport_number")),
+    }
+    revealed_field_keys = sorted(key for key, value in revealed.items() if value)
+    record_business_operation(
+        actor=actor,
+        action="hr.person_sensitive_dossier_revealed",
+        object_type="person",
+        object_id=person.pk,
+        after={"fields": revealed_field_keys},
+    )
+    return revealed
 
 
 @sensitive_variables()
