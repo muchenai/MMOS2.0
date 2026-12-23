@@ -4,29 +4,13 @@
 # 只允许删除条目：把一个文件的测试迁到 GRANULAR（或删除只测 LEGACY 行为的用例）后，从这里删掉它，
 # 并同步调低 tests/test_legacy_mode_allowlist.py 的 MAX_ENTRIES。不得新增条目。
 # 来源：2026-12-22 翻转实验（main dca7d77c，把测试默认模式强制为 GRANULAR 后失败的文件）。
-src/modules/annotation/tests/test_confirmed_case_fixes.py
 src/modules/annotation/tests/test_external_people.py
 src/modules/annotation/tests/test_metric_quantity_basis.py
 src/modules/annotation/tests/test_monthly_attendance.py
-src/modules/annotation/tests/test_output_deletion.py
-src/modules/annotation/tests/test_output_diagnostics.py
-src/modules/annotation/tests/test_output_effective_policy.py
-src/modules/annotation/tests/test_output_external_identity.py
-src/modules/annotation/tests/test_output_health.py
-src/modules/annotation/tests/test_output_mapping.py
-src/modules/annotation/tests/test_output_multiline.py
 src/modules/annotation/tests/test_output_participation.py
-src/modules/annotation/tests/test_output_person_access.py
-src/modules/annotation/tests/test_output_person_type_api.py
-src/modules/annotation/tests/test_output_person_type_sync.py
-src/modules/annotation/tests/test_output_project_names.py
 src/modules/annotation/tests/test_output_queries.py
 src/modules/annotation/tests/test_output_requests.py
-src/modules/annotation/tests/test_output_source_safety.py
 src/modules/annotation/tests/test_output_sources.py
-src/modules/annotation/tests/test_output_sync.py
-src/modules/annotation/tests/test_output_trial_scope.py
-src/modules/annotation/tests/test_output_type_quarantine.py
 src/modules/annotation/tests/test_output_validation_audit.py
 src/modules/annotation/tests/test_output_workspace.py
 src/modules/annotation/tests/test_p1_annotation_fixes.py
@@ -34,19 +18,14 @@ src/modules/annotation/tests/test_p1_batch3_finance_and_project_fixes.py
 src/modules/annotation/tests/test_person_resignation_members.py
 src/modules/annotation/tests/test_personnel_reconciliation.py
 src/modules/annotation/tests/test_personnel_summary.py
-src/modules/annotation/tests/test_project_costs.py
 src/modules/annotation/tests/test_project_list_filters.py
 src/modules/annotation/tests/test_project_metrics.py
 src/modules/annotation/tests/test_quotation_todos.py
-src/modules/annotation/tests/test_reminder_authorization.py
-src/modules/annotation/tests/test_reminder_costs.py
 src/modules/annotation/tests/test_reminders.py
-src/modules/annotation/tests/test_remove_output_legacy_columns_migration.py
 src/modules/annotation/tests/test_rev7_output_recovery.py
 src/modules/annotation/tests/test_scheduling_round2_bugfixes.py
 src/modules/annotation/tests/test_trial_output_prerequisite.py
 src/modules/annotation/tests/test_type_rejection_metrics.py
-src/modules/annotation/tests/test_unified_notifications.py
 src/modules/annotation/tests/test_unified_output_source.py
 src/modules/hr/tests/test_candidate_profiles.py
 src/modules/hr/tests/test_candidate_training.py
@@ -61,9 +40,7 @@ src/modules/hr/tests/test_p1_batch4_hr_signing_fixes.py
 src/modules/hr/tests/test_project_training_214.py
 src/modules/hr/tests/test_renewal_execution.py
 src/modules/hr/tests/test_work_experience_flow.py
-src/modules/iam/tests/test_hr_roles.py
 src/modules/integration/tests/test_candidate_sync.py
-src/modules/integration/tests/test_directory_review.py
 src/modules/integration/tests/test_onboarding_signing_sync.py
 src/modules/integration/tests/test_trial_resource_dispatch.py
 src/modules/integration/tests/test_trial_resource_inbox.py
@@ -81,9 +58,7 @@ tests/test_authorization.py
 tests/test_authorization_batch.py
 tests/test_authorization_delete.py
 tests/test_authorization_read_performance.py
-tests/test_bank_accounts.py
 tests/test_bank_balances.py
-tests/test_bank_imports.py
 tests/test_billing_application_companies.py
 tests/test_billing_application_invoices.py
 tests/test_billing_applications.py
@@ -133,7 +108,6 @@ tests/test_finance_payment_targets.py
 tests/test_finance_query_performance.py
 tests/test_finance_tax_provenance.py
 tests/test_granular_retained_permissions.py
-tests/test_granular_settlement_catalog.py
 tests/test_iam_batch_authorization_performance.py
 tests/test_invoice_project_search.py
 tests/test_invoice_workflow_unification.py
@@ -203,7 +177,6 @@ tests/test_settlement_invoice_summary.py
 tests/test_settlements.py
 tests/test_signing_reconciliation.py
 tests/test_signing_workflow_decoupling.py
-tests/test_sso.py
 tests/test_stage_invoice_lifecycle.py
 tests/test_staged_acceptance.py
 tests/test_startup_documents.py
