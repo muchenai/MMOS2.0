@@ -241,13 +241,13 @@ def test_phase4_hr_reads_scope_isolation_and_domain_filter(client, employee, set
     assert mat_denied.status_code == 403
     assert mat_denied.json()["error"]["code"] == "SCOPE_DENIED"
 
-    # Domain filter reports exact 200 HR commands
+    # Domain filter reports exact 201 HR commands
     _, tokens = pair(client, browser)
     read_headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
     resp = client.get(f"{ASSISTANT}?domain=hr", **read_headers)
     assert resp.status_code == 200
     items = resp.json()["data"]["commands"]
-    assert len(items) == 200
+    assert len(items) == 201
     assert all(item["domain"] == "hr" for item in items)
 
 
