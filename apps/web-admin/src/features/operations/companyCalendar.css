@@ -89,6 +89,14 @@
   background: var(--status-orange-text);
 }
 
+.cal-stat-dot--statutory {
+  background: #059669;
+}
+
+.cal-stat--statutory strong {
+  color: #047857;
+}
+
 .cal-batch-actions {
   display: flex;
   align-items: center;
@@ -180,6 +188,11 @@
 .cal-cell--holiday {
   background: #f3fcf7;
   border-color: #c8edd8;
+}
+
+.cal-cell--statutory {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
 }
 
 .cal-cell--makeup {
@@ -292,6 +305,11 @@
   color: var(--status-green-text);
 }
 
+.cal-cell__status--statutory {
+  background: #d1fae5;
+  color: #047857;
+}
+
 .cal-cell__status--missing {
   background: var(--status-orange-bg);
   color: var(--status-orange-text);
@@ -338,6 +356,35 @@
 .cal-cell__chip--makeup {
   background: var(--status-amber-bg);
   color: var(--status-amber-text);
+}
+
+.cal-cell__chip--statutory {
+  background: #d1fae5;
+  color: #047857;
+  font-weight: 600;
+}
+
+.cal-statutory-quick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cal-statutory-list {
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--mmos-border);
+  border-radius: 8px;
+  background: var(--mmos-subtle);
+}
+
+.cal-statutory-checks.ant-checkbox-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px 12px;
+  width: 100%;
 }
 
 .cal-modal-body {

@@ -23,6 +23,7 @@ class SlipPeriodOut(Schema):
     ready: bool = False
     state: str = "COLLECTING"
     calculation_id: int | None = None
+    departments: list[str] = Field(default_factory=list)
 
 
 class SlipQuery(SlipMonthIn):
@@ -97,6 +98,7 @@ class EmployeeSlipOut(Schema):
 class SlipEventOut(Schema):
     action: str
     actor_id: int
+    actor_name: str = ""
     at: datetime
     note: str
 
@@ -189,9 +191,11 @@ class SlipExportOut(Schema):
     filename: str
     sha256: str
     error_code: str
+    error_message: str = ""
     people: int
     attempts: int
     entity_id: int | None
+    entity_name: str = ""
     version: int
     historical: bool
     total: str

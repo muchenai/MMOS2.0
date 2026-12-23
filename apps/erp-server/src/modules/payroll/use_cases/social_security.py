@@ -4636,6 +4636,9 @@ def confirmed_social_security_release(*, month: date) -> dict | None:
             if missing_pairs - resolved_missing:
                 return {"state": "NOT_PUBLISHED"}
 
+    if not has_summaries and not receipt_totals:
+        return None
+
     ledger_rows = read_social_security_monthly_ledger(fee_month=fee_period)
     summary_digests = dict(
         PayrollSocialMonthlySummary.objects.filter(

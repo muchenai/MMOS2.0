@@ -95,3 +95,99 @@ export function formatPamSummary(row: {
   if (Number(row.m_amount) > 0) parts.push(`管理 ${formatPayItem(row.m_amount, row.m_unit)}`);
   return parts.join(' + ');
 }
+
+function roundDecimalHalfUp(raw: string, decimals: number): string | null {
+  const trimmed = raw.trim();
+  const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(trimmed);
+  if (!match) return null;
+  const negative = match[1] === '-';
+  const intPart = match[2];
+  const fracPart = match[3] ?? '';
+  const scale = 10n ** BigInt(decimals);
+  let scaled: bigint;
+  if (fracPart.length <= decimals) {
+    scaled = BigInt(intPart + fracPart.padEnd(decimals, '0'));
+  } else {
+    const keep = fracPart.slice(0, decimals);
+    const nextDigit = Number(fracPart[decimals]);
+    scaled = BigInt(intPart + keep) + (nextDigit >= 5 ? 1n : 0n);
+  }
+  if (scaled === 0n) {
+    return decimals > 0 ? `0.${'0'.repeat(decimals)}` : '0';
+  }
+  const whole = scaled / scale;
+  const rem = scaled % scale;
+  const sign = negative ? '-' : '';
+  return decimals > 0 ? `${sign}${whole}.${rem.toString().padStart(decimals, '0')}` : `${sign}${whole}`;
+}
+
+export function formatPayrollMoney(value: string | number | null | undefined, empty = '—'): string {
+  if (value == null || value === '') return empty;
+  const text = typeof value === 'number' ? (Number.isFinite(value) ? value.toFixed(6) : '') : String(value).trim();
+  if (!text) return empty;
+  return roundDecimalHalfUp(text, 2) ?? text;
+}
+
+export function formatPayrollDays(value: string | number | null | undefined, empty = '—'): string {
+  if (value == null || value === '') return empty;
+  const text = typeof value === 'number' ? (Number.isFinite(value) ? value.toFixed(6) : '') : String(value).trim();
+  if (!text) return empty;
+  return roundDecimalHalfUp(text, 2) ?? text;
+}
+
+export function formatPayrollPercent(value: string | number | null | undefined, empty = '—'): string {
+  if (value == null || value === '') return empty;
+  const raw = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(raw)) return String(value);
+  return `${(raw * 100).toFixed(2)}%`;
+}
+
+function extractVersion(ref: string): string | null {
+  const match = /@(\d+)/.exec(ref);
+  return match ? match[1] : null;
+}
+
+export function formatSourceRef(key: string, ref: string): string {
+  const ver = extractVersion(ref);
+  const verSuffix = ver ? `（第 ${ver} 版）` : '';
+  switch (key) {
+    case 'attendance':
+      return `考勤已锁定${verSuffix}`;
+    case 'adjustment':
+      return `手工薪资调整${verSuffix}`;
+    case 'benefits':
+      return `补贴数据已确认${verSuffix}`;
+    case 'performance':
+      return `提成与绩效已确认${verSuffix}`;
+    case 'training':
+      return `培训补贴已确认${verSuffix}`;
+    case 'insurance':
+      return `五险实缴已确认${verSuffix}`;
+    case 'social_fee_month':
+      return `五险费款所属月 ${ref}`;
+    case 'social_mapping':
+      return '五险归属规则已核对';
+    case 'tax':
+      return `个税结果已确认${verSuffix}`;
+    case 'tax_filing':
+      return '个税申报分项已确认';
+    case 'tax_waiver':
+      return '已登记免扣个税';
+    case 'tax_fee_month':
+      return `个税费款所属月 ${ref}`;
+    case 'fund':
+      return `公积金结果已确认${verSuffix}`;
+    case 'fund_backpay':
+      return `公积金补缴已确认${verSuffix}`;
+    case 'fund_fee_month':
+      return `公积金费款所属月 ${ref}`;
+    case 'fund_not_applicable':
+      return '本月无需缴存公积金';
+    case 'leave_coverage':
+      return `带薪年假已核对${verSuffix}`;
+    case 'rate_approval':
+      return `分段计薪已核定${verSuffix}`;
+    default:
+      return ver ? `已确认来源${verSuffix}` : '已确认来源';
+  }
+}

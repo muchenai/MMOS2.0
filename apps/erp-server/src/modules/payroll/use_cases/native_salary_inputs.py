@@ -26,6 +26,70 @@ from .salary_source_claims import source_conflicts
 from .salary_source_details import normalize_source_rows
 
 
+def closing_training_options(actor, *, month):
+    """返回本月可供「同步补贴与培训数据」勾选的已确认培训补贴记录。"""
+    from .subsidy_ledgers import TRAINING_BASIS_LABELS
+
+    require_payroll_permission(actor, PREPARE)
+    require_payroll_permission(actor, "payroll.view_subsidy_ledgers")
+    start = draft_month(month)
+    payables = list(
+        TrainingSubsidyPayable.objects.select_related("candidate").order_by("-updated_at", "-pk")
+    )
+    if not payables:
+        return {"month": start.strftime("%Y-%m"), "items": []}
+    owners = hr.verified_training_payroll_owners([r.candidate for r in payables])
+    reserved_this_month = set(
+        PayrollTrainingReservation.objects.filter(row__close__month=start).values_list(
+            "payable_id", flat=True
+        )
+    )
+    latest_native = (
+        PayrollNativeInputs.objects.filter(draft__cycle__month=start)
+        .order_by("-generation")
+        .first()
+    )
+    previously_selected: set[int] = set()
+    if latest_native and isinstance(latest_native.snapshot, dict):
+        for entry in (latest_native.snapshot.get("training") or {}).values():
+            if isinstance(entry, dict):
+                previously_selected.update(entry.get("payable_ids") or [])
+    owner_ids = sorted({pid for pid in owners.values() if pid})
+    from modules.hr.models import Person
+
+    people = (
+        {
+            p["pk"]: p
+            for p in Person.objects.filter(pk__in=owner_ids).values("pk", "name", "employee_no")
+        }
+        if owner_ids
+        else {}
+    )
+    items = []
+    for r in payables:
+        pid = owners.get(r.candidate_id)
+        if not pid:
+            continue
+        if r.downstream_locked_at and r.pk not in reserved_this_month:
+            continue
+        pinfo = people.get(pid) or {}
+        cand = r.candidate
+        items.append(
+            {
+                "payable_id": r.pk,
+                "person_id": pid,
+                "name": pinfo.get("name") or getattr(cand, "name", "") or "",
+                "employee_no": pinfo.get("employee_no") or "",
+                "basis": r.basis,
+                "basis_label": TRAINING_BASIS_LABELS.get(r.basis, r.basis),
+                "days": format(r.days, "f"),
+                "amount": format(r.amount, ".2f"),
+                "selected": r.pk in previously_selected,
+            }
+        )
+    return {"month": start.strftime("%Y-%m"), "items": items}
+
+
 def native_release(group, month):
     rec = (
         PayrollNativeInputs.objects.filter(draft__cycle__month=month)

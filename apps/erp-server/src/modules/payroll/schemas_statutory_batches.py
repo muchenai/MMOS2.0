@@ -50,6 +50,7 @@ class StatutoryPartOut(Schema):
 class RelatedTaxSlipOut(Schema):
     batch_id: int
     entity_id: int
+    entity_name: str = ""
     template: str
     project: str
     amount: str
@@ -64,6 +65,7 @@ class StatutoryRowOut(Schema):
     original_issue: str | None
     issue: str | None
     person_id: int | None
+    employee_no: str = ""
     candidates: list[StatutoryCandidateOut]
     allowed_decisions: list[
         Literal["SELECT_CANDIDATE", "MERGE_TAX_SLIPS", "VERIFY_TAX_SLIPS", "SELECT_PART"]
@@ -101,6 +103,7 @@ class StatutoryBatchSummaryOut(Schema):
     salary_month: str
     fee_month: str
     entity_id: int
+    entity_name: str = ""
     corrects_version: int | None = None
     status: Literal["REVIEW", "CONFIRMED"]
     version: int

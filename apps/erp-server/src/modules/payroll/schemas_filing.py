@@ -47,6 +47,7 @@ class FilingEntity(Schema):
 class FilingHistory(Schema):
     version: int
     confirmed_by_id: int
+    confirmed_by_name: str = ""
     confirmed_at: datetime
     au: str
     aq: str

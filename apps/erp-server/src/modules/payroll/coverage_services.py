@@ -23,7 +23,7 @@ from .use_cases.coverage_common import (
     signature,
 )
 from .use_cases.coverage_notices import deliver_notice, retry_notice, scan
-from .use_cases.coverage_read import export_data, export_meta, workspace
+from .use_cases.coverage_read import export_data, export_meta, person_options, workspace
 from .use_cases.coverage_tasks import (
     archive_evidence,
     generate,
@@ -169,6 +169,7 @@ __all__ = [
     "estimated_employer_liability_amounts",
     "deliver_notice",
     "execute",
+    "person_options",
     "precheck",
     "preview_facts",
     "result",

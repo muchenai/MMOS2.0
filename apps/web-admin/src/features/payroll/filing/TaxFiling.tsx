@@ -90,69 +90,75 @@ export function TaxFiling({ month, onDenied }: Access) {
     setEditing(undefined);
     ledger.reload();
   }
-  return <Space orientation="vertical" style={{ width: '100%' }}>
-    <Space wrap>
-      <Select allowClear aria-label="报税主体" placeholder="报税主体" style={{ width: 240 }} value={entity} onChange={setEntity}
-        options={data.entities.map(e => ({ value: e.id, label: e.name }))} />
-      <Select allowClear aria-label="收入情形" placeholder="收入情形" style={{ width: 160 }} value={income} onChange={setIncome}
-        options={incomeTypes.map(value => ({ value }))} />
+  return <div className="erp-scroll-list-scroll-body">
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+      <Space wrap align="center" size={12}>
+        <Select allowClear aria-label="报税主体" placeholder="报税主体" style={{ width: 240 }} value={entity} onChange={setEntity}
+          options={data.entities.map(e => ({ value: e.id, label: e.name }))} />
+        <Select allowClear aria-label="收入情形" placeholder="收入情形" style={{ width: 160 }} value={income} onChange={setIncome}
+          options={incomeTypes.map(value => ({ value }))} />
+      </Space>
       <Button onClick={reload}>刷新资料</Button>
-    </Space>
+    </div>
     <Table<FilingFile> size="small" rowKey={f => `${f.entity_id}-${f.tax_type}`} dataSource={files} scroll={{ x: 990 }}
       locale={{ emptyText: '暂无报税底表' }} pagination={{ pageSize: 8, showSizeChanger: false }} columns={[
-        { title: '报税主体', render: (_, f) => name(f.entity_id) },
-        { title: '收入情形', dataIndex: 'tax_type' },
-        { title: '人数', dataIndex: 'people', align: 'right' },
-        { title: '收入合计', dataIndex: 'total', align: 'right' },
-        { title: '资料状态', render: (_, f) => <Tag color={f.state === 'PENDING' ? 'orange' : 'green'}>{status[f.state]}</Tag> },
+        { title: '报税主体', width: 160, render: (_, f) => name(f.entity_id) },
+        { title: '收入情形', dataIndex: 'tax_type', width: 120 },
+        { title: '人数', dataIndex: 'people', width: 80, align: 'right' },
+        { title: '收入合计', dataIndex: 'total', width: 120, align: 'right' },
+        { title: '资料状态', width: 100, render: (_, f) => <Tag color={f.state === 'PENDING' ? 'orange' : 'green'}>{status[f.state]}</Tag> },
         { title: '异常', render: (_, f) => f.issues.length ? `${f.issues.length} 项 · ${f.issues.join('、')}` : '—' },
-        { title: '文件版本及操作', render: (_, f) => {
+        { title: '文件版本及操作', width: 220, render: (_, f) => {
           const scope = entities.get(f.entity_id);
           return scope && <FileAction key={f.digest} file={f} entity={scope} month={month} onDenied={onDenied} reload={reload} />;
         } },
       ]} />
     {data.entities.some(e => e.can_prepare) && <>
-      <Space wrap>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 8, borderTop: '1px solid var(--mmos-divider)' }}>
         <Typography.Text strong>申报分项</Typography.Text>
-        <Input.Search allowClear aria-label="姓名或员工编号" placeholder="姓名或员工编号" onSearch={value => setQuery(value.trim())} />
-        <Select allowClear aria-label="确认状态" placeholder="确认状态" style={{ width: 130 }} value={state} onChange={setState}
-          options={(['PENDING', 'STALE', 'CONFIRMED'] as const).map(value => ({ value, label: status[value] }))} />
-      </Space>
-      <Table<FilingRow> rowKey="person_id" size="small" dataSource={rows} scroll={{ x: 1280 }}
+        <Space wrap align="center" size={12}>
+          <Input.Search allowClear aria-label="姓名或员工编号" placeholder="姓名或员工编号" style={{ width: 220 }} onSearch={value => setQuery(value.trim())} />
+          <Select allowClear aria-label="确认状态" placeholder="确认状态" style={{ width: 140 }} value={state} onChange={setState}
+            options={(['PENDING', 'STALE', 'CONFIRMED'] as const).map(value => ({ value, label: status[value] }))} />
+        </Space>
+      </div>
+      <Table<FilingRow> rowKey="person_id" size="small" dataSource={rows} scroll={{ x: 1440 }}
         pagination={{ defaultPageSize: 20, showSizeChanger: true }} locale={{ emptyText: '暂无申报人员' }}
-        expandable={{ expandedRowRender: row => <Descriptions size="small" items={[
-          { key: 'doc', label: '证件类型', children: row.document_type || '待核对' },
-          { key: 'source', label: '单报扣减分项', children: row.compensation_entity_id
-            ? [name(row.compensation_entity_id), row.compensation_tax_type, row.compensation_project].filter(Boolean).join(' · ') : '—' },
-          { key: 'reason', label: '确认说明', children: row.reason || '—' },
-          { key: 'history', label: '确认记录', span: 3, children: row.history.length ? <Table
-            rowKey="version" size="small" pagination={false} dataSource={row.history} columns={[
-              { title: '版本', render: (_, v) => 'V' + v.version },
-              { title: '确认人', render: (_, v) => '#' + v.confirmed_by_id },
-              { title: '确认时间', render: (_, v) => new Date(v.confirmed_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) },
-              { title: '报税工资', dataIndex: 'au' }, { title: '离职赔偿金', dataIndex: 'aq' },
-              { title: '单报金额', render: (_, v) => v.compensation ?? '—' },
-              { title: '申报分项', render: (_, v) => v.parts.map((part, i) =>
-                <div key={i}>{[name(part.entity_id), part.tax_type, part.project, part.amount].filter(Boolean).join(' · ')}</div>) },
-              { title: '确认说明', render: (_, v) => v.reason || '—' },
-              { title: '来源版本', render: (_, v) => v.source_digest.slice(0, 10) },
-            ]} /> : '—' },
-        ]} /> }}
+        expandable={{ expandedRowRender: row => <div className="mmos-expanded-row">
+          <Descriptions size="small" items={[
+            { key: 'doc', label: '证件类型', children: row.document_type || '待核对' },
+            { key: 'source', label: '单报扣减分项', children: row.compensation_entity_id
+              ? [name(row.compensation_entity_id), row.compensation_tax_type, row.compensation_project].filter(Boolean).join(' · ') : '—' },
+            { key: 'reason', label: '确认说明', children: row.reason || '—' },
+            { key: 'history', label: '确认记录', span: 3, children: row.history.length ? <Table
+              rowKey="version" size="small" pagination={false} dataSource={row.history} columns={[
+                { title: '版本', render: (_, v) => 'V' + v.version },
+                { title: '确认人', render: (_, v) => v.confirmed_by_name || '#' + v.confirmed_by_id },
+                { title: '确认时间', render: (_, v) => new Date(v.confirmed_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) },
+                { title: '报税工资', dataIndex: 'au' }, { title: '离职赔偿金', dataIndex: 'aq' },
+                { title: '单报金额', render: (_, v) => v.compensation ?? '—' },
+                { title: '申报分项', render: (_, v) => v.parts.map((part, i) =>
+                  <div key={i}>{[name(part.entity_id), part.tax_type, part.project, part.amount].filter(Boolean).join(' · ')}</div>) },
+                { title: '确认说明', render: (_, v) => v.reason || '—' },
+              ]} /> : '—' },
+          ]} />
+        </div> }}
         columns={[
-          { title: '姓名', dataIndex: 'name' }, { title: '员工编号', dataIndex: 'employee_no' },
-          { title: '证件尾号', render: (_, r) => r.document_tail.slice(-4) || '—' },
-          { title: '报税工资', render: (_, r) => r.au ?? '—', align: 'right' },
-          { title: '离职赔偿金', dataIndex: 'aq', align: 'right' },
-          { title: '单报金额', align: 'right', render: (_, r) => r.compensation ?? (Number(r.aq) > 0 ? '待确认' : '—') },
-          { title: '普通收入分项', render: (_, r) => r.parts.length ? r.parts.map((part, i) =>
+          { title: '姓名', dataIndex: 'name', width: 100 },
+          { title: '员工编号', dataIndex: 'employee_no', width: 150, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
+          { title: '证件尾号', width: 96, render: (_, r) => r.document_tail.slice(-4) || '—' },
+          { title: '报税工资', width: 112, render: (_, r) => r.au ?? '—', align: 'right' },
+          { title: '离职赔偿金', dataIndex: 'aq', width: 112, align: 'right' },
+          { title: '单报金额', width: 104, align: 'right', render: (_, r) => r.compensation ?? (Number(r.aq) > 0 ? '待确认' : '—') },
+          { title: '普通收入分项', width: 250, render: (_, r) => r.parts.length ? r.parts.map((part, i) =>
             <div key={i}>{[name(part.entity_id), part.tax_type, part.project, part.amount].filter(Boolean).join(' · ')}</div>)
             : [name(r.entity_id), r.tax_type].filter(Boolean).join(' · ') },
-          { title: '状态', render: (_, r) => `${status[r.state]}${r.version ? ` · V${r.version}` : ''}` },
-          { title: '异常', render: (_, r) => r.issues.join('、') || '—' },
-          { title: '操作', fixed: 'end', width: 96, render: (_, r) => r.can_edit &&
+          { title: '状态', width: 116, render: (_, r) => `${status[r.state]}${r.version ? ` · V${r.version}` : ''}` },
+          { title: '异常', width: 260, render: (_, r) => r.issues.join('、') || '—' },
+          { title: '操作', fixed: 'right', width: 116, render: (_, r) => r.can_edit &&
             <Button size="small" onClick={() => setEditing(r)}>{r.version ? '更正申报' : '核对分项'}</Button> },
         ]} />
       {editing && <FilingEditor row={editing} ledger={data} close={() => setEditing(undefined)} reload={reload} onDenied={onDenied} />}
     </>}
-  </Space>;
+  </div>;
 }

@@ -16,12 +16,12 @@ const caps = (manage: boolean, confirm: boolean, correct = false) => ({ ...EMPTY
 const ok = (data: unknown) => ({ data, response: new Response() });
 const fail = (status: number, detail: string) => ({ error: { detail }, response: new Response(null, { status }) });
 const trial = { month: '2026-12', state: 'EMPTY', items: [], cycle_version: 2, total: 0, sealed_at: null, missing_sources: [], can_lock: false };
-const row: BatchRow = { id: 70, retained: false, file_index: 1, template: 'TAX_B2', number: 6, original_issue: 'ambiguous_person', issue: 'ambiguous_person', person_id: null,
+const row: BatchRow = { id: 70, retained: false, file_index: 1, template: 'TAX_B2', number: 6, original_issue: 'ambiguous_person', issue: 'ambiguous_person', person_id: null, employee_no: '',
   allowed_decisions: ['SELECT_CANDIDATE'], candidates: [
     { person_id: 11, employee_no: 'MCE_CHOICE', document_tail: '4400', taxable_wage: '1520.00', filing_amount: '920.00', selectable: true },
     { person_id: 12, employee_no: 'MCE_HINT', document_tail: '仅允许尾号6612', taxable_wage: null, selectable: false },
   ], sealed: false, reported_wage: '920.00', reported_tax: '33.25', reported_personal: null, reported_employer: null };
-const batch: Batch = { id: 37, salary_month: '2026-12', fee_month: '2027-01', entity_id: 8, status: 'REVIEW', version: 4, file_count: 1, row_count: 1,
+const batch: Batch = { id: 37, salary_month: '2026-12', fee_month: '2027-01', entity_id: 8, entity_name: '核验主体', status: 'REVIEW', version: 4, file_count: 1, row_count: 1,
   issues: [], can_confirm: false, files: [{ index: 1, template: 'TAX_B2', fingerprint: 'test-hash', issue: null, issues: [] }],
   rows: [row], totals: { tax: null, personal_fund: null, employer_fund: null } };
 const ready: Batch = { ...batch, can_confirm: true, version: 5, totals: { tax: '33.25', personal_fund: null, employer_fund: null },
@@ -65,8 +65,13 @@ describe('个税结果与公积金导入', () => {
   it('默认预填费款所属月为工资归属月 M，也支持切换费款月或选择公积金补缴分类；多文件同批预检不夹带名单或本地文件名', async () => {
     post.mockResolvedValueOnce(fail(503, '预检回执未知')).mockResolvedValueOnce(ok(batch));
     await openFinance(true, false);
+    expect(screen.getByRole('columnheader', { name: '公司主体' })).toBeInTheDocument();
+    expect(screen.queryByText('公司主体编号')).not.toBeInTheDocument();
+    expect(screen.getByText('核验主体')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '上传个税结果/公积金表' }));
     const modal = within(await screen.findByRole('dialog'));
+    const fileInput = modal.getByLabelText('个税或公积金文件');
+    expect(fileInput).toHaveStyle({ display: 'none' });
     const monthInput = await modal.findByLabelText('费款所属月');
     expect(monthInput).toHaveValue('2026-12');
     const first = new File(['synthetic-one'], '脱敏测试甲.xls'); const second = new File(['synthetic-two'], '脱敏测试乙.xlsx');
@@ -132,7 +137,7 @@ describe('个税结果与公积金导入', () => {
       allowed_decisions: ['SELECT_PART'], filing_parts: [
         { id: 'first', tax_type: '工资薪金', project: '', amount: '920.00' },
         { id: 'second', tax_type: '一次性补偿', project: '', amount: '600.00' },
-      ], related_slips: [{ batch_id: 35, entity_id: 9, template: 'TAX_B2', project: '其他连续劳务报酬', amount: '1200.00', tax: '88.50' }] };
+      ], related_slips: [{ batch_id: 35, entity_id: 9, entity_name: '关联主体', template: 'TAX_B2', project: '其他连续劳务报酬', amount: '1200.00', tax: '88.50' }] };
     post.mockResolvedValueOnce(ok({ ...batch, version: 5, rows: [{ ...partRow, issue: 'multiple_tax_slips', filing_part_id: 'first', allowed_decisions: ['VERIFY_TAX_SLIPS'] }] }))
       .mockResolvedValueOnce(ok({ ...ready, version: 6 }));
     await openFinance(true, true, { ...batch, row_count: 2, rows: [partRow, {
@@ -152,7 +157,7 @@ describe('个税结果与公积金导入', () => {
     const verify = within(await screen.findByRole('dialog', { name: /分拆核对/ }));
     await waitFor(() => expect(verify.getByText(/已选择.*工资薪金/)).toBeVisible());
     expect(verify.getByText(/一次性补偿.*600.00/)).toBeVisible();
-    expect(verify.getByText(/批次 #35.*主体 #9.*其他连续劳务报酬.*1200.00.*88.50/)).toBeVisible();
+    expect(verify.getByText(/批次 #35.*关联主体.*其他连续劳务报酬.*1200.00.*88.50/)).toBeVisible();
     fireEvent.change(verify.getByLabelText('复核原因'), { target: { value: '已核对补偿' } });
     fireEvent.click(verify.getByRole('button', { name: '提交本行复核' }));
     await screen.findByText('V6');

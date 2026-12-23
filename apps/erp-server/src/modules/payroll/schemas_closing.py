@@ -90,3 +90,49 @@ class ClosingStatus(Schema):
     calculation_id: int | None
     digest: str | None
     history: list[ClosingHistory]
+
+
+class ClosingRevisionItem(Schema):
+    id: str
+    action: str
+    action_label: str
+    actor_name: str
+    target: str = ""
+    reason: str = ""
+    evidence_ref: str = ""
+    created_at: datetime
+
+
+class ClosingRevisionListOut(Schema):
+    month: str
+    revision: int
+    items: list[ClosingRevisionItem]
+
+
+class ClosingTrainingOption(Schema):
+    payable_id: int
+    person_id: int
+    name: str
+    employee_no: str
+    basis: str
+    basis_label: str
+    days: str
+    amount: str
+    selected: bool = False
+
+
+class ClosingTrainingOptionsOut(Schema):
+    month: str
+    items: list[ClosingTrainingOption]
+
+
+class ClosingWaiverCandidate(Schema):
+    person_id: int
+    name: str
+    employee_no: str
+    currently_waived: bool = False
+
+
+class ClosingWaiverCandidatesOut(Schema):
+    month: str
+    items: list[ClosingWaiverCandidate]

@@ -139,3 +139,8 @@ class CalendarStatutoryPaidOut(Schema):
     calendar_digest: str = ""
     paid_dates: list[date] = Field(default_factory=list)
     version: int = 0
+    editable: bool = True
+    locked: bool = False
+    lock_reason: str = ""
+    stale: bool = False
+    recalculated_trial: bool = False

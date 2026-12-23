@@ -343,12 +343,16 @@ def _base(
             working=working,
             issues=issues,
         )
-        pending.update(issues)
+        from .monthly_salary_trial import humanize_salary_issue
+
+        pending.update(humanize_salary_issue(msg) for msg in issues)
         return {c: cols[c] for c in ("AA", "AB", "AC", "AD", "AE") if cols[c] is not None}, cols[
             "O"
         ]
     except ValueError as err:
-        pending.add(str(err))
+        from .monthly_salary_trial import humanize_salary_issue
+
+        pending.add(humanize_salary_issue(str(err)))
         return {}, None
 
 
@@ -673,10 +677,10 @@ def collect(month, prior, extras):
             entity = entities_by_id.get(resolved_id) or (
                 vv[-1].payroll_entity if resolved_id == vv[-1].payroll_entity_id else None
             )
-            name = (resolved_name or (entity.name if entity else None)) or "主体待核"
+            name = (resolved_name or (entity.name if entity else None)) or "发薪主体待核对"
         else:
             entity = None
-            name = "主体待核"
+            name = "发薪主体待核对"
         pending = set(facts.issues)
         exit_date = exits.get(pid)
         try:

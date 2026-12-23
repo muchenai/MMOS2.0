@@ -113,6 +113,9 @@ body {
   padding-inline: 4px;
 }
 .erp-sidebar .ant-menu { border-inline-end: 0; }
+.erp-sidebar .ant-menu-sub .ant-menu-item {
+  padding-inline-end: 10px;
+}
 .erp-sidebar-nav {
   flex: 1 1 auto;
   min-height: 0;
@@ -555,6 +558,51 @@ body {
   gap: 8px;
   padding: 8px 16px;
   min-width: 0;
+}
+.erp-scroll-list-scroll-body {
+  grid-row: 1 / -1;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.erp-scroll-list-scroll-body > * {
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.erp-scroll-list-table .ant-table-pagination {
+  padding-inline: 16px;
+}
+.erp-scroll-list-table .ant-table-tbody > tr > td.ant-table-cell-fix-end,
+.erp-scroll-list-table .ant-table-tbody > tr > td.ant-table-cell-fix-right,
+.erp-scroll-list-table .ant-table-tbody > tr > td.ant-table-cell-fix-start,
+.erp-scroll-list-table .ant-table-tbody > tr > td.ant-table-cell-fix-left {
+  background: var(--mmos-surface);
+}
+.erp-scroll-list-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end,
+.erp-scroll-list-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+.erp-scroll-list-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-start,
+.erp-scroll-list-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left {
+  background: var(--mmos-subtle);
+}
+.mmos-expanded-row {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.erp-scroll-list-table .ant-table-expanded-row-fixed {
+  max-width: 100% !important;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 .erp-scroll-list-table .ant-table-content > table,
 .erp-scroll-list-table .ant-table-body > table {

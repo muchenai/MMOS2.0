@@ -91,7 +91,7 @@ def formal_groups(snapshot):
     return {
         key: {
             "net": money(complete_sum(dec(r["columns"].get("BB")) for r in rows)),
-            "name": rows[0].get("entity_name") or "主体待核",
+            "name": rows[0].get("entity_name") or "发薪主体待核对",
         }
         for key, rows in groups.items()
     }

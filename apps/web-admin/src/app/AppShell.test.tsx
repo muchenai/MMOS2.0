@@ -350,10 +350,10 @@ describe("AppShell", () => {
 
     const sider = container.querySelector(".erp-sidebar") as HTMLElement;
     expect(sider).not.toBeNull();
-    expect(sider.style.width).toBe("240px");
+    expect(sider.style.width).toBe("256px");
     const desktop = screen.getByRole("navigation", { name: "主要导航" });
     const coverageItem = within(desktop).getByRole("menuitem", { name: "公积金与责任险" });
     expect(coverageItem).toHaveTextContent("公积金与责任险");
-    expect(coverageItem.style.paddingLeft).toBe("36px");
+    expect(coverageItem.style.paddingLeft).toBe("28px");
   });
 });

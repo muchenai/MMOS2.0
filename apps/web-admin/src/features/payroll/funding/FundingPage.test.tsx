@@ -12,7 +12,7 @@ const group = { scope: 'COMPANY', name: '全公司', entity_id: null, people: 2,
 beforeEach(() => { get.mockReset(); post.mockReset(); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-describe('发薪备资与审批表', () => {
+describe('发薪备资预估', () => {
   it('项目角色不能直接查看，独立附件授权不继承备资金查询', async () => {
     const ui = render(<FundingPage capabilities={caps('view_attendance_fusion')} />);
     expect(get).not.toHaveBeenCalled();
@@ -35,20 +35,42 @@ describe('发薪备资与审批表', () => {
     expect(click).toHaveBeenCalledOnce();
   });
 
-  it('不把部分人员小计显示为全公司实发；会话失效立即清除金额', async () => {
-    get.mockResolvedValueOnce(reply(list)).mockResolvedValueOnce(reply({ groups: [group], version: 2, previous_version: 3, locked_version: null }));
+  it('不把部分人员小计显示为全公司实发；展开去黑话且统一名称；会话失效立即清除金额', async () => {
+    const technicalGroup = {
+      ...group,
+      pending: { '个税待补': 1, 'FULL_TIME 须有生效的月薪底薪；请核实末段 p_unit 与人员类型': 2 },
+      sources: { '养老：上月同人锁账 V3': 1, '已核手工调整（现金应发不含 AS）': 1, '当期未封口融合': 2, '单位社保：上月已对账实缴基线': 1 },
+    };
+    const unassignedGroup = { ...group, scope: 'ENTITY', name: '主体待核', entity_id: null };
+    get.mockResolvedValueOnce(reply(list)).mockResolvedValueOnce(reply({ groups: [technicalGroup, unassignedGroup], version: 2, previous_version: 3, locked_version: null }));
     render(<FundingPage capabilities={caps('view_funding_estimates')} />);
+    expect(screen.getByRole('heading', { name: '发薪备资预估' })).toBeVisible();
+    expect(screen.getByText(/无需等待考勤确认完成/)).toBeVisible();
+    expect(screen.getByText(/横线（—）表示数据待补/)).toBeVisible();
     const row = (await screen.findByText('全公司')).closest('tr')!;
+    expect(screen.getByText('发薪主体待核对')).toBeVisible();
+    expect(screen.queryByText('主体待核')).not.toBeInTheDocument();
     expect(within(row).getByText('113.72')).toBeVisible();
     expect(within(row).getByText('1 / 2')).toBeVisible();
     expect(within(row).getAllByText('—').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: '导出备资表（Excel）' })).not.toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button'));
     expect(await screen.findByText(/个税待补（1）/)).toBeVisible();
-    expect(screen.getByText(/该员工上月归档工资 V3/)).toHaveTextContent('现金应发不含补发应报税金额');
+    expect(screen.getByText(/全职员工须配置生效中的月薪底薪/)).toBeVisible();
+    expect(screen.queryByText(/FULL_TIME|p_unit|当期未封口融合|上月已对账实缴基线/)).not.toBeInTheDocument();
+    expect(screen.getByText(/该员工上月归档工资 V3/)).toBeVisible();
+    expect(screen.getByText(/现金应发不含补发应报税金额/)).toBeVisible();
     act(() => window.dispatchEvent(new CustomEvent('erp:auth-expired')));
     expect(screen.queryByText('113.72')).not.toBeInTheDocument();
     expect(await screen.findByText(/已清除页面资料/)).toBeVisible();
+  });
+
+  it('无备资记录时同步置灰导出审批用工资表并展示居中空态', async () => {
+    get.mockResolvedValue(reply({ items: [], notices: [] }));
+    render(<FundingPage capabilities={caps('view_funding_estimates', 'export_funding_estimates', 'export_salary_approval_attachment')} />);
+    expect(await screen.findByText(/本月暂无备资记录/)).toBeVisible();
+    expect(screen.getByRole('button', { name: '导出备资表（Excel）' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '导出审批用工资表' })).toBeDisabled();
   });
 
   it('原样重试使用相同幂等键，新的生成意图才换键', async () => {

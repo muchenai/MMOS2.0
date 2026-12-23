@@ -1,7 +1,7 @@
 export { AppShell } from "./layout/AppShell";
 export { PersonAvatar } from "./data/PersonAvatar";
 export { reasonTextAreaProps } from "./forms/reasonTextArea";
-export { DateInput, DatePicker, DateRangePicker } from "./forms/DateInputs";
+export { DateInput, DatePicker, DateRangePicker, MonthInput } from "./forms/DateInputs";
 export { PasteFileUpload } from "./forms/PasteFileUpload";
 export type { PasteFileUploadProps } from "./forms/PasteFileUpload";
 export {

@@ -81,7 +81,7 @@ export function MonthlyRateApprovalModal({
         <Alert
           type="info"
           showIcon
-          title={`本月封口总计薪天数 O = ${totalPaid} 天`}
+          title={`本月已锁定总计薪天数 = ${totalPaid} 天`}
           description="各段核定计薪天数之和须等于本月总计薪天数，且不超过各段上限。考勤、企业日历或薪档变动后需重新核定。"
         />
         {error && <Alert type="error" showIcon title={error} />}
@@ -121,7 +121,7 @@ export function MonthlyRateApprovalModal({
           <Form.Item name="reason" label="核定说明" rules={[{ required: true, message: '请填写核定事由' }]}>
             <Input.TextArea rows={2} maxLength={500} placeholder="请说明各段考勤与假期分布核实情况" />
           </Form.Item>
-          <Typography.Text type="secondary">提交后由服务端按封口考勤与各段薪资标准重新计算基础薪资。</Typography.Text>
+          <Typography.Text type="secondary">提交后由服务端按已锁定考勤与各段薪资标准重新计算基础薪资。</Typography.Text>
         </Form>
       </Space>
     </Modal>

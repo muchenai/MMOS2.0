@@ -30,6 +30,11 @@ def coverage_workspace(request, response: HttpResponse, query: Query[s.CoverageQ
     return services.coverage.workspace(_actor(request, response), **query.model_dump())
 
 
+@router.get("/person-options", response={200: s.CoveragePersonOptionsOut, **ERRORS})
+def coverage_person_options(request, response: HttpResponse, kind: s.Kind, keyword: str = ""):
+    return services.coverage.person_options(_actor(request, response), kind=kind, keyword=keyword)
+
+
 @router.get("/precheck", response={200: s.CoveragePrecheckOut, **ERRORS})
 def coverage_precheck(request, response: HttpResponse, kind: s.Kind):
     return services.coverage.precheck(_actor(request, response), kind)

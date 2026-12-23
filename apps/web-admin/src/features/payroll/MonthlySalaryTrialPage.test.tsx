@@ -63,26 +63,39 @@ describe('月薪试算', () => {
     expect(screen.getByText('已豁免').closest('tr')).toHaveTextContent('SYN4');
   });
 
-  it('未封口不显示工资或正式动作', async () => {
+  it('未锁定不显示工资或正式动作', async () => {
     get.mockResolvedValue(reply({ ...trial, state: 'NOT_SEALED', total: 0, items: [] }));
     render(<MonthlySalaryTrialPage capabilities={caps()} />);
-    expect(await screen.findByText('2026-12 的月度考勤尚未封口')).toBeInTheDocument();
+    expect(await screen.findByText('2026-12 的月度考勤尚未确认锁定')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /锁账|归档|发薪|导出|调整薪资/ })).not.toBeInTheDocument();
   });
 
-  it('显示服务端金额、零出勤与待补列，对只读人员隐藏财务页签和写操作，展开不泄露证件、卡号', async () => {
-    get.mockResolvedValue(reply({ ...trial, items: [{ ...row, columns: { ...row.columns, G: 'FULL_TIME', BC: '卡号测试标记', BE: '证件测试标记' } }] }));
+  it('显示格式化金额与天数、中文业务提示与去技术化来源，对只读人员隐藏财务页签和写操作，展开不泄露证件、卡号', async () => {
+    get.mockResolvedValue(reply({ ...trial, items: [{
+      ...row,
+      source_refs: { attendance: '1@9' },
+      issues: [...row.issues, 'FULL_TIME 须有生效的月薪底薪；请核实末段 p_unit 与人员类型'],
+      columns: { ...row.columns, L: '21', M: '0.0000', AA: '4285.7142857', G: 'FULL_TIME', BC: '卡号测试标记', BE: '证件测试标记' },
+    }] }));
     render(<MonthlySalaryTrialPage capabilities={caps()} />);
     await screen.findByText('MCE_TEST_1');
     expect(screen.getByText('102.35')).toBeVisible();
-    expect(screen.getByText('0.0000')).toBeVisible();
+    expect(screen.getByText('4285.71')).toBeVisible();
+    expect(screen.getByText('21.00')).toBeVisible();
+    expect(screen.getByText('0.00')).toBeVisible();
+    expect(screen.queryByText('4285.7142857')).not.toBeInTheDocument();
+    expect(screen.queryByText('0.0000')).not.toBeInTheDocument();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     expect(screen.getByText('尚无五险实缴')).toBeVisible();
     expect(screen.queryByRole('tab', { name: '个税结果与公积金导入' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '调整薪资' })).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByText('MCE_TEST_1').closest('tr')!).getByRole('button'));
     expect(await screen.findByText('待补充项：实发工资')).toBeVisible();
+    expect(screen.getByText(/考勤已锁定（第 9 版）/)).toBeVisible();
+    expect(screen.queryByText(/1@9/)).not.toBeInTheDocument();
+    expect(screen.getByText(/全职员工须配置生效中的月薪底薪/)).toBeVisible();
+    expect(screen.queryByText(/FULL_TIME|p_unit/)).not.toBeInTheDocument();
     expect(screen.getByText('全职')).toBeVisible();
     expect(screen.getByText('稳岗补贴资格与档案不一致，待核对')).toBeVisible();
     expect(screen.getByText('实发工资为负，请复核代扣归属')).toBeVisible();
@@ -118,7 +131,10 @@ describe('月薪试算', () => {
     fireEvent.click(await screen.findByRole('button', { name: '调整薪资' }));
     const form = within(await screen.findByRole('dialog'));
     expect(form.getByLabelText('调整原因')).toHaveValue('上次核对');
+    expect(form.getByLabelText('扣款金额')).toHaveAttribute('placeholder', expect.stringContaining('负数'));
+    expect(form.queryByLabelText('补发计算过程')).not.toBeInTheDocument();
     fireEvent.change(form.getByLabelText('补发金额'), { target: { value: '20.50' } });
+    expect(await form.findByLabelText('补发计算过程')).toBeVisible();
     fireEvent.change(form.getByLabelText('扣款金额'), { target: { value: '3.25' } });
     fireEvent.click(form.getByRole('button', { name: '保存并刷新' }));
     await waitFor(() => {

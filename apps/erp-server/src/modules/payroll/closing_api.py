@@ -15,7 +15,10 @@ from .schemas_closing import (
     CloseReopen,
     CloseWaiver,
     ClosingReceipt,
+    ClosingRevisionListOut,
     ClosingStatus,
+    ClosingTrainingOptionsOut,
+    ClosingWaiverCandidatesOut,
     MonthText,
 )
 
@@ -26,6 +29,26 @@ router = Router(tags=["payroll"])
 def salary_close_status(request, response: HttpResponse, month: MonthText):
     response["Cache-Control"] = "private, no-store"
     return services.close_dashboard(request.auth, month=month)
+
+
+@router.get("revisions", response={200: ClosingRevisionListOut, **ERRORS})
+def salary_close_revisions(request, response: HttpResponse, month: MonthText):
+    response["Cache-Control"] = "private, no-store"
+    return services.closing_revisions(request.auth, month=month)
+
+
+@router.get("training-options", response={200: ClosingTrainingOptionsOut, **ERRORS})
+def salary_close_training_options(request, response: HttpResponse, month: MonthText):
+    response["Cache-Control"] = "private, no-store"
+    return services.closing_training_options(request.auth, month=month)
+
+
+@router.get("waiver-candidates", response={200: ClosingWaiverCandidatesOut, **ERRORS})
+def salary_close_waiver_candidates(
+    request, response: HttpResponse, month: MonthText, keyword: str = ""
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.closing_waiver_candidates(request.auth, month=month, keyword=keyword)
 
 
 @router.post("collect", response={200: ClosingReceipt, 503: Error, **ERRORS})

@@ -410,10 +410,26 @@ def _parse_calendar_month(month: str) -> tuple[date, date]:
     return start, end
 
 
+def _month_calendar_digest(company, start: date, end: date) -> tuple[bool, str]:
+    rows = list(
+        CompanyCalendarDay.objects.filter(company=company, day__range=(start, end))
+        .values_list(
+            "day", "is_working_day", "source", "category", "dataset__digest", "holiday_name"
+        )
+        .order_by("day")
+    )
+    if len(rows) != (end - start).days + 1:
+        return False, ""
+    return True, _month_rows_digest(rows)
+
+
 def get_statutory_paid_holidays(actor, *, company_id: int, month: str) -> dict:
+    from modules.payroll import services as payroll_services
+
     _require_manager(actor)
     company = require_calendar_company(company_id)
-    start, _ = _parse_calendar_month(month)
+    start, end = _parse_calendar_month(month)
+    salary_locked, salary_lock_reason = payroll_services.salary_month_calendar_lock_status(start)
     env_cfg = settings.PAYROLL_STATUTORY_PAID_CALENDAR.get(month)
     if isinstance(env_cfg, dict) and isinstance(env_cfg.get("paid_dates"), list):
         return {
@@ -425,6 +441,11 @@ def get_statutory_paid_holidays(actor, *, company_id: int, month: str) -> dict:
             "calendar_digest": str(env_cfg.get("calendar_digest") or ""),
             "paid_dates": [date.fromisoformat(v) for v in env_cfg["paid_dates"]],
             "version": 1,
+            "editable": False,
+            "locked": True,
+            "lock_reason": salary_lock_reason or "该月份法定带薪假已由系统配置锁定，保持只读",
+            "stale": False,
+            "recalculated_trial": False,
         }
     row = CompanyStatutoryPaidMonth.objects.filter(company=company, month=start).first()
     if row is None:
@@ -437,7 +458,13 @@ def get_statutory_paid_holidays(actor, *, company_id: int, month: str) -> dict:
             "calendar_digest": "",
             "paid_dates": [],
             "version": 0,
+            "editable": not salary_locked,
+            "locked": salary_locked,
+            "lock_reason": salary_lock_reason,
+            "stale": False,
+            "recalculated_trial": False,
         }
+    complete, current_digest = _month_calendar_digest(company, start, end)
     return {
         "company_id": company.pk,
         "month": month,
@@ -447,6 +474,11 @@ def get_statutory_paid_holidays(actor, *, company_id: int, month: str) -> dict:
         "calendar_digest": row.calendar_digest,
         "paid_dates": [date.fromisoformat(v) for v in row.paid_dates],
         "version": row.version,
+        "editable": not salary_locked,
+        "locked": salary_locked,
+        "lock_reason": salary_lock_reason,
+        "stale": (not complete) or (row.calendar_digest != current_digest),
+        "recalculated_trial": False,
     }
 
 
@@ -454,9 +486,17 @@ def get_statutory_paid_holidays(actor, *, company_id: int, month: str) -> dict:
 def save_statutory_paid_holidays(
     actor, *, company_id: int, month: str, paid_dates: list[date], source_ref: str
 ) -> dict:
+    from modules.payroll import services as payroll_services
+
     _require_manager(actor)
     company = require_calendar_company(company_id)
     start, end = _parse_calendar_month(month)
+    env_cfg = settings.PAYROLL_STATUTORY_PAID_CALENDAR.get(month)
+    if isinstance(env_cfg, dict) and isinstance(env_cfg.get("paid_dates"), list):
+        raise HttpError(409, "该月份法定带薪假已由系统配置锁定，不可在线修改")
+    salary_locked, salary_lock_reason = payroll_services.salary_month_calendar_lock_status(start)
+    if salary_locked:
+        raise HttpError(409, salary_lock_reason)
     clean_ref = (source_ref or "").strip()
     if not clean_ref:
         raise HttpError(422, "请填写法定带薪假核定文号或依据")
@@ -529,6 +569,7 @@ def save_statutory_paid_holidays(
         existing.updated_by = actor
         existing.save()
         obj = existing
+    recalculated_trial = payroll_services.invalidate_unarchived_salary_for_calendar(start)
     record_business_operation(
         actor=actor,
         action="company_calendar.statutory_paid_saved",
@@ -552,4 +593,9 @@ def save_statutory_paid_holidays(
         "calendar_digest": obj.calendar_digest,
         "paid_dates": ordered_paid,
         "version": obj.version,
+        "editable": True,
+        "locked": False,
+        "lock_reason": "",
+        "stale": False,
+        "recalculated_trial": recalculated_trial,
     }

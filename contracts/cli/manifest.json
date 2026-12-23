@@ -190307,6 +190307,21 @@
             "title": "Configured",
             "type": "boolean"
           },
+          "editable": {
+            "default": true,
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "lock_reason": {
+            "default": "",
+            "title": "Lock Reason",
+            "type": "string"
+          },
+          "locked": {
+            "default": false,
+            "title": "Locked",
+            "type": "boolean"
+          },
           "month": {
             "title": "Month",
             "type": "string"
@@ -190319,6 +190334,11 @@
             "title": "Paid Dates",
             "type": "array"
           },
+          "recalculated_trial": {
+            "default": false,
+            "title": "Recalculated Trial",
+            "type": "boolean"
+          },
           "source": {
             "title": "Source",
             "type": "string"
@@ -190327,6 +190347,11 @@
             "default": "",
             "title": "Source Ref",
             "type": "string"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           },
           "version": {
             "default": 0,
@@ -192185,6 +192210,21 @@
             "title": "Configured",
             "type": "boolean"
           },
+          "editable": {
+            "default": true,
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "lock_reason": {
+            "default": "",
+            "title": "Lock Reason",
+            "type": "string"
+          },
+          "locked": {
+            "default": false,
+            "title": "Locked",
+            "type": "boolean"
+          },
           "month": {
             "title": "Month",
             "type": "string"
@@ -192197,6 +192237,11 @@
             "title": "Paid Dates",
             "type": "array"
           },
+          "recalculated_trial": {
+            "default": false,
+            "title": "Recalculated Trial",
+            "type": "boolean"
+          },
           "source": {
             "title": "Source",
             "type": "string"
@@ -192205,6 +192250,11 @@
             "default": "",
             "title": "Source Ref",
             "type": "string"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           },
           "version": {
             "default": 0,
@@ -212218,6 +212268,11 @@
                 "title": "Entity Id",
                 "type": "integer"
               },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
+              },
               "fee_month": {
                 "title": "Fee Month",
                 "type": "string"
@@ -212367,6 +212422,11 @@
               "entity_id": {
                 "title": "Entity Id",
                 "type": "integer"
+              },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
               },
               "project": {
                 "title": "Project",
@@ -212573,6 +212633,11 @@
                 },
                 "title": "Candidates",
                 "type": "array"
+              },
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
               },
               "file_index": {
                 "title": "File Index",
@@ -212811,6 +212876,11 @@
           "entity_id": {
             "title": "Entity Id",
             "type": "integer"
+          },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
           },
           "fee_month": {
             "title": "Fee Month",
@@ -213519,6 +213589,11 @@
                 "title": "Entity Id",
                 "type": "integer"
               },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
+              },
               "project": {
                 "title": "Project",
                 "type": "string"
@@ -213724,6 +213799,11 @@
                 },
                 "title": "Candidates",
                 "type": "array"
+              },
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
               },
               "file_index": {
                 "title": "File Index",
@@ -213962,6 +214042,11 @@
           "entity_id": {
             "title": "Entity Id",
             "type": "integer"
+          },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
           },
           "fee_month": {
             "title": "Fee Month",
@@ -214168,6 +214253,11 @@
                 "title": "Entity Id",
                 "type": "integer"
               },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
+              },
               "project": {
                 "title": "Project",
                 "type": "string"
@@ -214373,6 +214463,11 @@
                 },
                 "title": "Candidates",
                 "type": "array"
+              },
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
               },
               "file_index": {
                 "title": "File Index",
@@ -214611,6 +214706,11 @@
           "entity_id": {
             "title": "Entity Id",
             "type": "integer"
+          },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
           },
           "fee_month": {
             "title": "Fee Month",
@@ -214784,6 +214884,11 @@
                 "title": "Entity Id",
                 "type": "integer"
               },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
+              },
               "project": {
                 "title": "Project",
                 "type": "string"
@@ -214989,6 +215094,11 @@
                 },
                 "title": "Candidates",
                 "type": "array"
+              },
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
               },
               "file_index": {
                 "title": "File Index",
@@ -215227,6 +215337,11 @@
           "entity_id": {
             "title": "Entity Id",
             "type": "integer"
+          },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
           },
           "fee_month": {
             "title": "Fee Month",
@@ -228246,6 +228361,336 @@
       "cli_path": [
         "payroll",
         "closing",
+        "revisions"
+      ],
+      "command_id": "payroll.closing.revisions",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/closing/revisions",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CloseMonth",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ClosingRevisionItem": {
+            "properties": {
+              "action": {
+                "title": "Action",
+                "type": "string"
+              },
+              "action_label": {
+                "title": "Action Label",
+                "type": "string"
+              },
+              "actor_name": {
+                "title": "Actor Name",
+                "type": "string"
+              },
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "evidence_ref": {
+                "default": "",
+                "title": "Evidence Ref",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "reason": {
+                "default": "",
+                "title": "Reason",
+                "type": "string"
+              },
+              "target": {
+                "default": "",
+                "title": "Target",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "action_label",
+              "actor_name",
+              "created_at"
+            ],
+            "title": "ClosingRevisionItem",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ClosingRevisionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "revision",
+          "items"
+        ],
+        "title": "ClosingRevisionListOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:closing:read",
+      "title_zh": "查看月薪核对修改与操作记录"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "closing",
+        "training-options"
+      ],
+      "command_id": "payroll.closing.training-options",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/closing/training-options",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CloseMonth",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ClosingTrainingOption": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "basis": {
+                "title": "Basis",
+                "type": "string"
+              },
+              "basis_label": {
+                "title": "Basis Label",
+                "type": "string"
+              },
+              "days": {
+                "title": "Days",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "payable_id": {
+                "title": "Payable Id",
+                "type": "integer"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "selected": {
+                "default": false,
+                "title": "Selected",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "payable_id",
+              "person_id",
+              "name",
+              "employee_no",
+              "basis",
+              "basis_label",
+              "days",
+              "amount"
+            ],
+            "title": "ClosingTrainingOption",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ClosingTrainingOption"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "items"
+        ],
+        "title": "ClosingTrainingOptionsOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:closing:read",
+      "title_zh": "查询当月可选已确认培训补贴记录"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "closing",
+        "waiver-candidates"
+      ],
+      "command_id": "payroll.closing.waiver-candidates",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/closing/waiver-candidates",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "keyword": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Keyword",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CloseWaiverCandidatesIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ClosingWaiverCandidate": {
+            "properties": {
+              "currently_waived": {
+                "default": false,
+                "title": "Currently Waived",
+                "type": "boolean"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "person_id",
+              "name",
+              "employee_no"
+            ],
+            "title": "ClosingWaiverCandidate",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ClosingWaiverCandidate"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "items"
+        ],
+        "title": "ClosingWaiverCandidatesOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:closing:read",
+      "title_zh": "搜索当月可登记免扣个税的员工"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "closing",
         "retry-notice"
       ],
       "command_id": "payroll.closing.retry-notice",
@@ -228980,6 +229425,540 @@
       "cli_path": [
         "payroll",
         "commissions",
+        "person-options"
+      ],
+      "command_id": "payroll.commissions.person-options",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/commissions/person-options",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "keyword": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Keyword",
+            "type": "string"
+          }
+        },
+        "title": "CommissionPersonOptionsCommand",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CommissionPersonOptionOut": {
+            "properties": {
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "person_id",
+              "name",
+              "employee_no"
+            ],
+            "title": "CommissionPersonOptionOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CommissionPersonOptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CommissionPersonOptionsOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:profit-commissions:read",
+      "title_zh": "按姓名或工号搜索提成绩效可选员工"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "max_bytes": 1048576
+      },
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "cost-evidence",
+        "template"
+      ],
+      "command_id": "payroll.commissions.cost-evidence.template",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/commissions/{month}/cost-evidence/template",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CommissionMonth",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Content Type"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size"
+        ],
+        "title": "CommissionTemplateMeta",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:profit-commissions:template",
+      "title_zh": "下载待核定成本 Excel 模板",
+      "transport": "download"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "file_field": "file",
+        "max_bytes": 1048576
+      },
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "cost-evidence",
+        "upload"
+      ],
+      "command_id": "payroll.commissions.cost-evidence.upload",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/commissions/{month}/cost-evidence/upload",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "file"
+        ],
+        "title": "CommissionFileCommand",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "audit_id": {
+            "title": "Audit Id",
+            "type": "integer"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "audit_id",
+          "month",
+          "sha256",
+          "row_count"
+        ],
+        "title": "CommissionCostReceipt",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:profit-commissions:manage",
+      "title_zh": "上传待核定成本 Excel 文件并校验",
+      "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "max_bytes": 1048576
+      },
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "assessments",
+        "template"
+      ],
+      "command_id": "payroll.commissions.assessments.template",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/commissions/{month}/assessments/template",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CommissionMonth",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Content Type"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size"
+        ],
+        "title": "CommissionTemplateMeta",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:profit-commissions:template",
+      "title_zh": "下载职能绩效 Excel 模板",
+      "transport": "download"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "file_field": "file",
+        "max_bytes": 1048576
+      },
+      "cli_path": [
+        "payroll",
+        "commissions",
+        "assessments",
+        "parse"
+      ],
+      "command_id": "payroll.commissions.assessments.parse",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/commissions/{month}/assessments/parse",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "file"
+        ],
+        "title": "CommissionFileCommand",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CommissionAssessment": {
+            "additionalProperties": false,
+            "properties": {
+              "amount": {
+                "anyOf": [
+                  {
+                    "maxLength": 24,
+                    "pattern": "^(0|[1-9][0-9]{0,13})(\\.[0-9]{1,8})?$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Amount"
+              },
+              "base_amount": {
+                "anyOf": [
+                  {
+                    "maxLength": 24,
+                    "pattern": "^(0|[1-9][0-9]{0,13})(\\.[0-9]{1,8})?$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Base Amount"
+              },
+              "base_score": {
+                "anyOf": [
+                  {
+                    "maxLength": 24,
+                    "pattern": "^(0|[1-9][0-9]{0,13})(\\.[0-9]{1,8})?$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Base Score"
+              },
+              "basis": {
+                "maxLength": 240,
+                "minLength": 1,
+                "title": "Basis",
+                "type": "string"
+              },
+              "employee_no": {
+                "anyOf": [
+                  {
+                    "maxLength": 64,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Employee No"
+              },
+              "evidence_score": {
+                "anyOf": [
+                  {
+                    "maxLength": 24,
+                    "pattern": "^(0|[1-9][0-9]{0,13})(\\.[0-9]{1,8})?$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Evidence Score"
+              },
+              "factor": {
+                "anyOf": [
+                  {
+                    "maxLength": 24,
+                    "pattern": "^(0|[1-9][0-9]{0,13})(\\.[0-9]{1,8})?$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Factor"
+              },
+              "kind": {
+                "enum": [
+                  "MANAGER",
+                  "STAFF",
+                  "NOT_APPLICABLE",
+                  "PROJECT_ONLY"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "leverage": {
+                "anyOf": [
+                  {
+                    "maxLength": 24,
+                    "pattern": "^(0|[1-9][0-9]{0,13})(\\.[0-9]{1,8})?$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Leverage"
+              },
+              "no_project_commission": {
+                "default": false,
+                "title": "No Project Commission",
+                "type": "boolean"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Person Id"
+              }
+            },
+            "required": [
+              "kind",
+              "basis"
+            ],
+            "title": "CommissionAssessment",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/$defs/CommissionAssessment"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "CommissionAssessmentsParseOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:profit-commissions:manage",
+      "title_zh": "解析上传的职能绩效模板文件",
+      "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "commissions",
         "cost-evidence"
       ],
       "command_id": "payroll.commissions.cost-evidence",
@@ -229139,6 +230118,11 @@
                 "title": "Line",
                 "type": "string"
               },
+              "line_label": {
+                "default": "",
+                "title": "Line Label",
+                "type": "string"
+              },
               "name": {
                 "default": "",
                 "title": "Name",
@@ -229165,6 +230149,11 @@
               },
               "source": {
                 "title": "Source",
+                "type": "string"
+              },
+              "source_label": {
+                "default": "",
+                "title": "Source Label",
                 "type": "string"
               }
             },
@@ -229476,6 +230465,11 @@
                 "title": "Line",
                 "type": "string"
               },
+              "line_label": {
+                "default": "",
+                "title": "Line Label",
+                "type": "string"
+              },
               "margin": {
                 "anyOf": [
                   {
@@ -229540,6 +230534,18 @@
                 "title": "Source",
                 "type": "string"
               },
+              "source_label": {
+                "default": "",
+                "title": "Source Label",
+                "type": "string"
+              },
+              "source_labels": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Source Labels",
+                "type": "array"
+              },
               "sources": {
                 "items": {
                   "type": "string"
@@ -229549,6 +230555,11 @@
               },
               "subject": {
                 "title": "Subject",
+                "type": "string"
+              },
+              "subject_label": {
+                "default": "",
+                "title": "Subject Label",
                 "type": "string"
               },
               "tax_basis": {
@@ -229583,6 +230594,11 @@
             "properties": {
               "basis": {
                 "title": "Basis",
+                "type": "string"
+              },
+              "basis_label": {
+                "default": "",
+                "title": "Basis Label",
                 "type": "string"
               },
               "closing": {
@@ -229805,6 +230821,13 @@
                   "type": "string"
                 },
                 "title": "Basis",
+                "type": "array"
+              },
+              "basis_labels": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Basis Labels",
                 "type": "array"
               },
               "components": {
@@ -230038,6 +231061,13 @@
           },
           "inputs": {
             "$ref": "#/$defs/CommissionInputs"
+          },
+          "issue_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issue Labels",
+            "type": "array"
           },
           "issues": {
             "items": {
@@ -230664,6 +231694,11 @@
                 "title": "Line",
                 "type": "string"
               },
+              "line_label": {
+                "default": "",
+                "title": "Line Label",
+                "type": "string"
+              },
               "name": {
                 "default": "",
                 "title": "Name",
@@ -230690,6 +231725,11 @@
               },
               "source": {
                 "title": "Source",
+                "type": "string"
+              },
+              "source_label": {
+                "default": "",
+                "title": "Source Label",
                 "type": "string"
               }
             },
@@ -231001,6 +232041,11 @@
                 "title": "Line",
                 "type": "string"
               },
+              "line_label": {
+                "default": "",
+                "title": "Line Label",
+                "type": "string"
+              },
               "margin": {
                 "anyOf": [
                   {
@@ -231065,6 +232110,18 @@
                 "title": "Source",
                 "type": "string"
               },
+              "source_label": {
+                "default": "",
+                "title": "Source Label",
+                "type": "string"
+              },
+              "source_labels": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Source Labels",
+                "type": "array"
+              },
               "sources": {
                 "items": {
                   "type": "string"
@@ -231074,6 +232131,11 @@
               },
               "subject": {
                 "title": "Subject",
+                "type": "string"
+              },
+              "subject_label": {
+                "default": "",
+                "title": "Subject Label",
                 "type": "string"
               },
               "tax_basis": {
@@ -231108,6 +232170,11 @@
             "properties": {
               "basis": {
                 "title": "Basis",
+                "type": "string"
+              },
+              "basis_label": {
+                "default": "",
+                "title": "Basis Label",
                 "type": "string"
               },
               "closing": {
@@ -231330,6 +232397,13 @@
                   "type": "string"
                 },
                 "title": "Basis",
+                "type": "array"
+              },
+              "basis_labels": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Basis Labels",
                 "type": "array"
               },
               "components": {
@@ -231563,6 +232637,13 @@
           },
           "inputs": {
             "$ref": "#/$defs/CommissionInputs"
+          },
+          "issue_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issue Labels",
+            "type": "array"
           },
           "issues": {
             "items": {
@@ -231762,6 +232843,11 @@
                 "title": "Line",
                 "type": "string"
               },
+              "line_label": {
+                "default": "",
+                "title": "Line Label",
+                "type": "string"
+              },
               "name": {
                 "default": "",
                 "title": "Name",
@@ -231788,6 +232874,11 @@
               },
               "source": {
                 "title": "Source",
+                "type": "string"
+              },
+              "source_label": {
+                "default": "",
+                "title": "Source Label",
                 "type": "string"
               }
             },
@@ -232099,6 +233190,11 @@
                 "title": "Line",
                 "type": "string"
               },
+              "line_label": {
+                "default": "",
+                "title": "Line Label",
+                "type": "string"
+              },
               "margin": {
                 "anyOf": [
                   {
@@ -232163,6 +233259,18 @@
                 "title": "Source",
                 "type": "string"
               },
+              "source_label": {
+                "default": "",
+                "title": "Source Label",
+                "type": "string"
+              },
+              "source_labels": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Source Labels",
+                "type": "array"
+              },
               "sources": {
                 "items": {
                   "type": "string"
@@ -232172,6 +233280,11 @@
               },
               "subject": {
                 "title": "Subject",
+                "type": "string"
+              },
+              "subject_label": {
+                "default": "",
+                "title": "Subject Label",
                 "type": "string"
               },
               "tax_basis": {
@@ -232206,6 +233319,11 @@
             "properties": {
               "basis": {
                 "title": "Basis",
+                "type": "string"
+              },
+              "basis_label": {
+                "default": "",
+                "title": "Basis Label",
                 "type": "string"
               },
               "closing": {
@@ -232428,6 +233546,13 @@
                   "type": "string"
                 },
                 "title": "Basis",
+                "type": "array"
+              },
+              "basis_labels": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Basis Labels",
                 "type": "array"
               },
               "components": {
@@ -232661,6 +233786,13 @@
           },
           "inputs": {
             "$ref": "#/$defs/CommissionInputs"
+          },
+          "issue_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issue Labels",
+            "type": "array"
           },
           "issues": {
             "items": {
@@ -232903,6 +234035,12 @@
             ],
             "default": null,
             "title": "Person Id"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Search",
+            "type": "string"
           }
         },
         "required": [
@@ -232918,9 +234056,19 @@
         "$defs": {
           "CoverageBillLineOut": {
             "properties": {
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
               "person_id": {
                 "title": "Person Id",
                 "type": "integer"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
               },
               "premium": {
                 "title": "Premium",
@@ -232944,6 +234092,11 @@
               "entity_id": {
                 "title": "Entity Id",
                 "type": "integer"
+              },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
               },
               "fingerprint": {
                 "title": "Fingerprint",
@@ -233038,6 +234191,11 @@
           },
           "CoverageFundLine": {
             "properties": {
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
               "employer": {
                 "title": "Employer",
                 "type": "string"
@@ -233046,9 +234204,19 @@
                 "title": "Entity Id",
                 "type": "integer"
               },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
+              },
               "person_id": {
                 "title": "Person Id",
                 "type": "integer"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
               },
               "personal": {
                 "title": "Personal",
@@ -233119,6 +234287,11 @@
                 "title": "Code",
                 "type": "string"
               },
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
               "entity_id": {
                 "anyOf": [
                   {
@@ -233131,6 +234304,11 @@
                 "default": null,
                 "title": "Entity Id"
               },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
+              },
               "person_id": {
                 "anyOf": [
                   {
@@ -233142,6 +234320,11 @@
                 ],
                 "default": null,
                 "title": "Person Id"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
               },
               "source_id": {
                 "anyOf": [
@@ -233437,9 +234620,19 @@
                 ],
                 "title": "Effective On"
               },
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
               "entity_id": {
                 "title": "Entity Id",
                 "type": "integer"
+              },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
               },
               "event_on": {
                 "format": "date",
@@ -233465,6 +234658,11 @@
               "person_id": {
                 "title": "Person Id",
                 "type": "integer"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
               },
               "receipts": {
                 "items": {
@@ -233655,6 +234853,96 @@
       "cli_path": [
         "payroll",
         "coverage",
+        "person-options"
+      ],
+      "command_id": "payroll.coverage.person-options",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/coverage/person-options",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "keyword": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Keyword",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "FUND",
+              "LIABILITY"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "CoveragePersonOptionsIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CoveragePersonOptionOut": {
+            "properties": {
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "person_id",
+              "name",
+              "employee_no"
+            ],
+            "title": "CoveragePersonOptionOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CoveragePersonOptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CoveragePersonOptionsOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:coverage:read",
+      "title_zh": "按姓名或工号搜索保障可选员工"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "coverage",
         "precheck"
       ],
       "command_id": "payroll.coverage.precheck",
@@ -233693,6 +234981,11 @@
                 "title": "Code",
                 "type": "string"
               },
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
               "entity_id": {
                 "anyOf": [
                   {
@@ -233705,6 +234998,11 @@
                 "default": null,
                 "title": "Entity Id"
               },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
+              },
               "person_id": {
                 "anyOf": [
                   {
@@ -233716,6 +235014,11 @@
                 ],
                 "default": null,
                 "title": "Person Id"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
               },
               "source_id": {
                 "anyOf": [
@@ -233747,9 +235050,19 @@
                 "title": "Batch Month",
                 "type": "string"
               },
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
               "entity_id": {
                 "title": "Entity Id",
                 "type": "integer"
+              },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
               },
               "event_on": {
                 "format": "date",
@@ -233770,6 +235083,11 @@
               "person_id": {
                 "title": "Person Id",
                 "type": "integer"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
               },
               "round": {
                 "title": "Round",
@@ -233804,12 +235122,26 @@
             "title": "Digest",
             "type": "string"
           },
+          "entity_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Entity Labels",
+            "type": "object"
+          },
           "issues": {
             "items": {
               "$ref": "#/$defs/CoverageIssue"
             },
             "title": "Issues",
             "type": "array"
+          },
+          "person_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Person Labels",
+            "type": "object"
           },
           "rows": {
             "items": {
@@ -237034,6 +238366,13 @@
             ],
             "title": "Close Id"
           },
+          "departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
           "month": {
             "title": "Month",
             "type": "string"
@@ -237606,6 +238945,11 @@
                 "title": "Actor Id",
                 "type": "integer"
               },
+              "actor_name": {
+                "default": "",
+                "title": "Actor Name",
+                "type": "string"
+              },
               "at": {
                 "format": "date-time",
                 "title": "At",
@@ -238033,8 +239377,18 @@
             ],
             "title": "Entity Id"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "error_code": {
             "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
             "type": "string"
           },
           "filename": {
@@ -238165,8 +239519,18 @@
                 ],
                 "title": "Entity Id"
               },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
+              },
               "error_code": {
                 "title": "Error Code",
+                "type": "string"
+              },
+              "error_message": {
+                "default": "",
+                "title": "Error Message",
                 "type": "string"
               },
               "filename": {
@@ -238306,8 +239670,18 @@
             ],
             "title": "Entity Id"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "error_code": {
             "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
             "type": "string"
           },
           "filename": {
@@ -238447,8 +239821,18 @@
             ],
             "title": "Entity Id"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "error_code": {
             "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
             "type": "string"
           },
           "filename": {
@@ -238736,8 +240120,18 @@
             ],
             "title": "Entity Id"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "error_code": {
             "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
             "type": "string"
           },
           "filename": {
@@ -238868,8 +240262,18 @@
                 ],
                 "title": "Entity Id"
               },
+              "entity_name": {
+                "default": "",
+                "title": "Entity Name",
+                "type": "string"
+              },
               "error_code": {
                 "title": "Error Code",
+                "type": "string"
+              },
+              "error_message": {
+                "default": "",
+                "title": "Error Message",
                 "type": "string"
               },
               "filename": {
@@ -239009,8 +240413,18 @@
             ],
             "title": "Entity Id"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "error_code": {
             "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
             "type": "string"
           },
           "filename": {
@@ -239150,8 +240564,18 @@
             ],
             "title": "Entity Id"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "error_code": {
             "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
             "type": "string"
           },
           "filename": {
@@ -239462,6 +240886,11 @@
               "confirmed_by_id": {
                 "title": "Confirmed By Id",
                 "type": "integer"
+              },
+              "confirmed_by_name": {
+                "default": "",
+                "title": "Confirmed By Name",
+                "type": "string"
               },
               "parts": {
                 "items": {
@@ -326726,8 +328155,8 @@
       "order": 30
     },
     {
-      "available_count": 185,
-      "command_count": 185,
+      "available_count": 194,
+      "command_count": 194,
       "domain": "payroll",
       "label": "职位成本与薪资",
       "not_enabled_count": 0,
@@ -326810,6 +328239,7 @@
         "organization:read",
         "payroll:cost-rate:read",
         "payroll:position-cost:read",
+        "payroll:profit-commissions:template",
         "hr:candidate:read",
         "hr:contract-template:read",
         "hr:contract:read",
@@ -326950,7 +328380,8 @@
       "risk": "read",
       "scopes": [
         "payroll:cost-rate:read",
-        "payroll:position-cost:read"
+        "payroll:position-cost:read",
+        "payroll:profit-commissions:template"
       ]
     },
     {
@@ -329537,7 +330968,10 @@
     {
       "availability": "available",
       "commands": [
-        "payroll.closing.status"
+        "payroll.closing.revisions",
+        "payroll.closing.status",
+        "payroll.closing.training-options",
+        "payroll.closing.waiver-candidates"
       ],
       "confirmation_mode": "none",
       "domain": "payroll",
@@ -329584,6 +331018,7 @@
     {
       "availability": "available",
       "commands": [
+        "payroll.coverage.person-options",
         "payroll.coverage.precheck",
         "payroll.coverage.workspace"
       ],
@@ -329757,7 +331192,8 @@
     {
       "availability": "available",
       "commands": [
-        "payroll.commissions.detail"
+        "payroll.commissions.detail",
+        "payroll.commissions.person-options"
       ],
       "confirmation_mode": "none",
       "domain": "payroll",
@@ -329767,6 +331203,21 @@
       "label": "查看项目利润提成试算与确认历史（受限）",
       "risk": "read",
       "scope": "payroll:profit-commissions:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.commissions.assessments.template",
+        "payroll.commissions.cost-evidence.template"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "下载待核定成本 Excel 模板",
+      "risk": "read",
+      "scope": "payroll:profit-commissions:template"
     },
     {
       "availability": "available",
@@ -330151,7 +331602,9 @@
     {
       "availability": "available",
       "commands": [
+        "payroll.commissions.assessments.parse",
         "payroll.commissions.cost-evidence",
+        "payroll.commissions.cost-evidence.upload",
         "payroll.commissions.trial"
       ],
       "confirmation_mode": "none",

@@ -16,7 +16,7 @@ from .use_cases.close_notices import (
     scan_close_preflight,
 )
 from .use_cases.cost_grade_rates import cost_grade_rates, monthly_cost_rates, set_cost_grade_rate
-from .use_cases.native_salary_inputs import collect_native_inputs
+from .use_cases.native_salary_inputs import closing_training_options, collect_native_inputs
 from .use_cases.position_cost_commands import (
     apply_position_cost_batch,
     fail_position_cost_finalization,
@@ -67,11 +67,15 @@ from .use_cases.salary_closing import (
     close_dashboard,
     close_receipt,
     close_salary_month,
+    closing_revisions,
+    closing_waiver_candidates,
+    invalidate_unarchived_salary_for_calendar,
     is_active_close,
     locked_export_identities,
     locked_salary_snapshot,
     prepare_salary,
     reopen_salary_month,
+    salary_month_calendar_lock_status,
     set_tax_waiver,
     sync_salary_approval,
 )
@@ -291,12 +295,17 @@ __all__ += [
     "retry_close_notice",
     "scan_close_preflight",
     "collect_native_inputs",
+    "closing_training_options",
+    "closing_revisions",
+    "closing_waiver_candidates",
     "commissions",
     "coverage",
     "funding",
     "payslips",
     "calculated_salary_snapshot",
+    "invalidate_unarchived_salary_for_calendar",
     "is_active_close",
+    "salary_month_calendar_lock_status",
     "bind_salary_approval",
     "sync_salary_approval",
     "locked_salary_snapshot",

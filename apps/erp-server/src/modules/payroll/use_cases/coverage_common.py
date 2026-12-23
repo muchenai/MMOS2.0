@@ -124,7 +124,9 @@ def policy(kind, month):
             return _validate_policy_dict(raw["months"][month_text(month)][kind])
         raise KeyError
     except (KeyError, TypeError, ValueError, AttributeError):
-        raise HttpError(409, "本月投保主体映射或版本化规则未经确认") from None
+        raise HttpError(
+            409, "本月参保主体与办理规则未经确认，请先点击「配置办理规则」完成配置后再操作"
+        ) from None
 
 
 def save_rule_config(

@@ -33,7 +33,7 @@ describe("Pearl Blue theme", () => {
     const value = (name: string) => root.getPropertyValue(name).trim();
     expect(value("--mmos-bg")).toBe("#F4F8FE");
     expect(value("--mmos-sidebar")).toBe("#F7FAFF");
-    expect(value("--mmos-sidebar-width")).toBe("240px");
+    expect(value("--mmos-sidebar-width")).toBe("256px");
     expect(contrast(value("--mmos-control-border"), value("--mmos-surface"))).toBeGreaterThanOrEqual(3);
     for (const background of ["--mmos-surface", "--mmos-subtle", "--mmos-bg", "--mmos-sidebar"]) {
       expect(contrast(value("--mmos-muted"), value(background))).toBeGreaterThanOrEqual(4.5);

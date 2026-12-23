@@ -119,6 +119,9 @@ class CommissionLineOut(Schema):
     line: str
     source: str
     subject: str
+    source_label: str = ""
+    line_label: str = ""
+    subject_label: str = ""
     project_id: int
     project_name: str
     parent_id: int
@@ -133,6 +136,7 @@ class CommissionLineOut(Schema):
     profit: str | None
     margin: str | None
     sources: list[str]
+    source_labels: list[str] = Field(default_factory=list)
     issues: list[str]
 
 
@@ -165,6 +169,7 @@ class CommissionLossOut(Schema):
     mpr: str | None
     commission: str | None
     basis: str
+    basis_label: str = ""
 
 
 class CommissionResultOut(Schema):
@@ -176,11 +181,14 @@ class CommissionResultOut(Schema):
     manager_sample: str | None
     guarantee: str | None
     basis: list[str]
+    basis_labels: list[str] = Field(default_factory=list)
 
 
 class CommissionAllocationOut(Schema):
     source: str
     line: str
+    source_label: str = ""
+    line_label: str = ""
     role: str
     project_id: int | None
     person_id: int
@@ -207,6 +215,7 @@ class CommissionBatchOut(Schema):
     allocations: list[CommissionAllocationOut]
     results: list[CommissionResultOut]
     issues: list[str]
+    issue_labels: list[str] = Field(default_factory=list)
     can_confirm: bool
 
 
@@ -214,3 +223,17 @@ class CommissionExportOut(Schema):
     filename: str
     csv_content: str
     sha256: str
+
+
+class CommissionPersonOptionOut(Schema):
+    person_id: int
+    name: str
+    employee_no: str
+
+
+class CommissionPersonOptionsOut(Schema):
+    items: list[CommissionPersonOptionOut]
+
+
+class CommissionAssessmentsParseOut(Schema):
+    rows: list[CommissionAssessment]

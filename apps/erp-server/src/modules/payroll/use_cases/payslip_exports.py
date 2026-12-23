@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
-from ..models import PayrollCloseVersion
+from ..models import PayrollCloseVersion, PayrollEntity
 from ..models.payslips import PayslipDeliveryLog, PayslipEligibility, PayslipExport, PayslipVersion
 from .filing_access import permitted_entities, require_entity
 from .monthly_adjustments import draft_month
@@ -127,7 +127,47 @@ def _job(actor, job_id, formal):
     return job
 
 
-def status_dict(job, available):
+EXPORT_ERROR_MESSAGES = {
+    "BROKER_UNAVAILABLE": "导出服务暂不可用，请稍后重试",
+    "ENCRYPTION_UNAVAILABLE": "文件加密服务暂不可用，请联系管理员",
+    "LEASE_EXHAUSTED": "文件生成超时，已达到重试上限",
+    "LEASE_LOST": "导出任务已超时，请重试",
+    "EXPORT_TOO_LARGE": "导出文件超出大小限制，请缩小导出范围后重试",
+    "AUTHORIZATION_REVOKED": "导出权限已变更或撤销",
+    "SOURCE_UNAVAILABLE": "薪资数据服务暂不可用，请稍后重试",
+    "CLOSE_OR_CONFIG_CHANGED": "工资归档版本或导出设置已变更，请刷新后重新申请",
+    "FILE_GENERATION_FAILED": "文件生成失败，请重试或联系管理员",
+    "FONT_UNAVAILABLE": "导出字体不可用，请联系管理员",
+    "FONT_MISSING_GLYPH": "导出字体无法显示部分字符，请联系管理员",
+    "INVALID_FORMAT": "导出文件格式不受支持",
+    "MISSING_ALLOCATION": "缺少发薪分摊记录",
+    "INCOMPLETE_ALLOCATION": "发薪分摊明细不完整",
+    "UNBALANCED_ALLOCATION": "发薪分摊金额核对不一致",
+    "UNKNOWN_TAX_TYPE": "报税类型未确认",
+    "NEGATIVE_PAYMENT": "存在负数发薪金额，请先核对月薪试算",
+    "MISSING_FROZEN_IDENTITY": "缺少已核对的员工证件信息",
+    "MISSING_FROZEN_BANK": "缺少已核对的员工银行卡信息",
+    "EMPTY_SCOPE": "当前范围内暂无可导出人员",
+}
+
+
+def status_dict(job, available, *, entity_names=None):
+    entity_name = ""
+    if job.entity_id:
+        if entity_names is not None:
+            entity_name = entity_names.get(job.entity_id, "")
+        else:
+            entity_name = (
+                PayrollEntity.objects.filter(pk=job.entity_id)
+                .values_list("name", flat=True)
+                .first()
+                or ""
+            )
+    error_message = (
+        EXPORT_ERROR_MESSAGES.get(job.error_code, "导出失败，请重试或联系管理员")
+        if job.error_code
+        else ""
+    )
     return {
         "id": job.pk,
         "close_id": job.close_id,
@@ -136,9 +176,11 @@ def status_dict(job, available):
         "filename": job.filename,
         "sha256": job.sha256,
         "error_code": job.error_code,
+        "error_message": error_message,
         "people": len(job.selection),
         "attempts": job.attempts,
         "entity_id": job.entity_id,
+        "entity_name": entity_name,
         "version": job.close.version,
         "historical": job.historical,
         "total": job.total,
@@ -155,10 +197,21 @@ def listed(actor, *, month, formal):
         qs = qs.filter(entity_id__in=permitted_entities(user, SETTLE))
     versions, active = _archived_versions(month)
     ids = {c.pk for c in versions}
+    jobs = list(qs.select_related("close").order_by("-pk")[:30])
+    entity_ids = {job.entity_id for job in jobs if job.entity_id}
+    entity_names = (
+        dict(PayrollEntity.objects.filter(pk__in=entity_ids).values_list("pk", "name"))
+        if entity_ids
+        else {}
+    )
     return {
         "items": [
-            status_dict(job, job.close_id == active or job.historical and job.close_id in ids)
-            for job in qs.select_related("close").order_by("-pk")[:30]
+            status_dict(
+                job,
+                job.close_id == active or job.historical and job.close_id in ids,
+                entity_names=entity_names,
+            )
+            for job in jobs
         ]
     }
 

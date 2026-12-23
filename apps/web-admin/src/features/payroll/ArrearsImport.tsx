@@ -33,13 +33,24 @@ function ImportDialog({ month, onDenied, onImported, close }: Props & { close: (
   return <Modal open title={`批量导入补发表 · ${month}`} onCancel={() => { if (!busy) close(); }}
     footer={<Space><Button disabled={busy} onClick={close}>{receipt ? '完成' : '取消'}</Button>
       {!receipt && <Button type="primary" loading={action.pending} disabled={!file || busy || conflict} onClick={submit}>确认导入</Button>}</Space>}>
-    {receipt ? <Alert showIcon type="success" title={`批次 #${receipt.batch_id} 已导入 ${receipt.row_count} 行`} description={<>
-      <p>已请求刷新 {receipt.month} 工资试算。</p><Typography.Text copyable style={{ overflowWrap: 'anywhere' }}>文件校验码：{receipt.source_sha256}</Typography.Text>
-    </>} /> : <Space orientation="vertical" style={{ width: '100%' }}>
-      <Typography.Paragraph>仅限考勤已封口且工资未归档的月份。按人员编号或工号匹配，每人一行。证件号选填，请用文本格式填写完整号码。仅更新补发金额和补发应报税金额。</Typography.Paragraph>
-      <Typography.Paragraph>按月薪试算填写当前调整版本，未调整填 0。金额必填，非 0 时请另填不带等号的计算过程（如 200+50）。原 Excel 公式仅留档。任一行有误，整批不导入。</Typography.Paragraph>
+    {receipt ? <Alert showIcon type="success" title={`批次 #${receipt.batch_id} 已导入 ${receipt.row_count} 行`} description={
+      <p style={{ margin: 0 }}>已成功导入 {receipt.month} 补发数据并刷新本月工资试算。</p>
+    } /> : <Space orientation="vertical" style={{ width: '100%' }}>
+      <Alert
+        type="info"
+        showIcon
+        title="操作指引"
+        description={
+          <ol style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+            <li>仅支持考勤已确认锁定、且月薪尚未归档的月份导入。</li>
+            <li>请先下载标准模板，按员工编号每人填写一行；本次导入仅更新「补发金额」和「补发应报税金额」。</li>
+            <li>调整版本请参照月薪试算当前版本填写（未调整过填 0）；金额不为 0 时需填写不带等号的计算式（例如 <code>200+50</code>）。</li>
+            <li>校验为整批生效：如任意一行填写有误，整批均不会入账，修改后重新上传即可。</li>
+          </ol>
+        }
+      />
       <Button disabled={busy} loading={download.pending} onClick={getTemplate}>下载模板及填写说明</Button>
-      <input ref={picker} hidden type="file" aria-label="补发表文件" accept=".xlsx" disabled={busy} onChange={event => {
+      <input ref={picker} hidden style={{ display: 'none' }} type="file" aria-label="补发表文件" accept=".xlsx" disabled={busy} onChange={event => {
         const next = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
         if (!next) return;
