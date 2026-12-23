@@ -883,3 +883,78 @@ def test_historical_left_person_uses_verified_feishu_snapshot_resignation_date_i
     missing_issue = _issue(result, "last_working_date_missing")
     assert missing_issue.count == 1
     assert [obj.person_id for obj in missing_issue.objects] == [roster.manager.pk]
+
+
+def _roster_snapshot(person, employment_type):
+    from modules.integration.models import FeishuPersonnelSourceSnapshot
+
+    return FeishuPersonnelSourceSnapshot.objects.create(
+        person=person,
+        source="FEISHU_PERSONNEL_MASTER",
+        employee_no_snapshot=person.employee_no,
+        state="AVAILABLE",
+        last_success_at=timezone.now(),
+        snapshot={"员工类型": employment_type},
+    )
+
+
+def _employed_with_assignment(r, person, *, employment_type="FULL_TIME"):
+    start = _today() - timedelta(days=30)
+    _set_status(person, "EMPLOYED", hire_date=start)
+    assignment = _employ(r, person, r.first, start=start)
+    if employment_type != "FULL_TIME":
+        assignment.employment_type = employment_type
+        assignment.save(update_fields=["employment_type"])
+    return assignment
+
+
+def test_roster_employment_type_conflict_is_listed_for_hr_review(roster):
+    """E1：回填不再改写已有任职的员工类型，改为在人员看板列出待 HR 核对。"""
+    assignment = _employed_with_assignment(roster, roster.person)
+    _employed_with_assignment(roster, roster.manager)
+    _roster_snapshot(roster.person, "在校实习生")
+    _roster_snapshot(roster.manager, "全职")
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+
+    issue = _issue(result, "roster_employment_type_review")
+    assert issue.count == 1
+    assert [
+        (item.person_id, item.source_type, item.source_id, item.detail) for item in issue.objects
+    ] == [
+        (
+            roster.person.pk,
+            "ASSIGNMENT",
+            assignment.assignment_id,
+            "飞书人员主库：在校实习生；当前任职：全职",
+        )
+    ]
+
+
+def test_roster_employment_type_review_covers_unfilled_but_not_confirmed_types(roster):
+    _employed_with_assignment(roster, roster.person, employment_type="")
+    _employed_with_assignment(roster, roster.manager, employment_type="STUDENT_INTERN")
+    _roster_snapshot(roster.person, "全职")
+    _roster_snapshot(roster.manager, "全职")
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+
+    issue = _issue(result, "roster_employment_type_review")
+    assert [(item.person_id, item.detail) for item in issue.objects] == [
+        (roster.person.pk, "飞书人员主库：全职；当前任职：未填写")
+    ]
+
+
+def test_roster_employment_type_review_skips_onboarded_and_left_people(roster):
+    from modules.hr.models import PendingOnboarding
+
+    _employed_with_assignment(roster, roster.person)
+    _employed_with_assignment(roster, roster.manager)
+    _set_status(roster.manager, "LEFT")
+    PendingOnboarding.objects.create(person=roster.person, details={})
+    _roster_snapshot(roster.person, "在校实习生")
+    _roster_snapshot(roster.manager, "在校实习生")
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+
+    assert not any(issue.code == "roster_employment_type_review" for issue in result.issues)

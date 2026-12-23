@@ -11,7 +11,13 @@ from django.db.models import Max, Q, QuerySet
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from ..models import EmploymentAssignment, Person, PersonnelChange, Resignation
+from ..models import (
+    EmploymentAssignment,
+    PendingOnboarding,
+    Person,
+    PersonnelChange,
+    Resignation,
+)
 from ..schemas import (
     PeopleDashboardDetail,
     PeopleDashboardDetailsPage,
@@ -23,13 +29,14 @@ from ..schemas import (
     PeopleDashboardQuery,
     PeopleDashboardTrendPoint,
 )
-from .employment_types import employment_type_display
+from .employment_types import employment_type_display, normalize_onboarding_employment_type
 from .people import require_people_admin
 from .people_dashboard_audit import audit_read_failures
 
 BJ = ZoneInfo("Asia/Shanghai")
 # 每类问题最多列出的待核实对象；计数仍按全部问题累计。
 ISSUE_OBJECT_LIMIT = 20
+ROSTER_EMPLOYMENT_TYPE_REVIEW = "roster_employment_type_review"
 
 Attribution = Literal["ASSIGNMENT", "PERSON_CURRENT", "MISSING"]
 
@@ -526,6 +533,57 @@ def _collect_resignations(people_by_id):
     return unique_rows, latest, anomalies
 
 
+def _roster_employment_type_reviews(people, assignment_map):
+    """飞书人员主库员工类型与当前任职不一致、回填不再写入的人员，交 HR 核对。
+
+    口径与花名册回填一致：不是经入职办理进来的人员，当前主任职为全职或未填写，而人员主库
+    给出了其他类型（未填写时任何类型都算）。员工类型只能经任职流程变化，这里只提示不修改。
+    """
+    candidates = {}
+    for person in people:
+        if person.employment_status == Person.EmploymentStatus.LEFT:
+            continue
+        current = [row for row in assignment_map.get(person.pk, []) if row.effective_to is None]
+        if len(current) != 1:
+            continue
+        mmos_type = (current[0].employment_type or "").strip()
+        if mmos_type and normalize_onboarding_employment_type(mmos_type) != "FULL_TIME":
+            continue
+        candidates[person.pk] = (person, current[0], mmos_type)
+    if not candidates:
+        return []
+    onboarded = set(
+        PendingOnboarding.objects.filter(person_id__in=list(candidates)).values_list(
+            "person_id", flat=True
+        )
+    )
+    from modules.integration import services as integration_services
+
+    roster_types = integration_services.personnel_snapshot_employment_types(
+        [pk for pk in candidates if pk not in onboarded]
+    )
+    reviews = []
+    for person_id in sorted(roster_types):
+        person, assignment, mmos_type = candidates[person_id]
+        roster_type = roster_types[person_id]
+        if mmos_type and roster_type == "FULL_TIME":
+            continue
+        reviews.append(
+            {
+                "code": ROSTER_EMPLOYMENT_TYPE_REVIEW,
+                "message": "飞书人员主库的员工类型与当前任职不一致，未自动写入，请 HR 核对",
+                "person": person,
+                "source_type": "ASSIGNMENT",
+                "source_id": assignment.assignment_id,
+                "detail": (
+                    f"飞书人员主库：{employment_type_display(roster_type)[1]}；"
+                    f"当前任职：{employment_type_display(mmos_type)[1]}"
+                ),
+            }
+        )
+    return reviews
+
+
 def _load_sources(actor) -> DashboardSources:
     people = list(
         _visible_people(actor).select_related("organization", "position").order_by("person_id")
@@ -549,6 +607,7 @@ def _load_sources(actor) -> DashboardSources:
     for assignment in assignments:
         assignment_map[assignment.person_id].append(assignment)
     resignations, latest, anomalies = _collect_resignations(people_by_id)
+    anomalies.extend(_roster_employment_type_reviews(people, assignment_map))
     return DashboardSources(
         people=people,
         people_by_id=people_by_id,

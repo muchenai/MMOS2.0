@@ -847,6 +847,25 @@ def personnel_snapshot_resignation_dates(person_ids):
     return dates
 
 
+def personnel_snapshot_employment_types(person_ids):
+    """读取已核实飞书人员主库快照中的员工类型，口径与回填相同；只读，供 HR 核对。"""
+    if not person_ids:
+        return {}
+    rows = FeishuPersonnelSourceSnapshot.objects.filter(
+        source=SOURCE,
+        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+        person_id__in=person_ids,
+        last_success_at__isnull=False,
+        employee_no_snapshot=F("person__employee_no"),
+    ).values_list("person_id", "snapshot")
+    types = {}
+    for person_id, snapshot in rows:
+        value = _extract_snapshot_employment_type(snapshot)
+        if value:
+            types[person_id] = value
+    return types
+
+
 _BEIJING = ZoneInfo("Asia/Shanghai")
 _MS_TIMESTAMP_MIN = 946_656_000_000  # 2000-01-01T00:00:00Z
 _MS_TIMESTAMP_MAX = 4_102_444_800_000  # 2100-01-01T00:00:00Z
