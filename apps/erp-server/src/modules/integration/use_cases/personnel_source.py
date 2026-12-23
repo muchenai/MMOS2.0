@@ -10,6 +10,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import F, Q
+from django.db.models.fields.json import KeyTransform
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -847,6 +848,49 @@ def personnel_snapshot_resignation_dates(person_ids):
     return dates
 
 
+def personnel_snapshot_employment_types(person_ids):
+    """读取已核实飞书人员主库快照中的员工类型，提取口径与回填相同；只读，供 HR 核对。
+
+    先只取员工类型、人员阶段的精确列，省去整份快照；精确列不足以得出与整份快照相同的
+    结论时（要靠同义列名匹配），再读整份快照。
+    """
+    if not person_ids:
+        return {}
+    rows = FeishuPersonnelSourceSnapshot.objects.filter(
+        source=SOURCE,
+        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+        person_id__in=person_ids,
+        last_success_at__isnull=False,
+        employee_no_snapshot=F("person__employee_no"),
+    )
+    keys = (*_EMP_TYPE_KEYS, *_STAGE_KEYS)
+    aliases = {
+        f"_roster_key_{index}": KeyTransform(key, "snapshot") for index, key in enumerate(keys)
+    }
+    types = {}
+    needs_full = []
+    for person_id, *values in rows.annotate(**aliases).values_list("person_id", *aliases):
+        partial = {
+            key: value
+            for key, value in zip(keys, values, strict=True)
+            if value not in (None, "", [])
+        }
+        has_type = any(key in partial for key in _EMP_TYPE_KEYS)
+        value = _extract_snapshot_employment_type(partial) if has_type else None
+        if value is None and not (has_type and any(key in partial for key in _STAGE_KEYS)):
+            needs_full.append(person_id)
+        elif value:
+            types[person_id] = value
+    if needs_full:
+        for person_id, snapshot in rows.filter(person_id__in=needs_full).values_list(
+            "person_id", "snapshot"
+        ):
+            value = _extract_snapshot_employment_type(snapshot)
+            if value:
+                types[person_id] = value
+    return types
+
+
 _BEIJING = ZoneInfo("Asia/Shanghai")
 _MS_TIMESTAMP_MIN = 946_656_000_000  # 2000-01-01T00:00:00Z
 _MS_TIMESTAMP_MAX = 4_102_444_800_000  # 2100-01-01T00:00:00Z
@@ -1549,25 +1593,54 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
             )
         for row in changed_rows:
             _reserve_master_attachments(row)
-        _sync_person_fields_from_snapshots(matched_person_snapshots, now=attempted_at)
-        if actor is not None:
-            from modules.audit.services import record_business_operation
+    # 人员字段回填单独一个短事务，只在这里取组织结构锁：回填看到的当前任职不会与 HR 任职
+    # 变更交错，也不必在改写上千条快照期间一直占着全局结构锁。回填幂等，失败时下次重做。
+    if matched_person_snapshots or actor is not None:
+        with transaction.atomic():
+            from modules.organization.services import lock_structure_mutation
 
-            record_business_operation(
-                actor=actor,
-                action="feishu_personnel_source.batch_synced",
-                object_type="feishu_personnel_source",
-                object_id=0,
-                after={
-                    "state": "completed",
-                    "total_people": len(people),
-                    "source_records": bundle["total_records"],
-                    "synced": synced,
-                    "unmatched": unmatched,
-                    "ambiguous": ambiguous,
-                    "mapping_digest": mapping_digest,
-                },
+            lock_structure_mutation()
+            # 只用本次写入、仍可用且工号未换绑的最新快照：跳过较新单人刷新或换绑。
+            still_current = (
+                set(
+                    FeishuPersonnelSourceSnapshot.objects.filter(
+                        source=SOURCE,
+                        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+                        person_id__in=[person.pk for person, _ in matched_person_snapshots],
+                        last_attempt_at=attempted_at,
+                        last_success_at=attempted_at,
+                        employee_no_snapshot=F("person__employee_no"),
+                    ).values_list("person_id", flat=True)
+                )
+                if matched_person_snapshots
+                else set()
             )
+            _sync_person_fields_from_snapshots(
+                [
+                    (person, facts)
+                    for person, facts in matched_person_snapshots
+                    if person.pk in still_current
+                ],
+                now=attempted_at,
+            )
+            if actor is not None:
+                from modules.audit.services import record_business_operation
+
+                record_business_operation(
+                    actor=actor,
+                    action="feishu_personnel_source.batch_synced",
+                    object_type="feishu_personnel_source",
+                    object_id=0,
+                    after={
+                        "state": "completed",
+                        "total_people": len(people),
+                        "source_records": bundle["total_records"],
+                        "synced": synced,
+                        "unmatched": unmatched,
+                        "ambiguous": ambiguous,
+                        "mapping_digest": mapping_digest,
+                    },
+                )
     return {
         "state": "completed",
         "total_people": len(people),
