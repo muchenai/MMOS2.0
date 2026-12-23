@@ -885,16 +885,16 @@ def test_historical_left_person_uses_verified_feishu_snapshot_resignation_date_i
     assert [obj.person_id for obj in missing_issue.objects] == [roster.manager.pk]
 
 
-def _roster_snapshot(person, employment_type):
+def _roster_snapshot(person, employment_type, *, key="员工类型", state="AVAILABLE"):
     from modules.integration.models import FeishuPersonnelSourceSnapshot
 
     return FeishuPersonnelSourceSnapshot.objects.create(
         person=person,
         source="FEISHU_PERSONNEL_MASTER",
         employee_no_snapshot=person.employee_no,
-        state="AVAILABLE",
+        state=state,
         last_success_at=timezone.now(),
-        snapshot={"员工类型": employment_type},
+        snapshot={key: employment_type},
     )
 
 
@@ -958,3 +958,36 @@ def test_roster_employment_type_review_skips_onboarded_and_left_people(roster):
     result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
 
     assert not any(issue.code == "roster_employment_type_review" for issue in result.issues)
+
+
+def test_roster_employment_type_review_keeps_onboarded_people_with_unfilled_type(roster):
+    """回填对未填写类型从不看是否经入职办理；改为提示后也一样，不能两头都落空。"""
+    from modules.hr.models import PendingOnboarding
+
+    _employed_with_assignment(roster, roster.person, employment_type="")
+    PendingOnboarding.objects.create(person=roster.person, details={})
+    _roster_snapshot(roster.person, "在校实习生")
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+
+    issue = _issue(result, "roster_employment_type_review")
+    assert [(item.person_id, item.detail) for item in issue.objects] == [
+        (roster.person.pk, "飞书人员主库：在校实习生；当前任职：未填写")
+    ]
+
+
+def test_roster_employment_type_review_reads_variant_columns_and_ignores_failed_snapshots(
+    roster,
+):
+    _employed_with_assignment(roster, roster.person)
+    _employed_with_assignment(roster, roster.manager)
+    # 列名与“员工类型”只差空白：按回填同样的同义列名匹配读出类型。
+    _roster_snapshot(roster.person, "往届实习生", key="员工 类型")
+    _roster_snapshot(roster.manager, "在校实习生", state="FAILED")
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+
+    issue = _issue(result, "roster_employment_type_review")
+    assert [(item.person_id, item.detail) for item in issue.objects] == [
+        (roster.person.pk, "飞书人员主库：往届实习生；当前任职：全职")
+    ]

@@ -10,6 +10,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import F, Q
+from django.db.models.fields.json import KeyTransform
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -848,7 +849,11 @@ def personnel_snapshot_resignation_dates(person_ids):
 
 
 def personnel_snapshot_employment_types(person_ids):
-    """读取已核实飞书人员主库快照中的员工类型，口径与回填相同；只读，供 HR 核对。"""
+    """读取已核实飞书人员主库快照中的员工类型，提取口径与回填相同；只读，供 HR 核对。
+
+    先只取员工类型、人员阶段的精确列，省去整份快照；精确列不足以得出与整份快照相同的
+    结论时（要靠同义列名匹配），再读整份快照。
+    """
     if not person_ids:
         return {}
     rows = FeishuPersonnelSourceSnapshot.objects.filter(
@@ -857,12 +862,32 @@ def personnel_snapshot_employment_types(person_ids):
         person_id__in=person_ids,
         last_success_at__isnull=False,
         employee_no_snapshot=F("person__employee_no"),
-    ).values_list("person_id", "snapshot")
+    )
+    keys = (*_EMP_TYPE_KEYS, *_STAGE_KEYS)
+    aliases = {
+        f"_roster_key_{index}": KeyTransform(key, "snapshot") for index, key in enumerate(keys)
+    }
     types = {}
-    for person_id, snapshot in rows:
-        value = _extract_snapshot_employment_type(snapshot)
-        if value:
+    needs_full = []
+    for person_id, *values in rows.annotate(**aliases).values_list("person_id", *aliases):
+        partial = {
+            key: value
+            for key, value in zip(keys, values, strict=True)
+            if value not in (None, "", [])
+        }
+        has_type = any(key in partial for key in _EMP_TYPE_KEYS)
+        value = _extract_snapshot_employment_type(partial) if has_type else None
+        if value is None and not (has_type and any(key in partial for key in _STAGE_KEYS)):
+            needs_full.append(person_id)
+        elif value:
             types[person_id] = value
+    if needs_full:
+        for person_id, snapshot in rows.filter(person_id__in=needs_full).values_list(
+            "person_id", "snapshot"
+        ):
+            value = _extract_snapshot_employment_type(snapshot)
+            if value:
+                types[person_id] = value
     return types
 
 
@@ -1545,6 +1570,11 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
             changed_rows.append(row)
 
     with transaction.atomic():
+        # 与单人刷新相同的加锁顺序（先组织结构锁，再快照与人员）：回填看到的任职段
+        # 不会与 HR 任职变更交错，也不会与单人刷新互相等待。
+        from modules.organization.services import lock_structure_mutation
+
+        lock_structure_mutation()
         for prev in previous_changed_rows:
             _reserve_master_attachments(prev)
         if to_create:

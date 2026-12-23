@@ -2,7 +2,8 @@
 
 员工类型属于任职事实：已有当前主任职的人员，`Person.employment_type` 是任职的投影，
 只能随任职写入内核一起变化，回填不写；与花名册不一致时由人员看板列出待 HR 核对
-（见 ``roster_employment_type_review``）。
+（见 ``roster_employment_type_review``）。调用方须在持有组织结构锁的事务内调用，
+保证这里看到的“当前任职”与 HR 任职变更不交错。
 """
 
 from ..models import (

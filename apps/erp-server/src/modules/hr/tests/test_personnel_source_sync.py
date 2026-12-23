@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 from django.utils import timezone
 
+from modules.hr.models import EmploymentAssignment
 from modules.hr.use_cases.assignment_preview import current_for_change
 from modules.hr.use_cases.assignment_write import replace_assignment
 from modules.hr.use_cases.personnel_source_sync import sync_person_fields_from_verified_facts
@@ -62,3 +63,26 @@ def test_roster_type_still_fills_person_without_assignment(roster):
 
     person.refresh_from_db()
     assert person.employment_type == "STUDENT_INTERN"
+
+
+def test_roster_type_still_fills_person_whose_assignment_has_ended(roster):
+    # 只有未结束的主任职算当前任职，与 current_for_change 同一口径。
+    person = roster.manager
+    EmploymentAssignment.objects.create(
+        person=person,
+        company=roster.company,
+        organization=roster.first,
+        employment_type="FULL_TIME",
+        effective_from=date(2025, 1, 1),
+        effective_to=date(2025, 12, 31),
+        is_primary=True,
+        status="CLOSED",
+    )
+
+    sync_person_fields_from_verified_facts(
+        {person.pk: _facts(employment_type="STUDENT_INTERN")}, now=timezone.now()
+    )
+
+    person.refresh_from_db()
+    assert person.employment_type == "STUDENT_INTERN"
+    assert current_for_change(person, timezone.localdate()) is None

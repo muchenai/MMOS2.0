@@ -534,10 +534,12 @@ def _collect_resignations(people_by_id):
 
 
 def _roster_employment_type_reviews(people, assignment_map):
-    """飞书人员主库员工类型与当前任职不一致、回填不再写入的人员，交 HR 核对。
+    """有当前任职、回填因此不再写员工类型的人员中，与飞书人员主库不一致的交 HR 核对。
 
-    口径与花名册回填一致：不是经入职办理进来的人员，当前主任职为全职或未填写，而人员主库
-    给出了其他类型（未填写时任何类型都算）。员工类型只能经任职流程变化，这里只提示不修改。
+    哪些类型算“可能未确认”沿用回填：当前任职未填写（任何花名册类型都提示），或为全职而
+    花名册是其他类型（经入职办理进来的全职视为已确认，不提示）。回填另有“尚无入职日期”
+    这一条，但回填会先补上入职日期，按它判断提示会在下一次同步后消失，所以这里不用。
+    员工类型只能经任职流程变化；当前若 MMOS 一侧有误，需另行更正，这里只提示不修改。
     """
     candidates = {}
     for person in people:
@@ -560,7 +562,7 @@ def _roster_employment_type_reviews(people, assignment_map):
     from modules.integration import services as integration_services
 
     roster_types = integration_services.personnel_snapshot_employment_types(
-        [pk for pk in candidates if pk not in onboarded]
+        [pk for pk, (_, _, mmos_type) in candidates.items() if not mmos_type or pk not in onboarded]
     )
     reviews = []
     for person_id in sorted(roster_types):
