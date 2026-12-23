@@ -368,6 +368,32 @@ def _serialize_record(
 ) -> dict[str, Any]:
     att_list = attempts if attempts is not None else ([latest_attempt] if latest_attempt else [])
     latest = latest_attempt or (att_list[0] if att_list else None)
+    can_retry_val = bool(
+        can_manage
+        and rec.status == CertificateRecord.Status.FAILED
+        and bool(rec.pdf_file_path)
+        and bool(rec.pdf_sha256)
+        and latest is not None
+        and latest.status == CertificateDeliveryAttempt.Status.FAILED
+    )
+    has_blocking_attempt = any(
+        a is not None
+        and a.status
+        in {
+            CertificateDeliveryAttempt.Status.SENDING,
+            CertificateDeliveryAttempt.Status.RESULT_PENDING,
+            CertificateDeliveryAttempt.Status.SENT,
+        }
+        for a in att_list
+    )
+    can_reverify_val = bool(
+        can_manage
+        and not has_blocking_attempt
+        and (
+            rec.status == CertificateRecord.Status.NEEDS_REVIEW
+            or (rec.status == CertificateRecord.Status.FAILED and not can_retry_val)
+        )
+    )
     return {
         "id": rec.pk,
         "batch_id": rec.batch_id,
@@ -401,14 +427,8 @@ def _serialize_record(
         "latest_error_code": latest.error_code if latest else "",
         "latest_error_message": latest.error_message if latest else "",
         "attempt_count": len(att_list),
-        "can_retry": bool(
-            can_manage
-            and rec.status == CertificateRecord.Status.FAILED
-            and bool(rec.pdf_file_path)
-            and bool(rec.pdf_sha256)
-            and latest is not None
-            and latest.status == CertificateDeliveryAttempt.Status.FAILED
-        ),
+        "can_retry": can_retry_val,
+        "can_reverify": can_reverify_val,
         "can_query_delivery": bool(
             can_manage and rec.status == CertificateRecord.Status.RESULT_PENDING
         ),
@@ -771,13 +791,22 @@ def preflight_certificate_batch(actor, payload: dict[str, Any]) -> dict[str, Any
                 resignation_dedup_key = f"resign:{person.pk}:res:{resignation_obj.pk}"
             elif chg_obj is not None:
                 resignation_dedup_key = f"resign:{person.pk}:chg:{chg_obj.pk}"
-            if (
-                resignation_dedup_key
-                and CertificateRecord.objects.filter(
-                    resignation_dedup_key=resignation_dedup_key
-                ).exists()
-            ):
-                blockers.append("该次离职已生成唯一离职证明记录，禁止重复开具")
+            if resignation_dedup_key:
+                existing_resign_rec = (
+                    CertificateRecord.objects.filter(resignation_dedup_key=resignation_dedup_key)
+                    .only("id", "status")
+                    .first()
+                )
+                if existing_resign_rec is not None:
+                    if existing_resign_rec.status in {
+                        CertificateRecord.Status.NEEDS_REVIEW,
+                        CertificateRecord.Status.FAILED,
+                    }:
+                        blockers.append(
+                            "该次离职已存在待人工复核或失败的离职证明记录，请前往「证明办理记录」点击「重新核验并重发」，无需重复建单"
+                        )
+                    else:
+                        blockers.append("该次离职已生成唯一离职证明记录，禁止重复开具")
         else:
             occupied_app_ids = set(
                 CertificateRecord.objects.filter(
@@ -2323,6 +2352,373 @@ def retry_certificate_delivery(
     return get_certificate_record_detail(actor, record_id)
 
 
+@sensitive_variables()
+def reverify_certificate_record(
+    actor,
+    record_id: int,
+    *,
+    converter=None,
+    transport=None,
+    sync_execute: bool = False,
+) -> dict[str, Any]:
+    """对处于「人工复核（NEEDS_REVIEW）」或明确失败且未锁死的证明记录重新核验前置条件并重新入队推送。
+
+    严格遵守铁律 1：全部外部飞书账号核验、模板/底板与公司主体解析均在事务与锁外执行，
+    仅在短事务内持行锁原子更新记录状态并经 transaction.on_commit 异步投递。
+    """
+
+    _require_issue_certificates(actor)
+    visible_people_qs, _ = _visible_people_scope_and_qs(actor)
+
+    rec = (
+        CertificateRecord.objects.select_related(
+            "batch",
+            "person",
+            "person__company",
+            "person__organization",
+            "person__position",
+            "person__work_location_ref",
+            "application",
+            "company",
+            "template_version",
+            "template_version__template",
+            "baseplate",
+        )
+        .filter(pk=record_id)
+        .first()
+    )
+    if rec is None:
+        raise HttpError(404, "证明记录不存在")
+    _assert_person_visible(visible_people_qs, rec.person_id)
+    if _is_record_salary_certificate(rec) and not _can_access_salary_cert_for_person(
+        actor, rec.person_id
+    ):
+        raise PermissionDenied("缺少查看人员薪资权限（hr.view_person_salary）")
+
+    if rec.status == CertificateRecord.Status.RESULT_PENDING:
+        raise HttpError(409, "该记录处于「结果待查」，严禁直接重发，请先核查原投递状态")
+    if rec.status == CertificateRecord.Status.SENT:
+        raise HttpError(409, "该证明已发送成功，无需重新核验")
+    if rec.status in {CertificateRecord.Status.QUEUED, CertificateRecord.Status.SENDING}:
+        raise HttpError(409, "该证明正在推送队列中，请勿重复操作")
+    if rec.status not in {
+        CertificateRecord.Status.NEEDS_REVIEW,
+        CertificateRecord.Status.FAILED,
+    }:
+        raise HttpError(409, f"当前状态不支持重新核验并重发（当前状态：{rec.status}）")
+
+    if CertificateDeliveryAttempt.objects.filter(
+        record_id=rec.pk,
+        status__in=[
+            CertificateDeliveryAttempt.Status.SENDING,
+            CertificateDeliveryAttempt.Status.RESULT_PENDING,
+            CertificateDeliveryAttempt.Status.SENT,
+        ],
+    ).exists():
+        raise HttpError(409, "该记录存在进行中、结果待查或已送达的投递尝试，禁止重新核验重发")
+
+    person = rec.person
+    today = timezone.localdate(timezone=BJ)
+    is_resign_cert = _is_resignation_cert_type(rec.certificate_type)
+    needs_review_reasons: list[str] = []
+    company_id: int | None = rec.company_id
+    company_obj: Organization | None = rec.company
+    source_contract_id: int | None = rec.source_contract_id
+    tpl: CertificateTemplate | None = (
+        rec.template_version.template if rec.template_version_id else None
+    )
+    tpl_version: CertificateTemplateVersion | None = rec.template_version
+    bp: CertificateBaseplate | None = rec.baseplate
+    issue_date_val: date = rec.issue_date or today
+    res_obj: Resignation | None = None
+
+    if is_resign_cert:
+        res_obj, chg_obj = _has_approved_resignation(person.pk)
+        confirm_contract = _has_signed_resignation_confirmation(
+            person.pk,
+            resignation=res_obj,
+            change=chg_obj,
+        )
+        if res_obj is None and chg_obj is None:
+            needs_review_reasons.append("离职审批尚未通过，暂不可开具离职证明")
+        if confirm_contract is None:
+            needs_review_reasons.append("离职确认单尚未完成双方签署，暂不可开具离职证明")
+
+        as_of = res_obj.last_working_date if res_obj and res_obj.last_working_date else today
+        comp_res = resolve_contract_company_for_event(
+            person.pk,
+            event_type=EVENT_RESIGNATION_CERT,
+            as_of_date=as_of,
+            require_signing_entity=False,
+        )
+        if not comp_res["ok"]:
+            needs_review_reasons.append(f"离职前主合同主体不明确：{comp_res['error_message']}")
+            company_id = None
+            company_obj = None
+            source_contract_id = None
+            tpl = None
+            tpl_version = None
+            bp = None
+        else:
+            company_id = comp_res["company_id"]
+            source_contract_id = comp_res["source_contract_id"]
+            company_obj = Organization.objects.filter(pk=company_id).first()
+            tpl = (
+                CertificateTemplate.objects.select_related(
+                    "company", "baseplate", "current_version"
+                )
+                .filter(
+                    company_id=company_id,
+                    certificate_type__in=list(RESIGNATION_CERT_TYPES),
+                    status=CertificateTemplate.Status.PUBLISHED,
+                    current_version__isnull=False,
+                )
+                .order_by("id")
+                .first()
+            )
+            if tpl is None:
+                tpl_version = None
+                bp = None
+                needs_review_reasons.append(
+                    f"签约主体「{comp_res['company_name']}」尚未发布可用的《全职离职证明》模板"
+                )
+            else:
+                tpl_version = tpl.current_version
+                bp = tpl_version.baseplate or tpl.baseplate
+                if (
+                    bp is None
+                    or bp.status != CertificateBaseplate.Status.APPROVED
+                    or bp.company_id != company_id
+                ):
+                    needs_review_reasons.append(
+                        f"签约主体「{comp_res['company_name']}」缺少同公司已核准预盖章底板"
+                    )
+    else:
+        app = rec.application
+        p_start = app.applicable_period_start if app else None
+        p_end = app.applicable_period_end if app else None
+        if company_id is None:
+            comp_res = resolve_contract_company_for_event(
+                person.pk,
+                event_type=EVENT_IN_SERVICE,
+                as_of_date=issue_date_val,
+                period_start=p_start,
+                period_end=p_end,
+                require_signing_entity=False,
+            )
+            if comp_res["ok"]:
+                company_id = comp_res["company_id"]
+                source_contract_id = comp_res["source_contract_id"]
+                company_obj = Organization.objects.filter(pk=company_id).first()
+            else:
+                needs_review_reasons.append(f"签约主体不明确：{comp_res['error_message']}")
+        if tpl is not None and tpl.status == CertificateTemplate.Status.PUBLISHED:
+            if tpl_version is None or tpl_version.template_id != tpl.pk:
+                tpl_version = tpl.current_version
+        elif company_id is not None:
+            tpl = (
+                CertificateTemplate.objects.select_related(
+                    "company", "baseplate", "current_version"
+                )
+                .filter(
+                    company_id=company_id,
+                    certificate_type=rec.certificate_type,
+                    status=CertificateTemplate.Status.PUBLISHED,
+                    current_version__isnull=False,
+                )
+                .order_by("id")
+                .first()
+            )
+            tpl_version = tpl.current_version if tpl is not None else None
+        if tpl is None or tpl_version is None:
+            needs_review_reasons.append("缺少已发布的对应证明模板版本")
+        else:
+            bp = (
+                bp
+                if (
+                    bp is not None
+                    and bp.status == CertificateBaseplate.Status.APPROVED
+                    and bp.company_id == tpl.company_id
+                )
+                else (tpl_version.baseplate or tpl.baseplate)
+            )
+            if (
+                bp is None
+                or bp.status != CertificateBaseplate.Status.APPROVED
+                or (company_id is not None and bp.company_id != company_id)
+            ):
+                needs_review_reasons.append("缺少同签约主体已核准的预盖章底板")
+
+    recipient = integration_services.verify_unique_active_hr_feishu_recipient(
+        person.pk,
+        allow_left_person=is_resign_cert,
+    )
+    if not recipient["ok"]:
+        needs_review_reasons.append(f"本人企业飞书账号不可用：{recipient['error_message']}")
+
+    prev_snapshot = (
+        dict(rec.rendered_fields_snapshot) if isinstance(rec.rendered_fields_snapshot, dict) else {}
+    )
+    rendered_fields: dict[str, str] = dict(prev_snapshot)
+    if tpl_version is not None:
+        sys_fields = _build_certificate_system_fields(
+            person=person,
+            company=company_obj,
+            issue_date=issue_date_val,
+            application=rec.application,
+            resignation=res_obj,
+        )
+        mapping_by_var: dict[str, dict[str, Any]] = {}
+        for m in tpl_version.field_mappings or []:
+            if isinstance(m, dict) and isinstance(m.get("var"), str):
+                mapping_by_var[m["var"].strip()] = m
+        missing_required: list[str] = []
+        for v in tpl_version.declared_variables or []:
+            m = mapping_by_var.get(v) or {}
+            spec = CERTIFICATE_VARIABLE_REGISTRY.get(v)
+            required = bool(m.get("required", spec.default_required if spec else True))
+            default_val = str(m.get("default_value") or "")
+            empty_display = str(m.get("empty_display") or "")
+            sys_val = sys_fields.get(v, "")
+            prev_val = str(prev_snapshot.get(v) or "")
+            if v in CERT_CONTROLLED_READONLY_FIELDS or sys_val != "":
+                final_val = sys_val
+            elif prev_val != "":
+                final_val = prev_val
+            elif default_val != "":
+                final_val = default_val
+            elif not required and empty_display != "":
+                final_val = empty_display
+            else:
+                final_val = ""
+            rendered_fields[v] = final_val
+            if required and not final_val.strip():
+                missing_required.append(v)
+        if missing_required:
+            needs_review_reasons.append(f"缺少必填证明字段：{'、'.join(missing_required)}")
+
+    next_status = (
+        CertificateRecord.Status.NEEDS_REVIEW
+        if needs_review_reasons
+        else CertificateRecord.Status.QUEUED
+    )
+    recipient_hash = (
+        hashlib.sha256(
+            f"{recipient['app_id']}:{recipient['receive_id_type']}:{recipient['receive_id']}".encode()
+        ).hexdigest()[:24]
+        if recipient["ok"]
+        else ""
+    )
+
+    with transaction.atomic():
+        locked = (
+            CertificateRecord.objects.select_for_update(of=("self",))
+            .select_related("template_version")
+            .filter(pk=record_id)
+            .first()
+        )
+        if locked is None:
+            raise HttpError(404, "证明记录不存在")
+        if locked.status not in {
+            CertificateRecord.Status.NEEDS_REVIEW,
+            CertificateRecord.Status.FAILED,
+        }:
+            raise HttpError(409, f"证明记录状态已变更，当前不可重新核验（当前：{locked.status}）")
+        if (
+            CertificateDeliveryAttempt.objects.select_for_update()
+            .filter(
+                record_id=locked.pk,
+                status__in=[
+                    CertificateDeliveryAttempt.Status.SENDING,
+                    CertificateDeliveryAttempt.Status.RESULT_PENDING,
+                    CertificateDeliveryAttempt.Status.SENT,
+                ],
+            )
+            .exists()
+        ):
+            raise HttpError(409, "存在进行中、结果待查或已送达的投递尝试，禁止重新核验重发")
+
+        locked.company_id = company_id
+        locked.source_contract_id = source_contract_id
+        locked.template_version = tpl_version
+        locked.baseplate = bp
+        locked.issue_date = issue_date_val
+        locked.rendered_fields_snapshot = rendered_fields
+        # 重新核验后由投递任务基于最新模板/底板与核验后字段重新渲染成品 PDF
+        locked.pdf_file_path = ""
+        locked.pdf_sha256 = ""
+        locked.status = next_status
+        locked.skip_or_block_reason = "；".join(needs_review_reasons)
+        locked.save(
+            update_fields=[
+                "company",
+                "source_contract_id",
+                "template_version",
+                "baseplate",
+                "issue_date",
+                "rendered_fields_snapshot",
+                "pdf_file_path",
+                "pdf_sha256",
+                "status",
+                "skip_or_block_reason",
+                "updated_at",
+            ]
+        )
+
+        if locked.batch_id:
+            if next_status == CertificateRecord.Status.QUEUED and recipient_hash:
+                batch_locked = CertificateDispatchBatch.objects.select_for_update().get(
+                    pk=locked.batch_id
+                )
+                summary = (
+                    dict(batch_locked.confirmed_scope_summary)
+                    if isinstance(batch_locked.confirmed_scope_summary, dict)
+                    else {}
+                )
+                hashes = (
+                    dict(summary.get("recipient_hashes"))
+                    if isinstance(summary.get("recipient_hashes"), dict)
+                    else {}
+                )
+                hashes[str(locked.person_id)] = recipient_hash
+                summary["recipient_hashes"] = hashes
+                batch_locked.confirmed_scope_summary = summary
+                batch_locked.save(update_fields=["confirmed_scope_summary", "updated_at"])
+            _refresh_cert_batch_counts(locked.batch_id)
+
+        audit_services.record_business_operation(
+            actor=actor,
+            action="certificate_record.reverified",
+            object_type="certificate_record",
+            object_id=str(locked.pk),
+            after={
+                "person_id": locked.person_id,
+                "company_id": locked.company_id,
+                "certificate_type": locked.certificate_type,
+                "status": locked.status,
+            },
+            reason=(
+                "重新核验前置条件通过并重新入队推送"
+                if next_status == CertificateRecord.Status.QUEUED
+                else "重新核验后仍存在阻断项，维持待人工复核"
+            ),
+        )
+        if next_status == CertificateRecord.Status.QUEUED and not (
+            sync_execute or transport is not None
+        ):
+            transaction.on_commit(lambda rid=locked.pk: _enqueue_certificate_deliveries([rid]))
+
+    if next_status == CertificateRecord.Status.QUEUED and (sync_execute or transport is not None):
+        process_certificate_record_delivery(
+            record_id,
+            actor=actor,
+            converter=converter,
+            transport=transport,
+        )
+
+    return get_certificate_record_detail(actor, record_id)
+
+
 # ---------------------------------------------------------------------------
 # 5. 离职证明双条件触发引擎（TC-19：离职审批通过 + 离职确认单双签完成）
 # ---------------------------------------------------------------------------
@@ -2398,13 +2794,29 @@ def evaluate_resignation_certificate_readiness(
     )
     existing = CertificateRecord.objects.filter(resignation_dedup_key=dedup_key).first()
     if existing is not None:
-        return {
-            "triggered": False,
-            "deduplicated": True,
-            "reason": "该次离职已生成唯一离职证明记录，幂等去重未重复开具",
-            "record_id": existing.pk,
-            "status": existing.status,
-        }
+        can_reuse_existing = (
+            existing.status
+            in {
+                CertificateRecord.Status.NEEDS_REVIEW,
+                CertificateRecord.Status.FAILED,
+            }
+            and not CertificateDeliveryAttempt.objects.filter(
+                record_id=existing.pk,
+                status__in=[
+                    CertificateDeliveryAttempt.Status.SENDING,
+                    CertificateDeliveryAttempt.Status.RESULT_PENDING,
+                    CertificateDeliveryAttempt.Status.SENT,
+                ],
+            ).exists()
+        )
+        if not can_reuse_existing:
+            return {
+                "triggered": False,
+                "deduplicated": True,
+                "reason": "该次离职已生成唯一离职证明记录，幂等去重未重复开具",
+                "record_id": existing.pk,
+                "status": existing.status,
+            }
 
     person = (
         Person.objects.select_related("company", "organization", "position", "work_location_ref")
@@ -2519,59 +2931,122 @@ def evaluate_resignation_certificate_readiness(
     try:
         with transaction.atomic():
             Person.objects.select_for_update().filter(pk=person.pk).first()
-            existing_locked = CertificateRecord.objects.filter(
-                resignation_dedup_key=dedup_key
-            ).first()
+            existing_locked = (
+                CertificateRecord.objects.select_for_update()
+                .filter(resignation_dedup_key=dedup_key)
+                .first()
+            )
             if existing_locked is not None:
-                return {
-                    "triggered": False,
-                    "deduplicated": True,
-                    "reason": "该次离职已生成唯一离职证明记录（并发幂等去重）",
-                    "record_id": existing_locked.pk,
-                    "status": existing_locked.status,
-                }
-            app = CertificateApplication.objects.create(
-                person=person,
-                certificate_type="全职离职证明",
-                application_no="",
-                source_channel=CertificateApplication.SourceChannel.RESIGNATION_AUTO,
-                approval_status=CertificateApplication.ApprovalStatus.APPROVED,
-                source_resignation=res_obj,
-                source_personnel_change=chg_obj,
-                is_approval_readonly=True,
-                evidence_note="离职审批通过且离职确认单双签完成自动触发",
-                created_by=actor,
-            )
-            rec = CertificateRecord.objects.create(
-                person=person,
-                application=app,
-                certificate_type=tpl.certificate_type if tpl else "全职离职证明",
-                company_id=company_id,
-                source_contract_id=source_contract_id,
-                template_version=tpl.current_version if tpl else None,
-                baseplate=bp,
-                issue_date=today,
-                rendered_fields_snapshot=rendered_fields,
-                delivery_channel="FEISHU_BOT",
-                status=initial_status,
-                skip_or_block_reason="；".join(needs_review_reasons),
-                resignation_dedup_key=dedup_key,
-                created_by=actor,
-            )
-            audit_services.record_business_operation(
-                actor=actor,
-                action="certificate_record.resignation_auto_queued",
-                object_type="certificate_record",
-                object_id=str(rec.pk),
-                after={
-                    "person_id": person.pk,
-                    "company_id": company_id,
-                    "certificate_type": rec.certificate_type,
-                    "status": rec.status,
-                },
-            )
+                can_update_existing = (
+                    existing_locked.status
+                    in {
+                        CertificateRecord.Status.NEEDS_REVIEW,
+                        CertificateRecord.Status.FAILED,
+                    }
+                    and not CertificateDeliveryAttempt.objects.select_for_update()
+                    .filter(
+                        record_id=existing_locked.pk,
+                        status__in=[
+                            CertificateDeliveryAttempt.Status.SENDING,
+                            CertificateDeliveryAttempt.Status.RESULT_PENDING,
+                            CertificateDeliveryAttempt.Status.SENT,
+                        ],
+                    )
+                    .exists()
+                )
+                if not can_update_existing:
+                    return {
+                        "triggered": False,
+                        "deduplicated": True,
+                        "reason": "该次离职已生成唯一离职证明记录（并发幂等去重）",
+                        "record_id": existing_locked.pk,
+                        "status": existing_locked.status,
+                    }
+                existing_locked.certificate_type = (
+                    tpl.certificate_type if tpl else existing_locked.certificate_type
+                )
+                existing_locked.company_id = company_id
+                existing_locked.source_contract_id = source_contract_id
+                existing_locked.template_version = tpl.current_version if tpl else None
+                existing_locked.baseplate = bp
+                existing_locked.issue_date = today
+                existing_locked.rendered_fields_snapshot = rendered_fields
+                existing_locked.pdf_file_path = ""
+                existing_locked.pdf_sha256 = ""
+                existing_locked.status = initial_status
+                existing_locked.skip_or_block_reason = "；".join(needs_review_reasons)
+                existing_locked.save(
+                    update_fields=[
+                        "certificate_type",
+                        "company",
+                        "source_contract_id",
+                        "template_version",
+                        "baseplate",
+                        "issue_date",
+                        "rendered_fields_snapshot",
+                        "pdf_file_path",
+                        "pdf_sha256",
+                        "status",
+                        "skip_or_block_reason",
+                        "updated_at",
+                    ]
+                )
+                rec = existing_locked
+                audit_services.record_business_operation(
+                    actor=actor,
+                    action="certificate_record.resignation_reverified",
+                    object_type="certificate_record",
+                    object_id=str(rec.pk),
+                    after={
+                        "person_id": person.pk,
+                        "company_id": company_id,
+                        "certificate_type": rec.certificate_type,
+                        "status": rec.status,
+                    },
+                )
+            else:
+                app = CertificateApplication.objects.create(
+                    person=person,
+                    certificate_type="全职离职证明",
+                    application_no="",
+                    source_channel=CertificateApplication.SourceChannel.RESIGNATION_AUTO,
+                    approval_status=CertificateApplication.ApprovalStatus.APPROVED,
+                    source_resignation=res_obj,
+                    source_personnel_change=chg_obj,
+                    is_approval_readonly=True,
+                    evidence_note="离职审批通过且离职确认单双签完成自动触发",
+                    created_by=actor,
+                )
+                rec = CertificateRecord.objects.create(
+                    person=person,
+                    application=app,
+                    certificate_type=tpl.certificate_type if tpl else "全职离职证明",
+                    company_id=company_id,
+                    source_contract_id=source_contract_id,
+                    template_version=tpl.current_version if tpl else None,
+                    baseplate=bp,
+                    issue_date=today,
+                    rendered_fields_snapshot=rendered_fields,
+                    delivery_channel="FEISHU_BOT",
+                    status=initial_status,
+                    skip_or_block_reason="；".join(needs_review_reasons),
+                    resignation_dedup_key=dedup_key,
+                    created_by=actor,
+                )
+                audit_services.record_business_operation(
+                    actor=actor,
+                    action="certificate_record.resignation_auto_queued",
+                    object_type="certificate_record",
+                    object_id=str(rec.pk),
+                    after={
+                        "person_id": person.pk,
+                        "company_id": company_id,
+                        "certificate_type": rec.certificate_type,
+                        "status": rec.status,
+                    },
+                )
             if initial_status == CertificateRecord.Status.QUEUED and not sync_deliver:
-                transaction.on_commit(lambda: _enqueue_certificate_deliveries([rec.pk]))
+                transaction.on_commit(lambda rid=rec.pk: _enqueue_certificate_deliveries([rid]))
     except IntegrityError:
         existing_after = CertificateRecord.objects.filter(resignation_dedup_key=dedup_key).first()
         return {

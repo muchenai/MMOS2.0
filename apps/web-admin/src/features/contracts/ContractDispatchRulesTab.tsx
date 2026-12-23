@@ -617,7 +617,7 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
                 title={
                   simResult.matched
                     ? `已命中规则：${simResult.matched_rule_name}`
-                    : '未命中任何已启用规则（UNMATCHED）'
+                    : '未命中任何已启用规则'
                 }
                 description={
                   simResult.matched

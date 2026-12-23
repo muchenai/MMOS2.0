@@ -394,3 +394,24 @@ class SocialSecurityConfirmationListOut(Schema):
 class ContractScenarioOptionsOut(Schema):
     companies: list[dict[str, Any]] = Field(default_factory=list)
     templates: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class PersonScenarioContractItemOut(Schema):
+    id: int
+    contract_type: str = ""
+    contract_category: str = "MAIN"
+    contract_category_label: str = ""
+    company_id: int | None = None
+    company_name: str = ""
+    starts_on: str = ""
+    ends_on: str = ""
+    state: str = ""
+    state_label: str = ""
+    is_main: bool = True
+    label: str = ""
+
+
+class PersonScenarioContractListOut(Schema):
+    person_id: int
+    total: int
+    items: list[PersonScenarioContractItemOut] = Field(default_factory=list)

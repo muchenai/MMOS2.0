@@ -28,6 +28,7 @@ from .contract_scenarios_schemas import (
     PartTimeExceptionListOut,
     PartTimeExceptionOut,
     PartTimeExceptionReviewIn,
+    PersonScenarioContractListOut,
     ResolveContractCompanyIn,
     ResolveContractCompanyOut,
     SocialSecurityConfirmationCreateIn,
@@ -40,6 +41,10 @@ _PREFIX = "/api/v1/hr/"
 
 class ContractScenarioOptionsInput(StrictSchema):
     pass
+
+
+class PersonScenarioContractsInput(StrictSchema):
+    person_id: PositiveId
 
 
 class InternRetentionListInput(StrictSchema):
@@ -135,6 +140,17 @@ SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="查询合同专项场景可用签约公司与已发布模板选项",
+        pagination_mode="none",
+    ),
+    read_spec(
+        "hr.contract-scenarios.person-contracts.list",
+        "hr:contract-scenario:read",
+        PersonScenarioContractsInput,
+        PersonScenarioContractListOut,
+        f"GET {_PREFIX}contract-scenarios/people/{{person_id}}/contracts",
+        domain="hr",
+        group="hr",
+        title_zh="按人员查询其名下有效合同下拉选项",
         pagination_mode="none",
     ),
     read_spec(
@@ -315,6 +331,8 @@ def handle_read(actor, command_id: str, params: dict):
             offset=params.get("offset", 0),
             limit=params.get("limit", 20),
         )
+    if command_id == "hr.contract-scenarios.person-contracts.list":
+        return services.list_person_contracts_for_scenarios(actor, params["person_id"])
     raise ValueError(f"Unknown hr contract-scenarios read command: {command_id}")
 
 

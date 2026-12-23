@@ -126,6 +126,7 @@ from .contract_scenarios_schemas import (
     PartTimeExceptionListOut,
     PartTimeExceptionOut,
     PartTimeExceptionReviewIn,
+    PersonScenarioContractListOut,
     ResolveContractCompanyIn,
     ResolveContractCompanyOut,
     SocialSecurityConfirmationCreateIn,
@@ -2124,6 +2125,26 @@ def get_contract_batch_detail(
 
 
 @router.post(
+    "contract-batches/{int:batch_id}/items/{int:item_id}/retry",
+    response={200: ContractDispatchBatchDetailOut, **ERRORS},
+    operation_id="retryContractBatchItem",
+)
+@sensitive_variables()
+def retry_contract_batch_item(request, batch_id: int, item_id: int):
+    return services.retry_contract_batch_item(request.auth, batch_id, item_id)
+
+
+@router.post(
+    "contract-batches/{int:batch_id}/items/{int:item_id}/rollback-source",
+    response={200: ContractDispatchBatchDetailOut, **ERRORS},
+    operation_id="rollbackContractBatchItemSource",
+)
+@sensitive_variables()
+def rollback_contract_batch_item_source(request, batch_id: int, item_id: int):
+    return services.rollback_contract_batch_item_source(request.auth, batch_id, item_id)
+
+
+@router.post(
     "contracts/claim-external-fadada",
     response={200: ExternalFadadaClaimOut, **ERRORS},
     operation_id="claimExternalFadadaContract",
@@ -2155,6 +2176,15 @@ def get_contract_signing_url(request, contract_id: int):
 )
 def list_contract_scenario_options(request):
     return services.list_contract_scenario_options(request.auth)
+
+
+@router.get(
+    "contract-scenarios/people/{int:person_id}/contracts",
+    response={200: PersonScenarioContractListOut, **ERRORS},
+    operation_id="listPersonContractsForScenarios",
+)
+def list_person_contracts_for_scenarios(request, person_id: int):
+    return services.list_person_contracts_for_scenarios(request.auth, person_id)
 
 
 @router.post(
@@ -2759,6 +2789,16 @@ def query_certificate_delivery_status(
 @sensitive_variables()
 def retry_certificate_delivery(request, record_id: int):
     return services.retry_certificate_delivery(request.auth, record_id)
+
+
+@router.post(
+    "certificate-records/{int:record_id}/reverify",
+    response={200: CertificateRecordOut, **ERRORS},
+    operation_id="reverifyCertificateRecord",
+)
+@sensitive_variables()
+def reverify_certificate_record(request, record_id: int):
+    return services.reverify_certificate_record(request.auth, record_id)
 
 
 @router.get(

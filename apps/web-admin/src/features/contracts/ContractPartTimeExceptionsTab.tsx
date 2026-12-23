@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Descriptions,
   Drawer,
   Form,
   Input,
@@ -315,6 +316,21 @@ export function ContractPartTimeExceptionsTab({
             style={{ marginBottom: 12 }}
           />
         )}
+        {reviewing && (
+          <Descriptions
+            size="small"
+            bordered
+            column={1}
+            style={{ marginBottom: 12 }}
+          >
+            <Descriptions.Item label="已留存脱敏手机号">
+              {reviewing.signer_mobile_masked || '暂未留存，请审核补齐'}
+            </Descriptions.Item>
+            <Descriptions.Item label="已留存脱敏身份证号">
+              {reviewing.signer_id_masked || '暂未留存，请审核补齐'}
+            </Descriptions.Item>
+          </Descriptions>
+        )}
         <Form form={form} layout="vertical" disabled={reviewMut.pending} onFinish={handleReview}>
           <Form.Item label="审核决定" name="decision" rules={[{ required: true }]}>
             <Radio.Group
@@ -340,16 +356,26 @@ export function ContractPartTimeExceptionsTab({
                 <Input />
               </Form.Item>
               <Form.Item
-                label="签署人手机号（若已脱敏留存可留空保持原值）"
+                label="签署人手机号"
                 name="signer_mobile"
+                extra={
+                  reviewing?.signer_mobile_masked
+                    ? `当前已加密留存：${reviewing.signer_mobile_masked}（无需变更可留空）`
+                    : '尚未留存手机号，批准前请补齐 11 位手机号'
+                }
               >
-                <Input placeholder="11 位手机号" />
+                <Input placeholder="输入新手机号或留空沿用已留存号码" />
               </Form.Item>
               <Form.Item
-                label="签署人身份证号（若已脱敏留存可留空保持原值）"
+                label="签署人身份证号"
                 name="signer_id_number"
+                extra={
+                  reviewing?.signer_id_masked
+                    ? `当前已加密留存：${reviewing.signer_id_masked}（无需变更可留空）`
+                    : '尚未留存身份证号，批准前请补齐证件号'
+                }
               >
-                <Input placeholder="身份证号码" />
+                <Input placeholder="输入新身份证号或留空沿用已留存证件号" />
               </Form.Item>
               <Form.Item label="通讯地址" name="signer_address">
                 <Input />

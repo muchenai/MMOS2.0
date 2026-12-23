@@ -380,6 +380,7 @@ class CertificateRecordOut(Schema):
     latest_error_message: str
     attempt_count: int
     can_retry: bool
+    can_reverify: bool = False
     can_query_delivery: bool
     created_by_name: str
     created_at: datetime

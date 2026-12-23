@@ -6959,6 +6959,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/certificate-records/{record_id}/reverify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reverify Certificate Record */
+        post: operations["reverifyCertificateRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/certificate-templates": {
         parameters: {
             query?: never;
@@ -7193,6 +7210,40 @@ export interface paths {
         get: operations["getContractBatchDetail"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-batches/{batch_id}/items/{item_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Contract Batch Item */
+        post: operations["retryContractBatchItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-batches/{batch_id}/items/{item_id}/rollback-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rollback Contract Batch Item Source */
+        post: operations["rollbackContractBatchItemSource"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7637,6 +7688,23 @@ export interface paths {
         put?: never;
         /** Review Part Time Exception Request */
         post: operations["reviewPartTimeExceptionRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-scenarios/people/{person_id}/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Person Contracts For Scenarios */
+        get: operations["listPersonContractsForScenarios"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -22973,6 +23041,11 @@ export interface components {
             can_query_delivery: boolean;
             /** Can Retry */
             can_retry: boolean;
+            /**
+             * Can Reverify
+             * @default false
+             */
+            can_reverify: boolean;
             /** Certificate Type */
             certificate_type: string;
             /** Company Id */
@@ -25067,6 +25140,16 @@ export interface components {
              * @default false
              */
             can_get_signing_url: boolean;
+            /**
+             * Can Retry
+             * @default false
+             */
+            can_retry: boolean;
+            /**
+             * Can Rollback Source
+             * @default false
+             */
+            can_rollback_source: boolean;
             /** Company Id */
             company_id?: number | null;
             /**
@@ -39261,6 +39344,72 @@ export interface components {
              * @enum {string}
              */
             status: "CURRENT" | "HISTORICAL" | "UNCONFIRMED";
+        };
+        /** PersonScenarioContractItemOut */
+        PersonScenarioContractItemOut: {
+            /** Company Id */
+            company_id?: number | null;
+            /**
+             * Company Name
+             * @default
+             */
+            company_name: string;
+            /**
+             * Contract Category
+             * @default MAIN
+             */
+            contract_category: string;
+            /**
+             * Contract Category Label
+             * @default
+             */
+            contract_category_label: string;
+            /**
+             * Contract Type
+             * @default
+             */
+            contract_type: string;
+            /**
+             * Ends On
+             * @default
+             */
+            ends_on: string;
+            /** Id */
+            id: number;
+            /**
+             * Is Main
+             * @default true
+             */
+            is_main: boolean;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Starts On
+             * @default
+             */
+            starts_on: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
+            /**
+             * State Label
+             * @default
+             */
+            state_label: string;
+        };
+        /** PersonScenarioContractListOut */
+        PersonScenarioContractListOut: {
+            /** Items */
+            items?: components["schemas"]["PersonScenarioContractItemOut"][];
+            /** Person Id */
+            person_id: number;
+            /** Total */
+            total: number;
         };
         /** PersonSensitiveDossierRevealOut */
         PersonSensitiveDossierRevealOut: {
@@ -83766,6 +83915,73 @@ export interface operations {
             };
         };
     };
+    reverifyCertificateRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRecordOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listCertificateTemplates: {
         parameters: {
             query?: {
@@ -84868,6 +85084,142 @@ export interface operations {
             header?: never;
             path: {
                 batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractDispatchBatchDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    retryContractBatchItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractDispatchBatchDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rollbackContractBatchItemSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+                item_id: number;
             };
             cookie?: never;
         };
@@ -86830,6 +87182,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PartTimeExceptionOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPersonContractsForScenarios: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonScenarioContractListOut"];
                 };
             };
             /** @description Unauthorized */

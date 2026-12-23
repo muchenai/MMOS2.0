@@ -260,6 +260,13 @@ export const certificatesApi = {
       }),
     ),
 
+  reverifyRecord: (record_id: number) =>
+    result(
+      erpApi.POST('/api/v1/hr/certificate-records/{record_id}/reverify', {
+        params: { path: { record_id } },
+      }),
+    ),
+
   triggerResignationEvaluation: (body: ResignationCertificateTriggerBody) =>
     result(erpApi.POST('/api/v1/hr/certificate-records/resignation-trigger', { body })),
 

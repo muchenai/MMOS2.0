@@ -32,6 +32,7 @@ import {
   type CertificateDispatchTemplateOption,
   type CertificateRecordItem,
 } from './certificatesApi';
+import { formatDeliveryErrorReason, formatEmploymentStatus } from './contractPresentation';
 
 const RECORD_STATUS_META: Record<string, { label: string; color: string }> = {
   NEEDS_REVIEW: { label: '人工复核', color: 'warning' },
@@ -488,7 +489,7 @@ function CertificateBatchDispatchModalInner({
 
   async function handleConfirmDispatch() {
     if (!selectedTemplateId || !previewFingerprint || !previewToken) {
-      message.error('请先完成 Step 4 成品样例预览后再确认发送');
+      message.error('请先完成成品样例预览后再确认发送');
       return;
     }
     await dispatchMut.run(
@@ -665,7 +666,12 @@ function CertificateBatchDispatchModalInner({
                   { title: '工号', dataIndex: 'employee_no', width: 110 },
                   { title: '姓名', dataIndex: 'name', width: 100 },
                   { title: '部门', dataIndex: 'department_name', width: 130 },
-                  { title: '状态', dataIndex: 'employment_status', width: 90 },
+                  {
+                    title: '状态',
+                    dataIndex: 'employment_status',
+                    width: 90,
+                    render: (v: string) => formatEmploymentStatus(v),
+                  },
                 ]}
               />
             </div>
@@ -856,7 +862,9 @@ function CertificateBatchDispatchModalInner({
                     <Tag color="green">{`已核验 ${r.recipient_receive_id_masked}`}</Tag>
                   ) : (
                     <Tooltip title={r.recipient_error_message}>
-                      <Tag color="error">{r.recipient_error_code || '账号异常'}</Tag>
+                      <Tag color="error">
+                        {formatDeliveryErrorReason(r.recipient_error_code, r.recipient_error_message)}
+                      </Tag>
                     </Tooltip>
                   ),
               },

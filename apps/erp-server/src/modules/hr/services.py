@@ -1849,6 +1849,9 @@ from .use_cases.certificate_dispatch import (  # noqa: E402
     retry_certificate_delivery as retry_certificate_delivery,
 )
 from .use_cases.certificate_dispatch import (  # noqa: E402
+    reverify_certificate_record as reverify_certificate_record,
+)
+from .use_cases.certificate_dispatch import (  # noqa: E402
     trigger_resignation_certificate_evaluation_api,
 )
 from .use_cases.certificate_templates import (  # noqa: E402
@@ -1932,6 +1935,12 @@ from .use_cases.contract_batch_dispatch import (  # noqa: E402
 from .use_cases.contract_batch_dispatch import (  # noqa: E402
     resolve_contract_batch_people as resolve_contract_batch_people,
 )
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    retry_contract_batch_item as retry_contract_batch_item,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    rollback_contract_batch_item_source as rollback_contract_batch_item_source,
+)
 from .use_cases.contract_company_resolution import (  # noqa: E402
     resolve_contract_company_for_event as resolve_contract_company_for_event,
 )
@@ -1964,6 +1973,9 @@ from .use_cases.contract_scenarios import (  # noqa: E402
 )
 from .use_cases.contract_scenarios import (  # noqa: E402
     list_part_time_exception_requests as list_part_time_exception_requests,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    list_person_contracts_for_scenarios as list_person_contracts_for_scenarios,
 )
 from .use_cases.contract_scenarios import (  # noqa: E402
     list_social_security_confirmations as list_social_security_confirmations,
@@ -2021,6 +2033,7 @@ __all__ += [
     "download_certificate_record_pdf",
     "query_certificate_delivery_status",
     "retry_certificate_delivery",
+    "reverify_certificate_record",
     "evaluate_resignation_certificate_readiness",
     "trigger_resignation_certificate_evaluation_api",
     "list_school_documents",
@@ -2039,6 +2052,7 @@ __all__ += [
     "update_intern_retention_draft",
     "submit_part_time_exception_requests",
     "list_part_time_exception_requests",
+    "list_person_contracts_for_scenarios",
     "review_part_time_exception_request",
     "batch_backfill_historical_contracts",
     "list_missing_main_contracts",
@@ -2056,6 +2070,8 @@ __all__ += [
     "claim_external_fadada_contract",
     "get_contract_signing_url",
     "resolve_contract_batch_people",
+    "retry_contract_batch_item",
+    "rollback_contract_batch_item_source",
     "process_contract_dispatch_item",
     "process_word_pdf_contract_followup",
     "request_word_pdf_contract_followup",
