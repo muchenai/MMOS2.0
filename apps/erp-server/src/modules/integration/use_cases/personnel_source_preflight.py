@@ -225,8 +225,9 @@ def read_personnel_record(employee_no, *, transport=None, only_fields=None):
         fields = reader.fields()
         anchor_names, names = _verified_column_names(fields, source.anchor_fields, mapping)
         if only_fields is not None:
-            if not set(only_fields).issubset(names):
-                raise ValueError("personnel_fields_not_verified")
+            missing = [name for name in only_fields if name not in names]
+            if missing:
+                raise PersonnelFieldsNotVerified([f"列未映射：{name}" for name in missing])
             names = [anchor_names["employee_no"], *only_fields]
         filter_value = _employee_filter_value(
             employee_no, fields, source.anchor_fields["employee_no"]

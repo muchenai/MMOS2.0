@@ -1258,6 +1258,13 @@ def refresh_personnel_source(actor, person_id, *, transport=None):
         except ValueError as exc:
             result = None
             reason = str(exc)[:128] or "personnel_source_unavailable"
+            problems = list(getattr(exc, "problems", ()))
+            logger.warning(
+                "personnel_source_refresh_failed person_id=%s reason=%s problems=%r",
+                person_id,
+                reason,
+                problems,
+            )
     with transaction.atomic():
         from modules.organization.services import lock_structure_mutation
 
@@ -1385,10 +1392,15 @@ def _problem_summary(problems, prefix):
     tail = "）"
     more = "…，完整列表见同步日志"
     room = SYNC_ERROR_MESSAGE_LIMIT - len(prefix) - len(head) - len(tail)
+    if room <= 0:
+        return ""
     text = "；".join(problems)
-    if len(text) > room:
-        text = text[: max(room - len(more), 0)].rstrip("；") + more
-    return head + text + tail if room > len(more) else ""
+    if len(text) <= room:
+        return head + text + tail
+    if room <= len(more):
+        return ""
+    text = text[: room - len(more)].rstrip("；") + more
+    return head + text + tail
 
 
 @sensitive_variables()
