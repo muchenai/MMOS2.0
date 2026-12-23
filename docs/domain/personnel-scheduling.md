@@ -16,7 +16,7 @@
 
 - 用户确认人员主库中的 `实习转全职` 统一按全职口径映射（纳入 `hr.use_cases.employment_types._FULL_TIME_VALUES`），保留主库原值可追溯，同时打通在项人员调配、续签、人事看板、合同类型解析及工作经历提取范围。
 - 用户确认当前所属 PM 直接读取人员主库直属经理（`hr.Person.manager`）：在项人员列表及当前/未来办理（预计释放、长期使用、短期使用、实习生调休）统一以 `hr.Person.manager` 为准，不再因缺少 `PersonnelManagementPeriod` 显示「未记录 / 缺少管理期间」；主库未设置直属经理时显示「未记录」、标注 `NO_MANAGER`（未设置直属经理）且不可办理；HR 侧修改主库直属经理后，列表与待确认路由实时生效。
-- 用户确认仅「长期使用（正式换项）」生效时回写 MMOS 人员主库直属经理：经 `modules.hr.services.update_person_manager_for_project_transfer` 更新 `hr.Person.manager` 为目标项目 PM 并记审计，并在人员存在当前生效主任职（`EmploymentAssignment`）时原地同步 `manager` 与 `manager_name_snapshot` 以维持 HR 投影一致（不新建任职变更记录，不改动公司、部门、岗位、职级、员工类型或办公地点，也不要求 PM/PA 具备 HR「变更任职」权限）。「短期使用（借调）」与「实习生调休 / 提取」不修改人员主库直属经理；本次仅更新 MMOS 人员主库，不回写飞书通讯录直属上级。历史业务日产出核对与历史补办继续沿用按日期生效的历史证据规则。
+- 2026-12-23 用户口径更新：直属经理表示人员归属谁，与项目 PM 是两个概念；「短期使用（借调）」和 PMO 改派项目 PM 都不改直属经理。「长期使用（正式换项）」生效、实习生调休被其他 PM 提取并恢复时，回写 MMOS 人员主库直属经理：经 `modules.hr.services.update_person_manager_for_project_transfer` / `update_person_manager_for_rest_resume` 更新 `hr.Person.manager` 并记审计（`hr.person_manager_updated_by_transfer` / `hr.person_manager_updated_by_rest`）。人员存在当前生效主任职（`EmploymentAssignment`）且从生效日之前开始时，经任职写入内核在生效日开新任职段，公司、部门、岗位、职级、员工类型和办公地点沿用，旧段保留原经理；当前任职从生效日当天或之后开始时直接同步该段。不新建人事异动，也不要求 PM/PA 具备 HR「变更任职」权限。开新段需要组织结构锁，以非阻塞方式获取，拿不到返回 `STRUCTURE_BUSY`，由调度下次重试；当前任职与人员投影不一致时申请、提取即返回 `ASSIGNMENT_CONFLICT`。本次仅更新 MMOS 人员主库，不回写飞书通讯录直属上级。产出核对推算的提前返岗与历史补办暂未联动直属经理（待补）。
 
 ### 2026-12-01 用户确认
 

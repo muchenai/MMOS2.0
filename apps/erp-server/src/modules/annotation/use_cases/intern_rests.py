@@ -16,6 +16,7 @@ from modules.annotation.models import (
     PersonnelScheduleItem,
     ProjectMember,
 )
+from modules.hr import services as hr_services
 from modules.hr.models import Person
 from modules.iam.services import business_permission_scope
 
@@ -467,6 +468,13 @@ def claim_intern_rests(actor, *, request_key, rows):
         pm = row["represented_pm_id"]
         _, target = personnel_schedule_project(actor, row["project_id"], pm, "extract")
         require_work_project(target, starts_on, current_version=leave.version)
+        # 恢复后提取方 PM 成为人员主库直属经理（与正式换项同一口径），提取时先校验。
+        if pm != item.person.manager_id:
+            error_code = hr_services.validate_person_manager_for_project_transfer(
+                item.person_id, pm
+            )
+            if error_code is not None:
+                raise SchedulingConflict(error_code, current_version=leave.version)
         claim = PersonnelArrangement.objects.create(
             person_id=item.person_id,
             project=target,
@@ -593,6 +601,13 @@ def resume_intern_rest(arrangement_id, *, version):
         require_work_project(target, claim.starts_on, current_version=claim.version)
         entry, classification = _claim_context(leave, person)
         work = _resume_target_work(claim)
+        moves_manager = claim.manager_id != person.manager_id
+        if moves_manager:
+            error_code = hr_services.validate_person_manager_for_project_transfer(
+                person.pk, claim.manager_id
+            )
+            if error_code is not None:
+                raise SchedulingConflict(error_code)
     except (
         SchedulingConflict,
         SchedulingVerificationRequired,
@@ -602,6 +617,24 @@ def resume_intern_rest(arrangement_id, *, version):
         return _blocked(claim, exc)
 
     before = arrangement_snapshot(claim)
+    manager_sync = {
+        "changed": False,
+        "before_manager_id": person.manager_id,
+        "after_manager_id": person.manager_id,
+    }
+    if moves_manager:
+        # 提取方 PM 自恢复日起成为人员主库直属经理；失败时整次恢复不落地，提取保留待重试。
+        try:
+            with transaction.atomic():
+                manager_sync = hr_services.update_person_manager_for_rest_resume(
+                    claim.actor,
+                    person.pk,
+                    manager_id=claim.manager_id,
+                    effective_date=claim.starts_on,
+                    rest_id=claim.pk,
+                )
+        except hr_services.PersonManagerSyncError as exc:
+            return {"status": "BLOCKED", "version": claim.version, "error_code": exc.code}
     evidence = _evidence(
         claim,
         {
@@ -674,6 +707,9 @@ def resume_intern_rest(arrangement_id, *, version):
         management_period_id=period.pk,
         target_member_id=member.pk,
         target_work_id=work.pk,
+        person_manager_changed=manager_sync["changed"],
+        person_manager_before_id=manager_sync["before_manager_id"],
+        person_manager_after_id=manager_sync["after_manager_id"],
     )
 
 

@@ -128,6 +128,13 @@ def lock_structure_mutation():
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_STRUCTURE_LOCK_ID])
 
 
+def try_lock_structure_mutation() -> bool:
+    """Non-blocking variant for callers that already hold person locks; False means busy."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_xact_lock(%s)", [_STRUCTURE_LOCK_ID])
+        return bool(cursor.fetchone()[0])
+
+
 def _require_read(actor, operation):
     from modules.iam.services import business_permissions_enabled, require_business_permission
 

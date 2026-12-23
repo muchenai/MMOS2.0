@@ -235,6 +235,47 @@ def test_onboarding_location_registration_updates_directory_once(prepared):
     assert exc.value.status_code == 409
 
 
+def test_onboarding_location_fills_hire_segment_and_later_manager_only_segments(prepared):
+    """换项、调休恢复在入职后开了只换直属经理的新段：入职地点一并补到这些段。"""
+    from datetime import timedelta
+
+    from modules.hr.use_cases.assignment_write import replace_assignment
+
+    user, person, location = prepared
+    first = Person.objects.create(name="入职经理", company_id=person.company_id)
+    second = Person.objects.create(name="换项经理", company_id=person.company_id)
+    person.manager = first
+    person.hire_date = timezone.localdate() - timedelta(days=10)
+    person.save(update_fields=["manager", "hire_date"])
+    EmploymentAssignment.objects.filter(person=person).update(
+        manager=first, effective_from=person.hire_date
+    )
+    hire = EmploymentAssignment.objects.get(person=person)
+    later = replace_assignment(
+        actor=None,
+        person=person,
+        current=hire,
+        company=hire.company,
+        department=hire.organization,
+        position=hire.position,
+        manager=second,
+        date=timezone.localdate() - timedelta(days=3),
+        reason="正式换项生效",
+    )
+    onboarding = PendingOnboarding.objects.create(person=person, work_location=location)
+
+    services.apply_onboarding_work_location(user, onboarding.pk, {"expected_version": 0})
+
+    for segment in (hire, later):
+        segment.refresh_from_db()
+        assert (segment.work_location_id, segment.work_location_name_snapshot) == (
+            location.pk,
+            location.name,
+        )
+    person.refresh_from_db()
+    assert person.work_location_ref_id == location.pk
+
+
 def test_onboarding_location_registration_requires_complete_assignment(prepared):
     user, person, location = prepared
     onboarding = PendingOnboarding.objects.create(person=person, work_location=location)

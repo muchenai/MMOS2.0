@@ -9,7 +9,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 
-from ..models import PendingOnboarding, Person
+from ..models import EmploymentAssignment, PendingOnboarding, Person
 from ..work_location_schemas import (
     OnboardingWorkLocationApplyInput,
     OnboardingWorkLocationInput,
@@ -171,20 +171,34 @@ def apply_onboarding_work_location(actor, onboarding_id, payload):
     assignment = current_for_change(person, day)
     if assignment is None:
         raise HttpError(409, "人员缺少有效主任职")
+    # 入职任职之后若只因正式换项、调休恢复换过直属经理（开了新段），这些段与入职任职同属一段
+    # 任职事实，地点一并补录；部门、岗位等有过变化或任一段已有地点时走变更流程。
+    segments = list(
+        EmploymentAssignment.objects.select_for_update()
+        .filter(person=person, is_primary=True, effective_from__gte=person.hire_date)
+        .order_by("effective_from", "pk")
+    )
+    facts = ("company_id", "organization_id", "position_id", "employment_type", "job_level")
     if (
-        assignment.effective_from != person.hire_date
-        or assignment.work_location_id
-        or assignment.work_location_name_snapshot
+        not segments
+        or segments[0].effective_from != person.hire_date
+        or segments[-1].pk != assignment.pk
+        or any(s.work_location_id or s.work_location_name_snapshot for s in segments)
+        or any(
+            [getattr(s, name) for name in facts] != [getattr(segments[0], name) for name in facts]
+            for s in segments
+        )
     ):
         raise HttpError(409, "当前任职不是地点为空的入职任职，请先核对任职历史")
     location = organization.work_location_for_business(
         actor, row.work_location_id, business_day=day
     )
     before = _onboarding_location(row)
-    # 首次补录只补入职任职的空字段，后续任职或历史已有地点走变更流程。
-    assignment.work_location_id = location["id"]
-    assignment.work_location_name_snapshot = location["name"]
-    assignment.save(update_fields=["work_location", "work_location_name_snapshot", "updated_at"])
+    # 首次补录只补入职任职（及其后只换直属经理的段）的空字段，后续任职或历史已有地点走变更流程。
+    for segment in segments:
+        segment.work_location_id = location["id"]
+        segment.work_location_name_snapshot = location["name"]
+        segment.save(update_fields=["work_location", "work_location_name_snapshot", "updated_at"])
     person.work_location_ref_id = location["id"]
     person.assignment_version += 1
     person.save(update_fields=["work_location_ref", "assignment_version", "updated_at"])

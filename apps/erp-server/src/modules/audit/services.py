@@ -464,6 +464,7 @@ BUSINESS_FIELDS = {
         "assignment_id",
         "assignment_version",
         "transfer_id",
+        "rest_id",
         "effective_date",
     },
     "person_monthly_cost_label": {
@@ -1990,6 +1991,7 @@ BUSINESS_ACTIONS.update(
         "personnel_schedule.rest_resumed",
         "personnel_schedule.rest_corrected",
         "hr.person_manager_updated_by_transfer",
+        "hr.person_manager_updated_by_rest",
     }
 )
 

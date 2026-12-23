@@ -1,4 +1,7 @@
-"""在项人员所属 PM 直读人员主库直属经理，以及仅正式换项生效时同步改写直属经理的端到端测试。"""
+"""在项人员直属经理直读人员主库；正式换项生效、调休被其他 PM 提取恢复时同步改直属经理，
+借调不改的端到端测试。"""
+
+from datetime import timedelta
 
 import pytest
 from tests.granular_helpers import create_ready_actor, grant_operation
@@ -34,7 +37,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _attach_primary_assignment(f):
-    """给测试员工补齐真实公司主任职，验证换项改写经理不新建任职也不触发投影冲突。"""
+    """给测试员工补齐真实公司主任职，验证换项在生效日开新任职段且不触发投影冲突。"""
     company = Organization.objects.filter(organization_type="COMPANY", status="ACTIVE").first()
     if company is None:
         company = Organization.objects.create(
@@ -137,7 +140,8 @@ def test_long_term_transfer_reads_and_updates_person_manager_without_management_
     assert f.worker.assignment_version == 1
     assert assignment.manager_id == f.original_person.pk
 
-    # 4. 到达生效日执行正式换项生效：仅改写直属经理，不新建任职记录，保持 HR 投影有效。
+    # 4. 到达生效日执行正式换项生效：在生效日开新任职段只换直属经理，旧段保留原经理，
+    #    不新建 HR 人事异动，HR 投影保持有效。
     set_date(monkeypatch, TOMORROW)
     activated = services.activate_personnel_transfer(
         confirmed["result"]["arrangement_id"], version=confirmed["version"]
@@ -146,13 +150,22 @@ def test_long_term_transfer_reads_and_updates_person_manager_without_management_
 
     f.worker.refresh_from_db()
     assignment.refresh_from_db()
+    new = EmploymentAssignment.objects.get(person=f.worker, effective_to__isnull=True)
     assert f.worker.manager_id == f.receiver_person.pk
     assert f.worker.assignment_version == 2
-    assert EmploymentAssignment.objects.filter(person=f.worker).count() == 1
+    assert EmploymentAssignment.objects.filter(person=f.worker).count() == 2
     assert PersonnelChange.objects.filter(person=f.worker).count() == 0
-    assert assignment.manager_id == f.receiver_person.pk
-    assert assignment.manager_name_snapshot == f.receiver_person.name
-    assert assignment.organization_id == f.original_person.organization_id
+    assert (assignment.manager_id, assignment.effective_to, assignment.status) == (
+        f.original_person.pk,
+        TODAY,
+        "CLOSED",
+    )
+    assert (new.effective_from, new.manager_id, new.manager_name_snapshot) == (
+        TOMORROW,
+        f.receiver_person.pk,
+        f.receiver_person.name,
+    )
+    assert new.organization_id == f.original_person.organization_id
     assert company_assignment_qualification(f.worker.pk) == "VALID"
 
     # 5. 目标项目在项列表立即展示新项目经理，且审计记录完整。
@@ -212,7 +225,8 @@ def test_short_term_loan_never_modifies_person_manager(loan_roster):
     ).exists()
 
 
-def test_intern_rest_and_extract_never_modify_person_manager(intern):
+def test_intern_rest_resumed_by_other_pm_moves_person_manager(intern):
+    """M10（2026-12-23 用户口径）：调休被其他 PM 提取并恢复后，人员主库直属经理改为提取方 PM。"""
     f = intern
     PersonnelManagementPeriod.objects.all().delete()
 
@@ -222,17 +236,23 @@ def test_intern_rest_and_extract_never_modify_person_manager(intern):
     assert started["status"] == "ACTIVE"
     claimed = rests.claim(f, started, starts_on=TODAY, local=False)
     assert claimed["status"] == "SUCCEEDED"
-    resumed = rests.resume(claimed)
-    assert resumed["status"] == "ACTIVE"
-
+    # 提取已确认、尚未恢复：直属经理不提前改。
     f.worker.refresh_from_db()
     assert f.worker.manager_id == f.original_person.pk
-    assert ProjectMember.objects.filter(project=f.target, person=f.worker, status="ACTIVE").exists()
-    assert not BusinessOperation.objects.filter(
-        action="hr.person_manager_updated_by_transfer", object_id=f.worker.pk
-    ).exists()
+    resumed = rests.resume(claimed)
+    assert resumed["status"] == "ACTIVE"
+    assert resumed["person_manager_changed"] is True
+    assert resumed["person_manager_after_id"] == f.receiver_person.pk
 
-    # 提取后的在项名单仍从人员主库展示所属 PM，同时允许提取项目 PM 再次发起调休避免锁死。
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.receiver_person.pk
+    assert ProjectMember.objects.filter(project=f.target, person=f.worker, status="ACTIVE").exists()
+    log = BusinessOperation.objects.get(
+        action="hr.person_manager_updated_by_rest", object_type="person", object_id=f.worker.pk
+    )
+    assert log.after["rest_id"] == claimed["result"]["arrangement_id"]
+
+    # 恢复后的在项名单展示提取方 PM 为直属经理。
     grant_operation(f.receiver_person, "annotation.leave_personnel_schedule", scope="self")
     target_rows = authenticated_client(f.receiver).get(
         ROOT + "rows",
@@ -240,9 +260,54 @@ def test_intern_rest_and_extract_never_modify_person_manager(intern):
     )
     assert target_rows.status_code == 200
     (target_row,) = target_rows.json()["items"]
-    assert target_row["manager_id"] == f.original_person.pk
-    assert target_row["manager_name"] == f.original_person.name
-    assert target_row["actions"] == ["rest"]
+    assert target_row["manager_id"] == f.receiver_person.pk
+    assert target_row["manager_name"] == f.receiver_person.name
+    assert "rest" in target_row["actions"]
+
+
+def test_intern_rest_resume_opens_assignment_segment_for_new_direct_manager(intern):
+    f = intern
+    PersonnelManagementPeriod.objects.all().delete()
+    assignment = _attach_primary_assignment(f)
+    # 调休只办理实习生：任职与人员主库保持同一实习生类型。
+    for row in (f.worker, assignment):
+        row.employment_type = "在校实习生"
+        row.save(update_fields=["employment_type"])
+    assignment.effective_from = TODAY - timedelta(days=30)
+    assignment.save(update_fields=["effective_from"])
+
+    started = rests.start(rests.plan(f, starts_on=TODAY))
+    claimed = rests.claim(f, started, starts_on=TODAY, local=False)
+    assert rests.resume(claimed)["status"] == "ACTIVE"
+
+    assignment.refresh_from_db()
+    new = EmploymentAssignment.objects.get(person=f.worker, effective_to__isnull=True)
+    assert (assignment.manager_id, assignment.effective_to) == (
+        f.original_person.pk,
+        TODAY - timedelta(days=1),
+    )
+    assert (new.effective_from, new.manager_id, new.employment_type, new.change_reason) == (
+        TODAY,
+        f.receiver_person.pk,
+        "在校实习生",
+        "调休恢复",
+    )
+    assert company_assignment_qualification(f.worker.pk) == "VALID"
+
+
+def test_intern_rest_claim_rejects_pm_that_cannot_be_direct_manager(intern):
+    f = intern
+    PersonnelManagementPeriod.objects.all().delete()
+    started = rests.start(rests.plan(f, starts_on=TODAY))
+    # 提取方 PM 若成为直属经理会形成汇报环路：提取时即拦截，不等到恢复日。
+    f.receiver_person.manager = f.worker
+    f.receiver_person.save(update_fields=["manager"])
+
+    claimed = rests.claim(f, started, starts_on=TODAY, local=False)
+
+    assert (claimed["status"], claimed["error_code"]) == ("FAILED", "MANAGER_CYCLE")
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.original_person.pk
 
 
 def test_manual_person_manager_change_reflects_in_roster_and_blocks_stale_plans(

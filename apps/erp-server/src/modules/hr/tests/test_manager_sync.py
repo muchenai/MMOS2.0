@@ -1,4 +1,4 @@
-"""正式换项同步更新人员主库直属经理（项目经理）的边界测试。"""
+"""正式换项、调休恢复同步更新人员主库直属经理的边界测试。"""
 
 from datetime import date
 from types import SimpleNamespace
@@ -91,6 +91,7 @@ def hr_company_fixture():
 
 
 def test_update_person_manager_updates_person_and_active_assignment_in_place(hr_company_fixture):
+    # 当前任职今天才开始，晚于换项生效日：整段都在换项之后，原地同步这一段。
     f = hr_company_fixture
     result = services.update_person_manager_for_project_transfer(
         f.actor,
@@ -169,6 +170,165 @@ def test_update_person_manager_updates_person_and_active_assignment_in_place(hr_
         "transfer_id": 501,
         "effective_date": "2026-12-08",
     }
+
+
+def test_update_person_manager_opens_new_segment_when_assignment_started_earlier(
+    hr_company_fixture,
+):
+    """M2：任职段早于换项生效日开始时，在生效日开新段，旧段保留原经理。"""
+    f = hr_company_fixture
+    f.assignment.effective_from = date(2026, 1, 1)
+    f.assignment.save(update_fields=["effective_from"])
+
+    result = services.update_person_manager_for_project_transfer(
+        f.actor,
+        f.worker.pk,
+        manager_id=f.new_manager.pk,
+        effective_date=date(2026, 6, 1),
+        transfer_id=507,
+    )
+
+    f.worker.refresh_from_db()
+    f.assignment.refresh_from_db()
+    new = EmploymentAssignment.objects.get(person=f.worker, effective_to__isnull=True)
+    assert result == {
+        "changed": True,
+        "before_manager_id": f.old_manager.pk,
+        "after_manager_id": f.new_manager.pk,
+        "assignment_id": new.pk,
+    }
+    assert (
+        f.assignment.manager_id,
+        f.assignment.manager_name_snapshot,
+        f.assignment.effective_to,
+        f.assignment.status,
+    ) == (f.old_manager.pk, f.old_manager.name, date(2026, 5, 31), "CLOSED")
+    assert (
+        new.effective_from,
+        new.manager_id,
+        new.manager_name_snapshot,
+        new.company_id,
+        new.organization_id,
+        new.position_id,
+        new.employment_type,
+        new.job_level,
+        new.work_location_id,
+        new.is_primary,
+        new.status,
+        new.change_reason,
+    ) == (
+        date(2026, 6, 1),
+        f.new_manager.pk,
+        f.new_manager.name,
+        f.company.pk,
+        f.department.pk,
+        f.position.pk,
+        "全职",
+        "P5",
+        f.location.pk,
+        True,
+        "ACTIVE",
+        "正式换项生效",
+    )
+    assert (f.worker.manager_id, f.worker.assignment_version) == (f.new_manager.pk, 2)
+    assert PersonnelChange.objects.filter(person=f.worker).count() == 0
+    assert company_assignment_qualification(f.worker.pk) == "VALID"
+    log = BusinessOperation.objects.get(
+        action="hr.person_manager_updated_by_transfer", object_id=f.worker.pk
+    )
+    assert (log.after["assignment_id"], log.after["effective_date"]) == (new.pk, "2026-06-01")
+
+
+def test_update_person_manager_refuses_new_segment_over_conflicting_projection(
+    hr_company_fixture,
+):
+    f = hr_company_fixture
+    f.assignment.effective_from = date(2026, 1, 1)
+    f.assignment.employment_type = "STUDENT_INTERN"
+    f.assignment.save(update_fields=["effective_from", "employment_type"])
+
+    with pytest.raises(services.PersonManagerSyncError) as caught:
+        services.update_person_manager_for_project_transfer(
+            f.actor,
+            f.worker.pk,
+            manager_id=f.new_manager.pk,
+            effective_date=date(2026, 6, 1),
+            transfer_id=508,
+        )
+
+    assert caught.value.code == "ASSIGNMENT_CONFLICT"
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.old_manager.pk
+    assert EmploymentAssignment.objects.filter(person=f.worker).count() == 1
+    # 申请、提取时的预校验同样拦下，不必等到生效日才卡住。
+    assert (
+        services.validate_person_manager_for_project_transfer(f.worker.pk, f.new_manager.pk)
+        == "ASSIGNMENT_CONFLICT"
+    )
+
+
+def test_update_person_manager_on_the_segment_start_day_stays_in_place(hr_company_fixture):
+    f = hr_company_fixture
+    f.assignment.effective_from = date(2026, 6, 1)
+    f.assignment.save(update_fields=["effective_from"])
+
+    services.update_person_manager_for_project_transfer(
+        f.actor,
+        f.worker.pk,
+        manager_id=f.new_manager.pk,
+        effective_date=date(2026, 6, 1),
+        transfer_id=510,
+    )
+
+    f.assignment.refresh_from_db()
+    assert EmploymentAssignment.objects.filter(person=f.worker).count() == 1
+    assert (f.assignment.manager_id, f.assignment.effective_to) == (f.new_manager.pk, None)
+
+
+def test_update_person_manager_backs_off_when_structure_is_busy(hr_company_fixture, monkeypatch):
+    """开新段要组织结构锁；调度已持有人员锁，拿不到结构锁时整次不写，留待调度重试。"""
+    from modules.hr.use_cases import manager_sync
+
+    f = hr_company_fixture
+    f.assignment.effective_from = date(2026, 1, 1)
+    f.assignment.save(update_fields=["effective_from"])
+    monkeypatch.setattr(manager_sync, "try_lock_structure_mutation", lambda: False)
+
+    with pytest.raises(services.PersonManagerSyncError) as caught:
+        services.update_person_manager_for_project_transfer(
+            f.actor,
+            f.worker.pk,
+            manager_id=f.new_manager.pk,
+            effective_date=date(2026, 6, 1),
+            transfer_id=509,
+        )
+
+    assert caught.value.code == "STRUCTURE_BUSY"
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.old_manager.pk
+    assert EmploymentAssignment.objects.filter(person=f.worker).count() == 1
+
+
+def test_rest_resume_updates_manager_with_its_own_audit(hr_company_fixture):
+    f = hr_company_fixture
+    f.assignment.effective_from = date(2026, 1, 1)
+    f.assignment.save(update_fields=["effective_from"])
+
+    services.update_person_manager_for_rest_resume(
+        f.actor,
+        f.worker.pk,
+        manager_id=f.new_manager.pk,
+        effective_date=date(2026, 6, 1),
+        rest_id=88,
+    )
+
+    new = EmploymentAssignment.objects.get(person=f.worker, effective_to__isnull=True)
+    assert (new.manager_id, new.change_reason) == (f.new_manager.pk, "调休恢复")
+    log = BusinessOperation.objects.get(
+        action="hr.person_manager_updated_by_rest", object_id=f.worker.pk
+    )
+    assert log.after["rest_id"] == 88
+    assert "transfer_id" not in log.after
 
 
 def test_update_person_manager_is_idempotent_and_repairs_snapshot(hr_company_fixture):

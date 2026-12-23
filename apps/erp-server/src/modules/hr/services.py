@@ -131,6 +131,7 @@ from .use_cases.historical_person import (
 from .use_cases.manager_sync import (
     PersonManagerSyncError,
     update_person_manager_for_project_transfer,
+    update_person_manager_for_rest_resume,
     validate_person_manager_for_project_transfer,
 )
 from .use_cases.monthly_cost_labels import (
@@ -2074,6 +2075,7 @@ __all__ += [
     "switch_person_payroll_bank_card",
     "sync_person_fields_from_verified_facts",
     "update_person_manager_for_project_transfer",
+    "update_person_manager_for_rest_resume",
     "validate_person_manager_for_project_transfer",
     "get_contract_template_variables",
     "list_contract_templates",
