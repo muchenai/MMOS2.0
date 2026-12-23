@@ -44,7 +44,6 @@ src/modules/annotation/tests/test_reminders.py
 src/modules/annotation/tests/test_remove_output_legacy_columns_migration.py
 src/modules/annotation/tests/test_rev7_output_recovery.py
 src/modules/annotation/tests/test_scheduling_round2_bugfixes.py
-src/modules/annotation/tests/test_subproject_applications.py
 src/modules/annotation/tests/test_trial_output_prerequisite.py
 src/modules/annotation/tests/test_type_rejection_metrics.py
 src/modules/annotation/tests/test_unified_notifications.py
@@ -68,7 +67,6 @@ src/modules/integration/tests/test_directory_review.py
 src/modules/integration/tests/test_onboarding_signing_sync.py
 src/modules/integration/tests/test_trial_resource_dispatch.py
 src/modules/integration/tests/test_trial_resource_inbox.py
-src/modules/payroll/tests/test_tax_filings.py
 tests/test_acceptance_creation_idempotency.py
 tests/test_acceptance_entry_unification.py
 tests/test_acceptance_groups.py
@@ -90,9 +88,7 @@ tests/test_billing_application_companies.py
 tests/test_billing_application_invoices.py
 tests/test_billing_applications.py
 tests/test_cash_link_facts.py
-tests/test_cli_annotation_reads.py
 tests/test_cli_approval_projection.py
-tests/test_cli_commands.py
 tests/test_cli_delivery_matrix.py
 tests/test_cli_files.py
 tests/test_cli_finance_preview.py
@@ -118,7 +114,6 @@ tests/test_customer_details.py
 tests/test_customer_ledger_280.py
 tests/test_customer_prefix.py
 tests/test_customer_system_defects.py
-tests/test_db_test_groups.py
 tests/test_display_names.py
 tests/test_execution_recruitment.py
 tests/test_expense_loan_offsets.py
@@ -159,7 +154,6 @@ tests/test_part_time_settlement_final_fixes.py
 tests/test_part_time_settlement_permissions.py
 tests/test_part_time_settlement_queries.py
 tests/test_part_time_source_sync.py
-tests/test_payroll_entity_and_close_guards.py
 tests/test_permission_conversion.py
 tests/test_permission_conversion_settlement.py
 tests/test_permission_converter_coverage.py
@@ -181,7 +175,6 @@ tests/test_project_personnel.py
 tests/test_project_review.py
 tests/test_project_review_concurrency.py
 tests/test_project_signing.py
-tests/test_project_status.py
 tests/test_project_trials.py
 tests/test_project_trials_concurrency.py
 tests/test_project_v1.py

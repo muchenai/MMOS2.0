@@ -6,7 +6,8 @@ BACKEND = Path(__file__).resolve().parents[1]
 ALLOWLIST = BACKEND / "tests" / "legacy_mode_allowlist.txt"
 # Raising this number needs an explicit review decision; lower it with every removal.
 # 222 files failed in the 2026-12-22 flip experiment (main dca7d77c, default GRANULAR).
-MAX_ENTRIES = 222
+# 2A-1 removed 7 whose GRANULAR failures were exactly their pre-existing LEGACY failures.
+MAX_ENTRIES = 215
 
 
 def entries():
