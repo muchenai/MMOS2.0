@@ -7,8 +7,34 @@ const openLeave = (row: Row) => row.kind === 'LEAVE' && ['PENDING', 'CONFIRMED',
 
 export const restColumns: TableColumnsType<Row> = [
   personnelColumn,
-  { title: '调休记录', width: 120, render: (_, r) => label(r.kind) },
-  { title: '原开始日期', width: 120, render: (_, r) => r.rest_summary?.starts_on || '待核实' },
+  {
+    title: '调休记录',
+    width: 135,
+    render: (_, r) => {
+      const modeText =
+        r.kind === 'LEAVE'
+          ? label(r.rest_mode || r.rest_summary?.rest_mode || 'DIRECT')
+          : r.kind === 'SECONDMENT'
+            ? label('PLANNED_REST_BORROW')
+            : label(r.kind);
+      return (
+        <>
+          {modeText}
+          {r.resolution_kind && <small>{label(r.resolution_kind)}</small>}
+        </>
+      );
+    },
+  },
+  {
+    title: '原开始日期',
+    width: 135,
+    render: (_, r) => (
+      <>
+        {r.rest_summary?.starts_on || '待核实'}
+        {r.rest_summary?.planned_ends_on && <small>预计至 {r.rest_summary.planned_ends_on}</small>}
+      </>
+    ),
+  },
   {
     title: '恢复日期',
     width: 140,
@@ -30,7 +56,12 @@ export const restColumns: TableColumnsType<Row> = [
       return rest && openLeave(r) ? '期间未结束' : '待核实';
     },
   },
-  { title: '前任 PM', width: 110, render: (_, r) => r.rest_summary?.original_pm_name || '未记录' },
+  {
+    title: '调休来源PM',
+    width: 115,
+    render: (_, r) =>
+      r.rest_summary?.source_pm_name || r.rest_summary?.original_pm_name || '未记录',
+  },
   {
     title: '接收安排',
     width: 175,

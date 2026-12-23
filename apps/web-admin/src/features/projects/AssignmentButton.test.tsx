@@ -171,3 +171,88 @@ it("previews an assignment change on LAN HTTP without crypto.randomUUID", async 
     vi.unstubAllGlobals();
   }
 });
+
+it("locks manager field as read-only for scheduled frontline staff and displays change_source in history", async () => {
+  get.mockClear();
+  post.mockReset();
+  get.mockImplementation((path: string) =>
+    Promise.resolve(
+      ok(
+        path.endsWith("/assignments")
+          ? {
+              items: [
+                {
+                  assignment_id: 21,
+                  effective_from: "2026-12-01",
+                  effective_to: null,
+                  company_name_snapshot: "重庆沐晨",
+                  department_name_snapshot: "标注一部",
+                  position_name_snapshot: "标注员",
+                  manager_name_snapshot: "PM甲",
+                  change_source: "SCHEDULE_TRANSFER_SYNC",
+                  change_reason: "正式换项生效联动直属经理",
+                },
+              ],
+            }
+          : {
+              company_id: 1,
+              company_name: "重庆沐晨",
+              assignment_version: 5,
+              current_department_id: 2,
+              current_position_id: 4,
+              current_manager_id: 99,
+              current_manager_name: "PM甲",
+              manager_locked: true,
+              manager_lock_reason: "该人员归属由项目调配管理，请通过项目人员调配变更所属PM。",
+              departments: [
+                { id: 2, name: "标注一部", code: "D2", version: 1 },
+                { id: 3, name: "标注二部", code: "D3", version: 1 },
+              ],
+              positions: [{ id: 4, name: "标注员", code: "P4", version: 1 }],
+              managers: [],
+            },
+      ),
+    ),
+  );
+  post.mockResolvedValueOnce(
+    ok({
+      person_id: 7,
+      assignment_version: 5,
+      authorization_revision: 9,
+      preview_token: "lock-tok",
+      before: { company_id: 1, department_id: 2, position_id: 4, manager_id: 99 },
+      after: { company_id: 1, department_id: 3, position_id: 4, manager_id: 99 },
+      operations_before: [],
+      operations_after: [],
+      potential_permissions: [],
+      login_ready: false,
+    }),
+  );
+  render(
+    <AppProviders>
+      <AssignmentButton person={{ id: 7, name: "一线员工" }} canHistory canChange />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "任职管理" }));
+  expect(
+    await screen.findByText("该人员归属由项目调配管理，请通过项目人员调配变更所属PM。"),
+  ).toBeInTheDocument();
+  expect(await screen.findByText("正式换项联动")).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "主管" })).toBeDisabled();
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "部门" }));
+  fireEvent.click(await screen.findByText("标注二部"));
+  fireEvent.change(screen.getByRole("textbox", { name: "变更原因" }), {
+    target: { value: "调整部门编制" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "预览变更影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  expect(post.mock.calls[0][1].body).toMatchObject({
+    company_id: 1,
+    department_id: 3,
+    position_id: 4,
+    manager_id: 99,
+    expected_version: 5,
+    reason: "调整部门编制",
+  });
+});

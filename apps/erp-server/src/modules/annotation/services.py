@@ -2565,10 +2565,22 @@ from .use_cases.intern_rests import (  # noqa: E402
     claim_intern_rests as claim_intern_rests,
 )
 from .use_cases.intern_rests import (  # noqa: E402
+    convert_intern_rests_to_direct as convert_intern_rests_to_direct,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    edit_intern_rests as edit_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    expire_planned_intern_rest as expire_planned_intern_rest,
+)
+from .use_cases.intern_rests import (  # noqa: E402
     personnel_rest_intervals as personnel_rest_intervals,
 )
 from .use_cases.intern_rests import (  # noqa: E402
     plan_intern_rests as plan_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    recall_intern_rests as recall_intern_rests,
 )
 from .use_cases.intern_rests import (  # noqa: E402
     resume_intern_rest as resume_intern_rest,
@@ -2685,6 +2697,9 @@ from .use_cases.personnel_loans import (  # noqa: E402
     personnel_project_loans as personnel_project_loans,
 )
 from .use_cases.personnel_loans import (  # noqa: E402
+    request_intern_rest_loans as request_intern_rest_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
     request_personnel_loans as request_personnel_loans,
 )
 from .use_cases.personnel_loans import (  # noqa: E402
@@ -2782,6 +2797,11 @@ __all__ += [
     "recover_project_feishu_master_syncs",
     "is_person_managed_by_project_scheduling",
     "reconcile_scheduling_direct_managers",
+    "edit_intern_rests",
+    "recall_intern_rests",
+    "convert_intern_rests_to_direct",
+    "expire_planned_intern_rest",
+    "request_intern_rest_loans",
 ]
 
 project_for_actor = project_for_actor

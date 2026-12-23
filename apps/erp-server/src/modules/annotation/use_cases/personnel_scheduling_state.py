@@ -87,6 +87,12 @@ def actual_intern_rests(person_id):
     )
 
 
+def effective_rest_mode(arrangement) -> str:
+    if arrangement.kind != "LEAVE":
+        return ""
+    return "PLANNED" if arrangement.rest_mode == "PLANNED" else "DIRECT"
+
+
 @dataclass(frozen=True)
 class LiveManagement:
     """Live management ownership backed by hr.Person.manager (and optional matching period)."""
@@ -542,7 +548,7 @@ def arrangement_for(item, row, kind):
 
 
 def arrangement_snapshot(arrangement):
-    return {
+    snapshot = {
         "arrangement_id": arrangement.pk,
         "person_id": arrangement.person_id,
         "kind": arrangement.kind,
@@ -553,6 +559,11 @@ def arrangement_snapshot(arrangement):
         "ends_on": arrangement.ends_on.isoformat() if arrangement.ends_on else None,
         "version": arrangement.version,
     }
+    if arrangement.kind == "LEAVE":
+        snapshot["rest_mode"] = effective_rest_mode(arrangement)
+    if arrangement.resolution_kind:
+        snapshot["resolution_kind"] = arrangement.resolution_kind
+    return snapshot
 
 
 def record_schedule_event(
