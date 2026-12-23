@@ -820,3 +820,40 @@ def test_scheduled_personnel_sync_failure_reports_reason_and_columns(settings, m
     message = str(caught.value.message)
     assert len(message) <= 256
     assert "共 30 处" in message and "完整列表见同步日志" in message
+
+
+def test_personnel_sync_job_keeps_bounded_reason_for_hr(settings, monkeypatch):
+    """经后台任务落库的报错（人员页展示）同样带原因和列摘要，且不超过 256 字。"""
+    from django.contrib.auth import get_user_model
+
+    from modules.integration.models import HrBackgroundSyncJob
+    from modules.integration.use_cases.hr_background_sync import run_hr_background_sync
+    from modules.integration.use_cases.personnel_source_preflight import (
+        PersonnelFieldsNotVerified,
+    )
+
+    settings.FEISHU_PERSONNEL_SOURCE = {"tenant_key": "tenant", "fields": {"员工编号": "emp"}}
+    many = [f"列找不到或重复：第{index}列人员资料字段" for index in range(30)]
+
+    def fail(transport=None):
+        raise PersonnelFieldsNotVerified(many)
+
+    monkeypatch.setattr(personnel_source, "read_all_personnel_records", fail)
+    admin = get_user_model().objects.create_superuser("sync_job_hr", "hr2@example.test", "pass")
+    kind = HrBackgroundSyncJob.Kind.PERSONNEL_SOURCE
+    manual = HrBackgroundSyncJob.objects.create(kind=kind, requested_by_id=admin.pk)
+    system = HrBackgroundSyncJob.objects.create(kind=kind, requested_by_id=None)
+
+    run_hr_background_sync(manual.pk)
+    run_hr_background_sync(system.pk)
+
+    manual.refresh_from_db()
+    system.refresh_from_db()
+    assert manual.error_message.startswith("飞书人员主库读取失败：personnel_fields_not_verified")
+    assert system.error_message.startswith(
+        "人员资料同步状态：failed（personnel_fields_not_verified）"
+    )
+    for job in (manual, system):
+        assert job.state == HrBackgroundSyncJob.State.FAILED
+        assert len(job.error_message) <= 256
+        assert "共 30 处" in job.error_message and "完整列表见同步日志" in job.error_message

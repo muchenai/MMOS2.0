@@ -1374,14 +1374,21 @@ def _match_source_record(employee_no, bundle):
     return "unmatched", None
 
 
-def _problem_summary(problems, limit=150):
-    """手工同步报错里的列问题摘要；后台任务只保存 256 字，超出部分以日志为准。"""
+SYNC_ERROR_MESSAGE_LIMIT = 256  # HrBackgroundSyncJob.error_message 的长度
+
+
+def _problem_summary(problems, prefix):
+    """列问题摘要接在 prefix 之后，整条不超过后台任务能保存的长度；超出部分以日志为准。"""
     if not problems:
         return ""
+    head = f"（共 {len(problems)} 处："
+    tail = "）"
+    more = "…，完整列表见同步日志"
+    room = SYNC_ERROR_MESSAGE_LIMIT - len(prefix) - len(head) - len(tail)
     text = "；".join(problems)
-    if len(text) > limit:
-        text = text[:limit].rstrip("；") + "…，完整列表见同步日志"
-    return f"（共 {len(problems)} 处：{text}）"
+    if len(text) > room:
+        text = text[: max(room - len(more), 0)].rstrip("；") + more
+    return head + text + tail if room > len(more) else ""
 
 
 @sensitive_variables()
@@ -1426,9 +1433,8 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
             problems,
         )
         if actor is not None:
-            raise HttpError(
-                503, f"飞书人员主库读取失败：{reason}{_problem_summary(problems)}"
-            ) from None
+            prefix = f"飞书人员主库读取失败：{reason}"
+            raise HttpError(503, prefix + _problem_summary(problems, prefix)) from None
         return {
             "state": "failed",
             "reason": reason,

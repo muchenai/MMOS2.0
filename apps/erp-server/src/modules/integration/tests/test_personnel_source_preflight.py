@@ -181,8 +181,26 @@ def test_read_all_records_lists_every_changed_column(settings, monkeypatch):
     # 锚点列“企业账号”也在映射里：同一列只报一次，带上列名。
     assert caught.value.problems == (
         "列改名：人员出勤状态同步 → （辅助）人员出勤状态同步",
-        "列找不到：企业账号",
+        "列找不到或重复：企业账号",
     )
+
+
+def test_check_personnel_source_command_lists_column_problems(monkeypatch):
+    from django.core.management import CommandError, call_command
+
+    from modules.integration import services
+    from modules.integration.use_cases.personnel_source_preflight import (
+        PersonnelFieldsNotVerified,
+    )
+
+    def fail():
+        raise PersonnelFieldsNotVerified(["列改名：人员出勤状态同步 → （辅助）人员出勤状态同步"])
+
+    monkeypatch.setattr(services, "check_personnel_source", fail)
+    with pytest.raises(
+        CommandError, match="personnel_fields_not_verified：列改名：人员出勤状态同步"
+    ):
+        call_command("check_personnel_source")
 
 
 def test_personnel_source_preflight_reports_missing_configuration(settings):

@@ -91,7 +91,7 @@ def _field_names(columns, mapping):
     for key, field_id in mapping.items():
         column = by_id.get(field_id)
         if ids[field_id] != 1 or not column or not column.get("field_name"):
-            problems.append(f"锚点列找不到：{key}")
+            problems.append(f"锚点列找不到或重复：{key}")
             field_ids.append(field_id)
         elif column.get("type") != ANCHOR_TYPES[key]:
             problems.append(
@@ -136,7 +136,7 @@ def _mapped_field_names(columns, mapping):
     for field_name, field_id in mapping.items():
         column = by_id.get(field_id)
         if counts.get(field_id) != 1 or not column:
-            problems.append(f"列找不到：{field_name}")
+            problems.append(f"列找不到或重复：{field_name}")
             field_ids.append(field_id)
         elif column.get("field_name") != field_name:
             problems.append(f"列改名：{field_name} → {column.get('field_name')}")
@@ -223,8 +223,7 @@ def read_personnel_record(employee_no, *, transport=None, only_fields=None):
     try:
         reader = BitableViewReader(source, app_profile="hr", transport=transport)
         fields = reader.fields()
-        anchor_names = _field_names(fields, source.anchor_fields)
-        names = _mapped_field_names(fields, mapping)
+        anchor_names, names = _verified_column_names(fields, source.anchor_fields, mapping)
         if only_fields is not None:
             if not set(only_fields).issubset(names):
                 raise ValueError("personnel_fields_not_verified")
