@@ -14,6 +14,7 @@ type Values = {
   original?: number;
   method?: string;
   usage?: string;
+  rest_mode?: 'DIRECT' | 'PLANNED';
   starts?: Dayjs;
   ends?: Dayjs;
   approved?: boolean;
@@ -28,6 +29,9 @@ const needsStart = [
   'loan',
   'pick',
   'rest',
+  'edit_rest',
+  'recall_rest',
+  'borrow_rest',
   'claim',
   'edit_transfer',
   'backfill',
@@ -64,10 +68,17 @@ export function SchedulingActionModal({
   const targetRequired = targetActions.includes(action);
   const method = Form.useWatch('method', form);
   const usage = Form.useWatch('usage', form);
+  const watchedRestMode = Form.useWatch('rest_mode', form);
   const watchedStarts = Form.useWatch('starts', form);
   const watchedEnds = Form.useWatch('ends', form);
   const effective = pick ? usage : action;
-  const endRequired = effective === 'loan' || (backfill && method === 'backfill_loan');
+  const endRequired =
+    effective === 'loan' ||
+    action === 'borrow_rest' ||
+    action === 'edit_rest' ||
+    (action === 'rest' && watchedRestMode === 'PLANNED') ||
+    (backfill && method === 'backfill_loan');
+  const activeRestEdit = action === 'edit_rest' && rows.some((r) => r.status === 'ACTIVE');
   const plannedDays =
     endRequired && watchedStarts && watchedEnds && !watchedEnds.isBefore(watchedStarts, 'day')
       ? watchedEnds.startOf('day').diff(watchedStarts.startOf('day'), 'day') + 1
@@ -97,7 +108,7 @@ export function SchedulingActionModal({
       verifiedThrough = selectedDates[selectedDates.length - 1];
     }
     const command = backfill ? v.method! : pick ? v.usage! : action;
-    const targetCommand = ['transfer', 'loan', 'claim'].includes(command);
+    const targetCommand = ['transfer', 'loan', 'claim', 'borrow_rest'].includes(command);
     const body: Command['rows'] = [];
     for (const row of rows) {
       const dest = projects.find((p) => p.id === v.target);
@@ -131,8 +142,12 @@ export function SchedulingActionModal({
             : undefined,
         release_id: row.kind === 'RELEASE' ? row.arrangement_id : undefined,
         new_project_id: action === 'edit_transfer' ? dest?.id : undefined,
-        starts_on: startsOn,
+        starts_on:
+          action === 'edit_rest' && row.status === 'ACTIVE'
+            ? (row.starts_on ?? startsOn)
+            : startsOn,
         ends_on: endRequired ? v.ends?.format('YYYY-MM-DD') : undefined,
+        rest_mode: action === 'rest' ? (v.rest_mode ?? 'DIRECT') : undefined,
         verified_through: verifiedThrough,
         approved: rowApproved,
         evidence_ids: v.evidence,
@@ -235,7 +250,27 @@ export function SchedulingActionModal({
       {noValidTarget && <Alert type="warning" title="无有效接收项目，无法发起办理。" />}
       {pick && <Alert type="info" title="跨 PM 需原 PM 或其项目 PA 审批；PA 办理后会通知原 PM。" />}
       {pick && !usages.length && <Alert type="warning" title="所选人员可用的使用方式不同，请分开办理。" />}
-      {action === 'return' && <Alert type="info" title="归还当日仍计入短期使用，此人次日回到原项目。" />}
+      {action === 'borrow_rest' && (
+        <Alert
+          type="info"
+          showIcon
+          title="领用需原所属PM或原项目PA确认；领用生效后原预计调休自动终止，领用期满须主动归还，归还次日起人员恢复回原项目（不改直属经理）。"
+        />
+      )}
+      {action === 'convert_rest_direct' && (
+        <Alert
+          type="warning"
+          showIcon
+          title="转为直接调休后，原预计调休截止日将被清除并释放当前调配归属；其他PM可直接提取且提取生效后直属经理将变更为新PM，该操作不可逆。"
+        />
+      )}
+      {action === 'return' && (
+        <Alert
+          type="warning"
+          showIcon
+          title={`归还当日（${today.format('YYYY-MM-DD')}）为本次最后有效使用日，次日起不再覆盖出勤，人员使用权交还原所属PM。`}
+        />
+      )}
       <Form
         layout="vertical"
         form={form}
@@ -246,14 +281,25 @@ export function SchedulingActionModal({
           decisions: initialDecisions,
           method: backfill ? 'backfill_loan' : undefined,
           usage: pick && usages.length === 1 ? usages[0] : undefined,
+          rest_mode: action === 'rest' ? 'DIRECT' : undefined,
           original: rows[0].origin_choices?.length === 1 ? rows[0].origin_choices[0].id : undefined,
           starts:
-            backfill || action === 'edit_transfer' || action === 'release_date'
+            backfill ||
+            action === 'edit_transfer' ||
+            action === 'release_date' ||
+            action === 'edit_rest'
               ? dayjs(rows[0].starts_on)
-              : action === 'rest'
-                ? today
-                : undefined,
-          ends: backfill ? dayjs(rows[0].ends_on) : undefined,
+              : action === 'borrow_rest'
+                ? rows[0].starts_on && dayjs(rows[0].starts_on).isAfter(today, 'day')
+                  ? dayjs(rows[0].starts_on)
+                  : today
+                : action === 'rest' || action === 'recall_rest'
+                  ? today
+                  : undefined,
+          ends:
+            (backfill || action === 'borrow_rest' || action === 'edit_rest') && rows[0].ends_on
+              ? dayjs(rows[0].ends_on)
+              : undefined,
           evidence: backfill ? evidence.map((d) => d.evidence_id) : undefined,
         }}
       >
@@ -275,6 +321,25 @@ export function SchedulingActionModal({
                 label: label(value === 'transfer' ? 'TRANSFER' : 'SECONDMENT'),
                 disabled: !usages.includes(value),
               }))}
+            />
+          </Form.Item>
+        )}
+        {action === 'rest' && (
+          <Form.Item
+            label="调休类型"
+            name="rest_mode"
+            rules={[{ required: true, message: '请选择调休类型' }]}
+            extra={
+              watchedRestMode === 'PLANNED'
+                ? '预计调休不释放原归属，调休期间可被其他PM领用（带归还期），到期未领用自动恢复回原项目。'
+                : '直接调休自生效日起退出原项目进入调休池，其他PM提取后直属经理将联动变更为提取方PM。'
+            }
+          >
+            <Radio.Group
+              options={[
+                { value: 'DIRECT', label: '直接调休（无归队计划）' },
+                { value: 'PLANNED', label: '预计调休（计划归队）' },
+              ]}
             />
           </Form.Item>
         )}
@@ -337,17 +402,36 @@ export function SchedulingActionModal({
             </Form.Item>
           ) : (
             <Form.Item
-              label={action === 'claim' ? '恢复日期' : '开始 / 生效日期'}
+              label={
+                action === 'claim'
+                  ? '恢复日期'
+                  : action === 'recall_rest'
+                    ? '提前召回恢复日期'
+                    : '开始 / 生效日期'
+              }
               name="starts"
               rules={[{ required: true, message: '请选择日期' }]}
+              extra={
+                activeRestEdit
+                  ? '调休已生效，仅支持调整预计调休截止日期。'
+                  : action === 'recall_rest'
+                    ? '自该日起结束预计调休并恢复回原项目工作。'
+                    : undefined
+              }
             >
-              <DatePicker />
+              <DatePicker disabled={activeRestEdit} />
             </Form.Item>
           ))}
         {endRequired && (
           <>
             <Form.Item
-              label={backfill ? '核实截止日期（含当日）' : '计划使用至（含当日）'}
+              label={
+                backfill
+                  ? '核实截止日期（含当日）'
+                  : action === 'rest' || action === 'edit_rest'
+                    ? '预计调休至（含当日）'
+                    : '计划使用至（含当日）'
+              }
               name="ends"
               preserve={false}
               dependencies={['starts']}

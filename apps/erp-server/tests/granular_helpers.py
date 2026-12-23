@@ -24,6 +24,28 @@ def create_ready_actor(settings, *, suffix="one"):
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "granular-tests"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["test-tenant"]
+    actor = User.objects.create(username=f"actor-{suffix}")
+    person = link_ready_person(
+        actor, suffix=suffix, tenant_key="test-tenant", app_id="granular-tests"
+    )
+    return actor, person
+
+
+def link_ready_person(user, *, suffix, tenant_key, app_id, employee_no=None):
+    """Give an existing test user the employed person, login grant and Feishu identity that
+    GRANULAR decisions require; Django permissions alone never make a user GRANULAR-ready.
+
+    Reuses the user's login grant or identity when SSO already created them, so their
+    employee number decides the person. ``tenant_key`` must be an allowed tenant.
+    """
+    grant = LoginGrant.objects.filter(user=user).first()
+    identity = FeishuIdentity.objects.filter(user=user).first()
+    employee_no = (
+        employee_no
+        or (grant.employee_no if grant else None)
+        or (identity.employee_no if identity else None)
+        or f"P-{suffix}"
+    )
     department = Organization.objects.create(
         organization_code=f"dep-{suffix}", organization_name=f"测试部门-{suffix}"
     )
@@ -31,7 +53,7 @@ def create_ready_actor(settings, *, suffix="one"):
         position_code=f"pos-{suffix}", position_name="测试职位", organization=department
     )
     person = Person.objects.create(
-        employee_no=f"P-{suffix}", name="测试人员", organization=department, position=position
+        employee_no=employee_no, name="测试人员", organization=department, position=position
     )
     EmploymentAssignment.objects.create(
         person=person,
@@ -39,22 +61,20 @@ def create_ready_actor(settings, *, suffix="one"):
         position=position,
         effective_from=timezone.localdate(),
     )
-    actor = User.objects.create(username=f"actor-{suffix}")
-    LoginGrant.objects.create(
-        user=actor,
-        tenant_key="test-tenant",
-        employee_no=person.employee_no,
-        display_name=person.name,
-    )
-    FeishuIdentity.objects.create(
-        user=actor,
-        app_id="granular-tests",
-        tenant_key="test-tenant",
-        employee_no=person.employee_no,
-        open_id=f"open-{suffix}",
-    )
-    UserPersonLink.objects.create(user=actor, person=person, created_by=actor)
-    return actor, person
+    if grant is None:
+        LoginGrant.objects.create(
+            user=user, tenant_key=tenant_key, employee_no=employee_no, display_name=person.name
+        )
+    if identity is None:
+        FeishuIdentity.objects.create(
+            user=user,
+            app_id=app_id,
+            tenant_key=tenant_key,
+            employee_no=employee_no,
+            open_id=f"open-{suffix}",
+        )
+    UserPersonLink.objects.create(user=user, person=person, created_by=user)
+    return person
 
 
 def grant_operation(person, permission_code, scope="all", *, effect="allow", **kwargs):

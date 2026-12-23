@@ -541,7 +541,7 @@ it('超期借入人员留在借入项目名单，标记待归还并由借入方�
   const [base] = publishedRows();
   const borrowed: Row = {
     ...base, key: 'p:7:5', person_id: 5, name: '丙', employee_no: 'B1', kind: 'PERSON', status: '',
-    relation: 'BORROWED', overdue: true, actions: ['return'], arrangement_id: 21, version: 2,
+    relation: 'BORROWED', overdue: true, overdue_days: 5, actions: ['return'], arrangement_id: 21, version: 2,
     starts_on: '2026-11-01', ends_on: '2026-11-20',
   };
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [borrowed], total: 1 });
@@ -555,10 +555,14 @@ it('超期借入人员留在借入项目名单，标记待归还并由借入方�
   );
   const row = within(await screen.findByRole('row', { name: /丙.*B1/ }));
   expect(row.getByText('借入人员')).toBeVisible();
-  expect(row.getByText('已到期待归还')).toBeVisible();
+  expect(row.getByText('超期未归还（超期 5 天）')).toBeVisible();
   fireEvent.click(row.getByRole('button', { name: '归还' }));
   const modal = within(await screen.findByRole('dialog'));
-  await waitFor(() => expect(modal.getByText('归还当日仍计入短期使用，此人次日回到原项目。')).toBeVisible());
+  await waitFor(() =>
+    expect(
+      modal.getByText(/为本次最后有效使用日，次日起不再覆盖出勤，人员使用权交还原所属PM/),
+    ).toBeVisible(),
+  );
   fireEvent.click(modal.getByRole('button', { name: '确认办理' }));
   expect(await screen.findByText('丙 · 成功')).toBeVisible();
   const [command, body] = vi.mocked(schedulingApi.action).mock.calls[0];

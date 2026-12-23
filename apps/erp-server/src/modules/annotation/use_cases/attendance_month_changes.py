@@ -182,11 +182,13 @@ def ensure_attendance_month(actor, data):
 
 def _require_full_scope(month, targets):
     from ..attendance_month_access import responsibility_query
+    from ..attendance_pm_tenure import former_pm_project_ids
 
     required = {
         ("PROJECT", pk)
         for pk in Project.objects.filter(pm_id=month.owner_pm_id).values_list("pk", flat=True)
     }
+    required.update(("PROJECT", pk) for pk in former_pm_project_ids(month.owner_pm_id, month.month))
     required.update(target_key(row) for row in responsibility_query(month.owner_pm_id, month.month))
     required.update(
         target_key(row)

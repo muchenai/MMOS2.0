@@ -199,3 +199,100 @@ it('已生效安排独立显示待核实及业务日', async () => {
   expect(await screen.findByText(/2026-11-19.*待核实/)).toBeInTheDocument();
   expect(screen.getByText('生效中')).toBeInTheDocument();
 });
+
+it('实习生安排调休支持切换预计调休并必填预计调休至，领用自动带出截止日并提交 borrow_rest', async () => {
+  const internRow: Row = {
+    key: 'p:7:21',
+    name: '实习生甲',
+    employee_no: 'INT1',
+    project_name: '原项目',
+    project_id: 7,
+    person_id: 21,
+    manager_id: 9,
+    manager_name: '原PM',
+    actions: ['rest'],
+    arrangement_id: 41,
+    version: 1,
+    kind: 'PERSON',
+    status: '',
+    classification: 'INTERN',
+    classification_reason: '',
+    relation: 'OWN',
+    actor_name: '',
+    authorizer_name: '',
+    historical: false,
+    recorded_at: '',
+    reason: '',
+    overdue: false,
+  };
+  const projects: Project[] = [
+    { id: 7, name: '原项目', project_code: 'P-07', pm_id: 9, pm_name: '原PM', actions: ['leave', 'change'], eligible_target: true, current: true },
+    { id: 2, name: '领用项目', project_code: 'P-02', pm_id: 3, pm_name: 'PM乙', actions: ['request'], eligible_target: true, current: true },
+  ];
+  const action = vi.spyOn(schedulingApi, 'action').mockResolvedValue([
+    { person_id: 21, status: 'SUCCEEDED', version: 2, error_code: '' },
+  ]);
+  const { unmount } = render(
+    <SchedulingActionModal
+      operation={{ action: 'rest', rows: [internRow] }}
+      projects={projects}
+      close={vi.fn()}
+      saved={vi.fn()}
+      deny={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole('radio', { name: '直接调休（无归队计划）' })).toBeChecked();
+  expect(screen.queryByLabelText('预计调休至（含当日）')).toBeNull();
+  fireEvent.click(screen.getByRole('radio', { name: '预计调休（计划归队）' }));
+  expect(await screen.findByLabelText('预计调休至（含当日）')).toBeRequired();
+  pickDate('开始 / 生效日期', '2026-12-01');
+  pickDate('预计调休至（含当日）', '2026-12-10');
+  fireEvent.click(screen.getByRole('button', { name: '确认办理' }));
+  await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+  expect(action.mock.calls[0][0]).toBe('rest');
+  expect(action.mock.calls[0][1].rows[0]).toMatchObject({
+    person_id: 21,
+    project_id: 7,
+    represented_pm_id: 9,
+    rest_mode: 'PLANNED',
+    starts_on: '2026-12-01',
+    ends_on: '2026-12-10',
+  });
+  unmount();
+
+  action.mockClear();
+  const plannedLeaveRow: Row = {
+    ...internRow,
+    key: 'a:41',
+    kind: 'LEAVE',
+    rest_mode: 'PLANNED',
+    status: 'ACTIVE',
+    starts_on: '2026-12-01',
+    ends_on: '2026-12-10',
+    actions: ['borrow_rest'],
+  };
+  render(
+    <SchedulingActionModal
+      operation={{ action: 'borrow_rest', rows: [plannedLeaveRow], target: 2 }}
+      projects={projects}
+      close={vi.fn()}
+      saved={vi.fn()}
+      deny={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole('dialog', { name: '领用' })).toBeInTheDocument();
+  expect(screen.getByLabelText('计划使用至（含当日）')).toHaveValue('2026-12-10');
+  pickDate('开始 / 生效日期', '2026-12-03');
+  fireEvent.click(screen.getByRole('button', { name: '确认办理' }));
+  await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+  expect(action.mock.calls[0][0]).toBe('borrow_rest');
+  expect(action.mock.calls[0][1].rows[0]).toMatchObject({
+    person_id: 21,
+    project_id: 2,
+    represented_pm_id: 3,
+    arrangement_id: 41,
+    version: 1,
+    starts_on: '2026-12-03',
+    ends_on: '2026-12-10',
+  });
+});

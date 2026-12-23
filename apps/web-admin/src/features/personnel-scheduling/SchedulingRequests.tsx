@@ -33,7 +33,10 @@ export const periodColumn: TableColumnsType<Row>[number] = {
         </>
       );
     }
-    const showDays = r.kind === 'SECONDMENT' || r.relation === 'BORROWED';
+    const showDays =
+      r.kind === 'SECONDMENT' ||
+      r.relation === 'BORROWED' ||
+      (r.kind === 'LEAVE' && r.rest_mode === 'PLANNED');
     const days = showDays ? inclusiveCalendarDays(r.starts_on, r.ends_on) : null;
     const range = [r.starts_on, r.ends_on].filter(Boolean).join(' 至 ');
     const planRange = [r.confirmed_plan_starts_on, r.confirmed_plan_ends_on].filter(Boolean).join(' 至 ');
@@ -53,6 +56,12 @@ export const periodColumn: TableColumnsType<Row>[number] = {
           {range || '—'}
           {days !== null && `（预计 ${days} 天）`}
         </small>
+        {r.kind === 'SECONDMENT' && r.actual_returned_on && (
+          <small>
+            预计归还 {r.planned_ends_on || r.ends_on || '—'} · 实际归还 {r.actual_returned_on}
+            {r.return_mode ? `（${label(r.return_mode)}）` : ''}
+          </small>
+        )}
         {r.confirmed_plan_project_name && r.relation !== 'BORROWED' && (
           <small>
             已确认去向（{label(r.confirmed_plan_kind || '')}）：{r.confirmed_plan_project_name}
@@ -68,7 +77,7 @@ export const statusColumn: TableColumnsType<Row>[number] = {
   title: '状态',
   width: 135,
   render: (_, r) => {
-    if (!r.status && !r.overdue) return '—';
+    if (!r.status && !r.overdue && !r.blocked_error_code) return '—';
     const statusText =
       r.kind === 'CASE' && r.reason === 'UNCOVERED' && r.status === 'OPEN'
         ? '待补办'
@@ -81,8 +90,21 @@ export const statusColumn: TableColumnsType<Row>[number] = {
           : undefined;
     return (
       <>
+        {r.kind === 'LEAVE' && (
+          <Tag color={r.rest_mode === 'PLANNED' ? 'cyan' : undefined}>
+            {label(r.rest_mode || 'DIRECT')}
+          </Tag>
+        )}
         {r.status && <Tag color={statusColor}>{statusText}</Tag>}
-        {r.overdue && <Tag color="warning">{label('loan_overdue')}</Tag>}
+        {r.overdue && (
+          <Tag color="error">
+            {r.overdue_days ? `超期未归还（超期 ${r.overdue_days} 天）` : label('loan_overdue')}
+          </Tag>
+        )}
+        {r.blocked_error_code && (
+          <Tag color="warning">生效挂起：{label(r.blocked_error_code)}</Tag>
+        )}
+        {r.kind === 'LEAVE' && r.resolution_kind && <small>{label(r.resolution_kind)}</small>}
         {(r.kind === 'PERSON' || r.kind === 'RELEASE') && r.confirmed_plan_status && r.relation !== 'BORROWED' && (
           <Tag color="blue">{label(r.confirmed_plan_status)}</Tag>
         )}

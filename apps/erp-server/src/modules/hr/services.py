@@ -130,7 +130,10 @@ from .use_cases.historical_person import (
 )
 from .use_cases.manager_sync import (
     PersonManagerSyncError,
+    reconcile_person_manager_from_scheduling,
+    sync_person_manager_for_historical_transfer,
     update_person_manager_for_project_transfer,
+    update_person_manager_for_rest_resume,
     validate_person_manager_for_project_transfer,
 )
 from .use_cases.monthly_cost_labels import (
@@ -729,6 +732,8 @@ __all__ = [
     "fail_trial_recruitment_dispatch",
     "recoverable_trial_recruitment_dispatches",
     "execution_recruitment_demands",
+    "reconcile_person_manager_from_scheduling",
+    "sync_person_manager_for_historical_transfer",
 ]
 
 __all__ += ["group_people", "group_department_staff", "group_person_options"]
@@ -2106,6 +2111,7 @@ __all__ += [
     "switch_person_payroll_bank_card",
     "sync_person_fields_from_verified_facts",
     "update_person_manager_for_project_transfer",
+    "update_person_manager_for_rest_resume",
     "validate_person_manager_for_project_transfer",
     "get_contract_template_variables",
     "list_contract_templates",

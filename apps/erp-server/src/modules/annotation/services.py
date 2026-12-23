@@ -2565,10 +2565,22 @@ from .use_cases.intern_rests import (  # noqa: E402
     claim_intern_rests as claim_intern_rests,
 )
 from .use_cases.intern_rests import (  # noqa: E402
+    convert_intern_rests_to_direct as convert_intern_rests_to_direct,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    edit_intern_rests as edit_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    expire_planned_intern_rest as expire_planned_intern_rest,
+)
+from .use_cases.intern_rests import (  # noqa: E402
     personnel_rest_intervals as personnel_rest_intervals,
 )
 from .use_cases.intern_rests import (  # noqa: E402
     plan_intern_rests as plan_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    recall_intern_rests as recall_intern_rests,
 )
 from .use_cases.intern_rests import (  # noqa: E402
     resume_intern_rest as resume_intern_rest,
@@ -2660,6 +2672,9 @@ from .use_cases.personnel_backfills import (  # noqa: E402
 from .use_cases.personnel_digest import (  # noqa: E402
     deliver_personnel_digest as deliver_personnel_digest,
 )
+from .use_cases.personnel_direct_manager_reconcile import (  # noqa: E402
+    reconcile_scheduling_direct_managers as reconcile_scheduling_direct_managers,
+)
 from .use_cases.personnel_jobs import (  # noqa: E402
     discover_personnel_jobs as discover_personnel_jobs,
 )
@@ -2680,6 +2695,9 @@ from .use_cases.personnel_loans import (  # noqa: E402
 )
 from .use_cases.personnel_loans import (  # noqa: E402
     personnel_project_loans as personnel_project_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    request_intern_rest_loans as request_intern_rest_loans,
 )
 from .use_cases.personnel_loans import (  # noqa: E402
     request_personnel_loans as request_personnel_loans,
@@ -2738,6 +2756,9 @@ from .use_cases.personnel_roster import (  # noqa: E402
 from .use_cases.personnel_scheduling_access import (  # noqa: E402
     personnel_schedule_project as personnel_schedule_project,
 )
+from .use_cases.personnel_scheduling_state import (  # noqa: E402
+    is_person_managed_by_project_scheduling as is_person_managed_by_project_scheduling,
+)
 from .use_cases.personnel_todos import (  # noqa: E402
     personnel_schedule_todo_counts as personnel_schedule_todo_counts,
 )
@@ -2774,6 +2795,13 @@ __all__ += [
     "sync_project_to_feishu_master",
     "schedule_project_feishu_master_sync",
     "recover_project_feishu_master_syncs",
+    "is_person_managed_by_project_scheduling",
+    "reconcile_scheduling_direct_managers",
+    "edit_intern_rests",
+    "recall_intern_rests",
+    "convert_intern_rests_to_direct",
+    "expire_planned_intern_rest",
+    "request_intern_rest_loans",
 ]
 
 project_for_actor = project_for_actor

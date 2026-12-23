@@ -596,7 +596,9 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         assert items[code]["integration_status"] == "historical"
         permissions = Permission.objects.filter(content_type__app_label="annotation", codename=key)
         assert list(permissions.values_list("content_type__model", flat=True)) == [owner]
-    assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
+    # Fresh databases start GRANULAR (iam.0048) and conftest sets each test's mode, so the
+    # evidence of "no automatic grants" is: no conversion batch ran and no grant rows exist.
+    assert BusinessPermissionCutover.objects.get(pk=1).batch_id is None
     assert AuthorizationBinding.objects.count() == PermissionScope.objects.count() == 0
 
 
@@ -626,6 +628,7 @@ def test_settlement_helper_grants_only_project_read_and_keeps_other_actor_unpriv
 
 
 @pytest.mark.django_db
+@pytest.mark.legacy_permissions
 def test_legacy_financial_capabilities_and_deprecated_sources_survive_integration(settings):
     actor, person = create_ready_actor(settings, suffix="legacy-finance")
     grant_operation(person, "annotation.view_project", "all")

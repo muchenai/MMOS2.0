@@ -5,7 +5,7 @@ import type { Project, Row } from './api';
 export const canReadScheduling = (capabilities: Capabilities) =>
   hasBusinessAccess(capabilities, 'annotation.read_personnel_schedule');
 
-export const targetActions = ['transfer', 'loan', 'claim', 'edit_transfer', 'pick'];
+export const targetActions = ['transfer', 'loan', 'claim', 'borrow_rest', 'edit_transfer', 'pick'];
 /** 长期使用对应 transfer（管理 PM 变更），短期使用对应 loan（管理 PM 不变）。 */
 export const usageActions = ['transfer', 'loan'];
 
@@ -20,6 +20,19 @@ export function eligibleTargets(
   action: string,
   rows: Pick<Row, 'kind' | 'project_id' | 'manager_id'>[],
 ) {
+  if (action === 'borrow_rest') {
+    return projects
+      .filter(
+        (p) =>
+          p.eligible_target &&
+          (p.actions.includes('request') || p.actions.includes('extract')),
+      )
+      .filter((project) =>
+        rows.every(
+          (row) => row.project_id !== project.id && row.manager_id !== project.pm_id,
+        ),
+      );
+  }
   const grant = action === 'claim' ? 'extract' : action === 'edit_transfer' ? 'change' : 'request';
   const authorized = projects.filter((p) => p.actions.includes(grant));
   const targets = authorized.filter((p) => p.eligible_target);

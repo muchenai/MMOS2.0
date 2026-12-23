@@ -87,6 +87,10 @@ class ScheduleRestSummary(Schema):
     original_pm_name: str | None
     receiver_project_name: str | None
     receiver_pm_name: str | None
+    rest_mode: str | None = None
+    planned_ends_on: date | None = None
+    resolution_kind: str | None = None
+    source_pm_name: str | None = None
 
 
 class ScheduleRow(Schema):
@@ -119,6 +123,14 @@ class ScheduleRow(Schema):
     historical: bool = False
     # 短期使用已过计划截止日、尚未归还；到期不自动结束，须借入方归还。
     overdue: bool = False
+    planned_ends_on: date | None = None
+    actual_returned_on: date | None = None
+    return_mode: str | None = None
+    overdue_days: int | None = None
+    blocked_error_code: str | None = None
+    rest_mode: str | None = None
+    resolution_kind: str | None = None
+    source_pm_name: str | None = None
     original_pm_name: str | None = None
     origin_project_name: str | None = None
     confirmed_plan_kind: str | None = None
@@ -185,6 +197,7 @@ class ScheduleCommandRow(StrictSchema):
     version: int | None = Field(None, ge=0)
     starts_on: date | None = None
     ends_on: date | None = None
+    rest_mode: Literal["DIRECT", "PLANNED"] | None = None
     verified_through: date | None = None
     approved: bool | None = None
     reason: str = Field("", max_length=1000)

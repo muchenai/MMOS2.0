@@ -766,3 +766,164 @@ def test_personnel_source_sync_backfills_dates_stage_and_preserves_mmos_confirma
     assert p_mmos.hire_date == date(2025, 1, 10)
     assert p_mmos.probation_status == "REGULAR"
     assert personnel_snapshot_resignation_dates([p_left.pk]) == {p_left.pk: date(2026, 10, 15)}
+
+
+def test_scheduled_personnel_sync_failure_reports_reason_and_columns(settings, monkeypatch, caplog):
+    """O1：定时同步失败要留下原因和对不上的列；手工同步的报错同样带出列名。"""
+    from django.contrib.auth import get_user_model
+    from ninja.errors import HttpError
+
+    from modules.integration.use_cases.personnel_source_preflight import (
+        PersonnelFieldsNotVerified,
+    )
+
+    settings.FEISHU_PERSONNEL_SOURCE = {"tenant_key": "tenant", "fields": {"员工编号": "emp"}}
+    problems = ["锚点列找不到：feishu_user", "列改名：人员出勤状态同步 → （辅助）人员出勤状态同步"]
+
+    def fail(transport=None):
+        raise PersonnelFieldsNotVerified(problems)
+
+    monkeypatch.setattr(personnel_source, "read_all_personnel_records", fail)
+    with caplog.at_level("WARNING", logger=personnel_source.__name__):
+        result = personnel_source.sync_all_personnel_sources()
+
+    assert (result["state"], result["reason"], result["field_problems"]) == (
+        "failed",
+        "personnel_fields_not_verified",
+        problems,
+    )
+    assert "personnel_source_sync_failed reason=personnel_fields_not_verified" in caplog.text
+    assert "列改名：人员出勤状态同步" in caplog.text
+
+    admin = get_user_model().objects.create_superuser("sync_fail_hr", "hr@example.test", "pass")
+    caplog.clear()
+    with (
+        caplog.at_level("WARNING", logger=personnel_source.__name__),
+        pytest.raises(HttpError) as caught,
+    ):
+        personnel_source.sync_all_personnel_sources(admin)
+    assert caught.value.status_code == 503
+    message = str(caught.value.message)
+    assert "共 2 处" in message and "锚点列找不到：feishu_user" in message
+    # 手工同步同样留日志，日志里是完整列表。
+    assert "manual=True" in caplog.text
+
+    # 后台任务只保存 256 字：问题很多时报错截短并注明总数，完整列表看日志。
+    many = [f"列找不到：第{index}列人员资料字段" for index in range(30)]
+    monkeypatch.setattr(
+        personnel_source,
+        "read_all_personnel_records",
+        lambda transport=None: (_ for _ in ()).throw(PersonnelFieldsNotVerified(many)),
+    )
+    with pytest.raises(HttpError) as caught:
+        personnel_source.sync_all_personnel_sources(admin)
+    message = str(caught.value.message)
+    assert len(message) <= 256
+    assert "共 30 处" in message and "完整列表见同步日志" in message
+
+
+def test_personnel_sync_job_keeps_bounded_reason_for_hr(settings, monkeypatch):
+    """经后台任务落库的报错（人员页展示）同样带原因和列摘要，且不超过 256 字。"""
+    from django.contrib.auth import get_user_model
+
+    from modules.integration.models import HrBackgroundSyncJob
+    from modules.integration.use_cases.hr_background_sync import run_hr_background_sync
+    from modules.integration.use_cases.personnel_source_preflight import (
+        PersonnelFieldsNotVerified,
+    )
+
+    settings.FEISHU_PERSONNEL_SOURCE = {"tenant_key": "tenant", "fields": {"员工编号": "emp"}}
+    many = [f"列找不到或重复：第{index}列人员资料字段" for index in range(30)]
+
+    def fail(transport=None):
+        raise PersonnelFieldsNotVerified(many)
+
+    monkeypatch.setattr(personnel_source, "read_all_personnel_records", fail)
+    admin = get_user_model().objects.create_superuser("sync_job_hr", "hr2@example.test", "pass")
+    kind = HrBackgroundSyncJob.Kind.PERSONNEL_SOURCE
+    manual = HrBackgroundSyncJob.objects.create(kind=kind, requested_by_id=admin.pk)
+    system = HrBackgroundSyncJob.objects.create(kind=kind, requested_by_id=None)
+
+    run_hr_background_sync(manual.pk)
+    run_hr_background_sync(system.pk)
+
+    manual.refresh_from_db()
+    system.refresh_from_db()
+    assert manual.error_message.startswith("飞书人员主库读取失败：personnel_fields_not_verified")
+    assert system.error_message.startswith(
+        "人员资料同步状态：failed（personnel_fields_not_verified）"
+    )
+    for job in (manual, system):
+        assert job.state == HrBackgroundSyncJob.State.FAILED
+        assert len(job.error_message) <= 256
+        assert "共 30 处" in job.error_message and "完整列表见同步日志" in job.error_message
+
+
+def test_single_refresh_failure_logs_column_problems_and_keeps_short_reason(
+    settings, monkeypatch, caplog
+):
+    """O1：单人刷新列校验失败时记录 warning 日志带出列问题，同时保留短 failure_reason。"""
+    from django.contrib.auth import get_user_model
+
+    from modules.hr.models import Person
+    from modules.integration.models import FeishuPersonnelSourceSnapshot
+    from modules.integration.use_cases.personnel_source_preflight import (
+        PersonnelFieldsNotVerified,
+    )
+
+    settings.FEISHU_PERSONNEL_SOURCE = {"tenant_key": "tenant", "fields": {"员工编号": "emp"}}
+    admin = get_user_model().objects.create_superuser("refresh_fail_hr", "rf@example.test", "pass")
+    person = Person.objects.create(employee_no="MCE9001", name="单人刷新")
+    problems = ["列找不到或重复：企业账号", "列改名：人员出勤状态同步 → （辅助）人员出勤状态同步"]
+
+    def fail(employee_no, *, transport=None):
+        raise PersonnelFieldsNotVerified(problems)
+
+    monkeypatch.setattr(personnel_source, "read_personnel_record", fail)
+    with caplog.at_level("WARNING", logger=personnel_source.__name__):
+        personnel_source.refresh_personnel_source(admin, person.pk)
+
+    row = FeishuPersonnelSourceSnapshot.objects.get(person=person)
+    assert row.state == FeishuPersonnelSourceSnapshot.State.FAILED
+    assert row.failure_reason == "personnel_fields_not_verified"
+    assert (
+        f"personnel_source_refresh_failed person_id={person.pk} "
+        "reason=personnel_fields_not_verified"
+    ) in caplog.text
+    assert "列找不到或重复：企业账号" in caplog.text
+
+
+def test_problem_summary_boundary_and_non_field_sync_failure(settings, monkeypatch, caplog):
+    """O1：短摘要在紧张剩余空间下仍保留；超长单列名不越界；非列校验失败不附空摘要。"""
+    from django.contrib.auth import get_user_model
+    from ninja.errors import HttpError
+
+    prefix = "x" * 240
+    short = personnel_source._problem_summary(["缺列"], prefix)
+    assert short == "（共 1 处：缺列）"
+    assert len(prefix + short) <= personnel_source.SYNC_ERROR_MESSAGE_LIMIT
+
+    huge = personnel_source._problem_summary(["列" * 300], "飞书人员主库读取失败：err")
+    assert len("飞书人员主库读取失败：err" + huge) <= personnel_source.SYNC_ERROR_MESSAGE_LIMIT
+    assert "完整列表见同步日志" in huge
+
+    settings.FEISHU_PERSONNEL_SOURCE = {"tenant_key": "tenant", "fields": {"员工编号": "emp"}}
+    monkeypatch.setattr(
+        personnel_source,
+        "read_all_personnel_records",
+        lambda transport=None: (_ for _ in ()).throw(ValueError("personnel_source_unavailable")),
+    )
+    with caplog.at_level("WARNING", logger=personnel_source.__name__):
+        result = personnel_source.sync_all_personnel_sources()
+    assert (result["state"], result["reason"], result["field_problems"]) == (
+        "failed",
+        "personnel_source_unavailable",
+        [],
+    )
+    assert "personnel_source_sync_failed reason=personnel_source_unavailable" in caplog.text
+
+    admin = get_user_model().objects.create_superuser("sync_unavail", "su@example.test", "pass")
+    with pytest.raises(HttpError) as caught:
+        personnel_source.sync_all_personnel_sources(admin)
+    assert caught.value.status_code == 503
+    assert str(caught.value.message) == "飞书人员主库读取失败：personnel_source_unavailable"

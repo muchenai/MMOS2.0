@@ -21,6 +21,17 @@ import pytest
 DB_TEST_GROUPS = ("all", "non-transactional", "transactional")
 BACKEND_ROOT = Path(__file__).resolve().parent
 LEGACY_MODE_ALLOWLIST = BACKEND_ROOT / "tests" / "legacy_mode_allowlist.txt"
+# Single tests that exercise LEGACY-only behaviour. They are deleted together with the LEGACY
+# code (retirement 2B/3B); tests/test_legacy_mode_allowlist.py caps their number.
+LEGACY_MARKER = "legacy_permissions"
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        f"{LEGACY_MARKER}: run this test in LEGACY permission mode; it covers LEGACY-only "
+        "behaviour and is removed with the LEGACY code. The marked count may only shrink.",
+    )
 
 
 def pytest_addoption(parser):
@@ -109,7 +120,8 @@ def _business_permission_mode(request):
 
     Migration iam.0048 makes a fresh database GRANULAR, but a transactional flush deletes
     the singleton row, so it is restored here before each database test. Files listed in
-    tests/legacy_mode_allowlist.txt still depend on LEGACY and get it until migrated.
+    tests/legacy_mode_allowlist.txt still depend on LEGACY and get it until migrated; so do
+    single tests marked ``legacy_permissions``, which cover LEGACY-only behaviour.
     Django unittest classes keep the migrated row, because their own setup owns DB access.
     """
     item = request.node
@@ -129,7 +141,8 @@ def _business_permission_mode(request):
         return
     from modules.iam.models import BusinessPermissionCutover
 
-    mode = "LEGACY" if backend_relative_path(item) in legacy_mode_files() else "GRANULAR"
+    legacy = item.get_closest_marker(LEGACY_MARKER) is not None
+    mode = "LEGACY" if legacy or backend_relative_path(item) in legacy_mode_files() else "GRANULAR"
     # Write only when needed, so ordinary tests do not hold a row lock on the singleton.
     if not BusinessPermissionCutover.objects.filter(pk=1, mode=mode).exists():
         BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": mode})

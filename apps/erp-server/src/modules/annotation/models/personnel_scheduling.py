@@ -75,6 +75,8 @@ class PersonnelArrangement(models.Model):
     source = models.JSONField(default=dict)
     leave_record = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT)
     occupies_leave = models.BooleanField(default=False)
+    rest_mode = models.CharField(max_length=16, blank=True, default="")
+    resolution_kind = models.CharField(max_length=32, blank=True, default="")
     restored_on = models.DateField(null=True, blank=True)
     restoration_evidence = models.ForeignKey(
         "PersonnelScheduleEvidence", null=True, blank=True, on_delete=models.PROTECT
@@ -112,6 +114,16 @@ class PersonnelArrangement(models.Model):
             models.CheckConstraint(
                 condition=models.Q(occupies_leave=False) | models.Q(leave_record__isnull=False),
                 name="schedule_leave_claim_required",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="LEAVE", rest_mode="DIRECT")
+                | models.Q(ends_on__isnull=True),
+                name="schedule_direct_rest_open_ended",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="LEAVE", rest_mode="PLANNED")
+                | models.Q(ends_on__isnull=False),
+                name="schedule_planned_rest_requires_end",
             ),
         ]
 

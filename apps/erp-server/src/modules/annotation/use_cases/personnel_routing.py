@@ -110,6 +110,18 @@ def validate_approved_route(plan, period, day):
     elif period.pk is not None:
         # 审批时无独立管理期间，但期间内产生了新的已核实管理期间，说明归属经历过流转变更。
         raise SchedulingConflict("OWNERSHIP_CHANGED", current_version=plan.version)
+    if (
+        plan.leave_record_id is not None
+        and PersonnelArrangement.objects.filter(
+            pk=plan.leave_record_id,
+            person_id=plan.person_id,
+            project_id=handling_project(plan),
+            manager_id=period.manager_id,
+            kind="LEAVE",
+            rest_mode="PLANNED",
+        ).exists()
+    ):
+        return
     work_id = source.get("handling_work_id")
     if (
         work_id is None
@@ -203,11 +215,25 @@ def with_live_routes(plans):
     work = work.order_by("-pk")
     from_member = same_pm & Exists(member)
     from_original_work = same_pm & Exists(original_work)
+    planned_rest_leave = PersonnelArrangement.objects.filter(
+        pk=OuterRef("leave_record_id"),
+        person_id=person,
+        manager_id=OuterRef("handling_pm_id"),
+        kind="LEAVE",
+        rest_mode="PLANNED",
+        status__in=["CONFIRMED", "ACTIVE", "CLAIMED"],
+        restored_on__isnull=True,
+    )
+    from_planned_rest = same_pm & Exists(planned_rest_leave)
     return plans.annotate(
         handling_project_id=Case(
             When(invalid_period, then=None),
             When(from_member, then=Subquery(member.values("project_id")[:1])),
             When(from_original_work, then=Subquery(original_work.values("project_id")[:1])),
+            When(
+                from_planned_rest,
+                then=Subquery(planned_rest_leave.values("project_id")[:1]),
+            ),
             When(Exists(unique_project), then=Subquery(work.values("project_id")[:1])),
             When(
                 Exists(unique_member_project),
@@ -216,7 +242,7 @@ def with_live_routes(plans):
             output_field=BigIntegerField(),
         ),
         handling_work_id=Case(
-            When(invalid_period | from_member, then=None),
+            When(invalid_period | from_member | from_planned_rest, then=None),
             When(from_original_work, then=Subquery(original_work.values("pk")[:1])),
             When(Exists(unique_project), then=Subquery(work.values("pk")[:1])),
             output_field=BigIntegerField(),
