@@ -239,9 +239,7 @@ it('shows backend inspection error alert when uploading an invalid template docx
   expect(await screen.findByText('全职劳动合同')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '新建合同模板' }));
   const dialog = await screen.findByRole('dialog');
-  fireEvent.change(within(dialog).getByPlaceholderText('例如 labor_ft_2026'), {
-    target: { value: 'bad_tpl_01' },
-  });
+  expect(within(dialog).queryByPlaceholderText('例如 labor_ft_2026')).not.toBeInTheDocument();
   fireEvent.change(within(dialog).getByPlaceholderText('例如 重庆沐晨-全职劳动合同（标准版）'), {
     target: { value: '错误模板' },
   });

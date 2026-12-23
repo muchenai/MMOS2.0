@@ -604,9 +604,6 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
       expect(screen.getByLabelText('新增自定义字段名')).toBeTruthy();
     });
 
-    fireEvent.change(screen.getByPlaceholderText('例如 labor_ft_2026'), {
-      target: { value: 'custom_tpl_1' },
-    });
     fireEvent.change(screen.getByPlaceholderText('例如 重庆沐晨-全职劳动合同（标准版）'), {
       target: { value: '含自定义变量合同' },
     });
@@ -625,6 +622,7 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledTimes(1);
       const fd = createSpy.mock.calls[0]?.[0] as FormData;
+      expect(String(fd.get('code') ?? '')).toMatch(/^tpl_\d{8}_[a-z0-9]{6}$/);
       const mappingsJson = String(fd.get('field_mappings_json') ?? '');
       expect(mappingsJson).toContain('自定义补贴');
     });

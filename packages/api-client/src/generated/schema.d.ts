@@ -82837,8 +82837,11 @@ export interface operations {
                      * @default false
                      */
                     auto_approve?: boolean;
-                    /** Code */
-                    code: string;
+                    /**
+                     * Code
+                     * @default
+                     */
+                    code?: string;
                     /** Company Id */
                     company_id: number;
                     /**
@@ -83769,8 +83772,11 @@ export interface operations {
                      * @default
                      */
                     change_note?: string;
-                    /** Code */
-                    code: string;
+                    /**
+                     * Code
+                     * @default
+                     */
+                    code?: string;
                     /** Company Id */
                     company_id: number;
                     /**
@@ -87353,8 +87359,11 @@ export interface operations {
                      * @default
                      */
                     change_note?: string;
-                    /** Code */
-                    code: string;
+                    /**
+                     * Code
+                     * @default
+                     */
+                    code?: string;
                     /** Contract Type */
                     contract_type: string;
                     /**

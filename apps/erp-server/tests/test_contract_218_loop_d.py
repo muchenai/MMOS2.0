@@ -1958,3 +1958,52 @@ def test_worker_crash_redelivery_partial_text_rehire_and_p1_hardening(
     )
     assert cli_prev["Content-Security-Policy"] == "sandbox; default-src 'none'"
     assert cli_prev["X-Content-Type-Options"] == "nosniff"
+
+
+def test_certificate_baseplate_and_template_auto_generate_code_when_blank(
+    client, monkeypatch, tmp_path, settings
+):
+    w = _setup_world(monkeypatch, tmp_path, settings)
+    hr = w["hr_admin"]
+    client.force_login(hr)
+    session = client.session
+    session["iam_identity_id"] = w["hr_admin_identity"].pk
+    session["iam_auth_version"] = hr.auth_version
+    session.save()
+
+    r_bp = client.post(
+        "/api/v1/hr/certificate-baseplates",
+        data={
+            "company_id": w["comp_a"].pk,
+            "name": "自动编号底板",
+            "auto_approve": "true",
+            "file": _upload("bp_auto.pdf", _make_minimal_pdf(1), "application/pdf"),
+        },
+    )
+    assert r_bp.status_code == 200, r_bp.content
+    assert r_bp.json()["code"].startswith("bp_")
+
+    r_tpl = client.post(
+        "/api/v1/hr/certificate-templates",
+        data={
+            "company_id": w["comp_a"].pk,
+            "name": "自动编号在职证明",
+            "certificate_type": "在职证明",
+            "baseplate_id": r_bp.json()["id"],
+            "file": _upload("tpl_auto.docx", _make_docx("{{员工姓名}} {{公司名称}} {{开具日期}}")),
+        },
+    )
+    assert r_tpl.status_code == 200, r_tpl.content
+    assert r_tpl.json()["template"]["code"].startswith("cert_")
+
+    # Invalid non-empty code still rejected with 422
+    r_bad = client.post(
+        "/api/v1/hr/certificate-baseplates",
+        data={
+            "company_id": w["comp_a"].pk,
+            "code": "!",
+            "name": "非法底板编码",
+            "file": _upload("bp_bad.pdf", _make_minimal_pdf(1), "application/pdf"),
+        },
+    )
+    assert r_bad.status_code == 422
