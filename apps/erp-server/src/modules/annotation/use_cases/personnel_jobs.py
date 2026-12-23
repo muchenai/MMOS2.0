@@ -2,7 +2,7 @@
 
 import logging
 from collections import defaultdict
-from datetime import UTC, timedelta
+from datetime import UTC, time, timedelta
 from functools import partial
 
 from django.conf import settings
@@ -41,6 +41,7 @@ from .personnel_reconciliation import (
 from .personnel_routing import live_route
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
 from .personnel_scheduling_state import (
+    BUSINESS_ZONE,
     LIVE_SECONDMENT,
     UNRETURNED_SECONDMENT_STATUSES,
     active_memberships,
@@ -49,9 +50,19 @@ from .personnel_scheduling_state import (
     is_overdue_loan,
     lock_schedule_projects,
     require_work_project,
+    schedule_date,
     schedule_today,
+    unreturned_secondments,
 )
 from .personnel_transfers import activate_personnel_transfer
+
+
+def _overdue_day_token(day) -> int:
+    return int(day.strftime("%Y%m%d"))
+
+
+def _overdue_reminder_due_now() -> bool:
+    return timezone.now().astimezone(BUSINESS_ZONE).time() >= time(10, 0)
 
 
 def discover_personnel_jobs():
@@ -61,9 +72,8 @@ def discover_personnel_jobs():
     rules = [
         ("transfer", due.filter(kind="TRANSFER", status="CONFIRMED")),
         ("start_loan", due.filter(kind="SECONDMENT", status="CONFIRMED")),
-        # 只有历史补办的借调按截止日自动结束；当前借调到期后提醒借入方归还。
+        # 只有历史补办的借调按截止日自动结束；当前借调到期后每日 10:00 持续提醒借入方归还。
         ("end_loan", expired_loans.filter(source__has_key="historical_evidence")),
-        ("overdue_loan", expired_loans.filter(LIVE_SECONDMENT)),
         ("start_rest", due.filter(kind="LEAVE", status="CONFIRMED")),
         ("resume_rest", due.filter(kind="EXTRACT", status="CONFIRMED")),
         ("release", due.filter(kind="RELEASE", status="PUBLISHED")),
@@ -77,6 +87,33 @@ def discover_personnel_jobs():
             (op, pk, version)
             for pk, version in rows.filter(~Exists(finished)).values_list("pk", "version")
         )
+    if _overdue_reminder_due_now():
+        day_token = _overdue_day_token(today)
+        today_iso = today.isoformat()
+        live_overdue_ids = list(
+            expired_loans.filter(LIVE_SECONDMENT).order_by("pk").values_list("pk", flat=True)
+        )
+        if live_overdue_ids:
+            finished_overdue = set(
+                PersonnelScheduleExecution.objects.filter(
+                    operation="overdue_loan",
+                    subject_id__in=live_overdue_ids,
+                    version=day_token,
+                )
+                .filter(
+                    Q(status__in=["COMPLETE", "STALE"]) | Q(status="FAILED", failure_count__gte=4)
+                )
+                .values_list("subject_id", flat=True)
+            )
+            already_emitted = {
+                int(key.split(":")[1])
+                for key in PersonnelScheduleEvent.objects.filter(
+                    event_key__in=[f"loan_overdue:{pk}:{today_iso}" for pk in live_overdue_ids]
+                ).values_list("event_key", flat=True)
+            }
+            for pk in live_overdue_ids:
+                if pk not in finished_overdue and pk not in already_emitted:
+                    jobs.append(("overdue_loan", pk, day_token))
     exhausted = PersonnelScheduleExecution.objects.filter(
         operation="observation",
         subject_id=OuterRef("pk"),
@@ -138,24 +175,36 @@ def _release(pk, version):
 
 
 def _overdue_loan(pk, version):
-    """Remind the borrowing side once per loan version; the loan stays held until returned."""
+    """每日北京时间 10:00 后向三方持续发送超期未归还双通道催办；手动归还后次日自动停止。"""
     plan = PersonnelArrangement.objects.filter(pk=pk, kind="SECONDMENT").first()
     if plan is None:
         return {"status": "STALE"}
     Person.objects.select_for_update(no_key=True).get(pk=plan.person_id)
     plan = PersonnelArrangement.objects.select_for_update().get(pk=pk)
-    if plan.version != version or plan.status != "ACTIVE" or "historical_evidence" in plan.source:
+    today = schedule_today()
+    day_token = _overdue_day_token(today)
+    if (
+        version not in {plan.version, day_token}
+        or plan.status != "ACTIVE"
+        or "historical_evidence" in plan.source
+    ):
         return {"status": "STALE"}
-    if not is_overdue_loan(plan):
+    if not is_overdue_loan(plan, today) or not _overdue_reminder_due_now():
         return {"status": "NOT_DUE"}
+    raw_planned = plan.source.get("planned_ends_on")
+    planned = schedule_date(raw_planned) if raw_planned else plan.ends_on
+    overdue_days = (today - planned).days
     data = {
         **arrangement_snapshot(plan),
-        **{
-            name: plan.source.get(name)
-            for name in ("original_pm_id", "original_project_id", "planned_ends_on")
-        },
+        "original_pm_id": plan.source.get("handling_pm_id") or plan.source.get("original_pm_id"),
+        "original_project_id": plan.source.get("handling_project_id")
+        or plan.source.get("original_project_id"),
+        "planned_ends_on": planned.isoformat(),
+        "overdue_days": overdue_days,
+        "overdue_date": today.isoformat(),
+        "loan_subtype": plan.source.get("loan_subtype", ""),
     }
-    system_event(f"loan_overdue:{pk}:{version}", "loan_overdue", data, plan.manager_id)
+    system_event(f"loan_overdue:{pk}:{today.isoformat()}", "loan_overdue", data, plan.manager_id)
     return {"status": "COMPLETE"}
 
 
@@ -229,6 +278,31 @@ def run_personnel_job(operation, subject_id, version):
                     "original_project_id": origin_project_id,
                     "operation": operation,
                     "error_code": row.error_code,
+                },
+                plan.manager_id,
+            )
+    if operation == "transfer" and row.status == "BLOCKED" and row.error_code == "AWAITING_RETURN":
+        plan = PersonnelArrangement.objects.filter(pk=subject_id, kind="TRANSFER").first()
+        if plan is not None:
+            blocking = (
+                unreturned_secondments(plan.person_id)
+                .filter(status="ACTIVE")
+                .order_by("starts_on", "pk")
+                .first()
+            )
+            system_event(
+                f"transfer_blocked_return:{subject_id}:{version}",
+                "transfer_blocked_return",
+                {
+                    **arrangement_snapshot(plan),
+                    "original_pm_id": plan.source.get("handling_pm_id")
+                    or plan.source.get("original_pm_id"),
+                    "original_project_id": plan.source.get("handling_project_id")
+                    or plan.source.get("original_project_id"),
+                    "borrowing_pm_id": blocking.manager_id if blocking is not None else None,
+                    "borrowing_project_id": blocking.project_id if blocking is not None else None,
+                    "blocking_loan_id": blocking.pk if blocking is not None else None,
+                    "error_code": "AWAITING_RETURN",
                 },
                 plan.manager_id,
             )
