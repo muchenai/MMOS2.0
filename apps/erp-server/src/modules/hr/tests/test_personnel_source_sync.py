@@ -86,3 +86,39 @@ def test_roster_type_still_fills_person_whose_assignment_has_ended(roster):
     person.refresh_from_db()
     assert person.employment_type == "STUDENT_INTERN"
     assert current_for_change(person, timezone.localdate()) is None
+
+
+def test_roster_type_does_not_fill_empty_type_on_active_assignment_but_keeps_probation(roster):
+    person = roster.person
+    assignment = replace_assignment(
+        actor=None,
+        person=person,
+        current=None,
+        company=roster.company,
+        department=roster.first,
+        position=None,
+        manager=None,
+        date=date(2026, 1, 1),
+        reason="初次任职",
+    )
+    assignment.employment_type = ""
+    assignment.save(update_fields=["employment_type"])
+    person.employment_type = ""
+    person.save(update_fields=["employment_type"])
+
+    changed = sync_person_fields_from_verified_facts(
+        {
+            person.pk: _facts(
+                employment_type="FULL_TIME",
+                probation_start_date=date(2026, 1, 1),
+                probation_status="PROBATION",
+            )
+        },
+        now=timezone.now(),
+    )
+
+    person.refresh_from_db()
+    assert changed == 1
+    assert person.employment_type == ""
+    assert person.probation_start_date == date(2026, 1, 1)
+    assert person.probation_status == "PROBATION"

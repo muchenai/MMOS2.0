@@ -1595,44 +1595,52 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
             _reserve_master_attachments(row)
     # 人员字段回填单独一个短事务，只在这里取组织结构锁：回填看到的当前任职不会与 HR 任职
     # 变更交错，也不必在改写上千条快照期间一直占着全局结构锁。回填幂等，失败时下次重做。
-    with transaction.atomic():
-        from modules.organization.services import lock_structure_mutation
+    if matched_person_snapshots or actor is not None:
+        with transaction.atomic():
+            from modules.organization.services import lock_structure_mutation
 
-        lock_structure_mutation()
-        # 只用本次写入且仍是最新的快照：较新的单人刷新已写过的人员不拿旧事实覆盖。
-        still_current = set(
-            FeishuPersonnelSourceSnapshot.objects.filter(
-                source=SOURCE,
-                person_id__in=[person.pk for person, _ in matched_person_snapshots],
-                last_success_at=attempted_at,
-            ).values_list("person_id", flat=True)
-        )
-        _sync_person_fields_from_snapshots(
-            [
-                (person, facts)
-                for person, facts in matched_person_snapshots
-                if person.pk in still_current
-            ],
-            now=attempted_at,
-        )
-        if actor is not None:
-            from modules.audit.services import record_business_operation
-
-            record_business_operation(
-                actor=actor,
-                action="feishu_personnel_source.batch_synced",
-                object_type="feishu_personnel_source",
-                object_id=0,
-                after={
-                    "state": "completed",
-                    "total_people": len(people),
-                    "source_records": bundle["total_records"],
-                    "synced": synced,
-                    "unmatched": unmatched,
-                    "ambiguous": ambiguous,
-                    "mapping_digest": mapping_digest,
-                },
+            lock_structure_mutation()
+            # 只用本次写入、仍可用且工号未换绑的最新快照：跳过较新单人刷新或换绑。
+            still_current = (
+                set(
+                    FeishuPersonnelSourceSnapshot.objects.filter(
+                        source=SOURCE,
+                        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+                        person_id__in=[person.pk for person, _ in matched_person_snapshots],
+                        last_attempt_at=attempted_at,
+                        last_success_at=attempted_at,
+                        employee_no_snapshot=F("person__employee_no"),
+                    ).values_list("person_id", flat=True)
+                )
+                if matched_person_snapshots
+                else set()
             )
+            _sync_person_fields_from_snapshots(
+                [
+                    (person, facts)
+                    for person, facts in matched_person_snapshots
+                    if person.pk in still_current
+                ],
+                now=attempted_at,
+            )
+            if actor is not None:
+                from modules.audit.services import record_business_operation
+
+                record_business_operation(
+                    actor=actor,
+                    action="feishu_personnel_source.batch_synced",
+                    object_type="feishu_personnel_source",
+                    object_id=0,
+                    after={
+                        "state": "completed",
+                        "total_people": len(people),
+                        "source_records": bundle["total_records"],
+                        "synced": synced,
+                        "unmatched": unmatched,
+                        "ambiguous": ambiguous,
+                        "mapping_digest": mapping_digest,
+                    },
+                )
     return {
         "state": "completed",
         "total_people": len(people),

@@ -991,3 +991,43 @@ def test_roster_employment_type_review_reads_variant_columns_and_ignores_failed_
     assert [(item.person_id, item.detail) for item in issue.objects] == [
         (roster.person.pk, "飞书人员主库：往届实习生；当前任职：全职")
     ]
+
+
+def test_roster_employment_type_review_skips_pending_inactive_and_external_people(roster):
+    """E1：沿用 valid_employee(allow_leaving=True)，排除待入职、停用与外部人员，保留离职中。"""
+    from modules.hr.models import Person
+
+    _employed_with_assignment(roster, roster.person)
+    _set_status(roster.person, "LEAVING")
+    _roster_snapshot(roster.person, "在校实习生")
+
+    _employed_with_assignment(roster, roster.manager)
+    _set_status(roster.manager, "PENDING_ONBOARDING")
+    _roster_snapshot(roster.manager, "在校实习生")
+
+    inactive = Person.objects.create(
+        company=roster.company,
+        employee_no="E-INACTIVE",
+        name="已停用人员",
+        status="INACTIVE",
+        person_type="INTERNAL",
+        employment_status="EMPLOYED",
+    )
+    _employ(roster, inactive, roster.first, start=_today() - timedelta(days=30))
+    _roster_snapshot(inactive, "在校实习生")
+
+    external = Person.objects.create(
+        company=roster.company,
+        employee_no="E-EXT",
+        name="外部人员",
+        status="ACTIVE",
+        person_type="EXTERNAL",
+        employment_status="EMPLOYED",
+    )
+    _employ(roster, external, roster.first, start=_today() - timedelta(days=30))
+    _roster_snapshot(external, "在校实习生")
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+
+    issue = _issue(result, "roster_employment_type_review")
+    assert [item.person_id for item in issue.objects] == [roster.person.pk]

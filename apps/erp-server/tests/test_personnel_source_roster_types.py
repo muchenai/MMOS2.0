@@ -13,9 +13,13 @@ pytestmark = pytest.mark.django_db
     [
         {"员工类型": "在校实习生"},
         {"员工类型": "未知类型", "人员阶段": "实习"},
+        {"员工类型": "未知类型", "人员 阶段": "实习"},
+        {"员工 类型": "全职", "人员阶段": "实习"},
         {"员工类型": "", "员工 类型": "往届实习生"},
+        {"员工类型": {"text": "在校实习生"}},
         {"人员 阶段": "实习"},
         {"人员阶段": "已转正"},
+        {},
     ],
 )
 def test_roster_type_reader_matches_backfill_extraction(snapshot):
@@ -171,3 +175,80 @@ def test_bulk_backfill_skips_person_refreshed_before_lock(settings, monkeypatch)
     assert backfilled_ids == [[]]
     person.refresh_from_db()
     assert person.employment_type == ""
+
+
+def test_bulk_backfill_skips_rebound_employee_no_and_failed_single_refresh(settings, monkeypatch):
+    """E1：Tx 1 与 Tx 2 之间发生工号换绑或更新的失败单人刷新时，回填必须跳过该人员。"""
+    from datetime import timedelta
+
+    from modules.hr.models import Person
+    from modules.integration.models import FeishuPersonnelSourceSnapshot
+    from modules.organization import services as organization_services
+
+    settings.FEISHU_HR_APP_ID = "sample-hr"
+    settings.FEISHU_HR_APP_SECRET = "sample-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant"]
+    fields = {"员工编号": "emp", "用工类型": "emp_type"}
+    settings.FEISHU_PERSONNEL_SOURCE = {"tenant_key": "tenant", "fields": fields}
+    rebound = Person.objects.create(
+        name="工号换绑",
+        employee_no="MCE2003",
+        employment_type="",
+        employment_status="EMPLOYED",
+    )
+    failed_refresh = Person.objects.create(
+        name="失败刷新",
+        employee_no="MCE2004",
+        employment_type="",
+        employment_status="EMPLOYED",
+    )
+    monkeypatch.setattr(
+        personnel_source,
+        "read_all_personnel_records",
+        lambda transport=None: {
+            "total_records": 2,
+            "mapped_fields": len(fields),
+            "is_auto_number": False,
+            "exact_ambiguous": set(),
+            "numeric_ambiguous": set(),
+            "numeric_records": {},
+            "exact_records": {
+                "MCE2003": {
+                    "source_record_id": "r-2003",
+                    "fields": {"员工编号": "MCE2003", "用工类型": "全职"},
+                },
+                "MCE2004": {
+                    "source_record_id": "r-2004",
+                    "fields": {"员工编号": "MCE2004", "用工类型": "全职"},
+                },
+            },
+        },
+    )
+    backfilled_ids = []
+    original_lock = organization_services.lock_structure_mutation
+    original_backfill = personnel_source._sync_person_fields_from_snapshots
+
+    def lock_after_concurrent_changes():
+        Person.objects.filter(pk=rebound.pk).update(employee_no="MCE2003-NEW")
+        FeishuPersonnelSourceSnapshot.objects.filter(person=failed_refresh).update(
+            state=FeishuPersonnelSourceSnapshot.State.FAILED,
+            failure_reason="personnel_record_ambiguous",
+            last_attempt_at=timezone.now() + timedelta(seconds=1),
+        )
+        return original_lock()
+
+    def backfill(person_snapshots, *, now):
+        backfilled_ids.append([p.pk for p, _ in person_snapshots])
+        return original_backfill(person_snapshots, now=now)
+
+    monkeypatch.setattr(
+        organization_services, "lock_structure_mutation", lock_after_concurrent_changes
+    )
+    monkeypatch.setattr(personnel_source, "_sync_person_fields_from_snapshots", backfill)
+
+    assert personnel_source.sync_all_personnel_sources()["state"] == "completed"
+    assert backfilled_ids == [[]]
+    rebound.refresh_from_db()
+    failed_refresh.refresh_from_db()
+    assert rebound.employment_type == ""
+    assert failed_refresh.employment_type == ""

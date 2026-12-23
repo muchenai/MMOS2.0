@@ -29,6 +29,7 @@ from ..schemas import (
     PeopleDashboardQuery,
     PeopleDashboardTrendPoint,
 )
+from .assignment_validation import valid_employee
 from .employment_types import employment_type_display, normalize_onboarding_employment_type
 from .people import require_people_admin
 from .people_dashboard_audit import audit_read_failures
@@ -544,7 +545,7 @@ def _roster_employment_type_reviews(people, assignment_map):
     """
     candidates = {}
     for person in people:
-        if person.employment_status == Person.EmploymentStatus.LEFT:
+        if not valid_employee(person, allow_leaving=True):
             continue
         current = [row for row in assignment_map.get(person.pk, []) if row.effective_to is None]
         if len(current) != 1:
