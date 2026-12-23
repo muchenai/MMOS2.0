@@ -176,6 +176,7 @@ from .use_cases.person_links import (  # noqa: F401
     user_options,
 )
 from .use_cases.person_login_status import person_login_states as person_login_states
+from .use_cases.pmo_policy import configure_pmo_policy as configure_pmo_policy
 from .use_cases.project_authorization import (  # noqa: F401
     initialize_pmo_policy,
     project_authorization_summaries,

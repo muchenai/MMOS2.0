@@ -5,6 +5,7 @@ export const AUTHORIZATION_ACTION_LABELS: Record<string, string> = {
   "authorization.deleted": "删除授权",
   "authorization.permissions_converted": "权限模式转换",
   "authorization.pmo_initialized": "PMO 权限初始化",
+  "authorization.pmo_policy_configured": "PMO 审核人策略配置",
   "authorization.diagnosed": "权限诊断",
 };
 
