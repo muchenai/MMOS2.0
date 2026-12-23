@@ -766,3 +766,57 @@ def test_personnel_source_sync_backfills_dates_stage_and_preserves_mmos_confirma
     assert p_mmos.hire_date == date(2025, 1, 10)
     assert p_mmos.probation_status == "REGULAR"
     assert personnel_snapshot_resignation_dates([p_left.pk]) == {p_left.pk: date(2026, 10, 15)}
+
+
+def test_scheduled_personnel_sync_failure_reports_reason_and_columns(settings, monkeypatch, caplog):
+    """O1：定时同步失败要留下原因和对不上的列；手工同步的报错同样带出列名。"""
+    from django.contrib.auth import get_user_model
+    from ninja.errors import HttpError
+
+    from modules.integration.use_cases.personnel_source_preflight import (
+        PersonnelFieldsNotVerified,
+    )
+
+    settings.FEISHU_PERSONNEL_SOURCE = {"tenant_key": "tenant", "fields": {"员工编号": "emp"}}
+    problems = ["锚点列找不到：feishu_user", "列改名：人员出勤状态同步 → （辅助）人员出勤状态同步"]
+
+    def fail(transport=None):
+        raise PersonnelFieldsNotVerified(problems)
+
+    monkeypatch.setattr(personnel_source, "read_all_personnel_records", fail)
+    with caplog.at_level("WARNING", logger=personnel_source.__name__):
+        result = personnel_source.sync_all_personnel_sources()
+
+    assert (result["state"], result["reason"], result["field_problems"]) == (
+        "failed",
+        "personnel_fields_not_verified",
+        problems,
+    )
+    assert "personnel_source_sync_failed reason=personnel_fields_not_verified" in caplog.text
+    assert "列改名：人员出勤状态同步" in caplog.text
+
+    admin = get_user_model().objects.create_superuser("sync_fail_hr", "hr@example.test", "pass")
+    caplog.clear()
+    with (
+        caplog.at_level("WARNING", logger=personnel_source.__name__),
+        pytest.raises(HttpError) as caught,
+    ):
+        personnel_source.sync_all_personnel_sources(admin)
+    assert caught.value.status_code == 503
+    message = str(caught.value.message)
+    assert "共 2 处" in message and "锚点列找不到：feishu_user" in message
+    # 手工同步同样留日志，日志里是完整列表。
+    assert "manual=True" in caplog.text
+
+    # 后台任务只保存 256 字：问题很多时报错截短并注明总数，完整列表看日志。
+    many = [f"列找不到：第{index}列人员资料字段" for index in range(30)]
+    monkeypatch.setattr(
+        personnel_source,
+        "read_all_personnel_records",
+        lambda transport=None: (_ for _ in ()).throw(PersonnelFieldsNotVerified(many)),
+    )
+    with pytest.raises(HttpError) as caught:
+        personnel_source.sync_all_personnel_sources(admin)
+    message = str(caught.value.message)
+    assert len(message) <= 256
+    assert "共 30 处" in message and "完整列表见同步日志" in message

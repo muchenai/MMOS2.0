@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import re
 from datetime import datetime
 from pathlib import PurePosixPath
@@ -43,6 +44,7 @@ from .personnel_source_preflight import (
 )
 
 SOURCE = "FEISHU_PERSONNEL_MASTER"
+logger = logging.getLogger(__name__)
 
 # These sets are based on the confirmed live personnel-master field names. A source
 # field is never made visible merely because the caller can read the directory.
@@ -1372,6 +1374,16 @@ def _match_source_record(employee_no, bundle):
     return "unmatched", None
 
 
+def _problem_summary(problems, limit=150):
+    """手工同步报错里的列问题摘要；后台任务只保存 256 字，超出部分以日志为准。"""
+    if not problems:
+        return ""
+    text = "；".join(problems)
+    if len(text) > limit:
+        text = text[:limit].rstrip("；") + "…，完整列表见同步日志"
+    return f"（共 {len(problems)} 处：{text}）"
+
+
 @sensitive_variables()
 def sync_all_personnel_sources(actor=None, *, transport=None):
     """Batch-read Feishu personnel master records and populate snapshots for scoped people."""
@@ -1405,10 +1417,22 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
         bundle = read_all_personnel_records(transport=transport)
     except ValueError as exc:
         reason = str(exc)[:128] or "personnel_source_unavailable"
+        # 列对不上时带出列名（表结构信息），手工同步的报错与定时任务日志都能直接看到原因。
+        problems = list(getattr(exc, "problems", ()))
+        logger.warning(
+            "personnel_source_sync_failed reason=%s manual=%s problems=%r",
+            reason,
+            actor is not None,
+            problems,
+        )
         if actor is not None:
-            raise HttpError(503, f"飞书人员主库读取失败：{reason}") from None
+            raise HttpError(
+                503, f"飞书人员主库读取失败：{reason}{_problem_summary(problems)}"
+            ) from None
         return {
             "state": "failed",
+            "reason": reason,
+            "field_problems": problems,
             "total_people": 0,
             "source_records": 0,
             "synced": 0,

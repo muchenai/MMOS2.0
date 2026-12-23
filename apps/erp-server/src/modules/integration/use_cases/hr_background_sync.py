@@ -288,7 +288,10 @@ def run_hr_background_sync(job_id: int) -> dict | None:
                 "synced_at": result["synced_at"].isoformat() if result.get("synced_at") else None,
             }
             succeeded = result.get("state") == "completed"
-            error_msg = "" if succeeded else f"人员资料同步状态：{result.get('state', 'failed')}"
+            reason = f"（{result['reason']}）" if result.get("reason") else ""
+            error_msg = (
+                "" if succeeded else f"人员资料同步状态：{result.get('state', 'failed')}{reason}"
+            )
         elif job.kind == HrBackgroundSyncJob.Kind.ONBOARDING_OFFER:
             result = sync_onboarding_offer_sources(check_only=False)
             state = result.get("state")

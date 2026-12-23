@@ -104,8 +104,9 @@ def test_personnel_source_preflight_rejects_changed_anchor_type(settings):
         changed[0] = {**changed[0], "type": 1}
         return httpx.Response(200, json={"code": 0, "data": {"items": changed, "has_more": False}})
 
-    with pytest.raises(ValueError, match="personnel_fields_not_verified"):
+    with pytest.raises(ValueError, match="personnel_fields_not_verified") as caught:
         check_personnel_source(transport=httpx.MockTransport(read))
+    assert caught.value.problems == ("锚点列类型变了：员工编号（应为 1005，现为 1）",)
 
 
 def test_personnel_source_preflight_validates_complete_mapping(settings, monkeypatch):
@@ -139,6 +140,49 @@ def test_personnel_source_preflight_validates_complete_mapping(settings, monkeyp
 
     result = check_personnel_source(transport=httpx.MockTransport(read))
     assert result["mapped_fields"] == len(FIELDS)
+
+
+def test_read_all_records_lists_every_changed_column(settings, monkeypatch):
+    """O1：飞书表改了列时一次列出锚点列和映射列的全部问题，而不是只报一个原因码。"""
+    from modules.integration.use_cases.personnel_source_preflight import (
+        PersonnelFieldsNotVerified,
+        read_all_personnel_records,
+    )
+
+    monkeypatch.setattr(personnel_source_preflight, "EXPECTED_MAPPED_FIELD_COUNT", len(FIELDS))
+    settings.FEISHU_HR_APP_ID = "sample-hr"
+    settings.FEISHU_HR_APP_SECRET = "sample-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant"]
+    settings.FEISHU_PERSONNEL_SOURCE = {
+        **SOURCE,
+        "fields": {field["field_name"]: field["field_id"] for field in FIELDS},
+    }
+    live = [
+        {**field, "field_name": "（辅助）人员出勤状态同步"}
+        if field["field_id"] == "attendance"
+        else field
+        for field in FIELDS
+        if field["field_id"] != "feishu"
+    ]
+
+    def read(request):
+        if request.url.path.endswith("/tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        assert request.url.path.endswith("/fields"), "列对不上时不应读取人员记录"
+        return httpx.Response(200, json={"code": 0, "data": {"items": live, "has_more": False}})
+
+    with pytest.raises(PersonnelFieldsNotVerified, match="personnel_fields_not_verified") as caught:
+        read_all_personnel_records(transport=httpx.MockTransport(read))
+
+    # 锚点列“企业账号”也在映射里：同一列只报一次，带上列名。
+    assert caught.value.problems == (
+        "列改名：人员出勤状态同步 → （辅助）人员出勤状态同步",
+        "列找不到：企业账号",
+    )
 
 
 def test_personnel_source_preflight_reports_missing_configuration(settings):
