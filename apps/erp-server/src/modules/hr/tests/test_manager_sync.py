@@ -91,13 +91,14 @@ def hr_company_fixture():
 
 
 def test_update_person_manager_updates_person_and_active_assignment_in_place(hr_company_fixture):
-    # 当前任职今天才开始，晚于换项生效日：整段都在换项之后，原地同步这一段。
+    # 当前任职与换项生效日同一天开始：原地同步这一段。
     f = hr_company_fixture
+    effective_day = f.assignment.effective_from
     result = services.update_person_manager_for_project_transfer(
         f.actor,
         f.worker.pk,
         manager_id=f.new_manager.pk,
-        effective_date=date(2026, 12, 8),
+        effective_date=effective_day,
         transfer_id=501,
     )
     assert result == {
@@ -168,7 +169,7 @@ def test_update_person_manager_updates_person_and_active_assignment_in_place(hr_
         "assignment_id": f.assignment.pk,
         "assignment_version": 2,
         "transfer_id": 501,
-        "effective_date": "2026-12-08",
+        "effective_date": effective_day.isoformat(),
     }
 
 
@@ -503,3 +504,102 @@ def test_update_person_manager_works_without_assignment_and_never_calls_feishu(
     assert worker_no_assignment.manager_id == f.new_manager.pk
     assert EmploymentAssignment.objects.filter(person=worker_no_assignment).count() == 0
     assert feishu_calls == []
+
+
+def test_update_person_manager_refuses_overwriting_newer_hr_assignment(hr_company_fixture):
+    """延迟生效的换项/调休不得原地覆写 HR 在生效日之后建立的更新任职段。"""
+    f = hr_company_fixture
+    f.assignment.effective_from = date(2026, 6, 10)
+    f.assignment.save(update_fields=["effective_from"])
+
+    with pytest.raises(services.PersonManagerSyncError) as caught:
+        services.update_person_manager_for_project_transfer(
+            f.actor,
+            f.worker.pk,
+            manager_id=f.new_manager.pk,
+            effective_date=date(2026, 6, 5),
+            transfer_id=512,
+        )
+
+    assert caught.value.code == "ASSIGNMENT_CONFLICT"
+    f.worker.refresh_from_db()
+    f.assignment.refresh_from_db()
+    assert f.worker.manager_id == f.old_manager.pk
+    assert f.assignment.manager_id == f.old_manager.pk
+
+
+def test_update_person_manager_requires_structure_lock_for_all_write_branches(
+    hr_company_fixture, monkeypatch
+):
+    """同日原地改段与无任职写主库同样先取非阻塞组织结构锁，避免锁序倒置与汇报环竞态。"""
+    from modules.hr.use_cases import manager_sync
+
+    f = hr_company_fixture
+    monkeypatch.setattr(manager_sync, "try_lock_structure_mutation", lambda: False)
+
+    with pytest.raises(services.PersonManagerSyncError) as caught_in_place:
+        services.update_person_manager_for_project_transfer(
+            f.actor,
+            f.worker.pk,
+            manager_id=f.new_manager.pk,
+            effective_date=f.assignment.effective_from,
+            transfer_id=513,
+        )
+    assert caught_in_place.value.code == "STRUCTURE_BUSY"
+
+    worker_no_assignment = Person.objects.create(
+        employee_no="EMP-LOCK-NO-ASSIGN",
+        name="无任职锁校验",
+        company=f.company,
+        manager=f.old_manager,
+        employment_status="EMPLOYED",
+    )
+    with pytest.raises(services.PersonManagerSyncError) as caught_no_assign:
+        services.update_person_manager_for_project_transfer(
+            f.actor,
+            worker_no_assignment.pk,
+            manager_id=f.new_manager.pk,
+            effective_date=f.assignment.effective_from,
+            transfer_id=514,
+        )
+    assert caught_no_assign.value.code == "STRUCTURE_BUSY"
+    worker_no_assignment.refresh_from_db()
+    assert worker_no_assignment.manager_id == f.old_manager.pk
+
+
+def test_update_person_manager_checks_work_location_and_same_day_projection(hr_company_fixture):
+    f = hr_company_fixture
+    f.assignment.work_location = None
+    f.assignment.save(update_fields=["work_location"])
+
+    assert (
+        services.validate_person_manager_for_project_transfer(f.worker.pk, f.new_manager.pk)
+        == "ASSIGNMENT_CONFLICT"
+    )
+    with pytest.raises(services.PersonManagerSyncError) as caught:
+        services.update_person_manager_for_project_transfer(
+            f.actor,
+            f.worker.pk,
+            manager_id=f.new_manager.pk,
+            effective_date=f.assignment.effective_from,
+            transfer_id=515,
+        )
+    assert caught.value.code == "ASSIGNMENT_CONFLICT"
+
+
+def test_rest_resume_supports_system_actor_none(hr_company_fixture):
+    f = hr_company_fixture
+    f.assignment.effective_from = date(2026, 1, 1)
+    f.assignment.save(update_fields=["effective_from"])
+
+    result = services.update_person_manager_for_rest_resume(
+        None,
+        f.worker.pk,
+        manager_id=f.new_manager.pk,
+        effective_date=date(2026, 6, 1),
+        rest_id=99,
+    )
+    assert result["changed"] is True
+    assert BusinessOperation.objects.filter(
+        action="hr.person_manager_updated_by_rest", object_id=f.worker.pk, actor__isnull=True
+    ).exists()

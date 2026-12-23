@@ -419,3 +419,100 @@ def test_transfer_rejects_manager_cycle_and_invalid_target_pm(roster, settings, 
     )[0]
     assert departed_req["status"] == "FAILED"
     assert departed_req["error_code"] == "INVALID_MANAGER"
+
+
+def test_hr_manager_reassignment_after_intern_rest_resume_controls_scheduling_ownership(
+    intern, settings
+):
+    """M10 退役旧兜底：实习生调休恢复后若被 HR 改派给新直属经理，排班归属与调休权限须认新经理。"""
+    f = intern
+    PersonnelManagementPeriod.objects.all().delete()
+    started = rests.start(rests.plan(f, starts_on=TODAY))
+    claimed = rests.claim(f, started, starts_on=TODAY, local=False)
+    assert rests.resume(claimed)["status"] == "ACTIVE"
+
+    # 模拟 HR 将该实习生的直属经理改派给第三位 PM（未动旧调休管理期间）。
+    pm3_actor, pm3_person = create_ready_actor(settings, suffix="intern-hr-pm3")
+    pm3_person.company = f.worker.company
+    pm3_person.organization = f.worker.organization
+    pm3_person.save(update_fields=["company", "organization"])
+    grant_operation(pm3_person, "annotation.read_personnel_schedule", scope="self")
+    grant_operation(pm3_person, "annotation.leave_personnel_schedule", scope="self")
+    grant_operation(f.receiver_person, "annotation.read_personnel_schedule", scope="self")
+    grant_operation(f.receiver_person, "annotation.leave_personnel_schedule", scope="self")
+    pm3_project = Project.objects.create(
+        project_code="INTERN-HR-PM3",
+        project_name="HR改派新项目",
+        customer=f.source.customer,
+        pm=pm3_person,
+        status="OPERATING",
+    )
+    from django.utils import timezone
+
+    ProjectMember.objects.create(
+        project=pm3_project,
+        person=f.worker,
+        status="ACTIVE",
+        project_role="MEMBER",
+        joined_at=timezone.now(),
+    )
+    from modules.annotation.models import PersonnelArrangement
+
+    PersonnelArrangement.objects.create(
+        person=f.worker,
+        project=pm3_project,
+        manager=pm3_person,
+        actor=pm3_actor,
+        kind="WORK",
+        status="ACTIVE",
+        starts_on=TODAY,
+        version=1,
+    )
+    f.worker.manager = pm3_person
+    f.worker.save(update_fields=["manager"])
+
+    pm3_rows = authenticated_client(pm3_actor).get(
+        ROOT + "rows",
+        {"view": "roster", "project_id": pm3_project.pk, "search": f.worker.employee_no},
+    )
+    assert pm3_rows.status_code == 200
+    (pm3_row,) = pm3_rows.json()["items"]
+    assert pm3_row["manager_id"] == pm3_person.pk
+    assert "rest" in pm3_row["actions"]
+
+    old_receiver_rows = authenticated_client(f.receiver).get(
+        ROOT + "rows",
+        {"view": "roster", "project_id": f.target.pk, "search": f.worker.employee_no},
+    )
+    assert old_receiver_rows.status_code == 200
+    (old_row,) = old_receiver_rows.json()["items"]
+    assert "rest" not in old_row["actions"]
+
+    denied_old = services.plan_intern_rests(
+        f.receiver,
+        request_key="old-receiver-rest-denied",
+        rows=[
+            {
+                "person_id": f.worker.pk,
+                "project_id": f.target.pk,
+                "represented_pm_id": f.receiver_person.pk,
+                "starts_on": TOMORROW.isoformat(),
+            }
+        ],
+    )[0]
+    assert denied_old["status"] == "FAILED"
+    assert denied_old["error_code"] == "FORBIDDEN"
+
+    planned_by_pm3 = services.plan_intern_rests(
+        pm3_actor,
+        request_key="pm3-rest-allowed",
+        rows=[
+            {
+                "person_id": f.worker.pk,
+                "project_id": pm3_project.pk,
+                "represented_pm_id": pm3_person.pk,
+                "starts_on": TOMORROW.isoformat(),
+            }
+        ],
+    )[0]
+    assert planned_by_pm3["status"] == "SUCCEEDED"

@@ -84,21 +84,8 @@ def _successful_request(actor, request_key, action, person_id):
     ).exists()
 
 
-def _intern_management(person, day):
-    """实习生调休办理归属：校验在职与实习生类型；若已由其他 PM 从调休池提取恢复，
-    允许当前提取用人 PM 再次发起调休，不改写人员主库直属经理。"""
-    live = require_scheduling_person(person, "INTERN", day=day)
-    extracted = (
-        covering_day(effective_management_periods(person.pk), day)
-        .filter(evidence__verified=True, evidence__source_system=REST_EVIDENCE_SOURCE)
-        .order_by("-starts_on", "-pk")
-        .first()
-    )
-    return extracted if extracted is not None else live
-
-
 def _rest_origin(person, project_id, pm_id, starts_on, *, version=0, booking=True):
-    period = _intern_management(person, starts_on)
+    period = require_scheduling_person(person, "INTERN", day=starts_on)
     if period.manager_id != pm_id or not has_work_project(person.pk, project_id, starts_on):
         raise SchedulingConflict("OWNERSHIP_CHANGED", current_version=version)
     if effective_management_periods(person.pk).filter(starts_on__gt=starts_on).exists():
@@ -146,7 +133,7 @@ def plan_intern_rests(actor, *, request_key, rows):
         today = schedule_today()
         if starts_on < today:
             raise ValueError("rest start in the past")
-        current = _intern_management(item.person, today)
+        current = require_scheduling_person(item.person, "INTERN", day=today)
         pm = row["represented_pm_id"]
         if current.manager_id != pm:
             raise PermissionDenied

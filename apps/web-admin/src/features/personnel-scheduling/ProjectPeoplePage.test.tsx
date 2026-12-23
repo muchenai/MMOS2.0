@@ -1021,6 +1021,8 @@ it('人员主库缺少直属经理及直属经理校验错误展示对应中文�
   expect(label('NO_MANAGER')).toBe('未设置直属经理');
   expect(label('INVALID_MANAGER')).toBe('目标项目 PM 不能设为该人员的直属经理');
   expect(label('MANAGER_CYCLE')).toBe('目标项目 PM 不能是本人或形成汇报循环');
+  expect(label('ASSIGNMENT_CONFLICT')).toBe('人员当前任职与主库信息不一致，请联系 HR 核对后再办理');
+  expect(label('STRUCTURE_BUSY')).toBe('组织或人事数据正在调整，请稍后重试');
   expect(label('MANAGER_EVIDENCE_CONFLICT')).toBe('人员主库直属经理凭据冲突');
 
   const [base] = publishedRows();

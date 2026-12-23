@@ -141,6 +141,8 @@ export const labels: Record<string, string> = {
   PROJECT_WORK_OVERLAP: '已有同项目工作安排重叠',
   INVALID_MANAGER: '目标项目 PM 不能设为该人员的直属经理',
   MANAGER_CYCLE: '目标项目 PM 不能是本人或形成汇报循环',
+  ASSIGNMENT_CONFLICT: '人员当前任职与主库信息不一致，请联系 HR 核对后再办理',
+  STRUCTURE_BUSY: '组织或人事数据正在调整，请稍后重试',
   MANAGER_EVIDENCE_CONFLICT: '人员主库直属经理凭据冲突',
   CLASSIFICATION_EVIDENCE_CONFLICT: '人员类型核实依据冲突',
   ROSTER_EVIDENCE_CONFLICT: '在项名册核实依据冲突',

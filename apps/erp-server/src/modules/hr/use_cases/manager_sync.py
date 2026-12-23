@@ -8,11 +8,12 @@
 写入规则（不新建 HR 人事异动，不回写飞书通讯录）：
 - 当前主任职从生效日之前开始：经任职写入内核 ``replace_assignment`` 在生效日关闭当前任职、
   开新任职段，公司、部门、岗位、员工类型、职级和办公地点沿用，只换直属经理，历史不被改写；
-- 当前主任职从生效日当天或之后开始：整段都在生效日之后，直接同步该段经理和快照；
+- 当前主任职从生效日当天开始：原地同步该段经理和快照；
+- 当前主任职从生效日之后开始：拒绝覆写更晚的 HR 任职段，返回 ``ASSIGNMENT_CONFLICT``；
 - 没有当前主任职：只更新人员主库直属经理。
-开新段与 HR 任职变更一样需要组织结构锁。调度调用方此时已持有人员行锁，而 HR 与项目编辑是
-先取结构锁、再锁人员/项目，所以这里只用非阻塞方式取锁：拿不到即返回 STRUCTURE_BUSY，
-换项或调休保持待生效，由调度下次重试，避免锁顺序倒置造成死锁或长时间等待。
+只要直属经理实际变化，均须在锁定目标经理和校验汇报链前先以非阻塞方式取组织结构锁：
+调度调用方此时已持有当前人员行锁，而 HR 与项目编辑先取结构锁再锁人员，拿不到锁即返回
+``STRUCTURE_BUSY``，换项或调休保持待生效由调度下次重试，避免锁顺序倒置死锁与汇报环竞态。
 """
 
 from django.db import transaction
@@ -61,6 +62,7 @@ def validate_person_manager_for_project_transfer(
             "manager_id",
             "employment_type",
             "job_level",
+            "work_location_ref_id",
         )
         .first()
     )
@@ -117,6 +119,7 @@ def _projection_conflict(person, current):
         or current.position_id != person.position_id
         or current.employment_type != person.employment_type
         or current.job_level != person.job_level
+        or current.work_location_id != person.work_location_ref_id
     )
 
 
@@ -129,29 +132,26 @@ def _require_projection(person, current):
 @transaction.atomic
 def _update_person_manager(actor, person_id, *, manager_id, effective_date, source, source_id):
     action, source_field, reason = _SOURCES[source]
+    if not isinstance(manager_id, int):
+        raise PersonManagerSyncError("INVALID_MANAGER")
     if person_id == manager_id:
         raise PersonManagerSyncError("MANAGER_CYCLE")
-    locked = {
-        row.pk: row
-        for row in Person.objects.select_for_update(no_key=True)
-        .filter(pk__in=[person_id, manager_id])
-        .order_by("pk")
-    }
-    person = locked.get(person_id)
-    manager = locked.get(manager_id)
-    if person is None or manager is None:
+    # 调度调用方已持有 person_id 行锁；先只锁 person_id，切勿在拿到结构锁前阻塞等待 manager_id。
+    person = Person.objects.select_for_update(no_key=True).filter(pk=person_id).first()
+    if person is None:
         raise PersonManagerSyncError("INVALID_MANAGER")
-    # 写入时只在真要开新段时要求投影一致（见 _require_projection）：同一 PM 内的正式换项
-    # 直属经理不变、无需写入，不能因投影问题永久卡在生效前。
-    error_code = validate_person_manager_for_project_transfer(
-        person.pk, manager.pk, check_assignment=False
-    )
-    if error_code is not None:
-        raise PersonManagerSyncError(error_code)
 
-    current = _current_assignment(person).select_for_update().first()
     before_manager_id = person.manager_id
-    if before_manager_id == manager.pk:
+    if before_manager_id == manager_id:
+        error_code = validate_person_manager_for_project_transfer(
+            person.pk, manager_id, check_assignment=False
+        )
+        if error_code is not None:
+            raise PersonManagerSyncError(error_code)
+        manager = Person.objects.filter(pk=manager_id).only("pk", "name").first()
+        if manager is None:
+            raise PersonManagerSyncError("INVALID_MANAGER")
+        current = _current_assignment(person).select_for_update().first()
         if current is not None and (
             current.manager_id != manager.pk or current.manager_name_snapshot != manager.name
         ):
@@ -165,6 +165,20 @@ def _update_person_manager(actor, person_id, *, manager_id, effective_date, sour
             "assignment_id": current.pk if current else None,
         }
 
+    # 直属经理确需变化：先以非阻塞方式拿到组织结构锁，再锁目标经理并做汇报环与投影校验，
+    # 避免与 HR 变更锁序倒置死锁、消除汇报环 TOCTOU，并保护全部写入分支。
+    if not try_lock_structure_mutation():
+        raise PersonManagerSyncError("STRUCTURE_BUSY")
+    manager = Person.objects.select_for_update(no_key=True).filter(pk=manager_id).first()
+    if manager is None:
+        raise PersonManagerSyncError("INVALID_MANAGER")
+    error_code = validate_person_manager_for_project_transfer(
+        person.pk, manager.pk, check_assignment=False
+    )
+    if error_code is not None:
+        raise PersonManagerSyncError(error_code)
+
+    current = _current_assignment(person).select_for_update().first()
     before_manager_name = (
         Person.objects.filter(pk=before_manager_id).values_list("name", flat=True).first()
         if before_manager_id
@@ -172,30 +186,36 @@ def _update_person_manager(actor, person_id, *, manager_id, effective_date, sour
     )
     before_version = person.assignment_version
 
-    if current is not None and current.effective_from < effective_date:
+    if current is not None:
         _require_projection(person, current)
-        if not try_lock_structure_mutation():
-            raise PersonManagerSyncError("STRUCTURE_BUSY")
-        assignment = replace_assignment(
-            actor=actor,
-            person=person,
-            current=current,
-            company=current.company,
-            department=current.organization,
-            position=current.position,
-            manager=manager,
-            date=effective_date,
-            reason=reason,
-        )
+        if current.effective_from > effective_date:
+            # 延迟生效的换项/调休不得原地覆写 HR 在其后建立的更新任职段。
+            raise PersonManagerSyncError("ASSIGNMENT_CONFLICT")
+        if current.effective_from < effective_date:
+            assignment = replace_assignment(
+                actor=actor,
+                person=person,
+                current=current,
+                company=current.company,
+                department=current.organization,
+                position=current.position,
+                manager=manager,
+                date=effective_date,
+                reason=reason,
+            )
+        else:
+            person.manager = manager
+            person.assignment_version += 1
+            person.save(update_fields=["manager", "assignment_version", "updated_at"])
+            assignment = current
+            current.manager = manager
+            current.manager_name_snapshot = manager.name
+            current.save(update_fields=["manager", "manager_name_snapshot", "updated_at"])
     else:
         person.manager = manager
         person.assignment_version += 1
         person.save(update_fields=["manager", "assignment_version", "updated_at"])
-        assignment = current
-        if current is not None:
-            current.manager = manager
-            current.manager_name_snapshot = manager.name
-            current.save(update_fields=["manager", "manager_name_snapshot", "updated_at"])
+        assignment = None
 
     record_business_operation(
         actor=actor,

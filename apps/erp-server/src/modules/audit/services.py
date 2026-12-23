@@ -1333,6 +1333,7 @@ def record_business_operation(
         ("part_time_identity.matched", "part_time_identity"),
         ("personnel_schedule.transfer_activated", "personnel_schedule"),
         ("hr.person_manager_updated_by_transfer", "person"),
+        ("hr.person_manager_updated_by_rest", "person"),
         ("personnel_schedule.loan_started", "personnel_schedule"),
         ("personnel_schedule.loan_ended", "personnel_schedule"),
         ("personnel_schedule.rest_started", "personnel_schedule"),

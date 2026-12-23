@@ -416,22 +416,6 @@ def _roster(projects, project_ids):
             .order_by(Case(When(status="ACTIVE", then=0), default=1), "starts_on", "pk")
         ):
             outgoing_plans.setdefault(plan.person_id, plan)
-    rest_managers = {}
-    if ids:
-        for period in (
-            covering_day(
-                PersonnelManagementPeriod.objects.filter(
-                    person_id__in=ids,
-                    superseded_at__isnull=True,
-                    evidence__verified=True,
-                    evidence__source_system=REST_EVIDENCE_SOURCE,
-                ),
-                today,
-            )
-            .only("person_id", "manager_id")
-            .order_by("-starts_on", "-pk")
-        ):
-            rest_managers.setdefault(period.person_id, period.manager_id)
     people = defaultdict(list)
     projects_by_person = defaultdict(list)
     for pid, person_ids in members.items():
@@ -534,7 +518,7 @@ def _roster(projects, project_ids):
                     and employed
                     and classification == "INTERN"
                     and "leave" in rights
-                    and rest_managers.get(person.pk, manager.pk) == project["pm_id"]
+                    and manager.pk == project["pm_id"]
                 ):
                     row["actions"] = ["rest"]
             yield row
