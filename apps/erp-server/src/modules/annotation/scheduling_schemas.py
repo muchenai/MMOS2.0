@@ -119,6 +119,7 @@ class ScheduleRow(Schema):
     historical: bool = False
     # 短期使用已过计划截止日、尚未归还；到期不自动结束，须借入方归还。
     overdue: bool = False
+    blocked_error_code: str = ""
     original_pm_name: str | None = None
     origin_project_name: str | None = None
     confirmed_plan_kind: str | None = None

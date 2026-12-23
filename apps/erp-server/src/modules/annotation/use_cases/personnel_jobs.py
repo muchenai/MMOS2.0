@@ -27,6 +27,7 @@ from .personnel_digest import digest_publish_failed, prepare_daily_digests
 from .personnel_loans import expire_personnel_loan, start_personnel_loan
 from .personnel_notices import (
     DIGEST_ACTIONS,
+    MANAGER_SYNC_BLOCK_REASON_LABELS,
     coordinator_ids,
     is_system_event,
     prepare_schedule_notices,
@@ -197,6 +198,40 @@ def run_personnel_job(operation, subject_id, version):
     if row.status == "FAILED":
         row.failure_count += 1
     row.save(update_fields=["status", "error_code", "attempts", "failure_count", "updated_at"])
+    if (
+        operation in {"transfer", "resume_rest"}
+        and row.status == "BLOCKED"
+        and row.error_code in MANAGER_SYNC_BLOCK_REASON_LABELS
+    ):
+        plan = (
+            PersonnelArrangement.objects.select_related("leave_record")
+            .filter(pk=subject_id)
+            .first()
+        )
+        if plan is not None:
+            origin_pm_id = (
+                plan.leave_record.manager_id
+                if operation == "resume_rest" and plan.leave_record is not None
+                else plan.source.get("handling_pm_id") or plan.source.get("original_pm_id")
+            )
+            origin_project_id = (
+                plan.leave_record.project_id
+                if operation == "resume_rest" and plan.leave_record is not None
+                else plan.source.get("handling_project_id")
+                or plan.source.get("original_project_id")
+            )
+            system_event(
+                f"manager_sync_blocked:{operation}:{subject_id}:{version}:{row.error_code}",
+                "manager_sync_blocked",
+                {
+                    **arrangement_snapshot(plan),
+                    "original_pm_id": origin_pm_id,
+                    "original_project_id": origin_project_id,
+                    "operation": operation,
+                    "error_code": row.error_code,
+                },
+                plan.manager_id,
+            )
     return result
 
 

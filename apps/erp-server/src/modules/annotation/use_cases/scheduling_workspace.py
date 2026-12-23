@@ -24,6 +24,7 @@ from ..models import (
     PersonnelManagementPeriod,
     PersonnelOutputCase,
     PersonnelOutputObservation,
+    PersonnelScheduleExecution,
     Project,
     ProjectMember,
     ProjectOutputSyncJob,
@@ -1469,6 +1470,23 @@ def scheduling_rows(
         items = ordered if select_all else ordered[offset : offset + limit]
     for row in items:
         row.pop("_related_project_ids", None)
+    confirmed_candidates = {
+        row["arrangement_id"]: row
+        for row in items
+        if row.get("arrangement_id")
+        and row.get("status") == "CONFIRMED"
+        and row.get("kind") in {"TRANSFER", "EXTRACT"}
+    }
+    if confirmed_candidates:
+        for exec_row in PersonnelScheduleExecution.objects.filter(
+            operation__in=("transfer", "resume_rest"),
+            subject_id__in=confirmed_candidates.keys(),
+            status="BLOCKED",
+        ).exclude(error_code=""):
+            target_row = confirmed_candidates.get(exec_row.subject_id)
+            expected_op = "transfer" if target_row["kind"] == "TRANSFER" else "resume_rest"
+            if exec_row.operation == expected_op and exec_row.version == target_row.get("version"):
+                target_row["blocked_error_code"] = exec_row.error_code
     if arrangement_id or row_key:
         for row in items:
             if row.get("arrangement_id") and (

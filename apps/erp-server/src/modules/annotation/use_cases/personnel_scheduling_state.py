@@ -183,6 +183,55 @@ def management_on(person_id, day):
     return periods[0]
 
 
+def is_person_managed_by_project_scheduling(person_id: int) -> bool:
+    """判定人员当前是否属于由项目调配管理归属的一线交付人员（全职/实习生）。
+
+    满足以下全部条件时返回 True（人事端应锁定直属经理为只读）：
+    1. 有效内部在职/离职中员工（INTERNAL + ACTIVE + employment_status in {EMPLOYED, LEAVING}）；
+    2. 用工类型映射为 FULL_TIME 或 INTERN；
+    3. 存在有效项目调配纳管事实（未失效 PersonnelManagementPeriod、当前在项内部 ProjectMember，
+       或有效/已确认的 WORK / LEAVE / EXTRACT / TRANSFER / SECONDMENT / RELEASE 安排）；
+    4. 本人不是任何项目的项目经理（Project.pm）或启用部门的部门负责人（Organization.manager_user）。
+    """
+    from modules.organization.models import Organization
+
+    person = (
+        Person.objects.filter(pk=person_id)
+        .only("pk", "person_type", "status", "employment_status", "employment_type")
+        .first()
+    )
+    if (
+        person is None
+        or person.person_type != "INTERNAL"
+        or person.status != "ACTIVE"
+        or person.employment_status not in ("EMPLOYED", "LEAVING")
+        or scheduling_employment_category(person.employment_type) not in ("FULL_TIME", "INTERN")
+    ):
+        return False
+    if Project.objects.filter(pm_id=person_id).exists():
+        return False
+    if Organization.objects.filter(
+        deleted_at__isnull=True,
+        status="ACTIVE",
+        manager_user__userpersonlink__person_id=person_id,
+    ).exists():
+        return False
+    today = schedule_today()
+    return (
+        effective_management_periods(person_id)
+        .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=today))
+        .exists()
+        or active_memberships(person_id).exists()
+        or PersonnelArrangement.objects.filter(
+            person_id=person_id,
+            kind__in=("WORK", "LEAVE", "EXTRACT", "TRANSFER", "SECONDMENT", "RELEASE"),
+            status__in=("CONFIRMED", "ACTIVE", "CLAIMED", "PUBLISHED"),
+        )
+        .filter(~Q(kind="WORK") | Q(ends_on__isnull=True) | Q(ends_on__gte=today))
+        .exists()
+    )
+
+
 def require_scheduling_employment(person):
     if person.person_type != "INTERNAL" or person.status != "ACTIVE" or not person.employee_no:
         raise SchedulingConflict("PERSON_INELIGIBLE")

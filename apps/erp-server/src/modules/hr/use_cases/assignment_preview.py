@@ -19,6 +19,24 @@ from ..types import AssignmentCommand
 from .assignment_validation import assignment_ids, check_projection, target_resources
 
 SALT = "hr.company-assignment.v1"
+SCHEDULING_MANAGER_LOCK_REASON = (
+    "该员工当前由项目调配管理归属，直属经理随正式换项或实习生提取自动联动更新，不可在此手动更改。"
+)
+
+
+def is_direct_manager_locked_by_scheduling(person) -> bool:
+    from modules.annotation import services as annotation_services
+
+    return annotation_services.is_person_managed_by_project_scheduling(person.pk)
+
+
+def require_direct_manager_editable(person, current, target_manager_id: int | None) -> None:
+    if (
+        current is not None
+        and target_manager_id != current.manager_id
+        and is_direct_manager_locked_by_scheduling(person)
+    ):
+        raise HttpError(409, SCHEDULING_MANAGER_LOCK_REASON)
 
 
 def command_data(actor, person_id, command):
@@ -97,6 +115,7 @@ def preview_assignment(actor, person_id, command: AssignmentCommand):
     current = current_for_change(person, timezone.localdate())
     if person.assignment_version != data["expected_version"]:
         raise HttpError(409, "任职已更新，请重新加载后预览")
+    require_direct_manager_editable(person, current, data["manager_id"])
     target_resources(person, data)
     digest = command_digest(actor, data)
     confirmation = _confirmation(actor, person, digest)
