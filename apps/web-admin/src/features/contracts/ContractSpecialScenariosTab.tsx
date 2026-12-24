@@ -19,6 +19,7 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { createUuid } from '../../shared/api/idempotencyKey';
+import { FileUploadButton } from '../../shared/components/FileUploadButton';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
@@ -1165,12 +1166,14 @@ export function ContractSpecialScenariosTab({
                     )}
                     <Col xs={24} md={6}>
                       <Form.Item label="合同 PDF 扫描件（可选，最大 10MB）">
-                        <input
+                        <FileUploadButton
                           key={bfPdfInputKey}
-                          aria-label="上传历史合同PDF扫描件"
-                          type="file"
+                          ariaLabel="上传历史合同PDF扫描件"
                           accept=".pdf,application/pdf"
-                          onChange={e => setBfPdfFile(e.target.files?.[0] ?? null)}
+                          fileName={bfPdfFile?.name}
+                          placeholder="支持 PDF，最大 10MB"
+                          onClear={() => setBfPdfFile(null)}
+                          onFileChange={picked => setBfPdfFile(picked ?? null)}
                         />
                       </Form.Item>
                     </Col>

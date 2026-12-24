@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Alert, Button, Form, Input, Modal, Popconfirm, Space } from "antd";
+import { Alert, Button, Form, Input, Modal, Popconfirm, Space, Tooltip } from "antd";
 import { api, type Schema } from "./api";
 import type { useMutation } from "./useResource";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -88,27 +88,46 @@ export function TrialActions({ trial, onChanged, mutation }: {
     )).catch(() => undefined);
   };
 
+  const missingOutputTip = missingOutput ? "请先配置有效产出表后再登记试标结果" : undefined;
+
   return (
     <>
-      {trial.can_configure_output && trial.project_id && <><Button onClick={() => setOutputOpen(true)}>配置产出表</Button>{outputOpen && <OutputSourceModal projectId={trial.project_id} projectCode={"project_code" in trial ? String(trial.project_code) : undefined} projectName={"project_name" in trial ? String(trial.project_name) : undefined} onClose={() => setOutputOpen(false)} onDenied={() => { setOutputOpen(false); changed(); }} onSaved={() => { setOutputOpen(false); onChanged(); }} />}</>}
-
-      <Space wrap>
+      <Space wrap size={[8, 6]}>
+        {trial.can_configure_output && trial.project_id && <Button onClick={() => setOutputOpen(true)}>配置产出表</Button>}
         {"can_retry_work" in trial && trial.can_retry_work && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.retryTrialReviewWork(trial.trial_id), changed)}>重试待办更新</Button>}
         {"can_start_retrospective" in trial && trial.can_start_retrospective && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.startTrialRetrospective(trial.trial_id, trial.version), changed)}>启动试标复盘</Button>}
         {trial.can_record_result && (
-          <>
-            <Popconfirm disabled={missingOutput} title="确认试标通过？" onConfirm={outcome}
-              okText="确认通过" cancelText="取消">
-              <Button type="primary" disabled={missingOutput} loading={mutation.pending}>试标通过</Button>
-            </Popconfirm>
-          </>
+          <Tooltip title={missingOutputTip}>
+            <span style={{ display: "inline-block" }}>
+              <Popconfirm disabled={missingOutput} title="确认试标通过？" onConfirm={outcome}
+                okText="确认通过" cancelText="取消">
+                <Button type="primary" disabled={missingOutput} loading={mutation.pending}>试标通过</Button>
+              </Popconfirm>
+            </span>
+          </Tooltip>
         )}
         {currentFlow && <TrialFailureActions key={trial.version} trial={trial} missingOutput={missingOutput} mutation={mutation} changed={changed} />}
-        {!currentFlow && trial.can_record_failure && <Button danger disabled={missingOutput} loading={mutation.pending} onClick={() => openReview("record")}>试标失败</Button>}
+        {!currentFlow && trial.can_record_failure && (
+          <Tooltip title={missingOutputTip}>
+            <span style={{ display: "inline-block" }}>
+              <Button danger disabled={missingOutput} loading={mutation.pending} onClick={() => openReview("record")}>试标失败</Button>
+            </span>
+          </Tooltip>
+        )}
         {!currentFlow && trial.can_complete_retrospective && (
           <Button type="primary" disabled={mutation.pending} onClick={() => openReview("complete")}>提交失败复盘</Button>
         )}
       </Space>
+      {trial.can_configure_output && trial.project_id && outputOpen && (
+        <OutputSourceModal
+          projectId={trial.project_id}
+          projectCode={"project_code" in trial ? String(trial.project_code) : undefined}
+          projectName={"project_name" in trial ? String(trial.project_name) : undefined}
+          onClose={() => setOutputOpen(false)}
+          onDenied={() => { setOutputOpen(false); changed(); }}
+          onSaved={() => { setOutputOpen(false); onChanged(); }}
+        />
+      )}
       <Modal title="提交失败复盘" open={reviewMode !== null} onOk={submitReview}
         okText={revision7 ? "保存复盘信息" : "提交并结束项目"} cancelText="取消" okButtonProps={{ loading: mutation.pending, disabled: !canSubmitReview }}
         cancelButtonProps={{ disabled: mutation.pending }} closable={!mutation.pending}

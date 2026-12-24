@@ -6,49 +6,8 @@ from django.db import transaction
 
 from ..context import request_fields
 from ..models import BusinessOperation
+from .labels import ACTION_LABELS, action_label_zh, object_type_label_zh
 
-ACTION_LABELS = {
-    "trial.cost_transferred": "试标成本转公司",
-    "trial.cost_reversed": "冲回试标成本",
-    "project.output_configured": "配置产出",
-    "approval.decided": "办理审批",
-    "approval.work_completed": "办结共享事项",
-    "application.direct_initiated": "直接建项",
-    "application.review_edited": "编辑审核稿",
-    "application.submitted": "提交立项",
-    "application.approved": "通过立项",
-    "application.returned": "退回立项",
-    "application.withdrawn": "撤回立项",
-    "requirement.withdrawn": "撤回立项",
-    "subproject.withdrawn": "撤回子项目",
-    "project.updated": "维护项目资料",
-    "project.reassigned": "改派责任人",
-    "project.created": "创建项目",
-    "project.created_from_application": "立项生效",
-    "trial.failure_registered": "登记试标失败",
-    "trial.failure_resubmitted": "重提试标失败",
-    "trial.failure_approved": "确认外因",
-    "trial.failure_returned": "驳回外因",
-    "trial.failure_withdrawn": "撤回失败登记",
-    "trial.failure_reviewed": "补充试标复盘",
-    "trial.result_recorded": "登记试标结果",
-    "acceptance.submit": "提交验收",
-    "acceptance.create": "创建验收",
-    "acceptance.update": "修改验收",
-    "quotation.amend": "修改报价",
-    "quotation.edit": "编辑报价",
-    "quotation.submit": "提交报价",
-    "attendance.month_submitted": "提报月度出勤",
-    "attendance.month_confirmed": "确认月度出勤",
-    "attendance.month_cancelled": "撤回月度出勤",
-    "attendance.month_reviewed": "审核月度出勤",
-    "operating_report.created": "填写周报",
-    "operating_report.updated": "修改周报",
-    "output_sync.request": "同步产出",
-    "project.startup_link": "绑定项目资料",
-    "hr.recruitment_request.submitted": "发起招聘",
-    "project_training.assessed": "培训评定",
-}
 DELEGATED = {
     "project.output_configured": "output_config",
     "trial.failure_registered": "trial_fail",
@@ -279,8 +238,10 @@ def append_operation(*, actor, action, object_type, object_id, before, after, re
     event_id = uuid4()
     context.setdefault("request_id", event_id)
     fields = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
-    action_label = ACTION_LABELS.get(action) or (
-        "办理人员调配" if action.startswith("personnel_schedule.") else action
+    action_label = (
+        "办理人员调配"
+        if action.startswith("personnel_schedule.") and action not in ACTION_LABELS
+        else action_label_zh(action)
     )
     domain = (
         "HR"
@@ -318,7 +279,7 @@ def append_operation(*, actor, action, object_type, object_id, before, after, re
         project_id=project_id,
         application_id=application_id,
         round=after.get("round") if isinstance(after.get("round"), int) else None,
-        object_label_snapshot=(label or f"{object_type} #{object_id}")[:255],
+        object_label_snapshot=(label or f"{object_type_label_zh(object_type)} #{object_id}")[:255],
         action_label_zh=action_label,
         changed_fields=fields,
         summary_text=f"{actor_name} · {action_label}"[:512],

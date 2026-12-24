@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Collapse, Input, Tag, Modal, Space, Table, Tabs } from "antd";
 import { EntityListPage, useStickyStack } from "@mmos/ui";
 import { usePersistedState, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
@@ -22,6 +22,7 @@ import { authorizationChangeRows } from "./authorizationChangeRows";
 import { MenuPagesContext, syncableBindings } from "./permissionLocator";
 import { defaultScopeInput, type CatalogPermission, type MenuPage } from "./permissionCatalog";
 import { buildCopiedRoleName } from "./permissionHelpers";
+import { PERMISSION_VIEW_CHANGED_EVENT } from "./viewEvents";
 
 const NO_PAGES: MenuPage[] = [];
 const TABS = ["locator", "roles", "bindings", "people", "diagnosis", "events", "archives"];
@@ -218,7 +219,41 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
   }, [setUrlState]);
   const [success, setSuccess] = useState("");
   const [event, setEvent] = useState<State["events"][number]>();
-  const closeEditor = () => { setEditor(undefined); setPreset(undefined); };
+  const closeEditor = useCallback(() => { setEditor(undefined); setPreset(undefined); }, []);
+  const roleEditorOpen = editor?.kind === "role";
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const currentView = url.searchParams.get("view");
+    if (roleEditorOpen) {
+      if (currentView !== "role-config") {
+        url.searchParams.set("view", "role-config");
+        window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      }
+      window.dispatchEvent(new Event(PERMISSION_VIEW_CHANGED_EVENT));
+    } else if (currentView === "role-config") {
+      url.searchParams.delete("view");
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      window.dispatchEvent(new Event(PERMISSION_VIEW_CHANGED_EVENT));
+    }
+    return () => {
+      const leaveUrl = new URL(window.location.href);
+      if (leaveUrl.searchParams.get("view") === "role-config") {
+        leaveUrl.searchParams.delete("view");
+        window.history.replaceState(window.history.state, "", `${leaveUrl.pathname}${leaveUrl.search}${leaveUrl.hash}`);
+        window.dispatchEvent(new Event(PERMISSION_VIEW_CHANGED_EVENT));
+      }
+    };
+  }, [roleEditorOpen]);
+  useEffect(() => {
+    const onPopState = () => {
+      if (new URLSearchParams(window.location.search).get("view") !== "role-config") {
+        setEditor(prev => (prev?.kind === "role" ? undefined : prev));
+        setPreset(undefined);
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
   if (editor && !canManage) closeEditor();
   if (adding && !canManage) setAdding(undefined);
   if (deletion && !canManage) setDeletion(undefined);
@@ -246,9 +281,17 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
       { key: "locator", label: "找权限", children: <PermissionLocator data={data} canManage={canManage} legacy={permissionsMode === "LEGACY"} actions={locatorActions} filters={urlState.locator} onFiltersChange={updateLocator} suspended={editor?.kind === "role"} /> },
       { key: "roles", label: "角色管理", children: <RoleWorkspace data={data} canManage={canManage} onCreate={() => setEditor(create("role"))} onEditRole={editRole} onToggle={row => setEditor({ ...roleDraft(row), is_active: !row.is_active })} onEditBinding={setEditor} onDeleteBinding={setDeletion} onEvent={setEvent} onHistory={() => setActiveTab("events")} /> },
       { key: "bindings", label: "授权管理", children: <>
-        {canManage && <><Button type="primary" onClick={() => setEditor(create("binding"))}>新增授权</Button><Collapse style={{ marginTop: 12 }} items={[{ key: "advanced", label: "高级：人员例外", children: <Button onClick={() => setEditor(create("exception"))}>人员额外授予 / 禁止</Button> }]} /></>}
-        <AuthorizationBindings data={data} canManage={canManage} onEdit={setEditor} onDelete={setDeletion} />
-        <Collapse items={[{ key: "legacy", label: "兼容授权（只读）", children: <AuthorizationHistory kind="legacy" /> }]} />
+        <AuthorizationBindings
+          data={data}
+          canManage={canManage}
+          onEdit={setEditor}
+          onDelete={setDeletion}
+          actions={canManage && <Button type="primary" onClick={() => setEditor(create("binding"))}>新增授权</Button>}
+        />
+        <Space orientation="vertical" style={{ width: "100%", marginTop: 12 }}>
+          {canManage && <Collapse items={[{ key: "advanced", label: "高级：人员例外", children: <Button onClick={() => setEditor(create("exception"))}>人员额外授予 / 禁止</Button> }]} />}
+          <Collapse items={[{ key: "legacy", label: "兼容授权（只读）", children: <AuthorizationHistory kind="legacy" /> }]} />
+        </Space>
       </> },
       { key: "people", label: "人员权限查询", children: <PersonQuery data={data} legacy={permissionsMode === "LEGACY"} /> },
       ...(canDiagnose ? [{ key: "diagnosis", label: "操作诊断", children: <OperationDiagnosis knownPeople={data.people} navigate={navigate} locate={{ codes: new Set(data.catalog.map(item => item.code)), open: code => setUrlState(prev => ({ tab: "locator", locator: { ...prev.locator, code } })) }} /> }] : []),

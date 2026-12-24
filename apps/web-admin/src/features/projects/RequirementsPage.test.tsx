@@ -699,7 +699,8 @@ it("displays customer name and code instead of raw customer_id in requirement ed
   });
   render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
   fireEvent.click(await screen.findByRole("button", { name: "编辑需求" }));
-  expect(await screen.findByText("客户：杭州星云数据 · CUST-099（不可修改）")).toBeInTheDocument();
+  expect(await screen.findByText("客户（不可修改）")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("杭州星云数据 · CUST-099")).toBeDisabled();
   expect(screen.queryByText(/客户编号：99/)).not.toBeInTheDocument();
 });
 

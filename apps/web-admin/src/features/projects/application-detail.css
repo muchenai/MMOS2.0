@@ -29,6 +29,10 @@
 }
 .application-detail-page .erp-workspace > .application-detail-form { max-width: none; }
 .application-fields-grid > .ant-form-item { min-width: 0; }
+.application-fields-grid > .application-inline-action { align-self: start; }
+.application-fields-grid > .application-inline-action .ant-form-item-control-input-content { display: flex; align-items: center; }
+.application-fields-grid > .application-inline-action .ant-btn { width: auto; }
+.application-process-grid { align-items: start; }
 .application-fields-grid .application-role-heading { grid-column: 1 / -1; margin: 0 0 16px; padding-top: 8px; font-size: 14px; }
 .application-detail-form > .ant-btn { margin-top: 6px; }
 .subproject-fields-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }

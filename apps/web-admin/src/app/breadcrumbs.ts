@@ -86,6 +86,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   }
   const financialRecord = /^\/(invoices|receipts)\/[1-9]\d*$/.exec(currentPath);
   if (financialRecord && labels.has(`/${financialRecord[1]}`)) return [root, { label: "财务" }, { label: labels.get(`/${financialRecord[1]}`)!, href: `/${financialRecord[1]}` }, { label: financialRecord[1] === "invoices" ? "发票详情" : "回款详情" }];
+  if (currentPath === "/permissions" && labels.has("/permissions") && new URLSearchParams(search).get("view") === "role-config") {
+    return [root, { label: labels.get("/permissions")!, href: "/permissions?tab=roles" }, { label: "角色配置" }];
+  }
   if (currentLabel) return [root, { label: currentLabel }];
   // 人事变动是菜单分组（key 非路由路径），列表与详情要单独补上父级标题。
   if (currentPath === "/personnel-changes" && labels.has("hr-personnel-changes")) {
@@ -108,6 +111,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
       { label: group[1] === "finance-groups" ? "合并开票申请" : "合并验收详情" },
     ];
   }
+  if (currentPath === "/applications/new" && labels.has("/applications")) return [root, { label: labels.get("/applications")!, href: "/applications" }, { label: "主项目立项" }];
   if (/^\/applications\/(?:pmo\/)?subprojects\/new(?:\/parent\/\d+)?$/.test(currentPath) && labels.has("/applications")) return [root, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }];
 
   if (labels.has('/outputs')) {

@@ -65,7 +65,20 @@ export async function result<T>(
   promise: Promise<{ data?: T; error?: unknown; response: Response }>,
   refreshOnDenied = true,
 ): Promise<T> {
-  const { data, error, response } = await promise;
+  let outcome: { data?: T; error?: unknown; response: Response };
+  try {
+    outcome = await promise;
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === "AbortError") throw cause;
+    if (
+      cause instanceof TypeError
+      || (cause instanceof Error && /failed to fetch|load failed|networkerror|fetch failed/i.test(cause.message))
+    ) {
+      throw new Error("网络连接异常，请稍后重试");
+    }
+    throw cause;
+  }
+  const { data, error, response } = outcome;
   if (!response.ok || data === undefined) {
     const failure = new ApiError(
       response.status,

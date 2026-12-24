@@ -20,6 +20,7 @@ import {
   Typography,
   message,
 } from 'antd';
+import { FileUploadButton } from '../../shared/components/FileUploadButton';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
@@ -923,12 +924,14 @@ export function CertificateTemplatesTab({
             <Input placeholder="例如 重庆沐晨红头公章底板" />
           </Form.Item>
           <Form.Item label="底板文件（仅支持 PDF / PNG，最大 10MB）" required>
-            <input
+            <FileUploadButton
               key={bpInputKey}
-              aria-label="选择预盖章底板文件"
-              type="file"
+              ariaLabel="选择预盖章底板文件"
               accept=".pdf,.png"
-              onChange={e => setBpFile(e.target.files?.[0] ?? null)}
+              fileName={bpFile?.name}
+              placeholder="支持 PDF / PNG，最大 10MB"
+              onClear={() => setBpFile(null)}
+              onFileChange={picked => setBpFile(picked ?? null)}
             />
           </Form.Item>
           <Form.Item label="上传后立即核准可用" name="auto_approve" valuePropName="checked">
@@ -997,12 +1000,14 @@ export function CertificateTemplatesTab({
                 <Input placeholder="例如 重庆沐晨-在职证明标准版" />
               </Form.Item>
               <Form.Item label="证明 Word 底稿（.docx，最大 10MB）" required>
-                <input
+                <FileUploadButton
                   key={wizardInputKey}
-                  aria-label="选择证明Word底稿"
-                  type="file"
+                  ariaLabel="选择证明Word底稿"
                   accept=".docx"
-                  onChange={e => setWizardFile(e.target.files?.[0] ?? null)}
+                  fileName={wizardFile?.name}
+                  placeholder="支持 .docx，最大 10MB"
+                  onClear={() => setWizardFile(null)}
+                  onFileChange={picked => setWizardFile(picked ?? null)}
                 />
               </Form.Item>
               <Form.Item label="修订说明" name="change_note">
@@ -1145,12 +1150,14 @@ export function CertificateTemplatesTab({
       >
         <Form form={uploadForm} layout="vertical">
           <Form.Item label="新版 Word 底稿（.docx）" required>
-            <input
+            <FileUploadButton
               key={uploadInputKey}
-              aria-label="选择证明新版Word文件"
-              type="file"
+              ariaLabel="选择证明新版Word文件"
               accept=".docx"
-              onChange={e => setUploadFile(e.target.files?.[0] ?? null)}
+              fileName={uploadFile?.name}
+              placeholder="支持 .docx 文件"
+              onClear={() => setUploadFile(null)}
+              onFileChange={picked => setUploadFile(picked ?? null)}
             />
           </Form.Item>
           <Form.Item label="绑定同公司预盖章底板（可选，默认沿用当前底板）" name="baseplate_id">

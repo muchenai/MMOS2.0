@@ -391,20 +391,22 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
           { title: '工作类型', width: DIRECTORY_COLUMN_WIDTHS.workTypes, render: (_, row) => formatWorkTypes(row.work_types) },
           { title: '培训 / 入职 / 计划', width: DIRECTORY_COLUMN_WIDTHS.markers, render: (_, row) => <PersonnelMarkers row={row} /> },
           { title: '关系', width: DIRECTORY_COLUMN_WIDTHS.relation, render: (_, row) => row.relation_review_state === 'PENDING_REVIEW' ? <Tag color="orange">待核对</Tag> : '正常' },
-          {
-            title: '操作',
-            width: DIRECTORY_COLUMN_WIDTHS.actions,
-            fixed: 'right',
-            render: (_, row) => row.can_assess_training && row.candidate_id ? (
-              <Button
-                type="link"
-                className="project-personnel-link"
-                onClick={() => setCandidateId(row.candidate_id!)}
-              >
-                培训评定
-              </Button>
-            ) : null,
-          },
+          ...(state.data.items.some(row => row.can_assess_training && row.candidate_id)
+            ? [{
+                title: '操作',
+                width: DIRECTORY_COLUMN_WIDTHS.actions,
+                fixed: 'right' as const,
+                render: (_: unknown, row: Schema['ProjectPersonnelSummaryRow']) => row.can_assess_training && row.candidate_id ? (
+                  <Button
+                    type="link"
+                    className="project-personnel-link"
+                    onClick={() => setCandidateId(row.candidate_id!)}
+                  >
+                    培训评定
+                  </Button>
+                ) : '—',
+              }]
+            : []),
         ]}
       />
     </>}

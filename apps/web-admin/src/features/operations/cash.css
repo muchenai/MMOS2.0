@@ -1,8 +1,10 @@
 .cash-overview { display: grid; gap: 20px; min-width: 0; container-type: inline-size; container-name: cash-overview; overflow-x: clip; }
 .cash-records-table { max-width: 100%; }
 .cash-records-table .ant-table-cell { white-space: nowrap; }
-/* Only the free-text summary is capped; every other column sizes to its content. */
-.cash-records-table .cash-summary-cell { display: block; max-width: 240px; }
+.cash-records-table .ant-table-cell:last-child { padding-inline-end: 16px; }
+/* Cap wide free-text cells so rightmost columns remain comfortably visible. */
+.cash-records-table .cash-summary-cell { display: block; max-width: 220px; }
+.cash-records-table .cash-text-cell { display: block; max-width: 180px; }
 .cash-journal-amount { display: inline-block; padding: 1px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
 .cash-journal-amount--income { color: #166534; background-color: #eaf7ed; }
 .cash-journal-amount--expense { color: #991b1b; background-color: #fff0f0; }

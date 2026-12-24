@@ -390,6 +390,25 @@ def trial_tasks(actor, tab, auth):
 
 
 WORK_NAMES = {"PROJECT_QUOTATION": "待报价", "PROJECT_SIGNING": "签单", "INVOICE_PENDING": "待开票"}
+SYSTEM_WORK_INITIATOR_NAME = "系统自动发起"
+RESULT_STATUS_ALIASES = {
+    "APPROVED": ("APPROVED", "APPROVE"),
+    "APPROVE": ("APPROVED", "APPROVE"),
+    "RETURNED": ("RETURNED", "RETURN"),
+    "RETURN": ("RETURNED", "RETURN"),
+    "REJECTED": ("REJECTED", "REJECT"),
+    "REJECT": ("REJECTED", "REJECT"),
+    "WITHDRAWN": ("WITHDRAWN", "WITHDRAW"),
+    "WITHDRAW": ("WITHDRAWN", "WITHDRAW"),
+    "CANCELLED": ("CANCELLED", "CANCELED", "WITHDRAWN", "WITHDRAW"),
+    "CANCELED": ("CANCELLED", "CANCELED", "WITHDRAWN", "WITHDRAW"),
+    "DONE": ("DONE", "COMPLETED"),
+    "COMPLETED": ("COMPLETED", "DONE"),
+}
+
+
+def result_status_aliases(result: str) -> tuple[str, ...]:
+    return RESULT_STATUS_ALIASES.get(result, (result,))
 
 
 def combined_history(
@@ -421,7 +440,7 @@ def combined_history(
     )
     if tab == "HANDLED":
         work = work.filter(actor=actor)
-    if initiator or (
+    if (initiator and initiator not in SYSTEM_WORK_INITIATOR_NAME) or (
         task_type and task_type not in {"PENDING_QUOTATION", "PROJECT_SIGNING", "INVOICE_PENDING"}
     ):
         work = work.none()
@@ -434,7 +453,7 @@ def combined_history(
     if handler:
         work = work.filter(actor_name_snapshot__icontains=handler)
     if result:
-        work = work.filter(after__status=result)
+        work = work.filter(after__status__in=result_status_aliases(result))
     if not work.exists():
         return query.count(), list(query[offset : offset + limit]), {}
     visible_work = projects.visible_shared_work(actor, team=tab == "TEAM_HANDLED")
@@ -500,7 +519,7 @@ def combined_history(
             application_id=event.object_id,
             round=0,
             customer_name=customers.get(event.object_id, ""),
-            initiator_name="",
+            initiator_name=SYSTEM_WORK_INITIATOR_NAME,
             initiator_department_name="",
             initiator_id=None,
             created_at=event.created_at,

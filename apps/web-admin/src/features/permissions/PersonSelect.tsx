@@ -61,13 +61,23 @@ export const PersonSelect = memo(function PersonSelect({ label, value, onChange,
 
   const hasMore = state.data ? state.data.length >= 50 : known.length >= 50;
   const pager = <Space>
-    <Button size="small" disabled={!query.offset || state.loading} onClick={() => setQuery((prev) => ({ ...prev, active: true, offset: Math.max(0, prev.offset - 50) }))}>上一页人员</Button>
-    <Button size="small" disabled={!hasMore || state.loading} onClick={() => setQuery((prev) => ({ ...prev, active: true, offset: prev.offset + 50 }))}>下一页人员</Button>
+    <Button size="small" disabled={!query.offset || state.loading} onClick={() => setQuery((prev) => ({ ...prev, active: true, offset: Math.max(0, prev.offset - 50) }))}>上一页</Button>
+    <Button size="small" disabled={!hasMore || state.loading} onClick={() => setQuery((prev) => ({ ...prev, active: true, offset: prev.offset + 50 }))}>下一页</Button>
   </Space>;
   return <Space orientation="vertical" style={{ width: "100%", minWidth: compact ? 0 : 200 }}>
     <Select
-      popupRender={compact ? menu => <>{menu}{(query.offset > 0 || hasMore) &&
-        <div className="permission-option-pages" onMouseDown={e => e.preventDefault()}>{pager}</div>}</> : undefined}
+      popupRender={menu => <>
+        {menu}
+        {(query.offset > 0 || hasMore) && (
+          <div
+            className="permission-option-pages"
+            style={{ padding: "8px 4px 4px", borderTop: "1px solid var(--ant-color-border-secondary, #f0f0f0)" }}
+            onMouseDown={e => e.preventDefault()}
+          >
+            {pager}
+          </div>
+        )}
+      </>}
       aria-label={label}
       placeholder="按姓名或工号搜索"
       allowClear
@@ -85,6 +95,5 @@ export const PersonSelect = memo(function PersonSelect({ label, value, onChange,
       options={options}
     />
     {state.error && <Alert type="error" title={state.error.message} action={<Button onClick={state.reload}>重试</Button>} />}
-    {!compact && pager}
   </Space>;
 });

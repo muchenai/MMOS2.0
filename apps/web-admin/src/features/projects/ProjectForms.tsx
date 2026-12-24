@@ -1,6 +1,6 @@
 import { reasonTextAreaProps } from "@mmos/ui";
 import { useCallback, useState } from "react";
-import { Alert, Button, Form, Input, Space } from "antd";
+import { Alert, Button, Form, Input } from "antd";
 import { api, type Project, type OptionKind, type Query } from "./api";
 import { FieldInputs } from "./Fields";
 import { pickFields, progressFields, projectFields, type Field } from "./fieldDefinitions";
@@ -24,6 +24,7 @@ export function ProjectEdit({
 }) {
   const mutation = useMutation(onDenied);
   const [dirty, setDirty] = useState(false);
+  const [dateError, setDateError] = useState("");
   const basics: Field[] = [
     ...projectFields.filter((field) => field.name !== "purpose"),
     { name: "terminal", label: "终端", max: 200 },
@@ -46,10 +47,20 @@ export function ProjectEdit({
     <Form
       layout="vertical"
       initialValues={{ ...project, ...applicationBusinessValues(project) }}
-      onValuesChange={(_, values: Record<string, unknown>) => setDirty(Object.keys(changesFor(values)).length > 0)}
+      onValuesChange={(_, values: Record<string, unknown>) => {
+        setDirty(Object.keys(changesFor(values)).length > 0);
+        setDateError("");
+      }}
       onFinish={(values: Record<string, unknown>) => {
         const changed = changesFor(values);
         if (!Object.keys(changed).length) return;
+        const start = typeof values.started_on === "string" && values.started_on ? values.started_on : null;
+        const end = typeof values.ended_on === "string" && values.ended_on ? values.ended_on : null;
+        if (("started_on" in changed || "ended_on" in changed) && start && end && end < start) {
+          setDateError("结束日期不能早于开始日期");
+          return;
+        }
+        setDateError("");
         void mutation.run(() => api.update(project.project_id, { ...changed, version: project.version }), onSaved);
       }}
     >
@@ -62,8 +73,11 @@ export function ProjectEdit({
         {multiple ? <RemoteMultiSelect initialPeople={project[`${role}_people`]} loadOptions={loadPeople} /> : <RemoteSelect kind="people" initialLabel={project[`${role}_name`]} loadOptions={loadPeople} />}
       </Form.Item>)}
       </div>
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Space>
+      {(dateError || mutation.error) && <Alert type="error" title={dateError || mutation.error?.message} style={{ marginBottom: 16 }} />}
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+        <Button onClick={onCancel} disabled={mutation.pending}>
+          取消编辑
+        </Button>
         <Button
           htmlType="submit"
           type="primary"
@@ -76,10 +90,7 @@ export function ProjectEdit({
         >
           保存项目
         </Button>
-        <Button onClick={onCancel} disabled={mutation.pending}>
-          取消编辑
-        </Button>
-      </Space>
+      </div>
     </Form>
   );
 }
@@ -130,7 +141,10 @@ export function ProjectAction({
         <Input.TextArea rows={3} {...reasonTextAreaProps} />
       </Form.Item>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Space>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+        <Button onClick={onCancel} disabled={mutation.pending}>
+          取消操作
+        </Button>
         <Button
           type="primary"
           htmlType="submit"
@@ -143,10 +157,7 @@ export function ProjectAction({
         >
           确认改派
         </Button>
-        <Button onClick={onCancel} disabled={mutation.pending}>
-          取消操作
-        </Button>
-      </Space>
+      </div>
     </Form>
   );
 }

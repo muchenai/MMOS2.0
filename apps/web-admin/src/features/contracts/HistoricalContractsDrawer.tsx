@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Checkbox, Drawer, Form, Input, Modal, Pagination, Select, Space, Table, Tag, Typography } from "antd";
 import { ClampedCellText } from "@mmos/ui";
 import { createUuid } from "../../shared/api/idempotencyKey";
+import { FileUploadButton } from "../../shared/components/FileUploadButton";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
@@ -460,8 +461,14 @@ function HistoricalContractForm({ close, saved, editing }: {
         <Input type="date" disabled={editing.provider_managed} />
       </Form.Item>}
       {(!editing || editing.can_replace_original) && <Form.Item label="合同原件（PDF）" extra={editing?.has_original ? "选择新文件后，原件的历史版本会保留。" : undefined}>
-        <Input aria-label="合同原件" type="file" accept=".pdf,application/pdf"
-          onChange={event => setFile(event.target.files?.[0])} />
+        <FileUploadButton
+          ariaLabel="合同原件"
+          accept=".pdf,application/pdf"
+          fileName={file?.name}
+          placeholder="支持 PDF 文件"
+          onClear={() => setFile(undefined)}
+          onFileChange={picked => setFile(picked)}
+        />
       </Form.Item>}
       <Form.Item label={editing ? "更正依据" : "来源依据"} name="reason" rules={[{ required: true, whitespace: true, message: "请填写依据" }]}>
         <Input.TextArea maxLength={200} />

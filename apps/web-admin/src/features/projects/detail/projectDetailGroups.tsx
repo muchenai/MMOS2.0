@@ -40,7 +40,13 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
     { title: "招聘", icon: <TeamOutlined />, wide: true, fields: [] },
     { title: "生命周期与风险", icon: <ScheduleOutlined />, wide: true, fields: [
       field("项目状态", <EnumTag domain="project" value={p.status} />), field("风险等级", projectRisk(p.risk_level)),
-      field("开始日期", text(p.started_on)), field("结束日期", text(p.ended_on)),
+      field("开始日期", text(p.started_on)),
+      field(
+        "结束日期",
+        p.started_on && p.ended_on && p.ended_on < p.started_on
+          ? <span>{p.ended_on} <ValueTag label="早于计划开始日期" tone="attention" /></span>
+          : text(p.ended_on),
+      ),
       field("登记时间", formatDateTime(p.created_at)), field("更新时间", formatDateTime(p.updated_at)),
       field("关键进展", text(p.key_progress), true), field("备注", text(p.remarks), true),
     ] },

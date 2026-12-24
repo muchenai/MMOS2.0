@@ -372,7 +372,10 @@ def authorization_archives(actor, search="", offset=0, limit=50):
             referenced.add(configuration["person_id"])
         for scope in configuration.get("scopes", []):
             referenced.update(scope.get("person_ids", []))
+    from .authorization import attach_event_object_labels
+
     names = person_display_names(referenced)
     for row in rows:
         row.person_names = names
+    attach_event_object_labels(rows, names)
     return dict(count=query.count(), items=rows)

@@ -67,6 +67,8 @@ class OperationFilters(Schema):
     object_id: int | None = Field(default=None, gt=0)
     batch_key: str = Field(default="", max_length=128)
     delegated_only: bool = False
+    exclude_routine_notifications: bool = False
+    exclude_drafts: bool = False
     command_id: str = Field(default="", max_length=100)
     request_id: UUID | None = None
     grant_id: UUID | None = None
@@ -105,6 +107,7 @@ class BusinessAuditEntry(Schema):
     round: int | None
     label: str
     action: str
+    action_code: str = ""
     object_type: str
     object_id: int
     command_id: str

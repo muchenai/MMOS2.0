@@ -19,9 +19,21 @@ const identityColumns: TableColumnsType<Person> = [
   </div> },
   { title: "公司职位", dataIndex: "position", width: 120, render: (value: string) => value || "—" },
 ];
+const ROLE_DISPLAY_LABELS: Record<string, string> = {
+  MEMBER: "项目成员",
+  ANNOTATOR: "标注员",
+  QC: "质检员",
+  TRIAL_PARTICIPANT: "试标人员",
+};
+
+function formatProjectRoles(roles?: string[]): string {
+  if (!roles?.length) return "—";
+  return roles.map((role) => ROLE_DISPLAY_LABELS[role] ?? role).join("、");
+}
+
 const configuredColumns: TableColumnsType<Person> = [
   ...identityColumns,
-  { title: "项目角色", dataIndex: "roles", width: 140, render: (roles: string[]) => roles.join("、") || "—" },
+  { title: "项目角色", dataIndex: "roles", width: 140, render: (roles: string[]) => formatProjectRoles(roles) },
   { title: "来源", dataIndex: "sources", width: 160, render: (sources?: string[]) => <Flex wrap gap={8}>{sources?.filter(source => source !== "产出同步").map(source => <span key={source}>{source}</span>)}</Flex> },
 ];
 const employmentColors: Record<string,string> = { "全职": "blue", "线上实习生": "cyan", "线下实习生": "purple" };
@@ -48,13 +60,19 @@ const outputColumns: TableColumnsType<Person> = [
   </div> },
   { title: "特殊计划", key: "special_plan", width: 124, render: (_, row) =>
     row.special_plans?.length ? row.special_plans.map(plan => <Tag key={plan}>{plan}</Tag>) : row.special_plan && row.special_plan !== "无" ? <Tag>{row.special_plan}</Tag> : row.special_plan || "—" },
-  { title: "项目角色", dataIndex: "roles", width: 120, render: (roles: string[]) => roles.join("、") || "—" },
+  { title: "项目角色", dataIndex: "roles", width: 120, render: (roles: string[]) => formatProjectRoles(roles) },
   { title: "工作类型", dataIndex: "work_types", width: 130, render: (types?: string[]) => formatWorkTypes(types) },
   { title: "来源", dataIndex: "sources", width: 148, render: (values?: string[]) => values?.join("、") || "—" },
   { title: "关系状态", dataIndex: "relation_review_state", width: 110, render: (value?: string) => value === "PENDING_REVIEW" ? <Tag color="orange">待核对</Tag> : value === "HISTORICAL" ? <Tag>历史关系</Tag> : "正常" },
-  { title: "参与日期（首次 / 最近）", key: "dates", width: 165, render: (_, row) => <div className="roster-stack roster-dates">
-    <span>{row.first_work_date || "—"}</span><small>{row.last_work_date || "—"}</small>
-  </div> },
+  {
+    title: "参与日期（首次 / 最近）",
+    key: "dates",
+    width: 196,
+    onHeaderCell: () => ({ style: { whiteSpace: "nowrap", minWidth: 196 } }),
+    render: (_, row) => <div className="roster-stack roster-dates">
+      <span>{row.first_work_date || "—"}</span><small>{row.last_work_date || "—"}</small>
+    </div>,
+  },
 ];
 
 function PersonnelSection({ title, rows, columns, actions, width, filters, className }: { title: string; rows: Person[]; columns: TableColumnsType<Person>; actions?: ReactNode; width: number; filters?: ReactNode; className?: string }) {
@@ -122,7 +140,14 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
     </div> } : column);
   return <>
     <Flex vertical className="project-personnel-layout" gap={16}>
-    <PersonnelSection className="project-personnel-current" title="在项人员" rows={current} columns={[...currentColumns, { title: "操作", key: "training", render: (_, row) => <Flex wrap><Button type="link" onClick={() => setParticipationPerson(row)}>参与记录</Button>{row.can_assess_training && row.candidate_id && <Button type="link" onClick={() => setTrainingCandidateId(row.candidate_id!)}>培训评定</Button>}</Flex> }]} width={1500} actions={<Flex wrap gap={8}>
+    <PersonnelSection className="project-personnel-current" title="在项人员" rows={current} columns={[...currentColumns, {
+      title: "操作",
+      key: "training",
+      width: 160,
+      fixed: "right",
+      onHeaderCell: () => ({ style: { whiteSpace: "nowrap", minWidth: 120 } }),
+      render: (_, row) => <Flex wrap><Button type="link" onClick={() => setParticipationPerson(row)}>参与记录</Button>{row.can_assess_training && row.candidate_id && <Button type="link" onClick={() => setTrainingCandidateId(row.candidate_id!)}>培训评定</Button>}</Flex>,
+    }]} width={1730} actions={<Flex wrap gap={8}>
       <ProjectTrainingPolicy projectId={projectId} />
       <Button onClick={() => setHistoryOpen(true)}>查看历史参与人员（{past.length}）</Button>
       {navigate && <ProjectExternalPeopleTools projectId={projectId} onDenied={onDenied} onApplied={state.reload} />}
@@ -148,7 +173,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
           <Select aria-label="历史人员性质" value={historyMemberType} onChange={setHistoryMemberType} style={{ width: 140 }} options={[{ value: "ALL", label: "全部人员" }, { value: "INTERNAL", label: "内部人员" }, { value: "EXTERNAL", label: "外部人员" }]} />
         </Flex>
         <Table<Person> className="project-roster-table" rowKey="key" size="small" dataSource={historyRows} columns={withDetail(outputColumns)}
-          scroll={{ x: 1440 }} locale={{ emptyText: "暂无历史参与人员" }}
+          scroll={{ x: 1500 }} locale={{ emptyText: "暂无历史参与人员" }}
           pagination={{ defaultPageSize: 10, pageSizeOptions: [10, 20, 50], showSizeChanger: true, hideOnSinglePage: historyRows.length <= 10, showTotal: total => `共 ${total} 人` }} />
       </Flex>
     </Modal>

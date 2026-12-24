@@ -319,7 +319,7 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
               title: "操作",
               key: "actions",
               fixed: "right",
-              width: 220,
+              width: 268,
               render: (_, row) => <TrialActions trial={row} mutation={{
                 ...mutation,
                 error: mutationTrialId === row.trial_id ? mutation.error : undefined,
@@ -362,11 +362,11 @@ export function TrialDetail({
       status={<EnumTag domain="trial" value={trial.status} />}
       description={[trial.project_code, trial.project_name].filter(Boolean).join(" · ") || undefined}
       actions={
-        <Space wrap>
-          {trial.status !== "FAILED" && trial.status !== "RETROSPECTIVE" && trial.result !== "FAILURE" && (
-            <RecruitmentEntry source="TRIAL" projectId={trial.project_id} trialId={trial.trial_id} />
-          )}
+        <Space wrap size={[8, 6]}>
           <TrialActions trial={trial} onChanged={result => { state.reload(); afterResult(result); }} mutation={mutation} />
+          {trial.status !== "FAILED" && trial.status !== "RETROSPECTIVE" && trial.result !== "FAILURE" && (
+            <RecruitmentEntry reservePlaceholder source="TRIAL" projectId={trial.project_id} trialId={trial.trial_id} />
+          )}
         </Space>
       }
     >

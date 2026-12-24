@@ -112,7 +112,7 @@ export function CliDevicesPage({ navigate }: { navigate?: (path: string) => void
     back={navigate ? { label: '返回我的账号', onClick: () => navigate('/account') } : undefined}
     actions={<Button {...spaLinkProps('/account', navigate)}>返回我的账号</Button>}
   >
-    <Card>
+    <Card style={{ marginBottom: 24 }} styles={{ body: { padding: '16px 20px 24px' } }}>
       <Space orientation="vertical" size={16} style={{ width: '100%', minWidth: 0 }}>
         <Space wrap>
           <Button disabled={loading || busy} onClick={() => { if (loading || busy) return; setLoading(true); setRetry(value => value + 1); }}>刷新</Button>
@@ -122,14 +122,14 @@ export function CliDevicesPage({ navigate }: { navigate?: (path: string) => void
         </Space>
         {error && <Alert type="error" title={error} />}
         <div style={{ width: '100%', minWidth: 0 }}>
-          <Table<GrantInfo> rowKey="id" dataSource={items} loading={loading} scroll={{ x: 820 }} pagination={{ pageSize: 10 }}
+          <Table<GrantInfo> size="small" rowKey="id" dataSource={items} loading={loading} scroll={{ x: 920 }} pagination={{ pageSize: 10, style: { marginBottom: 0 } }}
             locale={{ emptyText: '暂无 CLI 委托，请从终端发起登录。' }} columns={[
               {
                 title: '终端',
                 dataIndex: 'device_name',
-                width: 140,
-                onHeaderCell: nowrapCell(120),
-                onCell: () => ({ style: { minWidth: 120, wordBreak: 'break-word' } }),
+                width: 230,
+                onHeaderCell: nowrapCell(200),
+                onCell: () => ({ style: { minWidth: 200, wordBreak: 'break-word' } }),
               },
               {
                 title: '允许操作',

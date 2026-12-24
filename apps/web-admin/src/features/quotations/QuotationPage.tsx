@@ -3,7 +3,7 @@ import { useClampPage } from "../../shared/navigation/usePersistedState";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { useCallback } from "react";
 import { Button, Table } from "antd";
-import { CommercialListPage, PageState, ProjectNameCell } from "@mmos/ui";
+import { CommercialListPage, PageState, ProjectNameCell, ValueTag } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
 import { useResource } from "../projects/useResource";
 import { useProjectTableDrag } from "../projects/useProjectTableDrag";
@@ -11,6 +11,7 @@ import { ResourceState } from "../projects/ResourceState";
 import type { Schema } from "../projects/api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { formatUnitPrice } from "../../shared/presentation/formatUnitPrice";
 import { quotationApi, type QuoteStage } from "./api";
 import { QuotationDetailPage, QuotationHistoryPage } from "./QuotationDrawer";
 import { QuotationEntryPage } from "./QuotationEntryPage";
@@ -51,15 +52,6 @@ export default function QuotationPage({ path, navigate }: { path: string; naviga
 }
 
 type Filters = { stage: QuoteStage; search: string; page: number };
-function formatUnitPrice(value: string | null | undefined): string {
-  if (value == null || value === "") return "—";
-  const trimmed = value.trim();
-  if (!/^-?\d+(?:\.\d+)?$/.test(trimmed) || !trimmed.includes(".")) return trimmed;
-  const [integerPart, decimalPart] = trimmed.split(".");
-  const stripped = decimalPart.replace(/0+$/, "");
-  if (!stripped) return `${integerPart}.00`;
-  return stripped.length === 1 ? `${integerPart}.${stripped}0` : `${integerPart}.${stripped}`;
-}
 function destination(row: Schema["QuotationListItem"]) {
   return `/quotations/${row.project_id}`;
 }
@@ -83,7 +75,7 @@ function QuotationList({ navigate, filters, onFilter }: { navigate: (path: strin
         { title: "PM", dataIndex: "pm_name", width: 100 },
         { title: "计价方式", dataIndex: "pricing_method", width: 100, render: (value: string | null) => value || "—" }, { title: "单价（CNY）", dataIndex: "unit_price", width: 120, render: (value: string | null) => formatUnitPrice(value) },
         { title: "报价次数", dataIndex: "submitted_round_count", width: 100 }, { title: "项目状态", dataIndex: "project_status", width: 110, render: (value: string) => <EnumTag domain="project" value={value} /> },
-        { title: "报价状态", dataIndex: "stage", width: 132, render: (value: string, row) => row.is_deferred ? "先启动待补报价" : <EnumTag domain="quotation" value={value} /> }, { title: "更新时间", dataIndex: "updated_at", width: 160, render: formatDateTime },
+        { title: "报价状态", dataIndex: "stage", width: 140, render: (value: string, row) => row.is_deferred ? <ValueTag label="先启动待补报价" tone="attention" /> : <EnumTag domain="quotation" value={value} /> }, { title: "更新时间", dataIndex: "updated_at", width: 160, render: formatDateTime },
         { title: "操作", fixed: "right", width: 150, render: (_, row) => <Button type="link" onClick={() => navigate(destination(row))}>{row.stage === "SUCCEEDED" ? "查看详情" : row.capabilities.can_create || row.capabilities.can_edit || row.capabilities.can_requote ? "提交项目报价" : row.capabilities.can_review ? "审核报价" : "查看详情"}</Button> },
       ]} />
     </div>}

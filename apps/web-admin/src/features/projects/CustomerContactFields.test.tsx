@@ -116,3 +116,28 @@ it("retains explicitly cleared values when normalizing an old application snapsh
   });
   expect(customerContactValues({ customer_manager: "旧经理" })).toEqual(values);
 });
+
+it("displays saved contact names instead of raw numeric IDs when company is not yet selected", () => {
+  render(
+    <Form
+      initialValues={{
+        customer_id: 7,
+        company_id: null,
+        customer_poc_ids: [14],
+        customer_pm_ids: [],
+        resource_bp_ids: [],
+      }}
+    >
+      <CustomerContactFields
+        editable
+        snapshot={{
+          customer_id: 7,
+          customer_poc: [{ id: 14, name: "张联系人" }],
+        }}
+      />
+    </Form>,
+  );
+  expect(screen.getByDisplayValue("张联系人")).toBeDisabled();
+  expect(screen.queryByDisplayValue("14")).not.toBeInTheDocument();
+  expect(screen.getAllByPlaceholderText("需先选择公司主体后填写")).toHaveLength(3);
+});

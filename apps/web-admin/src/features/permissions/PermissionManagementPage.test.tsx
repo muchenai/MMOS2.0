@@ -57,8 +57,8 @@ it("defaults synced role permission scopes to all with self fallback and preserv
   const roleCatalog = [...catalog, selfOnly];
   const role = { id: 3, name: "原角色", description: "", is_active: true, permission_codes: [catalog[0].code], version: 1 };
   render(<AppProviders><PermissionEditor initial={{ kind: "role", ...role, reason: "加权限", effect: "allow", include_descendants: false, target_type: "person" }} data={{ ...base, roles: [role], catalog: roleCatalog }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  expect(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" })).not.toBeChecked();
-  fireEvent.click(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" }));
+  expect(screen.getByRole("checkbox", { name: "同步权限及数据范围变更到已有授权" })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: "同步权限及数据范围变更到已有授权" }));
   fireEvent.click(screen.getByRole("button", { name: "添加权限" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "编辑本人项目" }));
   fireEvent.click(screen.getByRole("button", { name: "加入待保存配置" }));
@@ -83,7 +83,7 @@ it("defaults synced role permission scopes to all with self fallback and preserv
       ],
     }),
   })));
-  fireEvent.click(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "同步权限及数据范围变更到已有授权" }));
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(post).toHaveBeenLastCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ sync_existing_bindings: false, sync_scopes: [] }) })));
 });
@@ -118,13 +118,16 @@ it("allows syncing existing role permission scopes and filtering sync_binding_id
       />
     </AppProviders>,
   );
-  fireEvent.click(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "同步权限及数据范围变更到已有授权" }));
   // Attempting preview with empty sync_scopes shows validation error
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
   expect(await screen.findByText("请至少选择一项需要同步数据范围的权限。")).toBeInTheDocument();
 
-  // Select existing permission to sync and apply bulk scope "本人 / 本人负责"
-  await pick("选择要同步范围的已有角色权限", "查看本人项目（annotation.view_project）");
+  // Select existing permission to sync (without exposing raw English permission code) and apply bulk scope "本人 / 本人负责"
+  await pick("选择要同步范围的已有角色权限", "查看本人项目");
+  expect(screen.queryByText("查看本人项目（annotation.view_project）")).not.toBeInTheDocument();
+  expect(within(screen.getAllByRole("table")[0]).queryByText("annotation.view_project")).not.toBeInTheDocument();
+  expect(screen.getByText("全部（2）")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "设为本人 / 本人负责" }));
   await pick("指定同步授权对象", "何雪 (#52)");
 
@@ -447,7 +450,7 @@ it("adds a located permission to a role with opt-in prerequisites and syncs exis
   expect(prerequisite).toBeChecked();
   fireEvent.click(dialog.getByRole("button", { name: "下一步：同步范围并预览" }));
   const editor = within(await screen.findByRole("dialog", { name: "角色配置" }));
-  expect(editor.getByRole("checkbox", { name: "同步新增权限到已有授权" })).toBeChecked();
+  expect(editor.getByRole("checkbox", { name: "同步权限及数据范围变更到已有授权" })).toBeChecked();
   expect(editor.getByText(/将为该角色已有的 1 条有效授权补充/)).toBeInTheDocument();
   // Both newly added permissions default to "全部"; narrowing one to "本人 / 本人负责" keeps the other as "全部".
   await pick("查看本人项目同步数据范围", "本人 / 本人负责");
@@ -917,4 +920,57 @@ it("defers PersonSelect people-options fetches until opened and auto-folds large
       expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 50 } } }),
     ),
   );
+  // AUTH-02: sticky modal footer holds action buttons and no external prev/next person buttons exist.
+  const modalFooter = document.querySelector(".ant-modal-footer");
+  expect(modalFooter).not.toBeNull();
+  expect(within(modalFooter as HTMLElement).getByRole("button", { name: "预览影响" })).toBeInTheDocument();
+  expect(within(modalFooter as HTMLElement).getByRole("button", { name: "确认保存配置" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "上一页人员" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "下一页人员" })).not.toBeInTheDocument();
+});
+
+it("AUTH-03 & AUTH-04: syncs role-config URL query for breadcrumb and shows readable object_label in history", async () => {
+  window.history.replaceState(null, "", "/permissions");
+  get.mockImplementation((path: string) => {
+    if (path === "/api/v1/iam/authorization/events") {
+      return Promise.resolve(ok({
+        count: 1,
+        items: [{
+          id: 1,
+          revision: 5,
+          actor_id: 1,
+          actor_name: "管理员",
+          action: "authorization.changed",
+          object_type: "authorization",
+          object_id: "16592",
+          object_label: "王核验 · 项目复核",
+          reason: "调整授权范围",
+          before: {},
+          after: {},
+          created_at: "2026-12-24T01:00:00Z",
+        }],
+      }));
+    }
+    return Promise.resolve(ok({
+      ...base,
+      roles: [{ id: 1, name: "项目查看", description: "", is_active: true, version: 1, permission_codes: ["annotation.view_project"] }],
+    }));
+  });
+  render(
+    <AppProviders>
+      <MenuPagesContext.Provider value={menuPagesFixture}>
+        <PermissionManagementPage canManage />
+      </MenuPagesContext.Provider>
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: "角色管理" }));
+  fireEvent.click(await screen.findByRole("button", { name: /编\s*辑/ }));
+  expect(window.location.search).toContain("view=role-config");
+  fireEvent.click(screen.getByRole("button", { name: "返回角色列表" }));
+  expect(window.location.search).not.toContain("view=role-config");
+
+  fireEvent.click(screen.getByRole("tab", { name: "变更记录" }));
+  expect(await screen.findByRole("columnheader", { name: "变更对象" })).toBeInTheDocument();
+  expect(await screen.findByText("王核验 · 项目复核")).toBeInTheDocument();
+  expect(screen.queryByText("16592")).not.toBeInTheDocument();
 });

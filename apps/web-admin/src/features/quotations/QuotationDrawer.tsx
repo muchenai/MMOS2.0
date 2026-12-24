@@ -11,6 +11,7 @@ import { safeLink } from "../projects/fieldDefinitions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { formatUnitPrice } from "../../shared/presentation/formatUnitPrice";
 import { refreshTodos } from "../todos/api";
 import { quotationApi, type Quote } from "./api";
 import { QuotationForm } from "./QuotationForm";
@@ -65,7 +66,7 @@ export function QuotationReadOnly({ quote, compact = false }: { quote: Quote; co
     {!compact && <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2 }} items={[
       { key: "round", label: "报价轮次", children: `第 ${quote.round} 轮` },
       { key: "status", label: "报价状态", children: <EnumTag domain="quotation" value={quote.status} /> },
-      { key: "price", label: quote.source_type === "SUBPROJECT" && quote.status === "SUCCEEDED" ? "当前生效单价（CNY）" : "单价（CNY）", children: quote.unit_price ?? "—" },
+      { key: "price", label: quote.source_type === "SUBPROJECT" && quote.status === "SUCCEEDED" ? "当前生效单价（CNY）" : "单价（CNY）", children: formatUnitPrice(quote.unit_price) },
       { key: "pricing", label: "计价方式", children: quote.pricing_method || "—" },
     ]} />}
     <section className="stage-detail-section">
@@ -126,7 +127,7 @@ function Content({ projectId, onChanged, navigate }: { projectId: number; onChan
   </>;
   const history = <section className="stage-detail-section">
     <Table<Schema["QuotationHistoryOut"]> size="small" rowKey="id" pagination={false} scroll={{ x: 600 }} dataSource={context.history} columns={[
-      { title: "报价标识", dataIndex: "id" }, { title: "轮次", dataIndex: "round" }, { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="quotation" value={value} /> }, { title: "计价方式", dataIndex: "pricing_method" }, { title: "单价（CNY）", dataIndex: "unit_price" }, { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
+      { title: "报价版本", key: "version_label", render: (_, row) => `第 ${row.round} 轮` }, { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="quotation" value={value} /> }, { title: "计价方式", dataIndex: "pricing_method" }, { title: "单价（CNY）", dataIndex: "unit_price", render: (value: string | null) => formatUnitPrice(value) }, { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
       { title: "操作", render: (_, row) => <Button type="link" onClick={() => setHistoryId(row.id)}>查看历史</Button> },
     ]} />
     {historyId && <section className="quotation-history-detail" aria-label="历史报价详情"><Space><Typography.Title level={5}>历史报价详情</Typography.Title><Button onClick={() => setHistoryId(null)}>收起历史</Button></Space><HistoricQuote key={historyId} id={historyId} onDenied={state.deny} /></section>}
@@ -142,11 +143,11 @@ function Content({ projectId, onChanged, navigate }: { projectId: number; onChan
       <Space wrap><span>报价状态</span><EnumTag domain="quotation" value={quote?.status ?? "WAITING_QUOTE"} />
         {quote && <><span>项目状态</span><EnumTag domain="project" value={project.status} /></>}</Space>
       <dl className="stage-detail-facts">
-        <div><dt>{quote?.source_type === "SUBPROJECT" && quote.status === "SUCCEEDED" ? "当前生效单价（CNY）" : "单价（CNY）"}</dt><dd>{quote?.unit_price ?? "—"}</dd></div>
+        <div><dt>{quote?.source_type === "SUBPROJECT" && quote.status === "SUCCEEDED" ? "当前生效单价（CNY）" : "单价（CNY）"}</dt><dd>{formatUnitPrice(quote?.unit_price)}</dd></div>
         <div><dt>计价方式</dt><dd>{quote?.pricing_method || "—"}</dd></div>
         <div><dt>已提交报价</dt><dd>{quote?.submitted_round_count ?? 0} 次</dd></div>
       </dl>
-      <div className="quotation-detail-reference"><span>报价标识：<span>{quote?.quote_id ?? "提交后生成"}</span></span>{quote?.submitted_at && <span>提交时间：{formatDateTime(quote.submitted_at)}</span>}</div>
+      <div className="quotation-detail-reference"><span>报价版本：<span>{quote ? `第 ${quote.round} 轮 · V${quote.version}` : "提交后生成"}</span></span>{quote?.submitted_at && <span>提交时间：{formatDateTime(quote.submitted_at)}</span>}</div>
     </section>
     {context.blocked_reason && (!quote || ["DRAFT", "RETURNED"].includes(quote.status)) && <Alert type="info" showIcon title={context.blocked_reason} />}
     <section className="stage-detail-tabs" aria-label="报价资料">

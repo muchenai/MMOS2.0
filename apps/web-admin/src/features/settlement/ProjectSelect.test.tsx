@@ -18,6 +18,9 @@ it("offers only creation candidates when starting acceptance", async () => {
   fireEvent.mouseDown(screen.getByRole("combobox"));
   expect(await screen.findByText("可验收项目")).toBeInTheDocument();
   expect(screen.queryByText(/已结束项目/)).not.toBeInTheDocument();
+  // PRJ-20: no stray external prev/next pagination buttons for single-page acceptance selector.
+  expect(screen.queryByRole("button", { name: "上一页" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "下一页" })).not.toBeInTheDocument();
 });
 
 it("retains ended projects in the historical filter", async () => {

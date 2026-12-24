@@ -773,7 +773,7 @@ def todos(
     if handler:
         rows = rows.filter(progress__handled_by_name__icontains=handler)
     if result:
-        rows = rows.filter(status=result)
+        rows = rows.filter(status__in=progress.result_status_aliases(result))
     if initiator:
         rows = rows.filter(details__snapshot__initiator_name__icontains=initiator)
     when = "handled_at" if tab in ("TEAM_HANDLED", "HANDLED") else "created_at"

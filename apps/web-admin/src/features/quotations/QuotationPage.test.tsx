@@ -64,7 +64,9 @@ it("shows the effective child quote and permitted revision entry without first-r
   const navigate = vi.fn();
   render(<AppProviders><QuotationPage path="/quotations/12" navigate={navigate} /></AppProviders>);
   expect(await screen.findByText("当前生效单价（CNY）")).toBeVisible();
-  expect(screen.getByText("3.500000", { exact: true })).toBeVisible();
+  expect(screen.getByText("3.50", { exact: true })).toBeVisible();
+  expect(screen.queryByText("3.500000")).not.toBeInTheDocument();
+  expect(screen.queryByText(/报价标识/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "修改报价" }));
   expect(navigate).toHaveBeenCalledWith("/quotations/12/amend");
   expect(screen.queryByRole("button", { name: "提交项目报价" })).not.toBeInTheDocument();
@@ -535,17 +537,19 @@ it("renders the dedicated quotation list columns and empty state", async () => {
 
 it("formats trailing zero unit prices cleanly on the quotation list while preserving precision", async () => {
   get.mockResolvedValue(ok({
-    count: 2,
+    count: 3,
     summary: {},
     items: [
       { ...row, project_id: 12, unit_price: "234.000000" },
       { ...row, project_id: 13, project_code: "P-13", unit_price: "0.123456" },
+      { ...row, project_id: 14, project_code: "P-14", is_deferred: true, unit_price: null },
     ],
   }));
   mount("/quotations");
   expect(await screen.findByText("234.00")).toBeInTheDocument();
   expect(screen.getByText("0.123456")).toBeInTheDocument();
   expect(screen.queryByText("234.000000")).not.toBeInTheDocument();
+  expect(screen.getByText("先启动待补报价").closest(".erp-value-tag")).not.toBeNull();
 });
 
 it("persists QuotationDetailPage activeTab across remount and clears QuotationList filters", async () => {
