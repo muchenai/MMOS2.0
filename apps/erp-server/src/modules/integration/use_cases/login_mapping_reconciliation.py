@@ -1,7 +1,12 @@
-"""Read-only check: login-app FeishuIdentity rows versus the linked person's mapping.
+"""Read-only check: login-app FeishuIdentity rows versus person mappings.
 
 Until FeishuIdentity is retired, the same identifiers live in both tables. This reports
-how far they drift apart. It returns counts and internal person IDs only.
+how far they drift apart, in two passes:
+- identity-driven: each active login identity against its linked person's mapping;
+- mapping-driven: each login-app mapping through the store's own identity validation,
+  so anything the store would refuse to write over (including inactive or unlinked
+  identities) is reported too.
+It returns counts and internal person IDs only.
 """
 
 from collections import Counter
@@ -11,6 +16,7 @@ from django.conf import settings
 from modules.iam.models import FeishuIdentity, UserPersonLink
 
 from ..models import FeishuPersonMapping
+from .person_mapping_store import PersonMappingConflict, validate_person_mapping_identity
 
 # (FeishuIdentity field, FeishuPersonMapping field, compared name)
 _EXACT = (("open_id", "open_id", "open_id"), ("employee_no", "employee_no_snapshot", "employee_no"))
@@ -74,10 +80,20 @@ def reconcile_login_mappings(*, sample_limit=20):
                 note(f"{name}_missing_on_mapping", person_id)
             elif right and not left:
                 note(f"{name}_missing_on_identity", person_id)
-    differences = {key: value for key, value in counts.items() if key.endswith("_differs")}
+    # A mapping row carries app_id and tenant, so it can stand in for the sync config.
+    for row in FeishuPersonMapping.objects.filter(app_id=app_id).select_related("tenant", "person"):
+        counts["login_mappings"] += 1
+        data = {"open_id": row.open_id, "user_id": row.user_id, "union_id": row.union_id}
+        try:
+            validate_person_mapping_identity(row, row.person, data)
+        except PersonMappingConflict as exc:
+            note(f"store_rejects_{exc.code}", row.person_id)
+    inconsistent = [
+        key for key in counts if key.endswith("_differs") or key.startswith("store_rejects_")
+    ]
     return {
         "login_app_configured": True,
         "counts": dict(sorted(counts.items())),
-        "consistent": not differences,
+        "consistent": not inconsistent,
         "sample_person_ids": {key: value for key, value in sorted(samples.items()) if value},
     }

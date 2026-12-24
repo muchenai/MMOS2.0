@@ -292,3 +292,86 @@ def test_historical_source_rejects_unverified_records(
 )
 def test_extract_employment_type_maps_intern_to_full_time_as_full_time(raw_value, expected):
     assert historical_person_source._extract_employment_type({"用工类型": raw_value}) == expected
+
+
+def test_historical_apply_still_records_person_when_mapping_link_conflicts(
+    _admin_client, roster, settings, monkeypatch, caplog
+):
+    """A login identity that disagrees with the source account skips only the mapping."""
+    import logging
+
+    from modules.iam.models import FeishuIdentity, User
+
+    _configure_source(settings)
+    tenant = FeishuTenant.objects.create(tenant_key="tenant-historical-test", name="测试租户")
+    FeishuSyncConfig.objects.create(
+        app_id="cli_hr_test", tenant=tenant, company=roster.company, read_enabled=True
+    )
+    monkeypatch.setattr(
+        historical_person_source,
+        "read_personnel_record",
+        lambda employee_no, **kwargs: {
+            "source_record_id": "recHist902",
+            "fields": {
+                "员工编号": employee_no,
+                "姓名": "历史在职老员工",
+                "入职日期": "2023-05-08",
+                "用工类型": "全职",
+                "在职状态": "在职",
+                "飞书账号": [{"id": "ou_hist_902", "name": "历史在职老员工"}],
+            },
+            "mapped_fields": 108,
+        },
+    )
+    monkeypatch.setattr(
+        historical_person_source,
+        "_verify_contact",
+        lambda user_id, **kwargs: (
+            {"open_id": "ou_hist_902", "user_id": "uid_hist_902", "employee_no": "MCE00000902"},
+            "cli_hr_test",
+        ),
+    )
+    FeishuIdentity.objects.create(
+        user=User.objects.create(username="hist-earlier-login"),
+        app_id="cli_hr_test",
+        tenant_key="tenant-historical-test",
+        open_id="ou_login_elsewhere",
+        employee_no="MCE00000902",
+    )
+    check = _admin_client.get("/api/v1/hr/historical-person-check", {"employee_no": "MCE00000902"})
+    assert check.status_code == 200, check.content
+    evidence = check.json()["source_evidence"]
+    form_data = {
+        "employee_no": "MCE00000902",
+        "name": "历史在职老员工",
+        "employment_type": "FULL_TIME",
+        "company_id": roster.company.pk,
+        "department_id": roster.first.pk,
+        "position_id": roster.position.pk,
+        "hire_date": "2023-05-08",
+        "assignment_date": "2023-05-08",
+        "source_reference": evidence["source_reference"],
+        "account_evidence_reference": evidence["account_evidence_reference"],
+        "confirmed_prelaunch_employment": True,
+    }
+    preview = _admin_client.post(
+        "/api/v1/hr/historical-people/preview", form_data, content_type="application/json"
+    )
+    assert preview.status_code == 200, preview.content
+    caplog.set_level(logging.WARNING, logger=historical_person_source.__name__)
+
+    applied = _admin_client.post(
+        "/api/v1/hr/historical-people",
+        {**form_data, "preview_token": preview.json()["preview_token"]},
+        content_type="application/json",
+    )
+
+    assert applied.status_code == 200, applied.content
+    result = applied.json()
+    person = Person.objects.get(pk=result["person_id"])
+    assert EmploymentAssignment.objects.filter(pk=result["assignment_id"], person=person).exists()
+    assert BusinessOperation.objects.filter(
+        action="person.historical_imported", object_id=person.pk
+    ).exists()
+    assert not FeishuPersonMapping.objects.filter(person=person).exists()
+    assert "reason=identity_mismatch" in caplog.text

@@ -13,6 +13,7 @@ from modules.organization import services as organization
 
 from ..models import FeishuPersonMapping, FeishuSyncConfig
 from .person_mapping_store import (
+    IDENTITY_CONFLICT_CODES,
     PersonMappingConflict,
     upsert_person_mapping,
     validate_person_mapping_identity,
@@ -20,17 +21,15 @@ from .person_mapping_store import (
 
 logger = logging.getLogger(__name__)
 _NON_WHITESPACE = re.compile(r"^\S+$")
-# Writer conflict codes mapped back to this module's existing result reasons.
-_WRITE_CONFLICT_REASONS = {
-    "identity_mismatch": "identity_validation_conflict",
-    "stable_id_mismatch": "identity_validation_conflict",
-    "identity_linked_elsewhere": "identity_validation_conflict",
-    "external_id_occupied": "external_id_occupied",
-}
 
 
 def _write_conflict_reason(exc):
-    return _WRITE_CONFLICT_REASONS.get(exc.code, "mapping_invalid")
+    """Map writer conflict codes back to this module's existing result reasons."""
+    if exc.code in IDENTITY_CONFLICT_CODES:
+        return "identity_validation_conflict"
+    if exc.code == "external_id_occupied":
+        return "external_id_occupied"
+    return "mapping_invalid"
 
 
 @dataclass(frozen=True)

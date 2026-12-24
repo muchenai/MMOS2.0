@@ -1,4 +1,4 @@
-"""Single FeishuPersonMapping writer, historical link through it, and login drift report."""
+"""Single FeishuPersonMapping writer, its callers, and the login drift report."""
 
 import ast
 import json
@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from django.core.management import call_command
+from django.db import connection
 
 from modules.audit.models import BusinessOperation
 from modules.iam.models import FeishuIdentity, User, UserPersonLink
@@ -16,6 +17,10 @@ from modules.integration.models import FeishuPersonMapping
 from modules.integration.tests.test_sso_person_mapping import (
     _create_internal_person,
     _setup_company_and_sync,
+)
+from modules.integration.use_cases.person_mapping_store import (
+    PersonMappingConflict,
+    upsert_person_mapping,
 )
 
 pytestmark = pytest.mark.django_db
@@ -47,8 +52,30 @@ def _login_identity(person, open_id, **extra):
     return user
 
 
+def _unlinked_identity(username, open_id, employee_no, **extra):
+    return FeishuIdentity.objects.create(
+        user=User.objects.create(username=username),
+        app_id=APP,
+        tenant_key=TENANT,
+        open_id=open_id,
+        employee_no=employee_no,
+        **extra,
+    )
+
+
+def _mapping(env, person, open_id, **ids):
+    return FeishuPersonMapping.objects.create(
+        app_id=APP,
+        tenant=env.tenant,
+        person=person,
+        open_id=open_id,
+        employee_no_snapshot=person.employee_no,
+        **ids,
+    )
+
+
 def _upsert(actor, env, person, open_id, *, expected_version=None, **ids):
-    return services.upsert_person_mapping(
+    return upsert_person_mapping(
         actor,
         env.sync,
         person,
@@ -71,19 +98,15 @@ def test_upsert_creates_replaces_and_audits_with_optimistic_version(env, actor):
     row = _upsert(actor, env, person, "ou_store_1b", expected_version=1, union_id="on_1")
     row.refresh_from_db()
     assert (row.version, row.open_id, row.user_id, row.union_id) == (2, "ou_store_1b", None, "on_1")
-    assert (
-        BusinessOperation.objects.filter(
-            object_type="feishu_person_mapping", object_id=row.pk
-        ).count()
-        == 2
-    )
+    audits = BusinessOperation.objects.filter(object_type="feishu_person_mapping", object_id=row.pk)
+    assert audits.count() == 2
 
-    with pytest.raises(services.PersonMappingConflict) as stale:
+    with pytest.raises(PersonMappingConflict) as stale:
         _upsert(actor, env, person, "ou_store_1c", expected_version=1)
     assert (stale.value.status_code, stale.value.code) == (409, "mapping_changed")
 
     other = _create_internal_person(env, employee_no="MCS0002")
-    with pytest.raises(services.PersonMappingConflict) as missing:
+    with pytest.raises(PersonMappingConflict) as missing:
         _upsert(actor, env, other, "ou_store_2", expected_version=3)
     assert missing.value.code == "mapping_missing"
     assert not FeishuPersonMapping.objects.filter(person=other).exists()
@@ -93,10 +116,10 @@ def test_upsert_enforces_login_identity_and_occupied_ids(env, actor):
     bound = _create_internal_person(env, employee_no="MCS0011")
     _login_identity(bound, "ou_login_11", feishu_user_id="uid_11")
 
-    with pytest.raises(services.PersonMappingConflict) as mismatch:
+    with pytest.raises(PersonMappingConflict) as mismatch:
         _upsert(actor, env, bound, "ou_not_the_login")
     assert (mismatch.value.status_code, mismatch.value.code) == (409, "identity_mismatch")
-    with pytest.raises(services.PersonMappingConflict) as stable:
+    with pytest.raises(PersonMappingConflict) as stable:
         _upsert(actor, env, bound, "ou_login_11", user_id="uid_other")
     assert stable.value.code == "stable_id_mismatch"
     assert _upsert(actor, env, bound, "ou_login_11", user_id="uid_11").version == 1
@@ -104,11 +127,30 @@ def test_upsert_enforces_login_identity_and_occupied_ids(env, actor):
     free = _create_internal_person(env, employee_no="MCS0012")
     _upsert(actor, env, free, "ou_free_12")
     rival = _create_internal_person(env, employee_no="MCS0013")
-    with pytest.raises(services.PersonMappingConflict) as occupied:
+    with pytest.raises(PersonMappingConflict) as occupied:
         _upsert(actor, env, rival, "ou_free_12")
     assert (occupied.value.status_code, occupied.value.code) == (409, "external_id_occupied")
     # The failed insert rolled back to its savepoint; the outer transaction stays usable.
     assert not FeishuPersonMapping.objects.filter(person=rival).exists()
+
+
+def test_sso_fill_is_refused_when_stored_user_id_belongs_to_another_login(env):
+    """The store validates the merged row, so a stored user_id claimed by another login
+    identity now blocks the SSO fill instead of being carried forward."""
+    person = _create_internal_person(env, employee_no="MCS0051")
+    _login_identity(person, "ou_51", union_id="on_51")
+    mapping = _mapping(env, person, "ou_51", user_id="uid_shared")
+    _unlinked_identity("rival-52", "ou_52", "MCS0052", feishu_user_id="uid_shared")
+
+    result = services.sync_person_mapping_from_sso(person.pk)
+
+    assert (result.status, result.reason, result.mapping_id) == (
+        "conflict",
+        "identity_validation_conflict",
+        mapping.pk,
+    )
+    mapping.refresh_from_db()
+    assert (mapping.version, mapping.union_id) == (1, None)
 
 
 def test_historical_link_is_written_through_the_store(env, actor, settings):
@@ -148,40 +190,39 @@ def test_historical_link_skips_login_identity_conflict_without_leaking_ids(
     assert "ou_other_31" not in caplog.text and "ou_login_31" not in caplog.text
 
 
-def test_reconcile_login_mappings_reports_drift_and_command_is_read_only_json(env, settings):
-    settings.FEISHU_CLIENT_ID = APP
+def test_reconcile_login_mappings_reports_drift_and_store_rejections(env):
     same = _create_internal_person(env, employee_no="MCS0041")
     _login_identity(same, "ou_41", union_id="on_41")
+    _mapping(env, same, "ou_41", union_id="on_41")
     drift = _create_internal_person(env, employee_no="MCS0042")
     _login_identity(drift, "ou_42", union_id="on_42")
+    _mapping(env, drift, "ou_42", union_id="on_x")
     unmapped = _create_internal_person(env, employee_no="MCS0043")
     _login_identity(unmapped, "ou_43")
-    loose = User.objects.create(username="no-person")
-    FeishuIdentity.objects.create(
-        user=loose, app_id=APP, tenant_key=TENANT, open_id="ou_44", employee_no="MCS0044"
-    )
-    for person, open_id, union_id in ((same, "ou_41", "on_41"), (drift, "ou_42", "on_x")):
-        FeishuPersonMapping.objects.create(
-            app_id=APP,
-            tenant=env.tenant,
-            person=person,
-            open_id=open_id,
-            union_id=union_id,
-            employee_no_snapshot=person.employee_no,
-        )
+    _unlinked_identity("no-person", "ou_44", "MCS0044")
+    # An unlinked login identity holds this person's employee number with another open_id:
+    # the store would refuse any write, although no identity is linked to the person.
+    shadow = _create_internal_person(env, employee_no="MCS0045")
+    _mapping(env, shadow, "ou_45")
+    _unlinked_identity("shadow-login", "ou_45x", "MCS0045")
 
     report = services.reconcile_login_mappings()
 
     assert report["counts"] == {
-        "active_identities": 4,
-        "identity_without_person_link": 1,
+        "active_identities": 5,
+        "identity_without_person_link": 2,
         "linked_without_login_mapping": 1,
+        "login_mappings": 3,
         "paired": 2,
+        "store_rejects_identity_mismatch": 1,
+        "store_rejects_stable_id_mismatch": 1,
         "union_id_differs": 1,
     }
     assert report["consistent"] is False
     assert report["sample_person_ids"] == {
         "linked_without_login_mapping": [unmapped.pk],
+        "store_rejects_identity_mismatch": [shadow.pk],
+        "store_rejects_stable_id_mismatch": [drift.pk],
         "union_id_differs": [drift.pk],
     }
     out = StringIO()
@@ -190,36 +231,157 @@ def test_reconcile_login_mappings_reports_drift_and_command_is_read_only_json(en
     assert "ou_4" not in out.getvalue()
 
 
+def test_reconcile_reports_consistent_data_as_consistent(env):
+    person = _create_internal_person(env, employee_no="MCS0061")
+    _login_identity(person, "ou_61", feishu_user_id="uid_61")
+    _mapping(env, person, "ou_61", user_id="uid_61")
+
+    report = services.reconcile_login_mappings()
+
+    assert report["consistent"] is True
+    assert report["counts"] == {"active_identities": 1, "login_mappings": 1, "paired": 1}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_check_command_runs_in_a_read_only_transaction(monkeypatch):
+    from modules.integration.management.commands import check_feishu_login_mappings as command
+
+    def probe(**_kwargs):
+        with connection.cursor() as cursor:
+            cursor.execute("SHOW transaction_read_only")
+            return {"transaction_read_only": cursor.fetchone()[0]}
+
+    monkeypatch.setattr(command, "reconcile_login_mappings", probe)
+    out = StringIO()
+    call_command("check_feishu_login_mappings", stdout=out)
+    assert json.loads(out.getvalue()) == {"transaction_read_only": "on"}
+
+
+# --- Static guard: FeishuPersonMapping rows are written only by person_mapping_store ---
+
 WRITE_METHODS = {
     "bulk_create",
     "bulk_update",
     "create",
     "delete",
     "get_or_create",
+    "save",
     "update",
     "update_or_create",
 }
+# Model name, related managers (Person.feishu_mappings, FeishuTenant.person_mappings) and the
+# person_mapping foreign keys. Position mappings also use "feishu_mappings"; no module writes
+# through that manager today.
+MAPPING_ATTRIBUTES = {"FeishuPersonMapping", "feishu_mappings", "person_mappings", "person_mapping"}
 
 
-def _rooted_at_mapping(node):
+def _rooted_at_mapping(node, tracked):
     while True:
         if isinstance(node, ast.Attribute):
-            if node.attr == "person_mappings":
+            if node.attr in MAPPING_ATTRIBUTES:
                 return True
             node = node.value
         elif isinstance(node, ast.Call):
             node = node.func
         elif isinstance(node, ast.Subscript):
             node = node.value
+        elif isinstance(node, ast.Name):
+            return node.id == "FeishuPersonMapping" or node.id in tracked
         else:
-            return isinstance(node, ast.Name) and node.id == "FeishuPersonMapping"
+            return False
+
+
+def _bound_names(target):
+    if isinstance(target, ast.Name):
+        yield target.id
+    elif isinstance(target, (ast.Tuple, ast.List)):
+        for element in target.elts:
+            yield from _bound_names(element)
+
+
+def _tracked_names(scope):
+    """Names bound inside the scope to an expression rooted at the mapping model."""
+    tracked = set()
+    while True:
+        known = len(tracked)
+        for node in ast.walk(scope):
+            if isinstance(node, ast.Assign):
+                pairs = [(target, node.value) for target in node.targets]
+            elif isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
+                pairs = [(node.target, node.value)]
+            elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+                pairs = [(node.target, node.iter)]
+            elif isinstance(node, ast.withitem) and node.optional_vars is not None:
+                pairs = [(node.optional_vars, node.context_expr)]
+            else:
+                continue
+            for target, value in pairs:
+                if _rooted_at_mapping(value, tracked):
+                    tracked.update(_bound_names(target))
+        if len(tracked) == known:
+            return tracked
+
+
+def _mapping_writes(tree):
+    found = set()
+    functions = [
+        n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    for scope in [tree, *functions]:
+        tracked = set() if scope is tree else _tracked_names(scope)
+        for node in ast.walk(scope):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if (isinstance(func, ast.Name) and func.id == "FeishuPersonMapping") or (
+                isinstance(func, ast.Attribute) and func.attr == "FeishuPersonMapping"
+            ):
+                found.add((node.lineno, "constructor"))
+            elif (
+                isinstance(func, ast.Attribute)
+                and func.attr in WRITE_METHODS
+                and _rooted_at_mapping(func.value, tracked)
+            ):
+                found.add((node.lineno, func.attr))
+    return sorted(found)
+
+
+def test_guard_scanner_finds_every_write_shape_and_ignores_reads():
+    writes = """
+def writes(person):
+    row = FeishuPersonMapping.objects.get(pk=1)
+    row.user_id = "x"
+    row.save()
+    rows = FeishuPersonMapping.objects.filter(person=person)
+    rows.update(user_id=None)
+    for item in FeishuPersonMapping.objects.all():
+        item.delete()
+    models.FeishuPersonMapping(app_id="a")
+    person.feishu_mappings.create(open_id="b")
+    FeishuPersonMapping.objects.bulk_create([])
+"""
+    reads = """
+def reads(person):
+    row = FeishuPersonMapping.objects.filter(person=person).first()
+    other = FeishuSyncConfig.objects.get(pk=1)
+    other.save()
+    return list(FeishuPersonMapping.objects.values_list("pk", flat=True)), row.open_id
+"""
+    assert [kind for _, kind in _mapping_writes(ast.parse(writes))] == [
+        "save",
+        "update",
+        "delete",
+        "constructor",
+        "create",
+        "bulk_create",
+    ]
+    assert _mapping_writes(ast.parse(reads)) == []
 
 
 def test_feishu_person_mapping_rows_are_written_only_by_the_store():
     modules = Path(__file__).resolve().parents[2]
     store = modules / "integration" / "use_cases" / "person_mapping_store.py"
-    offences = []
-    scanned = 0
+    offences, scanned = [], 0
     for path in sorted(modules.rglob("*.py")):
         relative = path.relative_to(modules)
         if path == store or {"tests", "migrations"} & set(relative.parts):
@@ -227,17 +389,7 @@ def test_feishu_person_mapping_rows_are_written_only_by_the_store():
         if path.name.startswith("test_"):
             continue
         scanned += 1
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not isinstance(node, ast.Call):
-                continue
-            func = node.func
-            if isinstance(func, ast.Name) and func.id == "FeishuPersonMapping":
-                offences.append(f"{relative}:{node.lineno} constructor")
-            elif (
-                isinstance(func, ast.Attribute)
-                and func.attr in WRITE_METHODS
-                and _rooted_at_mapping(func.value)
-            ):
-                offences.append(f"{relative}:{node.lineno} {func.attr}")
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        offences += [f"{relative}:{line} {kind}" for line, kind in _mapping_writes(tree)]
     assert scanned > 100
     assert offences == []

@@ -148,7 +148,6 @@ from .use_cases.person_link_access import (
     person_link_status,
     verified_hr_account_person_ids,
 )
-from .use_cases.person_mapping_store import PersonMappingConflict, upsert_person_mapping
 from .use_cases.personal_attendance import (
     can_refresh_personal_attendance,
     clocked_person_days,
@@ -274,8 +273,6 @@ __all__ = [
     "SsoMappingSyncResult",
     "sync_person_mapping_from_sso",
     "backfill_person_mappings_from_sso",
-    "PersonMappingConflict",
-    "upsert_person_mapping",
     "reconcile_login_mappings",
     "approval_display_detail",
     "approval_display_page",

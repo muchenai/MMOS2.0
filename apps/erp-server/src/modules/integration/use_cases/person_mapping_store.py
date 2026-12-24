@@ -26,6 +26,12 @@ class PersonMappingConflict(HttpError):
         self.code = code
 
 
+# Codes raised when the mapping disagrees with an existing same-app login identity.
+IDENTITY_CONFLICT_CODES = frozenset(
+    {"identity_mismatch", "stable_id_mismatch", "identity_linked_elsewhere"}
+)
+
+
 def person_mapping_audit_snapshot(row):
     identifiers = dict(
         open_id=row.open_id,
@@ -81,6 +87,7 @@ def validate_person_mapping_identity(config, person, data):
         raise PersonMappingConflict(409, "现有登录身份已关联其他人员", "identity_linked_elsewhere")
 
 
+@transaction.atomic
 def upsert_person_mapping(
     actor,
     config,
@@ -93,7 +100,11 @@ def upsert_person_mapping(
     action="feishu_mapping.saved",
     reason="",
 ):
-    """Create (expected_version=None) or replace the person's mapping for config's app/tenant."""
+    """Create (expected_version=None) or replace the person's mapping for config's app/tenant.
+
+    Runs in its own savepoint, so a caller that catches PersonMappingConflict keeps a usable
+    transaction and nothing from the failed attempt remains.
+    """
     data = {"open_id": open_id, "user_id": user_id, "union_id": union_id}
     validate_person_mapping_identity(config, person, data)
     row = (

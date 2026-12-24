@@ -10,7 +10,11 @@ from modules.organization.services import lock_structure_mutation
 from ..feishu.apps import business_app
 from ..feishu.contact_client import FeishuContactClient
 from ..models import FeishuPersonMapping, FeishuSyncConfig
-from .person_mapping_store import PersonMappingConflict, upsert_person_mapping
+from .person_mapping_store import (
+    IDENTITY_CONFLICT_CODES,
+    PersonMappingConflict,
+    upsert_person_mapping,
+)
 from .sync_access import current_configs, full_scope, object_scope, sync_context
 
 
@@ -172,6 +176,9 @@ def prepare_hr_application(actor, *, source_config_id, apply=False, client=None)
                     union_id=values["union_id"],
                     expected_version=None,
                 )
-            except PersonMappingConflict:
+            except PersonMappingConflict as exc:
+                # HR-app login identities must agree with the new mapping, as everywhere else.
+                if exc.code in IDENTITY_CONFLICT_CODES:
+                    raise ValueError("hr_app_identity_conflict") from None
                 raise ValueError("hr_app_existing_mapping_conflict") from None
         return {**result, "applied": True, "config_id": target.pk}
