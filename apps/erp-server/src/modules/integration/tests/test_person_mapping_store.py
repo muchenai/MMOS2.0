@@ -242,22 +242,57 @@ def test_reconcile_reports_consistent_data_as_consistent(env):
     assert report["counts"] == {"active_identities": 1, "login_mappings": 1, "paired": 1}
 
 
+def test_reconcile_counts_inactive_and_cross_person_conflicts(env):
+    # An inactive login identity still blocks store writes for its employee number.
+    dormant = _create_internal_person(env, employee_no="MCS0071")
+    _mapping(env, dormant, "ou_71")
+    _unlinked_identity("dormant-login", "ou_71x", "MCS0071", is_active=False)
+    # This mapping carries the open_id of another person's login; that person has no mapping.
+    owner = _create_internal_person(env, employee_no="MCS0081")
+    _login_identity(owner, "ou_80")
+    holder = _create_internal_person(env, employee_no="MCS0082")
+    _mapping(env, holder, "ou_80")
+
+    report = services.reconcile_login_mappings()
+
+    assert report["counts"] == {
+        "active_identities": 1,
+        "inactive_identities": 1,
+        "linked_without_login_mapping": 1,
+        "login_mappings": 2,
+        "store_rejects_identity_mismatch": 2,
+    }
+    assert report["consistent"] is False
+    assert report["sample_person_ids"] == {
+        "linked_without_login_mapping": [owner.pk],
+        "store_rejects_identity_mismatch": [dormant.pk, holder.pk],
+    }
+
+
 @pytest.mark.django_db(transaction=True)
-def test_check_command_runs_in_a_read_only_transaction(monkeypatch):
+def test_check_command_runs_in_one_read_only_snapshot(monkeypatch):
     from modules.integration.management.commands import check_feishu_login_mappings as command
 
     def probe(**_kwargs):
         with connection.cursor() as cursor:
             cursor.execute("SHOW transaction_read_only")
-            return {"transaction_read_only": cursor.fetchone()[0]}
+            read_only = cursor.fetchone()[0]
+            cursor.execute("SHOW transaction_isolation")
+            return {"read_only": read_only, "isolation": cursor.fetchone()[0]}
 
     monkeypatch.setattr(command, "reconcile_login_mappings", probe)
     out = StringIO()
     call_command("check_feishu_login_mappings", stdout=out)
-    assert json.loads(out.getvalue()) == {"transaction_read_only": "on"}
+    assert json.loads(out.getvalue()) == {"read_only": "on", "isolation": "repeatable read"}
 
 
 # --- Static guard: FeishuPersonMapping rows are written only by person_mapping_store ---
+#
+# Catches calls rooted at the model name (also module-qualified), at its related managers or
+# FK attributes, and at names a function binds to such expressions. Known blind spots, which
+# need code review instead: rows passed in as parameters or returned by helpers
+# (`for row in _source(config): row.save()`), import aliases, module-level querysets,
+# async ORM calls (`asave`/`acreate`), reverse `.add()`, `getattr`/`type(row)` and raw SQL.
 
 WRITE_METHODS = {
     "bulk_create",
@@ -270,9 +305,16 @@ WRITE_METHODS = {
     "update_or_create",
 }
 # Model name, related managers (Person.feishu_mappings, FeishuTenant.person_mappings) and the
-# person_mapping foreign keys. Position mappings also use "feishu_mappings"; no module writes
-# through that manager today.
-MAPPING_ATTRIBUTES = {"FeishuPersonMapping", "feishu_mappings", "person_mappings", "person_mapping"}
+# foreign keys pointing at it (ApprovalEvidence/ApprovalDisplayMetadata.person_mapping,
+# DirectoryAccountReceipt.mapping). Position mappings also use "feishu_mappings"; no module
+# writes through that manager or calls a write method on a "mapping" attribute today.
+MAPPING_ATTRIBUTES = {
+    "FeishuPersonMapping",
+    "feishu_mappings",
+    "mapping",
+    "person_mapping",
+    "person_mappings",
+}
 
 
 def _rooted_at_mapping(node, tracked):
@@ -359,6 +401,7 @@ def writes(person):
     models.FeishuPersonMapping(app_id="a")
     person.feishu_mappings.create(open_id="b")
     FeishuPersonMapping.objects.bulk_create([])
+    receipt.mapping.save()
 """
     reads = """
 def reads(person):
@@ -374,6 +417,7 @@ def reads(person):
         "constructor",
         "create",
         "bulk_create",
+        "save",
     ]
     assert _mapping_writes(ast.parse(reads)) == []
 

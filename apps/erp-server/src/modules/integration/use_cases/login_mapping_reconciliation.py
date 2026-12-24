@@ -6,7 +6,8 @@ how far they drift apart, in two passes:
 - mapping-driven: each login-app mapping through the store's own identity validation,
   so anything the store would refuse to write over (including inactive or unlinked
   identities) is reported too.
-It returns counts and internal person IDs only.
+It returns counts and internal person IDs only. The mapping-driven pass costs about seven
+small read queries per login-app mapping, so it is meant for manual checks, not hot paths.
 """
 
 from collections import Counter
@@ -52,8 +53,18 @@ def reconcile_login_mappings(*, sample_limit=20):
         if person_id is not None and len(bucket) < sample_limit:
             bucket.append(person_id)
 
-    identities = FeishuIdentity.objects.filter(app_id=app_id).values(
-        "user_id", "tenant_key", "open_id", "feishu_user_id", "union_id", "employee_no", "is_active"
+    identities = (
+        FeishuIdentity.objects.filter(app_id=app_id)
+        .order_by("pk")
+        .values(
+            "user_id",
+            "tenant_key",
+            "open_id",
+            "feishu_user_id",
+            "union_id",
+            "employee_no",
+            "is_active",
+        )
     )
     for identity in identities:
         if not identity["is_active"]:
@@ -81,7 +92,12 @@ def reconcile_login_mappings(*, sample_limit=20):
             elif right and not left:
                 note(f"{name}_missing_on_identity", person_id)
     # A mapping row carries app_id and tenant, so it can stand in for the sync config.
-    for row in FeishuPersonMapping.objects.filter(app_id=app_id).select_related("tenant", "person"):
+    login_mappings = (
+        FeishuPersonMapping.objects.filter(app_id=app_id)
+        .select_related("tenant", "person")
+        .order_by("pk")
+    )
+    for row in login_mappings:
         counts["login_mappings"] += 1
         data = {"open_id": row.open_id, "user_id": row.user_id, "union_id": row.union_id}
         try:
