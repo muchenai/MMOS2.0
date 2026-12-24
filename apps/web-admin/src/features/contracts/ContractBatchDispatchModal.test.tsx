@@ -330,9 +330,9 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
   fireEvent.click(screen.getByRole('switch', { name: /仅看需补填/ }));
   expect(screen.getByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
 
-  // Blocked row prevents Step 4 before edits or checking "跳过暂不可发送人员"
+  // Blocked row must be rechecked before Step 4; the button triggers a fresh preflight.
   const nextPreviewBtn = screen.getByRole('button', { name: '下一步：预览合同效果' });
-  expect(nextPreviewBtn).toBeDisabled();
+  expect(nextPreviewBtn).not.toBeDisabled();
 
   // Edit editable field & verify 还原 appears
   const locInput = screen.getByLabelText('张三-工作地点');
@@ -358,7 +358,7 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
   fireEvent.click(screen.getByRole('checkbox', { name: /跳过暂不可发送人员/ }));
   expect(nextPreviewBtn).not.toBeDisabled();
 
-  // Step 4: Sample PDF preview & Confirm Dispatch
+  // Step 4: rerun preflight for the latest input, then sample PDF preview & dispatch
   fireEvent.click(nextPreviewBtn);
   expect(await screen.findByTitle('合同样例 PDF 预览')).toBeInTheDocument();
   expect(screen.getByText(/即将发送 1 人，已跳过 1 人/)).toBeInTheDocument();
@@ -376,6 +376,64 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
       }),
     ),
   );
+});
+
+it('ignores an older preflight response after a newer preflight is requested', async () => {
+  let resolveFirst!: (value: { data: unknown; response: Response }) => void;
+  let resolveSecond!: (value: { data: unknown; response: Response }) => void;
+  let preflightCall = 0;
+  post.mockImplementation(async (path: string) => {
+    if (path === '/api/v1/hr/contract-batches/preflight') {
+      preflightCall += 1;
+      if (preflightCall === 1) {
+        return new Promise(resolve => {
+          resolveFirst = resolve;
+        });
+      }
+      if (preflightCall === 2) {
+        return new Promise(resolve => {
+          resolveSecond = resolve;
+        });
+      }
+      return {
+        data: makePreflightResponse({ blockedSecond: false }),
+        response: new Response(),
+      };
+    }
+    return { data: {}, response: new Response() };
+  });
+
+  render(
+    <AppProviders>
+      <ContractBatchDispatchModal
+        open
+        entrySource="ONBOARDING_LIST"
+        initialTemplateId={10}
+        initialPeople={[
+          { itemKey: 'p-1', personId: 1, name: '张三', employeeNo: 'MCE001' },
+          { itemKey: 'p-2', personId: 2, name: '李四', employeeNo: 'MCE002' },
+        ]}
+        onClose={vi.fn()}
+      />
+    </AppProviders>,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: '下一步：选择人员' }));
+  fireEvent.click(screen.getByRole('button', { name: '下一步：核对人员信息' }));
+  await waitFor(() => expect(preflightCall).toBe(1));
+  resolveFirst({
+    data: makePreflightResponse({ blockedSecond: true }),
+    response: new Response(),
+  });
+  expect(await screen.findByText('异常 1 人')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: '重新核对' }));
+  await waitFor(() => expect(preflightCall).toBe(2));
+  resolveSecond({
+    data: makePreflightResponse({ blockedSecond: false }),
+    response: new Response(),
+  });
+  expect(await screen.findByText('异常 0 人')).toBeInTheDocument();
 });
 
 it('TC-08: ExternalFadadaClaimModal submits 3-factor claim payload cleanly', async () => {
@@ -574,9 +632,9 @@ it('Audit P0/P1: uses dispatch template-options without 403, allows inline fix -
   fireEvent.click(screen.getByRole('switch', { name: /仅看需补填/ }));
   expect(screen.getByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
   const nextStep4Btn = screen.getByRole('button', { name: '下一步：预览合同效果' });
-  expect(nextStep4Btn).toBeDisabled();
+  expect(nextStep4Btn).not.toBeDisabled();
 
-  // Inline edit unlocks Next button (overridesDirty=true) and clicking re-runs preflight -> enters Step 4!
+  // Inline edit requires a fresh preflight before entering Step 4.
   fireEvent.change(screen.getByLabelText('张三-工作地点'), { target: { value: '重庆-汉国' } });
   expect(nextStep4Btn).not.toBeDisabled();
   fireEvent.click(nextStep4Btn);

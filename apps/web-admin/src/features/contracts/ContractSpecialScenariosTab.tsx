@@ -455,8 +455,10 @@ export function ContractSpecialScenariosTab({
         }),
       res => {
         setBfResult(res);
+        bfForm.resetFields();
         setBfPdfFile(null);
         setBfPdfInputKey(k => k + 1);
+        setBfContracts([]);
         const summaryText = `补录完成：绑定 ${res.bound_count}、待核对 ${res.pending_review_count}、去重 ${res.duplicate_count}、异常 ${res.error_count}`;
         if (res.error_count === 0) {
           message.success(summaryText);
@@ -1170,7 +1172,11 @@ export function ContractSpecialScenariosTab({
                       </Col>
                     )}
                     <Col xs={24} md={6}>
-                      <Form.Item label="实际签署日期" name="signed_at">
+                      <Form.Item
+                        label="实际签署日期"
+                        name="signed_at"
+                        rules={[{ required: true, message: '请选择实际签署日期' }]}
+                      >
                         <DatePicker style={{ width: '100%' }} placeholder="选择实际签署日期" />
                       </Form.Item>
                     </Col>

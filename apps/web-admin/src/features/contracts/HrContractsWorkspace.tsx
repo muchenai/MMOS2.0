@@ -288,6 +288,9 @@ export function HrContractsWorkspace({
     () => new Set(['templates', 'rules', 'entities', 'certificate-templates']),
     [],
   );
+  const hasOpsTabs = items.some(item => !configTabKeys.has(item.key));
+  const hasConfigTabs = items.some(item => configTabKeys.has(item.key));
+  const hasGroupedTabs = hasOpsTabs && hasConfigTabs;
 
   const defaultTabKey = useMemo(() => {
     if (canViewOnboarding) return 'onboarding';
@@ -303,15 +306,31 @@ export function HrContractsWorkspace({
     }
     return defaultTabKey;
   });
+  const [lastOpsTab, setLastOpsTab] = useState<string | null>(() => {
+    const fromUrl = readTabFromUrl();
+    return fromUrl && items.some(item => item.key === fromUrl && !configTabKeys.has(item.key))
+      ? fromUrl
+      : null;
+  });
+  const [lastConfigTab, setLastConfigTab] = useState<string | null>(() => {
+    const fromUrl = readTabFromUrl();
+    return fromUrl && items.some(item => item.key === fromUrl && configTabKeys.has(item.key))
+      ? fromUrl
+      : null;
+  });
 
   const resolvedKey = items.some(item => item.key === activeKey) ? activeKey : defaultTabKey;
   const resolvedSection: 'ops' | 'config' = configTabKeys.has(resolvedKey) ? 'config' : 'ops';
+  const validLastConfigTab =
+    lastConfigTab && items.some(item => item.key === lastConfigTab) ? lastConfigTab : null;
+  const validLastOpsTab =
+    lastOpsTab && items.some(item => item.key === lastOpsTab) ? lastOpsTab : null;
   const visibleItems = useMemo(
     () =>
-      items.filter(
-        item => (configTabKeys.has(item.key) ? 'config' : 'ops') === resolvedSection,
-      ),
-    [items, configTabKeys, resolvedSection],
+      hasGroupedTabs
+        ? items.filter(item => (configTabKeys.has(item.key) ? 'config' : 'ops') === resolvedSection)
+        : items,
+    [items, configTabKeys, resolvedSection, hasGroupedTabs],
   );
 
   useEffect(() => {
@@ -328,30 +347,39 @@ export function HrContractsWorkspace({
 
   return (
     <div className="hr-contracts-workspace">
-      <Segmented
-        style={{ marginBottom: 8 }}
-        value={resolvedSection}
-        onChange={value => {
-          const nextSection = value as 'ops' | 'config';
-          const first = items.find(item =>
-            nextSection === 'config' ? configTabKeys.has(item.key) : !configTabKeys.has(item.key),
-          );
-          if (first) {
-            setActiveKey(String(first.key));
-            if (String(first.key) !== 'history') setHistoryDrawerOpen(false);
-          }
-        }}
-        options={[
-          { value: 'ops', label: '办理' },
-          { value: 'config', label: '配置' },
-        ]}
-      />
+      {hasGroupedTabs && (
+        <Segmented
+          style={{ marginBottom: 8 }}
+          value={resolvedSection}
+          onChange={value => {
+            const nextSection = value as 'ops' | 'config';
+            const remembered = nextSection === 'config' ? validLastConfigTab : validLastOpsTab;
+            const first = items.find(item =>
+              remembered
+                ? item.key === remembered
+                : nextSection === 'config'
+                  ? configTabKeys.has(item.key)
+                  : !configTabKeys.has(item.key),
+            );
+            if (first) {
+              setActiveKey(String(first.key));
+              if (String(first.key) !== 'history') setHistoryDrawerOpen(false);
+            }
+          }}
+          options={[
+            ...(hasOpsTabs ? [{ value: 'ops', label: '办理' }] : []),
+            ...(hasConfigTabs ? [{ value: 'config', label: '配置' }] : []),
+          ]}
+        />
+      )}
       <Tabs
         style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}
         tabBarGutter={16}
         activeKey={resolvedKey}
         onChange={nextKey => {
           setActiveKey(nextKey);
+          if (configTabKeys.has(nextKey)) setLastConfigTab(nextKey);
+          else setLastOpsTab(nextKey);
           if (nextKey !== 'history') setHistoryDrawerOpen(false);
         }}
         destroyOnHidden

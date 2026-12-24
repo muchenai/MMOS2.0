@@ -630,18 +630,17 @@ def handle_download(actor, command_id: str, params: dict):
             actor, params["template_id"], params["version_id"]
         )
     if command_id == "hr.certificate-templates.versions.preview-pdf":
-        pdf_bytes, page_count, baseplate_applied = (
-            services.preview_certificate_template_version_pdf(
-                actor,
-                params["template_id"],
-                params["version_id"],
-                field_overrides=params.get("field_overrides"),
-            )
+        pdf_bytes, page_count, baseplate_source = services.preview_certificate_template_version_pdf(
+            actor,
+            params["template_id"],
+            params["version_id"],
+            field_overrides=params.get("field_overrides"),
         )
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
         response["Content-Disposition"] = 'inline; filename="certificate-template-preview.pdf"'
         response["X-MMOS-Pdf-Pages"] = str(page_count)
-        response["X-MMOS-Baseplate-Applied"] = "true" if baseplate_applied else "false"
+        response["X-MMOS-Baseplate-Applied"] = "true" if baseplate_source != "NONE" else "false"
+        response["X-MMOS-Baseplate-Source"] = baseplate_source
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         response["Content-Security-Policy"] = "sandbox; default-src 'none'"

@@ -154,6 +154,8 @@ function ContractBatchDispatchModalBody({
   const [checkedRowKeys, setCheckedRowKeys] = useState<string[]>([]);
   const [preflight, setPreflight] = useState<ContractBatchPreflightOut | null>(null);
   const preflightMut = useMutation();
+  const preflightReqIdRef = useRef(0);
+  const [preflightSnapshot, setPreflightSnapshot] = useState<string>('');
 
   // Bulk same-value modal
   const [bulkSameOpen, setBulkSameOpen] = useState(false);
@@ -248,6 +250,11 @@ function ContractBatchDispatchModalBody({
       nextTplOverrides = templateOverrideByKey,
       onDone?: (res: ContractBatchPreflightOut) => void,
     ) => {
+      const reqId = ++preflightReqIdRef.current;
+      const snapshot = JSON.stringify({
+        overrides: nextOverrides,
+        templates: nextTplOverrides,
+      });
       clearPreviewBlob();
       setIdempotencyKey(makeIdempotencyKey());
       await preflightMut.run(
@@ -259,7 +266,9 @@ function ContractBatchDispatchModalBody({
             items: buildItemsPayload(nextOverrides, nextTplOverrides),
           }),
         res => {
+          if (preflightReqIdRef.current !== reqId) return;
           setPreflight(res);
+          setPreflightSnapshot(snapshot);
           setOverridesDirty(false);
           onDone?.(res);
         },
@@ -610,10 +619,12 @@ function ContractBatchDispatchModalBody({
     [preflight?.items],
   );
 
-  const canEnterStep4 =
-    Boolean(preflight) &&
-    (overridesDirty ||
-      (sendableItems.length > 0 && ((preflight?.blocked_count ?? 0) === 0 || skipBlocked)));
+  const currentPreflightSnapshot = JSON.stringify({
+    overrides: overridesByKey,
+    templates: templateOverrideByKey,
+  });
+  const preflightMatchesCurrentInput =
+    Boolean(preflight) && !overridesDirty && preflightSnapshot === currentPreflightSnapshot;
 
   async function handleConfirmDispatch() {
     if (!previewFingerprint) {
@@ -775,9 +786,6 @@ function ContractBatchDispatchModalBody({
               value={currentVal}
               placeholder={meta.required ? '必填' : '选填'}
               onChange={e => updateCellOverride(row.item_key, varName, e.target.value)}
-              onBlur={() => {
-                if (overridesDirty && !preflightMut.pending) void runPreflight();
-              }}
             />
             {(meta.overridden || isChanged) && (
               <Button
@@ -1103,6 +1111,9 @@ function ContractBatchDispatchModalBody({
               </div>
               {preflight && (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <Tag color={preflightMatchesCurrentInput ? 'success' : 'warning'}>
+                    {preflightMatchesCurrentInput ? '核对结果已更新' : '输入已变更，请重新核对'}
+                  </Tag>
                   <Tag color="success">可发送 {preflight.sendable_count} 人</Tag>
                   <Tag color={preflight.blocked_count > 0 ? 'error' : 'default'}>
                     异常 {preflight.blocked_count} 人
@@ -1155,7 +1166,6 @@ function ContractBatchDispatchModalBody({
               <Button onClick={() => setStep(1)}>上一步</Button>
               <Button
                 type="primary"
-                disabled={!canEnterStep4}
                 loading={preflightMut.pending || previewLoading}
                 onClick={() => {
                   void runPreflight(overridesByKey, templateOverrideByKey, latest => {

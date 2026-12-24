@@ -2760,10 +2760,12 @@ def process_contract_dispatch_item(
                     item.pk,
                     contract.pk,
                     item.batch_id,
-                    error_code="TEMPLATE_NOT_FOUND",
-                    error_message="合同模板 Word 底稿读取失败，请核对模板文件后重试",
+                    error_code="TEMPLATE_READ_FAILED",
+                    error_message=(
+                        "合同模板 Word 底稿读取失败，可能为文件不存在或存储暂不可用，请核对后重试"
+                    ),
                 )
-                return {"status": "failed", "error_code": "TEMPLATE_NOT_FOUND"}
+                return {"status": "failed", "error_code": "TEMPLATE_READ_FAILED"}
             sig_ok, sig_err = validate_template_fixed_company_consistency(
                 version,
                 expected_company_id=entity_cfg.company_id,
@@ -2798,7 +2800,7 @@ def process_contract_dispatch_item(
                 contract.pk,
                 item.batch_id,
                 error_code="RENDER_TEMP_IO_FAILED",
-                error_message="合同 PDF 渲染临时文件读写失败，请核对渲染服务后重试",
+                error_message="合同 PDF 渲染临时文件读写失败，请核对渲染服务与临时目录后重试",
             )
             return {"status": "failed", "error_code": "RENDER_TEMP_IO_FAILED"}
 

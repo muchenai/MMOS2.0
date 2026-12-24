@@ -234,6 +234,7 @@ export function CertificateTemplatesTab({
     blobUrl: string | null;
     pages: number;
     baseplateApplied: boolean;
+    baseplateSource: string;
   } | null>(null);
 
   const resetDetailSaveError = saveMut.reset;
@@ -563,7 +564,14 @@ export function CertificateTemplatesTab({
     previewAbortRef.current = controller;
     const reqId = ++previewReqRef.current;
     if (previewModal?.blobUrl) URL.revokeObjectURL(previewModal.blobUrl);
-    setPreviewModal({ templateId, version, blobUrl: null, pages: 0, baseplateApplied: false });
+    setPreviewModal({
+      templateId,
+      version,
+      blobUrl: null,
+      pages: 0,
+      baseplateApplied: false,
+      baseplateSource: 'NONE',
+    });
     setPreviewPending(true);
     setPreviewError(null);
     try {
@@ -584,6 +592,7 @@ export function CertificateTemplatesTab({
         blobUrl: url,
         pages: res.pages,
         baseplateApplied: res.baseplateApplied,
+        baseplateSource: res.baseplateSource,
       });
     } catch (err) {
       if (isAbortError(err, controller.signal) || previewReqRef.current !== reqId) return;
@@ -601,6 +610,7 @@ export function CertificateTemplatesTab({
     setPreviewModal(null);
     setPreviewPending(false);
     setPreviewError(null);
+    previewAbortRef.current = null;
   }
 
   const wizardCompanyBaseplates = useMemo(() => {
@@ -1485,7 +1495,9 @@ export function CertificateTemplatesTab({
               showIcon
               title={
                 previewModal.baseplateApplied
-                  ? `预览合成成功（共 ${previewModal.pages} 页，已叠加预盖章底板，未触发飞书推送）`
+                  ? previewModal.baseplateSource === 'TEMPLATE'
+                    ? `预览合成成功（共 ${previewModal.pages} 页，已沿用模板预盖章底板，未触发飞书推送）`
+                    : `预览合成成功（共 ${previewModal.pages} 页，已叠加本版预盖章底板，未触发飞书推送）`
                   : `正文预览成功（共 ${previewModal.pages} 页，未绑定预盖章底板；本次仅为正文预览，不能作为可发送成品）`
               }
             />

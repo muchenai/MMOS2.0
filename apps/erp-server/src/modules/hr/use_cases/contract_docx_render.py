@@ -1072,7 +1072,12 @@ def _run_libreoffice_convert(
         }
         if os.name != "nt":
             popen_kwargs["start_new_session"] = True
-        proc = subprocess.Popen(cmd, **popen_kwargs)
+        try:
+            proc = subprocess.Popen(cmd, **popen_kwargs)
+        except OSError as exc:
+            raise ContractRenderError(
+                "RENDER_PROCESS_START_FAILED", "LibreOffice 渲染进程启动失败，请检查渲染服务"
+            ) from exc
         try:
             _, _ = proc.communicate(timeout=timeout_seconds)
         except subprocess.TimeoutExpired:
@@ -1092,7 +1097,16 @@ def _run_libreoffice_convert(
             raise ContractRenderError(
                 "PDF_CONVERT_FAILED", "LibreOffice 转换 PDF 失败，请检查模板排版与字体"
             )
-        return output_path.read_bytes()
+        try:
+            return output_path.read_bytes()
+        except OSError as exc:
+            raise ContractRenderError(
+                "RENDER_TEMP_IO_FAILED", "PDF 渲染临时文件读取失败，请检查渲染服务临时目录"
+            ) from exc
+    except OSError as exc:
+        raise ContractRenderError(
+            "RENDER_TEMP_IO_FAILED", "PDF 渲染临时文件准备失败，请检查渲染服务临时目录"
+        ) from exc
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
 

@@ -378,12 +378,11 @@ export function ContractDispatchBatchesTab({
                 ),
               }}
               columns={[
-                { title: '姓名', dataIndex: 'person_name', width: 100, fixed: 'left' },
+                { title: '姓名', dataIndex: 'person_name', width: 100 },
                 {
                   title: '状态',
                   dataIndex: 'item_status',
                   width: 110,
-                  fixed: 'left',
                   render: (st: string) => {
                     const meta = ITEM_STATUS_META[st] ?? { label: '状态待识别', color: 'default' };
                     return <Tag color={meta.color}>{meta.label}</Tag>;
@@ -393,13 +392,11 @@ export function ContractDispatchBatchesTab({
                   title: '法大大任务号',
                   dataIndex: 'task_id',
                   width: 160,
-                  fixed: 'left',
                   render: v => v || '—',
                 },
                 {
                   title: '原因 / 备注',
                   width: 220,
-                  fixed: 'left',
                   render: (_, row) =>
                     row.error_message ||
                     row.template_switch_reason ||

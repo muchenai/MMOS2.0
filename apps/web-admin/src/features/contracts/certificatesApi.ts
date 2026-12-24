@@ -132,7 +132,7 @@ export const certificatesApi = {
     version_id: number,
     body?: { field_overrides?: Record<string, string> },
     signal?: AbortSignal,
-  ): Promise<{ blob: Blob; pages: number; baseplateApplied: boolean }> => {
+  ): Promise<{ blob: Blob; pages: number; baseplateApplied: boolean; baseplateSource: string }> => {
     const { blob, headers } = await blobResult(
       erpApi.POST('/api/v1/hr/certificate-templates/{template_id}/versions/{version_id}/preview-pdf', {
         params: { path: { template_id, version_id } },
@@ -145,6 +145,7 @@ export const certificatesApi = {
       blob,
       pages: Number(headers.get('X-MMOS-Pdf-Pages') || '0'),
       baseplateApplied: headers.get('X-MMOS-Baseplate-Applied') === 'true',
+      baseplateSource: headers.get('X-MMOS-Baseplate-Source') || 'NONE',
     };
   },
 

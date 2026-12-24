@@ -15,7 +15,7 @@ import hashlib
 import json
 import logging
 from contextlib import suppress
-from datetime import UTC, date, datetime, time
+from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 from uuid import uuid4
@@ -1826,6 +1826,8 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
         # 评估是否缺失关键依据 -> 落库为 pending_review=True
         pending_reasons: list[str] = []
         replaces_id = row.get("replaces_contract_id")
+        if contract_category == "MAIN" and not row.get("signed_at"):
+            pending_reasons.append("缺少实际签署日期")
         if replaces_id is not None:
             rep_orig = EmploymentContract.objects.filter(pk=replaces_id, status="ACTIVE").first()
             if (
@@ -1936,7 +1938,11 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
                 else:
                     signed_at = row.get("signed_at")
                     if isinstance(signed_at, date) and not isinstance(signed_at, datetime):
-                        signed_at = datetime.combine(signed_at, time.min, tzinfo=UTC)
+                        signed_at = datetime.combine(
+                            signed_at,
+                            time.min,
+                            tzinfo=ZoneInfo("Asia/Shanghai"),
+                        )
                     elif isinstance(signed_at, str) and signed_at.strip():
                         try:
                             parsed_signed = datetime.fromisoformat(
@@ -1945,17 +1951,11 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
                             signed_at = (
                                 parsed_signed
                                 if parsed_signed.tzinfo
-                                else parsed_signed.replace(tzinfo=UTC)
+                                else parsed_signed.replace(tzinfo=ZoneInfo("Asia/Shanghai"))
                             )
                         except ValueError:
                             signed_at = None
-                    is_paper_main = (
-                        contract_category == "MAIN"
-                        and not pending_review
-                        and bool(company_id)
-                        and bool(starts_on)
-                    )
-                    signing_status = "signed" if signed_at or is_paper_main else "unknown"
+                    signing_status = "signed" if signed_at else "unknown"
                     backfill_terms: dict[str, Any] = {
                         "term_type": term_type,
                         "starts_on": starts_on.isoformat() if starts_on else None,

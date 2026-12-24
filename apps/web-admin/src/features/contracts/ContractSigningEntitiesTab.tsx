@@ -220,7 +220,6 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
             {
               title: '接口测试状态',
               width: 210,
-              fixed: 'right',
               render: (_, row) => {
                 if (!row.last_verified_at) return '尚未校验';
                 const ok = Boolean(row.last_verify_result?.ok);

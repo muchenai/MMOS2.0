@@ -355,6 +355,12 @@ it('defaults to templates tab when user has history and template perms without l
   expect(screen.getByRole('radio', { name: '配置' })).toBeChecked();
   fireEvent.click(screen.getByRole('radio', { name: '办理' }));
   expect(screen.getByRole('tab', { name: '历史合同' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: '配置' }));
+  fireEvent.click(screen.getByRole('tab', { name: '合同发送规则' }));
+  fireEvent.click(screen.getByRole('radio', { name: '办理' }));
+  fireEvent.click(screen.getByRole('radio', { name: '配置' }));
+  expect(screen.getByRole('tab', { name: '合同发送规则' })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(screen.getByRole('radio', { name: '办理' }));
 
   // 切换到历史合同页签 -> 展示受控面板卡片而非锁死整页，且关闭抽屉不会 navigate('/')
   fireEvent.click(screen.getByRole('tab', { name: '历史合同' }));

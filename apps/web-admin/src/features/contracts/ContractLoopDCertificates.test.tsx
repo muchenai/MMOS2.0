@@ -152,6 +152,7 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
       blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
       pages: 1,
       baseplateApplied: false,
+      baseplateSource: 'NONE',
     });
 
     render(<CertificateTemplatesTab canManage />);
