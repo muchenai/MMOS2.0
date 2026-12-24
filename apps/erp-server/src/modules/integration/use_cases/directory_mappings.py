@@ -1,10 +1,6 @@
 """稳定 ID 映射维护与查询；不写人员任职、LoginGrant 或登录身份。"""
 
-import hashlib
-import json
-
-from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
@@ -13,7 +9,6 @@ from erp_server.business import validated
 from modules.audit import services as audit
 from modules.hr.models import Person
 from modules.iam import services as iam
-from modules.iam.models import FeishuIdentity, UserPersonLink
 from modules.organization import services as org
 from modules.organization.models import (
     FeishuDepartmentMapping,
@@ -29,6 +24,7 @@ from ..dto.directory_review import (
     SyncQuery,
 )
 from ..models import DirectoryImportEntry, FeishuPersonMapping, PersonIdentityLinkItem
+from .person_mapping_store import upsert_person_mapping, validate_person_mapping_identity
 from .sync_access import current_configs, full_scope, locked_config, object_scope, sync_context
 
 KINDS = {
@@ -139,24 +135,6 @@ def directory_mappings(actor, config_id, kind, *, limit=20, offset=0, q=""):
     return dict(items=[_result(row, kind, config) for row in page], total=total)
 
 
-def _person_audit_snapshot(row):
-    identifiers = dict(
-        open_id=row.open_id,
-        user_id=row.user_id,
-        union_id=row.union_id,
-        employee_no=row.employee_no_snapshot,
-    )
-    fingerprint = hashlib.sha256(
-        json.dumps(identifiers, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
-    ).hexdigest()
-    return dict(
-        kind="person",
-        target_id=row.person_id,
-        version=row.version,
-        external_fingerprint=fingerprint,
-    )
-
-
 def _person_mapping(actor, config, person, data):
     from .avatars import queue_person_avatars
 
@@ -169,81 +147,16 @@ def _person_mapping(actor, config, person, data):
         or person.employee_no != data["employee_no"]
     ):
         raise HttpError(422, "人员状态或员工编号不一致")
-    row = _persist_person_mapping(actor, config, person, data)
+    row = upsert_person_mapping(
+        actor,
+        config,
+        person,
+        open_id=data["open_id"],
+        user_id=data["user_id"],
+        union_id=data["union_id"],
+        expected_version=data["expected_version"],
+    )
     queue_person_avatars([person.pk])
-    return row
-
-
-def _validate_person_mapping_identity(config, person, data):
-    """Internal identity invariant shared by verified and legacy persistence."""
-    linked_users = UserPersonLink.objects.filter(person=person).values("user_id")
-    identities = FeishuIdentity.objects.filter(
-        app_id=config.app_id, tenant_key=config.tenant.tenant_key
-    )
-    own = identities.filter(Q(user_id__in=linked_users) | Q(employee_no=person.employee_no))
-    if (
-        identities.filter(Q(user_id__in=linked_users) | Q(employee_no=person.employee_no))
-        .exclude(open_id=data["open_id"])
-        .exists()
-        or identities.filter(open_id=data["open_id"])
-        .exclude(employee_no=person.employee_no)
-        .exists()
-    ):
-        raise HttpError(409, "现有登录身份与人员映射不一致，请人工核实")
-    for field, identity_field in (("user_id", "feishu_user_id"), ("union_id", "union_id")):
-        value = data[field]
-        if value and (
-            own.exclude(**{identity_field: ""}).exclude(**{identity_field: value}).exists()
-            or identities.filter(**{identity_field: value})
-            .exclude(open_id=data["open_id"])
-            .exists()
-        ):
-            raise HttpError(409, "飞书稳定标识与现有登录身份不一致，请人工核实")
-    if (
-        UserPersonLink.objects.filter(
-            user_id__in=identities.filter(open_id=data["open_id"]).values("user_id")
-        )
-        .exclude(person=person)
-        .exists()
-    ):
-        raise HttpError(409, "现有登录身份已关联其他人员")
-
-
-def _persist_person_mapping(actor, config, person, data):
-    """Internal persistence only; callers own authorization and verification."""
-    _validate_person_mapping_identity(config, person, data)
-    row = (
-        FeishuPersonMapping.objects.select_for_update()
-        .filter(app_id=config.app_id, tenant=config.tenant, person=person)
-        .first()
-    )
-    before = {} if row is None else _person_audit_snapshot(row)
-    if row is None:
-        if data["expected_version"] is not None:
-            raise HttpError(409, "映射不存在")
-        row = FeishuPersonMapping(app_id=config.app_id, tenant=config.tenant, person=person)
-    elif row.version != data["expected_version"]:
-        raise HttpError(409, "映射已变化，请重新读取")
-    else:
-        row.version += 1
-    row.open_id, row.user_id, row.union_id = data["open_id"], data["user_id"], data["union_id"]
-    row.employee_no_snapshot = person.employee_no
-    try:
-        with transaction.atomic():
-            row.full_clean(validate_unique=False, validate_constraints=False)
-            row.save()
-    except IntegrityError:
-        raise HttpError(409, "外部人员 ID 已映射其他人员") from None
-    except ValidationError:
-        raise HttpError(422, "人员映射不合法") from None
-    audit.record_business_operation(
-        actor=actor,
-        action="feishu_mapping.saved",
-        object_type="feishu_person_mapping",
-        object_id=row.pk,
-        before=before,
-        after=_person_audit_snapshot(row),
-    )
     return row
 
 
@@ -304,7 +217,7 @@ def save_directory_mapping(actor, config_id, kind, target_id, data):
         for profile in ("login", "hr")
     ):
         raise HttpError(409, "现有映射与核验回执不一致")
-    _validate_person_mapping_identity(config, person, data)
+    validate_person_mapping_identity(config, person, data)
     return _result(row, kind, config)
 
 

@@ -1,5 +1,6 @@
 """Trusted Feishu read-only verification for pre-launch historical person backfill."""
 
+import logging
 import re
 from contextlib import suppress
 from datetime import date, datetime
@@ -11,8 +12,10 @@ from ..feishu.apps import business_app, login_app
 from ..feishu.contact_client import FeishuContactClient
 from ..feishu.oauth_client import FeishuError
 from ..models import FeishuPersonMapping, FeishuSyncConfig
+from .person_mapping_store import PersonMappingConflict, upsert_person_mapping
 from .personnel_source_preflight import _source, read_personnel_record
 
+logger = logging.getLogger(__name__)
 BEIJING = ZoneInfo("Asia/Shanghai")
 SOURCE_PREFIX = "feishu-personnel:"
 ACCOUNT_PREFIX = "feishu-contact:"
@@ -298,8 +301,12 @@ def lookup_historical_person_source(employee_no: str, *, transport=None) -> dict
     }
 
 
-def link_verified_feishu_mapping(person, evidence: dict | None) -> None:
-    """Link FeishuPersonMapping for a backfilled person when sync config & open_id match."""
+def link_verified_feishu_mapping(person, evidence: dict | None, *, actor) -> None:
+    """Link FeishuPersonMapping for a backfilled person when sync config & open_id match.
+
+    Conflicts with existing mappings or login identities skip the link, as before, but the
+    write itself goes through the shared writer so it is validated, versioned and audited.
+    """
     from .avatars import queue_person_avatars
 
     if not evidence or not evidence.get("feishu_open_id") or not evidence.get("feishu_app_id"):
@@ -338,13 +345,20 @@ def link_verified_feishu_mapping(person, evidence: dict | None) -> None:
         ).exists()
     ):
         return
-    FeishuPersonMapping.objects.create(
-        app_id=sync_config.app_id,
-        tenant=sync_config.tenant,
-        person=person,
-        open_id=open_id,
-        user_id=user_id,
-        union_id=union_id,
-        employee_no_snapshot=person.employee_no,
-    )
+    try:
+        upsert_person_mapping(
+            actor,
+            sync_config,
+            person,
+            open_id=open_id,
+            user_id=user_id,
+            union_id=union_id,
+            expected_version=None,
+            reason="已核验的历史人员补录关联飞书账号",
+        )
+    except PersonMappingConflict as exc:
+        logger.warning(
+            "historical person mapping link skipped person_id=%s reason=%s", person.pk, exc.code
+        )
+        return
     queue_person_avatars([person.pk])

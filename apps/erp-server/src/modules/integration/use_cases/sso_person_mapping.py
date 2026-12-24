@@ -5,20 +5,32 @@ import re
 from dataclasses import dataclass
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
-from ninja.errors import HttpError
+from django.db import transaction
 
-from modules.audit import services as audit
 from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity, UserPersonLink
 from modules.organization import services as organization
 
 from ..models import FeishuPersonMapping, FeishuSyncConfig
-from .directory_mappings import _person_audit_snapshot, _validate_person_mapping_identity
+from .person_mapping_store import (
+    PersonMappingConflict,
+    upsert_person_mapping,
+    validate_person_mapping_identity,
+)
 
 logger = logging.getLogger(__name__)
 _NON_WHITESPACE = re.compile(r"^\S+$")
+# Writer conflict codes mapped back to this module's existing result reasons.
+_WRITE_CONFLICT_REASONS = {
+    "identity_mismatch": "identity_validation_conflict",
+    "stable_id_mismatch": "identity_validation_conflict",
+    "identity_linked_elsewhere": "identity_validation_conflict",
+    "external_id_occupied": "external_id_occupied",
+}
+
+
+def _write_conflict_reason(exc):
+    return _WRITE_CONFLICT_REASONS.get(exc.code, "mapping_invalid")
 
 
 @dataclass(frozen=True)
@@ -129,8 +141,8 @@ def sync_person_mapping_from_sso(person_id, *, actor=None, lock_structure=True, 
 
         data = {"open_id": open_id, "user_id": user_id, "union_id": union_id}
         try:
-            _validate_person_mapping_identity(config, person, data)
-        except HttpError:
+            validate_person_mapping_identity(config, person, data)
+        except PersonMappingConflict:
             return SsoMappingSyncResult("conflict", "identity_validation_conflict")
 
         mappings = FeishuPersonMapping.objects.filter(
@@ -164,27 +176,20 @@ def sync_person_mapping_from_sso(person_id, *, actor=None, lock_structure=True, 
             if not apply:
                 return SsoMappingSyncResult("updated", "would_update", existing.pk)
 
-            before = _person_audit_snapshot(existing)
-            existing.user_id = next_user_id
-            existing.union_id = next_union_id
-            existing.version += 1
             try:
-                with transaction.atomic():
-                    existing.full_clean(validate_unique=False, validate_constraints=False)
-                    existing.save(update_fields=["user_id", "union_id", "version", "updated_at"])
-            except IntegrityError:
-                return SsoMappingSyncResult("conflict", "external_id_occupied", existing.pk)
-            except ValidationError:
-                return SsoMappingSyncResult("conflict", "mapping_invalid", existing.pk)
-            audit.record_business_operation(
-                actor=actor,
-                action="feishu_mapping.synced_from_sso",
-                object_type="feishu_person_mapping",
-                object_id=existing.pk,
-                before=before,
-                after=_person_audit_snapshot(existing),
-                reason="按已核验的飞书 SSO 绑定补齐同应用人员映射标识",
-            )
+                upsert_person_mapping(
+                    actor,
+                    config,
+                    person,
+                    open_id=open_id,
+                    user_id=next_user_id,
+                    union_id=next_union_id,
+                    expected_version=existing.version,
+                    action="feishu_mapping.synced_from_sso",
+                    reason="按已核验的飞书 SSO 绑定补齐同应用人员映射标识",
+                )
+            except PersonMappingConflict as exc:
+                return SsoMappingSyncResult("conflict", _write_conflict_reason(exc), existing.pk)
             return SsoMappingSyncResult("updated", "", existing.pk)
 
         if FeishuPersonMapping.objects.filter(
@@ -201,32 +206,20 @@ def sync_person_mapping_from_sso(person_id, *, actor=None, lock_structure=True, 
         if not apply:
             return SsoMappingSyncResult("created", "would_create")
 
-        row = FeishuPersonMapping(
-            app_id=config.app_id,
-            tenant=config.tenant,
-            person=person,
-            open_id=open_id,
-            user_id=user_id,
-            union_id=union_id,
-            employee_no_snapshot=person.employee_no,
-        )
         try:
-            with transaction.atomic():
-                row.full_clean(validate_unique=False, validate_constraints=False)
-                row.save()
-        except IntegrityError:
-            return SsoMappingSyncResult("conflict", "external_id_occupied")
-        except ValidationError:
-            return SsoMappingSyncResult("conflict", "mapping_invalid")
-        audit.record_business_operation(
-            actor=actor,
-            action="feishu_mapping.synced_from_sso",
-            object_type="feishu_person_mapping",
-            object_id=row.pk,
-            before={},
-            after=_person_audit_snapshot(row),
-            reason="按已核验的飞书 SSO 绑定自动同步同应用人员映射",
-        )
+            row = upsert_person_mapping(
+                actor,
+                config,
+                person,
+                open_id=open_id,
+                user_id=user_id,
+                union_id=union_id,
+                expected_version=None,
+                action="feishu_mapping.synced_from_sso",
+                reason="按已核验的飞书 SSO 绑定自动同步同应用人员映射",
+            )
+        except PersonMappingConflict as exc:
+            return SsoMappingSyncResult("conflict", _write_conflict_reason(exc))
         return SsoMappingSyncResult("created", "", row.pk)
 
 
