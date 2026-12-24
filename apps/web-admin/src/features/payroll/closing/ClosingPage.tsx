@@ -1,11 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ScrollableListPage } from '@mmos/ui';
 import { Alert, Button, Checkbox, DatePicker, Drawer, Empty, Form, Input, Modal, Radio, Select, Space, Spin, Table, Tooltip, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { erpApi } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/presentation/dateTime';
 import { ResourceState } from '../../projects/ResourceState';
-import { type Capabilities, result } from '../../projects/api';
+import { ApiError, type Capabilities, result } from '../../projects/api';
 import { usePayrollAction, usePayrollRead } from '../monthlyTrialRequests';
 import ClosingNotice from './ClosingNotice';
 
@@ -31,56 +31,93 @@ function ClosingMonth({ month, onMonth, capabilities }: { month: string; onMonth
   const [op, setOp] = useState<Action>();
   const [revisionsOpen, setRevisionsOpen] = useState(false);
   const [revisionsLoading, setRevisionsLoading] = useState(false);
+  const [revisionsError, setRevisionsError] = useState('');
   const [revisions, setRevisions] = useState<RevisionEntry[]>([]);
   const [trainingLoading, setTrainingLoading] = useState(false);
+  const [trainingError, setTrainingError] = useState('');
   const [trainingOptions, setTrainingOptions] = useState<TrainingOption[]>([]);
   const [waiverLoading, setWaiverLoading] = useState(false);
+  const [waiverError, setWaiverError] = useState('');
   const [waiverCandidates, setWaiverCandidates] = useState<WaiverCandidate[]>([]);
   const [attestChecked, setAttestChecked] = useState(false);
+  const trainingSeq = useRef(0);
+  const waiverSeq = useRef(0);
+  const revisionsSeq = useRef(0);
   const [form] = Form.useForm<Fields>();
-  const denied = useCallback((e: Error) => { setDenial(e); setOp(undefined); }, []);
+  const denied = useCallback((e: Error) => {
+    setDenial(e);
+    setOp(undefined);
+    setRevisionsOpen(false);
+  }, []);
   const query = usePayrollRead(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/payroll/closing/status', { params: { query: { month } }, signal, cache: 'no-store' })), [month]), denied);
   const action = usePayrollAction(denied);
   const data = query.data;
 
   const loadTrainingOptions = useCallback(async () => {
+    const seq = ++trainingSeq.current;
     setTrainingLoading(true);
+    setTrainingError('');
     try {
       const res = await result(apiAny.GET('/api/v1/payroll/closing/training-options', { params: { query: { month } }, cache: 'no-store' })) as { items?: TrainingOption[] };
+      if (seq !== trainingSeq.current) return;
       const items = Array.isArray(res?.items) ? res.items : [];
       setTrainingOptions(items);
       form.setFieldsValue({ training_ids: items.filter(i => i.selected).map(i => i.payable_id) });
-    } catch {
+    } catch (err) {
+      if (seq !== trainingSeq.current) return;
+      if (err instanceof ApiError && [401, 403].includes(err.status)) {
+        denied(err);
+        return;
+      }
       setTrainingOptions([]);
+      setTrainingError(err instanceof Error ? err.message : '加载本月已确认培训补贴记录失败，请重试');
     } finally {
-      setTrainingLoading(false);
+      if (seq === trainingSeq.current) setTrainingLoading(false);
     }
-  }, [month, form]);
+  }, [month, form, denied]);
 
   const loadWaiverCandidates = useCallback(async (keyword = '') => {
+    const seq = ++waiverSeq.current;
     setWaiverLoading(true);
+    setWaiverError('');
     try {
       const res = await result(apiAny.GET('/api/v1/payroll/closing/waiver-candidates', { params: { query: { month, keyword } }, cache: 'no-store' })) as { items?: WaiverCandidate[] };
+      if (seq !== waiverSeq.current) return;
       setWaiverCandidates(Array.isArray(res?.items) ? res.items : []);
-    } catch {
+    } catch (err) {
+      if (seq !== waiverSeq.current) return;
+      if (err instanceof ApiError && [401, 403].includes(err.status)) {
+        denied(err);
+        return;
+      }
       setWaiverCandidates([]);
+      setWaiverError(err instanceof Error ? err.message : '加载免扣个税候选员工失败，请重试');
     } finally {
-      setWaiverLoading(false);
+      if (seq === waiverSeq.current) setWaiverLoading(false);
     }
-  }, [month]);
+  }, [month, denied]);
 
   const openRevisions = useCallback(async () => {
+    const seq = ++revisionsSeq.current;
     setRevisionsOpen(true);
     setRevisionsLoading(true);
+    setRevisionsError('');
     try {
       const res = await result(apiAny.GET('/api/v1/payroll/closing/revisions', { params: { query: { month } }, cache: 'no-store' })) as { items?: RevisionEntry[] };
+      if (seq !== revisionsSeq.current) return;
       setRevisions(Array.isArray(res?.items) ? res.items : []);
-    } catch {
+    } catch (err) {
+      if (seq !== revisionsSeq.current) return;
+      if (err instanceof ApiError && [401, 403].includes(err.status)) {
+        denied(err);
+        return;
+      }
       setRevisions([]);
+      setRevisionsError(err instanceof Error ? err.message : '加载修改记录失败，请重试');
     } finally {
-      setRevisionsLoading(false);
+      if (seq === revisionsSeq.current) setRevisionsLoading(false);
     }
-  }, [month]);
+  }, [month, denied]);
 
   const ops = capabilities.operations;
   const allowed = (k: Action) => {
@@ -109,6 +146,7 @@ function ClosingMonth({ month, onMonth, capabilities }: { month: string; onMonth
 
   function submit(v: Fields) {
     if (!op || !data || !allowed(op)) return;
+    if (op === 'collect' && (trainingLoading || Boolean(trainingError))) return;
     const mode = op;
     const status = data;
     const trainingIds = Array.isArray(v.training_ids) ? v.training_ids : [];
@@ -228,7 +266,7 @@ function ClosingMonth({ month, onMonth, capabilities }: { month: string; onMonth
               okText="确认提交"
               cancelText="取消"
               confirmLoading={action.pending}
-              okButtonProps={{ disabled: op === 'collect' && !attestChecked }}
+              okButtonProps={{ disabled: op === 'collect' && (!attestChecked || trainingLoading || Boolean(trainingError)) }}
               styles={{ body: { maxHeight: '72vh', overflowY: 'auto' } }}
               onOk={() => form.submit()}
             >
@@ -275,7 +313,7 @@ function ClosingMonth({ month, onMonth, capabilities }: { month: string; onMonth
                       name="training_ids"
                       label="本月已确认培训补贴记录（请勾选需计入本月工资的记录）"
                       extra={
-                        trainingOptions.length > 0 ? (
+                        trainingError ? undefined : trainingOptions.length > 0 ? (
                           <Space size={8} style={{ marginTop: 4 }}>
                             <Button size="small" type="link" style={{ padding: 0 }} onClick={() => form.setFieldsValue({ training_ids: trainingOptions.map(t => t.payable_id) })}>
                               全选（{trainingOptions.length} 条）
@@ -289,6 +327,17 @@ function ClosingMonth({ month, onMonth, capabilities }: { month: string; onMonth
                     >
                       {trainingLoading ? (
                         <Spin size="small" />
+                      ) : trainingError ? (
+                        <Alert
+                          type="error"
+                          showIcon
+                          title={trainingError}
+                          action={
+                            <Button size="small" onClick={() => void loadTrainingOptions()}>
+                              重新加载
+                            </Button>
+                          }
+                        />
                       ) : trainingOptions.length === 0 ? (
                         <Typography.Text type="secondary">本月暂无可勾选的已确认培训补贴记录</Typography.Text>
                       ) : (
@@ -323,7 +372,7 @@ function ClosingMonth({ month, onMonth, capabilities }: { month: string; onMonth
                         filterOption={(input, option) => String(option?.label ?? '').toLowerCase().includes(input.trim().toLowerCase())}
                         onSearch={kw => void loadWaiverCandidates(kw)}
                         placeholder="请输入姓名或员工编号搜索"
-                        notFoundContent={waiverLoading ? '搜索中...' : '未找到本月算薪名单内匹配员工'}
+                        notFoundContent={waiverLoading ? '搜索中...' : waiverError || '未找到本月算薪名单内匹配员工'}
                         options={waiverCandidates.map(c => ({
                           value: c.person_id,
                           label: `${c.name}${c.employee_no ? `（${c.employee_no}）` : ''}${c.currently_waived ? ' · 已免扣' : ''}`,
@@ -352,6 +401,15 @@ function ClosingMonth({ month, onMonth, capabilities }: { month: string; onMonth
             title={`${month} 修改与操作记录（共 ${data.revision} 次修改）`}
             onClose={() => setRevisionsOpen(false)}
           >
+            {revisionsError && (
+              <Alert
+                type="error"
+                showIcon
+                title={revisionsError}
+                style={{ marginBottom: 12 }}
+                action={<Button size="small" onClick={() => void openRevisions()}>重试</Button>}
+              />
+            )}
             <Table<RevisionEntry>
               rowKey="id"
               size="small"

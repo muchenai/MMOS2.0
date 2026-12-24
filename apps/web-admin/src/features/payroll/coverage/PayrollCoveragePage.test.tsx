@@ -91,21 +91,37 @@ describe('人员保障操作台', () => {
   it('雇主责任险参保档案支持五态展示筛选与出险备注入口，支持按姓名或工号搜索', async () => {
     vi.mocked(coverageApi.desk).mockResolvedValue({
       ...empty,
-      profiles: [{
-        id: 7, person_id: 12, employee_no: 'INT-01', name: '线下实习甲', work_no: '', document_tail: '1234',
-        company_name: '沐晨', department: '标注部', position: '实习标注员', location: '重庆职场',
-        employment_type: 'STUDENT_INTERN', employment_status: 'EMPLOYED', entity_id: 1, entity_name: '沐晨主体',
-        entity_enabled: true, state: 'ACTIVE', display_state: 'PURCHASED', workflow_state: '', effective_on: '2026-12-01',
-        start_month: '2026-12', stop_month: null, city: '', account_tail: '', base: null, personal_rate: null, employer_rate: null,
-        note: '', created_at: '2026-12-01', version: 1, incidents: [{ id: 1, note: '职场滑倒已报案', attachment_name: 'case.pdf', fingerprint: 'abc', archive: 'READY', created_at: '2026-12-10T00:00:00Z' }],
-      }],
-      count: 1,
+      profiles: [
+        {
+          id: 7, person_id: 12, employee_no: 'INT-01', name: '线下实习甲', work_no: '', document_tail: '1234',
+          company_name: '沐晨', department: '标注部', position: '实习标注员', location: '重庆职场',
+          employment_type: 'STUDENT_INTERN', employment_status: 'EMPLOYED', entity_id: 1, entity_name: '沐晨主体',
+          entity_enabled: true, state: 'ACTIVE', display_state: 'INSURED', workflow_state: '', effective_on: '2026-12-01',
+          start_month: '2026-12', stop_month: null, city: '', account_tail: '', base: null, personal_rate: null, employer_rate: null,
+          note: '', created_at: '2026-12-01', version: 1, incidents: [{ id: 1, note: '职场滑倒已报案', attachment_name: 'case.pdf', fingerprint: 'abc', archive: 'READY', created_at: '2026-12-10T00:00:00Z' }],
+        },
+        {
+          id: 8, person_id: 13, employee_no: 'INT-02', name: '线下实习乙', work_no: '', document_tail: '5678',
+          company_name: '沐晨', department: '标注部', position: '实习标注员', location: '重庆职场',
+          employment_type: 'STUDENT_INTERN', employment_status: 'EMPLOYED', entity_id: 1, entity_name: '沐晨主体',
+          entity_enabled: true, state: 'NONE', display_state: 'SHOULD_INSURE', workflow_state: '', effective_on: null,
+          start_month: null, stop_month: null, city: '', account_tail: '', base: null, personal_rate: null, employer_rate: null,
+          note: '', created_at: '2026-12-01', version: 1, incidents: [],
+        },
+      ],
+      count: 2,
     });
     render(<PayrollCoveragePage capabilities={auth('payroll.view_intern_liability', 'payroll.manage_intern_liability')} />);
     await waitFor(() => expect(coverageApi.desk).toHaveBeenCalled());
     fireEvent.mouseDown(screen.getByRole('combobox', { name: '台账视图' }));
     fireEvent.click(await screen.findByText('参保档案', { selector: '.ant-select-item-option-content' }));
-    expect(await screen.findByText('已购买')).toBeVisible();
+    expect(await screen.findByText('已投保')).toBeVisible();
+    expect(screen.getByText('应投保')).toBeVisible();
+    // Filter by real backend enum value INSURED -> keeps 线下实习甲 and hides 线下实习乙
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '责任险状态筛选' }));
+    fireEvent.click(await screen.findByText('已投保', { selector: '.ant-select-item-option-content' }));
+    expect(screen.getByText('线下实习甲')).toBeVisible();
+    expect(screen.queryByText('线下实习乙')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '出险备注' })).toBeVisible();
     fireEvent.click(screen.getByText('查看档案'));
     expect(await screen.findByText(/职场滑倒已报案/)).toBeInTheDocument();

@@ -6,12 +6,14 @@ import hashlib
 import io
 import json
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from urllib.parse import quote
+from zipfile import BadZipFile, ZipFile
 
 import openpyxl
 from django.http import HttpResponse
 from ninja.errors import HttpError
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from pydantic import ValidationError
 
@@ -22,6 +24,11 @@ from .commission_workflow import MANAGE, authorize, period
 
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 MAX_UPLOAD_BYTES = 1024 * 1024
+MAX_ZIP_ENTRIES = 256
+MAX_UNCOMPRESSED_BYTES = 16 * 1024 * 1024
+MAX_COST_ROWS = 2000
+MAX_ASSESSMENT_ROWS = 10000
+MAX_ABS_NUMBER = Decimal("999999999999")
 AUTO_FETCHED_MARKER = "已自动获取"
 
 COST_COLUMNS = (
@@ -169,6 +176,60 @@ def _normalize_date(raw, row_no, label):
         ) from None
 
 
+def _safe_excel_text(value, *, neutralize_formula=False):
+    text = ILLEGAL_CHARACTERS_RE.sub("", str(value or ""))[:32767]
+    if neutralize_formula and text[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        text = "'" + text
+    return text
+
+
+def _append_safe_row(ws, values, *, formula_guard_indices=()):
+    row_idx = ws.max_row + 1
+    for col_idx, val in enumerate(values, 1):
+        if isinstance(val, str):
+            text = _safe_excel_text(val, neutralize_formula=(col_idx - 1) in formula_guard_indices)
+            cell = ws.cell(row=row_idx, column=col_idx, value=text)
+            cell.data_type = "s"
+        else:
+            ws.cell(row=row_idx, column=col_idx, value=val)
+
+
+def _read_xlsx_rows(raw, *, max_rows, invalid_msg, overflow_msg):
+    try:
+        with ZipFile(io.BytesIO(raw)) as zf:
+            infos = zf.infolist()
+            if (
+                len(infos) > MAX_ZIP_ENTRIES
+                or sum(item.file_size for item in infos) > MAX_UNCOMPRESSED_BYTES
+            ):
+                raise ValueError("xlsx zip limits exceeded")
+        wb = openpyxl.load_workbook(
+            io.BytesIO(raw), read_only=True, data_only=True, keep_links=False
+        )
+    except (BadZipFile, ValueError, KeyError, TypeError, OSError):
+        raise HttpError(422, invalid_msg) from None
+    except Exception:
+        raise HttpError(422, invalid_msg) from None
+    try:
+        ws = wb.active
+        if ws is None:
+            raise HttpError(422, invalid_msg)
+        rows = []
+        max_non_empty = max_rows + 1
+        max_physical = max_rows + 2000
+        for physical_idx, row in enumerate(ws.iter_rows(values_only=True), 1):
+            if physical_idx > max_physical:
+                raise HttpError(422, overflow_msg)
+            cells = [_cell_text(cell) for cell in row]
+            if any(cells):
+                rows.append(cells)
+                if len(rows) > max_non_empty:
+                    raise HttpError(422, overflow_msg)
+        return rows
+    finally:
+        wb.close()
+
+
 def _normalize_number(raw, row_no, label):
     text = _cell_text(raw).replace(",", "")
     if not text:
@@ -177,10 +238,14 @@ def _normalize_number(raw, row_no, label):
         val = Decimal(text)
     except InvalidOperation:
         raise HttpError(422, f"第 {row_no} 行的「{label}」不是有效数字：{text}") from None
+    if not val.is_finite():
+        raise HttpError(422, f"第 {row_no} 行的「{label}」不是有效数字：{text}")
     if val < 0:
         raise HttpError(422, f"第 {row_no} 行的「{label}」不能为负数")
+    if val > MAX_ABS_NUMBER:
+        raise HttpError(422, f"第 {row_no} 行的「{label}」超出允许数值范围")
     if isinstance(val.as_tuple().exponent, int) and val.as_tuple().exponent < -8:
-        val = val.quantize(Decimal("0.00000001"))
+        val = val.quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
     out = format(val, "f")
     return out.rstrip("0").rstrip(".") if "." in out else out
 
@@ -214,7 +279,8 @@ def build_cost_evidence_template(actor, month):
         missing = [k for k, v in row["costs"].items() if v is None]
         if not missing:
             continue
-        ws.append(
+        _append_safe_row(
+            ws,
             [
                 row["project_name"],
                 row["subject"],
@@ -226,7 +292,8 @@ def build_cost_evidence_template(actor, month):
                     for key, _ in COST_COLUMNS
                 ),
                 "",
-            ]
+            ],
+            formula_guard_indices=(0, 1),
         )
 
     guide = wb.create_sheet("填写说明")
@@ -260,12 +327,12 @@ def upload_cost_evidence_excel(actor, month, *, uploaded_file, idempotency_key):
         raise HttpError(422, "上传的 Excel 文件为空，请核对后重新选择")
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HttpError(422, "成本 Excel 文件不得超过 1MB")
-    try:
-        wb = openpyxl.load_workbook(io.BytesIO(raw), data_only=True)
-    except Exception:
-        raise HttpError(422, "无法读取该 Excel 文件，请下载最新 .xlsx 模板填写后重新上传") from None
-    ws = wb.active
-    rows_iter = list(ws.iter_rows(values_only=True))
+    rows_iter = _read_xlsx_rows(
+        raw,
+        max_rows=MAX_COST_ROWS,
+        invalid_msg="无法读取该 Excel 文件，请下载最新 .xlsx 模板填写后重新上传",
+        overflow_msg=f"单次成本 Excel 最多支持 {MAX_COST_ROWS} 行",
+    )
     if len(rows_iter) < 2:
         raise HttpError(422, "成本表格中至少需要包含表头和 1 行有效数据")
     headers = [COST_HEADER_MAP.get(_cell_text(cell), "") for cell in rows_iter[0]]
@@ -288,10 +355,16 @@ def upload_cost_evidence_excel(actor, month, *, uploaded_file, idempotency_key):
         if not subject:
             raise HttpError(422, f"第 {row_idx} 行缺少「验收/试标标识」，请勿删除模板标识列")
         try:
-            project_id = int(Decimal(_cell_text(rec.get("project_id"))))
-            if project_id <= 0:
+            pid_dec = Decimal(_cell_text(rec.get("project_id")))
+            if (
+                not pid_dec.is_finite()
+                or pid_dec != pid_dec.to_integral_value()
+                or pid_dec <= 0
+                or pid_dec >= 2**63
+            ):
                 raise ValueError
-        except (InvalidOperation, ValueError):
+            project_id = int(pid_dec)
+        except (InvalidOperation, ValueError, OverflowError):
             raise HttpError(422, f"第 {row_idx} 行的「项目编号」无效，请保持模板原值") from None
         p_start = _normalize_date(rec.get("period_start"), row_idx, "交付开始日")
         p_end = _normalize_date(rec.get("period_end"), row_idx, "交付结束日")
@@ -384,22 +457,20 @@ def _read_matrix(uploaded_file):
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
             raise HttpError(422, "CSV 文件需使用 UTF-8 编码保存") from None
-        return [
-            [cell.strip() for cell in row]
-            for row in csv.reader(io.StringIO(text))
-            if any(cell.strip() for cell in row)
-        ]
-    try:
-        wb = openpyxl.load_workbook(io.BytesIO(raw), data_only=True)
-    except Exception:
-        raise HttpError(422, "无法读取该文件，请上传标准 .xlsx 或 UTF-8 .csv 模板文件") from None
-    ws = wb.active
-    matrix = []
-    for row in ws.iter_rows(values_only=True):
-        cells = [_cell_text(cell) for cell in row]
-        if any(cells):
-            matrix.append(cells)
-    return matrix
+        matrix = []
+        for row in csv.reader(io.StringIO(text)):
+            cells = [cell.strip() for cell in row]
+            if any(cells):
+                matrix.append(cells)
+                if len(matrix) > MAX_ASSESSMENT_ROWS + 1:
+                    raise HttpError(422, f"单次导入最多支持 {MAX_ASSESSMENT_ROWS:,} 行")
+        return matrix
+    return _read_xlsx_rows(
+        raw,
+        max_rows=MAX_ASSESSMENT_ROWS,
+        invalid_msg="无法读取该文件，请上传标准 .xlsx 或 UTF-8 .csv 模板文件",
+        overflow_msg=f"单次导入最多支持 {MAX_ASSESSMENT_ROWS:,} 行",
+    )
 
 
 def parse_assessments_file(actor, month, *, uploaded_file):

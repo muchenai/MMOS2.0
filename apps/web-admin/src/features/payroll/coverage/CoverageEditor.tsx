@@ -61,6 +61,7 @@ type Data = {
   source_ref: string;
   billing_mode: 'FIXED' | 'ITEMIZED_ACTUAL';
   refund_mode: 'SAME_MONTH_ACTUAL' | 'NEXT_MONTH_CREDIT' | 'CALENDAR_PRORATA';
+  refund_starts?: 'STOP_DAY' | 'DAY_AFTER_STOP';
   cutoff_day: string;
   warn_before_days: string;
   monthly_premium: string;
@@ -130,6 +131,8 @@ export function CoverageEditor({
   const billMode = Form.useWatch('mode', form);
   const watchedLines = Form.useWatch('lines', form);
   const ok = Form.useWatch('outcome', form) !== 'FAILED';
+  const billingMode = Form.useWatch('billing_mode', form);
+  const refundMode = Form.useWatch('refund_mode', form);
 
   const loadPersonOptions = useCallback(
     async (keyword = '') => {
@@ -249,6 +252,16 @@ export function CoverageEditor({
             ...(d.include_plain_doc ? { document_number: '身份证件号' } : { document_tail: '证件尾号' }),
             ...(kind === 'LIABILITY' ? { position: '岗位', location: '工作地点' } : {}),
           };
+          if (kind === 'LIABILITY' && d.refund_mode === 'CALENDAR_PRORATA' && d.billing_mode !== 'FIXED') {
+            throw new Error('按日历天折算退费模式须采用固定月单价计费');
+          }
+          const preservedOptIn = Array.isArray(ruleConfig?.opt_in_person_ids)
+            ? (ruleConfig.opt_in_person_ids as number[])
+            : undefined;
+          const preservedVariance =
+            typeof ruleConfig?.variance_threshold === 'string' && ruleConfig.variance_threshold.trim()
+              ? ruleConfig.variance_threshold.trim()
+              : undefined;
           await coverageApi.config(key, {
             kind,
             effective_from_month: month,
@@ -256,10 +269,15 @@ export function CoverageEditor({
             source_ref: d.source_ref.trim(),
             source_entities,
             change_columns,
+            ...(preservedOptIn ? { opt_in_person_ids: preservedOptIn } : {}),
+            ...(preservedVariance ? { variance_threshold: preservedVariance } : {}),
             ...(kind === 'LIABILITY'
               ? {
                   billing_mode: d.billing_mode,
                   refund_mode: d.refund_mode,
+                  ...(d.refund_mode === 'CALENDAR_PRORATA'
+                    ? { refund_starts: d.refund_starts ?? 'DAY_AFTER_STOP' }
+                    : {}),
                   cutoff_day: Number(d.cutoff_day || 25),
                   warn_before_days: Number(d.warn_before_days || 3),
                   ...(d.monthly_premium ? { monthly_premium: d.monthly_premium.trim() } : {}),
@@ -399,6 +417,7 @@ export function CoverageEditor({
     source_ref: String(ruleConfig?.source_ref ?? ''),
     billing_mode: (ruleConfig?.billing_mode as 'FIXED' | 'ITEMIZED_ACTUAL') ?? 'FIXED',
     refund_mode: (ruleConfig?.refund_mode as 'SAME_MONTH_ACTUAL' | 'NEXT_MONTH_CREDIT' | 'CALENDAR_PRORATA') ?? 'SAME_MONTH_ACTUAL',
+    refund_starts: (ruleConfig?.refund_starts as 'STOP_DAY' | 'DAY_AFTER_STOP' | undefined) ?? 'DAY_AFTER_STOP',
     cutoff_day: String(ruleConfig?.cutoff_day ?? '25'),
     warn_before_days: String(ruleConfig?.warn_before_days ?? '3'),
     monthly_premium: String(ruleConfig?.monthly_premium ?? '35.00'),
@@ -522,12 +541,22 @@ export function CoverageEditor({
                         options={[
                           { value: 'SAME_MONTH_ACTUAL', label: '当月实退' },
                           { value: 'NEXT_MONTH_CREDIT', label: '次月抵扣' },
-                          { value: 'CALENDAR_PRORATA', label: '按日历天折算' },
+                          { value: 'CALENDAR_PRORATA', label: '按日历天折算', disabled: billingMode === 'ITEMIZED_ACTUAL' },
                         ]}
                       />
                     </Form.Item>
                   </Col>
                 </Row>
+                {refundMode === 'CALENDAR_PRORATA' && (
+                  <Form.Item name="refund_starts" label="退保折算起算日" rules={required}>
+                    <Select
+                      options={[
+                        { value: 'STOP_DAY', label: '停保当日即起算退费' },
+                        { value: 'DAY_AFTER_STOP', label: '停保次日起算退费' },
+                      ]}
+                    />
+                  </Form.Item>
+                )}
                 <Row gutter={12}>
                   <Col xs={24} sm={8}>
                     {textField('monthly_premium', '人均月保费（元）', false)}

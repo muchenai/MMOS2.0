@@ -217,4 +217,38 @@ describe('月薪核对与归档页（无人工锁账/反锁按钮）', () => {
     const waiveModal = within(await screen.findByRole('dialog'));
     expect(waiveModal.getByRole('radio', { name: '设为免扣个税' })).toBeChecked();
   });
+
+  it('培训补贴查询失败时禁止静默提交空列表，403 立即退出弹窗并清理状态', async () => {
+    get.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/payroll/closing/status') {
+        return ok({
+          notices: [], month: '2026-12', state: 'COLLECTING', revision: 3, next_version: 1,
+          active_close_id: null, active_version: null, linked_approval_ref: '', calculation_id: null, digest: null, history: [],
+        });
+      }
+      if (path === '/api/v1/payroll/closing/training-options') {
+        return { data: undefined, error: { detail: '培训补贴服务暂不可用' }, response: new Response(null, { status: 500 }) };
+      }
+      return ok({});
+    });
+    renderClosing('prepare_monthly_salary', 'view_subsidy_ledgers');
+    expect(await screen.findByText('修改次数 3')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '同步补贴与培训数据' }));
+    const collectModal = within(await screen.findByRole('dialog', { name: '同步补贴与培训数据' }));
+    expect(await collectModal.findByText('培训补贴服务暂不可用')).toBeInTheDocument();
+    expect(collectModal.queryByText(/暂无可勾选的已确认培训补贴记录/)).not.toBeInTheDocument();
+    fireEvent.click(collectModal.getByRole('checkbox', { name: /我已核对本月全部补贴与培训数据/ }));
+    expect(collectModal.getByRole('button', { name: '确认提交' })).toBeDisabled();
+
+    // Retry returns 403 -> modal unmounts and page transitions to denial state
+    get.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/payroll/closing/training-options') {
+        return { data: undefined, error: { detail: '权限已变更' }, response: new Response(null, { status: 403 }) };
+      }
+      return ok({});
+    });
+    fireEvent.click(collectModal.getByRole('button', { name: '重新加载' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByText(/已清除页面资料/)).toBeInTheDocument();
+  });
 });

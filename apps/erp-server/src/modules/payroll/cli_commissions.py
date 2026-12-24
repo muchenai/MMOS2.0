@@ -214,7 +214,8 @@ def cli_upload_command_with_reference(
         return {"audit_id": out["audit_id"]}, out
     if command_id == ASSESSMENTS_PARSE:
         out = commissions.parse_assessments_file(actor, params["month"], uploaded_file=upload)
-        return {"parsed": True, "snapshot": out}, out
+        # 禁止将员工明文绩效行写入通用 CommandExecution.result_reference，仅留存脱敏计数元数据。
+        return {"parsed": True, "month": params["month"], "row_count": len(out["rows"])}, out
     raise ValueError("未知提成上传命令")
 
 
@@ -232,7 +233,7 @@ def cli_upload_result_from_reference(actor, command_id, reference):
         return commissions.cost_receipt(actor, reference["audit_id"])
     if command_id == ASSESSMENTS_PARSE:
         commissions.authorize(actor, commissions.MANAGE)
-        return reference["snapshot"]
+        raise HttpError(409, "绩效文件解析不持久化员工明文，请使用新幂等键重新上传文件")
     raise ValueError("未知提成上传回执命令")
 
 

@@ -324,8 +324,10 @@ def workspace(actor, *, kind, month, person_id=None, search="", offset=0, limit=
     matched_pids = None
     if kw and not person_id:
         q = Q(name__icontains=kw) | Q(employee_no__icontains=kw)
-        if kw.isdigit():
-            q |= Q(pk=int(kw))
+        if kw.isascii() and kw.isdigit():
+            kw_pk = int(kw)
+            if 0 < kw_pk < 2**63:
+                q |= Q(pk=kw_pk)
         matched_pids = set(Person.objects.filter(q).values_list("pk", flat=True))
     ps = CoverageProfile.objects.filter(kind=kind).select_related("entity").order_by("pk")
     if person_id:

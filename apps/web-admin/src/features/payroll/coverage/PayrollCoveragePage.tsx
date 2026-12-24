@@ -297,9 +297,9 @@ function CoverageSection({
               value={stateFilter}
               onChange={v => setStateFilter(v)}
               options={[
-                { value: 'SHOULD_BUY', label: '应购买' },
-                { value: 'PENDING_BUY', label: '待投保' },
-                { value: 'PURCHASED', label: '已购买' },
+                { value: 'SHOULD_INSURE', label: '应投保' },
+                { value: 'PENDING_INSURE', label: '待投保' },
+                { value: 'INSURED', label: '已投保' },
                 { value: 'PENDING_CANCEL', label: '待取消' },
                 { value: 'CANCELLED', label: '已取消' },
               ]}

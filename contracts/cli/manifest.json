@@ -328239,7 +328239,6 @@
         "organization:read",
         "payroll:cost-rate:read",
         "payroll:position-cost:read",
-        "payroll:profit-commissions:template",
         "hr:candidate:read",
         "hr:contract-template:read",
         "hr:contract:read",
@@ -328380,8 +328379,7 @@
       "risk": "read",
       "scopes": [
         "payroll:cost-rate:read",
-        "payroll:position-cost:read",
-        "payroll:profit-commissions:template"
+        "payroll:position-cost:read"
       ]
     },
     {
@@ -331215,7 +331213,7 @@
       "domain_label": "职位成本与薪资",
       "group": "payroll",
       "group_label": "职位成本与薪资",
-      "label": "下载待核定成本 Excel 模板",
+      "label": "下载项目利润提成成本与绩效模板（受限）",
       "risk": "read",
       "scope": "payroll:profit-commissions:template"
     },

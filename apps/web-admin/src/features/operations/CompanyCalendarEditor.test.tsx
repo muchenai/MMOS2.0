@@ -185,3 +185,67 @@ it("maintains statutory paid holidays (N) for unlocked months and locks archived
   expect(await screen.findByText("该月份月薪已归档锁定，法定带薪假配置保持只读")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "保存并更新日历统计" })).not.toBeInTheDocument();
 });
+
+it("prunes stale working days from statutory paid modal and displays save errors inside the modal", async () => {
+  const daysInMonth = new Date(year, Number(yearMonth.slice(5, 7)), 0).getDate();
+  const fullMonthItems = Array.from({ length: daysInMonth }, (_, i) => {
+    const d = String(i + 1).padStart(2, "0");
+    const isRest = i + 1 === 5;
+    return {
+      id: i + 1,
+      company_id: 1,
+      day: `${yearMonth}-${d}`,
+      is_working_day: !isRest,
+      is_statutory_paid_holiday: isRest,
+      version: 1,
+      source: "MANUAL",
+      category: isRest ? "HOLIDAY" : "MANUAL",
+      holiday_name: isRest ? "清明节" : "",
+    };
+  });
+  get.mockImplementation(async (path: string) => {
+    if (path.includes("statutory-paid")) {
+      return ok({
+        company_id: 1,
+        month: yearMonth,
+        configured: true,
+        source: "DATABASE",
+        source_ref: "国办发2026号",
+        calendar_digest: "stale",
+        paid_dates: [`${yearMonth}-03`, `${yearMonth}-05`], // -03 was turned into a working day!
+        version: 1,
+        editable: true,
+        locked: false,
+        lock_reason: "",
+        stale: true,
+      });
+    }
+    return ok({ items: fullMonthItems, missing_days: [] });
+  });
+  put.mockResolvedValueOnce({
+    data: undefined,
+    error: { detail: "测试校验失败：法定带薪假保存异常" },
+    response: new Response(null, { status: 422 }),
+  });
+
+  render(<AppProviders><CompanyCalendarEditor companies={[{ id: 1, label: "测试公司" }]} /></AppProviders>);
+  expect(await screen.findByText("清明节")).toBeInTheDocument();
+  // Only non-working day -05 counts as statutory paid (not stale working day -03)
+  expect(screen.getAllByText("法定带薪(N)")).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "重新核对法定带薪假（N）" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(screen.getByRole("button", { name: "保存并更新日历统计" }));
+
+  // Stale working day -03 must be pruned automatically from payload
+  await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/organization/calendar-days/statutory-paid", {
+    body: {
+      company_id: 1,
+      month: yearMonth,
+      paid_dates: [`${yearMonth}-05`],
+      source_ref: "国办发2026号",
+    },
+  }));
+  // Error feedback must appear visibly inside the open modal dialog
+  await waitFor(() => expect(dialog).toHaveTextContent("测试校验失败：法定带薪假保存异常"));
+});

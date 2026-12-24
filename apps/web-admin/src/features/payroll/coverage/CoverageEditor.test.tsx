@@ -74,3 +74,41 @@ it('配置办理规则隐藏内部主体编码并提供证件号脱敏默认值'
   expect(screen.getByText('导出名单证件号脱敏设置')).toBeInTheDocument();
   expect(screen.getByText('默认仅导出证件尾号后 4 位（推荐）')).toBeInTheDocument();
 });
+
+it('责任险配置选择按日历天折算时展示退保起算日并随规则一起提交', async () => {
+  const spyCfg = vi.spyOn(coverageApi, 'config').mockResolvedValue({
+    id: 1, object_id: 1, version: 1, count: 1, status: 'SAVED',
+  });
+  try {
+    render(
+      <CoverageEditor
+        target={{ mode: 'config' }}
+        kind="LIABILITY"
+        month="2026-12"
+        entities={[{ id: 1, name: '沐晨' }]}
+        allEntities={[{ id: 1, name: '沐晨' }]}
+        companies={[{ id: 2, name: '沐晨信息' }]}
+        ruleConfig={{ source_ref: '2026规则', opt_in_person_ids: [9], variance_threshold: '50.00' }}
+        close={vi.fn()}
+        done={vi.fn()}
+        denied={vi.fn()}
+      />,
+    );
+    fireEvent.mouseDown(screen.getByLabelText('退费模式'));
+    fireEvent.click(await screen.findByText('按日历天折算', { selector: '.ant-select-item-option-content' }));
+    expect(await screen.findByLabelText('退保折算起算日')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /确\s*认/ }));
+    await waitFor(() => expect(spyCfg).toHaveBeenCalledTimes(1));
+    const [, body] = spyCfg.mock.calls[0];
+    expect(body).toMatchObject({
+      kind: 'LIABILITY',
+      billing_mode: 'FIXED',
+      refund_mode: 'CALENDAR_PRORATA',
+      refund_starts: 'DAY_AFTER_STOP',
+      opt_in_person_ids: [9],
+      variance_threshold: '50.00',
+    });
+  } finally {
+    spyCfg.mockRestore();
+  }
+});

@@ -424,3 +424,120 @@ def test_66_69_73_payslips_departments_actor_name_and_export_messages(settings):
     rec = payslip_reconcile(user, elig.pk)
     assert len(rec["events"]) == 1
     assert rec["events"][0]["actor_name"] == "赵财务"
+
+
+def test_review_fixes_cli_scope_isolation_plaintext_reference_excel_security_and_coverage_search(
+    settings, monkeypatch
+):
+    import zipfile
+
+    from erp_server.command_contracts import SCOPE_LABELS
+    from modules.assistant.registry import RESTRICTED_READ_SCOPES
+    from modules.assistant.services import command_manifest
+    from modules.payroll import cli_commissions
+    from modules.payroll.use_cases import commission_excel
+
+    # 1. payroll:profit-commissions:template must stay restricted & labeled
+    assert "payroll:profit-commissions:template" in RESTRICTED_READ_SCOPES
+    assert "payroll:profit-commissions:template" in SCOPE_LABELS
+    manifest = command_manifest()
+    for preset in manifest["scope_presets"]:
+        if preset["name"] in ("all:read", "payroll:read-all"):
+            assert "payroll:profit-commissions:template" not in preset["scopes"]
+
+    # 2. assessments.parse CLI reference must NOT store plaintext employee rows
+    user, actor_person = create_ready_actor(settings, suffix="rev-sec")
+    grant_operation(actor_person, "payroll.view_profit_commissions", scope="all")
+    grant_operation(actor_person, "payroll.manage_profit_commissions", scope="all")
+    grant_operation(actor_person, "payroll.view_intern_liability", scope="all")
+    csv_body = (
+        "员工编号,人员类别,绩效基数,考核系数,绩效金额,核定依据\n"
+        "MCE-SEC-01,专员/主管,3000,1.0,3000,2026年12月绩效核定\n"
+    ).encode()
+    csv_upload = SimpleUploadedFile("perf.csv", csv_body, content_type="text/csv")
+    ref, out = cli_commissions.cli_upload_command_with_reference(
+        user,
+        cli_commissions.ASSESSMENTS_PARSE,
+        {"month": "2026-12", "file": "perf.csv"},
+        idempotency_key="parse-idem-1",
+        operation_revision=1,
+        upload=csv_upload,
+        grant_id=1,
+        request_id="req-1",
+    )
+    assert len(out["rows"]) == 1
+    assert ref == {"parsed": True, "month": "2026-12", "row_count": 1}
+    assert "MCE-SEC-01" not in str(ref)
+    assert "3000" not in str(ref)
+    with pytest.raises(HttpError) as replay_err:
+        cli_commissions.cli_upload_result_from_reference(
+            user, cli_commissions.ASSESSMENTS_PARSE, ref
+        )
+    assert replay_err.value.status_code == 409
+
+    # 3. Excel formula injection neutralization + numeric/zip-bomb guards
+    monkeypatch.setattr(
+        "modules.annotation.services.profit_commission_sources",
+        lambda **kw: {
+            "lines": [
+                {
+                    "project_id": 88,
+                    "project_name": "=CMD|' /C calc'!A0\x00测试",
+                    "subject": "accept:88",
+                    "period_start": "2026-12-01",
+                    "period_end": "2026-12-31",
+                    "costs": {"employee_theory": None, "part_time": "0.00"},
+                }
+            ]
+        },
+    )
+    resp = commission_excel.build_cost_evidence_template(user, "2026-12")
+    wb_out = openpyxl.load_workbook(io.BytesIO(resp.content), data_only=False)
+    try:
+        cell = wb_out.active["A2"]
+        assert cell.data_type == "s"
+        assert str(cell.value).startswith("'=CMD")
+        assert "\x00" not in str(cell.value)
+    finally:
+        wb_out.close()
+
+    for bad_num in ("NaN", "Infinity", "-Infinity", "1e500000"):
+        with pytest.raises(HttpError) as num_err:
+            commission_excel._normalize_number(bad_num, 2, "绩效金额")
+        assert num_err.value.status_code == 422
+
+    # Fractional project_id ("10.9") must fail with 422 instead of truncating to 10
+    bad_wb = openpyxl.Workbook()
+    bad_ws = bad_wb.active
+    bad_ws.append(
+        ["验收/试标标识", "项目编号", "交付开始日", "交付结束日", "员工理论成本", "核定依据"]
+    )
+    bad_ws.append(["accept:10", "10.9", "2026-12-01", "2026-12-31", "100", "依据"])
+    buf = io.BytesIO()
+    bad_wb.save(buf)
+    with pytest.raises(HttpError) as pid_err:
+        commission_excel.upload_cost_evidence_excel(
+            user,
+            "2026-12",
+            uploaded_file=SimpleUploadedFile("bad-pid.xlsx", buf.getvalue()),
+            idempotency_key=uuid4(),
+        )
+    assert pid_err.value.status_code == 422
+
+    # Zip bomb (uncompressed > 16 MiB) must be rejected with 422 before openpyxl parses
+    bomb_buf = io.BytesIO()
+    with zipfile.ZipFile(bomb_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("xl/sheet1.xml", b"0" * (17 * 1024 * 1024))
+    with pytest.raises(HttpError) as bomb_err:
+        commission_excel.upload_cost_evidence_excel(
+            user,
+            "2026-12",
+            uploaded_file=SimpleUploadedFile("bomb.xlsx", bomb_buf.getvalue()),
+            idempotency_key=uuid4(),
+        )
+    assert bomb_err.value.status_code == 422
+
+    # 4. coverage_read.workspace search must not crash on Unicode digits or >int64 strings
+    for tricky in ("²", "62220212345678901234"):
+        ws = coverage_read.workspace(user, kind="LIABILITY", month="2026-12", search=tricky)
+        assert ws["profiles"] == []

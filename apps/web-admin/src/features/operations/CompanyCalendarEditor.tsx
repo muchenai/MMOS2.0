@@ -114,7 +114,10 @@ function CalendarMonth({ companyId, month, onDenied }: { companyId: number; mont
       try {
         const [calendar, rawStatutory] = await Promise.all([
           sourceApi.calendar({ company_id: companyId, date_from: start, date_to: end }, signal),
-          sourceApi.statutoryPaid({ company_id: companyId, month }, signal).catch(() => undefined),
+          sourceApi.statutoryPaid({ company_id: companyId, month }, signal).catch((err: unknown) => {
+            if (err instanceof ApiError && [401, 403].includes(err.status)) throw err;
+            return undefined;
+          }),
         ]);
         const statutoryPaid: CalendarStatutoryPaid = rawStatutory && Array.isArray(rawStatutory.paid_dates)
           ? rawStatutory
@@ -162,7 +165,8 @@ function CalendarMonth({ companyId, month, onDenied }: { companyId: number; mont
         day,
         dayNumber: index + 1,
         is_working_day: existing?.is_working_day ?? null,
-        is_statutory_paid_holiday: Boolean(existing?.is_statutory_paid_holiday) || paidDateSet.has(day),
+        is_statutory_paid_holiday:
+          existing?.is_working_day === false && (Boolean(existing?.is_statutory_paid_holiday) || paidDateSet.has(day)),
         version: existing?.version ?? null,
       };
     });
@@ -208,9 +212,15 @@ function CalendarMonth({ companyId, month, onDenied }: { companyId: number; mont
   };
 
   const openStatutoryModal = (preselectedAdd?: string[]) => {
-    const base = new Set(statutoryPaid?.paid_dates ?? days.filter((d) => d.is_statutory_paid_holiday).map((d) => d.day));
+    const nonWorkingSet = new Set(nonWorkingDays.map((d) => d.day));
+    const base = new Set(
+      (statutoryPaid?.paid_dates ?? days.filter((d) => d.is_statutory_paid_holiday).map((d) => d.day))
+        .filter((d) => nonWorkingSet.has(d)),
+    );
     if (preselectedAdd?.length) {
-      for (const d of preselectedAdd) base.add(d);
+      for (const d of preselectedAdd) {
+        if (nonWorkingSet.has(d)) base.add(d);
+      }
     }
     setDraftPaidDates(Array.from(base).sort());
     setDraftSourceRef(statutoryPaid?.source_ref?.trim() || "公司工作日历自助维护");
@@ -469,6 +479,7 @@ function CalendarMonth({ companyId, month, onDenied }: { companyId: number; mont
         ]}
       >
         <div className="cal-modal-body">
+          {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
           {isStatutoryLocked ? (
             <Alert type="warning" showIcon title={lockReason} />
           ) : missingDays.length > 0 ? (
