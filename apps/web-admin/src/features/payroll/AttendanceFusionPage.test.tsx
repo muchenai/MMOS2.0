@@ -319,7 +319,7 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     fireEvent.click(screen.getByRole('tab', { name: '月度考勤汇总表' }));
     await waitFor(() => expect(screen.getByText('职能PM')).toBeInTheDocument());
     expect(screen.getByText('跨线保留奖励')).toBeInTheDocument();
-    expect(screen.getByText('已剔除 4.000 天')).toBeInTheDocument();
+    expect(screen.getByText('已剔除 4 天')).toBeInTheDocument();
 
     // 打开下钻明细抽屉，验证飞书加班、请假与每日打卡明细渲染
     fireEvent.click(screen.getByRole('button', { name: '下钻明细' }));

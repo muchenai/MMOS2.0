@@ -46,8 +46,15 @@ const CYCLE_STATUS_META: Record<string, { label: string; color: string }> = {
   COLLECTING: { label: '核对中', color: 'default' },
   EXCEPTIONS_PENDING: { label: '异常待处理', color: 'red' },
   CONFIRMING: { label: '确认复核中', color: 'processing' },
-  SEALED: { label: '已封口', color: 'green' },
+  SEALED: { label: '已锁定', color: 'green' },
 };
+
+function formatAttendanceDays(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '0';
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value);
+  return num.toFixed(2).replace(/\.?0+$/, '') || '0';
+}
 
 const SEVERITY_META: Record<string, { label: string; color: string }> = {
   BLOCKING: { label: '待处理错误', color: 'red' },
@@ -697,7 +704,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   loading={actionBusy === 'freeze'}
                   onClick={handleFreezeBaseline}
                 >
-                  保存初版快照
+                  保存核对基准
                 </Button>
                 <Button
                   loading={actionBusy === 'build-fusion'}
@@ -713,7 +720,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                     setSealOpen(true);
                   }}
                 >
-                  确认封口
+                  确认锁定
                 </Button>
               </>
             )}
@@ -733,7 +740,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
             </Space>
             <Tag color={statusMeta.color}>{statusMeta.label}</Tag>
             {overview?.calendar_ready ? (
-              <Tag color="cyan">应出勤 {overview.required_work_days} 天</Tag>
+              <Tag color="cyan">应出勤 {formatAttendanceDays(overview.required_work_days)} 天</Tag>
             ) : (
               <Tag color="red">
                 企业日历缺失 {overview?.calendar_missing_days?.length ?? 0} 天
@@ -1088,18 +1095,31 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
             ) : (
               <Space orientation="vertical" size={12} style={{ width: '100%' }}>
                 {!diffState.data.baseline_frozen ? (
-                  <Alert
-                    type="info"
-                    showIcon
-                    title="尚未保存当月初版出勤快照"
-                    description="请先点击右上角「保存初版快照」，之后 PM 逾期修正审批通过后将自动在此处高亮新增行、删除行与变动单元格对比。"
-                  />
+                  isSealed ? (
+                    <Alert
+                      type="info"
+                      showIcon
+                      title="当前月份已锁定，未单独留存核对基准"
+                      description="当前月度考勤已锁定封存，不再开放保存基准或修改操作；可直接在下方查看项目出勤明细，或点击「导出月度考勤核对表」存档备查。"
+                    />
+                  ) : (
+                    <Alert
+                      type="info"
+                      showIcon
+                      title="尚未保存当月核对基准"
+                      description="可点击右上角「保存核对基准」，之后 PM 逾期修正审批通过后将自动在此处高亮新增行、删除行与变动单元格对比。"
+                    />
+                  )
                 ) : (
                   <Alert
                     type="info"
                     showIcon
-                    title={`已保存初版快照（新增 ${diffState.data.added_count} 行 · 数值变动 ${diffState.data.modified_count} 行 · 删除 ${diffState.data.removed_count} 行）`}
-                    description="可点击「导出月度考勤核对表」导出后线下核对；PM 逾期修正继续走审批通过后生效。"
+                    title={`${isSealed ? '当前月份已锁定 · ' : ''}已保存核对基准（新增 ${diffState.data.added_count} 行 · 数值变动 ${diffState.data.modified_count} 行 · 删除 ${diffState.data.removed_count} 行）`}
+                    description={
+                      isSealed
+                        ? '当前月度考勤已锁定封存，下方仅展示核对基准与最终数据的对比记录，可点击「导出月度考勤核对表」存档备查。'
+                        : '可点击「导出月度考勤核对表」导出后线下核对；PM 逾期修正继续走审批通过后生效。'
+                    }
                   />
                 )}
 
@@ -1125,7 +1145,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   loading={diffState.loading}
                   dataSource={diffState.data.items}
                   pagination={{ pageSize: 20, showTotal: t => `共 ${t} 行` }}
-                  scroll={{ x: 1400 }}
+                  scroll={{ x: 1460 }}
                   locale={{ emptyText: '当月暂无 PM 有效出勤行' }}
                   columns={[
                     {
@@ -1137,7 +1157,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                         return <Tag color={m.color}>{m.label}</Tag>;
                       },
                     },
-                    { title: '工号', dataIndex: 'employee_no', width: 120 },
+                    { title: '工号', dataIndex: 'employee_no', width: 175 },
                     { title: '姓名', dataIndex: 'person_name', width: 105 },
                     { title: '提报PM', dataIndex: 'owner_pm_name', width: 105 },
                     {
@@ -1283,14 +1303,14 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                 loading={fusionState.loading}
                 dataSource={fusionState.data.items}
                 pagination={false}
-                scroll={{ x: 1620 }}
-                locale={{ emptyText: '暂无考勤汇总记录，请先点击「生成考勤汇总」或「确认封口」' }}
+                scroll={{ x: 1680 }}
+                locale={{ emptyText: '暂无考勤汇总记录，请先点击「生成考勤汇总」或「确认锁定」' }}
                 columns={[
-                  { title: '工号', dataIndex: 'employee_no', width: 120, fixed: 'left' },
+                  { title: '工号', dataIndex: 'employee_no', width: 175, fixed: 'left' },
                   {
                     title: '姓名',
                     dataIndex: 'person_name',
-                    width: 115,
+                    width: 125,
                     fixed: 'left',
                     render: (v: string, row) => (
                       <Typography.Link onClick={() => setDetailRow(row)}>{v}</Typography.Link>
@@ -1311,7 +1331,12 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                       return <Tag color={m.color}>{m.label}</Tag>;
                     },
                   },
-                  { title: '应出勤', dataIndex: 'required_work_days', width: 82 },
+                  {
+                    title: '应出勤',
+                    dataIndex: 'required_work_days',
+                    width: 82,
+                    render: (v: string) => formatAttendanceDays(v),
+                  },
                   {
                     title: '项目线出勤',
                     key: 'pm_days',
@@ -1320,36 +1345,47 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                       Number(r.discarded_project_attendance_days) > 0 ? (
                         <Space orientation="vertical" size={0}>
                           <Typography.Text delete type="secondary">
-                            已剔除 {r.discarded_project_attendance_days} 天
+                            已剔除 {formatAttendanceDays(r.discarded_project_attendance_days)} 天
                           </Typography.Text>
                           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                             职能线仅认飞书考勤
                           </Typography.Text>
                         </Space>
                       ) : (
-                        r.project_attendance_days
+                        formatAttendanceDays(r.project_attendance_days)
                       ),
                   },
-                  { title: '飞书工作日', dataIndex: 'feishu_workday_days', width: 98 },
+                  {
+                    title: '飞书工作日',
+                    dataIndex: 'feishu_workday_days',
+                    width: 98,
+                    render: (v: string) => formatAttendanceDays(v),
+                  },
                   {
                     title: '加班折算(天)',
                     key: 'ot_conv',
                     width: 128,
-                    render: (_, r) => `${r.converted_overtime_days} (${r.feishu_overtime_hours}h)`,
+                    render: (_, r) =>
+                      `${formatAttendanceDays(r.converted_overtime_days)} (${formatAttendanceDays(r.feishu_overtime_hours)}h)`,
                   },
                   {
                     title: '总出勤(天)',
                     dataIndex: 'total_attendance_days',
                     width: 98,
-                    render: (v: string) => <Typography.Text strong>{v}</Typography.Text>,
+                    render: (v: string) => <Typography.Text strong>{formatAttendanceDays(v)}</Typography.Text>,
                   },
-                  { title: '有效加班(天)', dataIndex: 'effective_overtime_days', width: 105 },
+                  {
+                    title: '有效加班(天)',
+                    dataIndex: 'effective_overtime_days',
+                    width: 105,
+                    render: (v: string) => formatAttendanceDays(v),
+                  },
                   {
                     title: '请假原始天数(年/调/病/事/婚产丧)',
                     key: 'leaves',
                     width: 215,
                     render: (_, r) =>
-                      `${r.leave_annual_days} / ${r.leave_comp_off_days} / ${r.leave_sick_days} / ${r.leave_personal_days} / ${r.leave_statutory_days}`,
+                      `${formatAttendanceDays(r.leave_annual_days)} / ${formatAttendanceDays(r.leave_comp_off_days)} / ${formatAttendanceDays(r.leave_sick_days)} / ${formatAttendanceDays(r.leave_personal_days)} / ${formatAttendanceDays(r.leave_statutory_days)}`,
                   },
                   {
                     title: '合并提成 / 额外发放',
@@ -1475,14 +1511,14 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   {(LINE_META[detailRow.salary_line] ?? LINE_META.PROJECT).label}
                 </Tag>
               </Descriptions.Item>
-              <Descriptions.Item label="应出勤天数">{detailRow.required_work_days} 天</Descriptions.Item>
-              <Descriptions.Item label="当月总出勤">{detailRow.total_attendance_days} 天</Descriptions.Item>
-              <Descriptions.Item label="有效加班（先补缺勤）">{detailRow.effective_overtime_days} 天</Descriptions.Item>
-              <Descriptions.Item label="项目线有效出勤">{detailRow.project_attendance_days} 天</Descriptions.Item>
-              <Descriptions.Item label="跨线剔除项目出勤">{detailRow.discarded_project_attendance_days} 天</Descriptions.Item>
-              <Descriptions.Item label="飞书工作日出勤">{detailRow.feishu_workday_days} 天</Descriptions.Item>
+              <Descriptions.Item label="应出勤天数">{formatAttendanceDays(detailRow.required_work_days)} 天</Descriptions.Item>
+              <Descriptions.Item label="当月总出勤">{formatAttendanceDays(detailRow.total_attendance_days)} 天</Descriptions.Item>
+              <Descriptions.Item label="有效加班（先补缺勤）">{formatAttendanceDays(detailRow.effective_overtime_days)} 天</Descriptions.Item>
+              <Descriptions.Item label="项目线有效出勤">{formatAttendanceDays(detailRow.project_attendance_days)} 天</Descriptions.Item>
+              <Descriptions.Item label="跨线剔除项目出勤">{formatAttendanceDays(detailRow.discarded_project_attendance_days)} 天</Descriptions.Item>
+              <Descriptions.Item label="飞书工作日出勤">{formatAttendanceDays(detailRow.feishu_workday_days)} 天</Descriptions.Item>
               <Descriptions.Item label="飞书加班折算">
-                {detailRow.converted_overtime_days} 天（{detailRow.feishu_overtime_hours} 小时 ÷ 8）
+                {formatAttendanceDays(detailRow.converted_overtime_days)} 天（{formatAttendanceDays(detailRow.feishu_overtime_hours)} 小时 ÷ 8）
               </Descriptions.Item>
               <Descriptions.Item label="合并项目提成">¥{detailRow.project_performance_amount}</Descriptions.Item>
               <Descriptions.Item label="合并额外发放">
@@ -1751,11 +1787,11 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
         </Space>
       </Modal>
 
-      {/* 确认封口弹窗 */}
+      {/* 确认锁定弹窗 */}
       <Modal
         open={sealOpen}
-        title={`确认封口 ${month} 月度考勤`}
-        okText="确认封口并锁定汇总表"
+        title={`确认锁定 ${month} 月度考勤`}
+        okText="确认锁定汇总表"
         cancelText="取消"
         width={520}
         confirmLoading={sealSubmitting}
@@ -1774,18 +1810,18 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
               type="warning"
               showIcon
               title="尚未生成有效的月度考勤汇总表（汇总人数为 0）"
-              description="请先点击右上角「生成考勤汇总」核对当月考勤数据，确认人数大于 0 后再执行封口。"
+              description="请先点击右上角「生成考勤汇总」核对当月考勤数据，确认人数大于 0 后再执行锁定。"
             />
           )}
           <Alert
             type="warning"
             showIcon
-            title="封口前将自动核验以下全部条件"
-            description="① 当月企业工作日历已配置完整；② 待处理错误（含考勤核查规则及培训补贴防重发拦截）全部清零；③ PM 逾期修正单全部审结；④ 跨 PM 同人同项目疑似重复出勤已核对；⑤ 已生成月度考勤汇总表且人数大于 0。封口后汇总表将锁定供人事导出及下游引用。"
+            title="锁定前将自动核验以下全部条件"
+            description="① 当月企业工作日历已配置完整；② 待处理错误（含考勤核查规则及培训补贴防重发拦截）全部清零；③ PM 逾期修正单全部审结；④ 跨 PM 同人同项目疑似重复出勤已核对；⑤ 已生成月度考勤汇总表且人数大于 0。锁定后汇总表将封存供人事导出及下游引用。"
           />
           <Input.TextArea
             rows={2}
-            placeholder="选填：封口说明"
+            placeholder="选填：锁定说明"
             value={sealNote}
             onChange={e => setSealNote(e.target.value)}
             maxLength={500}

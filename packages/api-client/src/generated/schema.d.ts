@@ -37472,6 +37472,11 @@ export interface components {
             /** Id Number */
             id_number?: string | null;
             /**
+             * Intern Probation Offset Days
+             * @default 0
+             */
+            intern_probation_offset_days: number;
+            /**
              * Is Probation
              * @default false
              */

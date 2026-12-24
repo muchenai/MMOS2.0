@@ -39,6 +39,7 @@ import {
   TAX_TYPE_LABELS,
   VERSION_STATUS_META,
   formatPamSummary,
+  validatePersonIdNumber,
 } from './presentation';
 
 interface PayrollProfileDetailDrawerProps {
@@ -64,6 +65,7 @@ export function PayrollProfileDetailDrawer({
   // Version modal
   const [versionModalOpen, setVersionModalOpen] = useState(false);
   const [versionForm] = Form.useForm();
+  const versionIsProbation = Form.useWatch('is_probation', versionForm);
   const [versionSubmitting, setVersionSubmitting] = useState(false);
   const editedFields = useRef(new Set<string>());
 
@@ -274,10 +276,10 @@ export function PayrollProfileDetailDrawer({
         m_amount: Number(v.m_amount ?? 0).toFixed(2),
         m_unit: v.m_unit,
         is_probation: Boolean(v.is_probation),
-        probation_ratio: Number(v.probation_ratio ?? 0.8).toFixed(4),
-        probation_months: v.probation_months != null ? Number(v.probation_months) : null,
-        probation_end_date: v.probation_end_date ? v.probation_end_date.format('YYYY-MM-DD') : null,
-        intern_probation_offset_days: Number(v.intern_probation_offset_days ?? 0),
+        probation_ratio: v.is_probation ? Number(v.probation_ratio ?? 0.8).toFixed(4) : '0.8000',
+        probation_months: v.is_probation && v.probation_months != null ? Number(v.probation_months) : null,
+        probation_end_date: v.is_probation && v.probation_end_date ? v.probation_end_date.format('YYYY-MM-DD') : null,
+        intern_probation_offset_days: v.is_probation ? Number(v.intern_probation_offset_days ?? 0) : 0,
         position_grade: (v.position_grade ?? '').trim(),
         default_performance_plan: (v.default_performance_plan ?? '').trim(),
         pm_guaranteed_performance: v.pm_guaranteed_performance != null ? Number(v.pm_guaranteed_performance).toFixed(2) : null,
@@ -928,9 +930,9 @@ export function PayrollProfileDetailDrawer({
                         { title: '操作人', dataIndex: 'actor_name', width: 100, render: (v: string | null) => v || '系统' },
                         { title: '原因说明', dataIndex: 'reason', render: (v: string) => <ClampedCellText text={v} emptyText="—" /> },
                         {
-                          title: '导出 SHA256',
+                          title: '导出校验码',
                           dataIndex: 'export_sha256',
-                          width: 160,
+                          width: 150,
                           render: (v: string | null) => (v ? `${v.slice(0, 12)}…` : '—'),
                         },
                         { title: '时间', dataIndex: 'created_at', width: 150, render: formatDateTime },
@@ -1029,18 +1031,34 @@ export function PayrollProfileDetailDrawer({
             <Form.Item name="is_probation" label="是否试用期" valuePropName="checked">
               <Switch />
             </Form.Item>
-            <Form.Item name="probation_ratio" label="试用折算比例">
-              <InputNumber min={0.1} max={1} step={0.05} precision={2} style={{ width: 100 }} />
-            </Form.Item>
-            <Form.Item name="probation_months" label="试用期月数">
-              <InputNumber min={1} max={24} precision={0} style={{ width: 95 }} />
-            </Form.Item>
-            <Form.Item name="probation_end_date" label="预计转正日期">
-              <DatePicker />
-            </Form.Item>
-            <Form.Item name="intern_probation_offset_days" label="实习抵扣试用天数">
-              <InputNumber min={0} max={366} style={{ width: 110 }} />
-            </Form.Item>
+            {versionIsProbation && (
+              <>
+                <Form.Item
+                  name="probation_ratio"
+                  label="试用折算比例"
+                  rules={[{ required: true, message: '请填写试用折算比例' }]}
+                >
+                  <InputNumber min={0.1} max={1} step={0.05} precision={2} style={{ width: 100 }} />
+                </Form.Item>
+                <Form.Item
+                  name="probation_months"
+                  label="试用期月数"
+                  rules={[{ required: true, message: '请填写试用期月数' }]}
+                >
+                  <InputNumber min={1} max={24} precision={0} style={{ width: 95 }} />
+                </Form.Item>
+                <Form.Item
+                  name="probation_end_date"
+                  label="预计转正日期"
+                  rules={[{ required: true, message: '请选择预计转正日期' }]}
+                >
+                  <DatePicker />
+                </Form.Item>
+                <Form.Item name="intern_probation_offset_days" label="实习抵扣试用天数">
+                  <InputNumber min={0} max={366} precision={0} style={{ width: 110 }} />
+                </Form.Item>
+              </>
+            )}
           </Space>
           <Space size={12} wrap>
             <Form.Item name="position_grade" label="岗位职级">
@@ -1171,8 +1189,21 @@ export function PayrollProfileDetailDrawer({
         destroyOnHidden
       >
         <Form form={identityForm} layout="vertical">
-          <Form.Item name="id_number" label="身份证件号" rules={[{ required: true, message: '请输入完整身份证件号' }]}>
-            <Input.Password autoComplete="off" maxLength={32} placeholder="服务端 Fernet 加密存储，列表默认隐藏出生日期" />
+          <Form.Item
+            name="id_number"
+            label="身份证件号"
+            rules={[
+              { required: true, message: '请输入完整身份证件号' },
+              {
+                validator: (_, value?: string) => {
+                  if (!value || !value.trim()) return Promise.resolve();
+                  const err = validatePersonIdNumber(value);
+                  return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                },
+              },
+            ]}
+          >
+            <Input.Password autoComplete="off" maxLength={32} placeholder="加密保存，列表默认隐藏出生日期" />
           </Form.Item>
           <Form.Item name="reason" label="维护原因">
             <Input placeholder="例如：补录报税证件信息" maxLength={500} />
@@ -1225,7 +1256,7 @@ export function PayrollProfileDetailDrawer({
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          title="本次明文查看操作将立即写入不可篡改的薪资敏感审计日志（含操作人、北京时间、人员 ID 与查看原因）。"
+          title="本次明文查看操作将立即写入薪资敏感审计日志（含操作人、时间、人员与查看原因），请注意保密。"
         />
         <Input.TextArea
           rows={2}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Alert, Form, Input, Modal, Radio, Select, message } from 'antd';
+import { Alert, AutoComplete, Form, Input, Modal, Radio, Select, message } from 'antd';
 import { payrollApi, type PayrollCardSwitchIn } from './api';
+import { COMMON_CHINESE_BANK_OPTIONS, validateChineseBankName } from './presentation';
 
 export interface SelectableBankCard {
   account_id?: number | null;
@@ -79,7 +80,7 @@ export function PayrollCardSwitchModal({
             entrypoint,
           };
       await payrollApi.switchBankCard(personId, body);
-      message.success('唯一当前发薪卡已原子切换并记入审计日志');
+      message.success('发薪卡已切换并记入审计日志');
       onSwitched();
       onClose();
     } catch (err) {
@@ -110,7 +111,7 @@ export function PayrollCardSwitchModal({
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        title="服务端将以原子事务取消旧发薪卡并标记新发薪卡，确保员工始终仅有一张当前发薪卡，同时写入不可变变更日志。"
+        title="切换后将自动停用旧发薪卡并启用新卡，确保员工始终仅有一张当前发薪卡，本次变更将记录审计日志。"
       />
       {error && <Alert type="error" showIcon style={{ marginBottom: 16 }} title={error} />}
       <div style={{ marginBottom: 12 }}>
@@ -118,8 +119,8 @@ export function PayrollCardSwitchModal({
           value={mode}
           onChange={event => setSelectedMode(event.target.value)}
           options={[
-            { label: '选择已有结构化银行卡', value: 'existing', disabled: structuredCards.length === 0 },
-            { label: '登记新发薪卡（服务端加密落库）', value: 'new' },
+            { label: '选择已有银行卡', value: 'existing', disabled: structuredCards.length === 0 },
+            { label: '登记新发薪卡（加密保存）', value: 'new' },
           ]}
         />
       </div>
@@ -143,9 +144,26 @@ export function PayrollCardSwitchModal({
             <Form.Item
               name="bank_name"
               label="银行名称"
-              rules={[{ required: true, message: '请填写银行名称（如招商银行）' }]}
+              rules={[
+                { required: true, message: '请填写银行名称（如：招商银行）' },
+                {
+                  validator: (_, value?: string) => {
+                    if (!value || !value.trim()) return Promise.resolve();
+                    const err = validateChineseBankName(value);
+                    return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                  },
+                },
+              ]}
             >
-              <Input placeholder="例如：招商银行" maxLength={200} />
+              <AutoComplete
+                options={COMMON_CHINESE_BANK_OPTIONS.map(bank => ({ value: bank }))}
+                filterOption={(inputValue, option) =>
+                  Boolean(option?.value.toLowerCase().includes(inputValue.trim().toLowerCase()))
+                }
+                placeholder="请选择或输入中文银行名称，例如：招商银行"
+              >
+                <Input maxLength={200} />
+              </AutoComplete>
             </Form.Item>
             <Form.Item name="branch_name" label="开户行信息（选填）">
               <Input placeholder="例如：成都高新支行" maxLength={300} />

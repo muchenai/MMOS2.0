@@ -917,6 +917,7 @@ def create_payroll_profile(
     probation_ratio: Decimal = Decimal("0.8000"),
     probation_months: int | None = None,
     probation_end_date: date | None = None,
+    intern_probation_offset_days: int = 0,
     p_amount: Decimal = Decimal("0.00"),
     p_unit: str | None = None,
     a_amount: Decimal = Decimal("0.00"),
@@ -953,6 +954,10 @@ def create_payroll_profile(
     if not position_grade and assign and assign.position_id:
         position_grade = assign.position.position_name[:64]
 
+    effective_probation_months = probation_months if is_probation else None
+    effective_probation_end_date = probation_end_date if is_probation else None
+    effective_offset_days = intern_probation_offset_days if is_probation else 0
+
     try:
         profile = PayrollPersonProfile.objects.create(
             person=person,
@@ -963,8 +968,8 @@ def create_payroll_profile(
             default_performance_plan=(default_performance_plan or "").strip(),
             is_probation=is_probation,
             probation_ratio=probation_ratio,
-            probation_months=probation_months,
-            probation_end_date=probation_end_date,
+            probation_months=effective_probation_months,
+            probation_end_date=effective_probation_end_date,
             pm_guaranteed_performance=pm_guaranteed_performance,
             pm_guaranteed_until=pm_guaranteed_until,
             version=1,
@@ -995,8 +1000,9 @@ def create_payroll_profile(
         m_unit=resolved_m_unit,
         is_probation=is_probation,
         probation_ratio=probation_ratio,
-        probation_months=probation_months,
-        probation_end_date=probation_end_date,
+        probation_months=effective_probation_months,
+        probation_end_date=effective_probation_end_date,
+        intern_probation_offset_days=effective_offset_days,
         position_grade=profile.position_grade,
         default_performance_plan=profile.default_performance_plan,
         pm_guaranteed_performance=pm_guaranteed_performance,

@@ -528,8 +528,8 @@ def test_p1_7_personal_attendance_empty_vs_error_and_monthly_eligibility(setting
         hr_person, date(2026, 12, 1), transport=httpx.MockTransport(empty_handler)
     )
     assert empty_res["mapping"]["duration_mode"] == "NO_RECORDS"
-    assert empty_res["total_hours"] == "0.000"
-    assert empty_res["total_days"] == "0.000"
+    assert empty_res["total_hours"] == "0"
+    assert empty_res["total_days"] == "0"
 
     # 1b) Stats API error with no daily punches -> raises FeishuError (retryable, NOT UNMAPPED)
     def stats_fail_handler(request: httpx.Request) -> httpx.Response:

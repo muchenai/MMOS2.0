@@ -488,7 +488,7 @@ def test_labor_identity_conflicts_do_not_bind_by_unique_wage(
     actor, _, entity = setup_data
     p = person(setup_data, tax_type="CONTINUOUS_LABOR")
     other = person(
-        setup_data, tax_type="CONTINUOUS_LABOR", ident=DOC if duplicate_doc else "SYNTHETICSECOND"
+        setup_data, tax_type="CONTINUOUS_LABOR", ident=DOC if duplicate_doc else "SYNTHETICSECOND2"
     )
     if not duplicate_doc:
         m.PayrollProfileVersion.objects.filter(profile__person_id=other.pk).update(

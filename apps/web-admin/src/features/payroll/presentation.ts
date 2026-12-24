@@ -69,9 +69,18 @@ export const SENSITIVE_AUDIT_ACTION_LABELS: Record<string, string> = {
   'payroll_profile.line_segment_added': '新增薪资线路分段',
   'payroll_profile.identity_updated': '维护加密证件号',
   'payroll_profile.retention_subsidy_updated': '更新稳岗补贴状态',
-  'payroll_bank_card.switched': '原子切换发薪卡',
+  'payroll_bank_card.switched': '切换发薪卡',
   'payroll_sensitive.revealed': '受控查看敏感明文',
   'payroll_sensitive.exported': '受控导出薪资明文',
+  'payroll_entity.created': '新增公司发薪主体',
+  'payroll_entity.updated': '编辑公司发薪主体',
+  'payroll_entity.enabled': '变更发薪主体启停状态',
+  'payroll_special_cost_plan.created': '新增员工特殊成本方案',
+  'payroll_special_cost_plan.deactivated': '停用员工特殊成本方案',
+  'payroll.cost_grade_rate_changed': '调整人员成本级别标准',
+  'position_cost_batch.applied': '批量维护岗位成本',
+  'position_cost_batch.retried': '重试岗位成本批量维护',
+  'position_cost_mapping.applied': '维护岗位成本映射',
   // 补贴与稳岗台账
   'payroll_subsidy.policy_updated': '更新补贴规则配置',
   'payroll_subsidy.referrals_synced': '同步内推奖励台账',
@@ -127,7 +136,10 @@ export const SENSITIVE_AUDIT_ACTION_LABELS: Record<string, string> = {
   'payroll_commission.positive_manager_pool_exported': '导出正数项目经理提成池',
   // 薪资二期关联动作
   'salary_close.snapshot_materialized': '固化月度封账算薪快照',
+  'salary_close.approval_link': '关联月度发薪终审单号',
   'funding.estimate_generated': '生成月度资金需求测算',
+  'funding.approval_export': '导出资金审批申请表',
+  'funding.forecast_export': '导出资金测算明细表',
   'funding.notice_retry': '重试发送资金审批通知',
   'coverage.rule_configured': '维护保障缴存规则',
   'coverage.manual_request': '人工登记保障变更任务',
@@ -137,7 +149,62 @@ export const SENSITIVE_AUDIT_ACTION_LABELS: Record<string, string> = {
   'payroll.arrears.imported': '导入欠款扣回台账',
   'payroll.monthly_adjustment.revised': '维护月度手工调项',
   'payroll.rate_approval.saved': '维护项目单价与提成审批',
+  'payslip.export.download': '下载工资条/发薪明细',
+  STATUTORY_CONFIRM: '确认个税与公积金导入入账',
+  STATUTORY_MERGE_TAX_SLIPS: '合并税单重算',
+  TAX_FILING_CONFIRMED: '报税申报确认',
+  TAX_FILING_DOWNLOADED: '下载报税申报底表',
+  TAX_FILING_FAILED: '报税申报底表生成失败',
+  TAX_FILING_DOWNLOAD_FAILED: '报税申报底表下载失败',
 };
+
+export const COMMON_CHINESE_BANK_OPTIONS = [
+  '招商银行',
+  '中国工商银行',
+  '中国建设银行',
+  '中国农业银行',
+  '中国银行',
+  '交通银行',
+  '中国邮政储蓄银行',
+  '中信银行',
+  '中国光大银行',
+  '华夏银行',
+  '中国民生银行',
+  '广发银行',
+  '平安银行',
+  '兴业银行',
+  '上海浦东发展银行',
+  '重庆银行',
+  '成都银行',
+  '重庆农村商业银行',
+] as const;
+
+export function validateChineseBankName(value: string | null | undefined): string | null {
+  const clean = (value ?? '').trim();
+  if (!clean) return '请填写银行名称（如：招商银行）';
+  const cjkCount = (clean.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  if (cjkCount < 2 || !/^[\u4e00-\u9fffA-Za-z0-9\s()（）·\-&]+$/.test(clean)) {
+    return '银行名称格式无效，请输入包含至少 2 个中文汉字的规范银行名称（如：招商银行）';
+  }
+  return null;
+}
+
+export function validatePersonIdNumber(value: string | null | undefined): string | null {
+  const raw = (value ?? '').trim();
+  if (!raw) return '请输入完整身份证件号';
+  if (/\s/.test(raw)) return '身份证件号不可包含空格，请检查后重新输入';
+  const canonical = raw.replace(/（/g, '(').replace(/）/g, ')').toUpperCase();
+  if (/^\d{17}[\dX]$/.test(canonical) || /^\d{15}$/.test(canonical)) {
+    return null;
+  }
+  if (!/^[0-9A-Z()]{6,20}$/.test(canonical) || !/\d/.test(canonical)) {
+    return '身份证件号格式无效：请输入 18 位中国大陆身份证号，或 6~20 位含数字的有效通行证/护照号（不可含空格或纯字母）';
+  }
+  if ((canonical.includes('(') || canonical.includes(')')) && !/^[0-9A-Z]+\([0-9A-Z]\)$/.test(canonical)) {
+    return '身份证件号括号格式无效，请检查后重新输入';
+  }
+  return null;
+}
 
 export function formatPayItem(amount: string | null | undefined, unit: string | null | undefined): string {
   const num = Number(amount ?? '0');

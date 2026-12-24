@@ -94,10 +94,14 @@ def setup_person(identity, settings, *, create_default=False):
         )
         for code in ("view_salary_profiles", "manage_salary_profiles"):
             grant_operation(identity[1], "payroll." + code, scope="all")
+        entity, _ = m.PayrollEntity.objects.get_or_create(
+            code="TEST_TRIAL", defaults={"name": "合成试算主体"}
+        )
         services.create_payroll_profile(
             user,
             person_id=p.pk,
             effective_from=p.hire_date,
+            payroll_entity_id=entity.pk,
             p_amount=D("6000"),
             a_amount=D("1000"),
             m_amount=D("500"),
@@ -567,12 +571,23 @@ def test_intern_unit_checked_at_hire_and_ordinary_change(identity, settings, kin
         employment_type=kind,
         effective_from=START,
     )
+    entity, _ = m.PayrollEntity.objects.get_or_create(
+        code="TEST_TRIAL", defaults={"name": "合成试算主体"}
+    )
     with pytest.raises(HttpError, match="实习生底薪"):
         services.create_payroll_profile(
-            user, person_id=person.pk, effective_from=START, p_unit="MONTHLY"
+            user,
+            person_id=person.pk,
+            effective_from=START,
+            payroll_entity_id=entity.pk,
+            p_unit="MONTHLY",
         )
     profile = services.create_payroll_profile(
-        user, person_id=person.pk, effective_from=START, p_amount=D("100")
+        user,
+        person_id=person.pk,
+        effective_from=START,
+        payroll_entity_id=entity.pk,
+        p_amount=D("100"),
     )
     assert profile["versions"][0]["p_unit"] == "DAILY"
     args = dict(

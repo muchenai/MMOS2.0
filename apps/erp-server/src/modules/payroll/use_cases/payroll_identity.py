@@ -19,7 +19,36 @@ from ninja.errors import HttpError
 
 from ..models import PayrollPersonIdentity
 
-ID_CARD_PATTERN = re.compile(r"^[0-9A-Za-z()]{7,32}$")
+ID_CARD_MAINLAND_18_PATTERN = re.compile(r"^\d{17}[\dX]$")
+ID_CARD_MAINLAND_15_PATTERN = re.compile(r"^\d{15}$")
+ID_CARD_GENERAL_PATTERN = re.compile(r"^[0-9A-Z()]{6,20}$")
+ID_CARD_PATTERN = ID_CARD_GENERAL_PATTERN
+ID_CARD_PARENS_PATTERN = re.compile(r"^[0-9A-Z]+\([0-9A-Z]\)$")
+
+
+def validate_id_number(value: str) -> str:
+    """校验身份证件号格式，拦截空格、乱码与纯字母，兼容 18/15 位大陆身份证及港澳台/护照号。"""
+    if not isinstance(value, str):
+        raise HttpError(422, "身份证件号格式无效，请重新输入")
+    raw = value.strip()
+    if not raw:
+        raise HttpError(422, "请输入身份证件号")
+    if re.search(r"\s", raw):
+        raise HttpError(422, "身份证件号不可包含空格，请检查后重新输入")
+    canonical = raw.replace("（", "(").replace("）", ")").upper()
+    if ID_CARD_MAINLAND_18_PATTERN.fullmatch(canonical) or ID_CARD_MAINLAND_15_PATTERN.fullmatch(
+        canonical
+    ):
+        return canonical
+    if not ID_CARD_GENERAL_PATTERN.fullmatch(canonical) or not re.search(r"\d", canonical):
+        raise HttpError(
+            422,
+            "身份证件号格式无效：请输入 18 位中国大陆身份证号，或 6~20 位含数字的"
+            "有效通行证/护照号（不可包含空格或纯字母）",
+        )
+    if ("(" in canonical or ")" in canonical) and not ID_CARD_PARENS_PATTERN.fullmatch(canonical):
+        raise HttpError(422, "身份证件号括号格式无效，请检查后重新输入")
+    return canonical
 
 
 def _identity_keys():
@@ -74,9 +103,7 @@ def mask_id_number(value: str | None) -> str:
 
 @sensitive_variables()
 def encrypt_id_number(value: str) -> tuple[str, str, str, str]:
-    canonical = canonical_id_number(value)
-    if not ID_CARD_PATTERN.fullmatch(canonical):
-        raise HttpError(422, "身份证件号格式无效，请输入 8-32 位数字或字母")
+    canonical = validate_id_number(value)
     try:
         ring, active, lookup = _identity_keys()
     except ValueError:

@@ -974,9 +974,8 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
   ];
 
   const trainingColumns: ColumnsType<TrainingSubsidyRowOut> = [
-    { title: '候选人ID', dataIndex: 'candidate_id', width: 100 },
-    { title: '候选人姓名', dataIndex: 'candidate_name', width: 130 },
-    { title: '员工编号', dataIndex: 'employee_no', width: 130, render: (v) => v || '—' },
+    { title: '候选人姓名', dataIndex: 'candidate_name', width: 140 },
+    { title: '员工编号', dataIndex: 'employee_no', width: 150, render: (v) => v || '—' },
     { title: '培训项目', dataIndex: 'project_name', width: 160, render: (v) => v || '—' },
     { title: '培训部门', dataIndex: 'department_name', width: 140, render: (v) => v || '—' },
     { title: '补贴依据', dataIndex: 'basis_label', width: 200 },
@@ -1066,7 +1065,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                 <Statistic
                   title="见习补贴有效"
                   value={overview?.internship_active_count ?? 0}
-                  suffix={`人 · ¥${overview?.internship_monthly_standard ?? '200.00'}`}
+                  suffix={`人 · 标准 ¥${overview?.internship_monthly_standard ?? '200.00'}/月`}
                   styles={{ content: { fontSize: 16 } }}
                 />
               </Card>

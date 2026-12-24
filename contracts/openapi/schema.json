@@ -66661,6 +66661,13 @@
             ],
             "title": "Id Number"
           },
+          "intern_probation_offset_days": {
+            "default": 0,
+            "maximum": 366,
+            "minimum": 0,
+            "title": "Intern Probation Offset Days",
+            "type": "integer"
+          },
           "is_probation": {
             "default": false,
             "title": "Is Probation",

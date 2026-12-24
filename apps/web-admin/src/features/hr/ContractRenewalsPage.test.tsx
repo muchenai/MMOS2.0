@@ -405,7 +405,7 @@ it('requires management and original access for manual completion and original a
 it('states that no records are available without inventing rows', async () => {
   get.mockResolvedValue(ok({ items: [], count: 0, source_state: 'NO_RECORDS' }));
   render(<AppProviders><ContractRenewalsPage /></AppProviders>);
-  expect(await screen.findByText('暂无实习生续签记录')).toBeInTheDocument();
+  expect(await screen.findByText('暂无续签记录')).toBeInTheDocument();
   expect(screen.queryByRole('cell', { name: '测试实习生' })).not.toBeInTheDocument();
 });
 
