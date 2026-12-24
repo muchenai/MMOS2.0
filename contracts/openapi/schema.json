@@ -54652,6 +54652,11 @@
             "title": "Employee No",
             "type": "string"
           },
+          "error_code": {
+            "default": "",
+            "title": "Error Code",
+            "type": "string"
+          },
           "job_id": {
             "anyOf": [
               {

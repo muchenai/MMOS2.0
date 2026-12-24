@@ -8,7 +8,7 @@ from django.db.models import Q
 
 from ..models import ProjectOutputError, ProjectOutputFact, ProjectOutputSyncJob
 from .metric_output_people import quantity_unit
-from .output_normalization import NUMBERS, RowError, work_date
+from .output_normalization import NUMBERS, RowError, display_text, work_date
 from .output_person_types import source_field_value
 from .output_queries import summarize_output_rows
 from .output_trial_scope import is_trial_project, is_trial_work
@@ -125,7 +125,7 @@ def fact_issues(rows, quantity_field):
                     "person_name": person.name if person else getattr(row, "person_name", ""),
                     "column": COLUMNS[field],
                     "reason": reason,
-                    "source_value": str(raw_value)[:120] if raw_value is not None else "",
+                    "source_value": display_text(raw_value, 120),
                     "job_id": None,
                 }
             )
@@ -244,6 +244,8 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
         )
         if not scoped:
             continue
+        employee_no = display_text(raw.get("工号"), 64)
+        person_name = display_text(raw.get("姓名"), 128)
         for column in NUMBERS:
             if column not in raw or not parse_number(raw[column])[1]:
                 continue
@@ -252,11 +254,12 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
                     {
                         "key": f"error:{error.pk}:{column}",
                         "work_date": issue_day,
-                        "employee_no": str(raw.get("工号") or "")[:64],
-                        "person_name": str(raw.get("姓名") or "")[:128],
+                        "employee_no": employee_no,
+                        "person_name": person_name,
                         "column": column,
                         "reason": "REJECTED_NUMBER",
-                        "source_value": str(raw[column])[:120],
+                        "error_code": error.code,
+                        "source_value": display_text(raw[column], 120),
                         "job_id": error.job_id,
                         "_fact_ids": ids,
                     }
