@@ -335,3 +335,13 @@ it("keeps part-time out of employment-type in the person profile drawer", async 
   expect(basicScope.getByText("人员身份", { selector: ".ant-descriptions-item-label" }).closest(".ant-descriptions-item-container")).toHaveTextContent("人员身份内部 · 兼职");
   expect(basicScope.getByText("用工类型", { selector: ".ant-descriptions-item-label" }).closest(".ant-descriptions-item-container")).toHaveTextContent("用工类型—");
 });
+
+it("PRJ-05: translates raw MEMBER role enum to 项目成员 and preserves nowrap headers", async () => {
+  personnel.mockResolvedValue([{ ...rows[0], roles: ["MEMBER", "试标人员"] }]);
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    <ProjectPersonnel projectId={1} onDenied={vi.fn()} />
+  </ConfigProvider>);
+  const current = within(await screen.findByRole("group", { name: "在项人员" }));
+  expect(current.getByText("项目成员、试标人员")).toBeInTheDocument();
+  expect(current.queryByText(/MEMBER/)).not.toBeInTheDocument();
+});

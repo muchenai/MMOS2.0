@@ -1,4 +1,5 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
+import { FileUploadButton } from "../../shared/components/FileUploadButton";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Input, Modal, Space, Table, Tabs } from 'antd';
 import { ApiError, type Schema } from '../projects/api';
@@ -144,7 +145,16 @@ export function ImportHistory({ onClose, onSaved, onDenied }: Props) {
     <div hidden={tab !== 'import'}>
       <Space orientation="vertical" className="cost-import-fields">
         <label htmlFor="cost-csv-file">选择 CSV 文件（最大 1 MiB）</label>
-        <input ref={picker} id="cost-csv-file" type="file" accept=".csv,text/csv" disabled={mutation.pending} onChange={event => { void chooseFile(event.target.files?.[0]); }} />
+        <FileUploadButton
+          inputRef={picker}
+          id="cost-csv-file"
+          accept=".csv,text/csv"
+          disabled={mutation.pending}
+          fileName={selectedFile?.name}
+          placeholder="支持 .csv 格式，最大 1 MiB"
+          onClear={() => { void chooseFile(undefined); }}
+          onFileChange={picked => { void chooseFile(picked); }}
+        />
         {source && <span>已归档原件 {source.original_name}</span>}
         <label htmlFor="cost-csv-content">CSV内容</label>
         <Input.TextArea id="cost-csv-content" value={content} onChange={event => editText(event.target.value)} rows={9} disabled={mutation.pending || fileReading} />

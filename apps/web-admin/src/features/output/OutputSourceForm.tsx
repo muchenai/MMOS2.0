@@ -20,6 +20,7 @@ import {
   Steps,
   Tag,
 } from "antd";
+import { FileUploadButton } from "../../shared/components/FileUploadButton";
 import type { Schema } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { ApiError } from "../projects/api";
@@ -760,23 +761,21 @@ export function OutputSourceForm({
             <Input />
           </Form.Item>
           <label htmlFor={`output-file-${config.project_id}`}>产出文件</label>
-          <input
-            id={`output-file-${config.project_id}`}
-            aria-label="上传产出文件"
-            type="file"
-            accept=".csv,.xlsx"
-            disabled={pending || sourceLocked}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void upload(file);
-              event.target.value = "";
-            }}
-          />
-          {filename && (
-            <div style={{ overflowWrap: "anywhere", marginTop: 8 }}>
-              {filename}
-            </div>
-          )}
+          <div style={{ marginTop: 8, marginBottom: 12 }}>
+            <FileUploadButton
+              id={`output-file-${config.project_id}`}
+              ariaLabel="上传产出文件"
+              accept=".csv,.xlsx"
+              disabled={pending || sourceLocked}
+              fileName={filename}
+              clearable={false}
+              placeholder="支持 .csv、.xlsx 文件"
+              onFileChange={(file, event) => {
+                if (file) void upload(file);
+                event.target.value = "";
+              }}
+            />
+          </div>
           <Form.Item
             name="sheet_name"
             label="Excel 工作表名称"

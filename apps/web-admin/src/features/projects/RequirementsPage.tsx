@@ -237,7 +237,9 @@ function RequirementForm({
           </Form.Item>
         )}
         {current ? (
-          <p>客户：{[current.customer_name, current.customer_code].filter(Boolean).join(" · ") || "已关联客户"}（不可修改）</p>
+          <Form.Item label="客户（不可修改）">
+            <Input value={[current.customer_name, current.customer_code].filter(Boolean).join(" · ") || "已关联客户"} disabled />
+          </Form.Item>
         ) : (
           <Form.Item
             name="customer_id"
@@ -317,7 +319,7 @@ export function RequirementDetail({
     (signal: AbortSignal) => api.requirement(id, signal),
     [id],
   );
-  const state = useResource(loader, { refreshOnPermissionsChanged: true });
+  const state = useResource(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const claimKey = useRef(claimIdempotencyKey(id));
   const claim = useMutation(state.deny);
   const [editing, setEditing] = useState(false);

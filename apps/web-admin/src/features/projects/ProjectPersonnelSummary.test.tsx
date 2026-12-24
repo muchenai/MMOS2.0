@@ -300,6 +300,30 @@ it('keeps the 8 directory column widths and scroll.x within 1120px so relation a
   expect(headerTitles).toEqual(['项目', '姓名 / 人员编号', '类别', '岗位', '工作类型', '培训 / 入职 / 计划', '关系', '操作']);
 });
 
+it('PRJ-10: renders a dash placeholder for empty markers and hides the action column when no row has inline actions', async () => {
+  get.mockResolvedValueOnce({ data: { count: 1, people_count: 1, items: [
+    {
+      key: 'person:30', project_id: 21, project_code: 'C0015202610280003', project_name: '空标记项目',
+      name: '普通成员', employee_no: 'MCE00009999', position: '标注员', member_type: 'INTERNAL',
+      work_types: ['标注'], special_plans: [], training_stage: '',
+      onboarding_anomalies: [], relation_review_state: 'NORMAL',
+      can_assess_training: false, candidate_id: null,
+    },
+  ] }, response: new Response() });
+
+  const { container } = render(<AppProviders><ProjectPersonnelSummary navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('普通成员')).toBeInTheDocument();
+  const headerTitles = Array.from(container.querySelectorAll('.project-personnel-summary-table thead th'))
+    .map(th => th.textContent?.trim());
+  expect(headerTitles).toEqual(['项目', '姓名 / 人员编号', '类别', '岗位', '工作类型', '培训 / 入职 / 计划', '关系']);
+  expect(headerTitles).not.toContain('操作');
+  const dataRow = screen.getByText('普通成员').closest('tr');
+  expect(dataRow).not.toBeNull();
+  const rowCells = Array.from(dataRow!.querySelectorAll('td'))
+    .map(td => td.textContent?.trim());
+  expect(rowCells[5]).toBe('—');
+});
+
 it('re-queries after clearing a project that no longer exists', async () => {
   get.mockImplementation((path: string, input) => {
     if (path.endsWith('/projects'))

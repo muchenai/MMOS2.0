@@ -7,7 +7,8 @@ import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { refreshTodos } from "../todos/api";
 import { api, type OptionKind, type Query, type Schema } from "./api";
 import { ApplicationBusinessFields } from "./ApplicationBusinessFields";
-import { applicationBusinessValues } from "./applicationFieldDefinitions";
+import { applicationBusinessValues, roleDisplay } from "./applicationFieldDefinitions";
+import { companyLabel, contactNames, customerTypeLabel } from "./customerContactDefinitions";
 import { FieldDetails, FieldInputs } from "./Fields";
 import { display, pricingMethods, requirementGroups } from "./fieldDefinitions";
 import { PmoPmSelect } from "./PmoPmSelect";
@@ -56,12 +57,12 @@ export function ApplicationSource({ application }: { application: ApplicationDat
 
 export function ProjectPlanFields() {
   return <>
-    <Form.Item name="pricing_method" label="计价方式"><Select allowClear options={pricing} /></Form.Item>
+    <Form.Item name="pricing_method" label="计价方式"><Select allowClear options={pricing} placeholder="请选择计价方式" /></Form.Item>
     <Form.Item name="plan_end_date" label="计划结束日期"><DateInput /></Form.Item>
-    <Form.Item name="rule_document_url" label="规则文档"><Input maxLength={2000} /></Form.Item>
-    <Form.Item name="purpose" label="立项背景"><Input.TextArea maxLength={1000} /></Form.Item>
-    <Form.Item name="execution_plan" label="执行方案"><Input.TextArea maxLength={20000} /></Form.Item>
-    <Form.Item name="application_note" label="申请说明"><Input.TextArea maxLength={4000} /></Form.Item>
+    <Form.Item name="rule_document_url" label="规则文档"><Input maxLength={2000} placeholder="请输入 http(s) 规则文档链接，如飞书文档地址" /></Form.Item>
+    <Form.Item name="purpose" label="立项背景"><Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} maxLength={1000} placeholder="简述项目立项背景、客户业务诉求与交付目标" /></Form.Item>
+    <Form.Item name="execution_plan" label="执行方案"><Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} maxLength={20000} placeholder="说明人员分工、排期节奏、质检标准与风险预案" /></Form.Item>
+    <Form.Item name="application_note" label="申请说明"><Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} maxLength={4000} placeholder="补充说明特殊约定、加急原因或其他备注" /></Form.Item>
   </>;
 }
 
@@ -151,6 +152,7 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
   const [withdraw, setWithdraw] = useState(false);
   const [reason, setReason] = useState("");
   const [reviewedVersion, setReviewedVersion] = useState<number>();
+  const [customPreset, setCustomPreset] = useState(false);
   const mutation = useMutation(deny);
   const attempt = useRef<{ content: string; key: string } | null>(null);
   const snapshot = row?.snapshot ?? {};
@@ -218,6 +220,31 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
   };
   const disableWrite = mutation.pending || !!staleSource || source === "reference" && !reference || type === "SUBPROJECT" && !preview;
   const sourceSnapshot = row?.requirement_input ?? snapshot;
+  const peopleInherited = Boolean(row && row.project_type === "SUBPROJECT" && !row.initiation_source);
+  const presetValue = customPreset
+    ? "CUSTOM"
+    : type === "SUBPROJECT"
+      ? requiresTrial === false && timing === "BEFORE_START"
+        ? "QUICK"
+        : requiresTrial === true && timing === "BEFORE_START"
+          ? "RETRIAL"
+          : "CUSTOM"
+      : requiresTrial === true && timing === "BEFORE_START"
+        ? "STANDARD"
+        : "CUSTOM";
+  const readonlyValues: Record<string, unknown> = {
+    ...snapshot,
+    customer_id: snapshot.customer_name || "—",
+    customer_type: customerTypeLabel(snapshot.customer_type),
+    company_id: companyLabel(snapshot.company_snapshot),
+    customer_poc_ids: contactNames(snapshot.customer_poc),
+    customer_pm_ids: contactNames(snapshot.customer_pm),
+    resource_bp_ids: contactNames(snapshot.resource_bp),
+    pa_ids: roleDisplay(snapshot, "pa"),
+    qa_lead_ids: roleDisplay(snapshot, "qa_lead"),
+    deputy_pm_id: snapshot.deputy_pm_name || "—",
+    mentor_pm_id: snapshot.mentor_pm_name || "—",
+  };
   const initial = {
     ...snapshot, ...applicationBusinessValues(snapshot), source: initialSource,
     requirement_input: initialSource === "inline" && row?.requirement_input ? row.requirement_input : blankSource,
@@ -264,7 +291,7 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
           {key:"quote",label:"是否延迟报价",children:snapshot.quotation_timing === "BEFORE_START" ? "否" : "是"},
           {key:"group",label:"自动建群",children:row.group_decision || display(snapshot.auto_create_feishu_group)},
         ]} />
-        <FieldDetails values={snapshot} fields={Object.entries(fieldLabels).filter(([name]) => !["project_type","pm_id","parent_id","quotation"].includes(name)).map(([name,label]) => ({name,label}))} />
+        <FieldDetails values={readonlyValues} fields={Object.entries(fieldLabels).filter(([name]) => !["project_type","pm_id","parent_id","quotation"].includes(name)).map(([name,label]) => ({name,label}))} />
         {row.quotation && <Typography.Text>随单报价 {changeDisplay(row.quotation)}</Typography.Text>}
         <ApplicationSource application={row} />
       </> : <Form form={form} layout="vertical" initialValues={initial} className="application-detail-form" disabled={mutation.pending}>
@@ -273,7 +300,7 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
           <Radio.Group options={[{value:"inline",label:"同单新填"},{value:"reference",label:"引用历史"},...(pmo ? [{value:"none",label:"无来源"}] : [])]} />
         </Form.Item>
         {source === "inline" ? <>
-          <Form.Item name={["requirement_input","source_text"]} label="需求原文"><Input.TextArea readOnly={!!boundRequirementId} rows={3} maxLength={20000} /></Form.Item>
+          <Form.Item name={["requirement_input","source_text"]} label="需求原文"><Input.TextArea readOnly={!!boundRequirementId} rows={3} maxLength={20000} placeholder="粘贴客户原始需求文本，点击下方「识别并填充」可自动解析字段" /></Form.Item>
           {!boundRequirementId && <Button onClick={() => {
             const current = form.getFieldValue("requirement_input") ?? {};
             const { fields } = recognizeRequirement(String(current.source_text ?? ""));
@@ -298,38 +325,44 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
         </>}
         {!!staleSource && reference && <Alert type="warning" title="原始需求已更新" description={<FieldDetails values={reference} fields={requirementFields} />} action={<Button onClick={() => setReviewedVersion(reference.version)}>确认新版</Button>} />}
         {(source !== "inline" || !!boundRequirementId || !!row?.pending_attachment_file_ids?.length) && <Form.Item name="append_attachment_file_ids" label={source === "none" ? "申请附件" : "补充件"} rules={[{ validator: checkRequirementUploads }]}><RequirementAttachments initiation applicationId={row?.id} /></Form.Item>}
-        {source !== "none" && <Form.Item name="requirement_supplement" label="本轮补充"><Input.TextArea maxLength={20000} /></Form.Item>}
+        {source !== "none" && <Form.Item name="requirement_supplement" label="本轮补充"><Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} maxLength={20000} placeholder="补充本轮立项的额外要求或变更说明" /></Form.Item>}
         <Typography.Title level={4}>立项资料</Typography.Title>
         {parentState.error && <Alert type="error" title={parentState.error.message} />}
         <div className="application-fields-grid">
           <ProjectTypeFields fixed={!!fixed} allowChildren={allowChildren} parentName={String(preview?.snapshot.main_project_name ?? row?.parent_name ?? "")} />
-          {preview && <Button onClick={() => {
+          {preview && <Form.Item label=" " className="application-inline-action"><Button onClick={() => {
             const inherited = preview.snapshot;
             form.setFieldsValue({ customer_id:typeof inherited.customer_id === "number" ? inherited.customer_id : null,
               task_type:String(inherited.task_type ?? ""), security_level:String(inherited.security_level ?? ""),
               execution_plan:String(inherited.execution_plan ?? "") });
-          }}>带入主项目</Button>}
+          }}>带入主项目</Button></Form.Item>}
           {pmo && <Form.Item name="pm_id" label="责任 PM" rules={[{required:true,message:"请选择责任 PM"}]}><PmoPmSelect initialLabel={String(snapshot.pm_name ?? "")} /></Form.Item>}
-          <Form.Item name="project_name" label="项目名称" rules={[{required:true,whitespace:true,message:"请填写项目名称"}]}><Input maxLength={200} /></Form.Item>
-          <ApplicationBusinessFields applicationId={row?.id} snapshot={snapshot} loadPeople={loadPeople} tagMaxLength={1000} />
+          <Form.Item name="project_name" label="项目名称" rules={[{required:true,whitespace:true,message:"请填写项目名称"}]}><Input maxLength={200} placeholder="请输入项目名称" /></Form.Item>
+          <ApplicationBusinessFields applicationId={row?.id} snapshot={snapshot} peopleInherited={peopleInherited} loadPeople={loadPeople} tagMaxLength={1000} />
           <ProjectPlanFields />
         </div>
         <Typography.Title level={4}>流程安排</Typography.Title>
-        {!row && <Form.Item label="预设"><Radio.Group onChange={event => {
-          if (event.target.value !== "CUSTOM") form.setFieldsValue({
-            requires_trial: event.target.value !== "QUICK", quotation_timing:"BEFORE_START",
+        {!row && <Form.Item label="预设"><Radio.Group value={presetValue} onChange={event => {
+          const next = String(event.target.value);
+          if (next === "CUSTOM") {
+            setCustomPreset(true);
+            return;
+          }
+          setCustomPreset(false);
+          form.setFieldsValue({
+            requires_trial: next !== "QUICK", quotation_timing:"BEFORE_START",
           });
         }} options={[
           ...(type === "SUBPROJECT" ? [{value:"QUICK",label:"快捷子项目"},{value:"RETRIAL",label:"重新试标"}] : [{value:"STANDARD",label:"标准主项目"}]),
           {value:"CUSTOM",label:"自定义"},
         ]} /></Form.Item>}
-        <div className="application-fields-grid">
-          <Form.Item name="requires_trial" label="是否跳过试标" required><Radio.Group options={[{value:true,label:"否"},{value:false,label:"是"}]} /></Form.Item>
-          <Form.Item name="quotation_timing" label="是否延迟报价" required><Radio.Group options={[{value:"BEFORE_START",label:"否"},{value:"DEFERRED_BEFORE_ACCEPTANCE",label:"是"}]} /></Form.Item>
-          {pmo && <Form.Item name="auto_create_feishu_group" valuePropName="checked"><Checkbox>自动创建飞书项目群</Checkbox></Form.Item>}
-          {requiresTrial === false && <Form.Item name="trial_reason" label="跳过试标说明"><Input.TextArea maxLength={2000} /></Form.Item>}
-          {timing === "DEFERRED_BEFORE_ACCEPTANCE" && <Form.Item name="quotation_reason" label="延迟报价说明"><Input.TextArea maxLength={2000} /></Form.Item>}
-          {pmo && row?.can_view_quotation !== false && requiresTrial === false && <Form.Item name="unit_price" label="随单报价"><Input inputMode="decimal" suffix="元" /></Form.Item>}
+        <div className="application-fields-grid application-process-grid">
+          <Form.Item name="requires_trial" label="是否跳过试标" required><Radio.Group onChange={() => setCustomPreset(true)} options={[{value:true,label:"否"},{value:false,label:"是"}]} /></Form.Item>
+          <Form.Item name="quotation_timing" label="是否延迟报价" required><Radio.Group onChange={() => setCustomPreset(true)} options={[{value:"BEFORE_START",label:"否"},{value:"DEFERRED_BEFORE_ACCEPTANCE",label:"是"}]} /></Form.Item>
+          {pmo && <Form.Item name="auto_create_feishu_group" label=" " valuePropName="checked"><Checkbox>自动创建飞书项目群</Checkbox></Form.Item>}
+          {requiresTrial === false && <Form.Item name="trial_reason" label="跳过试标说明"><Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} maxLength={2000} placeholder="说明跳过试标的业务原因，如复购或沿用历史试标" /></Form.Item>}
+          {timing === "DEFERRED_BEFORE_ACCEPTANCE" && <Form.Item name="quotation_reason" label="延迟报价说明"><Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} maxLength={2000} placeholder="说明延迟报价原因及预计补齐时间" /></Form.Item>}
+          {pmo && row?.can_view_quotation !== false && requiresTrial === false && <Form.Item name="unit_price" label="随单报价"><Input inputMode="decimal" suffix="元" placeholder="选填，如 12.50" /></Form.Item>}
         </div>
       </Form>}
     </ObjectDetailPage>

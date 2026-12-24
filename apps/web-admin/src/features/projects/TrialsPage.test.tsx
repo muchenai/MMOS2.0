@@ -548,3 +548,28 @@ it("preserves toolbar search when resetting modal filters and shows filtered emp
   expect(sessionStorage.getItem("trial-list-filters")).toBeNull();
   view.unmount();
 });
+
+it("PRJ-09 & PRJ-18: wraps configure-output inside Space and shows disabled tooltip when output source is missing", async () => {
+  const missingOutput = {
+    ...trial,
+    status: "IN_PROGRESS",
+    result: "",
+    project_status: "TRIAL",
+    first_result_at: null,
+    can_record_result: true,
+    can_record_failure: true,
+    can_configure_output: true,
+    output_binding_required: true,
+    output_binding_valid: false,
+  };
+  get.mockResolvedValue(ok(missingOutput));
+  render(<TrialDetail id={12} navigate={vi.fn()} />);
+  const configBtn = await screen.findByRole("button", { name: "配置产出表" });
+  const passBtn = screen.getByRole("button", { name: "试标通过" });
+  const failBtn = screen.getByRole("button", { name: "试标失败" });
+  expect(configBtn.closest(".ant-space")).toBe(passBtn.closest(".ant-space"));
+  expect(passBtn).toBeDisabled();
+  expect(failBtn).toBeDisabled();
+  fireEvent.mouseEnter(passBtn.parentElement!);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("请先配置有效产出表后再登记试标结果");
+});

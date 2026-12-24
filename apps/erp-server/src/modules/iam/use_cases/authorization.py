@@ -331,6 +331,7 @@ def authorization_state(actor, *, include_legacy=True, include_events=True):
     )
     if events:
         attach_user_names(events)
+        attach_event_object_labels(events)
     return dict(
         revision=AuthorizationRevision.objects.filter(pk=1)
         .values_list("version", flat=True)
@@ -1647,6 +1648,130 @@ def authorization_legacy(actor, search="", offset=0, limit=50):
     )
 
 
+_SYSTEM_EVENT_LABELS = {
+    "authorization.permissions_converted": "全站权限模式转换",
+    "authorization.permissions_refined": "全站权限细化",
+    "authorization.finance_fields_converted": "财务字段权限转换",
+    "authorization.pmo_initialized": "PMO 权限初始化",
+    "authorization.pmo_policy_configured": "PMO 审核人策略",
+    "authorization.quotation_bypass_converted": "免审报价权限转换",
+    "authorization.quotation_permission_transition": "报价权限策略切换",
+    "authorization.diagnosed": "权限诊断",
+}
+
+
+def attach_event_object_labels(rows, person_names=None):
+    if not rows:
+        return rows
+    person_ids, role_ids, dept_ids, pos_ids = set(), set(), set(), set()
+
+    def _collect(config):
+        if not isinstance(config, dict):
+            return
+        for key, bucket in (
+            ("person_id", person_ids),
+            ("role_id", role_ids),
+            ("department_id", dept_ids),
+            ("position_id", pos_ids),
+        ):
+            val = config.get(key)
+            if isinstance(val, int) and val > 0:
+                bucket.add(val)
+        for item in config.get("bindings", []) or []:
+            _collect(item)
+        for item in config.get("exceptions", []) or []:
+            _collect(item)
+
+    for row in rows:
+        for side in (row.after, row.before):
+            if isinstance(side, dict):
+                _collect(side.get("configuration"))
+
+    names = dict(person_names or {})
+    missing_people = person_ids - set(names)
+    if missing_people:
+        names.update(person_display_names(missing_people))
+    role_names = (
+        dict(RoleProfile.objects.filter(pk__in=role_ids).values_list("pk", "group__name"))
+        if role_ids
+        else {}
+    )
+    dept_names = (
+        dict(Organization.objects.filter(pk__in=dept_ids).values_list("pk", "organization_name"))
+        if dept_ids
+        else {}
+    )
+    pos_names = (
+        dict(Position.objects.filter(pk__in=pos_ids).values_list("pk", "position_name"))
+        if pos_ids
+        else {}
+    )
+
+    def _describe_single(config):
+        if not isinstance(config, dict) or not config:
+            return ""
+        kind = config.get("kind")
+        if not kind and ("permission_codes" in config or config.get("name")):
+            name = str(config.get("name") or "").strip()
+            return f"角色：{name}" if name else ""
+        if kind == "role":
+            name = str(config.get("name") or "").strip()
+            return f"角色：{name}" if name else ""
+        if kind == "batch_binding":
+            items = config.get("bindings") or []
+            labels = [lbl for lbl in (_describe_single(item) for item in items[:2]) if lbl]
+            if not items:
+                return "批量授权"
+            if len(items) == 1 and labels:
+                return labels[0]
+            if labels:
+                return f"批量授权（{len(items)} 条）：{'；'.join(labels)}"
+            return f"批量授权（{len(items)} 条）"
+        if kind == "batch_exception":
+            items = config.get("exceptions") or []
+            if len(items) == 1:
+                return _describe_single(items[0])
+            return f"批量人员例外（{len(items)} 条）"
+        if kind == "exception":
+            person = names.get(config.get("person_id")) or str(config.get("target") or "").strip()
+            effect = "明确禁止" if config.get("effect") == "deny" else "额外授予"
+            return f"{person}（{effect}）" if person else f"人员例外（{effect}）"
+        if kind == "binding" or config.get("target_type"):
+            target_type = config.get("target_type")
+            target = str(config.get("target") or "").strip()
+            if not target:
+                if target_type == "person":
+                    target = names.get(config.get("person_id"), "")
+                elif target_type == "department":
+                    dept = dept_names.get(config.get("department_id"), "")
+                    target = f"部门：{dept}" if dept else ""
+                elif target_type == "position":
+                    pos = pos_names.get(config.get("position_id"), "")
+                    target = f"职位：{pos}" if pos else ""
+                elif target_type == "department_position":
+                    dept = dept_names.get(config.get("department_id"), "")
+                    pos = pos_names.get(config.get("position_id"), "")
+                    target = " / ".join(p for p in (dept, pos) if p)
+            role = str(config.get("role") or "").strip() or role_names.get(
+                config.get("role_id"), ""
+            )
+            if target and role:
+                return f"{target} → {role}"
+            return target or role
+        return ""
+
+    for row in rows:
+        after_cfg = row.after.get("configuration") if isinstance(row.after, dict) else None
+        before_cfg = row.before.get("configuration") if isinstance(row.before, dict) else None
+        label = (
+            _describe_single(after_cfg)
+            or _describe_single(before_cfg)
+            or _SYSTEM_EVENT_LABELS.get(row.action, "")
+        )
+        row.object_label = label or f"权限配置 #{row.object_id}"
+    return rows
+
+
 def authorization_events(actor, search="", offset=0, limit=50, *, role_id=None):
     require(actor)
     query = BusinessOperation.objects.filter(object_type="authorization")
@@ -1682,4 +1807,5 @@ def authorization_events(actor, search="", offset=0, limit=50, *, role_id=None):
     names = person_display_names(referenced)
     for row in rows:
         row.person_names = names
+    attach_event_object_labels(rows, names)
     return dict(count=query.count(), items=rows)

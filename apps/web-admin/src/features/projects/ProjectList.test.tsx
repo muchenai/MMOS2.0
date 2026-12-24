@@ -145,7 +145,7 @@ it("shows the requested project master columns, current phase and sticky identif
   navigate.mockClear();
   expect(within(trialRow).getByText("高")).toBeInTheDocument();
   expect(within(trialRow).getByText("计件")).toBeInTheDocument();
-  expect(within(trialRow).getByText("0.000")).toBeInTheDocument();
+  expect(within(trialRow).getByText("0.0004")).toBeInTheDocument();
   const trialLink = within(trialRow).getByRole("link", { name: "试标：进行中" });
   expect(trialLink).toHaveAttribute("href", "/trials/1");
   expect(within(trialRow).getAllByRole("link")).toHaveLength(7);

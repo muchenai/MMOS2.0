@@ -22,6 +22,47 @@ const labels: Record<string,string> = {
 };
 const options = (dict: Record<string,string>) => Object.entries(dict).map(([value,label])=>({value,label}));
 const value = (entry: unknown) => entry == null ? "—" : Array.isArray(entry) ? entry.join("、") : typeof entry === "boolean" ? (entry ? "是" : "否") : String(entry);
+const fallbackObjectTypeLabels: Record<string, string> = {
+  project_initiation_request: "立项申请",
+  project: "项目",
+  project_quote: "项目报价",
+  requirement: "需求",
+  project_trial: "项目试标",
+  acceptance_batch: "项目验收单",
+  training_notification: "培训通知",
+  employment_contract: "劳动合同",
+  customer_contacts: "客户联系人",
+  authorization: "权限配置",
+};
+const fallbackActionLabels: Record<string, string> = {
+  "application.submitted": "提交立项",
+  "application.approved": "通过立项",
+  "application.returned": "退回立项",
+  "application.draft_saved": "保存立项草稿",
+  "subproject.draft_saved": "保存子项目草稿",
+  "subproject.withdrawn": "撤回子项目",
+  "project.reassigned": "改派责任人",
+  "project.created_from_application": "立项生效",
+  "project.updated": "维护项目资料",
+  "quotation.create": "创建报价",
+  "quotation.submit": "提交报价",
+  "quotation.approve": "审核通过报价",
+  "quotation.return": "退回报价",
+  "requirement.created": "创建需求",
+  "requirement.updated": "编辑需求",
+  "project_training.notification": "发送培训定时通知",
+  "employment_contract.historical_deleted": "删除历史合同",
+  "customer_contacts.read": "查看客户联系人",
+};
+function displayAuditLabel(raw: string): string {
+  const match = /^([a-z][a-z0-9_]*)\s*#(\d+)$/.exec(raw.trim());
+  if (!match) return raw;
+  const translated = fallbackObjectTypeLabels[match[1]];
+  return translated ? `${translated} #${match[2]}` : raw;
+}
+function displayAuditAction(raw: string): string {
+  return fallbackActionLabels[raw] ?? raw;
+}
 type Filters = {actor?:string; owner?:string; acting_mode?:string; domain?:string; channel?:string; project_id?:number; object_id?:number; command_id?:string; grant_id?:string; execution_id?:string; request_id?:string; delegated_only?:boolean; date_from?:string; date_to?:string};
 type Entry = Schema["BusinessAuditEntry"];
 type AuditProps = { source: "PROJECT" | "CLI" | "AUDIT" | "MESSAGE" | "OBJECT"; projectId?: number; batchKey?: string; objectType?: string; objectId?: number };
@@ -48,11 +89,36 @@ function AuditDetail({row}:{row:Entry}) {
 
 export function BusinessAudit({source,projectId,batchKey,objectType,objectId}:AuditProps) {
   const [filters,setFilters]=useState<Filters>({});
+  const [showRoutineNotifications, setShowRoutineNotifications] = useState(false);
+  const [showDraftSaves, setShowDraftSaves] = useState(false);
   const [page,setPage]=useState(1);
   const [error,setError]=useState("");
   const update = (patch:Filters) => { setFilters(current=>({...current,...patch})); setPage(1); };
-  const query = useCallback(()=>({source,page,project_id:projectId,batch_key:batchKey,object_type:objectType,object_id:objectId,...filters}),[source,page,projectId,batchKey,objectType,objectId,filters]);
-  const state=useResource(useCallback((signal:AbortSignal)=>result(erpApi.GET("/api/v1/audit/operations",{params:{query:query()},signal})),[query]),{refreshOnPermissionsChanged:true,preserveDataOnReload:true,preserveDataOnError:true});
+  const supportsRoutineFilter = source === "AUDIT";
+  const supportsDraftFilter = source === "OBJECT" && objectType === "project_initiation_request";
+  const query = useCallback(()=>({
+    source,
+    page,
+    project_id:projectId,
+    batch_key:batchKey,
+    object_type:objectType,
+    object_id:objectId,
+    ...(supportsRoutineFilter && !showRoutineNotifications ? { exclude_routine_notifications: true } : {}),
+    ...(supportsDraftFilter && !showDraftSaves ? { exclude_drafts: true } : {}),
+    ...filters,
+  }),[source,page,projectId,batchKey,objectType,objectId,supportsRoutineFilter,showRoutineNotifications,supportsDraftFilter,showDraftSaves,filters]);
+  const state=useResource(useCallback(async (signal:AbortSignal)=>{
+    const params = { query: query() };
+    try {
+      return await result(erpApi.GET("/api/v1/audit/operations",{params,signal}));
+    } catch (cause) {
+      if (signal.aborted) throw cause;
+      if (cause instanceof Error && cause.message === "网络连接异常，请稍后重试") {
+        return await result(erpApi.GET("/api/v1/audit/operations",{params,signal}));
+      }
+      throw cause;
+    }
+  },[query]),{refreshOnPermissionsChanged:true,preserveDataOnReload:true,preserveDataOnError:true});
   const exportCsv=async()=>{
     setError("");
     try {
@@ -64,24 +130,30 @@ export function BusinessAudit({source,projectId,batchKey,objectType,objectId}:Au
   };
   const center = source==="CLI" || source==="AUDIT";
   const search = (key: "actor" | "owner" | "request_id" | "command_id" | "execution_id" | "grant_id", label:string) =>
-    <ControlledSearchInput value={filters[key] ?? ""} aria-label={label} placeholder={label} style={{width:180}} onSearch={v=>update({[key]:v || undefined})}/>;
+    <ControlledSearchInput value={filters[key] ?? ""} aria-label={label} placeholder={label} style={{width:156}} onSearch={v=>update({[key]:v || undefined})}/>;
   return <Space orientation="vertical" style={{width:"100%"}}>
-    <Space wrap>
-      {center && <>
-        {search("actor","实际操作人")}{search("owner","业务归属人")}
-        <Select aria-label="业务域" allowClear placeholder="业务域" style={{width:110}} options={options(domains)} onChange={(v:string)=>update({domain:v})}/>
-        <InputNumber aria-label="项目编号" min={1} precision={0} placeholder="项目编号" onChange={v=>update({project_id:v ?? undefined})}/>
-        <InputNumber aria-label="单据编号" min={1} precision={0} placeholder="单据编号" onChange={v=>update({object_id:v ?? undefined})}/>
-        <Select aria-label="操作身份" mode="multiple" allowClear placeholder="操作身份" style={{minWidth:160}} options={options(modes)} onChange={(v:string[])=>update({acting_mode:v.join(",")})}/>
-        {source==="CLI" ? <>{search("grant_id","授权标识")}{search("command_id","命令")}{search("execution_id","执行号")}</> :
-          <Select aria-label="操作渠道" allowClear placeholder="渠道" style={{width:128}} options={options(channels)} onChange={(v:string)=>update({channel:v})}/>}
-        {search("request_id","请求号")}
-        <DatePicker.RangePicker onChange={(_,dates)=>update({date_from:dates[0] || undefined,date_to:dates[1] || undefined})}/>
-      </>}
-      {source==="PROJECT" && <><Switch aria-label="仅看代操作和干预" checked={filters.delegated_only} onChange={v=>update({delegated_only:v})}/>仅看代操作和干预</>}
-      <Button onClick={state.reload} loading={state.loading}>刷新</Button>
-      {state.data?.can_export && <Button onClick={()=>void exportCsv()}>导出 CSV</Button>}
-    </Space>
+    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+      <Space wrap>
+        {center && <>
+          {search("actor","实际操作人")}{search("owner","业务归属人")}
+          <Select aria-label="业务域" allowClear placeholder="业务域" style={{width:104}} options={options(domains)} onChange={(v:string)=>update({domain:v})}/>
+          <InputNumber aria-label="项目编号" min={1} precision={0} placeholder="项目编号" style={{width:96}} onChange={v=>update({project_id:v ?? undefined})}/>
+          <InputNumber aria-label="单据编号" min={1} precision={0} placeholder="单据编号" style={{width:96}} onChange={v=>update({object_id:v ?? undefined})}/>
+          <Select aria-label="操作身份" mode="multiple" allowClear placeholder="操作身份" style={{minWidth:148}} options={options(modes)} onChange={(v:string[])=>update({acting_mode:v.join(",")})}/>
+          {source==="CLI" ? <>{search("grant_id","授权标识")}{search("command_id","命令")}{search("execution_id","执行号")}</> :
+            <Select aria-label="操作渠道" allowClear placeholder="渠道" style={{width:118}} options={options(channels)} onChange={(v:string)=>update({channel:v})}/>}
+          {search("request_id","请求号")}
+          <DatePicker.RangePicker onChange={(_,dates)=>update({date_from:dates[0] || undefined,date_to:dates[1] || undefined})}/>
+        </>}
+        {source==="PROJECT" && <Space size={6}><Switch aria-label="仅看代操作和干预" checked={filters.delegated_only} onChange={v=>update({delegated_only:v})}/><span>仅看代操作和干预</span></Space>}
+        {supportsRoutineFilter && <Space size={6}><Switch size="small" aria-label="显示定时通知" checked={showRoutineNotifications} onChange={v=>{setShowRoutineNotifications(v);setPage(1);}}/><span>显示定时通知</span></Space>}
+        {supportsDraftFilter && <Space size={6}><Switch size="small" aria-label="显示草稿保存" checked={showDraftSaves} onChange={v=>{setShowDraftSaves(v);setPage(1);}}/><span>显示草稿保存</span></Space>}
+      </Space>
+      <Space wrap>
+        <Button onClick={state.reload} loading={state.loading}>刷新</Button>
+        {state.data?.can_export && <Button onClick={()=>void exportCsv()}>导出 CSV</Button>}
+      </Space>
+    </div>
     {error && <Alert type="error" title={error}/>}
     {state.error && state.data && <Alert type="warning" title={state.error.message}/>}
     {!state.data ? <ResourceState error={state.error} reload={state.reload}/> : <Table
@@ -91,7 +163,8 @@ export function BusinessAudit({source,projectId,batchKey,objectType,objectId}:Au
       expandable={{expandedRowRender:row=><AuditDetail row={row}/>}}
       columns={[
         {title:"时间",dataIndex:"created_at",width:155,render:formatDateTime},
-        {title:"业务对象",dataIndex:"label"}, {title:"操作",dataIndex:"action"},
+        {title:"业务对象",dataIndex:"label",render:(v:string)=>displayAuditLabel(v)},
+        {title:"操作",dataIndex:"action",render:(v:string)=>displayAuditAction(v)},
         {title:"操作人",dataIndex:"actor_name"},{title:"归属人",dataIndex:"owner_name",render:v=>v || "—"},
         {title:"身份",dataIndex:"acting_mode",render:(v:string)=>modes[v] ?? "历史未记录"},
         {title:"渠道",dataIndex:"channel",render:(v:string)=>channels[v] ?? "历史未记录"},

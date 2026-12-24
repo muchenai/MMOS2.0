@@ -26,6 +26,7 @@ ROLE_LABELS = {
     "ANNOTATOR": "标注员",
     "QC": "质检员",
     "TRIAL_PARTICIPANT": "试标人员",
+    "MEMBER": "项目成员",
     "PM": "PM",
     "PA": "PA",
     "QA": "QA",

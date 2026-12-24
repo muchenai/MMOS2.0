@@ -12,6 +12,7 @@ import {
   Typography,
   message,
 } from 'antd';
+import { FileUploadButton } from '../../shared/components/FileUploadButton';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
@@ -474,13 +475,15 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
             </Form.Item>
           </div>
           <Form.Item label="学校原件文件（PDF / JPG / PNG / DOCX，最大 10MB）" required>
-            <input
+            <FileUploadButton
               key={uploadInputKey}
-              aria-label="选择学校原件文件"
-              type="file"
+              ariaLabel="选择学校原件文件"
               accept=".pdf,.jpg,.jpeg,.png,.docx"
-              onChange={e => {
-                const file = e.target.files?.[0] ?? null;
+              fileName={uploadFile?.name}
+              placeholder="支持 PDF / JPG / PNG / DOCX，最大 10MB"
+              onClear={() => setUploadFile(null)}
+              onFileChange={picked => {
+                const file = picked ?? null;
                 if (file && file.size > MAX_SCHOOL_DOC_BYTES) {
                   message.error('学校原件文件大小不能超过 10MB');
                 }
@@ -534,13 +537,15 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
             />
           </Form.Item>
           <Form.Item label="上传已盖章扫描成品（可选，PDF / JPG / PNG / DOCX，最大 10MB）">
-            <input
+            <FileUploadButton
               key={finalInputKey}
-              aria-label="选择已盖章成品扫描件"
-              type="file"
+              ariaLabel="选择已盖章成品扫描件"
               accept=".pdf,.jpg,.jpeg,.png,.docx"
-              onChange={e => {
-                const file = e.target.files?.[0] ?? null;
+              fileName={finalFile?.name}
+              placeholder="支持 PDF / JPG / PNG / DOCX，最大 10MB"
+              onClear={() => setFinalFile(null)}
+              onFileChange={picked => {
+                const file = picked ?? null;
                 if (file && file.size > MAX_SCHOOL_DOC_BYTES) {
                   message.error('已盖章扫描成品文件大小不能超过 10MB');
                 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Alert, Button, DatePicker, Form, Input, Modal, Table } from "antd";
 import type { Dayjs } from "dayjs";
+import { FileUploadButton } from "../../shared/components/FileUploadButton";
 import { hrApi, type CandidateCopyInput, type CandidateCopyResult } from "./api";
 
 type CopyForm = { json: string; arrival?: [Dayjs | null, Dayjs | null] | null };
@@ -17,6 +18,7 @@ export function CandidateCopySupplement({ close, onApplied }: { close: () => voi
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState("");
+  const [selectedFileName, setSelectedFileName] = useState("");
 
   function resetPreview() {
     setPayload(undefined);
@@ -27,6 +29,7 @@ export function CandidateCopySupplement({ close, onApplied }: { close: () => voi
 
   async function readFile(file: File) {
     resetPreview();
+    setSelectedFileName(file.name);
     form.setFieldValue("json", "");
     if (file.size > 200000) {
       setError("请选择小于或等于 200 KB 的 JSON 文件。");
@@ -92,12 +95,22 @@ export function CandidateCopySupplement({ close, onApplied }: { close: () => voi
     <Form<CopyForm> form={form} layout="vertical" onFinish={preview} disabled={busy}
       onValuesChange={resetPreview}>
       <Form.Item label="选择候选人文件（JSON）" extra="请使用脱敏文件。选择到岗日期后，先预览结果，再确认导入。" htmlFor="candidate-copy-file">
-        <input id="candidate-copy-file" type="file" accept=".json,application/json" disabled={busy}
-          onChange={event => {
-            const file = event.currentTarget.files?.[0];
+        <FileUploadButton
+          id="candidate-copy-file"
+          accept=".json,application/json"
+          disabled={busy}
+          fileName={selectedFileName}
+          placeholder="支持 .json 文件，不超过 200 KB"
+          onClear={() => {
+            setSelectedFileName("");
+            form.setFieldValue("json", "");
+            resetPreview();
+          }}
+          onFileChange={(file, event) => {
             event.currentTarget.value = "";
             if (file) void readFile(file);
-          }} />
+          }}
+        />
       </Form.Item>
       <Form.Item name="json" label="文件内容（也可直接粘贴 JSON）" rules={[{ required: true }]}>
         <Input.TextArea rows={4} maxLength={200000} />

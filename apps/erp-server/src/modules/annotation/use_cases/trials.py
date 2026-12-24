@@ -534,9 +534,12 @@ def _transition_project(actor, project, to_status, *, reason, action, ended_at=N
     from_status = project.status
     project.status = to_status
     if ended_at is not None:
-        project.ended_on = timezone.localdate(ended_at)
+        end_date = timezone.localdate(ended_at)
+        project.ended_on = end_date
+        if project.started_on and project.started_on > end_date:
+            project.started_on = end_date
     project.version += 1
-    project.save(update_fields=["status", "ended_on", "version", "updated_at"])
+    project.save(update_fields=["status", "started_on", "ended_on", "version", "updated_at"])
     from ..services import sync_project_quotation_work, sync_project_signing_work
 
     sync_project_signing_work(project)

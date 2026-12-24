@@ -348,6 +348,8 @@ def _transition(actor, project, target, reason, evidence):
         project.ended_on = (
             None if project.commercial_workflow_version == 2 else timezone.localdate()
         )
+    if project.started_on and project.ended_on and project.ended_on < project.started_on:
+        project.started_on = project.ended_on
     project.save(update_fields=["status", "version", "started_on", "ended_on", "updated_at"])
     from ..services import sync_project_quotation_work, sync_project_signing_work
 

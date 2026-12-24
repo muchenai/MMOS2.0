@@ -325,19 +325,31 @@ it.each([
 
 it("shows the frozen handler in team history and opens a completed work item read-only", async () => {
   get.mockImplementation(async (_path:string, opts:{params?:{query?:{tab?:string}}})=>ok(
-    opts?.params?.query?.tab === "TEAM_HANDLED" ? {count:1,items:[{...row,status:"DONE",round:0,
-      type:"PENDING_QUOTATION",work_item_id:39,current_node_name:"待报价",work_source:"quotation:39",
-      handled_by_name:"王五",handled_channel:"CLI",handled_at:row.created_at,can_review:false}]} :
+    opts?.params?.query?.tab === "TEAM_HANDLED" ? {count:2,items:[
+      {...row,status:"DONE",round:0,initiator_name:"",
+        type:"PROJECT_SIGNING",work_item_id:39,current_node_name:"签单",work_source:"project-signing:385",
+        decision_reason:"PROJECT_TERMINAL",
+        handled_by_name:"王五",handled_channel:"CLI",handled_at:row.created_at,can_review:false},
+      {...row,id:20,type:"TRIAL_FAILURE_CONFIRM",title:"外因确认测试",status:"APPROVE",
+        handled_by_name:"赵六",handled_channel:"WEB",handled_at:row.created_at,can_review:false},
+    ]} :
     { count:0, items:[], approval:0 }
   ));
   const navigate=vi.fn();
   render(<AppProviders><TodoList navigate={navigate}/></AppProviders>);
   fireEvent.click(screen.getByRole("tab",{name:"团队已处理"}));
   expect(await screen.findByText("王五")).toBeVisible();
-  fireEvent.click(screen.getByRole("button",{name:"查看"}));
+  expect(screen.getByText("系统自动发起")).toBeVisible();
+  expect(screen.getByText("已通过")).toBeVisible();
+  expect(screen.queryByText("未知状态")).not.toBeInTheDocument();
+  expect(screen.queryByText("姓名未维护")).not.toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("button",{name:"查看"})[0]);
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText(row.title)).toBeInTheDocument();
-  expect(within(dialog).getByText("quotation:39")).toBeInTheDocument();
+  expect(within(dialog).getByText("项目签单")).toBeInTheDocument();
+  expect(within(dialog).getByText("项目已终止")).toBeInTheDocument();
+  expect(within(dialog).queryByText("project-signing:385")).not.toBeInTheDocument();
+  expect(within(dialog).queryByText("PROJECT_TERMINAL")).not.toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
   expect(screen.queryByRole("button",{name:"通过"})).not.toBeInTheDocument();
 });

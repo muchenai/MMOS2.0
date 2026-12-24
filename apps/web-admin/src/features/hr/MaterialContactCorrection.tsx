@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Pagination, Select, Space, Spin, Typography } from "antd";
 import { PasteFileUpload, createSafeObjectUrl, revokeSafeObjectUrl } from "@mmos/ui";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
+import { FileUploadButton } from "../../shared/components/FileUploadButton";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
@@ -203,11 +204,17 @@ export function MaterialAttachmentCorrection({ intakeId, field, blockedReason, d
             {fileError && <Alert type="error" showIcon title={fileError} />}
           </Space>
         ) : (
-          <Input id={field.key + "-correction"} type="file" accept=".pdf"
-            onChange={event => {
-              const picked = event.target.files?.[0];
+          <FileUploadButton
+            id={field.key + "-correction"}
+            accept=".pdf"
+            disabled={mutation.pending || stale}
+            fileName={file?.name}
+            placeholder="支持 PDF 文件"
+            onClear={() => setSelection(undefined)}
+            onFileChange={picked => {
               setSelection(picked ? { file: picked } : undefined);
-            }} />
+            }}
+          />
         )}
       </Form.Item>
       <Form.Item name="reason" label="更正原因" rules={[{ required: true, whitespace: true }]}>

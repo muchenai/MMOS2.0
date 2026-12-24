@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Modal, Result } from "antd";
+import { Alert, App, Button, Modal, Result, Skeleton } from "antd";
 import { recruitmentApi, type RecruitmentOptions, type RecruitmentRequest } from "./api";
 import { RecruitmentRequestForm } from "./RecruitmentRequestForm";
 import { confirmDiscardIfDirty } from "./confirmDiscard";
@@ -10,11 +10,14 @@ import { useMutation, useResource } from "../projects/useResource";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { spaLinkProps } from "../../shared/navigation/spaLink";
 
-export function RecruitmentEntry({ projectId, trialId, source, optionsData, onSaved, navigate, label = "招聘提报" }: { onSaved?: (request: RecruitmentRequest) => void; navigate?: (path: string) => void; label?: string; projectId?: number; trialId?: number; source: "PROJECT" | "TRIAL" | "RECRUITMENT"; optionsData?: RecruitmentOptions }) {
+export function RecruitmentEntry({ projectId, trialId, source, optionsData, onSaved, navigate, label = "招聘提报", reservePlaceholder = false }: { onSaved?: (request: RecruitmentRequest) => void; navigate?: (path: string) => void; label?: string; projectId?: number; trialId?: number; source: "PROJECT" | "TRIAL" | "RECRUITMENT"; optionsData?: RecruitmentOptions; reservePlaceholder?: boolean }) {
   const { modal } = App.useApp();
   const [open, setOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const permissions = useResource(useCallback((signal: AbortSignal) => optionsData !== undefined ? Promise.resolve(optionsData) : trialId !== undefined ? recruitmentApi.options(signal, source === "PROJECT" ? projectId : undefined, false, trialId) : recruitmentApi.options(signal, source === "PROJECT" ? projectId : undefined, false), [optionsData, projectId, trialId, source]), { refreshOnPermissionsChanged: optionsData === undefined });
+  if (permissions.loading && !permissions.data && reservePlaceholder) {
+    return <Skeleton.Button active style={{ width: 88, height: 32, verticalAlign: "middle" }} />;
+  }
   if (permissions.error instanceof ApiError && permissions.error.status === 403) return null;
   if (!permissions.data?.capabilities?.can_submit) return permissions.error ? <Alert type="error" title={permissions.error.message} action={<Button onClick={permissions.reload}>重新加载招聘入口</Button>} /> : null;
   const closeImmediately = () => {

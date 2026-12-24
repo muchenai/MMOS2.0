@@ -29,15 +29,16 @@ export function CustomerContactFields({
   const form = Form.useFormInstance();
   const watchedCustomer: unknown = Form.useWatch("customer_id", form);
   const watchedCompany: unknown = Form.useWatch("company_id", form);
+  const selectedCustomer: unknown = watchedCustomer === undefined ? form.getFieldValue("customer_id") : watchedCustomer;
   const selectedCompany: unknown = watchedCompany === undefined ? form.getFieldValue("company_id") : watchedCompany;
   const currentCompany = projectId
     ? typeof snapshot.company_id === "number" ? snapshot.company_id : undefined
     : typeof selectedCompany === "number" ? selectedCompany : undefined;
   const currentCustomer = projectId
     ? customerId
-    : typeof watchedCustomer === "number"
-      ? watchedCustomer
-      : undefined;
+    : typeof selectedCustomer === "number"
+      ? selectedCustomer
+      : customerId;
   const previousCustomer = useRef(currentCustomer);
   useEffect(() => {
     if (
@@ -59,7 +60,11 @@ export function CustomerContactFields({
   }, [currentCompany, form]);
   return (
     <>
-      <Form.Item name={editable && !projectId ? "company_id" : undefined} label="公司主体">
+      <Form.Item
+        name={editable && !projectId ? "company_id" : undefined}
+        label="公司主体"
+        extra={editable && !projectId ? "需先选择公司主体后，才可维护客户 POC、客户 PM 与资源 BP" : undefined}
+      >
         {editable && !projectId ? <CompanySelect key={currentCustomer} customerId={currentCustomer} applicationId={applicationId} forApplication disabled={disabled} initialLabel={companyLabel(snapshot.company_snapshot)} />
           : <Input readOnly value={companyLabel(snapshot.company_snapshot)} />}
       </Form.Item>
@@ -79,27 +84,33 @@ export function CustomerContactFields({
           <Input readOnly value={customerTypeLabel(snapshot.customer_type)} />
         )}
       </Form.Item>
-      {customerContactRoles.map(({ name, role, label }) => (
-        <Form.Item key={name} name={editable ? name : undefined} label={label}>
-          {editable && currentCustomer && currentCompany ? (
-            <ContactSelect
-              key={`${currentCustomer}:${currentCompany}`}
-              customerId={currentCustomer}
-              companyId={currentCompany}
-              applicationId={applicationId}
-              projectId={projectId}
-              snapshot={snapshot[role]}
-              disabled={disabled}
-            />
-          ) : (
-            <Input
-              readOnly
-              disabled
-              value={editable ? "请先选择公司主体" : contactNames(snapshot[role])}
-            />
-          )}
-        </Form.Item>
-      ))}
+      {customerContactRoles.map(({ name, role, label }) => {
+        const canEditContact = Boolean(editable && currentCustomer && currentCompany);
+        const displayNames = contactNames(snapshot[role]);
+        const readonlyDisplay = displayNames === "—" ? "" : displayNames;
+        return (
+          <Form.Item key={name} name={canEditContact ? name : undefined} label={label}>
+            {canEditContact ? (
+              <ContactSelect
+                key={`${currentCustomer}:${currentCompany}`}
+                customerId={currentCustomer!}
+                companyId={currentCompany!}
+                applicationId={applicationId}
+                projectId={projectId}
+                snapshot={snapshot[role]}
+                disabled={disabled}
+              />
+            ) : (
+              <Input
+                readOnly
+                disabled
+                value={editable ? readonlyDisplay : displayNames}
+                placeholder={editable ? "需先选择公司主体后填写" : undefined}
+              />
+            )}
+          </Form.Item>
+        );
+      })}
     </>
   );
 }

@@ -12,6 +12,7 @@ import { ReminderCenter } from "../features/reminders/ReminderCenter";
 import { ApiError, api } from "../features/projects/api";
 import { hrApi } from "../features/hr/api";
 import { APPROVAL_RETURN_PATH_CHANGED_EVENT } from "../features/hr/approvalSections";
+import { PERMISSION_VIEW_CHANGED_EVENT } from "../features/permissions/viewEvents";
 import { canReadApprovals } from "../features/hr/permissions";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../features/projects/permissions";
 import { useResource } from "../features/projects/useResource";
@@ -61,7 +62,11 @@ export function AuthenticatedApp({
   useEffect(() => {
     const refreshBreadcrumbs = () => setCrumbVersion(value => value + 1);
     window.addEventListener(APPROVAL_RETURN_PATH_CHANGED_EVENT, refreshBreadcrumbs);
-    return () => window.removeEventListener(APPROVAL_RETURN_PATH_CHANGED_EVENT, refreshBreadcrumbs);
+    window.addEventListener(PERMISSION_VIEW_CHANGED_EVENT, refreshBreadcrumbs);
+    return () => {
+      window.removeEventListener(APPROVAL_RETURN_PATH_CHANGED_EVENT, refreshBreadcrumbs);
+      window.removeEventListener(PERMISSION_VIEW_CHANGED_EVENT, refreshBreadcrumbs);
+    };
   }, []);
   const currentUrl = useRef(window.location.href);
   const historyIndex = useRef<number>(window.history.state?.mmosNavigationIndex ?? 0);

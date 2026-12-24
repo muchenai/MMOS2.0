@@ -117,10 +117,10 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
           onChange={value => { setTaskType(value ?? ""); pagination.onChange(1, pageSize); }}
         />
         {tab !== "PENDING" && <>
-          <ControlledSearchInput value={history.handler ?? ""} aria-label="实际处理人" placeholder="实际处理人" style={{width:142}} onSearch={handler=>apply({handler})}/>
-          <ControlledSearchInput value={history.initiator ?? ""} aria-label="发起人筛选" placeholder="发起人" style={{width:130}} onSearch={initiator=>apply({initiator})}/>
-          <Select aria-label="处理结果筛选" allowClear placeholder="处理结果" style={{width:120}} value={history.result} onChange={result=>apply({result})}
-            options={[["APPROVED","通过"],["RETURNED","退回"],["REJECTED","驳回"],["CANCELLED","撤回"],["DONE","已办结"],["COMPLETED","已完成"]].map(([value,label])=>({value,label}))}/>
+          <ControlledSearchInput value={history.handler ?? ""} aria-label="实际处理人" placeholder="实际处理人" style={{width:180}} onSearch={handler=>apply({handler})}/>
+          <ControlledSearchInput value={history.initiator ?? ""} aria-label="发起人筛选" placeholder="发起人" style={{width:156}} onSearch={initiator=>apply({initiator})}/>
+          <Select aria-label="处理结果筛选" allowClear placeholder="处理结果" style={{width:132}} value={history.result} onChange={result=>apply({result})}
+            options={[["APPROVED","已通过"],["RETURNED","已退回"],["REJECTED","已驳回"],["WITHDRAWN","已撤回"],["CANCELLED","已取消"],["DONE","已处理"],["COMPLETED","已完成"]].map(([value,label])=>({value,label}))}/>
           <DatePicker.RangePicker value={history.date_from && history.date_to ? [dayjs(history.date_from),dayjs(history.date_to)] : null} onChange={(_,dates)=>apply({date_from:dates[0] || undefined,date_to:dates[1] || undefined})}/>
         </>}
         {hasFilters && <Button onClick={resetFilters}>清除条件</Button>}
@@ -128,7 +128,7 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
       </Space>
     </div>
     {state.data && state.error && <Alert type="warning" title={state.error.message}/>}
-    <Modal open={!!work} title={work?.title} footer={null} onCancel={()=>setWork(undefined)}>{work && <ApprovalProgress task={work}/>}</Modal>
+    <Modal open={!!work} title={work?.title} width={680} footer={null} onCancel={()=>setWork(undefined)}>{work && <ApprovalProgress task={work}/>}</Modal>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table
       className="todo-table" rowKey="key" size="middle" tableLayout="fixed"
       dataSource={state.data.items} onRow={row => clickableRow(() => open(row))}
@@ -151,10 +151,10 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
           </>}</div>
         </div> },
         { title: tab === "PENDING" ? "相关人员" : "发起人", key: "person", width: 160, render: (_, { approval, person_name }) => approval
-          ? <div className="todo-person"><span>{personName(approval.initiator_name)}</span><span className="todo-muted">{approval.initiator_department_name || "—"}</span></div>
+          ? <div className="todo-person"><span>{approval.work_item_id && !approval.initiator_name?.trim() ? "系统自动发起" : personName(approval.initiator_name)}</span><span className="todo-muted">{approval.initiator_department_name || "—"}</span></div>
           : person_name || "—" },
         {title:handled ? "实际处理人" : "审批进度",key:"progress",width:175,render:(_,row)=>row.approval && <HandlerSummary task={row.approval}/>},
-        ...(tab !== "PENDING" ? [{ title: handled ? "处理结果" : "当前状态", key: "status", width: 110, render: (_: unknown, row: InboxItem) => row.approval?.work_item_id ? (row.approval.status==="DONE" ? "已处理" : "已关闭") : row.approval && <EnumTag domain="todo" value={row.approval.status} /> }] : []),
+        ...(tab !== "PENDING" ? [{ title: handled ? "处理结果" : "当前状态", key: "status", width: 110, render: (_: unknown, row: InboxItem) => row.approval?.work_item_id ? <EnumTag domain="todo" value={row.approval.status === "DONE" ? "DONE" : "CLOSED"} /> : row.approval && <EnumTag domain="todo" value={row.approval.status} /> }] : []),
         { title: tab === "PENDING" ? "待办时间" : handled ? "处理时间" : "提交时间", key: "time", width: 160, render: (_, row) => <time className="todo-date">{formatDateTime(handled ? row.approval?.handled_at : row.created_at)}</time> },
         { title: "操作", key: "action", width: 90, render: (_, row) => <Button type="link" onClick={event => { event.stopPropagation(); open(row); }}>
           {row.kind === 'APPROVAL' ? (row.approval?.can_review ? '处理' : '查看') : inboxAction[row.kind]}

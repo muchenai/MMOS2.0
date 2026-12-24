@@ -14,6 +14,10 @@ import { SECURITY_ACTION_LABELS } from "./securityActions";
 type Event = components["schemas"]["SecurityEvent"];
 
 const CLI_SUCCESS_ACTIONS = new Set(["cli_plan_created", "cli_plan_confirmed", "cli_command"]);
+const CLIENT_SOURCE_LABELS: Record<string, string> = {
+  web: "网页端",
+  cli: "命令行",
+};
 
 type AuditFilters = {
   actor: string;
@@ -192,7 +196,7 @@ function SecurityEvents() {
               value={filters.actor}
               submitOnEmptyChange
               onSearch={(value) => updateFilters({ actor: value })}
-              style={{ width: 240, maxWidth: "100%" }}
+              style={{ width: 290, maxWidth: "100%" }}
             />
             <Select<string>
               aria-label="筛选操作类型"
@@ -294,7 +298,7 @@ function SecurityEvents() {
                 <OutcomeTag action={row.action} outcome={value} />
               ),
             },
-            { title:"客户端", dataIndex:"client_source", width:100, render:v=>v || "—" },
+            { title:"客户端", dataIndex:"client_source", width:100, render:(v: string | null | undefined)=>v ? (CLIENT_SOURCE_LABELS[v.toLowerCase()] ?? v) : "—" },
             { title:"命令", dataIndex:"command_id", width:180, render:v=>v || "—" },
             { title:"授权标识", dataIndex:"grant_id", width:220, render:(v:string|null)=><RequestIdCell value={v}/> },
             {

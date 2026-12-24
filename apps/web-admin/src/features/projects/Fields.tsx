@@ -25,7 +25,7 @@ export function FieldInputs({ fields, compact = false, rejectBlankText = false, 
       name={prefix ? [prefix, field.name] : field.name}
       label={field.label}
       extra={field.kind === "datetime" ? "北京时间；留空不限制。到期仅下架未承接需求。" : undefined}
-      className={compact && field.kind === "long" ? "requirement-field--wide" : undefined}
+      className={compact && (field.kind === "long" || field.kind === "url") ? "requirement-field--wide" : undefined}
       normalize={
         field.kind === "date" ? (value: string) => value || null : undefined
       }
@@ -54,16 +54,17 @@ export function FieldInputs({ fields, compact = false, rejectBlankText = false, 
       ]}
     >
       {field.kind === "long" ? (
-        <Input.TextArea autoSize={compact ? { minRows: 2 } : undefined} rows={compact ? undefined : 3} maxLength={field.max} />
+        <Input.TextArea autoSize={compact ? { minRows: 2 } : undefined} rows={compact ? undefined : 3} maxLength={field.max} placeholder={field.placeholder} />
       ) : field.kind === "datetime" ? (
         <DeadlinePicker />
       ) : field.kind === "date" ? (
         <DateInput />
       ) : field.kind === "number" ? (
-        <InputNumber min={1} max={2147483647} precision={0} />
+        <InputNumber min={1} max={2147483647} precision={0} placeholder={field.placeholder} style={{ width: "100%" }} />
       ) : field.kind === "bool" ? (
         <Select
           allowClear
+          placeholder={`请选择是否${field.label}`}
           options={[
             { value: true, label: "是" },
             { value: false, label: "否" },
@@ -79,10 +80,11 @@ export function FieldInputs({ fields, compact = false, rejectBlankText = false, 
           ]}
         />
       ) : compact && field.kind !== "url" ? (
-        <Input.TextArea autoSize={{ minRows: 1 }} maxLength={field.max} />
+        <Input.TextArea autoSize={{ minRows: 1 }} maxLength={field.max} placeholder={field.placeholder} />
       ) : (
         <Input
           maxLength={field.max}
+          placeholder={field.placeholder}
         />
       )}
     </Form.Item>

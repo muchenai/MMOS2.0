@@ -4,8 +4,12 @@ export const AUTHORIZATION_ACTION_LABELS: Record<string, string> = {
   "authorization.changed": "权限变更",
   "authorization.deleted": "删除授权",
   "authorization.permissions_converted": "权限模式转换",
+  "authorization.permissions_refined": "权限配置细化",
+  "authorization.finance_fields_converted": "财务字段权限转换",
   "authorization.pmo_initialized": "PMO 权限初始化",
   "authorization.pmo_policy_configured": "PMO 审核人策略配置",
+  "authorization.quotation_bypass_converted": "免审报价权限转换",
+  "authorization.quotation_permission_transition": "报价权限策略切换",
   "authorization.diagnosed": "权限诊断",
 };
 

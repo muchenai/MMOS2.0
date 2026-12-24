@@ -1,5 +1,6 @@
 import { Tooltip } from "antd";
 import type { Project } from "../api";
+import { formatUnitPrice } from "../../../shared/presentation/formatUnitPrice";
 
 export function ProjectQuotePrice({ projectId, quote, navigate }: {
   projectId: number; quote: Project["quotation_summary"]; navigate: (path: string) => void;
@@ -12,6 +13,6 @@ export function ProjectQuotePrice({ projectId, quote, navigate }: {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       navigate(href);
-    }}>{quote.pricing_method || "计价方式未填写"} · {quote.unit_price == null ? "单价未填写" : quote.unit_price + " 元"}</a>
+    }}>{quote.pricing_method || "计价方式未填写"} · {quote.unit_price == null ? "单价未填写" : formatUnitPrice(quote.unit_price) + " 元"}</a>
   </Tooltip>;
 }

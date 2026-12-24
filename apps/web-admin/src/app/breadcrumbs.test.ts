@@ -86,6 +86,31 @@ it.each(["/applications/subprojects/new", "/applications/subprojects/new/parent/
   expect(buildBreadcrumbs(path, "MMOS", items)).toEqual([{ label: "MMOS", href: "/" }, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }]);
 });
 
+it("labels direct/main project creation /applications/new under applications", () => {
+  expect(buildBreadcrumbs("/applications/new", "MMOS", items)).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "立项申请", href: "/applications" },
+    { label: "主项目立项" },
+  ]);
+  expect(buildBreadcrumbs("/applications/new", "MMOS", [])).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "页面不存在或无权访问" },
+  ]);
+});
+
+it("appends role configuration breadcrumb when editing a role under permissions", () => {
+  const nav = [{ key: "/permissions", label: "权限管理" }];
+  expect(buildBreadcrumbs("/permissions", "MMOS", nav, "?tab=roles&view=role-config")).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "权限管理", href: "/permissions?tab=roles" },
+    { label: "角色配置" },
+  ]);
+  expect(buildBreadcrumbs("/permissions", "MMOS", nav, "?tab=roles")).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "权限管理" },
+  ]);
+});
+
 it("preserves the requirement parent for direct section links", () => {
   const navigation = [{ key: "/requirements", label: "需求列表" }];
   expect(buildBreadcrumbs("/requirements/applying", "MMOS", navigation)).toEqual([
