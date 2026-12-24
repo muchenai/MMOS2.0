@@ -264,9 +264,40 @@ def _current(job):
     return current
 
 
+APPLIED_RECHECK_PROTECTED_ERRORS = frozenset(
+    {
+        "approval_read_unavailable",
+        "approval_read_rejected",
+        "approval_detail_invalid",
+        "approval_execution_failed",
+        "approval_execution_unconfirmed",
+        "approval_contact_unavailable",
+    }
+)
+
+
 def _finish(job, state, error="", *, retry=False):
     with transaction.atomic():
+        was_applied = getattr(job, "_previous_state", "") == "APPLIED"
         failed = state in {"FAILED", "REVIEW_REQUIRED", "BEFORE_CUTOFF"}
+        if was_applied and failed and error in APPLIED_RECHECK_PROTECTED_ERRORS:
+            current = _current(job)
+            if current is None:
+                return
+            now = timezone.now()
+            retry = retry and _can_redispatch(current)
+            # 已生效审批仅做例行撤销复核；读取异常或临时失败绝不破坏 APPLIED 状态。
+            current.state = "APPLIED"
+            current.error_code = ""
+            current.last_checked_at = now
+            current.next_attempt_at = (
+                now + timedelta(seconds=_retry_delay_seconds(error, current.round_attempt_count))
+                if retry
+                else None
+            )
+            current.lease_until, current.fence = None, None
+            current.save()
+            return
         if failed:
             lock_structure_mutation()
         current = _current(job)
@@ -778,9 +809,6 @@ def backfill_recent_approval_execution_instances(*, hours=24, limit=100):
             continue
         try:
             now = timezone.now()
-            window_origin = max(policy.started_at, now - timedelta(hours=hours))
-            if window_origin >= now:
-                continue
             target_types = [
                 approval_type
                 for approval_type in AUTO_EFFECTIVE_APPROVAL_TYPES
@@ -789,15 +817,31 @@ def backfill_recent_approval_execution_instances(*, hours=24, limit=100):
             if not target_types:
                 continue
             client = FeishuApprovalClient(app_id=policy.config.app_id)
+            lease_lost = False
             for approval_type in target_types:
-                if monotonic() >= deadline or created_total >= limit:
+                if lease_lost or monotonic() >= deadline or created_total >= limit:
                     break
+                type_started_at = (
+                    policy.personal_info_started_at
+                    if approval_type == "PERSONAL_INFO_CHANGE"
+                    else policy.started_at
+                )
+                if type_started_at is None:
+                    continue
+                window_origin = max(type_started_at, now - timedelta(hours=hours))
+                if window_origin >= now:
+                    continue
                 mapping = MAPPINGS[approval_type]
                 cursor_start = window_origin
-                while cursor_start < now and monotonic() < deadline and created_total < limit:
+                while (
+                    not lease_lost
+                    and cursor_start < now
+                    and monotonic() < deadline
+                    and created_total < limit
+                ):
                     cursor_end = min(cursor_start + timedelta(hours=10), now)
                     page_token = None
-                    while monotonic() < deadline and created_total < limit:
+                    while not lease_lost and monotonic() < deadline and created_total < limit:
                         page = client.list_instances(
                             mapping.approval_code,
                             start_time=cursor_start,
@@ -819,6 +863,7 @@ def backfill_recent_approval_execution_instances(*, hours=24, limit=100):
                                     or current.scan_lease_until <= timezone.now()
                                     or not _active(current)
                                 ):
+                                    lease_lost = True
                                     break
                                 for code in page.instance_codes:
                                     job, created = ApprovalExecutionJob.objects.get_or_create(
@@ -834,7 +879,7 @@ def backfill_recent_approval_execution_instances(*, hours=24, limit=100):
                                         transaction.on_commit(
                                             lambda pk=job.pk: _enqueue(pk), robust=True
                                         )
-                        if not page.has_more or not page.page_token:
+                        if lease_lost or not page.has_more or not page.page_token:
                             break
                         page_token = page.page_token
                     cursor_start = cursor_end

@@ -12,7 +12,13 @@ import { CandidateTrainingPanel } from "./LocalCandidateTraining";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 import { TrainingScopeDialog } from "./TrainingScopeDialog";
 import { hrApi, type CandidateQuery } from "./api";
-import { candidateIssue, candidateTrainingPhase, candidateTrainingResult, formatSourceTime } from "./candidateSourceLabels";
+import {
+  candidateIssue,
+  candidateTrainingPhase,
+  candidateTrainingResult,
+  formatSourceTime,
+  needsTrainingScopeVerification,
+} from "./candidateSourceLabels";
 import { readableSourceValue } from "./personnelSourceValues";
 import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import "./formal-candidates.css";
@@ -68,15 +74,6 @@ type CandidateActionTarget = Parameters<typeof candidateTrainingPhase>[0] &
     | "training_project_id"
     | "training_department_id"
   >;
-
-function needsTrainingScopeVerification(
-  row: Pick<CandidateRow, "source_issues" | "training_project_id" | "training_department_id">,
-) {
-  return Boolean(
-    row.source_issues?.includes("training_scope_unverified") ||
-      (!row.training_project_id && !row.training_department_id),
-  );
-}
 
 function candidatePendingActions(row: CandidateActionTarget): PendingAction[] {
   const items: PendingAction[] = [];

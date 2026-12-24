@@ -15,6 +15,7 @@ from ninja.errors import HttpError
 from modules.annotation.models import Project
 from modules.annotation.types import TERMINAL_PROJECT_STATUSES
 from modules.audit.services import record_business_operation
+from modules.organization import services as organization
 from modules.organization.models import Organization
 
 from ..models import Candidate, ProjectTrainingEnrollment, TrainingCheckout
@@ -171,6 +172,7 @@ def _attach(checkout, candidate, *, actor=None, reason=""):
         else:
             status = "岗前培训中放弃"
     else:
+        organization.lock_structure_mutation()
         department = (
             Organization.objects.select_for_update(of=("self",))
             .select_related("company")

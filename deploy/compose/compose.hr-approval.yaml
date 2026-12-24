@@ -98,8 +98,16 @@ services:
                 'task': 'modules.integration.tasks.recover_approval_execution_jobs_task',
                 'schedule': 30.0, 'options': {'queue': 'hr-approval-execution'},
             },
+            'backfill-recent-hr-approval-executions': {
+                'task': 'modules.integration.tasks.backfill_recent_approval_execution_instances_task',
+                'schedule': 7200.0, 'options': {'queue': 'hr-approval-execution'},
+            },
         })
-        assert set(app.conf.beat_schedule) == {'scan-new-hr-approvals-only', 'recover-hr-execution-jobs-only'}
+        assert set(app.conf.beat_schedule) == {
+            'scan-new-hr-approvals-only',
+            'recover-hr-execution-jobs-only',
+            'backfill-recent-hr-approval-executions',
+        }
         app.Beat(loglevel='WARNING', schedule='/tmp/hr-approval-execution-schedule').run()
 
 networks:

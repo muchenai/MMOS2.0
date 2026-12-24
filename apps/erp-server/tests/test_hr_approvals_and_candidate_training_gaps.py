@@ -11,12 +11,16 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from io import StringIO
+from pathlib import Path
 from types import SimpleNamespace
+from uuid import uuid4
 
+import httpx
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 from django.utils import timezone
 
 from granular_helpers import (
@@ -730,23 +734,91 @@ def test_part5_prune_redundant_approval_events_command_and_timeline_collapse(set
     prune_job.confirmed_event = events[-1]
     prune_job.save(update_fields=["confirmed_event"])
 
+    # 将历史事件回拨到 10 分钟冷却期之前，并额外追加 3 条必保记录：
+    # 1) 冷却期内（2 分钟前更新）2) 非 PROCESSED（FAILED）3) 含人工重试命令 ID
+    old_ts = now - timedelta(minutes=20)
+    IntegrationInboxEvent.objects.filter(pk__in=[e.pk for e in events]).update(updated_at=old_ts)
+    extra_protected = []
+    for extra_idx, (st, erp_st, det, age_min) in enumerate(
+        [
+            ("APPROVED", "FAILED", {}, 20),
+            ("APPROVED", "PROCESSED", {"execution_retry_command_id": 77}, 20),
+            ("APPROVED", "PROCESSED", {}, 2),
+        ],
+        start=100,
+    ):
+        ev = IntegrationInboxEvent.objects.create(
+            config=config,
+            config_version=1,
+            app_id=config.app_id,
+            tenant=tenant,
+            provider=PROVIDER,
+            transport="API_CONFIRMED",
+            status=erp_st,
+            event_id=f"feishu-api-confirmed:prune-keep-{extra_idx}",
+            event_key=f"prune-keep-key-{extra_idx}",
+            external_event_id=f"f-keep-{extra_idx}",
+            instance_code=inst,
+            approval_code=mapping.approval_code,
+            approval_status=st,
+            event_type="approval_instance",
+            correlation_key=corr,
+            event_version=1000 + extra_idx,
+            payload_hash="p" * 64,
+            occurred_at=now - timedelta(minutes=age_min),
+            verified_at=now - timedelta(minutes=age_min),
+            execution_job=prune_job,
+            execution_policy_version=policy.version,
+            approval_created_at=now,
+            details=det,
+        )
+        IntegrationInboxEvent.objects.filter(pk=ev.pk).update(
+            updated_at=now - timedelta(minutes=age_min)
+        )
+        extra_protected.append(ev)
+    # 再补 1 条末条 APPROVED（早于冷却期），使上述 3 条都位于中间位置以验证过滤保护生效
+    tail_ev = IntegrationInboxEvent.objects.create(
+        config=config,
+        config_version=1,
+        app_id=config.app_id,
+        tenant=tenant,
+        provider=PROVIDER,
+        transport="API_CONFIRMED",
+        status="PROCESSED",
+        event_id="feishu-api-confirmed:prune-tail",
+        event_key="prune-tail-key",
+        external_event_id="f-tail",
+        instance_code=inst,
+        approval_code=mapping.approval_code,
+        approval_status="APPROVED",
+        event_type="approval_instance",
+        correlation_key=corr,
+        event_version=2000,
+        payload_hash="p" * 64,
+        occurred_at=old_ts,
+        verified_at=old_ts,
+        execution_job=prune_job,
+        execution_policy_version=policy.version,
+        approval_created_at=now,
+        details={},
+    )
+    IntegrationInboxEvent.objects.filter(pk=tail_ev.pk).update(updated_at=old_ts)
+
     # Timeline 折叠：连续 3 条 PENDING 合并为 1 条，连续 4 条 APPROVED 合并为 1 条
     collapsed = approval_display._collapse_timeline(events)
     assert len(collapsed) == 2
     assert collapsed[0]["feishu_status"] == "PENDING" and collapsed[0]["check_count"] == 3
     assert collapsed[1]["feishu_status"] == "APPROVED" and collapsed[1]["check_count"] == 4
 
-    # 1) 默认 --dry-run 不删除任何行
-    # 7 条中保留：index 0 (首条), index 3 (状态切换), index 4 (受保护), index 6 (末条)
-    # 可安全清理：index 1, 2, 5 共 3 条
+    # 1) 默认 --dry-run 不删除任何行；冷却期内/FAILED/人工重试均绝不进入删除集合
     out = StringIO()
     call_command("prune_redundant_approval_events", stdout=out)
     assert "[dry_run]" in out.getvalue()
     assert "redundant_count=3" in out.getvalue()
     assert "deleted_count=0" in out.getvalue()
-    assert IntegrationInboxEvent.objects.filter(instance_code=inst).count() == 7
+    assert IntegrationInboxEvent.objects.filter(instance_code=inst).count() == 11
 
-    # 2) 传 --apply 按批安全删除 3 条，受保护与关键状态转换节点 100% 保留
+    # 2) 传 --apply 按批安全删除 3 条，受保护与冷却期/FAILED/人工重试节点 100% 保留
     out_apply = StringIO()
     call_command(
         "prune_redundant_approval_events", "--apply", "--batch-size", "2", stdout=out_apply
@@ -756,5 +828,227 @@ def test_part5_prune_redundant_approval_events_command_and_timeline_collapse(set
     remaining_ids = set(
         IntegrationInboxEvent.objects.filter(instance_code=inst).values_list("pk", flat=True)
     )
-    assert remaining_ids == {events[0].pk, events[3].pk, events[4].pk, events[6].pk}
+    assert remaining_ids == {
+        events[0].pk,
+        events[3].pk,
+        events[4].pk,
+        events[6].pk,
+        *(e.pk for e in extra_protected),
+        tail_ev.pk,
+    }
     assert approval_event_pruning.prune_redundant_approval_events(apply=True)["deleted_count"] == 0
+
+
+def test_part5_audit_p0_compose_and_settings_schedule(settings):
+    route = settings.CELERY_TASK_ROUTES[
+        "modules.integration.tasks.backfill_recent_approval_execution_instances_task"
+    ]
+    assert route == {"queue": "hr-approval-execution"}
+    beat = settings.CELERY_BEAT_SCHEDULE["backfill-recent-hr-approval-executions"]
+    assert beat["task"] == (
+        "modules.integration.tasks.backfill_recent_approval_execution_instances_task"
+    )
+    assert beat["schedule"] == 7200.0
+    assert beat["options"] == {"queue": "hr-approval-execution"}
+
+    compose_path = Path(__file__).resolve().parents[3] / "deploy/compose/compose.hr-approval.yaml"
+    compose_text = compose_path.read_text(encoding="utf-8")
+    assert "'backfill-recent-hr-approval-executions'" in compose_text
+    assert "backfill_recent_approval_execution_instances_task" in compose_text
+    assert "'queue': 'hr-approval-execution'" in compose_text
+
+
+def test_part5_audit_p1_rate_limit_codes_and_applied_recheck_protection(settings, monkeypatch):
+    _, _, _, _, config, _, policy = _make_approval_exec_fixture(settings)
+    # 1) 飞书 JSON 频控与临时 token/繁忙错误码按可重试 approval_read_unavailable 处理
+    client = FeishuApprovalClient(app_id=config.app_id)
+    for retryable_code in (99991400, 99991663, 1390003):
+        transport = httpx.MockTransport(
+            lambda req, c=retryable_code: httpx.Response(200, json={"code": c, "msg": "busy"})
+        )
+        with httpx.Client(transport=transport) as http_client:
+            with pytest.raises(ApprovalReadError) as exc_info:
+                client._json(http_client, "GET", "https://open.feishu.cn/open-apis/test")
+            assert exc_info.value.code == "approval_read_unavailable"
+            assert exc_info.value.retryable is True
+            assert exc_info.value.upstream_code == retryable_code
+
+    # 非重试业务拒绝码仍归类为 approval_read_rejected，且前端映射表已包含中文文案
+    transport_rej = httpx.MockTransport(
+        lambda req: httpx.Response(200, json={"code": 1390001, "msg": "denied"})
+    )
+    with httpx.Client(transport=transport_rej) as http_client:
+        with pytest.raises(ApprovalReadError) as exc_info:
+            client._json(http_client, "GET", "https://open.feishu.cn/open-apis/test")
+        assert exc_info.value.code == "approval_read_rejected"
+        assert exc_info.value.retryable is False
+    assert "approval_read_rejected" in approval_display.EXECUTION_ERRORS
+
+    # 2) 已生效 APPLIED 作业复核遇读取失败/拒绝/异常时，严禁降级为 REVIEW_REQUIRED 或 FAILED
+    mapping = MAPPINGS["RESIGNATION"]
+    applied_job = ApprovalExecutionJob.objects.create(
+        policy=policy,
+        config=config,
+        instance_code="INST-APPLIED-PROTECT-01",
+        approval_code=mapping.approval_code,
+        state="APPLIED",
+        next_attempt_at=timezone.now() - timedelta(seconds=1),
+    )
+
+    # 2a) 可重试读取异常：保持 APPLIED 并按退避排期
+    monkeypatch.setattr(
+        FeishuApprovalClient,
+        "fetch_instance",
+        lambda *a, **kw: (_ for _ in ()).throw(
+            ApprovalReadError("approval_read_unavailable", retryable=True)
+        ),
+    )
+    approval_execution.execute_approval_execution_job(applied_job.pk)
+    applied_job.refresh_from_db()
+    assert applied_job.state == "APPLIED"
+    assert applied_job.error_code == ""
+    assert applied_job.last_checked_at is not None
+    assert applied_job.next_attempt_at is not None
+
+    # 2b) 到达最后一次重试耗尽时仍保持 APPLIED 并停止继续轮询（next_attempt_at=None）
+    applied_job.round_attempt_count = approval_execution.MAX_ATTEMPTS - 1
+    applied_job.next_attempt_at = timezone.now() - timedelta(seconds=1)
+    applied_job.save(update_fields=["round_attempt_count", "next_attempt_at"])
+    approval_execution.execute_approval_execution_job(applied_job.pk)
+    applied_job.refresh_from_db()
+    assert applied_job.state == "APPLIED"
+    assert applied_job.next_attempt_at is None
+
+    # 2c) 不可重试的 approval_read_rejected：同样保持 APPLIED 且停止轮询
+    applied_job.round_attempt_count = 0
+    applied_job.next_attempt_at = timezone.now() - timedelta(seconds=1)
+    applied_job.save(update_fields=["round_attempt_count", "next_attempt_at"])
+    monkeypatch.setattr(
+        FeishuApprovalClient,
+        "fetch_instance",
+        lambda *a, **kw: (_ for _ in ()).throw(
+            ApprovalReadError("approval_read_rejected", retryable=False)
+        ),
+    )
+    approval_execution.execute_approval_execution_job(applied_job.pk)
+    applied_job.refresh_from_db()
+    assert applied_job.state == "APPLIED"
+    assert applied_job.error_code == ""
+    assert applied_job.next_attempt_at is None
+
+
+def test_part5_audit_p1_backfill_lease_loss_and_personal_info_started_at(
+    settings, monkeypatch, django_capture_on_commit_callbacks
+):
+    _, _, _, _, config, _, policy = _make_approval_exec_fixture(settings)
+    now = timezone.now()
+    policy.started_at = now - timedelta(hours=12)
+    policy.personal_info_started_at = None
+    policy.save(update_fields=["started_at", "personal_info_started_at"])
+
+    monkeypatch.setattr(approval_execution, "_enqueue", lambda pk: None)
+
+    # 1) personal_info_started_at=None 时必须跳过 PERSONAL_INFO_CHANGE，只扫 RESIGNATION
+    seen_calls: list[tuple[str, datetime, datetime]] = []
+
+    def fake_list_skip_pi(self, code, *, start_time, end_time, **kw):
+        seen_calls.append((code, start_time, end_time))
+        return ApprovalInstancePage(instance_codes=(), has_more=False, page_token="")
+
+    monkeypatch.setattr(FeishuApprovalClient, "list_instances", fake_list_skip_pi)
+    approval_execution.backfill_recent_approval_execution_instances(hours=24, limit=100)
+    assert seen_calls
+    assert all(code == MAPPINGS["RESIGNATION"].approval_code for code, _, _ in seen_calls)
+
+    # 2) personal_info_started_at 晚于 started_at 时，PERSONAL_INFO_CHANGE 仅扫描其独立起点之后窗口
+    pi_origin = now - timedelta(hours=2)
+    policy.personal_info_started_at = pi_origin
+    policy.save(update_fields=["personal_info_started_at"])
+    seen_calls.clear()
+    approval_execution.backfill_recent_approval_execution_instances(hours=24, limit=100)
+    pi_calls = [c for c in seen_calls if c[0] == MAPPINGS["PERSONAL_INFO_CHANGE"].approval_code]
+    assert len(pi_calls) == 1
+    assert pi_calls[0][1] == pi_origin
+
+    # 3) 补拉期间失去 scan_fence 租约，必须立即中止全部外层循环（分页、时间窗、审批类型）
+    lease_calls = 0
+
+    def fake_list_lose_lease(self, code, *, start_time, end_time, **kw):
+        nonlocal lease_calls
+        lease_calls += 1
+        # 模拟另一 worker 抢占租约
+        ApprovalExecutionPolicy.objects.filter(pk=policy.pk).update(scan_fence=uuid4())
+        return ApprovalInstancePage(
+            instance_codes=("INST-LEASE-LOST-1",),
+            has_more=True,
+            page_token="next-page",
+        )
+
+    monkeypatch.setattr(FeishuApprovalClient, "list_instances", fake_list_lose_lease)
+    with django_capture_on_commit_callbacks(execute=True):
+        created = approval_execution.backfill_recent_approval_execution_instances(
+            hours=24, limit=100
+        )
+    assert created == 0
+    assert lease_calls == 1
+    assert not ApprovalExecutionJob.objects.filter(instance_code="INST-LEASE-LOST-1").exists()
+
+
+def test_part5_audit_p1_pruning_isolates_concurrent_protected_error(settings, monkeypatch):
+    _, _, _, tenant, config, _, policy = _make_approval_exec_fixture(settings)
+    mapping = MAPPINGS["RESIGNATION"]
+    inst = "INST-PRUNE-CONCURRENT-01"
+    corr = scoped_digest(config.app_id, tenant.tenant_key, inst)
+    old_ts = timezone.now() - timedelta(minutes=30)
+    job = ApprovalExecutionJob.objects.create(
+        policy=policy,
+        config=config,
+        instance_code=inst,
+        approval_code=mapping.approval_code,
+        state="APPLIED",
+    )
+    rows = []
+    for idx in range(4):
+        ev = IntegrationInboxEvent.objects.create(
+            config=config,
+            config_version=1,
+            app_id=config.app_id,
+            tenant=tenant,
+            provider=PROVIDER,
+            transport="API_CONFIRMED",
+            status="PROCESSED",
+            event_id=f"feishu-api-confirmed:conc-{idx}",
+            event_key=f"conc-key-{idx}",
+            external_event_id=f"conc-{idx}",
+            instance_code=inst,
+            approval_code=mapping.approval_code,
+            approval_status="APPROVED",
+            event_type="approval_instance",
+            correlation_key=corr,
+            event_version=3000 + idx,
+            payload_hash="p" * 64,
+            occurred_at=old_ts,
+            verified_at=old_ts,
+            execution_job=job,
+            execution_policy_version=policy.version,
+            approval_created_at=old_ts,
+            details={},
+        )
+        IntegrationInboxEvent.objects.filter(pk=ev.pk).update(updated_at=old_ts)
+        rows.append(ev)
+
+    # rows[1] 模拟并发被外键保护，rows[2] 可正常删除；验证二分隔离后整批不崩且 rows[2] 被删
+    blocked_pk = rows[1].pk
+    orig_delete = IntegrationInboxEvent.objects.none().__class__.delete
+
+    def guarded_delete(qs):
+        if qs.filter(pk=blocked_pk).exists():
+            raise ProtectedError("concurrent FK reference", set())
+        return orig_delete(qs)
+
+    monkeypatch.setattr(IntegrationInboxEvent.objects.none().__class__, "delete", guarded_delete)
+    result = approval_event_pruning.prune_redundant_approval_events(apply=True, batch_size=5000)
+    assert result["redundant_count"] == 2
+    assert result["deleted_count"] == 1
+    assert IntegrationInboxEvent.objects.filter(pk=blocked_pk).exists()
+    assert not IntegrationInboxEvent.objects.filter(pk=rows[2].pk).exists()

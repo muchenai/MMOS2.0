@@ -49,6 +49,7 @@ EXECUTION_ERRORS = {
     "approval_target_mapping_changed": "审批目标映射已变更或停用，需要重新核验",
     "approval_retry_exhausted": "核验重试次数已用尽，请检查配置后重新核验",
     "approval_read_unavailable": "飞书读取暂不可用，请稍后重新核验",
+    "approval_read_rejected": "飞书审批读取被拒绝，请检查应用权限或审批状态后重新核验",
     "approval_read_not_configured": "飞书审批读取凭证未配置，请检查集成配置",
     "approval_detail_invalid": "飞书审批详情格式异常，需要人工核实",
     "approval_detail_not_current": "飞书审批状态正在同步更新，请稍后重新核验",
@@ -764,14 +765,15 @@ def _collapse_timeline(rows):
 def _approval_display_detail(actor, instance_code):
     visible = _visible(actor).filter(instance_code=instance_code)
     read = {"visible": visible, "changes": _changes(actor, visible)}
-    rows = _with_erp_status(visible, read["changes"])
-    recent_desc = list(rows.order_by("-event_version", "-pk")[:TIMELINE_FETCH_LIMIT])
+    recent_desc = list(visible.order_by("-event_version", "-pk")[:TIMELINE_FETCH_LIMIT])
     if not recent_desc:
         raise Http404
-    row = recent_desc[0]
+    row = _with_erp_status(visible.filter(pk=recent_desc[0].pk), read["changes"]).first()
+    if row is None:
+        raise Http404
     timeline_rows = list(reversed(recent_desc))
     if len(recent_desc) == TIMELINE_FETCH_LIMIT:
-        first_row = rows.order_by("event_version", "pk").first()
+        first_row = visible.order_by("event_version", "pk").first()
         if first_row is not None and first_row.pk != timeline_rows[0].pk:
             timeline_rows.insert(0, first_row)
     result = _entries(actor, [row], read=read)[0]
