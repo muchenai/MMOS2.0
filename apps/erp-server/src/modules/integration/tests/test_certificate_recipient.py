@@ -143,6 +143,68 @@ def test_split_apps_block_a_user_id_shared_with_another_login(world):
     assert _verify(person)["error_code"] == "FEISHU_ACCOUNT_SHARED"
 
 
+def test_split_apps_never_take_the_receive_user_id_from_the_login_identity(world):
+    person, account = _person(world, "C008")
+    _identity(account, LOGIN, "ou_login_8", "C008", feishu_user_id="u_login_8")
+    _hr_mapping(world, person, "ou_hr_8")
+
+    result = _verify(person)
+
+    assert result["ok"] is True, result
+    assert (result["receive_id_type"], result["receive_id"]) == ("open_id", "ou_hr_8")
+
+
+def test_split_apps_require_identity_and_mapping_in_the_same_tenant(world, settings):
+    settings.FEISHU_ALLOWED_TENANT_KEYS = [TENANT, "tenant-cert-b"]
+    person, account = _person(world, "C009")
+    FeishuIdentity.objects.create(
+        user=account,
+        app_id=LOGIN,
+        tenant_key="tenant-cert-b",
+        open_id="ou_login_9",
+        employee_no="C009",
+        feishu_user_id="u_9",
+    )
+    _hr_mapping(world, person, "ou_hr_9", user_id="u_9")
+
+    assert _verify(person)["error_code"] == "FEISHU_IDENTITY_MISMATCH"
+
+
+def test_split_apps_block_a_user_id_mapped_to_another_person_in_the_login_app(world):
+    person, account = _person(world, "C010")
+    _identity(account, LOGIN, "ou_login_10", "C010", feishu_user_id="u_10")
+    _hr_mapping(world, person, "ou_hr_10", user_id="u_10")
+    other = Person.objects.create(
+        employee_no="C011",
+        name="另一员工",
+        person_type="INTERNAL",
+        status="ACTIVE",
+        employment_status="EMPLOYED",
+        company=world.company,
+    )
+    FeishuPersonMapping.objects.create(
+        app_id=LOGIN,
+        tenant=world.tenant,
+        person=other,
+        open_id="ou_login_11",
+        user_id="u_10",
+        employee_no_snapshot="C011",
+    )
+
+    assert _verify(person)["error_code"] == "FEISHU_ACCOUNT_SHARED"
+
+
+def test_empty_login_app_falls_back_to_same_app_rules(world, settings):
+    settings.FEISHU_CLIENT_ID = ""
+    person, account = _person(world, "C012")
+    _identity(account, HR, "ou_hr_12", "C012")
+
+    result = _verify(person)
+
+    assert result["ok"] is True, result
+    assert (result["receive_id_type"], result["receive_id"]) == ("open_id", "ou_hr_12")
+
+
 def test_same_app_keeps_the_identity_as_recipient_and_compares_open_ids(world, settings):
     settings.FEISHU_CLIENT_ID = HR
     person, account = _person(world, "C007")

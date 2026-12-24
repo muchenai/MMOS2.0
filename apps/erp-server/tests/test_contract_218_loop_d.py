@@ -834,11 +834,15 @@ def test_post_preview_feishu_account_rebind_blocks_delivery(monkeypatch, tmp_pat
     assert len(calls) == 0  # Zero Feishu HTTP calls issued!
 
 
-def test_split_login_and_hr_apps_push_to_the_hr_mapping_account(monkeypatch, tmp_path, settings):
+@pytest.mark.parametrize("hr_user_id", ["u_emp1_hr", None])
+def test_split_login_and_hr_apps_push_to_the_hr_mapping_account(
+    monkeypatch, tmp_path, settings, hr_user_id
+):
     """Production setup: login identities exist only for the login app, HR is another app.
 
     The HR bot must push to the HR-app mapping account instead of blocking every person for
-    lack of an HR-app login identity, and must never use the login app's open_id.
+    lack of an HR-app login identity. It must never use the login app's open_id, nor take the
+    receive user_id from the login identity when the HR mapping has none.
     """
     w = _setup_world(monkeypatch, tmp_path, settings)
     hr = w["hr_admin"]
@@ -846,8 +850,11 @@ def test_split_login_and_hr_apps_push_to_the_hr_mapping_account(monkeypatch, tmp
     settings.FEISHU_CLIENT_ID = "cli_login_test"
     FeishuIdentity.objects.filter(user=hr).update(app_id="cli_login_test", open_id="ou_admin_login")
     FeishuIdentity.objects.filter(user=w["emp1_user"]).update(
-        app_id="cli_login_test", open_id="ou_emp1_login"
+        app_id="cli_login_test",
+        open_id="ou_emp1_login",
+        feishu_user_id=hr_user_id or "u_emp1_login",
     )
+    FeishuPersonMapping.objects.filter(person=emp1).update(user_id=hr_user_id)
 
     bp = hr_services.create_certificate_baseplate(
         hr,
@@ -904,10 +911,13 @@ def test_split_login_and_hr_apps_push_to_the_hr_mapping_account(monkeypatch, tmp
     rec = CertificateRecord.objects.get(pk=rec_id)
     assert rec.status == CertificateRecord.Status.SENT, rec.skip_or_block_reason
     sends = [c for c in calls if "/im/v1/messages" in c["url"]]
+    receive_type, receive_id = (
+        ("user_id", b"u_emp1_hr") if hr_user_id else ("open_id", b"ou_emp1_hr")
+    )
     assert sends
-    assert all("receive_id_type=user_id" in c["url"] for c in sends)
-    assert all(b"u_emp1_hr" in c["body"] for c in sends)
-    assert not any(b"ou_emp1_login" in c["body"] for c in calls)
+    assert all(f"receive_id_type={receive_type}" in c["url"] for c in sends)
+    assert all(receive_id in c["body"] for c in sends)
+    assert not any(b"ou_emp1_login" in c["body"] or b"u_emp1_login" in c["body"] for c in calls)
 
 
 # ---------------------------------------------------------------------------
