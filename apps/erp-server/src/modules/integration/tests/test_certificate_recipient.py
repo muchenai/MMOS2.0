@@ -194,6 +194,37 @@ def test_split_apps_block_a_user_id_mapped_to_another_person_in_the_login_app(wo
     assert _verify(person)["error_code"] == "FEISHU_ACCOUNT_SHARED"
 
 
+def test_split_apps_still_block_a_shared_login_user_id_when_the_mapping_has_none(world):
+    person, account = _person(world, "C014")
+    _identity(account, LOGIN, "ou_login_14", "C014", feishu_user_id="u_14")
+    _hr_mapping(world, person, "ou_hr_14")
+    other = User.objects.create(username="cert-other-14")
+    _identity(other, LOGIN, "ou_login_other_14", "C098", feishu_user_id="u_14")
+
+    assert _verify(person)["error_code"] == "FEISHU_ACCOUNT_SHARED"
+
+
+def test_split_apps_ignore_the_same_user_id_in_another_tenant(world, settings):
+    settings.FEISHU_ALLOWED_TENANT_KEYS = [TENANT, "tenant-cert-b"]
+    person, account = _person(world, "C013")
+    _identity(account, LOGIN, "ou_login_13", "C013", feishu_user_id="u_13")
+    _hr_mapping(world, person, "ou_hr_13", user_id="u_13")
+    elsewhere = User.objects.create(username="cert-tenant-b-13")
+    FeishuIdentity.objects.create(
+        user=elsewhere,
+        app_id=LOGIN,
+        tenant_key="tenant-cert-b",
+        open_id="ou_login_b_13",
+        employee_no="B013",
+        feishu_user_id="u_13",
+    )
+
+    result = _verify(person)
+
+    assert result["ok"] is True, result
+    assert result["receive_id"] == "u_13"
+
+
 def test_empty_login_app_falls_back_to_same_app_rules(world, settings):
     settings.FEISHU_CLIENT_ID = ""
     person, account = _person(world, "C012")

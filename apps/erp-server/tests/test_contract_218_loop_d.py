@@ -914,7 +914,8 @@ def test_split_login_and_hr_apps_push_to_the_hr_mapping_account(
     receive_type, receive_id = (
         ("user_id", b"u_emp1_hr") if hr_user_id else ("open_id", b"ou_emp1_hr")
     )
-    assert sends
+    # The PDF file message goes first, then the reminder text; both must reach the person.
+    assert [json.loads(c["body"])["msg_type"] for c in sends] == ["file", "text"]
     assert all(f"receive_id_type={receive_type}" in c["url"] for c in sends)
     assert all(receive_id in c["body"] for c in sends)
     assert not any(b"ou_emp1_login" in c["body"] or b"u_emp1_login" in c["body"] for c in calls)

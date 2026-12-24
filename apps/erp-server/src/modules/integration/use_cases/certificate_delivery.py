@@ -248,18 +248,22 @@ def verify_unique_active_hr_feishu_recipient(
 
     # 5. 共用账号强拦截：确认无其他用户或人员共用同一 user_id 或 open_id
     #    open_id 只与 HR 应用比对；user_id 在租户内稳定，同时比对登录应用，
-    #    HR 应用独立时只看接收账号所在的租户。
+    #    HR 应用独立时只看接收账号所在的租户。登录身份上的 user_id 即使不作接收标识，
+    #    也参与共用拦截（两者都有时已由上面的交叉核对保证相同）。
     id_apps = sorted({hr_app_id, identity_app_id})
     user_id_tenants = allowed_tenants if identity_is_hr_app else [mapping.tenant.tenant_key]
+    shared_user_ids = sorted(
+        {uid for uid in (candidate_user_id, (identity.feishu_user_id or "").strip()) if uid}
+    )
     shared_ident_q = Q()
     if candidate_open_id:
         shared_ident_q |= Q(
             app_id=hr_app_id, open_id=candidate_open_id, tenant_key__in=allowed_tenants
         )
-    if candidate_user_id:
+    if shared_user_ids:
         shared_ident_q |= Q(
             app_id__in=id_apps,
-            feishu_user_id=candidate_user_id,
+            feishu_user_id__in=shared_user_ids,
             tenant_key__in=user_id_tenants,
         )
     if (
@@ -279,10 +283,10 @@ def verify_unique_active_hr_feishu_recipient(
         shared_map_q |= Q(
             app_id=hr_app_id, open_id=candidate_open_id, tenant__tenant_key__in=allowed_tenants
         )
-    if candidate_user_id:
+    if shared_user_ids:
         shared_map_q |= Q(
             app_id__in=id_apps,
-            user_id=candidate_user_id,
+            user_id__in=shared_user_ids,
             tenant__tenant_key__in=user_id_tenants,
         )
     if (
