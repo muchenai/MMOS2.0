@@ -834,6 +834,82 @@ def test_post_preview_feishu_account_rebind_blocks_delivery(monkeypatch, tmp_pat
     assert len(calls) == 0  # Zero Feishu HTTP calls issued!
 
 
+def test_split_login_and_hr_apps_push_to_the_hr_mapping_account(monkeypatch, tmp_path, settings):
+    """Production setup: login identities exist only for the login app, HR is another app.
+
+    The HR bot must push to the HR-app mapping account instead of blocking every person for
+    lack of an HR-app login identity, and must never use the login app's open_id.
+    """
+    w = _setup_world(monkeypatch, tmp_path, settings)
+    hr = w["hr_admin"]
+    emp1 = w["emp1"]
+    settings.FEISHU_CLIENT_ID = "cli_login_test"
+    FeishuIdentity.objects.filter(user=hr).update(app_id="cli_login_test", open_id="ou_admin_login")
+    FeishuIdentity.objects.filter(user=w["emp1_user"]).update(
+        app_id="cli_login_test", open_id="ou_emp1_login"
+    )
+
+    bp = hr_services.create_certificate_baseplate(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="bp_split_apps",
+        name="沐晨底板",
+        uploaded_file=_upload("bp.pdf", _make_minimal_pdf(1), "application/pdf"),
+        approve_immediately=True,
+    )
+    tpl = hr_services.create_certificate_template(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="tpl_split_apps",
+        name="在职证明",
+        certificate_type="在职证明",
+        uploaded_file=_upload("c.docx", _make_docx("{{员工姓名}} {{公司名称}} {{开具日期}}")),
+        baseplate_id=bp["id"],
+    )
+    hr_services.update_certificate_template(hr, tpl["template"]["id"], {"status": "PUBLISHED"})
+    app = hr_services.create_certificate_application(
+        hr,
+        {
+            "person_id": emp1.pk,
+            "certificate_type": "在职证明",
+            "source_channel": "HR_MANUAL_EVIDENCE",
+            "application_no": "APP-SPLIT-1",
+            "evidence_note": "审批凭据",
+        },
+    )
+    items = [{"item_key": f"person:{emp1.pk}", "person_id": emp1.pk, "application_id": app["id"]}]
+    _, _, fp, sample_pid, _, tok = hr_services.preview_certificate_batch_pdf(
+        hr, {"template_id": tpl["template"]["id"], "items": items}
+    )
+    monkeypatch.setattr(
+        "modules.hr.use_cases.certificate_dispatch._enqueue_certificate_deliveries",
+        lambda rids: None,
+    )
+    batch = hr_services.dispatch_certificate_batch(
+        hr,
+        {
+            "template_id": tpl["template"]["id"],
+            "idempotency_key": "batch-split-apps-1",
+            "preview_fingerprint": fp,
+            "preview_token": tok,
+            "sample_person_id": sample_pid,
+            "items": items,
+        },
+    )
+    rec_id = batch["records"][0]["id"]
+
+    transport, calls = _make_feishu_transport(send_mode="ok")
+    hr_services.process_certificate_record_delivery(rec_id, actor=hr, transport=transport)
+
+    rec = CertificateRecord.objects.get(pk=rec_id)
+    assert rec.status == CertificateRecord.Status.SENT, rec.skip_or_block_reason
+    sends = [c for c in calls if "/im/v1/messages" in c["url"]]
+    assert sends
+    assert all("receive_id_type=user_id" in c["url"] for c in sends)
+    assert all(b"u_emp1_hr" in c["body"] for c in sends)
+    assert not any(b"ou_emp1_login" in c["body"] for c in calls)
+
+
 # ---------------------------------------------------------------------------
 # 4. TC-19: Resignation Dual-Condition Auto Trigger (Both Arrival Orders + Dedup)
 # ---------------------------------------------------------------------------
