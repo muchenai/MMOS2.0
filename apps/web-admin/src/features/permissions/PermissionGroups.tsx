@@ -18,13 +18,12 @@ export function PermissionLocationText({ permission }: { permission: CatalogPerm
 }
 
 export function PermissionDescription({ permission }: { permission: CatalogPermission }) {
-  return <div style={{ maxWidth: 440 }}>
+  return <div style={{ maxWidth: 440 }} data-permission-code={permission.code}>
     {permission.description && <Typography.Paragraph type="secondary" style={secondary}>{permission.description}</Typography.Paragraph>}
     <PermissionLocationText permission={permission} />
     {permission.scope_description && <Typography.Paragraph type="secondary" style={secondary}>{permission.scope_description}</Typography.Paragraph>}
     {!!permission.dependency_names?.length && <Typography.Paragraph type="secondary" style={secondary}>前置权限：{permission.dependency_names.join("、")}</Typography.Paragraph>}
     {permission.conditions?.map(condition => <div key={condition} style={{ fontSize: 12 }}>{condition}</div>)}
-    <Typography.Text type="secondary" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{permission.code}</Typography.Text>
   </div>;
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useStickyStack } from "@mmos/ui";
 import { Button, Select, Space, Table, Tabs, Typography } from "antd";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
@@ -44,8 +44,8 @@ function groupRecords(rows: Record[]): Group[] {
   return [...groups.values()];
 }
 
-export function AuthorizationBindings({ data, canManage, onEdit, onDelete, persist = true }: {
-  data: State; canManage: boolean; onEdit: (record: Change) => void; onDelete: (record: Record) => void; persist?: boolean;
+export function AuthorizationBindings({ data, canManage, onEdit, onDelete, persist = true, actions }: {
+  data: State; canManage: boolean; onEdit: (record: Change) => void; onDelete: (record: Record) => void; persist?: boolean; actions?: ReactNode;
 }) {
   const list = useRef<HTMLDivElement>(null);
   useStickyStack(list, bindingLayers);
@@ -97,14 +97,17 @@ export function AuthorizationBindings({ data, canManage, onEdit, onDelete, persi
       { key: "current", label: `当前授权配置（${records.length - legacyCount}）` },
       { key: "legacy", label: `历史迁移来源（${legacyCount}）` },
     ]} />
-    <Space wrap className="authorization-filters" style={{ width: "100%", marginBlock: 16 }}>
-      <ControlledSearchInput aria-label="搜索授权对象或角色" placeholder="搜索部门、职位、人员或角色" value={search}
-        onDraftChange={changeSearch} onSearch={changeSearch} />
-      <Select id="authorization-binding-status" aria-label="筛选授权状态" placeholder="全部状态" allowClear style={{ width: 150 }} value={activeFilter}
-        onChange={value => { setBindingState(prev => ({ ...prev, activeFilter: value })); setExpanded([]); }}
-        options={[{ value: true, label: "启用配置" }, { value: false, label: "停用配置" }]} />
-      {hasActiveFilters && <Button onClick={() => { setBindingState(prev => ({ ...prev, search: "", activeFilter: undefined })); setExpanded([]); }}>清除条件</Button>}
-    </Space>
+    <div className="authorization-filters">
+      <Space wrap>
+        <ControlledSearchInput aria-label="搜索授权对象或角色" placeholder="搜索部门、职位、人员或角色" style={{ width: 300, maxWidth: "100%" }} value={search}
+          onDraftChange={changeSearch} onSearch={changeSearch} />
+        <Select id="authorization-binding-status" aria-label="筛选授权状态" placeholder="全部状态" allowClear style={{ width: 150 }} value={activeFilter}
+          onChange={value => { setBindingState(prev => ({ ...prev, activeFilter: value })); setExpanded([]); }}
+          options={[{ value: true, label: "启用配置" }, { value: false, label: "停用配置" }]} />
+        {hasActiveFilters && <Button onClick={() => { setBindingState(prev => ({ ...prev, search: "", activeFilter: undefined })); setExpanded([]); }}>清除条件</Button>}
+      </Space>
+      {actions && <Space wrap>{actions}</Space>}
+    </div>
     <Table<Group> sticky rowKey="key" dataSource={groupRecords(rows)} scroll={{ x: 700 }}
       locale={{ emptyText: "暂无符合条件的授权" }}
       expandable={{ columnWidth: 80, expandedRowKeys: expanded, onExpandedRowsChange: keys => setExpanded([...keys]),

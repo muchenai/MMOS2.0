@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Alert, Button, Form, Input, Modal, Select } from "antd";
+import { Alert, Button, Form, Input, Modal, Select, Tooltip } from "antd";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { api, type Schema } from "./api";
 import type { useMutation } from "./useResource";
@@ -86,9 +86,22 @@ export function TrialFailureActions({ trial, mutation, missingOutput, changed }:
       return api.trialFailureDecision(trial.trial_id, { ...common, decision: mode, reason: values.reason?.trim() ?? "" });
     }, result => { setMode(undefined); changed(result); });
   };
+  const missingOutputTip = missingOutput ? "请先配置有效产出表后再登记试标结果" : undefined;
   return <>
-    {permitted.REGISTER && <Button danger disabled={missingOutput || mutation.pending} onClick={() => open("REGISTER")}>试标失败</Button>}
-    {permitted.RESUBMIT && <Button type="primary" disabled={missingOutput || mutation.pending} onClick={() => open("RESUBMIT")}>补证重提</Button>}
+    {permitted.REGISTER && (
+      <Tooltip title={missingOutputTip}>
+        <span style={{ display: "inline-block" }}>
+          <Button danger disabled={missingOutput || mutation.pending} onClick={() => open("REGISTER")}>试标失败</Button>
+        </span>
+      </Tooltip>
+    )}
+    {permitted.RESUBMIT && (
+      <Tooltip title={missingOutputTip}>
+        <span style={{ display: "inline-block" }}>
+          <Button type="primary" disabled={missingOutput || mutation.pending} onClick={() => open("RESUBMIT")}>补证重提</Button>
+        </span>
+      </Tooltip>
+    )}
     {permitted.REVIEW && <Button type="primary" disabled={mutation.pending} onClick={() => open("REVIEW")}>补交复盘</Button>}
     {permitted.APPROVE && <Button type="primary" disabled={mutation.pending} onClick={() => open("APPROVE")}>确认外因</Button>}
     {permitted.RETURN && <Button danger disabled={mutation.pending} onClick={() => open("RETURN")}>驳回</Button>}

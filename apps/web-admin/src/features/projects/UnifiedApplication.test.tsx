@@ -154,3 +154,41 @@ it("routes PMO force-withdrawal on a submitted subproject application to force-w
     { params: { path: { application_id: 9 } }, body: { version: 2, reason: "主项目范围调整" } },
   ));
 });
+
+it("shows muted read-only inheritance note instead of red error alerts for legacy rev7 subproject personnel", () => {
+  const legacySubproject = {
+    ...application,
+    initiation_source: "" as const,
+    project_type: "SUBPROJECT" as const,
+    parent_id: 5,
+    parent_name: "主项目A",
+    can_edit: true,
+    snapshot: {
+      ...application.snapshot,
+      pa_name: [{ id: 1, name: "甲PA", employee_no: "E01" }],
+      qa_lead_name: [{ id: 2, name: "乙QA", employee_no: "E02" }],
+      deputy_pm_name: "丙代理",
+      mentor_pm_name: "丁带教",
+    },
+  };
+  render(<UnifiedApplication child navigate={vi.fn()} application={legacySubproject} />);
+  expect(screen.getAllByText("子项目人员资料继承自主项目")).toHaveLength(4);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "重试选项" })).not.toBeInTheDocument();
+  expect(get).not.toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/{application_id}/people-options",
+    expect.anything(),
+  );
+});
+
+it("switches process preset back to 自定义 when trial or quotation switches deviate manually", () => {
+  render(<UnifiedApplication child navigate={vi.fn()} allowChildren />);
+  const quickRadio = screen.getByRole("radio", { name: "快捷子项目" });
+  const customRadio = screen.getByRole("radio", { name: "自定义" });
+  expect(quickRadio).toBeChecked();
+  // Manually toggle 是否延迟报价 to 是
+  const yesRadios = screen.getAllByRole("radio", { name: "是" });
+  fireEvent.click(yesRadios[1]);
+  expect(customRadio).toBeChecked();
+  expect(quickRadio).not.toBeChecked();
+});

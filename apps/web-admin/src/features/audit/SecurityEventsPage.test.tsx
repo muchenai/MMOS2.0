@@ -197,3 +197,58 @@ it("separates delegated and CLI audit queries and shows only permitted changes",
   await waitFor(()=>expect(get).toHaveBeenLastCalledWith("/api/v1/audit/operations",expect.objectContaining({params:{query:expect.objectContaining({source:"CLI"})}})));
   expect(await screen.findByText("项目负责人")).toBeVisible();
 });
+
+it("AUTH-05: translates client_source to Chinese and excludes routine notifications by default with toggle", async () => {
+  get.mockImplementation(async (path: string) => ({
+    response: new Response(),
+    data: path.endsWith("security-events")
+      ? {
+          total: 2,
+          items: [
+            { id: 10, actor_id: 1, actor_name: "网页用户", target_user_id: null, target_user_name: "—", action: "login_succeeded", outcome: "ok", client_source: "web", request_id: "r-web", created_at: "2026-12-24T01:00:00Z" },
+            { id: 11, actor_id: 2, actor_name: "终端用户", target_user_id: null, target_user_name: "—", action: "cli_command", outcome: "ok", client_source: "cli", request_id: "r-cli", created_at: "2026-12-24T01:01:00Z" },
+          ],
+        }
+      : {
+          total: 1,
+          can_export: false,
+          items: [{
+            id: 9,
+            actor_name: "系统",
+            owner_name: "系统",
+            acting_mode: "SELF",
+            channel: "SYSTEM",
+            action: "project_training.notification",
+            label: "training_notification #7",
+            created_at: "2026-12-24T01:00:00Z",
+            basis: {},
+            changes: [],
+            deliveries: [],
+          }],
+        },
+  }));
+  render(<AppProviders><SecurityEventsPage /></AppProviders>);
+  expect(await screen.findByText("网页端")).toBeInTheDocument();
+  expect(screen.getByText("命令行")).toBeInTheDocument();
+  expect(screen.queryByText(/^web$/i)).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("tab", { name: "业务操作与代操作审计" }));
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      "/api/v1/audit/operations",
+      expect.objectContaining({
+        params: { query: expect.objectContaining({ source: "AUDIT", exclude_routine_notifications: true }) },
+      }),
+    ),
+  );
+  // Client-side fallback also translates any raw legacy strings
+  expect(await screen.findByText("发送培训定时通知")).toBeInTheDocument();
+  expect(screen.getByText("培训通知 #7")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("switch", { name: "显示定时通知" }));
+  await waitFor(() => {
+    const lastCall = get.mock.calls.at(-1);
+    expect(lastCall?.[0]).toBe("/api/v1/audit/operations");
+    expect(lastCall?.[1]?.params?.query?.exclude_routine_notifications).toBeUndefined();
+  });
+});

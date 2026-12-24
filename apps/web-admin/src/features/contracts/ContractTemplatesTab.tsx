@@ -19,6 +19,7 @@ import {
   Typography,
   message,
 } from 'antd';
+import { FileUploadButton } from '../../shared/components/FileUploadButton';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
@@ -867,13 +868,15 @@ export function ContractTemplatesTab({
             </Form.Item>
           </div>
           <Form.Item label="Word 底稿（仅支持 .docx，最大 10MB）" required>
-            <input
+            <FileUploadButton
               key={createInputKey}
-              aria-label="选择新建模板Word文件"
-              type="file"
+              ariaLabel="选择新建模板Word文件"
               accept=".docx"
               disabled={Boolean(createResult)}
-              onChange={e => setCreateFile(e.target.files?.[0] ?? null)}
+              fileName={createFile?.name}
+              placeholder="支持 .docx，最大 10MB"
+              onClear={() => setCreateFile(null)}
+              onFileChange={picked => setCreateFile(picked ?? null)}
             />
           </Form.Item>
           <Form.Item label="修订说明" name="change_note">
@@ -932,13 +935,15 @@ export function ContractTemplatesTab({
         />
         <Form form={uploadForm} layout="vertical" disabled={Boolean(uploadResult)}>
           <Form.Item label="新版 Word 底稿（.docx）" required>
-            <input
+            <FileUploadButton
               key={uploadInputKey}
-              aria-label="选择新版Word文件"
-              type="file"
+              ariaLabel="选择新版Word文件"
               accept=".docx"
               disabled={Boolean(uploadResult)}
-              onChange={e => setUploadFile(e.target.files?.[0] ?? null)}
+              fileName={uploadFile?.name}
+              placeholder="支持 .docx 文件"
+              onClear={() => setUploadFile(null)}
+              onFileChange={picked => setUploadFile(picked ?? null)}
             />
           </Form.Item>
           <Form.Item label="本次修订说明" name="change_note">

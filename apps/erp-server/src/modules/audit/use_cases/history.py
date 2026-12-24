@@ -10,6 +10,13 @@ from ninja.errors import HttpError
 from modules.iam import services as iam
 
 from ..models import BusinessOperation
+from .labels import (
+    DRAFT_SAVE_ACTIONS,
+    ROUTINE_SYSTEM_NOTIFICATION_ACTIONS,
+    action_label_zh,
+    format_object_label,
+    object_type_label_zh,
+)
 
 SAFE_FIELDS = {
     "started_at",
@@ -174,6 +181,17 @@ def _filtered(rows, criteria):
         rows = rows.filter(acting_mode__in=modes)
     if criteria["delegated_only"]:
         rows = rows.filter(acting_mode__in=("PA_DELEGATED", "PMO_INTERVENTION"))
+    if (
+        criteria.get("exclude_routine_notifications")
+        and "SYSTEM_AUTOMATION" not in modes
+        and criteria.get("channel") != "SYSTEM_JOB"
+    ):
+        rows = rows.exclude(
+            Q(action__in=ROUTINE_SYSTEM_NOTIFICATION_ACTIONS)
+            & (Q(acting_mode="SYSTEM_AUTOMATION") | Q(actor__isnull=True))
+        )
+    if criteria.get("exclude_drafts"):
+        rows = rows.exclude(action__in=DRAFT_SAVE_ACTIONS)
     filters = {
         "actor": "actor_name_snapshot__icontains",
         "owner": "on_behalf_of_name_snapshot__icontains",
@@ -230,12 +248,68 @@ def _diff(payload, fields):
     }
 
 
+def _resolve_object_labels(rows, source):
+    if source != "OBJECT" or not rows:
+        return {}
+    from modules.annotation import models as annotation
+
+    by_type = {}
+    for row in rows:
+        by_type.setdefault(row.object_type, set()).add(row.object_id)
+    resolved = {}
+    if ids := by_type.get("requirement"):
+        for req in annotation.ProjectRequirement.objects.filter(pk__in=ids).only(
+            "id", "requirement_code", "name"
+        ):
+            code = (req.requirement_code or "").strip()
+            name = (req.name or "").strip()
+            resolved[("requirement", req.pk)] = (
+                f"{code} · {name}" if code and name else (name or code)
+            )
+    if ids := by_type.get("project_initiation_request"):
+        for app in annotation.ProjectInitiationRequest.objects.filter(pk__in=ids).only(
+            "id", "snapshot"
+        ):
+            name = str((app.snapshot or {}).get("project_name") or "").strip()
+            if name:
+                resolved[("project_initiation_request", app.pk)] = f"立项申请 · {name}"
+    if ids := by_type.get("project_quote"):
+        for quote in (
+            annotation.ProjectQuote.objects.filter(pk__in=ids)
+            .select_related("project")
+            .only("id", "version", "project__project_name")
+        ):
+            project_name = quote.project.project_name if quote.project_id else ""
+            ver = f"v{quote.version}" if quote.version else ""
+            resolved[("project_quote", quote.pk)] = " · ".join(
+                part for part in (project_name, f"报价 {ver}".strip()) if part
+            )
+    if ids := by_type.get("project_trial"):
+        for trial in (
+            annotation.ProjectTrial.objects.filter(pk__in=ids)
+            .select_related("project")
+            .only("id", "project__project_name")
+        ):
+            if trial.project_id and trial.project.project_name:
+                resolved[("project_trial", trial.pk)] = f"试标 · {trial.project.project_name}"
+    if ids := by_type.get("acceptance_batch"):
+        for batch in (
+            annotation.AcceptanceBatch.objects.filter(pk__in=ids)
+            .select_related("project")
+            .only("id", "project__project_name")
+        ):
+            if batch.project_id and batch.project.project_name:
+                resolved[("acceptance_batch", batch.pk)] = f"验收 · {batch.project.project_name}"
+    return resolved
+
+
 def _items(actor, rows, source):
     from modules.annotation import services as projects
     from modules.assistant.models import CommandPlan
 
     visible = _project_access(actor, rows)
     trial_projects = projects.trial_readable_project_ids(actor, visible)
+    resolved_labels = _resolve_object_labels(rows, source)
     confirmations = {
         r["consumed_by_execution_id"]: r
         for r in CommandPlan.objects.filter(
@@ -277,6 +351,20 @@ def _items(actor, rows, source):
             if source != "MESSAGE" or r.recipient_id == iam.active_person_id(actor)
         ]
         confirmation = confirmations.get(row.execution_id)
+        action_display = (
+            row.action_label_zh
+            if row.action_label_zh
+            and row.action_label_zh != row.action
+            and "." not in row.action_label_zh
+            else action_label_zh(row.action)
+        )
+        label_display = format_object_label(
+            row.object_type,
+            row.object_id,
+            row.object_label_snapshot,
+            granted=granted or (row.project_id is None and source != "MESSAGE"),
+            resolved_label=resolved_labels.get((row.object_type, row.object_id), ""),
+        )
         yield {
             "id": row.pk,
             "event_id": row.event_id,
@@ -288,10 +376,9 @@ def _items(actor, rows, source):
             "project_id": row.project_id if granted else None,
             "object_type": row.object_type,
             "object_id": row.object_id,
-            "label": row.object_label_snapshot
-            if granted
-            else f"{row.object_type} #{row.object_id}",
-            "action": row.action_label_zh or row.action,
+            "label": label_display,
+            "action": action_display,
+            "action_code": row.action,
             "application_id": row.application_id,
             "round": row.round,
             "request_id": row.request_id,
@@ -365,8 +452,12 @@ def operation_page(actor, criteria, *, export=False):
             event.on_behalf_of_name_snapshot,
             event.acting_mode,
             event.channel,
-            event.action_label_zh,
-            event.object_type,
+            event.action_label_zh
+            if event.action_label_zh
+            and event.action_label_zh != event.action
+            and "." not in event.action_label_zh
+            else action_label_zh(event.action),
+            object_type_label_zh(event.object_type),
             event.object_id,
             event.request_id,
             event.event_id,

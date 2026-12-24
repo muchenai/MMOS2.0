@@ -13,6 +13,7 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import { ProjectGroupLink } from "../project-groups/ProjectGroupLink";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue } from "../../shared/presentation/DataValue";
+import { formatUnitPrice } from "../../shared/presentation/formatUnitPrice";
 import { ProjectFilterSelect, type ProjectFilterOption } from "./ProjectFilterSelect";
 import { allProjectColumnKeys, defaultProjectColumnKeys, readProjectColumns, saveProjectColumns, type ProjectColumnKey } from "./projectColumnPreferences";
 import { ResourceState } from "./ResourceState";
@@ -29,15 +30,10 @@ const filterStatuses: ProjectStatusFilter[] = [
 ];
 const statusOptions = filterStatuses.map((value) => ({ value, label: enumLabel("project", value) }));
 
-const priceFormat = new Intl.NumberFormat("zh-CN", {
-  minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false,
-});
-
 function displayPrice(summary: Project["quotation_summary"]) {
   if (summary === null) return "—";
   if (summary?.unit_price == null) return "未报价";
-  // The API supplies a decimal string. Keep it exact when rounding for display.
-  return priceFormat.format(summary.unit_price as `${number}`);
+  return formatUnitPrice(summary.unit_price);
 }
 
 const columnLabels: Record<ProjectColumnKey, string> = {
@@ -221,7 +217,7 @@ export function ProjectList({ manageAll, navigate, userId, canViewFinance = fals
     { key: "invoice_status", title: "开票进度", dataIndex: "invoice_status", render: (value: string) => <ValueTag label={({ UNINVOICED: "未开票", PARTIAL: "部分开票", INVOICED: "已开完" } as Record<string, string>)[value] ?? "—"} /> },
     { key: "receipt_status", title: "回款进度", dataIndex: "receipt_status", render: (value: string) => <ValueTag label={({ UNPAID: "未回款", PARTIAL: "部分回款", PAID: "已收齐" } as Record<string, string>)[value] ?? "—"} /> },
     { key: "overdue_amount", title: "逾期未收（元）", dataIndex: "overdue_amount", render: (value: string | null) => value === null || value === undefined ? "—" : <ValueTag label={value} tone={Number(value) > 0 ? "error" : "neutral"} /> },
-    { key: "project_code", title: "项目编号", dataIndex: "project_code", fixed: "left", render: (value: string) => <CodeValue value={value} /> },
+    { key: "project_code", title: "项目编号", dataIndex: "project_code", fixed: "left", width: 172, render: (value: string) => <CodeValue value={value} /> },
     projectNameColumn,
     {
       key: "is_subproject",
@@ -234,16 +230,16 @@ export function ProjectList({ manageAll, navigate, userId, canViewFinance = fals
             ? <ValueTag label="否" tone="neutral" />
             : <ValueTag label="—" />,
     },
-    { key: "pricing_method", title: "计价方式", render: (_: unknown, row: Project) => row.quotation_summary === null ? "—" : row.quotation_summary?.pricing_method ?? "未报价" },
-    { key: "unit_price", title: "价格", render: (_: unknown, row: Project) => displayPrice(row.quotation_summary) },
-    ...(["customer_type", "customer_poc", "customer_pm", "resource_bp"] as const).map(key => ({ key, title: columnLabels[key], dataIndex: key, render: key === "customer_type" ? customerTypeLabel : contactNames })),
-    { key: "pm_name", title: "PM", dataIndex: "pm_name" },
-    { key: "business_type", title: "任务类型", dataIndex: "business_type", render: (value: string) => <EnumTag domain="businessType" value={value} /> },
-    { key: "status", title: "项目状态", dataIndex: "status", render: (value: string) => <EnumTag domain="project" value={value} /> },
-    { key: "confidentiality_level", title: "密级", dataIndex: "confidentiality_level", render: (value: string) => <EnumTag domain="security" value={value} /> },
-    { key: "risk_level", title: "风险等级", dataIndex: "risk_level", render: (value: string | null) => <ValueTag label={value || "—"} detail={value || undefined} /> },
-    { key: "started_on", title: "起始日期", dataIndex: "started_on", render: (value: string | null) => value || "—" },
-    { key: "ended_on", title: "结束日期", dataIndex: "ended_on", render: (value: string | null) => value || "—" },
+    { key: "pricing_method", title: "计价方式", width: 96, render: (_: unknown, row: Project) => row.quotation_summary === null ? "—" : row.quotation_summary?.pricing_method ?? "未报价" },
+    { key: "unit_price", title: "价格", width: 108, render: (_: unknown, row: Project) => displayPrice(row.quotation_summary) },
+    ...(["customer_type", "customer_poc", "customer_pm", "resource_bp"] as const).map(key => ({ key, title: columnLabels[key], dataIndex: key, width: 112, render: key === "customer_type" ? customerTypeLabel : contactNames })),
+    { key: "pm_name", title: "PM", dataIndex: "pm_name", width: 96 },
+    { key: "business_type", title: "任务类型", dataIndex: "business_type", width: 120, render: (value: string) => <EnumTag domain="businessType" value={value} /> },
+    { key: "status", title: "项目状态", dataIndex: "status", width: 118, render: (value: string) => <EnumTag domain="project" value={value} /> },
+    { key: "confidentiality_level", title: "密级", dataIndex: "confidentiality_level", width: 76, render: (value: string) => <EnumTag domain="security" value={value} /> },
+    { key: "risk_level", title: "风险等级", dataIndex: "risk_level", width: 96, render: (value: string | null) => <ValueTag label={value || "—"} detail={value || undefined} /> },
+    { key: "started_on", title: "起始日期", dataIndex: "started_on", width: 116, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null) => value || "—" },
+    { key: "ended_on", title: "结束日期", dataIndex: "ended_on", width: 128, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null) => value || "—" },
     { key: "phase", title: "项目阶段", width: 200, render: (_: unknown, row: Project) => <StageProgress items={projectStageItems(row, row.stage_history)} onNavigate={navigate} label={`${row.project_name}的项目阶段`} /> },
   ];
   const activeFilter = Boolean(search || Object.values(filters).some(value => Array.isArray(value) ? value.length > 0 : Boolean(value)) || dates?.[0] || dates?.[1]);

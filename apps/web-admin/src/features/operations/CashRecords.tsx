@@ -5,7 +5,7 @@ import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useRef, useState, type RefObject } from "react";
 import { ledgerSlot } from "../../shared/finance/ledgerSlot";
 import { ScrollListNotices } from "../../shared/finance/scrollListSlots";
-import { Alert, Button, Descriptions, Modal, Pagination, Space, Spin, Tag, Typography, type TableColumnsType } from "antd";
+import { Alert, Button, Descriptions, Grid, Modal, Pagination, Space, Spin, Tag, Typography, type TableColumnsType } from "antd";
 import { clickableRow } from "@mmos/ui";
 import { useClampPage } from "../../shared/navigation/usePersistedState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -49,6 +49,7 @@ export function CashRecords({ query, page: controlledPage, onPageChange, canMana
   /** Footer slot of a viewport-locked frame; the frame then owns the scrolling and the pager. */
   pager?: RefObject<HTMLDivElement | null>;
 }) {
+  const screens = Grid.useBreakpoint();
   const [localPage, setLocalPage] = useState(1);
   const controlled = controlledPage !== undefined && onPageChange !== undefined;
   const page = controlled ? controlledPage : localPage;
@@ -83,9 +84,11 @@ export function CashRecords({ query, page: controlledPage, onPageChange, canMana
   const amountColumns: TableColumnsType<CashEntry> = journalView
     ? [{ key: "journalAmount", title: "收支（元）", align: "right", render: renderJournalAmount }]
     : [{ title: "收入（元）", dataIndex: "income", align: "right" }, { title: "支出（元）", dataIndex: "expense", align: "right" }];
-  const records = !state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <Table<CashEntry> className="cash-records-table" sticky={sticky} onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
-      { title: "实际收付日期", dataIndex: "business_date", width: 116 }, { title: "摘要", dataIndex: "summary", render: (value: string) => <Typography.Text className="cash-summary-cell" ellipsis={{ tooltip: value }}>{value}</Typography.Text> }, { title: "收付款方", dataIndex: "payer", render: (value: string) => value || "未填写" },
-      { title: "银行账户", dataIndex: "account_label", render: (value: string | null) => value ?? "未归属" },
+  const records = !state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <Table<CashEntry> className="cash-records-table" sticky={sticky} onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: "max-content" }} columns={[
+      { title: "实际收付日期", dataIndex: "business_date", width: 116 },
+      { title: "摘要", dataIndex: "summary", render: (value: string) => <Typography.Text className="cash-summary-cell" ellipsis={{ tooltip: value }}>{value}</Typography.Text> },
+      { title: "收付款方", dataIndex: "payer", render: (value: string) => <Typography.Text className="cash-text-cell" ellipsis={{ tooltip: value || "未填写" }}>{value || "未填写"}</Typography.Text> },
+      { title: "银行账户", dataIndex: "account_label", render: (value: string | null) => <Typography.Text className="cash-text-cell" ellipsis={{ tooltip: value ?? "未归属" }}>{value ?? "未归属"}</Typography.Text> },
       { title: "账户余额（元）", dataIndex: "account_balance", align: "right", render: (value: string | null) => value ?? "—" },
       { title: "内部转账", dataIndex: "transfer_status", render: (value: string | null) => value === "PAIRED" || value === "ACTIVE" ? "已配对" : value === "IN_TRANSIT" ? "待配对" : "—" },
       { title: "资金用途", dataIndex: "purpose", render: cashPurposeLabel },
@@ -98,9 +101,9 @@ export function CashRecords({ query, page: controlledPage, onPageChange, canMana
       { title: "未关联（元）", dataIndex: "unallocated_amount", align: "right", render: (value: string | undefined) => value ?? "—" },
       ...(query.category ? [{ title: "所选分类分配金额", dataIndex: "selected_category_amount", align: "right" as const }] : []),
       { title: "关联情况", dataIndex: "allocation_status", render: (value: string) => <Tag color={statusColors[value]}>{statusLabels[value] ?? value}</Tag> },
-      { title: "状态", render: (_: unknown, entry: CashEntry) => entry.status === "VOIDED" ? "已作废" : entry.is_opening ? "期初" : "有效" },
+      { title: "状态", width: 84, render: (_: unknown, entry: CashEntry) => entry.status === "VOIDED" ? "已作废" : entry.is_opening ? "期初" : "有效" },
       { title: "登记时间", dataIndex: "created_at", render: formatDateTime, width: 170 },
-      { title: "操作", width: 100, render: (_: unknown, entry: CashEntry) => <Button type="link" onClick={() => openDetail(entry.id)}>查看明细</Button> },
+      { title: "操作", width: 100, fixed: screens.md ? "right" : undefined, render: (_: unknown, entry: CashEntry) => <Button type="link" onClick={() => openDetail(entry.id)}>查看明细</Button> },
       ]} locale={{ emptyText: "没有符合条件的记录" }} />;
   const detailDialog = detail !== undefined && <CashDetail approvalContext={approvalContext} entryId={detail} canManage={canManage} readOnly={readOnly} open={detailOpen} onClose={() => setDetailOpen(false)} afterClose={restoreFocus} onChanged={changed} />;
   if (pager) return <>

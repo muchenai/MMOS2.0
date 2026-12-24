@@ -528,7 +528,11 @@ def update_project(actor, project_id, data):
     role_snapshots(
         {key: value for key, value in data.items() if current.get(key) != value}, existing=current
     )
-    check_dates(data.get("started_on", project.started_on), data.get("ended_on", project.ended_on))
+    if "started_on" in data or "ended_on" in data:
+        check_dates(
+            data.get("started_on", project.started_on),
+            data.get("ended_on", project.ended_on),
+        )
     check_url(data.get("management_document_url", ""))
     if "project_name" in data:
         data["project_name"] = validate_project_name(data["project_name"], exclude_id=project.pk)

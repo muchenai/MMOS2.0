@@ -160,6 +160,7 @@ class AuthorizationEvent(Schema):
     actor_id: int | None
     action: str
     object_id: int
+    object_label: str = ""
     before: dict
     after: dict
     reason: str

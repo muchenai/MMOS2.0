@@ -324958,6 +324958,11 @@
                 "title": "Object Id",
                 "type": "integer"
               },
+              "object_label": {
+                "default": "",
+                "title": "Object Label",
+                "type": "string"
+              },
               "person_names": {
                 "additionalProperties": {
                   "type": "string"
@@ -326871,6 +326876,11 @@
                 "title": "Object Id",
                 "type": "integer"
               },
+              "object_label": {
+                "default": "",
+                "title": "Object Label",
+                "type": "string"
+              },
               "person_names": {
                 "additionalProperties": {
                   "type": "string"
@@ -327055,6 +327065,11 @@
               "object_id": {
                 "title": "Object Id",
                 "type": "integer"
+              },
+              "object_label": {
+                "default": "",
+                "title": "Object Label",
+                "type": "string"
               },
               "person_names": {
                 "additionalProperties": {
@@ -329625,6 +329640,16 @@
             "default": null,
             "title": "Event Id"
           },
+          "exclude_drafts": {
+            "default": false,
+            "title": "Exclude Drafts",
+            "type": "boolean"
+          },
+          "exclude_routine_notifications": {
+            "default": false,
+            "title": "Exclude Routine Notifications",
+            "type": "boolean"
+          },
           "execution_id": {
             "anyOf": [
               {
@@ -329734,6 +329759,11 @@
               },
               "action": {
                 "title": "Action",
+                "type": "string"
+              },
+              "action_code": {
+                "default": "",
+                "title": "Action Code",
                 "type": "string"
               },
               "actor_name": {
@@ -330192,6 +330222,16 @@
             ],
             "default": null,
             "title": "Event Id"
+          },
+          "exclude_drafts": {
+            "default": false,
+            "title": "Exclude Drafts",
+            "type": "boolean"
+          },
+          "exclude_routine_notifications": {
+            "default": false,
+            "title": "Exclude Routine Notifications",
+            "type": "boolean"
           },
           "execution_id": {
             "anyOf": [

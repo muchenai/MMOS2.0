@@ -413,7 +413,7 @@ def trial_failure_decision(actor, trial_id, data):
         approval_type=CONFIRM,
         object_id=trial.pk,
         actor_id=actor.pk,
-        status=decision,
+        status=action,
         at=at,
         round=trial.confirmation_round,
     )

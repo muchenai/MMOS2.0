@@ -12,7 +12,7 @@ from django.views.decorators.debug import sensitive_variables
 from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity, UserPersonLink
 
-from ..feishu.apps import business_app
+from ..feishu.apps import business_app, login_app
 from ..feishu.bot_client import FeishuBotClient, MessageDeliveryUnconfirmed
 from ..feishu.oauth_client import FeishuError
 from ..models import FeishuPersonMapping
@@ -53,7 +53,13 @@ def verify_unique_active_hr_feishu_recipient(
     *,
     allow_left_person: bool = False,
 ) -> dict[str, Any]:
-    """严格核验员工本人唯一、已激活且未停用的 HR 应用企业飞书账号（严禁手填/改派/共用）。"""
+    """严格核验员工本人唯一、已激活且未停用的企业飞书账号（严禁手填/改派/共用）。
+
+    登录身份只用来确认账号已绑定、未停用且工号一致；登录只在登录应用下建立身份。
+    HR 机器人用的接收标识只取 HR 应用的人员映射：open_id 按应用区分，登录应用的 open_id
+    不能交给 HR 机器人。user_id 在租户内稳定，可在两个应用之间交叉核对。
+    HR 应用与登录应用是同一个应用时，登录身份就是 HR 应用身份，映射仍为可选。
+    """
 
     person = Person.objects.filter(pk=person_id, status="ACTIVE").first()
     if person is None:
@@ -103,11 +109,13 @@ def verify_unique_active_hr_feishu_recipient(
             person_id=person_id,
         )
 
-    # 2. 核验 HR 应用下的 FeishuIdentity（有效、已激活、属于允许租户）
+    # 2. 核验本人飞书登录身份（有效、已激活、属于允许租户）
+    identity_app_id = (login_app().app_id or "").strip() or hr_app_id
+    identity_is_hr_app = identity_app_id == hr_app_id
     all_identities = list(
         FeishuIdentity.objects.filter(
             user_id=user.pk,
-            app_id=hr_app_id,
+            app_id=identity_app_id,
             tenant_key__in=allowed_tenants,
         )
     )
@@ -121,7 +129,9 @@ def verify_unique_active_hr_feishu_recipient(
     if not active_identities:
         return _fail(
             "FEISHU_ACCOUNT_UNACTIVATED",
-            "该员工尚未激活本企业 HR 飞书身份，禁止推送",
+            "该员工尚未激活本企业 HR 飞书身份，禁止推送"
+            if identity_is_hr_app
+            else "该员工尚未通过企业飞书登录激活系统账号，禁止推送",
             person_id=person_id,
         )
     if len(active_identities) > 1:
@@ -132,7 +142,8 @@ def verify_unique_active_hr_feishu_recipient(
         )
     identity = active_identities[0]
 
-    # 3. 核验 FeishuPersonMapping（若存在则强校验工号与身份一致性；若存在多条拦截）
+    # 3. 核验 HR 应用 FeishuPersonMapping（强校验工号与身份一致性；多条拦截）
+    #    HR 应用独立于登录应用时，接收标识只能来自这条映射，因此必须存在。
     mappings = list(
         FeishuPersonMapping.objects.select_related("tenant").filter(
             person_id=person.pk,
@@ -148,6 +159,19 @@ def verify_unique_active_hr_feishu_recipient(
             person_id=person_id,
         )
     mapping = mappings[0] if mappings else None
+    if mapping is None and not identity_is_hr_app:
+        return _fail(
+            "FEISHU_MAPPING_MISSING",
+            "该员工缺少 HR 飞书通讯录映射，无法确定 HR 应用内的本人账号，禁止推送",
+            person_id=person_id,
+        )
+    # user_id 只在一个租户内唯一：跨应用核对时，两条记录必须属于同一租户。
+    if not identity_is_hr_app and identity.tenant_key != mapping.tenant.tenant_key:
+        return _fail(
+            "FEISHU_IDENTITY_MISMATCH",
+            "飞书登录身份与 HR 通讯录人员映射不属于同一企业租户，请先核对账号归属",
+            person_id=person_id,
+        )
     emp_no = (person.employee_no or "").strip()
     if mapping is not None:
         if (
@@ -160,7 +184,13 @@ def verify_unique_active_hr_feishu_recipient(
                 "飞书人员映射工号与人员主库工号不一致，请先核对后再发送",
                 person_id=person_id,
             )
-        if identity.open_id and mapping.open_id and identity.open_id != mapping.open_id:
+        # open_id 只在同一应用内可比；跨应用时比对租户内稳定的 user_id。
+        if (
+            identity_is_hr_app
+            and identity.open_id
+            and mapping.open_id
+            and identity.open_id != mapping.open_id
+        ):
             return _fail(
                 "FEISHU_IDENTITY_MISMATCH",
                 "飞书登录身份与通讯录人员映射 open_id 不一致，请先核对账号归属",
@@ -182,12 +212,18 @@ def verify_unique_active_hr_feishu_recipient(
         )
 
     # 4. 选定唯一接收标识（优先 user_id，否则使用本 HR 应用校验通过的 open_id）
-    candidate_user_id = (
-        (mapping.user_id if mapping and mapping.user_id else "") or (identity.feishu_user_id or "")
-    ).strip()
-    candidate_open_id = (
-        (mapping.open_id if mapping and mapping.open_id else "") or (identity.open_id or "")
-    ).strip()
+    #    HR 应用独立时只取 HR 映射；登录身份的 user_id 只参与上面的交叉核对。
+    if identity_is_hr_app:
+        candidate_user_id = (
+            (mapping.user_id if mapping and mapping.user_id else "")
+            or (identity.feishu_user_id or "")
+        ).strip()
+        candidate_open_id = (
+            (mapping.open_id if mapping and mapping.open_id else "") or (identity.open_id or "")
+        ).strip()
+    else:
+        candidate_user_id = (mapping.user_id or "").strip()
+        candidate_open_id = (mapping.open_id or "").strip()
 
     import re as _re
 
@@ -211,19 +247,28 @@ def verify_unique_active_hr_feishu_recipient(
         )
 
     # 5. 共用账号强拦截：确认无其他用户或人员共用同一 user_id 或 open_id
+    #    open_id 只与 HR 应用比对；user_id 在租户内稳定，同时比对登录应用，
+    #    HR 应用独立时只看接收账号所在的租户。登录身份上的 user_id 即使不作接收标识，
+    #    也参与共用拦截（两者都有时已由上面的交叉核对保证相同）。
+    id_apps = sorted({hr_app_id, identity_app_id})
+    user_id_tenants = allowed_tenants if identity_is_hr_app else [mapping.tenant.tenant_key]
+    shared_user_ids = sorted(
+        {uid for uid in (candidate_user_id, (identity.feishu_user_id or "").strip()) if uid}
+    )
     shared_ident_q = Q()
     if candidate_open_id:
-        shared_ident_q |= Q(open_id=candidate_open_id)
-    if candidate_user_id:
-        shared_ident_q |= Q(feishu_user_id=candidate_user_id)
+        shared_ident_q |= Q(
+            app_id=hr_app_id, open_id=candidate_open_id, tenant_key__in=allowed_tenants
+        )
+    if shared_user_ids:
+        shared_ident_q |= Q(
+            app_id__in=id_apps,
+            feishu_user_id__in=shared_user_ids,
+            tenant_key__in=user_id_tenants,
+        )
     if (
         shared_ident_q
-        and FeishuIdentity.objects.filter(
-            shared_ident_q,
-            app_id=hr_app_id,
-            tenant_key__in=allowed_tenants,
-            is_active=True,
-        )
+        and FeishuIdentity.objects.filter(shared_ident_q, is_active=True)
         .exclude(user_id=user.pk)
         .exists()
     ):
@@ -235,18 +280,18 @@ def verify_unique_active_hr_feishu_recipient(
 
     shared_map_q = Q()
     if candidate_open_id:
-        shared_map_q |= Q(open_id=candidate_open_id)
-    if candidate_user_id:
-        shared_map_q |= Q(user_id=candidate_user_id)
+        shared_map_q |= Q(
+            app_id=hr_app_id, open_id=candidate_open_id, tenant__tenant_key__in=allowed_tenants
+        )
+    if shared_user_ids:
+        shared_map_q |= Q(
+            app_id__in=id_apps,
+            user_id__in=shared_user_ids,
+            tenant__tenant_key__in=user_id_tenants,
+        )
     if (
         shared_map_q
-        and FeishuPersonMapping.objects.filter(
-            shared_map_q,
-            app_id=hr_app_id,
-            tenant__tenant_key__in=allowed_tenants,
-        )
-        .exclude(person_id=person.pk)
-        .exists()
+        and FeishuPersonMapping.objects.filter(shared_map_q).exclude(person_id=person.pk).exists()
     ):
         return _fail(
             "FEISHU_ACCOUNT_SHARED",

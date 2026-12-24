@@ -28,7 +28,6 @@ from ..models import (
     PersonIdentityLinkBatch,
 )
 from .avatars import queue_person_avatars
-from .directory_mappings import _persist_person_mapping, _validate_person_mapping_identity
 from .person_link_access import _read_context, _scope
 from .person_link_preview import (
     MAX_ATTEMPTS,
@@ -39,6 +38,7 @@ from .person_link_preview import (
     _revision,
     _source,
 )
+from .person_mapping_store import upsert_person_mapping, validate_person_mapping_identity
 
 
 def _audit(batch, item, action, result, code=""):
@@ -364,7 +364,7 @@ def _commit(batch_id, item_id, token, reads):
             ):
                 raise HttpError(409, "IDENTITY_OCCUPIED")
             data = {k: candidate[k] for k in ("open_id", "user_id", "union_id")}
-            _validate_person_mapping_identity(config, person, data)
+            validate_person_mapping_identity(config, person, data)
             mapping = FeishuPersonMapping.objects.filter(
                 person=person, app_id=config.app_id, tenant=config.tenant
             ).first()
@@ -375,8 +375,8 @@ def _commit(batch_id, item_id, token, reads):
                 ):
                     raise HttpError(409, "IDENTITY_CONFLICT")
             else:
-                mapping = _persist_person_mapping(
-                    batch.actor, config, person, dict(data, expected_version=None)
+                mapping = upsert_person_mapping(
+                    batch.actor, config, person, **data, expected_version=None
                 )
                 config.version += 1
                 config.save(update_fields=["version", "updated_at"])

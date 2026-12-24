@@ -2,6 +2,7 @@ import { BalanceAction } from './BankBalanceAction';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Descriptions, Form, Grid, Input, Modal, Select, Space, Steps, Table, Tag, Tooltip, Typography } from 'antd';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
+import { FileUploadButton } from '../../shared/components/FileUploadButton';
 import { formatDate } from '../../shared/presentation/dateTime';
 import { canReadField } from '../../shared/finance/fieldAccess';
 import { formatCashDisplay } from '../operations/cashDisplay';
@@ -35,17 +36,24 @@ export function BankImportWizard({ onClose, onConfirmed, canViewBankAccounts }: 
     <Steps className="banking-import-steps" current={step} items={['选择账户', '上传文件', '预览流水', '完成入账'].map(title => ({ title }))} />
     {step >= 2 && canViewBankAccounts && <Typography.Paragraph type="secondary">本次导入可在“银行账户 → 账户详情 → 导入记录”中查看和继续处理。</Typography.Paragraph>}
     {step === 0 && <><Form layout="vertical"><Form.Item label="银行账户" required><BankAccountSelect value={accountId} onChange={value => { setAccountId(value); resetUpload(); }} /></Form.Item></Form><Button type="primary" disabled={!accountId} onClick={() => setInputStep(1)}>下一步</Button></>}
-    {step === 1 && <><Form layout="vertical"><Form.Item label="流水文件" required><input type="file" aria-label="流水文件" accept=".xlsx" disabled={mutation.pending} onChange={event => {
-      mutation.reset();
-      attempt.current = undefined;
-      const picked = event.target.files?.[0];
-      if (!picked) { setFile(undefined); setFileError(''); return; }
-      if (!picked.name.toLowerCase().endsWith('.xlsx')) { setFile(undefined); setFileError('仅支持上传 .xlsx 格式的银行流水文件'); event.target.value = ''; return; }
-      if (picked.size <= 0) { setFile(undefined); setFileError('上传文件为空，请重新选择有效的 .xlsx 文件'); event.target.value = ''; return; }
-      if (picked.size > MAX_UPLOAD_BYTES) { setFile(undefined); setFileError('文件大小不能超过 10MB'); event.target.value = ''; return; }
-      setFile(picked);
-      setFileError('');
-    }} /></Form.Item></Form>{(fileError || mutation.error) && <Alert type="error" showIcon title={fileError || mutation.error?.message} style={{ marginBottom: 12 }} />}<Space><Button disabled={mutation.pending} onClick={() => { resetUpload(); setInputStep(0); }}>上一步</Button><Button type="primary" disabled={!file || !accountId || Boolean(fileError)} loading={mutation.pending} onClick={() => void mutation.run(async () => {
+    {step === 1 && <><Form layout="vertical"><Form.Item label="流水文件" required><FileUploadButton
+      ariaLabel="流水文件"
+      accept=".xlsx"
+      disabled={mutation.pending}
+      fileName={file?.name}
+      placeholder="支持 .xlsx 格式，大小不超过 10MB"
+      onClear={resetUpload}
+      onFileChange={(picked, event) => {
+        mutation.reset();
+        attempt.current = undefined;
+        if (!picked) { setFile(undefined); setFileError(''); return; }
+        if (!picked.name.toLowerCase().endsWith('.xlsx')) { setFile(undefined); setFileError('仅支持上传 .xlsx 格式的银行流水文件'); event.target.value = ''; return; }
+        if (picked.size <= 0) { setFile(undefined); setFileError('上传文件为空，请重新选择有效的 .xlsx 文件'); event.target.value = ''; return; }
+        if (picked.size > MAX_UPLOAD_BYTES) { setFile(undefined); setFileError('文件大小不能超过 10MB'); event.target.value = ''; return; }
+        setFile(picked);
+        setFileError('');
+      }}
+    /></Form.Item></Form>{(fileError || mutation.error) && <Alert type="error" showIcon title={fileError || mutation.error?.message} style={{ marginBottom: 12 }} />}<Space><Button disabled={mutation.pending} onClick={() => { resetUpload(); setInputStep(0); }}>上一步</Button><Button type="primary" disabled={!file || !accountId || Boolean(fileError)} loading={mutation.pending} onClick={() => void mutation.run(async () => {
       if (!file || !accountId) throw new Error('请选择账户和文件');
       const content = `${accountId}:${file.name}:${file.size}:${file.lastModified}`;
       if (attempt.current?.content !== content) attempt.current = { content, key: createIdempotencyKey() };

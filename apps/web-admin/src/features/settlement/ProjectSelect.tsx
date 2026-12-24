@@ -19,10 +19,19 @@ export function ProjectSelect({ value, onChange, purpose = "filter", disabled = 
   if (state.error) return <ResourceState error={state.error} reload={state.reload} />;
   const selectedLabel = state.data?.items.find((item) => item.id === value)?.label
     ?? (selectedOption && selectedOption.value === value ? selectedOption.label : undefined);
+  const hasMultiplePages = page > 1 || (state.data?.count ?? 0) > page * 20;
   const pagination = <Space.Compact><Button disabled={disabled || page === 1} onClick={() => setPage(page - 1)}>上一页</Button><Button disabled={disabled || !state.data || page * 20 >= state.data.count} onClick={() => setPage(page + 1)}>下一页</Button></Space.Compact>;
   const selector = <Select aria-label="项目" style={expanded ? { width: "100%", minWidth: 0 } : { minWidth: 260 }} placeholder="搜索并选择项目" allowClear showSearch filterOption={false}
     virtual={expanded ? false : undefined}
     optionRender={expanded ? (option) => <div style={{ whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.6, paddingBlock: 4 }}>{option.label}</div> : undefined}
+    popupRender={expanded ? (menu) => <>
+      {menu}
+      {hasMultiplePages && (
+        <div style={{ padding: "8px 4px 4px", borderTop: "1px solid var(--ant-color-border-secondary, #f0f0f0)" }} onMouseDown={e => e.preventDefault()}>
+          {pagination}
+        </div>
+      )}
+    </> : undefined}
     disabled={disabled} loading={state.loading} value={value} onChange={(nextValue, option) => {
       setSelectedOption(Array.isArray(option) ? undefined : option);
       onChange?.(nextValue);
@@ -31,6 +40,5 @@ export function ProjectSelect({ value, onChange, purpose = "filter", disabled = 
   return expanded ? <div style={{ width: "100%", minWidth: 0 }}>
     {selector}
     {selectedLabel && <Typography.Paragraph aria-label="已选项目完整信息" style={{ margin: "12px 0", whiteSpace: "normal", overflowWrap: "anywhere" }}>已选项目：{selectedLabel}</Typography.Paragraph>}
-    <div style={{ marginTop: 12 }}>{pagination}</div>
-  </div> : <Space.Compact className="finance-project-filter">{selector}{pagination}</Space.Compact>;
+  </div> : <Space.Compact className="finance-project-filter">{selector}{hasMultiplePages && pagination}</Space.Compact>;
 }

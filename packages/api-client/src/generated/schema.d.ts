@@ -18871,6 +18871,11 @@ export interface components {
             id: number;
             /** Object Id */
             object_id: number;
+            /**
+             * Object Label
+             * @default
+             */
+            object_label: string;
             /** Person Names */
             person_names?: {
                 [key: string]: string;
@@ -20689,6 +20694,11 @@ export interface components {
             acting_mode: string;
             /** Action */
             action: string;
+            /**
+             * Action Code
+             * @default
+             */
+            action_code: string;
             /** Actor Name */
             actor_name: string;
             /** Application Id */
@@ -35424,6 +35434,16 @@ export interface components {
             domain: string;
             /** Event Id */
             event_id?: string | null;
+            /**
+             * Exclude Drafts
+             * @default false
+             */
+            exclude_drafts: boolean;
+            /**
+             * Exclude Routine Notifications
+             * @default false
+             */
+            exclude_routine_notifications: boolean;
             /** Execution Id */
             execution_id?: string | null;
             /** Grant Id */
@@ -82048,6 +82068,8 @@ export interface operations {
                 object_id?: number | null;
                 batch_key?: string;
                 delegated_only?: boolean;
+                exclude_routine_notifications?: boolean;
+                exclude_drafts?: boolean;
                 command_id?: string;
                 request_id?: string | null;
                 grant_id?: string | null;
@@ -82089,6 +82111,8 @@ export interface operations {
                 object_id?: number | null;
                 batch_key?: string;
                 delegated_only?: boolean;
+                exclude_routine_notifications?: boolean;
+                exclude_drafts?: boolean;
                 command_id?: string;
                 request_id?: string | null;
                 grant_id?: string | null;

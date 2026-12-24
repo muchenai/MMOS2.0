@@ -125,6 +125,7 @@ from .use_cases.holiday_calendar import (
 )
 from .use_cases.hr_app_migration import prepare_hr_application
 from .use_cases.hr_approval_definitions import hr_approval_definitions
+from .use_cases.login_mapping_reconciliation import reconcile_login_mappings
 from .use_cases.outing_approval import (
     outing_detail,
     outing_page,
@@ -272,6 +273,7 @@ __all__ = [
     "SsoMappingSyncResult",
     "sync_person_mapping_from_sso",
     "backfill_person_mappings_from_sso",
+    "reconcile_login_mappings",
     "approval_display_detail",
     "approval_display_page",
     "approval_display_references",

@@ -27,6 +27,35 @@ function normalizeHistoryState(raw: unknown, fallback: HistoryViewState): Histor
   return { search, offset };
 }
 
+function fallbackObjectLabel(row: State["events"][number]): string {
+  if (row.object_label?.trim()) return row.object_label.trim();
+  const afterCfg = (row.after as { configuration?: Record<string, unknown> } | undefined)?.configuration;
+  const beforeCfg = (row.before as { configuration?: Record<string, unknown> } | undefined)?.configuration;
+  const cfg = (afterCfg && Object.keys(afterCfg).length > 0 && !afterCfg.archived ? afterCfg : beforeCfg) ?? {};
+  const personNames = row.person_names ?? {};
+  const kind = typeof cfg.kind === "string" ? cfg.kind : "";
+  if ((!kind && typeof cfg.name === "string" && cfg.name.trim()) || (kind === "role" && typeof cfg.name === "string" && cfg.name.trim())) {
+    return `角色：${cfg.name.trim()}`;
+  }
+  if (kind === "exception") {
+    const pid = typeof cfg.person_id === "number" ? cfg.person_id : undefined;
+    const target = (pid != null ? personNames[pid] : undefined) || (typeof cfg.target === "string" ? cfg.target.trim() : "");
+    const effect = cfg.effect === "deny" ? "明确禁止" : "额外授予";
+    return target ? `${target}（${effect}）` : `人员例外（${effect}）`;
+  }
+  if (kind === "binding" || typeof cfg.target_type === "string") {
+    const pid = typeof cfg.person_id === "number" ? cfg.person_id : undefined;
+    const target = (typeof cfg.target === "string" && cfg.target.trim()) || (pid != null ? personNames[pid] : "");
+    const role = typeof cfg.role === "string" ? cfg.role.trim() : "";
+    if (target && role) return `${target} → ${role}`;
+    if (target || role) return target || role;
+  }
+  if (kind === "batch_binding" && Array.isArray(cfg.bindings)) {
+    return `批量授权（${cfg.bindings.length} 条）`;
+  }
+  return AUTHORIZATION_ACTION_LABELS[row.action] ?? `权限配置 #${row.object_id}`;
+}
+
 export function AuthorizationHistory({ kind, onEvent }: { kind: "legacy" | "events" | "archives"; onEvent?: (row: State["events"][number]) => void }) {
   const list = useRef<HTMLDivElement>(null);
   useStickyStack(list, historyLayers);
@@ -57,7 +86,7 @@ export function AuthorizationHistory({ kind, onEvent }: { kind: "legacy" | "even
           value={search}
           onDraftChange={changeSearch}
           onSearch={changeSearch}
-          style={{ maxWidth: 380 }}
+          style={{ width: 320, maxWidth: "100%" }}
         />
         {search !== "" && <Button onClick={resetHistoryState}>清除条件</Button>}
       </Space>
@@ -67,7 +96,12 @@ export function AuthorizationHistory({ kind, onEvent }: { kind: "legacy" | "even
       { title: "姓名", dataIndex: "display_name", render: personName }, { title: "状态", render: (_, row) => <EnumTag domain="account" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },
       { title: "超级管理员", render: (_, row) => row.is_superuser ? "是" : "否" }, { title: "当前 Django 角色", render: (_, row) => row.groups.join("、") || "无" }, { title: "当前 Django 权限", render: (_, row) => row.permissions.join("、") || "无" },
     ]} /> : <Table sticky rowKey="id" loading={state.loading} dataSource={state.data?.page.items as State["events"] | undefined} pagination={pagination} scroll={{ x: 750 }} columns={[
-      { title: "时间", dataIndex: "created_at", render: formatDateTime }, { title: "操作者", dataIndex: "actor_name", render: personName }, { title: "动作", dataIndex: "action", render: (value: string) => AUTHORIZATION_ACTION_LABELS[value] ?? value }, { title: "对象 ID", dataIndex: "object_id" }, { title: "原因", dataIndex: "reason" }, { title: "详情", render: (_, row) => <Button onClick={() => onEvent?.(row)}>{kind === "archives" ? "原始配置" : "变更前后"}</Button> },
+      { title: "时间", dataIndex: "created_at", render: formatDateTime },
+      { title: "操作者", dataIndex: "actor_name", render: personName },
+      { title: "动作", dataIndex: "action", render: (value: string) => AUTHORIZATION_ACTION_LABELS[value] ?? value },
+      { title: "变更对象", key: "object_label", render: (_, row) => fallbackObjectLabel(row) },
+      { title: "原因", dataIndex: "reason" },
+      { title: "详情", render: (_, row) => <Button onClick={() => onEvent?.(row)}>{kind === "archives" ? "原始配置" : "变更前后"}</Button> },
     ]} />}
   </Flex>;
 }
