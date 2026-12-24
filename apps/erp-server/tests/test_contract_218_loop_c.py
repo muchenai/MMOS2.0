@@ -1361,6 +1361,51 @@ def test_tc22_social_security_special_confirmation(loop_c_env, client):
 # ---------------------------------------------------------------------------
 
 
+def test_tc23_historical_backfill_without_signed_at_is_recognized_as_signed(loop_c_env, client):
+    _login_client(client, loop_c_env["hr_user"], feishu_uid="hr_c23_no_signed_at")
+    person, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-TC23-NOSIGNED",
+        name="补录无签署时间员工",
+        company=loop_c_env["comp_a"],
+    )
+    response = client.post(
+        "/api/v1/hr/contract-scenarios/historical-backfill",
+        data=json.dumps(
+            {
+                "items": [
+                    {
+                        "request_key": "bf-no-signed-at",
+                        "employee_no": person.employee_no,
+                        "company_id": loop_c_env["comp_a"].pk,
+                        "contract_category": "MAIN",
+                        "contract_type": "劳动合同",
+                        "contract_number": "NO-SIGNED-AT-001",
+                        "term_type": "fixed",
+                        "starts_on": "2026-01-01",
+                        "ends_on": "2028-12-31",
+                        "reason": "历史纸质合同归档",
+                    }
+                ]
+            }
+        ),
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["bound_count"] == 1
+    contract = EmploymentContract.objects.get(pk=body["results"][0]["contract_id"])
+    assert contract.details["signing_status"] == "signed"
+    assert contract.details["signed_at"] is None
+    resolved = resolve_contract_company_for_event(
+        person.pk,
+        event_type=EVENT_IN_SERVICE,
+        as_of_date=date(2026, 12, 24),
+    )
+    assert resolved["ok"] is True
+    assert resolved["company_id"] == loop_c_env["comp_a"].pk
+
+
 def test_tc23_historical_backfill_and_missing_main_contracts(loop_c_env, client):
     _login_client(client, loop_c_env["hr_user"], feishu_uid="hr_c23")
     p_ft, _ = _make_person(

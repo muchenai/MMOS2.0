@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import {
   Alert,
   Button,
+  Empty,
   Form,
   Input,
   Modal,
@@ -178,10 +179,14 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
           dataSource={data?.items ?? []}
           scroll={{ x: 'max-content' }}
           pagination={false}
-          locale={{ emptyText: '暂未配置签约主体电子签信息' }}
+          locale={{
+            emptyText: (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂未配置签约主体电子签信息" />
+            ),
+          }}
           columns={[
-            { title: '签约公司', dataIndex: 'company_name', width: 210 },
-            { title: '法大大企业 ID', dataIndex: 'fadada_corp_open_id', width: 170 },
+            { title: '签约公司', dataIndex: 'company_name', width: 210, fixed: 'left' },
+            { title: '法大大企业实名认证编号', dataIndex: 'fadada_corp_open_id', width: 210 },
             { title: '默认公章 ID', dataIndex: 'default_seal_id', width: 150 },
             {
               title: '骑缝章 ID',
@@ -215,6 +220,7 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
             {
               title: '接口测试状态',
               width: 210,
+              fixed: 'right',
               render: (_, row) => {
                 if (!row.last_verified_at) return '尚未校验';
                 const ok = Boolean(row.last_verify_result?.ok);
@@ -289,11 +295,11 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item
-              label="法大大企业 ID"
+              label="法大大企业实名认证编号"
               name="fadada_corp_open_id"
-              rules={[{ required: true, whitespace: true, message: '请填写法大大企业 ID' }]}
+              rules={[{ required: true, whitespace: true, message: '请填写法大大企业实名认证编号' }]}
             >
-              <Input placeholder="法大大企业实名认证 corpOpenId" />
+              <Input placeholder="请从法大大后台复制企业实名认证编号" />
             </Form.Item>
             <Form.Item
               label="默认企业公章 ID"

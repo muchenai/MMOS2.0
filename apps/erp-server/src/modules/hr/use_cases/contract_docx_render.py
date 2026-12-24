@@ -948,7 +948,7 @@ def inspect_contract_docx(
         if var_name not in CONTRACT_VARIABLE_REGISTRY and var_name not in manual_vars:
             errors.append(
                 f"未注册的占位符 {{{{{var_name}}}}}：请修正为白名单变量，"
-                "或在字段映射中显式声明为发前手填（manual）"
+                "或在字段映射中显式声明为发送前手填"
             )
 
     # 4. 签章与日期锚点扫描

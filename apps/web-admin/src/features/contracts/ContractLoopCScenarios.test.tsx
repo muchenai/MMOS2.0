@@ -538,9 +538,11 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     fireEvent.click(await screen.findByText(/2025-01-01 ~ 2028-01-01/));
     fireEvent.mouseDown(screen.getByLabelText('新合同甲方公司（公司 B）'));
     fireEvent.click(await screen.findByText('成都橙晨数据科技有限公司'));
-    fireEvent.change(screen.getByLabelText('新合同生效日（旧约于前一日止）'), {
-      target: { value: '2027-01-01' },
-    });
+    {
+      const newStartsOn = screen.getByLabelText('新合同生效日（旧约于前一日止）');
+      fireEvent.change(newStartsOn, { target: { value: '2027-01-01' } });
+      fireEvent.keyDown(newStartsOn, { key: 'Enter' });
+    }
     fireEvent.mouseDown(screen.getByLabelText('解除协议模板（公司 A）'));
     const termTplOpts = await screen.findAllByText('A公司解除协议模板（解除劳动合同协议）');
     fireEvent.click(termTplOpts[termTplOpts.length - 1]!);
@@ -779,9 +781,11 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     fireEvent.click(await screen.findByText(/2025-01-01 ~ 2028-01-01/));
     fireEvent.mouseDown(screen.getByLabelText('新合同甲方公司（公司 B）'));
     fireEvent.click(await screen.findByText('成都橙晨数据科技有限公司'));
-    fireEvent.change(screen.getByLabelText('新合同生效日（旧约于前一日止）'), {
-      target: { value: '2027-01-01' },
-    });
+    {
+      const newStartsOn = screen.getByLabelText('新合同生效日（旧约于前一日止）');
+      fireEvent.change(newStartsOn, { target: { value: '2027-01-01' } });
+      fireEvent.keyDown(newStartsOn, { key: 'Enter' });
+    }
     fireEvent.mouseDown(screen.getByLabelText('解除协议模板（公司 A）'));
     const termOpts = await screen.findAllByText('A公司解除协议模板（解除劳动合同协议）');
     fireEvent.click(termOpts[termOpts.length - 1]!);

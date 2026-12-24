@@ -446,11 +446,12 @@ def test_baseplate_and_certificate_template_lifecycle_and_png_pdf_compositing(
     )
     assert updated["template"]["status"] == "PUBLISHED"
 
-    pdf_bytes, pages = hr_services.preview_certificate_template_version_pdf(
+    pdf_bytes, pages, baseplate_applied = hr_services.preview_certificate_template_version_pdf(
         hr, t1_id, updated["versions"][0]["id"]
     )
     assert pdf_bytes.startswith(b"%PDF")
     assert pages == 1
+    assert baseplate_applied is True
 
     # PNG baseplate compositing for comp_b
     tpl_b = hr_services.create_certificate_template(
@@ -462,11 +463,14 @@ def test_baseplate_and_certificate_template_lifecycle_and_png_pdf_compositing(
         uploaded_file=_upload("cc.docx", docx_bytes),
         baseplate_id=bp_b["id"],
     )
-    png_pdf, png_pages = hr_services.preview_certificate_template_version_pdf(
-        hr, tpl_b["template"]["id"], tpl_b["versions"][0]["id"]
+    png_pdf, png_pages, png_baseplate_applied = (
+        hr_services.preview_certificate_template_version_pdf(
+            hr, tpl_b["template"]["id"], tpl_b["versions"][0]["id"]
+        )
     )
     assert png_pdf.startswith(b"%PDF")
     assert png_pages == 1
+    assert png_baseplate_applied is True
 
     # Unique active published template per (company, certificate_type)
     tpl2 = hr_services.create_certificate_template(
@@ -2045,6 +2049,7 @@ def test_worker_crash_redelivery_partial_text_rehire_and_p1_hardening(
     )
     assert cli_prev["Content-Security-Policy"] == "sandbox; default-src 'none'"
     assert cli_prev["X-Content-Type-Options"] == "nosniff"
+    assert cli_prev["X-MMOS-Baseplate-Applied"] in {"true", "false"}
 
 
 def test_certificate_baseplate_and_template_auto_generate_code_when_blank(

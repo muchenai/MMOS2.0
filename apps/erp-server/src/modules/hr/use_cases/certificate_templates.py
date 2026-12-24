@@ -1101,7 +1101,7 @@ def preview_certificate_template_version_pdf(
     *,
     field_overrides: dict[str, Any] | None = None,
     converter=None,
-) -> tuple[bytes, int]:
+) -> tuple[bytes, int, bool]:
     """证明模板试填预览 PDF（2 路并发限流；若已绑定底板则自动叠加预盖章底板；绝不触发飞书推送）。"""
 
     _require_view_cert_templates(actor)
@@ -1139,8 +1139,11 @@ def preview_certificate_template_version_pdf(
         if bp is not None:
             with default_storage.open(bp.file_path, "rb") as fh:
                 bp_bytes = fh.read()
-            return compose_certificate_pdf_with_baseplate(content_pdf, bp_bytes, bp.file_type)
-        return content_pdf, page_count
+            merged_pdf, merged_pages = compose_certificate_pdf_with_baseplate(
+                content_pdf, bp_bytes, bp.file_type
+            )
+            return merged_pdf, merged_pages, True
+        return content_pdf, page_count, False
     except ContractRenderError as exc:
         status_code = 503 if exc.code == "PREVIEW_BUSY" else 422
         raise HttpError(status_code, exc.message) from None

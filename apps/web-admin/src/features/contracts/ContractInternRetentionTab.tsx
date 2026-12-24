@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Drawer,
+  Empty,
   Form,
   Input,
   InputNumber,
@@ -486,6 +487,11 @@ export function ContractInternRetentionTab({
               columns={columns}
               scroll={{ x: 'max-content' }}
               pagination={false}
+              locale={{
+                emptyText: (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无实习留任核定记录" />
+                ),
+              }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
               <Pagination

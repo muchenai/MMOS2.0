@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Empty,
   Descriptions,
   Drawer,
   Form,
@@ -24,15 +25,19 @@ import { contractScenariosApi, type PartTimeException } from './contractScenario
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
   PENDING_HR_REVIEW: { label: '待人事审核', color: 'gold' },
+  PENDING: { label: '待审核', color: 'gold' },
   APPROVED: { label: '已批准待发单', color: 'blue' },
   REJECTED: { label: '已驳回', color: 'red' },
   DISPATCHED: { label: '已发起签约', color: 'green' },
 };
 
 const PAY_UNIT_LABELS: Record<string, string> = {
-  DAILY: '日薪',
-  HOURLY: '时薪',
-  MONTHLY: '月薪',
+  DAILY: '每日',
+  PER_DAY: '每日',
+  HOURLY: '每小时',
+  PER_HOUR: '每小时',
+  MONTHLY: '每月',
+  PER_MONTH: '每月',
 };
 
 export interface ContractPartTimeExceptionsTabProps {
@@ -174,7 +179,7 @@ export function ContractPartTimeExceptionsTab({
       dataIndex: 'status',
       width: 120,
       render: (st: string) => {
-        const meta = STATUS_META[st] ?? { label: st, color: 'default' };
+        const meta = STATUS_META[st] ?? { label: '状态待识别', color: 'default' };
         return <Tag color={meta.color}>{meta.label}</Tag>;
       },
     },
@@ -282,6 +287,11 @@ export function ContractPartTimeExceptionsTab({
               columns={columns}
               scroll={{ x: 'max-content' }}
               pagination={false}
+              locale={{
+                emptyText: (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无兼职合同审批记录" />
+                ),
+              }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
               <Pagination

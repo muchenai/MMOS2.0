@@ -6,6 +6,7 @@ import {
   Collapse,
   Descriptions,
   Drawer,
+  Empty,
   Form,
   Input,
   Modal,
@@ -139,6 +140,8 @@ export function CertificateTemplatesTab({
     [varState.data],
   );
 
+
+
   // 上传预盖章底板弹窗与行级状态操作
   const [bpModalOpen, setBpModalOpen] = useState(false);
   const [bpFile, setBpFile] = useState<File | null>(null);
@@ -160,6 +163,15 @@ export function CertificateTemplatesTab({
   const [wizardPreviewPages, setWizardPreviewPages] = useState(0);
   const [wizardForm] = Form.useForm();
   const wizardMut = useMutation();
+  const wizardCompanyId = Form.useWatch('company_id', wizardForm);
+  const wizardCertificateType = Form.useWatch('certificate_type', wizardForm);
+  const wizardSelectedCompanyHasApprovedBaseplate = useMemo(
+    () =>
+      allBaseplates.some(
+        bp => bp.company_id === wizardCompanyId && bp.status === 'APPROVED',
+      ),
+    [allBaseplates, wizardCompanyId],
+  );
   const [wizardPreviewPending, setWizardPreviewPending] = useState(false);
   const [wizardPreviewError, setWizardPreviewError] = useState<Error | null>(null);
   const wizardPreviewReqRef = useRef(0);
@@ -221,6 +233,7 @@ export function CertificateTemplatesTab({
     version: CertificateTemplateVersion;
     blobUrl: string | null;
     pages: number;
+    baseplateApplied: boolean;
   } | null>(null);
 
   const resetDetailSaveError = saveMut.reset;
@@ -550,7 +563,7 @@ export function CertificateTemplatesTab({
     previewAbortRef.current = controller;
     const reqId = ++previewReqRef.current;
     if (previewModal?.blobUrl) URL.revokeObjectURL(previewModal.blobUrl);
-    setPreviewModal({ templateId, version, blobUrl: null, pages: 0 });
+    setPreviewModal({ templateId, version, blobUrl: null, pages: 0, baseplateApplied: false });
     setPreviewPending(true);
     setPreviewError(null);
     try {
@@ -565,7 +578,13 @@ export function CertificateTemplatesTab({
         URL.revokeObjectURL(url);
         return;
       }
-      setPreviewModal({ templateId, version, blobUrl: url, pages: res.pages });
+      setPreviewModal({
+        templateId,
+        version,
+        blobUrl: url,
+        pages: res.pages,
+        baseplateApplied: res.baseplateApplied,
+      });
     } catch (err) {
       if (isAbortError(err, controller.signal) || previewReqRef.current !== reqId) return;
       setPreviewError(err instanceof Error ? err : new Error('试填预览生成失败'));
@@ -671,7 +690,11 @@ export function CertificateTemplatesTab({
             dataSource={allBaseplates}
             pagination={false}
             scroll={{ x: 'max-content' }}
-            locale={{ emptyText: '暂未上传公司预盖章底板' }}
+            locale={{
+              emptyText: (
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂未上传公司预盖章底板" />
+              ),
+            }}
             columns={[
               { title: '公司主体', dataIndex: 'company_name', width: 220 },
               { title: '底板编号', dataIndex: 'code', width: 150 },
@@ -817,7 +840,11 @@ export function CertificateTemplatesTab({
             dataSource={templateState.data?.items ?? []}
             pagination={false}
             scroll={{ x: 'max-content' }}
-            locale={{ emptyText: '暂无证明模板' }}
+            locale={{
+              emptyText: (
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无证明模板" />
+              ),
+            }}
             columns={[
               { title: '公司主体', dataIndex: 'company_name', width: 210 },
               { title: '证明类型', dataIndex: 'certificate_type', width: 120 },
@@ -946,7 +973,8 @@ export function CertificateTemplatesTab({
         open={wizardOpen}
         destroyOnHidden
         title="三步新建证明模板"
-        width={880}
+        width={920}
+        styles={{ body: { maxHeight: 'calc(100vh - 220px)', overflowY: 'auto' } }}
         onCancel={closeWizard}
         footer={null}
       >
@@ -955,9 +983,9 @@ export function CertificateTemplatesTab({
           current={wizardStep}
           style={{ marginBottom: 16 }}
           items={[
-            { title: '1. 上传 Word 底稿与体检' },
-            { title: '2. 配置字段映射与同公司底板' },
-            { title: '3. 试填预览与发布生效' },
+            { title: '上传 Word 底稿与体检' },
+            { title: '配置字段映射与同公司底板' },
+            { title: '试填预览与发布生效' },
           ]}
         />
 
@@ -997,7 +1025,9 @@ export function CertificateTemplatesTab({
                 name="name"
                 rules={[{ required: true, whitespace: true, message: '请输入模板名称' }]}
               >
-                <Input placeholder="例如 重庆沐晨-在职证明标准版" />
+                <Input
+                  placeholder={`例如 重庆沐晨-${wizardCertificateType || '在职证明'}标准版`}
+                />
               </Form.Item>
               <Form.Item label="证明 Word 底稿（.docx，最大 10MB）" required>
                 <FileUploadButton
@@ -1014,6 +1044,14 @@ export function CertificateTemplatesTab({
                 <Input placeholder="初始标准版本上传" />
               </Form.Item>
             </Form>
+            {wizardCompanyId && !wizardSelectedCompanyHasApprovedBaseplate && wizardStep === 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                title="当前所选公司尚无已核准的预盖章底板"
+                description="可先上传 Word 底稿，下一步再选择底板；发布前必须补齐。"
+              />
+            )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <Button onClick={closeWizard}>取消</Button>
               <Button
@@ -1059,6 +1097,17 @@ export function CertificateTemplatesTab({
               {!wizardCompanyBaseplates.length && (
                 <Typography.Text type="danger" style={{ fontSize: 12 }}>
                   当前公司尚无已核准底板，请先上传并核准底板后再发布。
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ padding: 0, marginLeft: 8 }}
+                    onClick={() => {
+                      setWizardOpen(false);
+                      setBpModalOpen(true);
+                    }}
+                  >
+                    去上传底板
+                  </Button>
                 </Typography.Text>
               )}
             </div>
@@ -1137,7 +1186,8 @@ export function CertificateTemplatesTab({
       <Modal
         open={Boolean(uploadTarget)}
         destroyOnHidden
-        width={760}
+        width={860}
+        styles={{ body: { maxHeight: 'calc(100vh - 220px)', overflowY: 'auto' } }}
         title={`上传证明模板新版：${uploadTarget?.name ?? ''}`}
         onCancel={() => {
           uploadPrefillSeqRef.current += 1;
@@ -1193,6 +1243,7 @@ export function CertificateTemplatesTab({
       <Drawer
         open={detailId !== null}
         size="large"
+        width={980}
         title={
           detailState.data ? `证明模板详情：${detailState.data.template.name}` : '证明模板详情'
         }
@@ -1324,6 +1375,9 @@ export function CertificateTemplatesTab({
                 pagination={false}
                 scroll={{ x: 'max-content' }}
                 dataSource={detailState.data.versions}
+                locale={{
+                  emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无版本记录" />,
+                }}
                 columns={[
                   {
                     title: '版本',
@@ -1429,7 +1483,11 @@ export function CertificateTemplatesTab({
             <Alert
               type="info"
               showIcon
-              title={`预览合成成功（共 ${previewModal.pages} 页，已叠加预盖章底板，未触发飞书推送）`}
+              title={
+                previewModal.baseplateApplied
+                  ? `预览合成成功（共 ${previewModal.pages} 页，已叠加预盖章底板，未触发飞书推送）`
+                  : `正文预览成功（共 ${previewModal.pages} 页，未绑定预盖章底板；本次仅为正文预览，不能作为可发送成品）`
+              }
             />
             <iframe
               title="证明版本试填预览 PDF"

@@ -542,6 +542,7 @@ function CertificateBatchDispatchModalInner({
       destroyOnHidden
       title="批量开具证明（5 步标准流 · 飞书机器人单聊推送本人）"
       width={1120}
+      styles={{ body: { maxHeight: 'calc(100vh - 220px)', overflowY: 'auto' } }}
       onCancel={onClose}
       footer={null}
     >

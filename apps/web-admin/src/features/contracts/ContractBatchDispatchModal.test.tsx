@@ -326,7 +326,9 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
   fireEvent.click(screen.getByRole('button', { name: '下一步：核对人员信息' }));
 
   // Controlled readonly field renders as non-input text
-  expect(await screen.findByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
+  expect(await screen.findByLabelText('张三-工作地点')).toBeTruthy();
+  fireEvent.click(screen.getByRole('switch', { name: /仅看需补填/ }));
+  expect(screen.getByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
 
   // Blocked row prevents Step 4 before edits or checking "跳过暂不可发送人员"
   const nextPreviewBtn = screen.getByRole('button', { name: '下一步：预览合同效果' });
@@ -568,7 +570,9 @@ it('Audit P0/P1: uses dispatch template-options without 403, allows inline fix -
 
   // Step 2 -> Step 3 (initial preflight has blockedSecond=true)
   fireEvent.click(screen.getByRole('button', { name: '下一步：核对人员信息' }));
-  expect(await screen.findByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
+  expect(await screen.findByLabelText('张三-工作地点')).toBeTruthy();
+  fireEvent.click(screen.getByRole('switch', { name: /仅看需补填/ }));
+  expect(screen.getByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
   const nextStep4Btn = screen.getByRole('button', { name: '下一步：预览合同效果' });
   expect(nextStep4Btn).toBeDisabled();
 

@@ -764,9 +764,7 @@ def preflight_certificate_batch(actor, payload: dict[str, Any]) -> dict[str, Any
         source_contract_id = comp_res["source_contract_id"] if comp_res["ok"] else None
 
         if not comp_res["ok"]:
-            blockers.append(
-                f"主体核对未通过（{comp_res['error_code']}）：{comp_res['error_message']}"
-            )
+            blockers.append(f"主体核对未通过：{comp_res['error_message']}")
         elif resolved_company_id != tpl.company_id:
             blockers.append(
                 f"员工对应主合同主体为「{resolved_company_name}」，与所选证明模板签发公司"
@@ -1725,10 +1723,22 @@ def process_certificate_record_delivery(
                 "BASEPLATE_NOT_APPROVED",
             )
         try:
-            with default_storage.open(rec.template_version.source_file_path, "rb") as fh:
-                tpl_bytes = fh.read()
-            with default_storage.open(fresh_bp.file_path, "rb") as fh:
-                bp_bytes = fh.read()
+            try:
+                with default_storage.open(rec.template_version.source_file_path, "rb") as fh:
+                    tpl_bytes = fh.read()
+            except OSError:
+                return _mark_needs_review_if_mutable(
+                    "证明模板 Word 底稿读取失败，请核对模板文件后重试",
+                    "TEMPLATE_NOT_FOUND",
+                )
+            try:
+                with default_storage.open(fresh_bp.file_path, "rb") as fh:
+                    bp_bytes = fh.read()
+            except OSError:
+                return _mark_needs_review_if_mutable(
+                    "预盖章底板文件读取失败，请核对同公司底板后重试",
+                    "BASEPLATE_NOT_FOUND",
+                )
             filled_docx = render_docx_bytes(tpl_bytes, dict(rec.rendered_fields_snapshot or {}))
             content_pdf, _, _ = convert_docx_to_pdf(filled_docx, converter=converter)
             pdf_bytes, _ = compose_certificate_pdf_with_baseplate(
@@ -1739,7 +1749,9 @@ def process_certificate_record_delivery(
             newly_saved_path = default_storage.save(target_path, ContentFile(pdf_bytes))
             pdf_path = newly_saved_path
         except (ContractRenderError, OSError) as exc:
-            err_msg = exc.message if isinstance(exc, ContractRenderError) else "读取模板或底板失败"
+            err_msg = (
+                exc.message if isinstance(exc, ContractRenderError) else "写入证明成品文件失败"
+            )
             return _mark_needs_review_if_mutable(
                 f"证明 PDF 生成失败：{err_msg}",
                 "PDF_RENDER_FAILED",

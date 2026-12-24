@@ -5,6 +5,7 @@ import {
   Collapse,
   Descriptions,
   Drawer,
+  Empty,
   Form,
   Input,
   InputNumber,
@@ -683,7 +684,11 @@ export function ContractTemplatesTab({
             showSizeChanger: false,
             onChange: setPage,
           }}
-          locale={{ emptyText: '暂无合同模板' }}
+          locale={{
+            emptyText: (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无合同模板" />
+            ),
+          }}
           columns={[
             { title: '模板编号', dataIndex: 'code', width: 160 },
             { title: '模板名称', dataIndex: 'name', width: 220 },
@@ -809,7 +814,8 @@ export function ContractTemplatesTab({
         open={createOpen}
         destroyOnHidden
         title="新建合同模板"
-        width={680}
+        width={860}
+        styles={{ body: { maxHeight: 'calc(100vh - 220px)', overflowY: 'auto' } }}
         onCancel={closeCreateModal}
         footer={
           <Space>
@@ -909,7 +915,8 @@ export function ContractTemplatesTab({
         open={Boolean(uploadTarget)}
         destroyOnHidden
         title={`上传新版本 Word 底稿：${uploadTarget?.name ?? ''}`}
-        width={600}
+        width={720}
+        styles={{ body: { maxHeight: 'calc(100vh - 220px)', overflowY: 'auto' } }}
         onCancel={closeUploadModal}
         footer={
           <Space>
@@ -977,6 +984,7 @@ export function ContractTemplatesTab({
         open={detailId !== null}
         title={detailState.data ? `合同模板详情：${detailState.data.name}` : '合同模板详情'}
         size="large"
+        width={980}
         onClose={() => {
           saveMut.reset();
           setDetailMappingsDraft(null);
@@ -1236,6 +1244,7 @@ export function ContractTemplatesTab({
         destroyOnHidden
         title={previewState ? `PDF 模拟预览（v${previewState.version.version_no}）` : 'PDF 模拟预览'}
         width={900}
+        styles={{ body: { maxHeight: 'calc(100vh - 220px)', overflowY: 'auto' } }}
         onCancel={closePreviewModal}
         footer={
           <Space>

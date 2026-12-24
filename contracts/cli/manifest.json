@@ -295133,6 +295133,10 @@
                     "type": "string"
                   },
                   {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CertificateBatchDispatchModal } from './CertificateBatchDispatchModal';
 import { CertificateRecordsTab } from './CertificateRecordsTab';
 import { CertificateTemplatesTab } from './CertificateTemplatesTab';
@@ -88,6 +88,80 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
         expect.objectContaining({ var: '自定义备注', source: 'manual', required: true }),
       ]),
     );
+  });
+
+  it('CertificateTemplatesTab distinguishes preview with and without a baseplate', async () => {
+    vi.spyOn(certificatesApi, 'listBaseplates').mockResolvedValue({
+      total: 0,
+      items: [],
+      company_options: [{ id: 1, name: '重庆沐晨人工智能科技有限公司', code: 'MC' }],
+    });
+    const template = {
+      id: 21,
+      code: 'mc_in_service',
+      name: '沐晨在职证明标准版',
+      company_id: 1,
+      company_name: '重庆沐晨人工智能科技有限公司',
+      certificate_type: '在职证明',
+      baseplate_id: null,
+      baseplate_name: '',
+      baseplate_status: '',
+      status: 'DRAFT' as const,
+      current_version_id: 31,
+      current_version_no: 1,
+      allow_manual_select: true,
+      version_count: 1,
+      updated_by_name: '管理员',
+      created_at: '2026-12-20T09:00:00Z',
+      updated_at: '2026-12-20T09:00:00Z',
+    };
+    vi.spyOn(certificatesApi, 'listTemplates').mockResolvedValue({
+      total: 1,
+      offset: 0,
+      limit: 100,
+      items: [template],
+    });
+    vi.spyOn(certificatesApi, 'variables').mockResolvedValue({
+      groups: [],
+      items: [],
+      default_certificate_types: ['在职证明'],
+    });
+    vi.spyOn(certificatesApi, 'getTemplate').mockResolvedValue({
+      template,
+      versions: [
+        {
+          id: 31,
+          template_id: 21,
+          version_no: 1,
+          file_name: 'in_service.docx',
+          file_sha256: 'hash',
+          change_note: '',
+          inspection_ok: true,
+          inspection_errors: [],
+          baseplate_id: null,
+          baseplate_name: '',
+          created_by_name: '管理员',
+          created_at: '2026-12-20T09:00:00Z',
+          declared_variables: [],
+          field_mappings: [],
+          inspection_warnings: [],
+        },
+      ],
+    });
+    vi.spyOn(certificatesApi, 'previewTemplatePdf').mockResolvedValue({
+      blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      pages: 1,
+      baseplateApplied: false,
+    });
+
+    render(<CertificateTemplatesTab canManage />);
+    await waitFor(() => expect(screen.getByText('沐晨在职证明标准版')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '查看与配置' }));
+    const drawer = await screen.findByRole('dialog');
+    fireEvent.click(within(drawer).getByRole('button', { name: '试填预览 PDF' }));
+    expect(
+      await screen.findByText(/未绑定预盖章底板.*不能作为可发送成品/),
+    ).toBeInTheDocument();
   });
 
   it('CertificateTemplatesTab renders baseplates and templates with internal-only baseplate notice', async () => {

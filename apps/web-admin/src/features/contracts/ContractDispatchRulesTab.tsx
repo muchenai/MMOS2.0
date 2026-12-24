@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Drawer,
+  Empty,
   Form,
   Input,
   InputNumber,
@@ -325,7 +326,11 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
           dataSource={data?.items ?? []}
           scroll={{ x: 'max-content' }}
           pagination={false}
-          locale={{ emptyText: '暂无合同发送规则' }}
+          locale={{
+            emptyText: (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无合同发送规则" />
+            ),
+          }}
           columns={[
             {
               title: '优先级',
@@ -438,7 +443,12 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
             <Form.Item label="适用场景" name="scene" rules={[{ required: true }]}>
               <Select options={SCENE_OPTIONS} />
             </Form.Item>
-            <Form.Item label="优先级（越小越优先）" name="priority" rules={[{ required: true }]}>
+            <Form.Item
+              label="优先级"
+              name="priority"
+              rules={[{ required: true }]}
+              extra="数值越小越优先"
+            >
               <InputNumber min={1} max={999999} style={{ width: '100%' }} />
             </Form.Item>
           </div>

@@ -15,7 +15,7 @@ import hashlib
 import json
 import logging
 from contextlib import suppress
-from datetime import date
+from datetime import UTC, date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 from uuid import uuid4
@@ -1935,6 +1935,27 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
                     dup_locked_hit = dup_locked
                 else:
                     signed_at = row.get("signed_at")
+                    if isinstance(signed_at, date) and not isinstance(signed_at, datetime):
+                        signed_at = datetime.combine(signed_at, time.min, tzinfo=UTC)
+                    elif isinstance(signed_at, str) and signed_at.strip():
+                        try:
+                            parsed_signed = datetime.fromisoformat(
+                                signed_at.strip().replace("Z", "+00:00")
+                            )
+                            signed_at = (
+                                parsed_signed
+                                if parsed_signed.tzinfo
+                                else parsed_signed.replace(tzinfo=UTC)
+                            )
+                        except ValueError:
+                            signed_at = None
+                    is_paper_main = (
+                        contract_category == "MAIN"
+                        and not pending_review
+                        and bool(company_id)
+                        and bool(starts_on)
+                    )
+                    signing_status = "signed" if signed_at or is_paper_main else "unknown"
                     backfill_terms: dict[str, Any] = {
                         "term_type": term_type,
                         "starts_on": starts_on.isoformat() if starts_on else None,
@@ -1956,7 +1977,7 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
                         "contract_number": contract_number,
                         "contract_form": str(row.get("contract_form") or "纸质扫描件").strip(),
                         "signed_at": signed_at.isoformat() if signed_at else None,
-                        "signing_status": "signed" if signed_at else "unknown",
+                        "signing_status": signing_status,
                         "replaces_contract_id": replaces_id,
                         "terminates_contract_id": terminates_id,
                         "termination_effective_on": term_eff_on.isoformat()

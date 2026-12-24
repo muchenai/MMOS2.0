@@ -149,7 +149,7 @@ function ContractBatchDispatchModalBody({
   const [templateOverrideByKey, setTemplateOverrideByKey] = useState<
     Record<string, { templateId: number; reason: string }>
   >({});
-  const [onlyEditable, setOnlyEditable] = useState(false);
+  const [onlyEditable, setOnlyEditable] = useState(true);
   const [skipBlocked, setSkipBlocked] = useState(false);
   const [checkedRowKeys, setCheckedRowKeys] = useState<string[]>([]);
   const [preflight, setPreflight] = useState<ContractBatchPreflightOut | null>(null);
@@ -429,10 +429,11 @@ function ContractBatchDispatchModalBody({
 
   // Step 3 cell edit & restore
   function updateCellOverride(itemKey: string, varName: string, value: string) {
-    setOverridesByKey(prev => ({
-      ...prev,
-      [itemKey]: { ...(prev[itemKey] ?? {}), [varName]: value },
-    }));
+    const nextOverrides = {
+      ...overridesByKey,
+      [itemKey]: { ...(overridesByKey[itemKey] ?? {}), [varName]: value },
+    };
+    setOverridesByKey(nextOverrides);
     setOverridesDirty(true);
     clearPreviewBlob();
   }
@@ -474,9 +475,25 @@ function ContractBatchDispatchModalBody({
     [preflight?.personal_unique_variables],
   );
 
+  const missingVariables = useMemo(() => {
+    const rows = preflight?.items ?? [];
+    const missing = new Set<string>();
+    for (const row of rows) {
+      for (const meta of row.field_metas ?? []) {
+        if (meta.required && meta.missing) missing.add(meta.var);
+      }
+    }
+    return editableVariables.filter(v => missing.has(v));
+  }, [preflight?.items, editableVariables]);
+
   const visibleVariables = useMemo(
-    () => (onlyEditable ? editableVariables : allVariables),
-    [onlyEditable, editableVariables, allVariables],
+    () =>
+      onlyEditable
+        ? missingVariables.length > 0
+          ? missingVariables
+          : editableVariables
+        : allVariables,
+    [onlyEditable, missingVariables, editableVariables, allVariables],
   );
 
   // Target rows for bulk fill (checked rows, or all rows if none checked for Excel paste)
@@ -758,6 +775,9 @@ function ContractBatchDispatchModalBody({
               value={currentVal}
               placeholder={meta.required ? '必填' : '选填'}
               onChange={e => updateCellOverride(row.item_key, varName, e.target.value)}
+              onBlur={() => {
+                if (overridesDirty && !preflightMut.pending) void runPreflight();
+              }}
             />
             {(meta.overridden || isChanged) && (
               <Button
@@ -785,6 +805,7 @@ function ContractBatchDispatchModalBody({
       open
       title="批量发送电子合同"
       width={1180}
+      styles={{ body: { maxHeight: 'calc(100vh - 220px)', overflowY: 'auto' } }}
       footer={null}
       onCancel={() => {
         if (!dispatchMut.pending) onClose();
@@ -1047,7 +1068,7 @@ function ContractBatchDispatchModalBody({
                 <Switch
                   checked={onlyEditable}
                   onChange={setOnlyEditable}
-                  checkedChildren="仅看可填字段"
+                  checkedChildren="仅看需补填"
                   unCheckedChildren="全部字段"
                 />
                 <Button

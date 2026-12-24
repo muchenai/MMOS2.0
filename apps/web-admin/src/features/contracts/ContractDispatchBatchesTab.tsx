@@ -4,6 +4,7 @@ import {
   Button,
   Descriptions,
   Drawer,
+  Empty,
   Popconfirm,
   Select,
   Table,
@@ -212,7 +213,11 @@ export function ContractDispatchBatchesTab({
             showSizeChanger: false,
             onChange: nextPage => setPage(nextPage),
           }}
-          locale={{ emptyText: '暂无批量发送记录' }}
+          locale={{
+            emptyText: (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无批量发送记录" />
+            ),
+          }}
           columns={[
             { title: '批次编号', dataIndex: 'id', width: 96, render: v => `#${v}` },
             {
@@ -287,6 +292,7 @@ export function ContractDispatchBatchesTab({
         open={detailBatchId !== null}
         title={detailBatchId ? `批量发合同明细 · 批次 #${detailBatchId}` : '批次明细'}
         size="large"
+        width={1100}
         onClose={() => {
           retryItemMut.reset();
           rollbackSourceMut.reset();
@@ -366,8 +372,39 @@ export function ContractDispatchBatchesTab({
               dataSource={detailState.data.items}
               scroll={{ x: 'max-content' }}
               pagination={false}
+              locale={{
+                emptyText: (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无合同明细" />
+                ),
+              }}
               columns={[
-                { title: '姓名', dataIndex: 'person_name', width: 100 },
+                { title: '姓名', dataIndex: 'person_name', width: 100, fixed: 'left' },
+                {
+                  title: '状态',
+                  dataIndex: 'item_status',
+                  width: 110,
+                  fixed: 'left',
+                  render: (st: string) => {
+                    const meta = ITEM_STATUS_META[st] ?? { label: '状态待识别', color: 'default' };
+                    return <Tag color={meta.color}>{meta.label}</Tag>;
+                  },
+                },
+                {
+                  title: '法大大任务号',
+                  dataIndex: 'task_id',
+                  width: 160,
+                  fixed: 'left',
+                  render: v => v || '—',
+                },
+                {
+                  title: '原因 / 备注',
+                  width: 220,
+                  fixed: 'left',
+                  render: (_, row) =>
+                    row.error_message ||
+                    row.template_switch_reason ||
+                    formatDeliveryErrorReason(row.error_code, row.error_message),
+                },
                 {
                   title: '员工编号',
                   dataIndex: 'employee_no',
@@ -377,34 +414,11 @@ export function ContractDispatchBatchesTab({
                 { title: '签约主体', dataIndex: 'company_name', width: 170, render: v => v || '—' },
                 {
                   title: '合同模板',
-                  width: 170,
+                  width: 190,
                   render: (_, row) =>
                     row.template_name
                       ? `${row.template_name}${row.template_version_no ? ` (v${row.template_version_no})` : ''}`
                       : '—',
-                },
-                {
-                  title: '状态',
-                  dataIndex: 'item_status',
-                  width: 110,
-                  render: (st: string) => {
-                    const meta = ITEM_STATUS_META[st] ?? { label: st, color: 'default' };
-                    return <Tag color={meta.color}>{meta.label}</Tag>;
-                  },
-                },
-                {
-                  title: '法大大任务号',
-                  dataIndex: 'task_id',
-                  width: 160,
-                  render: v => v || '—',
-                },
-                {
-                  title: '原因 / 备注',
-                  width: 220,
-                  render: (_, row) =>
-                    row.error_message ||
-                    row.template_switch_reason ||
-                    formatDeliveryErrorReason(row.error_code, row.error_message),
                 },
                 {
                   title: '操作',

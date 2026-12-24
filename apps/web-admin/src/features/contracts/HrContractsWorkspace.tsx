@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Space, Tabs, Typography } from 'antd';
+import { Button, Card, Segmented, Space, Tabs, Typography } from 'antd';
 import type { TabsProps } from 'antd';
 import { CertificateBatchDispatchModal } from './CertificateBatchDispatchModal';
 import { CertificateRecordsTab } from './CertificateRecordsTab';
@@ -284,6 +284,11 @@ export function HrContractsWorkspace({
     navigate,
   ]);
 
+  const configTabKeys = useMemo(
+    () => new Set(['templates', 'rules', 'entities', 'certificate-templates']),
+    [],
+  );
+
   const defaultTabKey = useMemo(() => {
     if (canViewOnboarding) return 'onboarding';
     if (canDispatchContracts && !canViewTemplates) return 'batches';
@@ -300,6 +305,14 @@ export function HrContractsWorkspace({
   });
 
   const resolvedKey = items.some(item => item.key === activeKey) ? activeKey : defaultTabKey;
+  const resolvedSection: 'ops' | 'config' = configTabKeys.has(resolvedKey) ? 'config' : 'ops';
+  const visibleItems = useMemo(
+    () =>
+      items.filter(
+        item => (configTabKeys.has(item.key) ? 'config' : 'ops') === resolvedSection,
+      ),
+    [items, configTabKeys, resolvedSection],
+  );
 
   useEffect(() => {
     if (!showWorkspaceTabs) return;
@@ -315,15 +328,34 @@ export function HrContractsWorkspace({
 
   return (
     <div className="hr-contracts-workspace">
+      <Segmented
+        style={{ marginBottom: 8 }}
+        value={resolvedSection}
+        onChange={value => {
+          const nextSection = value as 'ops' | 'config';
+          const first = items.find(item =>
+            nextSection === 'config' ? configTabKeys.has(item.key) : !configTabKeys.has(item.key),
+          );
+          if (first) {
+            setActiveKey(String(first.key));
+            if (String(first.key) !== 'history') setHistoryDrawerOpen(false);
+          }
+        }}
+        options={[
+          { value: 'ops', label: '办理' },
+          { value: 'config', label: '配置' },
+        ]}
+      />
       <Tabs
         style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}
+        tabBarGutter={16}
         activeKey={resolvedKey}
         onChange={nextKey => {
           setActiveKey(nextKey);
           if (nextKey !== 'history') setHistoryDrawerOpen(false);
         }}
         destroyOnHidden
-        items={items}
+        items={visibleItems}
       />
       {canDispatchContracts && (
         <>
