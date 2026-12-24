@@ -231,7 +231,87 @@ def profile_rows(profiles, facts):
     return result
 
 
-def workspace(actor, *, kind, month, person_id=None, offset=0, limit=50):
+def person_options(actor, *, kind, keyword=""):
+    from django.db.models import Q
+
+    from modules.hr.models import Person
+
+    authorize(actor, kind, "read")
+    qs = Person.objects.exclude(employee_no="").only("person_id", "name", "employee_no")
+    kw = (keyword or "").strip()
+    if kw:
+        qs = qs.filter(Q(name__icontains=kw) | Q(employee_no__icontains=kw))
+    rows = qs.order_by("employee_no", "pk")[:100]
+    return {
+        "items": [
+            {"person_id": p.pk, "name": p.name or "", "employee_no": p.employee_no or ""}
+            for p in rows
+        ]
+    }
+
+
+def _enrich_coverage_display(tasks, bills, alerts, ledger):
+    from modules.hr.models import Person
+
+    pids = set()
+    eids = set()
+    for t in tasks:
+        pids.add(t["person_id"])
+        eids.add(t["entity_id"])
+    for b in bills:
+        eids.add(b["entity_id"])
+        for line in b["lines"]:
+            pids.add(line["person_id"])
+    for a in alerts:
+        if a.get("person_id"):
+            pids.add(a["person_id"])
+        if a.get("entity_id"):
+            eids.add(a["entity_id"])
+    for row in ledger:
+        pids.add(row["person_id"])
+        eids.add(row["entity_id"])
+    person_map = (
+        {
+            pid: (name or "", emp_no or "")
+            for pid, name, emp_no in Person.objects.filter(pk__in=pids).values_list(
+                "pk", "name", "employee_no"
+            )
+        }
+        if pids
+        else {}
+    )
+    entity_map = (
+        dict(PayrollEntity.objects.filter(pk__in=eids).values_list("pk", "name")) if eids else {}
+    )
+    for t in tasks:
+        name, emp_no = person_map.get(t["person_id"], ("", ""))
+        t["person_name"] = name
+        t["employee_no"] = emp_no
+        t["entity_name"] = entity_map.get(t["entity_id"], "")
+    for b in bills:
+        b["entity_name"] = entity_map.get(b["entity_id"], "")
+        for line in b["lines"]:
+            name, emp_no = person_map.get(line["person_id"], ("", ""))
+            line["person_name"] = name
+            line["employee_no"] = emp_no
+    for a in alerts:
+        pid, eid = a.get("person_id"), a.get("entity_id")
+        name, emp_no = person_map.get(pid, ("", "")) if pid else ("", "")
+        a["person_name"] = name
+        a["employee_no"] = emp_no
+        a["entity_name"] = entity_map.get(eid, "") if eid else ""
+    for row in ledger:
+        name, emp_no = person_map.get(row["person_id"], ("", ""))
+        row["person_name"] = name
+        row["employee_no"] = emp_no
+        row["entity_name"] = entity_map.get(row["entity_id"], "")
+
+
+def workspace(actor, *, kind, month, person_id=None, search="", offset=0, limit=50):
+    from django.db.models import Q
+
+    from modules.hr.models import Person
+
     authorize(actor, kind)
     m, day = month_start(month), current_day()
     if not 0 <= offset <= 100000 or not 1 <= limit <= 100:
@@ -240,9 +320,20 @@ def workspace(actor, *, kind, month, person_id=None, offset=0, limit=50):
         cfg = policy(kind, m)
     except HttpError:
         cfg = {}
+    kw = (search or "").strip()
+    matched_pids = None
+    if kw and not person_id:
+        q = Q(name__icontains=kw) | Q(employee_no__icontains=kw)
+        if kw.isascii() and kw.isdigit():
+            kw_pk = int(kw)
+            if 0 < kw_pk < 2**63:
+                q |= Q(pk=kw_pk)
+        matched_pids = set(Person.objects.filter(q).values_list("pk", flat=True))
     ps = CoverageProfile.objects.filter(kind=kind).select_related("entity").order_by("pk")
     if person_id:
         ps = ps.filter(person_id=person_id)
+    elif matched_pids is not None:
+        ps = ps.filter(person_id__in=matched_pids)
     ts = (
         CoverageTask.objects.filter(profile__in=ps, batch_month=m)
         .select_related("profile")
@@ -256,6 +347,8 @@ def workspace(actor, *, kind, month, person_id=None, offset=0, limit=50):
     )
     if person_id:
         bs = bs.none()  # 人员详情绝不顺带披露同主体其他人的账单。
+    elif matched_pids is not None:
+        bs = bs.filter(lines__profile__person_id__in=matched_pids).distinct()
     profiles = list(ps[offset : offset + limit])
     profiles = profile_rows(profiles, read_facts(day, person_ids=[p.person_id for p in profiles]))
     alerts, ledger = (
@@ -268,6 +361,9 @@ def workspace(actor, *, kind, month, person_id=None, offset=0, limit=50):
     if person_id:
         alerts = [a for a in alerts if a["person_id"] == person_id]
         ledger = [r for r in ledger if r["person_id"] == person_id]
+    elif matched_pids is not None:
+        alerts = [a for a in alerts if a["person_id"] in matched_pids]
+        ledger = [r for r in ledger if r["person_id"] in matched_pids]
     tasks = [
         {
             "id": t.pk,
@@ -335,14 +431,17 @@ def workspace(actor, *, kind, month, person_id=None, offset=0, limit=50):
         if not person_id
         else []
     )
+    paged_alerts = alerts[offset : offset + limit]
+    paged_ledger = ledger[offset : offset + limit]
+    _enrich_coverage_display(tasks, bills, paged_alerts, paged_ledger)
     return {
         "version": cfg.get("version"),
         "rule_config": cfg if (cfg and not person_id) else None,
         "profiles": profiles,
         "tasks": tasks,
         "bills": bills,
-        "alerts": alerts[offset : offset + limit],
-        "fund_ledger": ledger[offset : offset + limit],
+        "alerts": paged_alerts,
+        "fund_ledger": paged_ledger,
         "notices": list(
             notices.values("id", "day", "code", "count", "status", "attempts", "error")[
                 offset : offset + limit

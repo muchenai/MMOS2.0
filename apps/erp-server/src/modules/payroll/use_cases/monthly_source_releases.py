@@ -300,18 +300,35 @@ def read_publication(group, *, month, person_ids):
     return {**data, "rows": selected, "blocked_people": blocked}
 
 
-def published_people(month):
-    """应付/代扣源中有额或显式零的人同样参与核对，不能被没有封口行的查询排除。"""
+_SOURCE_LABELS = {
+    "benefits": "补贴数据（请先执行「同步补贴与培训数据」）",
+    "training": "培训补贴数据（请先执行「同步补贴与培训数据」）",
+    "performance": "提成与绩效数据（请先在「项目利润提成」确认发布）",
+    "insurance": "社保五险实缴数据（请先在「社保五险管理」完成对账确认）",
+}
+
+
+def published_people_diagnostics(month):
+    """返回参与核对的人员集合以及未就绪的上游来源中文清单。"""
     from ninja.errors import HttpError
 
     ids = set()
-    complete = True
-    for group in ALLOWED:
+    missing = []
+    for group in ("benefits", "training", "performance", "insurance"):
         source = _release(group, month)
         if source["state"] != "CONFIRMED":
-            complete = False
+            state_hint = (
+                "读取或校验失败" if source["state"] in ("INVALID", "UNAVAILABLE") else "尚未确认"
+            )
+            missing.append(f"{_SOURCE_LABELS[group]}{state_hint}")
             continue
         ids.update(source["rows"])
         if len(ids) > MAX_PEOPLE:
             raise HttpError(422, "归属月核定名单超过可核对范围")
-    return ids, complete
+    return ids, missing
+
+
+def published_people(month):
+    """应付/代扣源中有额或显式零的人同样参与核对，不能被没有封口行的查询排除。"""
+    ids, missing = published_people_diagnostics(month)
+    return ids, not missing

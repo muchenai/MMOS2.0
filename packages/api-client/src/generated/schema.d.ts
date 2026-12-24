@@ -12703,6 +12703,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/closing/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salary Close Revisions */
+        get: operations["modules_payroll_closing_api_salary_close_revisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/closing/status": {
         parameters: {
             query?: never;
@@ -12731,6 +12748,40 @@ export interface paths {
         put?: never;
         /** Salary Close Waiver */
         post: operations["modules_payroll_closing_api_salary_close_waiver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/closing/training-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salary Close Training Options */
+        get: operations["modules_payroll_closing_api_salary_close_training_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/closing/waiver-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salary Close Waiver Candidates */
+        get: operations["modules_payroll_closing_api_salary_close_waiver_candidates"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12890,6 +12941,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/commissions/person-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profit Commission Person Options */
+        get: operations["modules_payroll_commissions_api_profit_commission_person_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/commissions/pm-losses": {
         parameters: {
             query?: never;
@@ -13009,6 +13077,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/commissions/{month}/assessments/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Parse Profit Commission Assessments */
+        post: operations["modules_payroll_commissions_api_parse_profit_commission_assessments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/{month}/assessments/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profit Commission Assessments Template */
+        get: operations["modules_payroll_commissions_api_profit_commission_assessments_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/commissions/{month}/confirm": {
         parameters: {
             query?: never;
@@ -13037,6 +13139,40 @@ export interface paths {
         put?: never;
         /** Stage Profit Commission Costs */
         post: operations["modules_payroll_commissions_api_stage_profit_commission_costs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/{month}/cost-evidence/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profit Commission Cost Template */
+        get: operations["modules_payroll_commissions_api_profit_commission_cost_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/{month}/cost-evidence/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Profit Commission Costs Excel */
+        post: operations["modules_payroll_commissions_api_upload_profit_commission_costs_excel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13275,6 +13411,23 @@ export interface paths {
         put?: never;
         /** Coverage Incident Note */
         post: operations["modules_payroll_coverage_api_coverage_incident_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/coverage/person-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Coverage Person Options */
+        get: operations["modules_payroll_coverage_api_coverage_person_options"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -20790,10 +20943,30 @@ export interface components {
             company_id: number;
             /** Configured */
             configured: boolean;
+            /**
+             * Editable
+             * @default true
+             */
+            editable: boolean;
+            /**
+             * Lock Reason
+             * @default
+             */
+            lock_reason: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
             /** Month */
             month: string;
             /** Paid Dates */
             paid_dates?: string[];
+            /**
+             * Recalculated Trial
+             * @default false
+             */
+            recalculated_trial: boolean;
             /** Source */
             source: string;
             /**
@@ -20801,6 +20974,11 @@ export interface components {
              * @default
              */
             source_ref: string;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
             /**
              * Version
              * @default 0
@@ -23595,6 +23773,46 @@ export interface components {
             /** Reference */
             reference: number;
         };
+        /** ClosingRevisionItem */
+        ClosingRevisionItem: {
+            /** Action */
+            action: string;
+            /** Action Label */
+            action_label: string;
+            /** Actor Name */
+            actor_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Evidence Ref
+             * @default
+             */
+            evidence_ref: string;
+            /** Id */
+            id: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Target
+             * @default
+             */
+            target: string;
+        };
+        /** ClosingRevisionListOut */
+        ClosingRevisionListOut: {
+            /** Items */
+            items: components["schemas"]["ClosingRevisionItem"][];
+            /** Month */
+            month: string;
+            /** Revision */
+            revision: number;
+        };
         /** ClosingStatus */
         ClosingStatus: {
             /** Active Close Id */
@@ -23623,6 +23841,58 @@ export interface components {
             /** State */
             state: string;
         };
+        /** ClosingTrainingOption */
+        ClosingTrainingOption: {
+            /** Amount */
+            amount: string;
+            /** Basis */
+            basis: string;
+            /** Basis Label */
+            basis_label: string;
+            /** Days */
+            days: string;
+            /** Employee No */
+            employee_no: string;
+            /** Name */
+            name: string;
+            /** Payable Id */
+            payable_id: number;
+            /** Person Id */
+            person_id: number;
+            /**
+             * Selected
+             * @default false
+             */
+            selected: boolean;
+        };
+        /** ClosingTrainingOptionsOut */
+        ClosingTrainingOptionsOut: {
+            /** Items */
+            items: components["schemas"]["ClosingTrainingOption"][];
+            /** Month */
+            month: string;
+        };
+        /** ClosingWaiverCandidate */
+        ClosingWaiverCandidate: {
+            /**
+             * Currently Waived
+             * @default false
+             */
+            currently_waived: boolean;
+            /** Employee No */
+            employee_no: string;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+        };
+        /** ClosingWaiverCandidatesOut */
+        ClosingWaiverCandidatesOut: {
+            /** Items */
+            items: components["schemas"]["ClosingWaiverCandidate"][];
+            /** Month */
+            month: string;
+        };
         /** CommissionAllocationOut */
         CommissionAllocationOut: {
             /** Amount */
@@ -23637,6 +23907,11 @@ export interface components {
             /** Line */
             line: string;
             /**
+             * Line Label
+             * @default
+             */
+            line_label: string;
+            /**
              * Name
              * @default
              */
@@ -23649,6 +23924,11 @@ export interface components {
             role: string;
             /** Source */
             source: string;
+            /**
+             * Source Label
+             * @default
+             */
+            source_label: string;
         };
         /** CommissionAssessment */
         CommissionAssessment: {
@@ -23681,6 +23961,11 @@ export interface components {
             /** Person Id */
             person_id?: number | null;
         };
+        /** CommissionAssessmentsParseOut */
+        CommissionAssessmentsParseOut: {
+            /** Rows */
+            rows: components["schemas"]["CommissionAssessment"][];
+        };
         /** CommissionAward */
         CommissionAward: {
             /** Basis */
@@ -23709,6 +23994,8 @@ export interface components {
             /** Fingerprint */
             fingerprint: string;
             inputs: components["schemas"]["CommissionInputs"];
+            /** Issue Labels */
+            issue_labels?: string[];
             /** Issues */
             issues: string[];
             /** Lines */
@@ -24044,6 +24331,11 @@ export interface components {
             issues: string[];
             /** Line */
             line: string;
+            /**
+             * Line Label
+             * @default
+             */
+            line_label: string;
             /** Margin */
             margin: string | null;
             /** Parent Id */
@@ -24062,10 +24354,22 @@ export interface components {
             project_name: string;
             /** Source */
             source: string;
+            /**
+             * Source Label
+             * @default
+             */
+            source_label: string;
+            /** Source Labels */
+            source_labels?: string[];
             /** Sources */
             sources: string[];
             /** Subject */
             subject: string;
+            /**
+             * Subject Label
+             * @default
+             */
+            subject_label: string;
             /** Tax Basis */
             tax_basis: string;
         };
@@ -24081,6 +24385,11 @@ export interface components {
         CommissionLossOut: {
             /** Basis */
             basis: string;
+            /**
+             * Basis Label
+             * @default
+             */
+            basis_label: string;
             /** Closing */
             closing: string | null;
             /** Commission */
@@ -24149,6 +24458,20 @@ export interface components {
             /** Unsettled Loss Alert Count */
             unsettled_loss_alert_count: number;
         };
+        /** CommissionPersonOptionOut */
+        CommissionPersonOptionOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+        };
+        /** CommissionPersonOptionsOut */
+        CommissionPersonOptionsOut: {
+            /** Items */
+            items: components["schemas"]["CommissionPersonOptionOut"][];
+        };
         /** CommissionPreviewErrorOut */
         CommissionPreviewErrorOut: {
             /** Employee No */
@@ -24215,6 +24538,8 @@ export interface components {
         CommissionResultOut: {
             /** Basis */
             basis: string[];
+            /** Basis Labels */
+            basis_labels?: string[];
             /** Components */
             components: {
                 [key: string]: string;
@@ -27147,8 +27472,18 @@ export interface components {
         };
         /** CoverageBillLineOut */
         CoverageBillLineOut: {
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
             /** Person Id */
             person_id: number;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
             /** Premium */
             premium: string;
             /** Refund */
@@ -27158,6 +27493,11 @@ export interface components {
         CoverageBillOut: {
             /** Entity Id */
             entity_id: number;
+            /**
+             * Entity Name
+             * @default
+             */
+            entity_name: string;
             /** Fingerprint */
             fingerprint: string;
             /** Id */
@@ -27249,12 +27589,27 @@ export interface components {
         };
         /** CoverageFundLine */
         CoverageFundLine: {
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
             /** Employer */
             employer: string;
             /** Entity Id */
             entity_id: number;
+            /**
+             * Entity Name
+             * @default
+             */
+            entity_name: string;
             /** Person Id */
             person_id: number;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
             /** Personal */
             personal: string;
             /** Source Id */
@@ -27316,10 +27671,25 @@ export interface components {
         CoverageIssue: {
             /** Code */
             code: string;
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
             /** Entity Id */
             entity_id?: number | null;
+            /**
+             * Entity Name
+             * @default
+             */
+            entity_name: string;
             /** Person Id */
             person_id?: number | null;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
             /** Source Id */
             source_id?: number | null;
         };
@@ -27342,6 +27712,20 @@ export interface components {
             id: number;
             /** Status */
             status: string;
+        };
+        /** CoveragePersonOptionOut */
+        CoveragePersonOptionOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+        };
+        /** CoveragePersonOptionsOut */
+        CoveragePersonOptionsOut: {
+            /** Items */
+            items: components["schemas"]["CoveragePersonOptionOut"][];
         };
         /** CoveragePersonOut */
         CoveragePersonOut: {
@@ -27457,8 +27841,16 @@ export interface components {
             day: string;
             /** Digest */
             digest: string;
+            /** Entity Labels */
+            entity_labels?: {
+                [key: string]: string;
+            };
             /** Issues */
             issues: components["schemas"]["CoverageIssue"][];
+            /** Person Labels */
+            person_labels?: {
+                [key: string]: string;
+            };
             /** Rows */
             rows: components["schemas"]["CoverageProposal"][];
         };
@@ -27495,8 +27887,18 @@ export interface components {
              * Format: date
              */
             batch_month: string;
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
             /** Entity Id */
             entity_id: number;
+            /**
+             * Entity Name
+             * @default
+             */
+            entity_name: string;
             /**
              * Event On
              * Format: date
@@ -27506,6 +27908,11 @@ export interface components {
             pending_id: number | null;
             /** Person Id */
             person_id: number;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
             /** Round */
             round: string;
             /** Source */
@@ -27532,6 +27939,11 @@ export interface components {
             offset: number;
             /** Person Id */
             person_id?: number | null;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
         };
         /** CoverageReceiptIn */
         CoverageReceiptIn: {
@@ -27668,8 +28080,18 @@ export interface components {
             action: string;
             /** Effective On */
             effective_on: string | null;
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
             /** Entity Id */
             entity_id: number;
+            /**
+             * Entity Name
+             * @default
+             */
+            entity_name: string;
             /**
              * Event On
              * Format: date
@@ -27681,6 +28103,11 @@ export interface components {
             id: number;
             /** Person Id */
             person_id: number;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
             /** Receipts */
             receipts: components["schemas"]["CoverageEvidenceOut"][];
             /** Round */
@@ -29811,6 +30238,11 @@ export interface components {
             confirmed_at: string;
             /** Confirmed By Id */
             confirmed_by_id: number;
+            /**
+             * Confirmed By Name
+             * @default
+             */
+            confirmed_by_name: string;
             /** Parts */
             parts: components["schemas"]["FilingPart"][];
             /** Reason */
@@ -44982,6 +45414,11 @@ export interface components {
             batch_id: number;
             /** Entity Id */
             entity_id: number;
+            /**
+             * Entity Name
+             * @default
+             */
+            entity_name: string;
             /** Project */
             project: string;
             /** Tax */
@@ -48122,6 +48559,11 @@ export interface components {
             /** Actor Id */
             actor_id: number;
             /**
+             * Actor Name
+             * @default
+             */
+            actor_name: string;
+            /**
              * At
              * Format: date-time
              */
@@ -48173,8 +48615,18 @@ export interface components {
             close_id: number;
             /** Entity Id */
             entity_id: number | null;
+            /**
+             * Entity Name
+             * @default
+             */
+            entity_name: string;
             /** Error Code */
             error_code: string;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
             /** Filename */
             filename: string;
             /** Historical */
@@ -48204,8 +48656,18 @@ export interface components {
             close_id: number;
             /** Entity Id */
             entity_id: number | null;
+            /**
+             * Entity Name
+             * @default
+             */
+            entity_name: string;
             /** Error Code */
             error_code: string;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
             /** Filename */
             filename: string;
             /** Historical */
@@ -48264,6 +48726,8 @@ export interface components {
             calculation_id?: number | null;
             /** Close Id */
             close_id: number | null;
+            /** Departments */
+            departments?: string[];
             /** Month */
             month: string;
             /**
@@ -49608,6 +50072,11 @@ export interface components {
             corrects_version?: number | null;
             /** Entity Id */
             entity_id: number;
+            /**
+             * Entity Name
+             * @default
+             */
+            entity_name: string;
             /** Fee Month */
             fee_month: string;
             /** File Count */
@@ -49639,6 +50108,11 @@ export interface components {
             corrects_version?: number | null;
             /** Entity Id */
             entity_id: number;
+            /**
+             * Entity Name
+             * @default
+             */
+            entity_name: string;
             /** Fee Month */
             fee_month: string;
             /** File Count */
@@ -49704,6 +50178,11 @@ export interface components {
             allowed_decisions: ("SELECT_CANDIDATE" | "MERGE_TAX_SLIPS" | "VERIFY_TAX_SLIPS" | "SELECT_PART")[];
             /** Candidates */
             candidates: components["schemas"]["StatutoryCandidateOut"][];
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
             /** File Index */
             file_index: number;
             /** Filing Difference */
@@ -110679,6 +111158,73 @@ export interface operations {
             };
         };
     };
+    modules_payroll_closing_api_salary_close_revisions: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosingRevisionListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_payroll_closing_api_salary_close_status: {
         parameters: {
             query: {
@@ -110766,6 +111312,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClosingReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_closing_api_salary_close_training_options: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosingTrainingOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_closing_api_salary_close_waiver_candidates: {
+        parameters: {
+            query: {
+                month: string;
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosingWaiverCandidatesOut"];
                 };
             };
             /** @description Unauthorized */
@@ -111453,6 +112134,73 @@ export interface operations {
             };
         };
     };
+    modules_payroll_commissions_api_profit_commission_person_options: {
+        parameters: {
+            query?: {
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionPersonOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_payroll_api_payroll_commissions_pm_losses: {
         parameters: {
             query?: {
@@ -111945,6 +112693,150 @@ export interface operations {
             };
         };
     };
+    modules_payroll_commissions_api_parse_profit_commission_assessments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionAssessmentsParseOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_commissions_api_profit_commission_assessments_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_payroll_commissions_api_confirm_profit_commissions: {
         parameters: {
             query?: never;
@@ -112028,6 +112920,152 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CommissionCostUpload"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionCostReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_commissions_api_profit_commission_cost_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_commissions_api_upload_profit_commission_costs_excel: {
+        parameters: {
+            query: {
+                idempotency_key: string;
+            };
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
             };
         };
         responses: {
@@ -113168,6 +114206,74 @@ export interface operations {
             };
         };
     };
+    modules_payroll_coverage_api_coverage_person_options: {
+        parameters: {
+            query: {
+                kind: "FUND" | "LIABILITY";
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoveragePersonOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_payroll_coverage_api_coverage_precheck: {
         parameters: {
             query: {
@@ -113641,6 +114747,7 @@ export interface operations {
                 kind: "FUND" | "LIABILITY";
                 month: string;
                 person_id?: number | null;
+                search?: string;
                 offset?: number;
                 limit?: number;
             };

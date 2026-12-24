@@ -44,6 +44,10 @@ class IncidentUpload(s.CoverageIncidentIn):
     file: str = Field(min_length=1, max_length=500)
 
 
+class CoveragePersonOptionsIn(s.CoverageKindIn):
+    keyword: str = Field(default="", max_length=100)
+
+
 NORMAL = {
     "generate": (s.CoverageGenerateIn, "按已预检主库事实生成保障待办"),
     "config": (s.CoverageRuleConfigIn, "保存并发布公积金或雇主责任险月度办理规则配置"),
@@ -66,6 +70,14 @@ SPECS = (
         s.CoverageQuery,
         paged_output(s.CoverageWorkspaceOut),
         "按月查询保障档案、费用、待办及预警",
+        "read",
+    ),
+    _spec(
+        read_spec,
+        "person-options",
+        CoveragePersonOptionsIn,
+        s.CoveragePersonOptionsOut,
+        "按姓名或工号搜索保障可选员工",
         "read",
     ),
     _spec(
@@ -151,6 +163,8 @@ def cli_read(actor, command_id, params):
     from . import services
 
     data = _data(command_id, params)
+    if command_id == PREFIX + "person-options":
+        return services.coverage.person_options(actor, **data)
     if command_id == PREFIX + "precheck":
         return services.coverage.precheck(actor, **data)
     if command_id == PREFIX + "workspace":

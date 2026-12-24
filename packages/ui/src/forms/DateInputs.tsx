@@ -33,3 +33,11 @@ export function DateInput({ value, onChange, placeholder = "请选择日期", ..
     value={value ? dayjs(value) : null}
     onChange={date => onChange?.(date?.format("YYYY-MM-DD") ?? null)} />;
 }
+
+/** Month values stay YYYY-MM, never converted through a UTC timestamp. */
+export function MonthInput({ value, onChange, placeholder = "请选择月份", ...props }: DateInputProps) {
+  const parsed = value && /^\d{4}-\d{2}$/.test(value) ? dayjs(`${value}-01`) : null;
+  return <DatePicker {...props} picker="month" format="YYYY-MM" placeholder={placeholder}
+    value={parsed && parsed.isValid() ? parsed : null}
+    onChange={date => onChange?.(date?.format("YYYY-MM") ?? null)} />;
+}

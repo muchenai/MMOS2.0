@@ -8,7 +8,8 @@ from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
 from erp_server.cli_helpers import facts_digest
-from modules.iam.services import authorization_read_scope
+from modules.hr.models import Person
+from modules.iam.services import authorization_read_scope, user_display_names
 
 from ..models import (
     MonthlyPayrollDraft,
@@ -125,9 +126,10 @@ class FilingGroup:
     people: set = field(default_factory=set)
     total: Decimal = Decimal(0)
 
-    def add_problem(self, pid, error):
+    def add_problem(self, pid, error, *, label=None):
         self.people.add(pid)
-        self.issues.append(f"人员 #{pid}：{error}")
+        prefix = label or f"人员 #{pid}"
+        self.issues.append(f"{prefix}：{error}")
 
     def digest(self):
         return facts_digest(
@@ -180,6 +182,28 @@ def collect(start, permitted, *, edit=None, compensate=None):
         if wages and any(permitted & ids for ids in wages.values())
         else {}
     )
+    missing_pids = sorted(set(versions.keys()) - set(sources.keys()))
+    missing_people = (
+        {
+            p["pk"]: p
+            for p in Person.objects.filter(pk__in=missing_pids).values("pk", "name", "employee_no")
+        }
+        if missing_pids
+        else {}
+    )
+
+    def _person_label(pid, src):
+        if src:
+            name = (src.get("name") or "").strip()
+            emp_no = (src.get("employee_no") or "").strip()
+        else:
+            info = missing_people.get(pid) or {}
+            name = (info.get("name") or "").strip()
+            emp_no = (info.get("employee_no") or "").strip()
+        if name and emp_no:
+            return f"{name}（{emp_no}）"
+        return name or emp_no or f"人员 #{pid}"
+
     for pid in sorted(sources.keys() | versions.keys()):
         src = sources.get(pid)
         version = versions.get(pid)
@@ -244,10 +268,14 @@ def collect(start, permitted, *, edit=None, compensate=None):
                     )
                 if Decimal(src["aq"]) > 0:
                     affected.add((src["entity_id"], "一次性补偿"))
+            person_label = _person_label(pid, src)
             for key in sorted(affected, key=str):
                 if key[0] in permitted:
-                    groups.setdefault(key, FilingGroup(*key)).add_problem(pid, "、".join(errors))
+                    groups.setdefault(key, FilingGroup(*key)).add_problem(
+                        pid, "、".join(errors), label=person_label
+                    )
             continue
+        person_label = _person_label(pid, src)
         for part in parts:
             entity = part["entity_id"]
             if entity not in permitted:
@@ -260,7 +288,7 @@ def collect(start, permitted, *, edit=None, compensate=None):
             if part["tax_type"] == "工资薪金":
                 data, refs, problems = deductions[pid, entity]
                 for problem in problems:
-                    group.add_problem(pid, problem)
+                    group.add_problem(pid, problem, label=person_label)
             group.rows.append((src, version, part, data, refs))
     for group in groups.values():
         if len(group.rows) > 65535:
@@ -298,9 +326,11 @@ def ledger(actor, month):
     visible = {row["person_id"]: row for row in items if row["version"]}
     for row in items:
         row["history"] = []
-    for version in TaxFilingVersion.objects.filter(month=start, person_id__in=visible).order_by(
-        "-version"
-    ):
+    history_versions = list(
+        TaxFilingVersion.objects.filter(month=start, person_id__in=visible).order_by("-version")
+    )
+    confirmer_names = user_display_names({v.confirmed_by_id for v in history_versions})
+    for version in history_versions:
         row = visible[version.person_id]
         if version.version > row["version"] or any(
             p["entity_id"] not in edit for p in all_parts(version)
@@ -310,6 +340,7 @@ def ledger(actor, month):
             {
                 "version": version.version,
                 "confirmed_by_id": version.confirmed_by_id,
+                "confirmed_by_name": confirmer_names.get(version.confirmed_by_id, ""),
                 "confirmed_at": version.confirmed_at,
                 "au": str(version.taxable),
                 "aq": str(version.compensation_base),

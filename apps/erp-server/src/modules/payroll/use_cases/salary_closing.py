@@ -29,8 +29,16 @@ from .close_attribution import allocations, prepare_entity_context
 from .close_costs import auxiliary_inputs, cost_and_claim, reserve_training
 from .close_crypto import fingerprint, freeze_identity, identity_fingerprint, thaw_identity
 from .monthly_adjustments import draft_month, touch_draft, writable_draft
-from .monthly_salary_trial import _build_trial_rows, _month_queries, taxable_wages_for_people
-from .monthly_source_releases import published_people, source_read_scope
+from .monthly_salary_trial import (
+    _build_trial_rows,
+    _month_queries,
+    humanize_salary_issue,
+    taxable_wages_for_people,
+)
+from .monthly_source_releases import (
+    published_people_diagnostics,
+    source_read_scope,
+)
 from .payroll_access import (
     PERM_MONTHLY_SALARY_TRIAL,
     require_any_payroll_permission,
@@ -140,6 +148,48 @@ def _version(draft):
     return (
         draft.closed_versions.order_by("-version").values_list("version", flat=True).first() or 0
     ) + 1
+
+
+def salary_month_calendar_lock_status(month) -> tuple[bool, str]:
+    """检查工资月是否已归档/锁定，供工作日历法定带薪假（N）只读门禁使用。"""
+    start = draft_month(month)
+    draft = MonthlyPayrollDraft.objects.filter(cycle__month=start).first()
+    if draft is not None and draft.state == MonthlyPayrollDraft.State.LOCKED:
+        return True, "该月份月薪已归档锁定，法定带薪假配置保持只读"
+    last_close = (
+        PayrollCloseVersion.objects.filter(month=start)
+        .select_related("draft", "calculation")
+        .order_by("-version")
+        .first()
+    )
+    if (
+        last_close is not None
+        and is_active_close(last_close)
+        and last_close.pk in _archived_approval_refs([last_close])
+    ):
+        return True, "该月份月薪已归档锁定，法定带薪假配置保持只读"
+    return False, ""
+
+
+def invalidate_unarchived_salary_for_calendar(month) -> bool:
+    """日历或法定带薪假（N）更新后，拦截已归档月份并让未归档月薪试算/核对按最新日历重算。"""
+    from ..models import PayrollAttendanceCycle
+
+    start = draft_month(month)
+    draft = MonthlyPayrollDraft.objects.select_for_update().filter(cycle__month=start).first()
+    locked, reason = salary_month_calendar_lock_status(start)
+    if locked:
+        raise HttpError(409, reason)
+    if draft is not None:
+        if draft.state == MonthlyPayrollDraft.State.CALCULATED:
+            touch_draft(draft)
+        else:
+            draft.revision += 1
+            draft.save(update_fields=("revision",))
+        return True
+    return PayrollAttendanceCycle.objects.filter(
+        month=start, status="SEALED", sealed_at__isnull=False
+    ).exists()
 
 
 def is_active_close(close):
@@ -379,6 +429,169 @@ def close_dashboard(actor, *, month):
     }
 
 
+_CLOSE_COLUMN_LABELS = {
+    "N": "法定计薪日",
+    "O": "计薪天数",
+    "P": "加班天数",
+    "Q": "带薪年假",
+    "AA": "实际底薪",
+    "AB": "实际能力补贴",
+    "AC": "实际管理补贴",
+    "AD": "加班工资",
+    "AE": "带薪工资",
+    "AF": "出勤绩效",
+    "AG": "其他发放",
+    "AH": "项目利润提成",
+    "AI": "职能绩效",
+    "AJ": "内推奖励",
+    "AK": "专项补贴",
+    "AL": "通勤补贴",
+    "AM": "待岗补贴",
+    "AN": "稳岗补贴",
+    "AO": "培训补贴",
+    "AP": "见习补贴",
+    "AQ": "离职赔偿金",
+    "AR": "补发金额",
+    "AS": "补发应报税金额",
+    "AT": "扣款金额",
+    "AU": "报税工资",
+    "AV": "个人所得税",
+    "AW": "养老保险",
+    "AX": "医疗保险",
+    "AY": "失业保险",
+    "AZ": "公积金",
+    "BA": "代扣小计",
+    "BB": "实发工资",
+}
+
+_REVISION_ACTION_LABELS = {
+    "COLLECT": "同步补贴与培训数据",
+    "PREPARE": "执行算薪核对",
+    "TAX_WAIVER": "登记/撤销免扣个税",
+    "APPROVAL_LINK": "关联飞书审批单",
+    "LOCK": "归档锁定",
+    "REOPEN": "开启更正重算",
+    "payroll.monthly_adjustment.revised": "手工薪资调整",
+    "payroll.arrears.imported": "导入补发表",
+    "TAX_FILING_CONFIRMED": "确认报税分项",
+    "STATUTORY_CONFIRM": "确认个税/公积金导入批次",
+    "STATUTORY_CORRECT_TAX": "更正个税导入批次",
+}
+
+
+def closing_revisions(actor, *, month):
+    """返回指定工资月的修改与操作记录列表，供「修改次数」查看入口展示。"""
+    from modules.hr.models import Person
+    from modules.iam.services import user_display_names
+
+    require_payroll_permission(actor, PERM_MONTHLY_SALARY_TRIAL)
+    start = draft_month(month)
+    draft = MonthlyPayrollDraft.objects.filter(cycle__month=start).first()
+    if not draft:
+        return {"month": start.strftime("%Y-%m"), "revision": 0, "items": []}
+    actions = list(
+        PayrollCloseAction.objects.filter(draft=draft).order_by("-created_at", "-pk")[:100]
+    )
+    audits = list(
+        PayrollSensitiveAuditLog.objects.filter(detail_json__draft_id=draft.pk)
+        .exclude(action__startswith="salary_close.")
+        .order_by("-created_at", "-pk")[:100]
+    )
+    actor_ids = {a.actor_id for a in actions if a.actor_id} | {
+        a.actor_id for a in audits if a.actor_id
+    }
+    person_ids = {a.person_id for a in audits if a.person_id}
+    actor_names = user_display_names(actor_ids)
+    person_map = (
+        {
+            p["pk"]: p
+            for p in Person.objects.filter(pk__in=person_ids).values("pk", "name", "employee_no")
+        }
+        if person_ids
+        else {}
+    )
+    entries = []
+    for a in actions:
+        entries.append(
+            {
+                "id": f"close:{a.pk}",
+                "action": a.action,
+                "action_label": _REVISION_ACTION_LABELS.get(a.action, a.action),
+                "actor_name": actor_names.get(a.actor_id, "") or "系统用户",
+                "target": "",
+                "reason": a.reason or "",
+                "evidence_ref": a.evidence_ref or "",
+                "created_at": a.created_at,
+            }
+        )
+    for log in audits:
+        pinfo = person_map.get(log.person_id) if log.person_id else None
+        target = (
+            f"{pinfo['name']}（{pinfo['employee_no']}）"
+            if pinfo and pinfo.get("employee_no")
+            else (pinfo["name"] if pinfo else "")
+        )
+        entries.append(
+            {
+                "id": f"audit:{log.pk}",
+                "action": log.action,
+                "action_label": _REVISION_ACTION_LABELS.get(log.action, log.action),
+                "actor_name": actor_names.get(log.actor_id, "") or "系统用户",
+                "target": target,
+                "reason": "",
+                "evidence_ref": "",
+                "created_at": log.created_at,
+            }
+        )
+    entries.sort(key=lambda item: item["created_at"], reverse=True)
+    return {"month": start.strftime("%Y-%m"), "revision": draft.revision, "items": entries[:100]}
+
+
+def closing_waiver_candidates(actor, *, month, keyword=""):
+    """按姓名或员工编号检索本月可登记免扣个税的员工候选清单。"""
+    from django.db.models import Q
+
+    require_payroll_permission(actor, WAIVE)
+    start = draft_month(month)
+    cycle, _, people, _ = _month_queries(start)
+    if not cycle:
+        return {"month": start.strftime("%Y-%m"), "items": []}
+    q = (keyword or "").strip()
+    if q:
+        people = people.filter(Q(name__icontains=q) | Q(employee_no__icontains=q))
+    selected = list(people.order_by("employee_no", "pk")[:100])
+    draft = MonthlyPayrollDraft.objects.filter(cycle=cycle).first()
+    active_waivers: set[int] = set()
+    if draft and selected:
+        for w in (
+            PayrollTaxWaiver.objects.filter(draft=draft, person_id__in=[p.pk for p in selected])
+            .order_by("person_id", "-pk")
+            .distinct("person_id")
+        ):
+            if w.active:
+                active_waivers.add(w.person_id)
+    return {
+        "month": start.strftime("%Y-%m"),
+        "items": [
+            {
+                "person_id": p.pk,
+                "name": p.name,
+                "employee_no": p.employee_no or "",
+                "currently_waived": p.pk in active_waivers,
+            }
+            for p in selected
+        ],
+    }
+
+
+def _person_tag(name: str, employee_no: str, pid: int) -> str:
+    n = (name or "").strip()
+    e = (employee_no or "").strip()
+    if n and e:
+        return f"{n}（{e}）"
+    return n or e or f"人员 #{pid}"
+
+
 @sensitive_variables()
 def _assemble(draft, *, lock=False):
     if lock:
@@ -391,9 +604,10 @@ def _assemble(draft, *, lock=False):
     start = draft.cycle.month
     mt = start.strftime("%Y-%m")
     cycle, versions, people, end = _month_queries(start)
-    claimed, complete = published_people(start)
-    if not cycle or not complete:
-        raise HttpError(409, "考勤或其他算薪数据不全，请补齐后重新核对")
+    claimed, missing_sources = published_people_diagnostics(start)
+    if not cycle or missing_sources:
+        missing_list = ([] if cycle else ["本月考勤尚未确认锁定"]) + missing_sources
+        raise HttpError(409, f"算薪前置数据不全，请补齐后重新核对：{'；'.join(missing_list)}")
     roster = list(people.order_by("pk"))
     ids = [p.pk for p in roster]
     if not ids or claimed - set(ids):
@@ -417,6 +631,7 @@ def _assemble(draft, *, lock=False):
     private = {}
     totals = {k: Decimal(0) for k in ("AU", "AS", "BA", "BB")}
     people_by_id = {p.pk: p for p in roster}
+    row_blockers: list[str] = []
     for offset in range(0, len(roster), 100):
         for item in _build_trial_rows(
             cycle, versions, roster[offset : offset + 100], start, end, offset=offset
@@ -426,32 +641,54 @@ def _assemble(draft, *, lock=False):
             info = hrdata.get(pid)
             identity = docs.get(pid)
             cols = dict(item["columns"])
-            if (
-                not info
-                or not identity
-                or not info["employee_no"]
-                or not info["account_id"]
-                or not (info["bank_name"] or "").strip()
-                or not validate_card(info["bank_number"], info["bank_last4"])
-                or info["employee_no"] != item["employee_no"]
-                or info["name"] != item["name"]
-            ):
-                raise HttpError(409, f"人员 #{pid} 身份、员工编号或已核发薪卡不完整")
+            plabel = _person_tag(item["name"], item["employee_no"], pid)
+            missing_profile_parts = []
+            if not info:
+                missing_profile_parts.append("人事基础档案")
+            else:
+                if not info["employee_no"] or info["employee_no"] != item["employee_no"]:
+                    missing_profile_parts.append("员工编号")
+                if info["name"] != item["name"]:
+                    missing_profile_parts.append("员工姓名不一致")
+                if (
+                    not info["account_id"]
+                    or not (info["bank_name"] or "").strip()
+                    or not validate_card(info["bank_number"], info["bank_last4"])
+                ):
+                    missing_profile_parts.append("已核发薪银行卡")
+            if not identity:
+                missing_profile_parts.append("身份证件信息")
+            if missing_profile_parts:
+                row_blockers.append(f"{plabel}缺少{'、'.join(missing_profile_parts)}")
+                continue
             document = decrypt_id_number(identity)
             if (
                 not ID_CARD_PATTERN.fullmatch(document)
                 or id_number_digest_for_lookup(document) != identity.id_number_digest
                 or mask_id_number(document) != identity.id_number_masked
             ):
-                raise HttpError(409, f"人员 #{pid} 的证件依据无法核验")
-            if item["missing_columns"] or any(
-                cols[k] is None for k in ("N", "Q", "AU", "AS", "BA", "BB")
-            ):
-                raise HttpError(409, f"人员 #{pid} 的工资资料仍有缺项，请补齐后重新核对")
+                row_blockers.append(f"{plabel}证件信息无法核验")
+                continue
+            missing_cols = list(
+                dict.fromkeys(
+                    [
+                        *item["missing_columns"],
+                        *(k for k in ("N", "Q", "AU", "AS", "BA", "BB") if cols[k] is None),
+                    ]
+                )
+            )
+            if missing_cols:
+                missing_names = [_CLOSE_COLUMN_LABELS.get(c, c) for c in missing_cols[:6]]
+                extra_issue = (
+                    f"（{humanize_salary_issue(item['issues'][0])}）" if item["issues"] else ""
+                )
+                row_blockers.append(f"{plabel}缺少{'、'.join(missing_names)}{extra_issue}")
+                continue
             if Decimal(cols["BB"]) < 0 or Decimal(cols["AU"]) - Decimal(cols["AS"]) - Decimal(
                 cols["BA"]
             ) != Decimal(cols["BB"]):
-                raise HttpError(409, "有员工实发工资为负或金额核对不一致")
+                row_blockers.append(f"{plabel}实发工资为负或金额核对不一致")
+                continue
             fee_months = {**fee_periods[pid], "social": item["source_refs"]["social_fee_month"]}
             if "tax_fee_month" in item["source_refs"]:
                 fee_months["tax"] = item["source_refs"]["tax_fee_month"]
@@ -460,7 +697,10 @@ def _assemble(draft, *, lock=False):
             splits = allocations(item, p, start, ctx)
             bank = splits["BANK"]
             if len(bank) != 1 or Decimal(bank[0]["columns"]["BB"]) != Decimal(cols["BB"]):
-                raise HttpError(409, f"人员 #{pid} 的发薪主体不唯一或金额与实发不一致")
+                row_blockers.append(f"{plabel}发薪主体不唯一或金额与实发不一致")
+                continue
+            if row_blockers:
+                continue
             tax = splits["TAX"]
             bank_label = (info["bank_name"] or "").strip()
             branch_label = (info["branch_name"] or "").strip()
@@ -530,6 +770,10 @@ def _assemble(draft, *, lock=False):
             private[pid] = (info["bank_number"], document, info["phone"])
             for k in totals:
                 totals[k] += Decimal(cols[k])
+    if row_blockers:
+        shown = "；".join(row_blockers[:5])
+        suffix = f" 等共 {len(row_blockers)} 人" if len(row_blockers) > 5 else ""
+        raise HttpError(409, f"以下员工算薪资料不完整，请补齐后重新核对：{shown}{suffix}")
     from .close_notice_preflight import require_reconciled_benefits
 
     require_reconciled_benefits(start, rows)
@@ -1284,22 +1528,28 @@ def set_tax_waiver(
             raise HttpError(409, "没有生效的个税豁免可撤销")
         au = previous.taxable  # 撤销绝不要求本次 AU 仍等于旧版，亦不动真实税单。
         filing_id = previous.filing_version_id
-    elif (
-        au is None
-        or (
-            filing
-            and (
-                not filing["valid"]
-                or sum(p["amount"] for p in filing["parts"]) != au
-                or active_results([filing_id])
-            )
+    else:
+        has_tax_slip = (
+            bool(filing and active_results([filing_id]))
+            or PayrollStatutoryPosting.objects.filter(
+                salary_month=start, person_id=person_id, kind="TAX"
+            ).exists()
+            or PayrollTaxSegmentPosting.objects.filter(
+                salary_month=start, person_id=person_id
+            ).exists()
         )
-        or PayrollStatutoryPosting.objects.filter(
-            salary_month=start, person_id=person_id, kind="TAX"
-        ).exists()
-        or PayrollTaxSegmentPosting.objects.filter(salary_month=start, person_id=person_id).exists()
-    ):
-        raise HttpError(409, "报税工资未核定或已有税单，不能以豁免覆盖")
+        if has_tax_slip:
+            raise HttpError(409, "该员工本月已导入并确认个税税单，无法登记免扣个税覆盖已有税单")
+        if au is None:
+            raise HttpError(
+                409,
+                "该员工本月尚未算出报税工资（或不在本月算薪名单内），请先完善月薪试算后再登记免扣个税",
+            )
+        if filing and (not filing["valid"] or sum(p["amount"] for p in filing["parts"]) != au):
+            raise HttpError(
+                409,
+                "该员工的报税分项已变更或与当前报税工资不一致，请先在「报税准备」重新核对后再登记免扣个税",
+            )
     w = PayrollTaxWaiver.objects.create(
         draft=draft,
         person_id=person_id,

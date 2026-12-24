@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Descriptions, Form, Input, Modal, Select, Space, Typography } from 'antd';
+import { Alert, Button, Col, Descriptions, Form, Input, Modal, Row, Select, Space, Typography } from 'antd';
 import { ApiError } from '../../projects/api';
 import { usePayrollCommand, type OnPayrollDenied } from '../monthlyTrialRequests';
 import { filingApi, type FilingPart, type FilingRow, type Ledger } from './api';
@@ -65,7 +65,9 @@ export function FilingEditor({ row, ledger, close, reload, onDenied }: Props) {
   const checked = validateParts(drafts, ledger);
   const difference = typeof checked !== 'string' && au !== null && separate !== null ? checked.sum + separate - au : null;
   function validationError() {
-    if (au === null || aq === null) return '请核对报税工资和离职赔偿金';
+    if (row.au == null || row.au === '') return '当前报税工资尚未生成，请先完善月薪试算后再确认申报';
+    if (au === null) return '当前报税工资金额异常，请先在月薪试算中核对';
+    if (aq === null) return '离职赔偿金数据缺失或异常，请先在月薪试算中核对';
     if (!ledger.document_types.includes(documentType)) return '请选择证件类型';
     if (separate === null || separate > aq) return '请确认单报金额，范围为 0 至离职赔偿金，最多两位小数';
     if (typeof checked === 'string') return checked;
@@ -95,49 +97,66 @@ export function FilingEditor({ row, ledger, close, reload, onDenied }: Props) {
     const next = cents(value);
     if (drafts.length === 1 && au !== null && next !== null && next <= au) update(0, { amount: money(au - next) });
   }
-  return <Modal open width={860} title={`${row.version ? '更正申报' : '确认申报'} · ${row.name} · ${row.employee_no}`}
+  return <Modal open width={960} title={`${row.version ? '更正申报' : '确认申报'} · ${row.name} · ${row.employee_no}`}
     okText="确认申报" cancelText="返回" confirmLoading={write.pending} okButtonProps={{ disabled: !!error || conflict }}
+    styles={{ body: { maxHeight: '72vh', overflowY: 'auto' } }}
     onOk={submit} onCancel={() => { if (!write.pending) close(); }}>
-    <Descriptions size="small" items={[
+    <Descriptions size="small" style={{ marginBottom: 12 }} items={[
       { key: 'month', label: '归属月', children: ledger.month },
-      { key: 'au', label: '报税工资', children: row.au ?? '—' },
+      { key: 'au', label: '报税工资', children: row.au ?? '尚未生成（请先完善月薪试算）' },
       { key: 'aq', label: '离职赔偿金', children: row.aq },
     ]} />
     <Form layout="vertical" disabled={write.pending || conflict} onChange={write.reset}>
-      <Space wrap align="start">
-        <Form.Item required label="证件类型"><Select aria-label="证件类型" style={{ width: 240 }}
-          options={choices(ledger.document_types)} value={documentType || undefined} onChange={setDocumentType} /></Form.Item>
-        {needsConfirmation && <Form.Item required label="单报金额"><Input aria-label="单报金额" inputMode="decimal" maxLength={15}
-          value={compensation} onChange={e => changeCompensation(e.target.value)} /></Form.Item>}
-        {needsConfirmation && drafts.length === 1 && <Form.Item label=" ">
-          <Space><Button onClick={() => changeCompensation('0.00')}>确认零元</Button>
-            <Button onClick={() => changeCompensation(row.aq)}>全额单报</Button></Space>
-        </Form.Item>}
-      </Space>
-      {drafts.map((part, index) => <Space wrap key={index} align="start">
-        <Form.Item required label="报税主体"><Select aria-label={`报税主体 ${index + 1}`} style={{ width: 172 }}
-          options={entities.map(e => ({ value: e.id, label: e.name }))} value={part.entity_id}
-          onChange={(entity_id: number) => update(index, { entity_id })} /></Form.Item>
-        <Form.Item required label="收入类型"><Select aria-label={`收入类型 ${index + 1}`} style={{ width: 135 }}
-          options={choices(ordinary)} value={part.tax_type} onChange={(tax_type: FilingPart['tax_type']) => update(index, { tax_type, project: '' })} /></Form.Item>
-        <Form.Item required={!!part.tax_type && part.tax_type !== '工资薪金'} label="所得项目">
-          <Select aria-label={`所得项目 ${index + 1}`} style={{ width: 210 }} disabled={!part.tax_type || part.tax_type === '工资薪金' || write.pending || conflict}
-            value={part.project || undefined} options={choices(ledger.projects[part.tax_type ?? ''] ?? [])} onChange={(project: string) => update(index, { project })} />
-        </Form.Item>
-        <Form.Item required label="普通收入"><Input aria-label={`普通收入 ${index + 1}`} inputMode="decimal" maxLength={15}
-          style={{ width: 145 }} value={part.amount} onChange={e => update(index, { amount: e.target.value })} /></Form.Item>
-        {drafts.length > 1 && <Form.Item label=" "><Button danger aria-label={`删除分项 ${index + 1}`} onClick={() => {
-          setDrafts(drafts.filter((_, i) => i !== index)); setSourceIndex(-1);
-        }}>删除</Button></Form.Item>}
-      </Space>)}
-      <Space wrap>
+      <Row gutter={12} align="bottom">
+        <Col xs={24} sm={10}>
+          <Form.Item required label="证件类型"><Select aria-label="证件类型" style={{ width: '100%' }}
+            options={choices(ledger.document_types)} value={documentType || undefined} onChange={setDocumentType} /></Form.Item>
+        </Col>
+        {needsConfirmation && <Col xs={24} sm={7}>
+          <Form.Item required label="单报金额"><Input aria-label="单报金额" inputMode="decimal" maxLength={15}
+            value={compensation} onChange={e => changeCompensation(e.target.value)} /></Form.Item>
+        </Col>}
+        {needsConfirmation && drafts.length === 1 && <Col xs={24} sm={7}>
+          <Form.Item label=" ">
+            <Space><Button onClick={() => changeCompensation('0.00')}>确认零元</Button>
+              <Button onClick={() => changeCompensation(row.aq)}>全额单报</Button></Space>
+          </Form.Item>
+        </Col>}
+      </Row>
+      {drafts.map((part, index) => <Row gutter={12} align="bottom" key={index}>
+        <Col xs={24} sm={6}>
+          <Form.Item required label="报税主体"><Select aria-label={`报税主体 ${index + 1}`} style={{ width: '100%' }}
+            options={entities.map(e => ({ value: e.id, label: e.name }))} value={part.entity_id}
+            onChange={(entity_id: number) => update(index, { entity_id })} /></Form.Item>
+        </Col>
+        <Col xs={24} sm={4}>
+          <Form.Item required label="收入类型"><Select aria-label={`收入类型 ${index + 1}`} style={{ width: '100%' }}
+            options={choices(ordinary)} value={part.tax_type} onChange={(tax_type: FilingPart['tax_type']) => update(index, { tax_type, project: '' })} /></Form.Item>
+        </Col>
+        <Col xs={24} sm={7}>
+          <Form.Item required={!!part.tax_type && part.tax_type !== '工资薪金'} label="所得项目">
+            <Select aria-label={`所得项目 ${index + 1}`} style={{ width: '100%' }} disabled={!part.tax_type || part.tax_type === '工资薪金' || write.pending || conflict}
+              value={part.project || undefined} options={choices(ledger.projects[part.tax_type ?? ''] ?? [])} onChange={(project: string) => update(index, { project })} />
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={drafts.length > 1 ? 5 : 7}>
+          <Form.Item required label="普通收入"><Input aria-label={`普通收入 ${index + 1}`} inputMode="decimal" maxLength={15}
+            style={{ width: '100%' }} value={part.amount} onChange={e => update(index, { amount: e.target.value })} /></Form.Item>
+        </Col>
+        {drafts.length > 1 && <Col xs={24} sm={2}>
+          <Form.Item label=" "><Button danger aria-label={`删除分项 ${index + 1}`} onClick={() => {
+            setDrafts(drafts.filter((_, i) => i !== index)); setSourceIndex(-1);
+          }}>删除</Button></Form.Item>
+        </Col>}
+      </Row>)}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 16 }}>
         <Button disabled={drafts.length >= 100 || write.pending || conflict} onClick={() => {
           setDrafts([...drafts, { entity_id: row.entity_id ?? undefined, project: '', amount: '' }]);
           setSourceIndex(-1);
         }}>新增分项</Button>
         {typeof checked !== 'string' && <Typography.Text>普通收入合计 {money(checked.sum)}</Typography.Text>}
         {difference !== null && <Typography.Text type={difference === 0n ? 'success' : 'danger'}>整月差额 {money(difference)}</Typography.Text>}
-      </Space>
+      </div>
       {separate !== null && separate > 0n && drafts.length > 1 && <Form.Item required label="单报扣减分项">
         <Select aria-label="单报扣减分项" value={source >= 0 ? source : undefined} onChange={setSourceIndex}
           options={drafts.map((part, i) => ({
@@ -148,7 +167,7 @@ export function FilingEditor({ row, ledger, close, reload, onDenied }: Props) {
         <Input.TextArea aria-label={row.version ? '更正原因' : '备注'} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />
       </Form.Item>
     </Form>
-    {error && <Alert showIcon type="warning" title={error} />}
+    {error && <Alert showIcon type="warning" title={`当前不可提交确认申报：${error}`} />}
     {write.error && <Alert showIcon type="error" title={write.error.message} action={conflict && <Button onClick={reload}>读取最新资料</Button>} />}
   </Modal>;
 }

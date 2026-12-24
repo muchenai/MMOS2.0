@@ -44,12 +44,40 @@ def precheck(actor, kind):
     authorize(actor, kind, "generate")
     day = current_day()
     cfg = policy(kind, day)
-    rows, issues, _ = plan(kind, day, cfg)
+    rows, issues, facts = plan(kind, day, cfg)
+    digest = signature([cfg, day, rows, issues])
+    person_ids = {r["person_id"] for r in rows if r.get("person_id")} | {
+        i["person_id"] for i in issues if i.get("person_id")
+    }
+    entity_ids = {r["entity_id"] for r in rows if r.get("entity_id")} | {
+        i["entity_id"] for i in issues if i.get("entity_id")
+    }
+    entity_labels = (
+        {
+            str(eid): name
+            for eid, name in PayrollEntity.objects.filter(pk__in=entity_ids).values_list(
+                "pk", "name"
+            )
+        }
+        if entity_ids
+        else {}
+    )
+    person_labels = {}
+    for pid in person_ids:
+        fact = facts.get(pid) or {}
+        name = (fact.get("name") or "").strip()
+        emp_no = (fact.get("employee_no") or "").strip()
+        if name and emp_no:
+            person_labels[str(pid)] = f"{name} · {emp_no}"
+        elif name or emp_no:
+            person_labels[str(pid)] = name or emp_no
     return {
         "day": day,
-        "digest": signature([cfg, day, rows, issues]),
+        "digest": digest,
         "rows": rows,
         "issues": issues,
+        "person_labels": person_labels,
+        "entity_labels": entity_labels,
     }
 
 

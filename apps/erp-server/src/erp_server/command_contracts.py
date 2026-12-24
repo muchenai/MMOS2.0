@@ -227,6 +227,7 @@ SCOPE_LABELS: dict[str, str] = {
     "payroll:profit-commissions:manage": "核对项目成本底表与项目利润提成试算",
     "payroll:profit-commissions:confirm": "确认项目利润提成过账、绩效补充发布并结转",
     "payroll:profit-commissions:export": "读取标准项目利润提成导出（受限）",
+    "payroll:profit-commissions:template": "下载项目利润提成成本与绩效模板（受限）",
     "payroll:funding:read": "读取独立备资预估（受限）",
     "payroll:funding:generate": "生成备资快照",
     "payroll:funding:export": "导出备资快照",

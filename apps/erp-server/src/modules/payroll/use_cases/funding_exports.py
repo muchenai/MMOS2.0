@@ -299,7 +299,7 @@ def _approval_summary(wb, current, prior):
     grouped = bank_groups(current["rows"])
     groups = [
         ("company", "全公司", current["rows"]),
-        *((k, rs[0].get("entity_name") or "主体待核", rs) for k, rs in grouped.items()),
+        *((k, rs[0].get("entity_name") or "发薪主体待核对", rs) for k, rs in grouped.items()),
     ]
     last = formal_groups(prior)
     for k, ref in last.items():

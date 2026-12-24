@@ -41,6 +41,6 @@ export const pearlBlueTokens = {
     surfaceShadow: "inset 0 1px 0 #FFFFFF, 0 8px 28px rgba(64, 115, 183, 0.07)",
     titleMarker: "linear-gradient(180deg, #3070F0, #4ACFE8)",
   },
-  layout: { sidebar: 240, sidebarCollapsed: 72, header: 64 },
+  layout: { sidebar: 256, sidebarCollapsed: 72, header: 64 },
   font: '"Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif',
 } as const;

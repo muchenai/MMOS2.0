@@ -4,7 +4,8 @@ import { result } from '../../projects/api';
 
 const base = '/api/v1/payroll/tax-filings' as const;
 type Schema = components['schemas'];
-export type FilingRow = Schema['FilingRow'];
+export type FilingHistoryItem = Schema['FilingRow']['history'][number] & { confirmed_by_name?: string };
+export type FilingRow = Omit<Schema['FilingRow'], 'history'> & { history: FilingHistoryItem[] };
 export type FilingPart = Schema['FilingPart'];
 export type FilingFile = Schema['FilingFile'];
 export type FilingEntity = Schema['FilingEntity'];

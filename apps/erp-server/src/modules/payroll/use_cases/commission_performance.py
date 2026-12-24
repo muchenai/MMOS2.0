@@ -110,9 +110,9 @@ def _assessments(rows):
     for row in rows:
         number, pid = row["employee_no"], row["person_id"]
         if number and (number not in by_number or pid is not None and by_number[number] != pid):
-            raise HttpError(422, "职能考核模板的员工编号无法匹配或与人员 ID 不一致")
+            raise HttpError(422, "所选员工的工号无效或与员工记录不一致，请重新选择员工")
         if not number and not pid:
-            raise HttpError(422, "职能考核行必须有员工编号或人员统一 ID，不能按姓名匹配")
+            raise HttpError(422, "请先选择员工（需包含有效员工编号），暂不支持仅按姓名匹配")
         resolved.append({**row, "person_id": by_number[number] if number else pid})
     return unique(resolved, lambda x: x["person_id"])
 
@@ -157,13 +157,54 @@ def _has_offer(profiles, month):
     )
 
 
+ASSESSMENT_FIELD_LABELS = {
+    "leverage": "经理岗位系数",
+    "base_score": "经理基础达标分",
+    "evidence_score": "经理价值举证分",
+    "base_amount": "绩效基数",
+    "factor": "考核系数",
+    "amount": "绩效金额",
+}
+ASSESSMENT_KIND_LABELS = {
+    "MANAGER": "经理",
+    "STAFF": "专员/主管",
+    "NOT_APPLICABLE": "不适用职能绩效",
+    "PROJECT_ONLY": "仅核对项目提成",
+}
+ASSESSMENT_REQUIRED_FIELDS = {
+    "MANAGER": ("leverage", "base_score", "evidence_score"),
+    "STAFF": ("base_amount", "factor", "amount"),
+    "NOT_APPLICABLE": (),
+    "PROJECT_ONLY": (),
+}
+
+
+def validate_assessment_fields(row):
+    kind = row["kind"]
+    expected = ASSESSMENT_REQUIRED_FIELDS.get(kind, ())
+    expected_set = set(expected)
+    filled = {k for k in ASSESSMENT_FIELD_LABELS if row.get(k) is not None}
+    missing = [ASSESSMENT_FIELD_LABELS[k] for k in expected if k not in filled]
+    extra = [
+        ASSESSMENT_FIELD_LABELS[k] for k in ASSESSMENT_FIELD_LABELS if k in filled - expected_set
+    ]
+    kind_label = ASSESSMENT_KIND_LABELS.get(kind, kind)
+    if missing:
+        raise HttpError(422, f"人员类别为「{kind_label}」时，请补齐必填项：{'、'.join(missing)}")
+    if extra:
+        if not expected:
+            raise HttpError(
+                422, f"人员类别为「{kind_label}」时无需填写绩效数值，请清空：{'、'.join(extra)}"
+            )
+        raise HttpError(
+            422, f"人员类别为「{kind_label}」时请勿填写其他类别栏位：{'、'.join(extra)}"
+        )
+    return filled
+
+
 def _assessment_ai(row, samples, issues):
-    fields = {
-        k
-        for k in ("leverage", "base_score", "evidence_score", "base_amount", "factor", "amount")
-        if row[k] is not None
-    }
-    if row["kind"] == "MANAGER" and fields == {"leverage", "base_score", "evidence_score"}:
+    fields = validate_assessment_fields(row)
+    if row["kind"] == "MANAGER":
         try:
             return manager_performance(
                 positive_manager_totals=samples, **{k: row[k] for k in fields}
@@ -171,16 +212,16 @@ def _assessment_ai(row, samples, issues):
         except ValueError as exc:
             issues.append(f"人员 #{row['person_id']} 职能绩效：{exc}")
             return None
-    if row["kind"] == "STAFF" and fields == {"base_amount", "factor", "amount"}:
+    if row["kind"] == "STAFF":
         value = D(row["base_amount"]) * D(row["factor"])
         if value != D(row["amount"]):
-            raise HttpError(422, "职能专员/主管模板的绩效基数×系数与金额不一致")
+            raise HttpError(422, "专员/主管的「绩效基数 × 考核系数」与「绩效金额」不一致，请核对")
         return value
-    if row["kind"] == "NOT_APPLICABLE" and not fields:
+    if row["kind"] == "NOT_APPLICABLE":
         return ZERO
-    if row["kind"] == "PROJECT_ONLY" and not fields:
+    if row["kind"] == "PROJECT_ONLY":
         return None  # 只核对 AH，不能据此断言 AI 不适用。
-    raise HttpError(422, "职能绩效模板缺项或混用了其他序列的栏位")
+    raise HttpError(422, "人员类别无效，请重新选择")
 
 
 def _check_salary_columns(columns, pid, issues):
@@ -408,7 +449,9 @@ def completed_salary_results(
         if (row["kind"] != "PROJECT_ONLY" and "AI" in columns) or (
             (row["kind"] == "PROJECT_ONLY" or row["no_project_commission"]) and "AH" in columns
         ):
-            raise HttpError(409, f"人员 #{pid} 的目标列已经确认，不能用补充发布覆盖")
+            raise HttpError(
+                409, f"{person.name}（{person.employee_no}）的该项结果已确认，不能用补充发布覆盖"
+            )
         added = {}
         basis = [*prior["basis"], "工资供数补充依据：" + row["basis"]]
         guarantee = prior["guarantee"]

@@ -5,7 +5,7 @@ import { monthlyTrialApi } from './monthlyTrialApi';
 import { trialColumns } from './monthlyTrialColumns';
 import { type OnPayrollDenied, usePayrollRead } from './monthlyTrialRequests';
 
-const states = { NOT_SEALED: '考勤尚未封口', EMPTY: '没有可对账的人员', INCOMPLETE: '有资料待补充或金额不一致', BALANCED: '全月核对一致' };
+const states = { NOT_SEALED: '考勤尚未确认锁定', EMPTY: '没有可对账的人员', INCOMPLETE: '有资料待补充或金额不一致', BALANCED: '全月核对一致' };
 
 export function MonthlyReconciliation({ month, onDenied, onClose }: { month: string; onDenied: OnPayrollDenied; onClose: () => void }) {
   const result = usePayrollRead(useCallback((signal: AbortSignal) => monthlyTrialApi.reconciliation(month, signal), [month]), onDenied);

@@ -57,8 +57,43 @@ COLUMNS = (
 )
 PENDING = (
     "未确认的补贴和税费显示为待补充，不按 0 元计算。核对草稿不会归档。",
-    "名单来自已封口的考勤、本月薪资档案、已确认的数据和手工记录。资料不全时，发薪名单仍可能变化。",
+    "名单来自已确认锁定的考勤、本月薪资档案、已确认的数据和手工记录。资料不全时，发薪名单仍可能变化。",
 )
+
+
+def humanize_salary_issue(message: str) -> str:
+    """将底层算薪公式提示转换为可读的中文业务说明，不暴露枚举或内部字段名。"""
+    text = str(message)
+    replacements = (
+        (
+            "FULL_TIME 须有生效的月薪底薪；请核实末段 p_unit 与人员类型",
+            "全职员工须配置生效中的月薪底薪，请核实薪资档案中的底薪单位与用工类型。",
+        ),
+        (
+            "INTERN 的底薪应为日薪；请核实各段 p_unit 与人员类型",
+            "实习生底薪须按日薪配置，请核实薪资档案中的底薪单位与用工类型。",
+        ),
+        (
+            "kind 必须是 FULL_TIME、INTERN 或 PART_TIME",
+            "员工用工类型待核对（仅支持全职、实习或兼职）。",
+        ),
+    )
+    for raw, friendly in replacements:
+        text = text.replace(raw, friendly)
+    token_replacements = (
+        (r"\bFULL_TIME\b", "全职员工"),
+        (r"\bINTERN\b", "实习生"),
+        (r"\bPART_TIME\b", "兼职员工"),
+        (r"\bp_unit\b", "底薪单位"),
+        (r"\ba_unit\b", "能力补贴单位"),
+        (r"\bm_unit\b", "管理津贴单位"),
+        (r"\bMONTHLY\b", "月薪"),
+        (r"\bDAILY\b", "日薪"),
+    )
+    for pattern, friendly in token_replacements:
+        text = re.sub(pattern, friendly, text)
+    text = text.replace("已封口", "已锁定").replace("未封口", "未锁定").replace("封口", "考勤锁定")
+    return text
 
 
 def _text(value):
@@ -230,7 +265,7 @@ def _trial_row(
         if required > 0 and attendance >= 0:
             values["P"] = max(attendance - required, ZERO)
         else:
-            issues.append("请核对已封口的应出勤和实际出勤天数。")
+            issues.append("请核对已锁定的应出勤和实际出勤天数。")
     supp_leaves = proof.get("leaves") if row is not None and proof and "leaves" in proof else None
     supp_digest = proof["digest"] if supp_leaves is not None else None
     try:
@@ -349,7 +384,7 @@ def _trial_row(
             extra["rate_approval"] = rates.approval_ref(approval)
     except ValueError as exc:
         # 只传预定义业务原因，不返回输入值或原始个人数据。
-        issues.append(str(exc))
+        issues.append(humanize_salary_issue(str(exc)))
     if row is not None and values["Q"] is None:
         issues.append("带薪年假来源未确认，或跨月审批尚未分摊。")
     if row is None and "exception_kind" not in extra:
@@ -557,6 +592,7 @@ def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deduc
                 item["source_refs"]["tax_fee_month"] = proof["split_tax"]["fee_month"]
         if exceptions is not None:
             apply_exceptions(item, proof, exceptions)
+        item["issues"] = [humanize_salary_issue(msg) for msg in item["issues"]]
         item["columns"] = {k: _text(v) for k, v in item["columns"].items()}
         items.append(item)
     return items

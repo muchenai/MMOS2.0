@@ -10,9 +10,12 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
+from modules.hr.models import Person
+
 from ..models import (
     MonthlyPayrollDraft,
     PayrollAttendanceCycle,
+    PayrollEntity,
     PayrollStatutoryBatch,
     PayrollStatutoryFile,
     PayrollStatutoryPosting,
@@ -284,12 +287,21 @@ def review_options(row, context, file_errors, errors):
     return [], []
 
 
-def summary(batch, file_count, row_count):
+def summary(batch, file_count, row_count, *, entity_names=None):
+    entity_name = ""
+    if entity_names is not None:
+        entity_name = entity_names.get(batch.entity_id, "")
+    elif batch.entity_id:
+        entity_name = (
+            PayrollEntity.objects.filter(pk=batch.entity_id).values_list("name", flat=True).first()
+            or ""
+        )
     return {
         "id": batch.pk,
         "salary_month": month_text(batch.salary_month),
         "fee_month": month_text(batch.fee_month),
         "entity_id": batch.entity_id,
+        "entity_name": entity_name,
         "corrects_version": batch.corrects_version,
         "version": batch.version,
         "status": batch.status,
@@ -354,6 +366,19 @@ def batch_detail(user, batch, *, fresh=None):
     visible = manage | confirm
     hints = {h.person_id: h for h in batch.hints.all()}
     active = active_results({h["version"] for r in rows if (h := hint_for(r))})
+    person_ids = {r.person_id for r in rows if r.person_id} | set(hints.keys())
+    emp_nos = (
+        dict(Person.objects.filter(pk__in=person_ids).values_list("pk", "employee_no"))
+        if person_ids
+        else {}
+    )
+    related_entity_ids = {batch.entity_id}
+    for group_map in active.values():
+        for old in group_map.values():
+            related_entity_ids.add(old.file.batch.entity_id)
+    entity_names = dict(
+        PayrollEntity.objects.filter(pk__in=related_entity_ids).values_list("pk", "name")
+    )
     display = []
     add_amounts = Context(prec=28).add
     totals = dict.fromkeys(("tax", "personal_fund", "employer_fund"))
@@ -366,7 +391,7 @@ def batch_detail(user, batch, *, fresh=None):
         candidates = [
             {
                 "person_id": h.person_id,
-                "employee_no": h.employee_no or None,
+                "employee_no": h.employee_no or emp_nos.get(h.person_id) or None,
                 "document_tail": h.document_tail or None,
                 "taxable_wage": amount(h.taxable_wage)
                 if kind_of(row.file.template) == "TAX"
@@ -390,6 +415,7 @@ def batch_detail(user, batch, *, fresh=None):
                 "issue": issue,
                 "original_issue": row.original_issue or None,
                 "person_id": row.person_id,
+                "employee_no": emp_nos.get(row.person_id) or "",
                 "candidates": candidates,
                 "allowed_decisions": decisions,
                 "sealed": row.sealed,
@@ -406,6 +432,7 @@ def batch_detail(user, batch, *, fresh=None):
                     {
                         "batch_id": old.file.batch_id,
                         "entity_id": old.file.batch.entity_id,
+                        "entity_name": entity_names.get(old.file.batch.entity_id, ""),
                         "template": old.file.template,
                         "project": old.income_project,
                         "amount": hint_for(old)["amount"],
@@ -428,7 +455,7 @@ def batch_detail(user, batch, *, fresh=None):
                     totals[key] or Decimal(0), Decimal(0) if row.sealed else value
                 )
     return {
-        **summary(batch, len(files), len(rows)),
+        **summary(batch, len(files), len(rows), entity_names=entity_names),
         "issues": sorted(issues),
         "rows": display,
         "files": [
@@ -473,10 +500,18 @@ def list_statutory_batches(actor, *, salary_month, offset=0, limit=20):
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数无效")
     qs = _visible_batches(user).filter(salary_month=month_start(salary_month))
-    page = qs.annotate(nf=Count("files", distinct=True), nr=Count("files__rows")).order_by("-pk")[
-        offset : offset + limit
-    ]
-    return {"count": qs.count(), "items": [summary(b, b.nf, b.nr) for b in page]}
+    page = list(
+        qs.annotate(nf=Count("files", distinct=True), nr=Count("files__rows")).order_by("-pk")[
+            offset : offset + limit
+        ]
+    )
+    entity_names = dict(
+        PayrollEntity.objects.filter(pk__in={b.entity_id for b in page}).values_list("pk", "name")
+    )
+    return {
+        "count": qs.count(),
+        "items": [summary(b, b.nf, b.nr, entity_names=entity_names) for b in page],
+    }
 
 
 def get_statutory_batch(actor, batch_id):

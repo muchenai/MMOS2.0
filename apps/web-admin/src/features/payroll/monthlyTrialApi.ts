@@ -24,8 +24,19 @@ export type TrialRow = TrialRead['responses'][200]['content']['application/json'
 };
 export type AdjustmentInput = AdjustmentWrite['requestBody']['content']['application/json'];
 export type RateApprovalInput = RateApprovalWrite['requestBody']['content']['application/json'];
-export type Batch = paths['/api/v1/payroll/statutory-batches/{batch_id}']['get']['responses'][200]['content']['application/json'];
-export type BatchRow = Batch['rows'][number];
+export type Batch = Omit<paths['/api/v1/payroll/statutory-batches/{batch_id}']['get']['responses'][200]['content']['application/json'], 'rows'> & {
+  entity_name?: string;
+  rows: BatchRow[];
+};
+export type BatchRow = Omit<paths['/api/v1/payroll/statutory-batches/{batch_id}']['get']['responses'][200]['content']['application/json']['rows'][number], 'candidates' | 'related_slips'> & {
+  person_name?: string;
+  employee_no?: string;
+  candidates: Array<paths['/api/v1/payroll/statutory-batches/{batch_id}']['get']['responses'][200]['content']['application/json']['rows'][number]['candidates'][number] & { name?: string }>;
+  related_slips?: Array<NonNullable<paths['/api/v1/payroll/statutory-batches/{batch_id}']['get']['responses'][200]['content']['application/json']['rows'][number]['related_slips']>[number] & { entity_name?: string }>;
+};
+export type BatchSummary = paths['/api/v1/payroll/statutory-batches']['get']['responses'][200]['content']['application/json']['items'][number] & {
+  entity_name?: string;
+};
 export type ReviewInput = BatchReview['requestBody']['content']['application/json'];
 
 export const monthlyTrialApi = {

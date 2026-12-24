@@ -271,6 +271,29 @@ def resolve_close_id(*, close_id=None, month=None):
     raise HttpError(409, "本月暂无有效的工资条记录")
 
 
+def _period_departments(month, snap=None, calc=None):
+    from modules.organization.models import Organization
+
+    names = set(
+        PayslipEligibility.objects.filter(month=month)
+        .exclude(department="")
+        .values_list("department", flat=True)
+        .distinct()
+    )
+    for source in (snap, calc):
+        if source:
+            for row in source.get("rows") or ():
+                dept = (row.get("department") or "").strip()
+                if dept:
+                    names.add(dept)
+    names.update(
+        Organization.objects.filter(organization_type="DEPARTMENT", status="ACTIVE")
+        .exclude(organization_name="")
+        .values_list("organization_name", flat=True)
+    )
+    return sorted(names)
+
+
 def period(actor, month):
     from .. import services
 
@@ -286,6 +309,7 @@ def period(actor, month):
             "ready": True,
             "state": "LOCKED" if (draft and draft.state == "LOCKED") else "CALCULATED",
             "calculation_id": None,
+            "departments": _period_departments(month, snap=snap),
         }
     calc = services.calculated_salary_snapshot(month)
     if calc:
@@ -296,6 +320,7 @@ def period(actor, month):
             "ready": True,
             "state": "CALCULATED",
             "calculation_id": calc["id"],
+            "departments": _period_departments(month, calc=calc),
         }
     return {
         "month": month,
@@ -304,6 +329,7 @@ def period(actor, month):
         "ready": False,
         "state": draft.state if draft else "COLLECTING",
         "calculation_id": None,
+        "departments": _period_departments(month),
     }
 
 
@@ -436,21 +462,29 @@ def preview(actor, entry_id):
 
 
 def reconcile(actor, entry_id):
+    from modules.iam.services import user_display_names
+
     user = require_any_payroll_permission(actor, MANAGE, SUMMARY, SETTLE)
     e = _entry(entry_id)
     q = Q(slip_id=e.slip_id, eligibility__close_version__lte=e.close_version)
+    raw_events = [
+        (event.pk, event)
+        for model in (PayslipDeliveryLog, PayslipDispute)
+        for event in model.objects.filter(q)
+    ]
+    actor_names = user_display_names(event.actor_id for _, event in raw_events if event.actor_id)
     events = [
         (
-            event.pk,
+            pk,
             {
                 "action": event.action,
                 "actor_id": event.actor_id,
+                "actor_name": actor_names.get(event.actor_id, ""),
                 "at": event.created_at,
                 "note": event.note,
             },
         )
-        for model in (PayslipDeliveryLog, PayslipDispute)
-        for event in model.objects.filter(q)
+        for pk, event in raw_events
     ]
     audit(user, "payslip.reconcile", "PayslipVersion", e.slip_id)
     return {

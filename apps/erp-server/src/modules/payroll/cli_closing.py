@@ -1,5 +1,6 @@
 from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
+from pydantic import Field
 
 from erp_server.cli_helpers import UUID_IDEMPOTENCY_KEY_SCHEMA, facts_digest, read_spec, write_spec
 from erp_server.command_contracts import SensitivePreview
@@ -14,7 +15,10 @@ from .schemas_closing import (
     CloseReopen,
     CloseWaiver,
     ClosingReceipt,
+    ClosingRevisionListOut,
     ClosingStatus,
+    ClosingTrainingOptionsOut,
+    ClosingWaiverCandidatesOut,
 )
 from .use_cases.payroll_access import require_payroll_permission
 from .use_cases.salary_closing import LOCK, PREPARE, REOPEN, WAIVE
@@ -34,6 +38,12 @@ ACTIONS = {
     "lock": (CloseLock, LOCK, "飞书终审后锁账"),
     "reopen": (CloseReopen, REOPEN, "反锁归档并发起更正"),
 }
+
+
+class CloseWaiverCandidatesIn(CloseMonth):
+    keyword: str = Field(default="", max_length=100)
+
+
 SPECS = (
     read_spec(
         PREFIX + "status",
@@ -44,6 +54,36 @@ SPECS = (
         domain="payroll",
         group="payroll",
         title_zh="查看月薪归档状态与历史",
+    ),
+    read_spec(
+        PREFIX + "revisions",
+        "payroll:closing:read",
+        CloseMonth,
+        ClosingRevisionListOut,
+        "GET " + ROOT + "revisions",
+        domain="payroll",
+        group="payroll",
+        title_zh="查看月薪核对修改与操作记录",
+    ),
+    read_spec(
+        PREFIX + "training-options",
+        "payroll:closing:read",
+        CloseMonth,
+        ClosingTrainingOptionsOut,
+        "GET " + ROOT + "training-options",
+        domain="payroll",
+        group="payroll",
+        title_zh="查询当月可选已确认培训补贴记录",
+    ),
+    read_spec(
+        PREFIX + "waiver-candidates",
+        "payroll:closing:read",
+        CloseWaiverCandidatesIn,
+        ClosingWaiverCandidatesOut,
+        "GET " + ROOT + "waiver-candidates",
+        domain="payroll",
+        group="payroll",
+        title_zh="搜索当月可登记免扣个税的员工",
     ),
     *(
         write_spec(
@@ -66,6 +106,12 @@ SPECS = (
 def cli_read(actor, command_id, params):
     from . import services
 
+    if command_id == PREFIX + "revisions":
+        return services.closing_revisions(actor, **params)
+    if command_id == PREFIX + "training-options":
+        return services.closing_training_options(actor, **params)
+    if command_id == PREFIX + "waiver-candidates":
+        return services.closing_waiver_candidates(actor, **params)
     return services.close_dashboard(actor, **params)
 
 

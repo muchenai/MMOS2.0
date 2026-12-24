@@ -60,6 +60,7 @@ RESTRICTED_READ_SCOPES = frozenset(
         "payroll:closing:read",
         "payroll:profit-commissions:read",
         "payroll:profit-commissions:export",
+        "payroll:profit-commissions:template",
         "payroll:funding:read",
         "payroll:coverage:read",
         "payroll:payslips:read",

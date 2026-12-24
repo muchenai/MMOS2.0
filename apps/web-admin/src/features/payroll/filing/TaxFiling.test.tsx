@@ -49,7 +49,7 @@ describe('报税准备', () => {
   it('核对历史单报金额、分项与确认人', async () => {
     const item: FilingRow = { ...person, version: 2, history: [{
       version: 1, au: '12000.00', aq: '2000.00', compensation: '0.00', reason: '原始单报决定',
-      confirmed_by_id: 880, confirmed_at: '2026-12-30T11:00:00Z', source_digest: 'c'.repeat(64),
+      confirmed_by_id: 880, confirmed_by_name: '', confirmed_at: '2026-12-30T11:00:00Z', source_digest: 'c'.repeat(64),
       parts: [{ entity_id: 5, tax_type: '工资薪金', project: '', amount: '12000.00' }],
     }] };
     get.mockResolvedValue(ok({ ...ledger, items: [item] }));
@@ -196,5 +196,22 @@ describe('报税准备', () => {
     expect(get).toHaveBeenCalledWith(`${job}/download`, expect.objectContaining({ params: { path: { job_id: 8 } }, parseAs: 'blob' }));
     act(() => window.dispatchEvent(new Event('erp:auth-expired')));
     expect(screen.queryByText('主体甲')).not.toBeInTheDocument();
+  });
+
+  it('报税工资尚未生成时在确认申报弹窗给出明确阻塞原因，且历史记录优先展示确认人姓名', async () => {
+    const missingAu: FilingRow = {
+      ...person,
+      au: null,
+      aq: '0.00',
+      version: 1,
+      history: [{
+        version: 1, au: '0.00', aq: '0.00', compensation: null, reason: '初审',
+        confirmed_by_id: 880, confirmed_by_name: '王会计', confirmed_at: '2026-12-30T11:00:00Z', source_digest: 'c'.repeat(64),
+        parts: [{ entity_id: 5, tax_type: '工资薪金', project: '', amount: '0.00' }],
+      }],
+    };
+    const form = await edit(missingAu);
+    expect(form.getByRole('button', { name: '确认申报' })).toBeDisabled();
+    expect(form.getByText(/当前报税工资尚未生成，请先完善月薪试算/)).toBeInTheDocument();
   });
 });

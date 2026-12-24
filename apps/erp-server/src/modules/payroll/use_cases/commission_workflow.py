@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal, localcontext
@@ -300,7 +301,7 @@ def _compute_completion(batch, inputs, *, target_version):
         "results": results,
         "row_versions": row_versions,
         "exact_rows": exact_rows,
-        "issues": issues,
+        "issues": list(dict.fromkeys(issues)),
     }
 
 
@@ -317,6 +318,300 @@ def _completion_window(month, *, lock=False):
     if draft and draft.state == MonthlyPayrollDraft.State.LOCKED:
         return None, "本月工资已归档，请联系有权限的人员发起更正后再确认补充绩效"
     return draft, None
+
+
+ROLE_CN = {
+    "PM": "项目经理",
+    "PA": "项目助理",
+    "QA": "质控组长",
+    "QC": "质检员",
+    "TEACHING": "带教",
+    "AWARD": "带教成果补贴",
+}
+COST_CN = {
+    "employee_theory": "员工理论成本",
+    "part_time": "兼职实际支出",
+    "overage": "超量提成",
+    "subsidy": "项目补贴",
+    "performance": "项目专项绩效",
+    "other": "其他支出",
+}
+_ID_RE = {
+    "invoice": re.compile(r"^invoice:(\d+)(?::v(\d+))?$"),
+    "allocation": re.compile(r"^allocation:(\d+)$"),
+    "acceptance": re.compile(r"^acceptance:(\d+)(?::v(\d+))?$"),
+    "trial": re.compile(r"^trial:(\d+)(?::v(\d+))?$"),
+    "billing": re.compile(r"^billing-request:(\d+):pm:(\d+)$"),
+    "award": re.compile(r"^award:(\d+)$"),
+    "weekly": re.compile(r"^weekly:(\d+):v(\d+):calc(\d+):"),
+    "part_time": re.compile(r"^part-time:(\d+):g(\d+):"),
+    "role": re.compile(r"^role:(\d+):([A-Z]+):(\d+)$"),
+    "project_pm": re.compile(r"^project-pm:(\d+):([^/]+)/([^:]+):(\d+|None):v(\d+)$"),
+    "cost": re.compile(r"^cost:([^:]*):(.+):[a-f0-9]{64}$"),
+    "loss": re.compile(r"^(phase1-)?loss:(\d+):(\d{4}-\d{2})$"),
+    "profile": re.compile(r"^payroll-profile-version:(\d+)$"),
+}
+_PERSON_HASH_RE = re.compile(r"人员 #(\d+)")
+_ISSUE_LINE_PREFIX_RE = re.compile(r"^(allocation|trial):(\d+)（([^）]+)）：")
+_ISSUE_SUBJECT_RE = re.compile(r"\b(acceptance|trial):(\d+)\b")
+
+
+def _enrich_display_labels(out_data):
+    from modules.annotation.models import (
+        AcceptanceBatch,
+        AcceptanceBillingRequest,
+        InvoiceAllocation,
+        ProjectTrial,
+        SettlementInvoice,
+    )
+    from modules.hr.models import Person
+
+    invoice_ids, allocation_ids, acceptance_ids, trial_ids, billing_ids, person_ids = (
+        set(),
+        set(),
+        set(),
+        set(),
+        set(),
+        set(),
+    )
+
+    def scan_token(token):
+        if not isinstance(token, str):
+            return
+        if m := _ID_RE["invoice"].match(token):
+            invoice_ids.add(int(m.group(1)))
+        elif m := _ID_RE["allocation"].match(token):
+            allocation_ids.add(int(m.group(1)))
+        elif m := _ID_RE["acceptance"].match(token):
+            acceptance_ids.add(int(m.group(1)))
+        elif m := _ID_RE["trial"].match(token):
+            trial_ids.add(int(m.group(1)))
+        elif m := _ID_RE["billing"].match(token):
+            billing_ids.add(int(m.group(1)))
+            person_ids.add(int(m.group(2)))
+        elif m := _ID_RE["award"].match(token):
+            person_ids.add(int(m.group(1)))
+        elif m := _ID_RE["role"].match(token):
+            person_ids.add(int(m.group(3)))
+        elif (m := _ID_RE["project_pm"].match(token)) and m.group(4).isdigit():
+            person_ids.add(int(m.group(4)))
+
+    for row in out_data["lines"]:
+        scan_token(row.get("source"))
+        scan_token(row.get("line"))
+        scan_token(row.get("subject"))
+        for src in row.get("sources") or ():
+            scan_token(src)
+    for row in out_data["allocations"]:
+        scan_token(row.get("source"))
+        scan_token(row.get("line"))
+    for issue in out_data["issues"]:
+        for m in _PERSON_HASH_RE.finditer(issue):
+            person_ids.add(int(m.group(1)))
+        if m := _ISSUE_LINE_PREFIX_RE.match(issue):
+            if m.group(1) == "allocation":
+                allocation_ids.add(int(m.group(2)))
+            else:
+                trial_ids.add(int(m.group(2)))
+        for m in _ISSUE_SUBJECT_RE.finditer(issue):
+            if m.group(1) == "acceptance":
+                acceptance_ids.add(int(m.group(2)))
+            else:
+                trial_ids.add(int(m.group(2)))
+
+    inv_map = (
+        dict(SettlementInvoice.objects.filter(pk__in=invoice_ids).values_list("pk", "invoice_no"))
+        if invoice_ids
+        else {}
+    )
+    alloc_map = (
+        {
+            a.pk: (
+                a.invoice.invoice_no if a.invoice_id else "",
+                a.invoice_project_name or a.batch.title or "",
+                a.batch.acceptance_no or "",
+            )
+            for a in InvoiceAllocation.objects.filter(pk__in=allocation_ids).select_related(
+                "invoice", "batch"
+            )
+        }
+        if allocation_ids
+        else {}
+    )
+    acc_map = (
+        {
+            b.pk: (b.acceptance_no or "", b.title or "", b.sequence)
+            for b in AcceptanceBatch.objects.filter(pk__in=acceptance_ids).only(
+                "pk", "acceptance_no", "title", "sequence"
+            )
+        }
+        if acceptance_ids
+        else {}
+    )
+    trial_map = (
+        {
+            t.pk: (t.project.project_name if t.project_id else "")
+            for t in ProjectTrial.objects.filter(pk__in=trial_ids).select_related("project")
+        }
+        if trial_ids
+        else {}
+    )
+    billing_map = (
+        {
+            b.pk: (b.acceptance_no or "", b.pm_name or "")
+            for b in AcceptanceBillingRequest.objects.filter(pk__in=billing_ids).only(
+                "pk", "acceptance_no", "pm_name"
+            )
+        }
+        if billing_ids
+        else {}
+    )
+    person_map = {
+        r["person_id"]: (r.get("name", ""), r.get("employee_no", ""))
+        for r in out_data["results"]
+        if r.get("person_id")
+    }
+    missing_pids = person_ids - set(person_map)
+    if missing_pids:
+        for pid, name, emp_no in Person.objects.filter(pk__in=missing_pids).values_list(
+            "pk", "name", "employee_no"
+        ):
+            person_map[pid] = (name or "", emp_no or "")
+
+    def fmt_person(pid):
+        name, emp_no = person_map.get(pid, ("", ""))
+        if name and emp_no:
+            return f"{name}（{emp_no}）"
+        return name or emp_no or "未知员工"
+
+    def fmt_token(token, fallback_project=""):
+        if not isinstance(token, str) or not token:
+            return ""
+        if m := _ID_RE["invoice"].match(token):
+            inv_no = inv_map.get(int(m.group(1)))
+            ver = f"（第 {m.group(2)} 版）" if m.group(2) else ""
+            return f"发票 {inv_no}{ver}" if inv_no else f"已开发票记录{ver}"
+        if m := _ID_RE["allocation"].match(token):
+            info = alloc_map.get(int(m.group(1)))
+            if info:
+                inv_no, title, acc_no = info
+                detail = acc_no or title or fallback_project
+                if inv_no and detail:
+                    return f"开票分摊（发票 {inv_no} · {detail}）"
+                return f"开票分摊（{detail or inv_no}）"
+            return f"开票分摊（{fallback_project}）" if fallback_project else "开票分摊"
+        if m := _ID_RE["acceptance"].match(token):
+            info = acc_map.get(int(m.group(1)))
+            ver = f"（第 {m.group(2)} 版）" if m.group(2) else ""
+            if info:
+                acc_no, title, seq = info
+                if acc_no:
+                    return f"验收单 {acc_no}{ver}"
+                if title:
+                    return f"验收批次「{title}」{ver}"
+                return f"第 {seq} 次验收{ver}"
+            return f"验收批次{ver}"
+        if m := _ID_RE["trial"].match(token):
+            pname = trial_map.get(int(m.group(1))) or fallback_project
+            ver = f"（第 {m.group(2)} 版）" if m.group(2) else ""
+            return f"失败试标（{pname}）{ver}" if pname else f"失败试标{ver}"
+        if m := _ID_RE["billing"].match(token):
+            info = billing_map.get(int(m.group(1)))
+            pid = int(m.group(2))
+            if info:
+                acc_no, pm_name = info
+                who = pm_name or fmt_person(pid)
+                return (
+                    f"开票申请单（验收 {acc_no}，项目经理：{who}）"
+                    if acc_no
+                    else f"开票申请单（项目经理：{who}）"
+                )
+            return f"开票申请单（项目经理：{fmt_person(pid)}）"
+        if m := _ID_RE["award"].match(token):
+            return f"带教成果补贴（学员：{fmt_person(int(m.group(1)))}）"
+        if m := _ID_RE["weekly"].match(token):
+            return f"经营周报（第 {m.group(2)} 版）"
+        if _ID_RE["part_time"].match(token):
+            return "兼职项目付款审批记录"
+        if m := _ID_RE["role"].match(token):
+            role = ROLE_CN.get(m.group(2), m.group(2))
+            return f"角色指派（{role}：{fmt_person(int(m.group(3)))}）"
+        if m := _ID_RE["project_pm"].match(token):
+            who = fmt_person(int(m.group(4))) if m.group(4).isdigit() else "未指定"
+            return f"项目经理负责时段（{m.group(2)} 至 {m.group(3)}，{who}）"
+        if m := _ID_RE["cost"].match(token):
+            return f"核定成本表（{m.group(2)}）"
+        if m := _ID_RE["loss"].match(token):
+            prefix = "历史一期" if m.group(1) else ""
+            return f"结转自 {m.group(3)} {prefix}亏损台账"
+        if _ID_RE["profile"].match(token):
+            return "薪资档案保底政策"
+        return token
+
+    out_data["lines"] = [
+        {
+            **row,
+            "source_label": fmt_token(row.get("source"), row.get("project_name", "")),
+            "line_label": fmt_token(row.get("line"), row.get("project_name", "")),
+            "subject_label": fmt_token(row.get("subject"), row.get("project_name", "")),
+            "source_labels": [
+                fmt_token(src, row.get("project_name", "")) for src in (row.get("sources") or ())
+            ],
+        }
+        for row in out_data["lines"]
+    ]
+    out_data["allocations"] = [
+        {
+            **row,
+            "source_label": fmt_token(row.get("source")),
+            "line_label": fmt_token(row.get("line")),
+        }
+        for row in out_data["allocations"]
+    ]
+    out_data["losses"] = [
+        {**row, "basis_label": fmt_token(row.get("basis", ""))} for row in out_data["losses"]
+    ]
+    out_data["results"] = [
+        {
+            **row,
+            "basis_labels": [fmt_token(b) for b in (row.get("basis") or ())],
+        }
+        for row in out_data["results"]
+    ]
+
+    def fmt_issue(issue):
+        text_out = _ISSUE_LINE_PREFIX_RE.sub(lambda m: f"{m.group(3)}：", issue)
+        text_out = _PERSON_HASH_RE.sub(lambda m: fmt_person(int(m.group(1))), text_out)
+        text_out = _ISSUE_SUBJECT_RE.sub(
+            lambda m: fmt_token(f"{m.group(1)}:{m.group(2)}"), text_out
+        )
+        text_out = re.sub(
+            r"缺少核定成本：([a-z_、]+)$",
+            lambda m: (
+                "缺少核定成本：" + "、".join(COST_CN.get(k, k) for k in m.group(1).split("、"))
+            ),
+            text_out,
+        )
+        return text_out
+
+    out_data["issue_labels"] = list(dict.fromkeys(fmt_issue(i) for i in out_data["issues"]))
+
+
+def commission_person_options(actor, keyword=""):
+    from modules.hr.models import Person
+
+    authorize(actor, VIEW)
+    qs = Person.objects.exclude(employee_no="").only("person_id", "name", "employee_no")
+    kw = (keyword or "").strip()
+    if kw:
+        qs = qs.filter(Q(name__icontains=kw) | Q(employee_no__icontains=kw))
+    rows = qs.order_by("employee_no", "pk")[:100]
+    return {
+        "items": [
+            {"person_id": p.pk, "name": p.name or "", "employee_no": p.employee_no or ""}
+            for p in rows
+        ]
+    }
 
 
 def _view(month, rev=None):
@@ -379,6 +674,10 @@ def _view(month, rev=None):
                     }
                 )
             out_data[group] = enriched
+    if rev:
+        _enrich_display_labels(out_data)
+    else:
+        out_data["issue_labels"] = []
     return {
         "month": month,
         "period_start": str(start),

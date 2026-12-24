@@ -16618,6 +16618,21 @@
             "title": "Configured",
             "type": "boolean"
           },
+          "editable": {
+            "default": true,
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "lock_reason": {
+            "default": "",
+            "title": "Lock Reason",
+            "type": "string"
+          },
+          "locked": {
+            "default": false,
+            "title": "Locked",
+            "type": "boolean"
+          },
           "month": {
             "title": "Month",
             "type": "string"
@@ -16630,6 +16645,11 @@
             "title": "Paid Dates",
             "type": "array"
           },
+          "recalculated_trial": {
+            "default": false,
+            "title": "Recalculated Trial",
+            "type": "boolean"
+          },
           "source": {
             "title": "Source",
             "type": "string"
@@ -16638,6 +16658,11 @@
             "default": "",
             "title": "Source Ref",
             "type": "string"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           },
           "version": {
             "default": 0,
@@ -25353,6 +25378,81 @@
         "title": "ClosingReceipt",
         "type": "object"
       },
+      "ClosingRevisionItem": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "action_label": {
+            "title": "Action Label",
+            "type": "string"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence_ref": {
+            "default": "",
+            "title": "Evidence Ref",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "target": {
+            "default": "",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "action_label",
+          "actor_name",
+          "created_at"
+        ],
+        "title": "ClosingRevisionItem",
+        "type": "object"
+      },
+      "ClosingRevisionListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClosingRevisionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "revision",
+          "items"
+        ],
+        "title": "ClosingRevisionListOut",
+        "type": "object"
+      },
       "ClosingStatus": {
         "properties": {
           "active_close_id": {
@@ -25448,6 +25548,129 @@
         "title": "ClosingStatus",
         "type": "object"
       },
+      "ClosingTrainingOption": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "basis_label": {
+            "title": "Basis Label",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "payable_id": {
+            "title": "Payable Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "selected": {
+            "default": false,
+            "title": "Selected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "payable_id",
+          "person_id",
+          "name",
+          "employee_no",
+          "basis",
+          "basis_label",
+          "days",
+          "amount"
+        ],
+        "title": "ClosingTrainingOption",
+        "type": "object"
+      },
+      "ClosingTrainingOptionsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClosingTrainingOption"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "items"
+        ],
+        "title": "ClosingTrainingOptionsOut",
+        "type": "object"
+      },
+      "ClosingWaiverCandidate": {
+        "properties": {
+          "currently_waived": {
+            "default": false,
+            "title": "Currently Waived",
+            "type": "boolean"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "name",
+          "employee_no"
+        ],
+        "title": "ClosingWaiverCandidate",
+        "type": "object"
+      },
+      "ClosingWaiverCandidatesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClosingWaiverCandidate"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "items"
+        ],
+        "title": "ClosingWaiverCandidatesOut",
+        "type": "object"
+      },
       "CommissionAllocationOut": {
         "properties": {
           "amount": {
@@ -25465,6 +25688,11 @@
           },
           "line": {
             "title": "Line",
+            "type": "string"
+          },
+          "line_label": {
+            "default": "",
+            "title": "Line Label",
             "type": "string"
           },
           "name": {
@@ -25493,6 +25721,11 @@
           },
           "source": {
             "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "default": "",
+            "title": "Source Label",
             "type": "string"
           }
         },
@@ -25642,6 +25875,22 @@
         "title": "CommissionAssessment",
         "type": "object"
       },
+      "CommissionAssessmentsParseOut": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CommissionAssessment"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "CommissionAssessmentsParseOut",
+        "type": "object"
+      },
       "CommissionAward": {
         "additionalProperties": false,
         "properties": {
@@ -25701,6 +25950,13 @@
           },
           "inputs": {
             "$ref": "#/components/schemas/CommissionInputs"
+          },
+          "issue_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issue Labels",
+            "type": "array"
           },
           "issues": {
             "items": {
@@ -26673,6 +26929,11 @@
             "title": "Line",
             "type": "string"
           },
+          "line_label": {
+            "default": "",
+            "title": "Line Label",
+            "type": "string"
+          },
           "margin": {
             "anyOf": [
               {
@@ -26737,6 +26998,18 @@
             "title": "Source",
             "type": "string"
           },
+          "source_label": {
+            "default": "",
+            "title": "Source Label",
+            "type": "string"
+          },
+          "source_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Labels",
+            "type": "array"
+          },
           "sources": {
             "items": {
               "type": "string"
@@ -26746,6 +27019,11 @@
           },
           "subject": {
             "title": "Subject",
+            "type": "string"
+          },
+          "subject_label": {
+            "default": "",
+            "title": "Subject Label",
             "type": "string"
           },
           "tax_basis": {
@@ -26793,6 +27071,11 @@
         "properties": {
           "basis": {
             "title": "Basis",
+            "type": "string"
+          },
+          "basis_label": {
+            "default": "",
+            "title": "Basis Label",
             "type": "string"
           },
           "closing": {
@@ -27022,6 +27305,45 @@
         "title": "CommissionOverviewOut",
         "type": "object"
       },
+      "CommissionPersonOptionOut": {
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "name",
+          "employee_no"
+        ],
+        "title": "CommissionPersonOptionOut",
+        "type": "object"
+      },
+      "CommissionPersonOptionsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CommissionPersonOptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CommissionPersonOptionsOut",
+        "type": "object"
+      },
       "CommissionPreviewErrorOut": {
         "additionalProperties": false,
         "properties": {
@@ -27214,6 +27536,13 @@
               "type": "string"
             },
             "title": "Basis",
+            "type": "array"
+          },
+          "basis_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Basis Labels",
             "type": "array"
           },
           "components": {
@@ -36608,9 +36937,19 @@
       },
       "CoverageBillLineOut": {
         "properties": {
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
           "person_id": {
             "title": "Person Id",
             "type": "integer"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
           },
           "premium": {
             "title": "Premium",
@@ -36634,6 +36973,11 @@
           "entity_id": {
             "title": "Entity Id",
             "type": "integer"
+          },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
           },
           "fingerprint": {
             "title": "Fingerprint",
@@ -36910,6 +37254,11 @@
       },
       "CoverageFundLine": {
         "properties": {
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
           "employer": {
             "title": "Employer",
             "type": "string"
@@ -36918,9 +37267,19 @@
             "title": "Entity Id",
             "type": "integer"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "person_id": {
             "title": "Person Id",
             "type": "integer"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
           },
           "personal": {
             "title": "Personal",
@@ -37043,6 +37402,11 @@
             "title": "Code",
             "type": "string"
           },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
           "entity_id": {
             "anyOf": [
               {
@@ -37054,6 +37418,11 @@
             ],
             "title": "Entity Id"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "person_id": {
             "anyOf": [
               {
@@ -37064,6 +37433,11 @@
               }
             ],
             "title": "Person Id"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
           },
           "source_id": {
             "anyOf": [
@@ -37125,6 +37499,45 @@
           "error"
         ],
         "title": "CoverageNoticeOut",
+        "type": "object"
+      },
+      "CoveragePersonOptionOut": {
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "name",
+          "employee_no"
+        ],
+        "title": "CoveragePersonOptionOut",
+        "type": "object"
+      },
+      "CoveragePersonOptionsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CoveragePersonOptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CoveragePersonOptionsOut",
         "type": "object"
       },
       "CoveragePersonOut": {
@@ -37350,12 +37763,26 @@
             "title": "Digest",
             "type": "string"
           },
+          "entity_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Entity Labels",
+            "type": "object"
+          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/CoverageIssue"
             },
             "title": "Issues",
             "type": "array"
+          },
+          "person_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Person Labels",
+            "type": "object"
           },
           "rows": {
             "items": {
@@ -37460,9 +37887,19 @@
             "title": "Batch Month",
             "type": "string"
           },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
           "entity_id": {
             "title": "Entity Id",
             "type": "integer"
+          },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
           },
           "event_on": {
             "format": "date",
@@ -37483,6 +37920,11 @@
           "person_id": {
             "title": "Person Id",
             "type": "integer"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
           },
           "round": {
             "title": "Round",
@@ -37547,6 +37989,12 @@
               }
             ],
             "title": "Person Id"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Search",
+            "type": "string"
           }
         },
         "required": [
@@ -38005,9 +38453,19 @@
             ],
             "title": "Effective On"
           },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
           "entity_id": {
             "title": "Entity Id",
             "type": "integer"
+          },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
           },
           "event_on": {
             "format": "date",
@@ -38033,6 +38491,11 @@
           "person_id": {
             "title": "Person Id",
             "type": "integer"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
           },
           "receipts": {
             "items": {
@@ -43779,6 +44242,11 @@
           "confirmed_by_id": {
             "title": "Confirmed By Id",
             "type": "integer"
+          },
+          "confirmed_by_name": {
+            "default": "",
+            "title": "Confirmed By Name",
+            "type": "string"
           },
           "parts": {
             "items": {
@@ -89442,6 +89910,11 @@
             "title": "Entity Id",
             "type": "integer"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "project": {
             "title": "Project",
             "type": "string"
@@ -99093,6 +99566,11 @@
             "title": "Actor Id",
             "type": "integer"
           },
+          "actor_name": {
+            "default": "",
+            "title": "Actor Name",
+            "type": "string"
+          },
           "at": {
             "format": "date-time",
             "title": "At",
@@ -99230,8 +99708,18 @@
             ],
             "title": "Entity Id"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "error_code": {
             "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
             "type": "string"
           },
           "filename": {
@@ -99315,8 +99803,18 @@
             ],
             "title": "Entity Id"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "error_code": {
             "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
             "type": "string"
           },
           "filename": {
@@ -99483,6 +99981,13 @@
               }
             ],
             "title": "Close Id"
+          },
+          "departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Departments",
+            "type": "array"
           },
           "month": {
             "title": "Month",
@@ -103174,6 +103679,11 @@
             "title": "Entity Id",
             "type": "integer"
           },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
           "fee_month": {
             "title": "Fee Month",
             "type": "string"
@@ -103265,6 +103775,11 @@
           "entity_id": {
             "title": "Entity Id",
             "type": "integer"
+          },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
           },
           "fee_month": {
             "title": "Fee Month",
@@ -103491,6 +104006,11 @@
             },
             "title": "Candidates",
             "type": "array"
+          },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
           },
           "file_index": {
             "title": "File Index",
@@ -198413,6 +198933,95 @@
         ]
       }
     },
+    "/api/v1/payroll/closing/revisions": {
+      "get": {
+        "operationId": "modules_payroll_closing_api_salary_close_revisions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosingRevisionListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Salary Close Revisions",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/closing/status": {
       "get": {
         "operationId": "modules_payroll_closing_api_salary_close_status",
@@ -198584,6 +199193,194 @@
           }
         ],
         "summary": "Salary Close Waiver",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/closing/training-options": {
+      "get": {
+        "operationId": "modules_payroll_closing_api_salary_close_training_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosingTrainingOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Salary Close Training Options",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/closing/waiver-candidates": {
+      "get": {
+        "operationId": "modules_payroll_closing_api_salary_close_waiver_candidates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Keyword",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosingWaiverCandidatesOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Salary Close Waiver Candidates",
         "tags": [
           "payroll",
           "payroll"
@@ -199463,6 +200260,95 @@
         ]
       }
     },
+    "/api/v1/payroll/commissions/person-options": {
+      "get": {
+        "operationId": "modules_payroll_commissions_api_profit_commission_person_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Keyword",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionPersonOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Profit Commission Person Options",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/commissions/pm-losses": {
       "get": {
         "operationId": "modules_payroll_api_payroll_commissions_pm_losses",
@@ -200246,6 +201132,206 @@
         ]
       }
     },
+    "/api/v1/payroll/commissions/{month}/assessments/parse": {
+      "post": {
+        "operationId": "modules_payroll_commissions_api_parse_profit_commission_assessments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "title": "FileParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionAssessmentsParseOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Parse Profit Commission Assessments",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/{month}/assessments/template": {
+      "get": {
+        "operationId": "modules_payroll_commissions_api_profit_commission_assessments_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Profit Commission Assessments Template",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/commissions/{month}/confirm": {
       "post": {
         "operationId": "modules_payroll_commissions_api_confirm_profit_commissions",
@@ -200438,6 +201524,216 @@
           }
         ],
         "summary": "Stage Profit Commission Costs",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/{month}/cost-evidence/template": {
+      "get": {
+        "operationId": "modules_payroll_commissions_api_profit_commission_cost_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Profit Commission Cost Template",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/{month}/cost-evidence/upload": {
+      "post": {
+        "operationId": "modules_payroll_commissions_api_upload_profit_commission_costs_excel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "idempotency_key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "title": "FileParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionCostReceipt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Upload Profit Commission Costs Excel",
         "tags": [
           "payroll",
           "payroll"
@@ -202031,6 +203327,108 @@
         ]
       }
     },
+    "/api/v1/payroll/coverage/person-options": {
+      "get": {
+        "operationId": "modules_payroll_coverage_api_coverage_person_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "FUND",
+                "LIABILITY"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Keyword",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoveragePersonOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Coverage Person Options",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/coverage/precheck": {
       "get": {
         "operationId": "modules_payroll_coverage_api_coverage_precheck",
@@ -202715,6 +204113,17 @@
                 }
               ],
               "title": "Person Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Search",
+              "type": "string"
             }
           },
           {

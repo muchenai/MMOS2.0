@@ -21,6 +21,7 @@ class CoverageKindIn(StrictSchema):
 class CoverageQuery(CoverageKindIn):
     month: MonthText
     person_id: PositiveId | None = None
+    search: str = Field(default="", max_length=100)
     offset: int = Field(default=0, ge=0, le=100000)
     limit: int = Field(default=50, ge=1, le=100)
 
@@ -149,13 +150,19 @@ class CoverageExportOut(CoverageResult):
 class CoverageIssue(Schema):
     code: str
     person_id: int | None = None
+    person_name: str = ""
+    employee_no: str = ""
     entity_id: int | None = None
+    entity_name: str = ""
     source_id: int | None = None
 
 
 class CoverageProposal(Schema):
     person_id: int
+    person_name: str = ""
+    employee_no: str = ""
     entity_id: int
+    entity_name: str = ""
     event_on: date
     action: str
     batch_month: date
@@ -169,6 +176,8 @@ class CoveragePrecheckOut(Schema):
     digest: str
     rows: list[CoverageProposal]
     issues: list[CoverageIssue]
+    person_labels: dict[str, str] = Field(default_factory=dict)
+    entity_labels: dict[str, str] = Field(default_factory=dict)
 
 
 class CoveragePersonOut(Schema):
@@ -215,7 +224,10 @@ class CoverageEvidenceOut(Schema):
 class CoverageTaskOut(Schema):
     id: int
     person_id: int
+    person_name: str = ""
+    employee_no: str = ""
     entity_id: int
+    entity_name: str = ""
     action: str
     status: str
     round: str
@@ -229,6 +241,8 @@ class CoverageTaskOut(Schema):
 
 class CoverageBillLineOut(Schema):
     person_id: int
+    person_name: str = ""
+    employee_no: str = ""
     premium: str
     refund: str
 
@@ -236,6 +250,7 @@ class CoverageBillLineOut(Schema):
 class CoverageBillOut(Schema):
     id: int
     entity_id: int
+    entity_name: str = ""
     version: int
     status: str
     source: str
@@ -245,11 +260,24 @@ class CoverageBillOut(Schema):
 
 class CoverageFundLine(Schema):
     person_id: int
+    person_name: str = ""
+    employee_no: str = ""
     entity_id: int
+    entity_name: str = ""
     personal: str
     employer: str
     source_id: int
     type: str
+
+
+class CoveragePersonOptionOut(Schema):
+    person_id: int
+    name: str
+    employee_no: str
+
+
+class CoveragePersonOptionsOut(Schema):
+    items: list[CoveragePersonOptionOut]
 
 
 class CoverageEntityOut(Schema):
