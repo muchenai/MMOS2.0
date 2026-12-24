@@ -265,12 +265,18 @@ def test_explicit_retry_resumes_transiently_held_future_plan_after_fresh_reads(
     monkeypatch.setattr(timezone, "now", lambda: clock[0])
     reads = []
     detail = execution["remote"]["detail"]
+    # failed_read=2 模拟远端内容发生变化后进入二次官方核验且第二次读取瞬时失败的场景
+    recheck_detail = (
+        replace(detail, end_time=(detail.end_time or detail.start_time) + timedelta(seconds=1))
+        if failed_read == 2
+        else detail
+    )
 
     def fail_recheck(*args):
         reads.append(True)
         if len(reads) % failed_read == 0:
             raise ApprovalReadError("approval_read_unavailable", retryable=True)
-        return detail
+        return recheck_detail
 
     monkeypatch.setattr(FeishuApprovalClient, "fetch_instance", fail_recheck)
     for attempt in range(1, 5):

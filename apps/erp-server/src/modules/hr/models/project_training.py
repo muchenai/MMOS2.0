@@ -103,7 +103,16 @@ class ProjectTrainingEnrollment(models.Model):
         "hr.Candidate", on_delete=models.PROTECT, related_name="project_training"
     )
     checkout = models.OneToOneField(TrainingCheckout, on_delete=models.PROTECT)
-    project = models.ForeignKey("annotation.Project", on_delete=models.PROTECT)
+    project = models.ForeignKey(
+        "annotation.Project", null=True, blank=True, on_delete=models.PROTECT
+    )
+    department = models.ForeignKey(
+        "organization.Organization",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="department_trainings",
+    )
     policy_revision = models.ForeignKey(
         ProjectTrainingPolicyRevision, null=True, on_delete=models.PROTECT
     )
@@ -130,9 +139,19 @@ class ProjectTrainingEnrollment(models.Model):
                 | Q(assessed_at__isnull=False, assessed_by__isnull=False),
                 name="hr_training_assessment_actor",
             ),
+            models.CheckConstraint(
+                condition=(
+                    Q(project__isnull=False, department__isnull=True)
+                    | Q(project__isnull=True, department__isnull=False)
+                ),
+                name="hr_training_scope_xor",
+            ),
         ]
         indexes = [
-            models.Index(fields=["state", "deadline_on", "project"], name="hr_training_due_idx")
+            models.Index(fields=["state", "deadline_on", "project"], name="hr_training_due_idx"),
+            models.Index(
+                fields=["state", "deadline_on", "department"], name="hr_training_dept_due_idx"
+            ),
         ]
 
     def __str__(self):

@@ -43282,6 +43282,8 @@ export interface components {
             can_retry_writeback: boolean;
             /** Deadline On */
             deadline_on: string | null;
+            /** Department Id */
+            department_id?: number | null;
             /** Id */
             id: number;
             /** Locked Days */
@@ -43289,7 +43291,7 @@ export interface components {
             /** Overdue */
             overdue: boolean;
             /** Project Id */
-            project_id: number;
+            project_id?: number | null;
             /** Schedule Dates */
             schedule_dates?: string[];
             /**

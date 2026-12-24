@@ -64,14 +64,26 @@ type CandidateActionTarget = Parameters<typeof candidateTrainingPhase>[0] &
     | "can_correct"
     | "can_issue_material_link"
     | "material_intake_id"
+    | "source_issues"
+    | "training_project_id"
+    | "training_department_id"
   >;
+
+function needsTrainingScopeVerification(
+  row: Pick<CandidateRow, "source_issues" | "training_project_id" | "training_department_id">,
+) {
+  return Boolean(
+    row.source_issues?.includes("training_scope_unverified") ||
+      (!row.training_project_id && !row.training_department_id),
+  );
+}
 
 function candidatePendingActions(row: CandidateActionTarget): PendingAction[] {
   const items: PendingAction[] = [];
   if (row.training_flow === "project_v1" && row.can_edit && candidateTrainingPhase(row) !== "评定结果") {
     items.push({ key: "assess", shortLabel: "待培训评定", hint: "请完成下方逐日培训评定" });
   }
-  if (row.can_assign_scope) {
+  if (row.can_assign_scope && needsTrainingScopeVerification(row)) {
     items.push({ key: "assign_scope", shortLabel: "待核对归属", hint: "缺少已匹配培训归属，请先核对培训项目或部门" });
   }
   if (row.can_retry_training_link) {
@@ -490,7 +502,11 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh, navigate }: {
         title={`待办理事项：${pending.map(item => item.shortLabel).join("、")}`}
         description={pending.map(item => item.hint).join("；")} />}
       {(hasQuickActions || link) && <Space wrap>
-        {candidate.can_assign_scope && <Button disabled={busy} onClick={() => setAssignScope(true)}>核对培训归属</Button>}
+        {candidate.can_assign_scope && (
+          <Button disabled={busy} onClick={() => setAssignScope(true)}>
+            {needsTrainingScopeVerification(candidate) ? "核对培训归属" : "修改培训归属"}
+          </Button>
+        )}
         {candidate.can_issue_material_link && !candidate.material_intake_id && <Button type="primary" disabled={trainingBusy} loading={mutation.pending}
           onClick={() => void mutation.run(() => hrApi.issueOnboardingMaterialsLink(id),
             receipt => { setLink({ url: new URL(receipt.path, window.location.origin).href, expiresAt: receipt.expires_at ?? null }); setLinkCopied(false); refresh(); })}>生成入职资料链接</Button>}

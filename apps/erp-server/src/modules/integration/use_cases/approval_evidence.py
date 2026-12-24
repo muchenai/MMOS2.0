@@ -20,6 +20,44 @@ from ..feishu.approval_subject import ApprovalSubjectError, resolve_approval_sub
 from ..models import ApprovalEvidence, ApprovalTargetMapping, FeishuPersonMapping
 
 
+def verify_active_execution_authority(config, policy, approval_code):
+    """复核当前审批执行授权是否仍有效（用于等待生效态原地去重轮询，不要求旧事件匹配新 fence）。"""
+    from modules.iam.services import require_integration_operation
+
+    if (
+        not settings.FEISHU_APPROVAL_PROCESSING_ENABLED
+        or config is None
+        or config.tenant.status != "ACTIVE"
+    ):
+        raise PermissionDenied
+    mapping = next((m for m in MAPPINGS.values() if m.approval_code == approval_code), None)
+    if mapping is None:
+        raise ApprovalSubjectError("approval_mapping_required")
+    grants = list(
+        IntegrationAuthorityGrant.objects.filter(
+            app_id=config.app_id,
+            tenant_key=config.tenant.tenant_key,
+            company_id=config.company_id,
+            operation=mapping.approval_type,
+            principal_id=policy.principal_id,
+            is_active=True,
+            valid_until__gt=timezone.now(),
+        )[:2]
+    )
+    if len(grants) != 1:
+        raise PermissionDenied
+    grant = grants[0]
+    require_integration_operation(
+        principal_user_id=grant.principal_id,
+        app_id=config.app_id,
+        tenant_key=config.tenant.tenant_key,
+        company_id=config.company_id,
+        operation=mapping.approval_type,
+        expected_version=grant.version,
+    )
+    return grant
+
+
 def authority_for(event):
     from modules.iam.services import require_integration_operation
 

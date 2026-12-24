@@ -115,7 +115,7 @@ def _number_scope(scope, table, fields, mapping_version):
         or not isinstance(scope["reference"], str)
         or not 1 <= len(scope["reference"].strip()) <= 128
         or not isinstance(scope["offers"], list)
-        or not 1 <= len(scope["offers"]) <= 12
+        or not 0 <= len(scope["offers"]) <= 12
     ):
         raise ValueError("candidate_number_scope_invalid")
     seen = {(table["base_id"], table["table_id"])}

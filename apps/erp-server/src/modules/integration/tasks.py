@@ -54,6 +54,11 @@ def scan_approval_execution_instances_task():
     return services.scan_approval_execution_instances()
 
 
+@shared_task(max_retries=0, queue="hr-approval-execution")
+def backfill_recent_approval_execution_instances_task():
+    return services.backfill_recent_approval_execution_instances()
+
+
 @shared_task(bind=True, max_retries=3)
 def enrich_approval_display_task(self, event_id: int):
     try:

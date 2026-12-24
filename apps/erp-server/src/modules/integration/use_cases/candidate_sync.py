@@ -828,12 +828,13 @@ def _number_readers(config):
     return readers
 
 
-def _number_status(item, candidate_reader, names, offer_readers):
+def _number_status(item, candidate_reader, names, offer_readers, *, scope_configured=None):
     number = item.snapshot.get("recruitment_number")
     if not number:
         return "missing"
+    has_scope = bool(offer_readers) if scope_configured is None else bool(scope_configured)
     if (
-        not offer_readers
+        not has_scope
         or item.source_modified_ms is None
         or item.outcome in ("review", "external")
         or item.issue == "stale_observation"
@@ -916,7 +917,13 @@ def run_candidate_sync(pk):
             offer_readers = _number_readers(config)
             for item in items.order_by("pk").iterator():
                 try:
-                    status = _number_status(item, reader, names, offer_readers)
+                    status = _number_status(
+                        item,
+                        reader,
+                        names,
+                        offer_readers,
+                        scope_configured=bool(config.number_scope_digest),
+                    )
                     _publish(item.pk, pk, token, config, roles, number_status=status, complete=True)
                 except ContractClientError as exc:
                     failed.add(item.pk)

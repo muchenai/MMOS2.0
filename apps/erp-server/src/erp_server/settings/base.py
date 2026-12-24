@@ -872,3 +872,7 @@ CELERY_BEAT_SCHEDULE["scan-auto-person-links"] = {
     "task": "modules.integration.tasks.scan_auto_person_links_task",
     "schedule": float(FEISHU_PERSON_AUTO_LINK_INTERVAL_SECONDS),
 }
+CELERY_BEAT_SCHEDULE["backfill-recent-hr-approval-executions"] = {
+    "task": "modules.integration.tasks.backfill_recent_approval_execution_instances_task",
+    "schedule": 7200.0,
+}

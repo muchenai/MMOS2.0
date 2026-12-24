@@ -15,11 +15,17 @@ EDUCATION_FIELD = "enrollment_proof"
 BANK_FIELD = "bank_card_pdf"
 GROUPS = {
     "联系方式": ("phone", "address"),
+    "联系方式变更": ("phone", "address"),
     "联系电话": ("phone",),
+    "联系电话变更": ("phone",),
     "联系地址": ("address",),
+    "联系地址变更": ("address",),
     "紧急联系人": ("emergency_name", "emergency_relationship", "emergency_phone"),
+    "紧急联系人变更": ("emergency_name", "emergency_relationship", "emergency_phone"),
     "毕业院校": ("school", "graduation", "major", "education", EDUCATION_FIELD),
+    "毕业院校变更": ("school", "graduation", "major", "education", EDUCATION_FIELD),
     "银行卡": ("bank_name", "bank_branch", "bank_account", BANK_FIELD),
+    "银行卡变更": ("bank_name", "bank_branch", "bank_account", BANK_FIELD),
 }
 CONTROLS = {
     "graduation": "graduation_month",
@@ -71,10 +77,13 @@ def approved_payload(detail):
     if (
         not isinstance(groups, list)
         or not groups
-        or any(not isinstance(group, str) or group not in GROUPS for group in groups)
+        or any(not isinstance(group, str) for group in groups)
     ):
         raise ApprovalSubjectError("personal_info_change_types_invalid")
-    selected = {key for group in groups for key in GROUPS[group]}
+    normalized_groups = [group.strip() for group in groups]
+    if any(group not in GROUPS for group in normalized_groups):
+        raise ApprovalSubjectError("personal_info_change_types_invalid")
+    selected = {key for group in normalized_groups for key in GROUPS[group]}
     values, bank, files = {}, {}, {}
     for key in sorted(selected):
         if key in (EDUCATION_FIELD, BANK_FIELD):
@@ -104,7 +113,8 @@ def approved_payload(detail):
         else:
             values[key] = value
     if any(
-        not (set(GROUPS[group]) & (values.keys() | bank.keys() | files.keys())) for group in groups
+        not (set(GROUPS[group]) & (values.keys() | bank.keys() | files.keys()))
+        for group in normalized_groups
     ):
         raise ApprovalSubjectError("personal_info_selected_fields_missing")
     return values, bank, files
