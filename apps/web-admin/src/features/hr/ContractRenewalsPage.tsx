@@ -295,14 +295,7 @@ function RenewalList({
     {canDispatchContracts && selectedBatchList.length > MAX_BATCH_PEOPLE && (
       <Alert type="warning" showIcon title={`单批最多选择 ${MAX_BATCH_PEOPLE} 人，当前已选 ${selectedBatchList.length} 人。`} style={{ marginBottom: 12 }} />
     )}
-    {!data ? <ResourceState error={state.error} reload={state.reload} /> : !state.loading && data.items.length === 0 ? (
-      <div style={{ padding: '40px 0', background: '#fff', border: '1px solid #f0f0f0', borderRadius: 8 }}>
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={hasFilters ? '没有符合条件的续签记录' : (tab === 'full-time' ? '暂无全职员工续签记录' : '暂无实习生续签记录')}
-        />
-      </div>
-    ) : <Table
+    {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Table
       bordered
       size="small"
       rowKey="id"
@@ -383,7 +376,7 @@ function RenewalList({
           ),
         },
       ]}
-      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无续签记录" /> }}
+      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={hasFilters ? '没有符合条件的续签记录' : '暂无续签记录'} /> }}
     />}
     {selectedId !== null && (
       <RenewalDetailDrawer

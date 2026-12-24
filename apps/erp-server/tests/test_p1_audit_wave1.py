@@ -37,6 +37,8 @@ def _wave1_crypto_settings(settings):
     settings.HR_BANK_ACCOUNT_ENCRYPTION_KEYS = {"test-v1": Fernet.generate_key().decode()}
     settings.HR_BANK_ACCOUNT_ACTIVE_KEY = "test-v1"
     settings.HR_BANK_ACCOUNT_LOOKUP_KEY = "synthetic-wave1-bank-lookup-000000"
+    settings.PAYROLL_IDENTITY_ENCRYPTION_KEYS = {"test-v1": Fernet.generate_key().decode()}
+    settings.PAYROLL_IDENTITY_ACTIVE_KEY = "test-v1"
     settings.PAYROLL_IDENTITY_LOOKUP_KEY = "synthetic-wave1-id-lookup-00000000"
 
 
