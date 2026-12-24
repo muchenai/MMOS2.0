@@ -10,7 +10,11 @@ from modules.organization.services import lock_structure_mutation
 from ..feishu.apps import business_app
 from ..feishu.contact_client import FeishuContactClient
 from ..models import FeishuPersonMapping, FeishuSyncConfig
-from .directory_mappings import _person_audit_snapshot
+from .person_mapping_store import (
+    IDENTITY_CONFLICT_CODES,
+    PersonMappingConflict,
+    upsert_person_mapping,
+)
 from .sync_access import current_configs, full_scope, object_scope, sync_context
 
 
@@ -95,7 +99,12 @@ def prepare_hr_application(actor, *, source_config_id, apply=False, client=None)
         _authorize(actor)
         locked = current_configs().select_for_update(of=("self",)).get(pk=source.pk)
         # No external network request while holding database locks.
-        list(Person.objects.select_for_update().filter(pk__in=[r.person_id for r in originals]))
+        locked_people = {
+            person.pk: person
+            for person in Person.objects.select_for_update().filter(
+                pk__in=[r.person_id for r in originals]
+            )
+        }
         current = list(_source(locked).select_for_update(of=("self",)))
         if locked.version != source.version or _snapshot(current) != before:
             raise ValueError("hr_app_source_changed")
@@ -157,19 +166,19 @@ def prepare_hr_application(actor, *, source_config_id, apply=False, client=None)
                 if any(getattr(existing, k) != v for k, v in values.items()):
                     raise ValueError("hr_app_existing_mapping_conflict")
                 continue
-            mapping = FeishuPersonMapping(
-                app_id=app.app_id,
-                tenant=target.tenant,
-                person_id=old.person_id,
-                **values,
-            )
-            mapping.full_clean()
-            mapping.save()
-            audit.record_business_operation(
-                actor=actor,
-                action="feishu_mapping.saved",
-                object_type="feishu_person_mapping",
-                object_id=mapping.pk,
-                after=_person_audit_snapshot(mapping),
-            )
+            try:
+                upsert_person_mapping(
+                    actor,
+                    target,
+                    locked_people[old.person_id],
+                    open_id=values["open_id"],
+                    user_id=values["user_id"],
+                    union_id=values["union_id"],
+                    expected_version=None,
+                )
+            except PersonMappingConflict as exc:
+                # HR-app login identities must agree with the new mapping, as everywhere else.
+                if exc.code in IDENTITY_CONFLICT_CODES:
+                    raise ValueError("hr_app_identity_conflict") from None
+                raise ValueError("hr_app_existing_mapping_conflict") from None
         return {**result, "applied": True, "config_id": target.pk}

@@ -95,6 +95,25 @@ def test_wrong_employee_number_never_creates_mapping(migration_roster):
     assert FeishuSyncConfig.objects.count() == FeishuPersonMapping.objects.count() == 1
 
 
+def test_conflicting_hr_app_login_identity_blocks_the_new_mapping(migration_roster):
+    from modules.iam.models import FeishuIdentity, User
+    from modules.integration import services
+
+    r = migration_roster
+    FeishuIdentity.objects.create(
+        user=User.objects.create(username="hr-app-earlier-login"),
+        app_id="cli_new_hr",
+        tenant_key=r.tenant.tenant_key,
+        open_id="ou_other_hr",
+        employee_no=r.person.employee_no,
+    )
+    with pytest.raises(ValueError, match="hr_app_identity_conflict"):
+        services.prepare_hr_application(
+            r.actor, source_config_id=r.config.pk, apply=True, client=contact_client(r)
+        )
+    assert FeishuSyncConfig.objects.count() == FeishuPersonMapping.objects.count() == 1
+
+
 def test_migration_does_not_bypass_permissions(request):
     from modules.integration import services
 

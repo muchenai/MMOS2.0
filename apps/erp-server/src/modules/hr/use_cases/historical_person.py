@@ -244,7 +244,7 @@ def apply_historical_person(actor, payload):
         date=payload.assignment_date,
         reason="已核验的历史人员补录",
     )
-    integration_services.link_verified_feishu_mapping(person, evidence)
+    integration_services.link_verified_feishu_mapping(person, evidence, actor=actor)
     record_business_operation(
         actor=actor,
         action=ACTION,
