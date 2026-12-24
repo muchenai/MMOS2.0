@@ -33463,6 +33463,11 @@ export interface components {
             column: string;
             /** Employee No */
             employee_no: string;
+            /**
+             * Error Code
+             * @default
+             */
+            error_code: string;
             /** Job Id */
             job_id: number | null;
             /** Key */
