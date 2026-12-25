@@ -183,6 +183,156 @@ def test_authorization_events_expose_readable_object_label():
     assert any("王核验" in lbl and "质控复核角色" in lbl for lbl in labels)
 
 
+def test_deleted_authorization_events_format_dict_snapshots_and_legacy_text():
+    """MJ-577BA73FC9D4 #1: deleted authorization events format dict target/role and dict strings."""
+    admin = User.objects.create(username="auth-del-label-admin", is_superuser=True)
+    dept = Organization.objects.create(organization_code="QA217D2", organization_name="审核中心")
+    pos = Position.objects.create(
+        position_code="QA217P2", position_name="高级标注专员", organization=dept
+    )
+    person = Person.objects.create(
+        employee_no="MCE000000000003", name="刘纯洁1", position=pos, status="EMPLOYED"
+    )
+    role_data = {
+        "kind": "role",
+        "name": "标注运营角色",
+        "description": "测试删除授权展示",
+        "permission_codes": ["annotation.view_project"],
+        "reason": "新建角色",
+    }
+    role_preview = iam_services.authorization_preview(admin, role_data)
+    role_id = iam_services.authorization_save(
+        admin, {**role_data, "preview_token": role_preview["preview_token"]}
+    )["id"]
+
+    # 1) Real person binding deletion (stores target/role as dicts in before.configuration)
+    binding_data = {
+        "kind": "binding",
+        "role_id": role_id,
+        "target_type": "person",
+        "person_id": person.pk,
+        "scopes": [{"permission_code": "annotation.view_project", "scope": "self"}],
+        "reason": "新增人员授权",
+    }
+    binding_preview = iam_services.authorization_preview(admin, binding_data)
+    binding_id = iam_services.authorization_save(
+        admin, {**binding_data, "preview_token": binding_preview["preview_token"]}
+    )["id"]
+    del_binding_payload = {"kind": "binding", "id": binding_id, "reason": "回收人员授权"}
+    del_binding_preview = iam_services.authorization_delete_preview(admin, del_binding_payload)
+    iam_services.authorization_delete(
+        admin, {**del_binding_payload, "preview_token": del_binding_preview["preview_token"]}
+    )
+
+    # 2) Real department binding deletion
+    dept_binding_data = {
+        "kind": "binding",
+        "role_id": role_id,
+        "target_type": "department",
+        "department_id": dept.pk,
+        "scopes": [{"permission_code": "annotation.view_project", "scope": "self"}],
+        "reason": "新增部门授权",
+    }
+    dept_preview = iam_services.authorization_preview(admin, dept_binding_data)
+    dept_binding_id = iam_services.authorization_save(
+        admin, {**dept_binding_data, "preview_token": dept_preview["preview_token"]}
+    )["id"]
+    del_dept_payload = {"kind": "binding", "id": dept_binding_id, "reason": "回收部门授权"}
+    del_dept_preview = iam_services.authorization_delete_preview(admin, del_dept_payload)
+    iam_services.authorization_delete(
+        admin, {**del_dept_payload, "preview_token": del_dept_preview["preview_token"]}
+    )
+
+    # 3) Real person exception deletion (after.configuration has kind="exception", archived=True)
+    exc_data = {
+        "kind": "exception",
+        "person_id": person.pk,
+        "effect": "deny",
+        "scopes": [{"permission_code": "annotation.view_project", "scope": "self"}],
+        "reason": "新增禁止例外",
+    }
+    exc_preview = iam_services.authorization_preview(admin, exc_data)
+    exc_id = iam_services.authorization_save(
+        admin, {**exc_data, "preview_token": exc_preview["preview_token"]}
+    )["id"]
+    del_exc_payload = {"kind": "exception", "id": exc_id, "reason": "回收禁止例外"}
+    del_exc_preview = iam_services.authorization_delete_preview(admin, del_exc_payload)
+    iam_services.authorization_delete(
+        admin, {**del_exc_payload, "preview_token": del_exc_preview["preview_token"]}
+    )
+
+    # 4) Historical rows with raw Python dict string and malformed text (read-only fallback)
+    legacy_dict_str = (
+        "{'employee_no': 'MCE000000000003', 'person_name': '刘纯洁1', "
+        "'department_name': None, 'position_name': None}"
+    )
+    legacy_op = BusinessOperation.objects.create(
+        action="authorization.deleted",
+        object_type="authorization",
+        object_id=99001,
+        actor=admin,
+        actor_name_snapshot="管理员",
+        before={
+            "configuration": {
+                "kind": "binding",
+                "target_type": "person",
+                "target": legacy_dict_str,
+                "role": "{'id': 1, 'name': '历史角色'}",
+            }
+        },
+        after={"configuration": {"kind": "binding", "id": 99001, "archived": True}},
+        reason="历史字符串字典记录",
+        request_id=uuid4(),
+    )
+    malformed_op = BusinessOperation.objects.create(
+        action="authorization.deleted",
+        object_type="authorization",
+        object_id=99002,
+        actor=admin,
+        actor_name_snapshot="管理员",
+        before={
+            "configuration": {
+                "kind": "binding",
+                "target_type": "person",
+                "target": "{unparseable_raw_text",
+            }
+        },
+        after={"configuration": {"kind": "binding", "id": 99002, "archived": True}},
+        reason="异常不可解析文本",
+        request_id=uuid4(),
+    )
+
+    events = iam_services.authorization_events(admin)["items"]
+    by_reason = {ev.reason: getattr(ev, "object_label", "") for ev in events}
+    assert by_reason["回收人员授权"] == "刘纯洁1（MCE000000000003） → 标注运营角色"
+    assert by_reason["回收部门授权"] == "部门：审核中心 → 标注运营角色"
+    assert by_reason["回收禁止例外"] == "刘纯洁1（MCE000000000003） · 明确禁止"
+    assert by_reason["历史字符串字典记录"] == "刘纯洁1（MCE000000000003） → 历史角色"
+    assert by_reason["异常不可解析文本"] == "{unparseable_raw_text"
+    for key in ("回收人员授权", "回收部门授权", "回收禁止例外", "历史字符串字典记录"):
+        assert "{" not in by_reason[key]
+        assert "employee_no" not in by_reason[key]
+
+    archives = iam_services.authorization_archives(admin)["items"]
+    archive_by_reason = {ev.reason: getattr(ev, "object_label", "") for ev in archives}
+    assert archive_by_reason["回收人员授权"] == "刘纯洁1（MCE000000000003） → 标注运营角色"
+    assert archive_by_reason["回收禁止例外"] == "刘纯洁1（MCE000000000003） · 明确禁止"
+
+    # Historical database rows remain untouched (read-time formatting only).
+    legacy_op.refresh_from_db()
+    malformed_op.refresh_from_db()
+    assert legacy_op.before["configuration"]["target"] == legacy_dict_str
+    assert malformed_op.before["configuration"]["target"] == "{unparseable_raw_text"
+
+
+def test_person_identity_link_action_labels_are_localized():
+    """MJ-577BA73FC9D4 #2: person_identity_link.* actions map to natural Chinese business labels."""
+    assert action_label_zh("person_identity_link.previewed") == "生成身份关联预检"
+    assert action_label_zh("person_identity_link.confirmed") == "确认身份关联"
+    assert action_label_zh("person_identity_link.applied") == "执行身份关联"
+    assert action_label_zh("person_identity_link.failed") == "身份关联失败"
+
+
 def test_project_personnel_maps_member_enum_to_chinese(settings):
     """PRJ-05: project_role='MEMBER' is returned as '项目成员' rather than raw 'MEMBER'."""
     BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")

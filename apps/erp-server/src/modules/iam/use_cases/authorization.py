@@ -1,5 +1,6 @@
 """Business operations are integrated; unconverted modules retain their own checks."""
 
+import ast
 import hashlib
 import json
 
@@ -1660,6 +1661,88 @@ _SYSTEM_EVENT_LABELS = {
 }
 
 
+def _parse_dict_like(value):
+    if isinstance(value, dict):
+        return value, True
+    if not isinstance(value, str):
+        return None, False
+    text = value.strip()
+    if not (text.startswith("{") and text.endswith("}")) or len(text) > 8192:
+        return None, False
+    try:
+        parsed = json.loads(text)
+    except (ValueError, TypeError):
+        try:
+            parsed = ast.literal_eval(text)
+        except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+            return None, False
+    return (parsed, True) if isinstance(parsed, dict) else (None, False)
+
+
+def _clean_text(value):
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _format_target_dict(mapping, target_type=None):
+    person_name = _clean_text(mapping.get("person_name"))
+    employee_no = _clean_text(mapping.get("employee_no"))
+    department_name = _clean_text(mapping.get("department_name"))
+    position_name = _clean_text(mapping.get("position_name"))
+    fallback_name = _clean_text(mapping.get("name"))
+
+    def _person_text():
+        if person_name and employee_no:
+            return f"{person_name}（{employee_no}）"
+        return person_name or employee_no
+
+    if target_type == "person":
+        return _person_text()
+    if target_type == "department":
+        return f"部门：{department_name}" if department_name else ""
+    if target_type == "position":
+        return f"职位：{position_name}" if position_name else ""
+    if target_type == "department_position":
+        return " / ".join(part for part in (department_name, position_name) if part)
+
+    if person_name or employee_no:
+        return _person_text()
+    if department_name and position_name:
+        return f"{department_name} / {position_name}"
+    if department_name:
+        return f"部门：{department_name}"
+    if position_name:
+        return f"职位：{position_name}"
+    return fallback_name
+
+
+def _format_target_value(raw_target, target_type=None):
+    mapping, is_mapping = _parse_dict_like(raw_target)
+    if is_mapping:
+        formatted = _format_target_dict(mapping, target_type)
+        if formatted:
+            return formatted
+        if isinstance(raw_target, str) and any(val not in (None, "") for val in mapping.values()):
+            return raw_target.strip()
+        return ""
+    if isinstance(raw_target, str):
+        return raw_target.strip()
+    return ""
+
+
+def _format_role_value(raw_role):
+    mapping, is_mapping = _parse_dict_like(raw_role)
+    if is_mapping:
+        name = _clean_text(mapping.get("name"))
+        if name:
+            return name
+        if isinstance(raw_role, str) and any(val not in (None, "") for val in mapping.values()):
+            return raw_role.strip()
+        return ""
+    if isinstance(raw_role, str):
+        return raw_role.strip()
+    return ""
+
+
 def attach_event_object_labels(rows, person_names=None):
     if not rows:
         return rows
@@ -1708,14 +1791,14 @@ def attach_event_object_labels(rows, person_names=None):
     )
 
     def _describe_single(config):
-        if not isinstance(config, dict) or not config:
+        if not isinstance(config, dict) or not config or config.get("archived"):
             return ""
         kind = config.get("kind")
         if not kind and ("permission_codes" in config or config.get("name")):
-            name = str(config.get("name") or "").strip()
+            name = _clean_text(config.get("name"))
             return f"角色：{name}" if name else ""
         if kind == "role":
-            name = str(config.get("name") or "").strip()
+            name = _clean_text(config.get("name"))
             return f"角色：{name}" if name else ""
         if kind == "batch_binding":
             items = config.get("bindings") or []
@@ -1733,12 +1816,16 @@ def attach_event_object_labels(rows, person_names=None):
                 return _describe_single(items[0])
             return f"批量人员例外（{len(items)} 条）"
         if kind == "exception":
-            person = names.get(config.get("person_id")) or str(config.get("target") or "").strip()
+            person = _format_target_value(config.get("target"), "person") or names.get(
+                config.get("person_id"), ""
+            )
             effect = "明确禁止" if config.get("effect") == "deny" else "额外授予"
-            return f"{person}（{effect}）" if person else f"人员例外（{effect}）"
+            if not person:
+                return f"人员例外（{effect}）"
+            return f"{person} · {effect}" if "（" in person else f"{person}（{effect}）"
         if kind == "binding" or config.get("target_type"):
             target_type = config.get("target_type")
-            target = str(config.get("target") or "").strip()
+            target = _format_target_value(config.get("target"), target_type)
             if not target:
                 if target_type == "person":
                     target = names.get(config.get("person_id"), "")
@@ -1752,7 +1839,7 @@ def attach_event_object_labels(rows, person_names=None):
                     dept = dept_names.get(config.get("department_id"), "")
                     pos = pos_names.get(config.get("position_id"), "")
                     target = " / ".join(p for p in (dept, pos) if p)
-            role = str(config.get("role") or "").strip() or role_names.get(
+            role = _format_role_value(config.get("role")) or role_names.get(
                 config.get("role_id"), ""
             )
             if target and role:

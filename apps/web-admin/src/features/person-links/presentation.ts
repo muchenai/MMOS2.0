@@ -5,6 +5,26 @@ export const batchLabels = { READING: '预检中', READY: '待确认', CONFIRMED
 export const classificationLabels = { READY: '可关联', UNCHANGED: '核验无变更', BLOCKED: '已阻断' };
 export const executionLabels = { PENDING: '待执行', RUNNING: '执行中', APPLIED: '已关联', UNCHANGED: '已确认核验（无变更）', FAILED: '关联失败' };
 export const refreshLabels = { NOT_REQUESTED: '未请求', PENDING: '等待刷新', SUCCEEDED: '已刷新', FAILED: '刷新失败（关联结果不变）' };
+export const historyActionLabels: Record<string, string> = {
+  'person_identity_link.previewed': '生成身份关联预检',
+  'person_identity_link.confirmed': '确认身份关联',
+  'person_identity_link.applied': '执行身份关联',
+  'person_identity_link.failed': '身份关联失败',
+};
+export const historyResultLabels: Record<string, string> = {
+  READY: '可关联',
+  UNCHANGED: '核验无变更',
+  BLOCKED: '已阻断',
+  CONFIRMED: '已确认，等待执行',
+  APPLIED: '已关联',
+  FAILED: '关联失败',
+};
+export const linkHistoryAction = (action: string) =>
+  historyActionLabels[action] ?? (/[\u4e00-\u9fff]/.test(action) ? action : '身份关联操作');
+export const linkHistoryResult = (result: string, errorCode?: string) =>
+  errorCode
+    ? linkError(errorCode)
+    : (historyResultLabels[result] ?? (/[\u4e00-\u9fff]/.test(result) ? result : '已完成'));
 const errorLabels: Record<string, string> = {
   MISSING_EMPLOYEE_NO: '缺少工号，请先核实人员主库',
   EMPLOYEE_NO_MISMATCH: '工号不一致，请人工核实两侧人员资料',

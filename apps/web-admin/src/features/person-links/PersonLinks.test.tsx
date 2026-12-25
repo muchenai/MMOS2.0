@@ -286,3 +286,71 @@ it('ignores a late denied GET after switching to the current person', async () =
   expect(screen.getByText('当前人员身份')).toBeInTheDocument();
   expect(screen.queryByText(/已清除页面资料/)).not.toBeInTheDocument();
 });
+
+it('translates person_identity_link actions and results to Chinese in link history records', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/history') ? {
+    count: 4,
+    items: [
+      { id: 1, action: 'person_identity_link.previewed', created_at: '2026-12-24T08:00:00Z', summary: { batch: 10, item: 1, person: 12, profile: ['login', 'hr'], config: [1], version: 1, result: 'READY', error_code: '' } },
+      { id: 2, action: 'person_identity_link.confirmed', created_at: '2026-12-24T08:01:00Z', summary: { batch: 10, item: 1, person: 12, profile: ['login'], config: [1], version: 2, result: 'CONFIRMED', error_code: '' } },
+      { id: 3, action: 'person_identity_link.applied', created_at: '2026-12-24T08:02:00Z', summary: { batch: 10, item: 1, person: 12, profile: ['login'], config: [1], version: 2, result: 'APPLIED', error_code: '' } },
+      { id: 4, action: 'person_identity_link.failed', created_at: '2026-12-24T08:03:00Z', summary: { batch: 11, item: 2, person: 12, profile: ['hr'], config: [2], version: 1, result: 'FAILED', error_code: 'APP_NOT_VISIBLE' } },
+    ],
+  } : person)));
+  render(<AppProviders><PersonIdentityPanel personId={12} capabilities={caps} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看关联记录' }));
+  expect(await screen.findByText('生成身份关联预检')).toBeInTheDocument();
+  expect(screen.getByText('确认身份关联')).toBeInTheDocument();
+  expect(screen.getByText('执行身份关联')).toBeInTheDocument();
+  expect(screen.getByText('身份关联失败')).toBeInTheDocument();
+  expect(screen.getByText('可关联')).toBeInTheDocument();
+  expect(screen.getByText('已确认，等待执行')).toBeInTheDocument();
+  expect(screen.getAllByText('已关联').length).toBeGreaterThanOrEqual(2);
+  expect(screen.getByText(/当前应用未找到该人员或不可见/)).toBeInTheDocument();
+  expect(screen.queryByText(/person_identity_link\./)).not.toBeInTheDocument();
+});
+
+it('prioritizes link status columns on first screen with widened widths and non-overlapping scroll layout in batch link mode', async () => {
+  const fullPerson: Schema['PersonLinkPersonOut'] = {
+    ...person,
+    employee_no: 'MCE000000000069',
+    person: {
+      ...directory,
+      employee_no: 'MCE000000000069',
+      current_company: { id: 1, name: '重庆沐辰人工智能科技有限公司', code: 'MC' },
+      current_department: { id: 2, name: '数据标注交付中心', code: 'D2' },
+      current_position: { id: 3, name: '高级标注项目经理', code: 'P3' },
+      position_name: '高级标注项目经理',
+    },
+  };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes('/person-links/')
+    ? { count: 1, items: [fullPerson] }
+    : { count: 1, items: [fullPerson.person] })));
+  const { container } = render(<AppProviders><MasterDataPage kind="people" capabilities={caps} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: /维护工具/ }));
+  fireEvent.click(await screen.findByText('身份批量关联'));
+  expect(await screen.findByRole('columnheader', { name: '通讯录关联状态' })).toBeInTheDocument();
+
+  const headers = screen.getAllByRole('columnheader').map(node => node.textContent?.trim() ?? '');
+  const nonEmptyHeaders = headers.filter(Boolean);
+  expect(nonEmptyHeaders.slice(0, 5)).toEqual(['姓名', '工号', '通讯录关联状态', '审批关联状态', '登录访问']);
+  expect(nonEmptyHeaders.slice(-2)).toEqual(['档案状态', '操作']);
+  expect(screen.getByText('MCE000000000069')).toBeInTheDocument();
+  expect(screen.getByText('重庆沐辰人工智能科技有限公司')).toBeInTheDocument();
+  expect(screen.getByText('高级标注项目经理')).toBeInTheDocument();
+  expect(screen.getByText('未关联')).toBeInTheDocument();
+  expect(screen.getByText('已关联')).toBeInTheDocument();
+
+  const tableWrapper = container.querySelector('.master-people-identity-table');
+  expect(tableWrapper).not.toBeNull();
+  const tableEl = tableWrapper!.querySelector('table') as HTMLTableElement | null;
+  expect(tableEl).not.toBeNull();
+  const cols = Array.from(tableEl!.querySelectorAll('colgroup col')).map(col => Number.parseInt((col as HTMLElement).style.width || '0', 10));
+  expect(cols.every(width => width > 0)).toBe(true);
+  const totalColWidth = cols.reduce((sum, w) => sum + w, 0);
+  const tableWidth = Number.parseInt(tableEl!.style.width || '0', 10);
+  expect(tableWidth).toBeGreaterThanOrEqual(totalColWidth);
+  // checkbox(48) + 姓名(120) + 工号(200) + 通讯录关联状态(144) + 审批关联状态(140) = 652px, fits comfortably on first screen.
+  const firstScreenWidth = cols.slice(0, 5).reduce((sum, w) => sum + w, 0);
+  expect(firstScreenWidth).toBeLessThanOrEqual(700);
+});
