@@ -11,6 +11,7 @@ describe("application paths", () => {
     ["/requirements/claimed", "/requirements"],
     ["/requirements/offline", "/requirements"],
     ["/personnel-changes/9", "/people"],
+    ["/applications/new", "/applications"],
     ["/applications/3", "/applications"],
     ["/trials/3", "/trials"],
     ["/quotations", "/quotations"],

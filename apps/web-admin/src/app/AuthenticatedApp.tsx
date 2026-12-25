@@ -157,6 +157,11 @@ export function AuthenticatedApp({
       window.dispatchEvent(new PopStateEvent("popstate"));
   };
 
+  const unifiedDirectInitiation = Boolean(
+    capabilities.data?.unified_initiation_enabled === true &&
+    capabilities.data?.operations?.["annotation.assign_application_pm"] === true,
+  );
+
   return (
     <PilotNavigationProvider key={user.id} userId={user.id} path={path} previousLocation={previousLocation}>
     <AttendanceTestClockProvider key={user.id} enabled={path === "/system-status" || path === "/output-attendance" || /^\/attendance(?:\/|$)/.test(path)}>
@@ -164,7 +169,7 @@ export function AuthenticatedApp({
       title={PRODUCT_NAME}
       logoSrc="/brand/mmos-2.0-icon.svg"
       wordmarkSrc="/brand/mmos-2.0-logo.svg"
-      breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items, window.location.search)}
+      breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items, window.location.search, { unifiedDirectInitiation })}
       headerActions={(
         <>
           <Badge count={todos.data?.count ?? 0} offset={[-2, 2]}>

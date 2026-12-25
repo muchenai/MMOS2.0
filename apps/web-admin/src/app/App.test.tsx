@@ -669,3 +669,67 @@ it("returns to the default scheduling tab when clicking 在项人员 from /proje
   fireEvent.click(sidebar.getByRole("menuitem", { name: "项目主库" }));
   expect(window.location.pathname + window.location.search).toBe("/projects?status=OPERATING");
 });
+
+it("keeps MMOS / 立项申请 / 直接立项 breadcrumb across main/subproject toggle and historical /projects/new entry", async () => {
+  await Promise.all([
+    import("../features/projects/BusinessPages"),
+    import("../features/projects/ApplicationList"),
+    import("../features/projects/UnifiedApplication"),
+  ]);
+  const unifiedPmoCapabilities = {
+    ...pmCapabilities,
+    permissions_mode: "GRANULAR" as const,
+    unified_initiation_enabled: true,
+    operations: {
+      "annotation.view_project": true,
+      "annotation.view_application": true,
+      "annotation.assign_application_pm": true,
+      "annotation.direct_create_project": true,
+      "annotation.create_subproject": true,
+    },
+  };
+  get.mockImplementation((requestPath: string) => Promise.resolve({
+    data: requestPath === "/api/v1/iam/session"
+      ? authorized
+      : requestPath.endsWith("/capabilities")
+        ? unifiedPmoCapabilities
+        : requestPath.endsWith("/applications/summary")
+          ? { visible: 0, pending: 0, my_drafts: 0, my_returned: 0 }
+          : requestPath.endsWith("/applications/candidates")
+            ? { count: 0, can_claim: false, items: [] }
+            : { count: 0, items: [] },
+    response: new Response(null, { status: 200 }),
+  }));
+
+  window.history.replaceState(null, "", "/applications");
+  const view = renderApp();
+  fireEvent.click(await screen.findByRole("button", { name: "发起项目立项申请" }, { timeout: 10_000 }));
+  await waitFor(() => expect(window.location.pathname).toBe("/applications/new"));
+  expect(await screen.findByRole("heading", { name: "直接立项" }, { timeout: 10_000 })).toBeVisible();
+
+  const breadcrumbNav = document.querySelector(".erp-breadcrumbs") as HTMLElement;
+  expect(breadcrumbNav.textContent).toContain("MMOS");
+  expect(breadcrumbNav.textContent).toContain("立项申请");
+  expect(breadcrumbNav.textContent).toContain("直接立项");
+  expect(breadcrumbNav.textContent).not.toContain("主项目立项");
+  expect(within(breadcrumbNav).getByRole("link", { name: "MMOS" })).toHaveAttribute("href", "/");
+  expect(within(breadcrumbNav).getByRole("link", { name: "立项申请" })).toHaveAttribute("href", "/applications");
+
+  fireEvent.click(screen.getByRole("radio", { name: "子项目" }));
+  expect(screen.getByRole("radio", { name: "子项目" })).toBeChecked();
+  expect(breadcrumbNav.textContent).toContain("直接立项");
+  expect(breadcrumbNav.textContent).not.toContain("主项目立项");
+
+  fireEvent.click(within(breadcrumbNav).getByRole("link", { name: "立项申请" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/applications"));
+
+  view.unmount();
+  window.history.replaceState(null, "", "/projects/new");
+  renderApp();
+  expect(await screen.findByRole("heading", { name: "直接立项" }, { timeout: 10_000 })).toBeVisible();
+  const aliasBreadcrumbs = document.querySelector(".erp-breadcrumbs") as HTMLElement;
+  expect(aliasBreadcrumbs.textContent).toContain("立项申请");
+  expect(aliasBreadcrumbs.textContent).toContain("直接立项");
+  expect(aliasBreadcrumbs.textContent).not.toContain("主项目立项");
+  expect(aliasBreadcrumbs.textContent).not.toContain("创建项目");
+});
