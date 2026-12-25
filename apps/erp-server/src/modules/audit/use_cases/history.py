@@ -11,6 +11,7 @@ from modules.iam import services as iam
 
 from ..models import BusinessOperation
 from .labels import (
+    ACTION_LABELS,
     DRAFT_SAVE_ACTIONS,
     ROUTINE_SYSTEM_NOTIFICATION_ACTIONS,
     action_label_zh,
@@ -300,6 +301,28 @@ def _resolve_object_labels(rows, source):
         ):
             if batch.project_id and batch.project.project_name:
                 resolved[("acceptance_batch", batch.pk)] = f"验收 · {batch.project.project_name}"
+    if ids := by_type.get("personnel_schedule"):
+        kind_labels = {
+            "TRANSFER": "长期使用",
+            "SECONDMENT": "短期使用",
+            "LEAVE": "实习调休",
+            "EXTRACT": "调休提取",
+            "RELEASE": "预计释放",
+            "WORK": "在项安排",
+        }
+        for plan in (
+            annotation.PersonnelArrangement.objects.filter(pk__in=ids)
+            .select_related("person", "project")
+            .only("id", "kind", "person__name", "project__project_name")
+        ):
+            parts = [
+                kind_labels.get(plan.kind, "人员调配"),
+                plan.person.name if plan.person_id else "",
+                plan.project.project_name if plan.project_id else "",
+            ]
+            label_text = " · ".join(part for part in parts if part)
+            if label_text:
+                resolved[("personnel_schedule", plan.pk)] = label_text
     return resolved
 
 
@@ -352,7 +375,15 @@ def _items(actor, rows, source):
         ]
         confirmation = confirmations.get(row.execution_id)
         action_display = (
-            row.action_label_zh
+            ACTION_LABELS[row.action]
+            if row.action in ACTION_LABELS
+            and (
+                not row.action_label_zh
+                or row.action_label_zh == row.action
+                or "." in row.action_label_zh
+                or row.action_label_zh == "办理人员调配"
+            )
+            else row.action_label_zh
             if row.action_label_zh
             and row.action_label_zh != row.action
             and "." not in row.action_label_zh

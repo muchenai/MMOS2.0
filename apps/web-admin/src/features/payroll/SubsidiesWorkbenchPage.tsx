@@ -17,6 +17,7 @@ import {
   Switch,
   Table,
   Tag,
+  Tooltip,
   Typography,
   Upload,
   message,
@@ -963,11 +964,11 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     {
       title: '明细',
       key: 'detail',
-      width: 90,
+      width: 118,
       fixed: 'right',
       render: (_, rec) => (
         <Button type="link" size="small" onClick={() => void handleOpenRetentionDetail(rec.person_id)}>
-          按月下钻
+          查看月度明细
         </Button>
       ),
     },
@@ -1198,7 +1199,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                     <Input.Search
                       allowClear
                       placeholder="搜单号 / 姓名 / 工号 / 申请类型"
-                      style={{ width: 240 }}
+                      style={{ width: 300, maxWidth: '100%' }}
                       value={specialSearchInput}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -1227,13 +1228,26 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                         同步飞书专项补贴审批
                       </Button>
                     ) : null}
-                    <Button
-                      icon={<DownloadOutlined />}
-                      loading={busyAction === 'special-export'}
-                      onClick={() => void handleExportSpecial()}
-                    >
-                      导出专项补贴底表
-                    </Button>
+                    {(() => {
+                      const specialEmpty = (specialData?.items?.length ?? 0) === 0;
+                      const exportBtn = (
+                        <Button
+                          icon={<DownloadOutlined />}
+                          loading={busyAction === 'special-export'}
+                          disabled={specialEmpty}
+                          onClick={() => void handleExportSpecial()}
+                        >
+                          导出专项补贴底表
+                        </Button>
+                      );
+                      return specialEmpty ? (
+                        <Tooltip title="当前暂无可导出的专项补贴记录">
+                          <span style={{ display: 'inline-block' }}>{exportBtn}</span>
+                        </Tooltip>
+                      ) : (
+                        exportBtn
+                      );
+                    })()}
                   </Space>
                 </div>
                 <Table
@@ -1525,8 +1539,8 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                   showIcon
                   title={
                     retentionData?.sealed_attendance_available
-                      ? `${month} 月度考勤已封口，可执行按月累加。当前门槛：累计总出勤（含加班）满 ${retentionData?.policy.threshold_days ?? '50'} 天，达标次月 1 日起按 ¥${retentionData?.policy.monthly_amount ?? '500.00'}/月 自动写入个人薪资档案生效；实习留任转全职当月即取消，离职再入职从 0 重算。`
-                      : `${month} 月度考勤尚未在「月度考勤核对」完成封口；封口后可在此一键累加当月总出勤（含加班）。`
+                      ? `${month} 月度考勤已锁定，可执行按月累加。当前门槛：累计总出勤（含加班）满 ${retentionData?.policy.threshold_days ?? '50'} 天，达标次月 1 日起按 ¥${retentionData?.policy.monthly_amount ?? '500.00'}/月 自动写入个人薪资档案生效；实习留任转全职当月即取消，离职再入职从 0 重算。`
+                      : `${month} 月度考勤尚未在「月度考勤核对」完成锁定；锁定后可在此一键累加当月总出勤（含加班）。`
                   }
                 />
                 <div
@@ -1602,7 +1616,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                           loading={busyAction === 'retention-sync'}
                           onClick={() => void handleSyncRetentionMonth()}
                         >
-                          累加 {month} 已封口出勤并自动入档
+                          累加 {month} 已锁定出勤并自动入档
                         </Button>
                       </>
                     ) : null}
@@ -1940,7 +1954,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
         </Space>
       </Modal>
 
-      {/* Retention Person Drill-down Drawer */}
+      {/* Retention Person Detail Drawer */}
       <Drawer
         open={retentionDetailOpen}
         title={
@@ -1948,7 +1962,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
             ? `稳岗累计出勤明细 · ${retentionDetail.person_name}（${retentionDetail.employee_no || '无工号'}）`
             : '稳岗累计出勤明细'
         }
-        size={760}
+        size="min(960px, 100vw)"
         onClose={() => setRetentionDetailOpen(false)}
       >
         {retentionDetailError ? (
@@ -2006,12 +2020,18 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                   rowKey="id"
                   size="small"
                   pagination={false}
+                  scroll={{ x: 960 }}
                   dataSource={t.logs}
                   columns={[
-                    { title: '月份', dataIndex: 'month', width: 95 },
-                    { title: '来源', dataIndex: 'source_kind_label', width: 150 },
+                    { title: '月份', dataIndex: 'month', width: 90 },
+                    { title: '来源', dataIndex: 'source_kind_label', width: 160 },
                     { title: '薪资线路', dataIndex: 'salary_line_label', width: 100 },
-                    { title: '当月总出勤(含加班)', dataIndex: 'monthly_days', width: 145, align: 'right' },
+                    {
+                      title: <span style={{ whiteSpace: 'nowrap' }}>当月总出勤(含加班)</span>,
+                      dataIndex: 'monthly_days',
+                      width: 165,
+                      align: 'right',
+                    },
                     { title: '累加前', dataIndex: 'cumulative_before', width: 85, align: 'right' },
                     { title: '累加后', dataIndex: 'cumulative_after', width: 85, align: 'right' },
                     {
@@ -2023,6 +2043,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                     {
                       title: '说明',
                       dataIndex: 'note',
+                      width: 180,
                       render: (v) => <ClampedCellText text={v || '—'} />,
                     },
                   ]}

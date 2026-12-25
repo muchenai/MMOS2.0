@@ -42120,6 +42120,46 @@
         "title": "DirectoryItemDecisionInput",
         "type": "object"
       },
+      "DirectoryItemDisplayValues": {
+        "additionalProperties": false,
+        "properties": {
+          "department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Name"
+          },
+          "parent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Name"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          }
+        },
+        "title": "DirectoryItemDisplayValues",
+        "type": "object"
+      },
       "DirectoryItemValues": {
         "additionalProperties": false,
         "properties": {
@@ -106141,6 +106181,16 @@
             "title": "Batch Id",
             "type": "integer"
           },
+          "before_display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectoryItemDisplayValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "before_values": {
             "anyOf": [
               {
@@ -106230,6 +106280,16 @@
           "item_key": {
             "title": "Item Key",
             "type": "string"
+          },
+          "proposed_display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectoryItemDisplayValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "proposed_values": {
             "anyOf": [

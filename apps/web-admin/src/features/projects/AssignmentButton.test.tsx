@@ -239,6 +239,10 @@ it("locks manager field as read-only for scheduled frontline staff and displays 
   ).toBeInTheDocument();
   expect(await screen.findByText("正式换项联动")).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "主管" })).toBeDisabled();
+  expect(screen.getByRole("textbox", { name: "变更原因" })).toHaveAttribute(
+    "placeholder",
+    "请说明本次任职调整原因，最多 1000 字",
+  );
 
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "部门" }));
   fireEvent.click(await screen.findByText("标注二部"));

@@ -108,7 +108,17 @@ def _projects(actor, *, project_id=None):
 
 
 def _plans():
-    return PersonnelArrangement.objects.select_related("person", "manager", "project")
+    return PersonnelArrangement.objects.select_related(
+        "person", "person__manager", "manager", "project"
+    )
+
+
+def _apply_live_manager(row, person):
+    """统一「当前所属 PM」取数口径：实时读取人员主库直属经理（hr.Person.manager）。"""
+    live_manager = person.manager if person and person.manager_id else None
+    row["manager_id"] = live_manager.pk if live_manager else None
+    row["manager_name"] = live_manager.name if live_manager else ""
+    return row
 
 
 def _base(person, project_id, project_name, manager, kind, status, key, project_code=None, **extra):
@@ -312,6 +322,8 @@ def _public(actor, view, project_id, projects):
     ]
     for plan in _plans().filter(pk__in=ids).order_by("starts_on", "pk"):
         row = _plan_row(plan)
+        if view == "fulltime" or (view == "intern" and effective_rest_mode(plan) == "PLANNED"):
+            _apply_live_manager(row, plan.person)
         origin = projects.get(plan.project_id, {})
         if view == "intern":
             if effective_rest_mode(plan) == "PLANNED":
@@ -360,7 +372,7 @@ def _public(actor, view, project_id, projects):
                 person_id__in=confirmed_transfers.values("person_id"),
             )
             .exclude(person__employment_status="LEFT")
-            .select_related("person", "manager", "project")
+            .select_related("person", "person__manager", "manager", "project")
         }
         for transfer in confirmed_transfers.filter(person_id__in=releases).order_by(
             "starts_on", "pk"
@@ -368,7 +380,7 @@ def _public(actor, view, project_id, projects):
             release = releases.pop(transfer.person_id, None)
             if release is None:
                 continue
-            row = _plan_row(release)
+            row = _apply_live_manager(_plan_row(release), release.person)
             row.update(
                 classification="FULL_TIME",
                 _work_experience_summary=release.person.work_experience_summary,
@@ -385,7 +397,10 @@ def _public(actor, view, project_id, projects):
         claims = (
             _plans()
             .select_related(
-                "leave_record__person", "leave_record__manager", "leave_record__project"
+                "leave_record__person",
+                "leave_record__person__manager",
+                "leave_record__manager",
+                "leave_record__project",
             )
             .filter(
                 Q(project_id__in=projects) | Q(leave_record__project_id__in=projects),
@@ -399,6 +414,8 @@ def _public(actor, view, project_id, projects):
         )
         for claim in claims.order_by("pk"):
             row = _plan_row(claim.leave_record)
+            if effective_rest_mode(claim.leave_record) == "PLANNED":
+                _apply_live_manager(row, claim.leave_record.person)
             if claim.kind == "EXTRACT":
                 row.update(classification="INTERN", ends_on=claim.starts_on)
             else:
@@ -1160,7 +1177,6 @@ def _output_check(plan_id, projects):
 
 def _audit_timeline(actor, row):
     fields = {
-        "version",
         "starts_on",
         "ends_on",
         "restored_on",
@@ -1175,12 +1191,9 @@ def _audit_timeline(actor, row):
         "decided_at",
         "confirmed_at",
         "status",
-        "evidence_id",
         "project_id",
         "represented_pm_id",
         "decision_reason",
-        "management_period_version",
-        "restoration_evidence_id",
     }
 
     events = list(
@@ -1201,6 +1214,19 @@ def _audit_timeline(actor, row):
     pm_names = (
         dict(Person.objects.filter(pk__in=pm_ids).values_list("pk", "name")) if pm_ids else {}
     )
+    project_ids = {
+        int(value)
+        for event in events
+        for mapping in (event.before, event.after)
+        if isinstance(mapping, dict)
+        and (value := mapping.get("project_id")) is not None
+        and str(value).isdigit()
+    }
+    project_names = (
+        dict(Project.objects.filter(pk__in=project_ids).values_list("pk", "project_name"))
+        if project_ids
+        else {}
+    )
 
     def snapshot(values):
         out = {}
@@ -1208,6 +1234,9 @@ def _audit_timeline(actor, row):
             if k in fields and v is not None:
                 if k == "represented_pm_id" and str(v).isdigit() and int(v) in pm_names:
                     out[k] = pm_names[int(v)]
+                elif k == "project_id":
+                    if str(v).isdigit() and int(v) in project_names:
+                        out["project_name"] = project_names[int(v)]
                 else:
                     out[k] = str(v)
         return out

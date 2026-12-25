@@ -202,7 +202,8 @@ it('从已释放全职详情成功取消预计释放后收起抽屉并保留当�
   const search = screen.getByRole('textbox', { name: '搜索姓名、员工编号或工作经历' });
   fireEvent.change(search, { target: { value: row.employee_no } });
   fireEvent.click(await screen.findByRole('button', { name: '详情' }));
-  await screen.findByText('业务编号');
+  await screen.findByText('安排详情');
+  expect(screen.queryByText('业务编号')).toBeNull();
   fireEvent.click(screen.getAllByRole('button', { name: '取消预计释放' }).at(-1)!);
   fireEvent.click(await screen.findByRole('button', { name: '确认办理' }));
   expect(await screen.findByText('甲 · 成功')).toBeVisible();

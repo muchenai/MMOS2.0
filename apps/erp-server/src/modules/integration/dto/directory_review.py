@@ -111,6 +111,12 @@ class DirectoryItemValues(StrictSchema):
     parent_id: int | None = None
 
 
+class DirectoryItemDisplayValues(StrictSchema):
+    department_name: str | None = None
+    position_name: str | None = None
+    parent_name: str | None = None
+
+
 class SyncItemOut(StrictSchema):
     id: int
     batch_id: int
@@ -134,6 +140,8 @@ class SyncItemOut(StrictSchema):
     decided_at: datetime | None = None
     before_values: DirectoryItemValues | None = None
     proposed_values: DirectoryItemValues | None = None
+    before_display: DirectoryItemDisplayValues | None = None
+    proposed_display: DirectoryItemDisplayValues | None = None
 
 
 class DirectoryEvidenceInput(StrictSchema):

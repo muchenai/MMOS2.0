@@ -29436,6 +29436,15 @@ export interface components {
             /** Preview Digest */
             preview_digest: string;
         };
+        /** DirectoryItemDisplayValues */
+        DirectoryItemDisplayValues: {
+            /** Department Name */
+            department_name?: string | null;
+            /** Parent Name */
+            parent_name?: string | null;
+            /** Position Name */
+            position_name?: string | null;
+        };
         /** DirectoryItemValues */
         DirectoryItemValues: {
             /** Department Id */
@@ -50894,6 +50903,7 @@ export interface components {
             attempt_count: number;
             /** Batch Id */
             batch_id: number;
+            before_display?: components["schemas"]["DirectoryItemDisplayValues"] | null;
             before_values?: components["schemas"]["DirectoryItemValues"] | null;
             /**
              * Classification
@@ -50928,6 +50938,7 @@ export interface components {
             id: number;
             /** Item Key */
             item_key: string;
+            proposed_display?: components["schemas"]["DirectoryItemDisplayValues"] | null;
             proposed_values?: components["schemas"]["DirectoryItemValues"] | null;
             /** Status */
             status: string;

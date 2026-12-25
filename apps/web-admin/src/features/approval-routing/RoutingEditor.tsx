@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Form, Input, Radio, Select, Space, Switch } from "antd";
+import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Space, Switch } from "antd";
 import { ApiError, type Schema } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { useMutation, useResource } from "../projects/useResource";
@@ -86,6 +86,7 @@ export function RoutingEditor<T extends Draft>({
   const [draft, setDraft] = useState(initial);
   const [preview, setPreview] = useState<Schema["RoutingPreview"]>();
   const [validation, setValidation] = useState("");
+  const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
   const generation = useRef(0);
   const active = useRef(true);
   const mutation = useMutation(onDenied);
@@ -107,6 +108,7 @@ export function RoutingEditor<T extends Draft>({
       active.current = false;
       generation.current++;
       setPreview(undefined);
+      setConfirmDisableOpen(false);
     };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, invalidate);
     return () => {
@@ -121,6 +123,7 @@ export function RoutingEditor<T extends Draft>({
     setDraft(current => ({ ...current, ...patch }));
     setPreview(undefined);
     setValidation("");
+    setConfirmDisableOpen(false);
   };
   const changeDepartments = (ids: number[]) => {
     update({
@@ -150,10 +153,13 @@ export function RoutingEditor<T extends Draft>({
       },
     );
   };
-  const save = () => {
+  const isDisableSave = !reassignment && "enabled" in draft && !draft.enabled;
+  const saveLabel = reassignment ? "确认改派" : isDisableSave ? "保存并停用" : "保存并生效";
+  const executeSave = () => {
     if (!preview || !active.current) return;
     const token = preview.preview_token;
     const version = generation.current;
+    setConfirmDisableOpen(false);
     setPreview(undefined);
     void mutation.run(
       () => saveRequest({ ...draft, reason: draft.reason.trim() }, token),
@@ -161,6 +167,14 @@ export function RoutingEditor<T extends Draft>({
         if (active.current && version === generation.current) onSaved();
       },
     );
+  };
+  const save = () => {
+    if (!preview || !active.current) return;
+    if (isDisableSave) {
+      setConfirmDisableOpen(true);
+      return;
+    }
+    executeSave();
   };
 
   const settingsLayout = layout === "settings";
@@ -269,15 +283,36 @@ export function RoutingEditor<T extends Draft>({
         <Space wrap>
         <Button aria-label="核对审批人" loading={mutation.pending} onClick={doPreview}>核对审批人</Button>
         <Button
-          aria-label={reassignment ? "确认改派" : "保存并生效"}
+          aria-label={saveLabel}
           type="primary"
+          danger={isDisableSave}
           loading={mutation.pending}
           disabled={!preview || mutation.pending || ((reassignment || ("mode" in draft ? draft.mode === "REQUIRED" : draft.enabled)) && !hasApprover)}
           onClick={save}
         >
-          {reassignment ? "确认改派" : "保存并生效"}
+          {saveLabel}
         </Button>
       </Space></footer>
+      <Modal
+        open={confirmDisableOpen}
+        title="确认保存并停用审批配置"
+        okText="确认停用"
+        cancelText="取消"
+        okButtonProps={{ danger: true, loading: mutation.pending }}
+        cancelButtonProps={{ disabled: mutation.pending }}
+        closable={!mutation.pending}
+        keyboard={!mutation.pending}
+        mask={{ closable: !mutation.pending }}
+        onCancel={() => setConfirmDisableOpen(false)}
+        onOk={executeSave}
+      >
+        <Alert
+          type="warning"
+          showIcon
+          title="停用将阻止需要该审批配置的新立项提交"
+          description="保存后审批配置将切换为「已发布 · 已停用」状态，所有依赖此配置的新立项提交均会被拦截（已发起的旧待办不受影响）。如希望立项审批正常生效，请取消并开启「启用审批配置」开关后再保存。"
+        />
+      </Modal>
     </Form>
   );
 }

@@ -11,6 +11,7 @@ import { syncApi, type SyncSchema } from './api';
 import { SyncItemTable } from './SyncItemTable';
 import { SyncSteps } from './SyncSteps';
 import { AccountConfirmation } from './AccountConfirmation';
+import { formatSyncSourceName } from './presentation';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
 import { useClampPage, usePersistedEntityState } from '../../shared/navigation/usePersistedState';
@@ -138,7 +139,7 @@ export function SyncBatchDetail({
   </>;
   return <section ref={batchSection} aria-label="同步流程"><Flex vertical gap="middle">
     <SyncSteps current={step} failed={failed} />
-    <Space wrap>{config && <strong>{config.company_name} · {config.tenant_name || config.tenant_key}</strong>}
+    <Space wrap>{config && <strong>{formatSyncSourceName(config)}</strong>}
       <EnumTag domain="directoryBatch" value={batch.status} />
       <Button onClick={() => { items.reload(); retry(); }} disabled={refreshing || items.loading || mutation.pending}>检查状态</Button>
       {!accounts && <Button disabled={mutation.pending} onClick={onClose}>返回来源</Button>}

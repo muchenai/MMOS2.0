@@ -11,7 +11,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.hr.models import Person
-from modules.organization.models import Organization
+from modules.organization.models import Organization, Position
 
 from ..dto.directory_review import SyncBatchQuery, SyncQuery
 from ..models import IntegrationSyncBatch, IntegrationSyncItem
@@ -188,11 +188,78 @@ def directory_items(actor, batch_id, **query):
         if data[key] is not None:
             rows = rows.filter(**{key: data[key]})
     total = rows.count()
-    selected = rows.select_related("person", "organization", "position").order_by("id")[
-        data["offset"] : data["offset"] + data["limit"]
-    ]
+    selected = list(
+        rows.select_related("person", "organization", "position").order_by("id")[
+            data["offset"] : data["offset"] + data["limit"]
+        ]
+    )
+    expose = _full(context)
+    org_names, pos_names = (
+        _display_names(selected, batch.config.company_id)
+        if expose and batch.config_id
+        else ({}, {})
+    )
     return dict(
-        total=total, items=[_item_result(row, expose_proposed=_full(context)) for row in selected]
+        total=total,
+        items=[
+            _item_result(
+                row,
+                expose_proposed=expose,
+                org_names=org_names,
+                pos_names=pos_names,
+            )
+            for row in selected
+        ],
+    )
+
+
+def _display_names(rows, company_id):
+    org_ids = set()
+    pos_ids = set()
+    for row in rows:
+        snapshots = (
+            (row.before_snapshot, row.after_snapshot)
+            if row.classification != "CONFLICT"
+            else (row.before_snapshot,)
+        )
+        for snapshot in snapshots:
+            if not isinstance(snapshot, dict):
+                continue
+            for key in ("department_id", "parent_id"):
+                val = snapshot.get(key)
+                if type(val) is int and val > 0:
+                    org_ids.add(val)
+            pos_val = snapshot.get("position_id")
+            if type(pos_val) is int and pos_val > 0:
+                pos_ids.add(pos_val)
+    org_names = (
+        dict(
+            Organization.objects.filter(pk__in=org_ids)
+            .filter(Q(pk=company_id) | Q(company_id=company_id))
+            .values_list("pk", "organization_name")
+        )
+        if org_ids
+        else {}
+    )
+    pos_names = (
+        dict(
+            Position.objects.filter(pk__in=pos_ids, company_id=company_id).values_list(
+                "pk", "position_name"
+            )
+        )
+        if pos_ids
+        else {}
+    )
+    return org_names, pos_names
+
+
+def _display_values(values, *, org_names, pos_names):
+    if values is None:
+        return None
+    return dict(
+        department_name=org_names.get(values["department_id"]) if values["department_id"] else None,
+        position_name=pos_names.get(values["position_id"]) if values["position_id"] else None,
+        parent_name=org_names.get(values["parent_id"]) if values["parent_id"] else None,
     )
 
 
@@ -211,7 +278,7 @@ def _values(snapshot, *, targets=True):
     return result
 
 
-def _item_result(row, *, expose_proposed=False):
+def _item_result(row, *, expose_proposed=False, org_names=None, pos_names=None):
     target = {"PERSON": row.person, "DEPARTMENT": row.organization, "POSITION": row.position}[
         row.entity_kind
     ]
@@ -224,6 +291,15 @@ def _item_result(row, *, expose_proposed=False):
             getattr(target, "organization_name", getattr(target, "position_name", None)),
         )
     )
+    before_values = _values(row.before_snapshot) if expose_proposed else None
+    proposed_values = (
+        _values(row.after_snapshot, targets=row.classification != "CONFLICT")
+        if expose_proposed
+        else None
+    )
+    if expose_proposed and (org_names is None or pos_names is None):
+        company_id = row.batch.config.company_id if row.batch_id and row.batch.config_id else None
+        org_names, pos_names = _display_names([row], company_id) if company_id else ({}, {})
     return dict(
         id=row.pk,
         batch_id=row.batch_id,
@@ -245,9 +321,15 @@ def _item_result(row, *, expose_proposed=False):
         decision=row.decision,
         decided_by_id=row.decided_by_id,
         decided_at=row.decided_at,
-        before_values=_values(row.before_snapshot) if expose_proposed else None,
-        proposed_values=(
-            _values(row.after_snapshot, targets=row.classification != "CONFLICT")
+        before_values=before_values,
+        proposed_values=proposed_values,
+        before_display=(
+            _display_values(before_values, org_names=org_names, pos_names=pos_names)
+            if expose_proposed
+            else None
+        ),
+        proposed_display=(
+            _display_values(proposed_values, org_names=org_names, pos_names=pos_names)
             if expose_proposed
             else None
         ),

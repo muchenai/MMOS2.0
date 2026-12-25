@@ -178,13 +178,15 @@ export function OutputJobDetail({
     : origin && /^\/workbench\/reports\/[1-9]\d*$/.test(origin.pathname)
       ? { label: "返回周报详情", path: origin.path }
       : { label: "返回项目产出", path: `/outputs/projects/${job.project_id}` };
+  const syncTimeLabel = formatDateTime(job.requested_at);
+  const taskTitle = `${job.project_name || "产出项目"} · 产出同步任务${syncTimeLabel && syncTimeLabel !== "—" ? `（${syncTimeLabel}）` : ""}`;
   return (
     <section className="output-job-detail" aria-label="同步任务详情">
       <DetailPageHeader
-        title={`同步任务 #${job.id}`}
+        title={taskTitle}
         back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
         status={<JobStatus job={job} />}
-        description={job.project_name}
+        description={`同步日期：${job.date_from} 至 ${job.date_to}`}
         actions={<Button icon={<ReloadOutlined aria-hidden />} onClick={state.reload}>刷新状态</Button>}
       />
       <Descriptions

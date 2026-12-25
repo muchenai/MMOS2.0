@@ -207,43 +207,43 @@
   box-sizing: border-box;
 }
 .ps-ctl-search {
-  flex: 0 1 220px;
-  width: 220px;
+  flex: 0 1 260px;
+  width: 260px;
 }
 .ps-ctl-project-select {
-  flex: 0 1 230px;
-  width: 230px;
+  flex: 0 1 276px;
+  width: 276px;
 }
 .ps-ctl-status {
-  flex: 0 1 168px;
-  width: 168px;
+  flex: 0 1 176px;
+  width: 176px;
 }
 .ps-ctl-pm {
-  flex: 0 1 168px;
-  width: 168px;
+  flex: 0 1 176px;
+  width: 176px;
 }
 .ps-ctl-tags {
-  flex: 0 1 210px;
-  width: 210px;
+  flex: 0 1 216px;
+  width: 216px;
 }
 .ps-ctl-edu {
   flex: 0 1 168px;
   width: 168px;
 }
 .ps-ctl-major {
-  flex: 0 1 188px;
-  width: 188px;
+  flex: 0 1 236px;
+  width: 236px;
 }
 .ps-ctl-short {
-  flex: 0 1 154px;
-  width: 154px;
+  flex: 0 1 160px;
+  width: 160px;
 }
 .ps-ctl-dates {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  flex: 0 1 256px;
-  width: 256px;
+  flex: 0 1 320px;
+  width: 320px;
 }
 .ps-toolbar-actions {
   display: flex;
@@ -311,6 +311,47 @@
 .ps-workspace .ant-table-thead > tr > th {
   background: #eff5fc;
   color: #415c7c;
+}
+.ps-workspace .ant-table-tbody > tr > td.ant-table-cell-fix-right,
+.ps-workspace .ant-table-tbody > tr > td.ant-table-cell-fix-end {
+  background: #ffffff;
+}
+.ps-workspace .ant-table-thead > tr > th.ant-table-cell-fix-right,
+.ps-workspace .ant-table-thead > tr > th.ant-table-cell-fix-end {
+  background: #eff5fc;
+}
+.ps-empty-description {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.ps-timeline-section {
+  margin: 16px 0;
+}
+.ps-timeline-section > h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  color: #142b49;
+}
+.ps-timeline {
+  margin-top: 4px;
+}
+.ps-timeline-card {
+  padding: 10px 12px;
+  border: 1px solid #e2ecf7;
+  border-radius: 8px;
+  background: #fafcff;
+}
+.ps-timeline-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ps-timeline-descriptions {
+  margin-top: 8px;
 }
 @container (max-width:860px) {
   .ps-summary-strip {

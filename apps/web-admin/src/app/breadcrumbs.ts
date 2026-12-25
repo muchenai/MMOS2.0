@@ -95,6 +95,15 @@ export function buildBreadcrumbs(
   if (currentPath === "/permissions" && labels.has("/permissions") && new URLSearchParams(search).get("view") === "role-config") {
     return [root, { label: labels.get("/permissions")!, href: "/permissions?tab=roles" }, { label: "角色配置" }];
   }
+  if (currentPath === "/directory-sync" && labels.has("/directory-sync")) {
+    const syncSection = new URLSearchParams(search).get("section");
+    if (syncSection === "records") {
+      return [root, { label: labels.get("/directory-sync")!, href: "/directory-sync" }, { label: "同步记录" }];
+    }
+    if (syncSection === "settings") {
+      return [root, { label: labels.get("/directory-sync")!, href: "/directory-sync" }, { label: "同步配置" }];
+    }
+  }
   if (currentLabel) return [root, { label: currentLabel }];
   // 人事变动是菜单分组（key 非路由路径），列表与详情要单独补上父级标题。
   if (currentPath === "/personnel-changes" && labels.has("hr-personnel-changes")) {

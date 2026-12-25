@@ -48,7 +48,7 @@ export const restColumns: TableColumnsType<Row> = [
   },
   {
     title: '调休日数（恢复日不计）',
-    width: 132,
+    width: 190,
     render: (_, r) => {
       const rest = r.rest_summary;
       if (rest?.rest_days != null) return `${rest.restored_on ? '实际' : '计划'} ${rest.rest_days} 天`;

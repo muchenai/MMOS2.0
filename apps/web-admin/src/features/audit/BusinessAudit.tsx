@@ -18,7 +18,8 @@ const domains: Record<string,string> = { PROJECT:"项目", APPROVAL:"审批", HR
 const labels: Record<string,string> = {
   project_name:"项目名称", project_code:"项目编号", pm_id:"责任 PM", pa_ids:"PA", qa_lead_ids:"QA 负责人", deputy_pm_id:"代理 PM", mentor_pm_id:"带教 PM",
   version:"版本", status:"状态", decision:"决定", round:"轮次", key_progress:"关键进展", remarks:"备注", management_document_url:"管理文档", started_on:"开始日期", ended_on:"结束日期",
-  failure_reason_code:"失败原因", responsibility_code:"责任方", failure_category:"失败分组", price_changed:"改价", result:"结果", permission:"授权项", assignment_id:"委派编号", permission_revision:"权限版本", project_id:"项目编号", task_id:"任务编号", assignment_version:"分派版本", object_type:"对象类型", object_id:"对象编号", action:"操作", audience:"办理范围", work_item_id:"工作项编号"
+  failure_reason_code:"失败原因", responsibility_code:"责任方", failure_category:"失败分组", price_changed:"改价", result:"结果", permission:"授权项", assignment_id:"委派编号", permission_revision:"权限版本", project_id:"项目编号", task_id:"任务编号", assignment_version:"分派版本", object_type:"对象类型", object_id:"对象编号", action:"操作", audience:"办理范围", work_item_id:"工作项编号",
+  starts_on:"生效日期", ends_on:"截止日期", rest_mode:"调休类型", return_mode:"归还方式", resolution_kind:"结束方式", actual_returned_on:"实际归还日期", restored_on:"实际恢复日期", decision_reason:"确认意见", represented_pm_id:"代表 PM", arrangement_id:"调配安排", person_id:"人员",
 };
 const options = (dict: Record<string,string>) => Object.entries(dict).map(([value,label])=>({value,label}));
 const value = (entry: unknown) => entry == null ? "—" : Array.isArray(entry) ? entry.join("、") : typeof entry === "boolean" ? (entry ? "是" : "否") : String(entry);
@@ -33,6 +34,7 @@ const fallbackObjectTypeLabels: Record<string, string> = {
   employment_contract: "劳动合同",
   customer_contacts: "客户联系人",
   authorization: "权限配置",
+  personnel_schedule: "人员调配",
 };
 const fallbackActionLabels: Record<string, string> = {
   "application.submitted": "提交立项",
@@ -53,15 +55,51 @@ const fallbackActionLabels: Record<string, string> = {
   "project_training.notification": "发送培训定时通知",
   "employment_contract.historical_deleted": "删除历史合同",
   "customer_contacts.read": "查看客户联系人",
+  "personnel_schedule.roster_confirmed": "确认初始在项名单",
+  "personnel_schedule.release_published": "设置预计释放",
+  "personnel_schedule.release_changed": "修改预计释放时间",
+  "personnel_schedule.release_withdrawn": "取消预计释放",
+  "personnel_schedule.transfer_requested": "申请长期使用",
+  "personnel_schedule.transfer_confirmed": "同意长期使用",
+  "personnel_schedule.transfer_rejected": "拒绝长期使用",
+  "personnel_schedule.transfer_changed": "修改长期使用计划",
+  "personnel_schedule.transfer_cancelled": "取消长期使用",
+  "personnel_schedule.transfer_activated": "长期使用生效",
+  "personnel_schedule.loan_requested": "申请短期使用",
+  "personnel_schedule.loan_confirmed": "同意短期使用",
+  "personnel_schedule.loan_rejected": "拒绝短期使用",
+  "personnel_schedule.loan_cancelled": "取消短期使用",
+  "personnel_schedule.loan_started": "短期使用开始",
+  "personnel_schedule.loan_returned": "归还短期使用",
+  "personnel_schedule.loan_ended": "短期使用结束",
+  "personnel_schedule.rest_planned": "安排实习调休",
+  "personnel_schedule.rest_edited": "修改调休计划",
+  "personnel_schedule.rest_recalled": "提前召回调休",
+  "personnel_schedule.rest_converted_to_direct": "转为直接调休",
+  "personnel_schedule.planned_rest_expired": "预计调休到期归队",
+  "personnel_schedule.planned_rest_early_returned": "预计调休领用提前归还",
+  "personnel_schedule.rest_cancelled": "取消调休",
+  "personnel_schedule.rest_started": "开始实习调休",
+  "personnel_schedule.rest_claimed": "提取调休人员",
+  "personnel_schedule.rest_claim_cancelled": "取消调休提取",
+  "personnel_schedule.rest_resumed": "调休恢复工作",
+  "personnel_schedule.rest_corrected": "出勤复检更正调休",
 };
 function displayAuditLabel(raw: string): string {
-  const match = /^([a-z][a-z0-9_]*)\s*#(\d+)$/.exec(raw.trim());
-  if (!match) return raw;
-  const translated = fallbackObjectTypeLabels[match[1]];
-  return translated ? `${translated} #${match[2]}` : raw;
+  const trimmed = raw.trim();
+  const match = /^([a-z][a-z0-9_]*)\s*#(\d+)$/.exec(trimmed);
+  if (match) {
+    if (match[1] === "personnel_schedule") return "人员调配记录";
+    const translated = fallbackObjectTypeLabels[match[1]];
+    return translated ? `${translated} #${match[2]}` : raw;
+  }
+  if (trimmed === "personnel_schedule") return "人员调配记录";
+  return raw;
 }
 function displayAuditAction(raw: string): string {
-  return fallbackActionLabels[raw] ?? raw;
+  if (fallbackActionLabels[raw]) return fallbackActionLabels[raw];
+  if (raw.startsWith("personnel_schedule.")) return "办理人员调配";
+  return raw;
 }
 type Filters = {actor?:string; owner?:string; acting_mode?:string; domain?:string; channel?:string; project_id?:number; object_id?:number; command_id?:string; grant_id?:string; execution_id?:string; request_id?:string; delegated_only?:boolean; date_from?:string; date_to?:string};
 type Entry = Schema["BusinessAuditEntry"];

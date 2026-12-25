@@ -56,6 +56,13 @@ function formatAttendanceDays(value: string | number | null | undefined): string
   return num.toFixed(2).replace(/\.?0+$/, '') || '0';
 }
 
+function formatFixedAttendanceDays(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '0.00';
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value);
+  return num.toFixed(2);
+}
+
 const SEVERITY_META: Record<string, { label: string; color: string }> = {
   BLOCKING: { label: '待处理错误', color: 'red' },
   WARNING: { label: '人工复核提醒', color: 'orange' },
@@ -1303,14 +1310,14 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                 loading={fusionState.loading}
                 dataSource={fusionState.data.items}
                 pagination={false}
-                scroll={{ x: 1680 }}
+                scroll={{ x: 1520 }}
                 locale={{ emptyText: '暂无考勤汇总记录，请先点击「生成考勤汇总」或「确认锁定」' }}
                 columns={[
-                  { title: '工号', dataIndex: 'employee_no', width: 175, fixed: 'left' },
+                  { title: '工号', dataIndex: 'employee_no', width: 135, fixed: 'left' },
                   {
                     title: '姓名',
                     dataIndex: 'person_name',
-                    width: 125,
+                    width: 96,
                     fixed: 'left',
                     render: (v: string, row) => (
                       <Typography.Link onClick={() => setDetailRow(row)}>{v}</Typography.Link>
@@ -1319,13 +1326,13 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   {
                     title: '在职状态',
                     dataIndex: 'employment_status',
-                    width: 92,
+                    width: 86,
                     render: (v: string) => (v ? <EnumTag domain="employment" value={v} /> : '—'),
                   },
                   {
                     title: '薪资线路',
                     dataIndex: 'salary_line',
-                    width: 120,
+                    width: 100,
                     render: (v: string) => {
                       const m = LINE_META[v] ?? { label: v, color: 'default' };
                       return <Tag color={m.color}>{m.label}</Tag>;
@@ -1334,13 +1341,13 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   {
                     title: '应出勤',
                     dataIndex: 'required_work_days',
-                    width: 82,
+                    width: 74,
                     render: (v: string) => formatAttendanceDays(v),
                   },
                   {
                     title: '项目线出勤',
                     key: 'pm_days',
-                    width: 140,
+                    width: 115,
                     render: (_, r) =>
                       Number(r.discarded_project_attendance_days) > 0 ? (
                         <Space orientation="vertical" size={0}>
@@ -1358,44 +1365,47 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   {
                     title: '飞书工作日',
                     dataIndex: 'feishu_workday_days',
-                    width: 98,
-                    render: (v: string) => formatAttendanceDays(v),
+                    width: 95,
+                    render: (v: string) => formatFixedAttendanceDays(v),
                   },
                   {
                     title: '加班折算(天)',
                     key: 'ot_conv',
-                    width: 128,
+                    width: 115,
                     render: (_, r) =>
                       `${formatAttendanceDays(r.converted_overtime_days)} (${formatAttendanceDays(r.feishu_overtime_hours)}h)`,
                   },
                   {
                     title: '总出勤(天)',
                     dataIndex: 'total_attendance_days',
-                    width: 98,
+                    width: 92,
                     render: (v: string) => <Typography.Text strong>{formatAttendanceDays(v)}</Typography.Text>,
                   },
                   {
                     title: '有效加班(天)',
                     dataIndex: 'effective_overtime_days',
-                    width: 105,
+                    width: 100,
                     render: (v: string) => formatAttendanceDays(v),
                   },
                   {
-                    title: '请假原始天数(年/调/病/事/婚产丧)',
+                    title: (
+                      <span style={{ whiteSpace: 'nowrap' }}>
+                        请假原始天数(年/调/病/事/婚产丧)
+                      </span>
+                    ),
                     key: 'leaves',
-                    width: 215,
+                    width: 255,
                     render: (_, r) =>
                       `${formatAttendanceDays(r.leave_annual_days)} / ${formatAttendanceDays(r.leave_comp_off_days)} / ${formatAttendanceDays(r.leave_sick_days)} / ${formatAttendanceDays(r.leave_personal_days)} / ${formatAttendanceDays(r.leave_statutory_days)}`,
                   },
                   {
                     title: '合并提成 / 额外发放',
                     key: 'rewards',
-                    width: 195,
+                    width: 165,
                     render: (_, r) => (
                       <Space orientation="vertical" size={2}>
-                        <span>
-                          提成 ¥{r.project_performance_amount} ｜ 额外 ¥{r.project_extra_amount}
-                        </span>
+                        <span style={{ whiteSpace: 'nowrap' }}>提成 ¥{r.project_performance_amount}</span>
+                        <span style={{ whiteSpace: 'nowrap' }}>额外 ¥{r.project_extra_amount}</span>
                         {r.cross_line_reward_retained && (
                           <Tag color="purple">跨线保留奖励</Tag>
                         )}
@@ -1409,7 +1419,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                     fixed: 'right',
                     render: (_, row) => (
                       <Button type="link" size="small" onClick={() => setDetailRow(row)}>
-                        下钻明细
+                        查看明细
                       </Button>
                     ),
                   },
@@ -1516,7 +1526,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
               <Descriptions.Item label="有效加班（先补缺勤）">{formatAttendanceDays(detailRow.effective_overtime_days)} 天</Descriptions.Item>
               <Descriptions.Item label="项目线有效出勤">{formatAttendanceDays(detailRow.project_attendance_days)} 天</Descriptions.Item>
               <Descriptions.Item label="跨线剔除项目出勤">{formatAttendanceDays(detailRow.discarded_project_attendance_days)} 天</Descriptions.Item>
-              <Descriptions.Item label="飞书工作日出勤">{formatAttendanceDays(detailRow.feishu_workday_days)} 天</Descriptions.Item>
+              <Descriptions.Item label="飞书工作日出勤">{formatFixedAttendanceDays(detailRow.feishu_workday_days)} 天</Descriptions.Item>
               <Descriptions.Item label="飞书加班折算">
                 {formatAttendanceDays(detailRow.converted_overtime_days)} 天（{formatAttendanceDays(detailRow.feishu_overtime_hours)} 小时 ÷ 8）
               </Descriptions.Item>
@@ -1595,7 +1605,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
               return (
                 <>
                   <Typography.Title level={5} style={{ margin: 0 }}>
-                    飞书加班审批下钻明细（{overtimeList.length} 条）
+                    飞书加班审批明细（{overtimeList.length} 条）
                   </Typography.Title>
                   <Table
                     size="small"
@@ -1617,7 +1627,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   />
 
                   <Typography.Title level={5} style={{ margin: 0 }}>
-                    飞书请假分类下钻明细（{leaveList.length} 条 · 原值保留不做工资换算）
+                    飞书请假分类明细（{leaveList.length} 条 · 原值保留不做工资换算）
                   </Typography.Title>
                   <Table
                     size="small"

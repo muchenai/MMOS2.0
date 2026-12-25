@@ -46,7 +46,7 @@ export function ApprovalRoutingSettings() {
               key={`${selected}:${policy.version}`}
               initial={{
                 version: policy.version,
-                enabled: policy.enabled,
+                enabled: policy.configured ? policy.enabled : true,
                 person_ids: policy.person_ids,
                 departments: policy.departments,
                 reason: "",

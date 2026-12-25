@@ -111,7 +111,7 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
           options={managerSelectOptions}
         />
       </Form.Item>
-      <Form.Item name="reason" label="变更原因" rules={[{ required: true, whitespace: true, message: "请填写变更原因" }]}><Input.TextArea maxLength={1000} autoSize={{ minRows: 2, maxRows: 5 }} showCount /></Form.Item>
+      <Form.Item name="reason" label="变更原因" rules={[{ required: true, whitespace: true, message: "请填写变更原因" }]}><Input.TextArea maxLength={1000} autoSize={{ minRows: 2, maxRows: 5 }} showCount placeholder="请说明本次任职调整原因，最多 1000 字" /></Form.Item>
       {prepared && <AssignmentImpact impact={prepared.impact} />}
       {mutation.error && <Alert type="error" title={mutation.error.message} description="未确认成功。版本或预览已失效时，请关闭窗口重新读取；网络失败可使用原请求重试。" />}
       <Space style={{ marginTop: 16 }} wrap>
@@ -123,15 +123,15 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
         <Button disabled={mutation.pending} onClick={onClose}>关闭</Button>
       </Space>
     </Form>)}
-    {canHistory && (!history.data ? <ResourceState error={history.error} reload={history.reload} /> : <Table rowKey="assignment_id" style={{ marginTop: 24 }} dataSource={history.data.items} pagination={false} scroll={{ x: 880 }}
+    {canHistory && (!history.data ? <ResourceState error={history.error} reload={history.reload} /> : <Table rowKey="assignment_id" style={{ marginTop: 24 }} dataSource={history.data.items} pagination={false} scroll={{ x: 980 }}
       columns={[
-        { title: "生效日期", dataIndex: "effective_from", width: 104 },
-        { title: "结束日期", dataIndex: "effective_to", width: 104, render: formatAssignmentEndDate },
-        { title: "公司", dataIndex: "company_name_snapshot", width: 136, ellipsis: true, render: snapshot },
-        { title: "部门", dataIndex: "department_name_snapshot", width: 112, ellipsis: true, render: snapshot },
-        { title: "职位", dataIndex: "position_name_snapshot", width: 112, ellipsis: true, render: snapshot },
-        { title: "主管", dataIndex: "manager_name_snapshot", width: 92, ellipsis: true, render: snapshot },
-        { title: "变更来源", dataIndex: "change_source", width: 120, render: formatChangeSource },
+        { title: "生效日期", dataIndex: "effective_from", width: 120, render: (value: string | null | undefined) => <span style={{ whiteSpace: "nowrap" }}>{value || "—"}</span> },
+        { title: "结束日期", dataIndex: "effective_to", width: 120, render: (value: string | null | undefined) => <span style={{ whiteSpace: "nowrap" }}>{formatAssignmentEndDate(value ?? null)}</span> },
+        { title: "公司", dataIndex: "company_name_snapshot", width: 140, ellipsis: true, render: snapshot },
+        { title: "部门", dataIndex: "department_name_snapshot", width: 116, ellipsis: true, render: snapshot },
+        { title: "职位", dataIndex: "position_name_snapshot", width: 116, ellipsis: true, render: snapshot },
+        { title: "主管", dataIndex: "manager_name_snapshot", width: 124, ellipsis: true, render: snapshot },
+        { title: "变更来源", dataIndex: "change_source", width: 124, render: formatChangeSource },
         { title: "原因", dataIndex: "change_reason", width: 220, render: (value: string | null | undefined) => <span style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{value || "—"}</span> },
       ]} />)}
   </Modal>;
