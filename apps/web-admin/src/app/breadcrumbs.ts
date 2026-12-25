@@ -14,7 +14,13 @@ const detailLabels: Record<string, string> = {
 };
 
 /** Canonical page ancestry, independent of visit history and menu-only groups. */
-export function buildBreadcrumbs(path: string, title: string, navigation: NavigationItem[], search = ""): AppBreadcrumbItem[] {
+export function buildBreadcrumbs(
+  path: string,
+  title: string,
+  navigation: NavigationItem[],
+  search = "",
+  options?: { unifiedDirectInitiation?: boolean },
+): AppBreadcrumbItem[] {
   const root: AppBreadcrumbItem = { label: title, href: "/" };
   const labels = new Map<string, string>([
     ["/", "工作台"], ["/account", "我的账号"], ["/settings", "我的设置"], ["/todos", "待办中心"],
@@ -111,7 +117,13 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
       { label: group[1] === "finance-groups" ? "合并开票申请" : "合并验收详情" },
     ];
   }
-  if (currentPath === "/applications/new" && labels.has("/applications")) return [root, { label: labels.get("/applications")!, href: "/applications" }, { label: "主项目立项" }];
+  if (
+    (currentPath === "/applications/new" ||
+      (options?.unifiedDirectInitiation && currentPath === "/projects/new")) &&
+    labels.has("/applications")
+  ) {
+    return [root, { label: labels.get("/applications")!, href: "/applications" }, { label: "直接立项" }];
+  }
   if (/^\/applications\/(?:pmo\/)?subprojects\/new(?:\/parent\/\d+)?$/.test(currentPath) && labels.has("/applications")) return [root, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }];
 
   if (labels.has('/outputs')) {

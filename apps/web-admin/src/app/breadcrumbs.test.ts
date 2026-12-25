@@ -86,15 +86,34 @@ it.each(["/applications/subprojects/new", "/applications/subprojects/new/parent/
   expect(buildBreadcrumbs(path, "MMOS", items)).toEqual([{ label: "MMOS", href: "/" }, { label: "立项申请", href: "/applications" }, { label: "子项目立项" }]);
 });
 
-it("labels direct/main project creation /applications/new under applications", () => {
+it("labels unified direct initiation /applications/new and its historical /projects/new alias under applications", () => {
   expect(buildBreadcrumbs("/applications/new", "MMOS", items)).toEqual([
     { label: "MMOS", href: "/" },
     { label: "立项申请", href: "/applications" },
-    { label: "主项目立项" },
+    { label: "直接立项" },
+  ]);
+  expect(buildBreadcrumbs("/applications/new/", "MMOS", items)).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "立项申请", href: "/applications" },
+    { label: "直接立项" },
   ]);
   expect(buildBreadcrumbs("/applications/new", "MMOS", [])).toEqual([
     { label: "MMOS", href: "/" },
     { label: "页面不存在或无权访问" },
+  ]);
+  expect(buildBreadcrumbs("/projects/new", "MMOS", items, "", { unifiedDirectInitiation: true })).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "立项申请", href: "/applications" },
+    { label: "直接立项" },
+  ]);
+  expect(
+    buildBreadcrumbs("/projects/new", "MMOS", [{ key: "/projects", label: "项目主库" }], "", {
+      unifiedDirectInitiation: true,
+    }),
+  ).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "项目主库", href: "/projects" },
+    { label: "创建项目" },
   ]);
 });
 
