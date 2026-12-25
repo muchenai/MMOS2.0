@@ -302,7 +302,7 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
     onCancel={handleClose}
     footer={null}
     width={840}
-    styles={{ body: { maxHeight: "72vh", overflowY: "auto", paddingRight: 8 } }}
+    styles={{ body: { maxHeight: "calc(100vh - 200px)", overflowY: "auto", paddingRight: 8, paddingBottom: 16 } }}
   >
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !state.data ? <Spin /> : (
       <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
@@ -328,9 +328,17 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
             key: "match",
             label: "匹配状态",
             children:
-              ({ MATCHED: "已关联", PENDING: "待关联", REVIEW: "关联异常" } as Record<string, string>)[
-                state.data.match_status
-              ] ?? "待核对",
+              ({
+                MATCHED: "已关联",
+                PENDING: "待关联",
+                REVIEW: "关联异常",
+                已关联: "已关联",
+                已匹配: "已关联",
+                待关联: "待关联",
+                待匹配: "待关联",
+                关联异常: "关联异常",
+                待核对: "关联异常",
+              } as Record<string, string>)[state.data.match_status] ?? "待核对",
           },
           ...(state.data.material_check ? [{
             key: "completeness",

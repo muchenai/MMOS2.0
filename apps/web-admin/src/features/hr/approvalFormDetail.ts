@@ -260,10 +260,11 @@ export function formSummary(detail: ApprovalFormDetail): ApprovalFormSummary {
 }
 
 export function formDetailRows(detail: ApprovalFormDetail) {
+  const hideDurationUnit = Boolean(detail.duration);
   const keys = [
     ...fieldOrder.filter(key => key in detail),
     ...Object.keys(detail).filter(key => !fieldOrder.includes(key)).sort(),
-  ];
+  ].filter(key => !(hideDurationUnit && key === 'duration_unit'));
   return keys.map(key => {
     const value = key === 'duration' ? formDuration(detail) ?? detail.duration
       : key === 'duration_unit' ? unitLabels[detail[key]] ?? detail[key]

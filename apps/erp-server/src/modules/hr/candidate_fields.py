@@ -53,7 +53,6 @@ SOURCE_FIELDS = (
     ("recruitment_date", "招聘日期", "recruitment"),
     ("source_status", "状态", "recruitment"),
     ("interview_registration", "面试登记", "recruitment"),
-    ("source_reminder", "提醒按钮", "recruitment"),
     ("recruitment_month", "招聘月份", "recruitment"),
     ("source_offer_action", "进入offer审批", "recruitment"),
     ("internal_referral", "是否内推", "recruitment"),
@@ -80,7 +79,9 @@ SOURCE_FIELDS = (
     ("source_person_link", "人员", "onboarding"),
 )
 
-SOURCE_KEYS = frozenset(key for key, _, _ in SOURCE_FIELDS)
+# 飞书多维表格中的非业务交互按钮列，保留在同步白名单以兼容既有配置，但不在候选人详情中展示。
+NON_DISPLAY_SOURCE_KEYS = frozenset({"source_reminder"})
+SOURCE_KEYS = frozenset(key for key, _, _ in SOURCE_FIELDS) | NON_DISPLAY_SOURCE_KEYS
 ATTACHMENT_KEYS = frozenset({"resume_attachment", "minor_certificate", "written_test"})
 SALARY_KEYS = frozenset({"source_salary", "source_intern_salary_check"})
 

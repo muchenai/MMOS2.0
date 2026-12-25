@@ -60,8 +60,8 @@ function MappingList({ configId, configVersion, capabilities, onSaved, onDenied,
   const [editing, setEditing] = useState<Schema['MappingOut'] | null | undefined>();
   return <div ref={list}>
     <Typography.Title level={3}>审批选项映射</Typography.Title>
-    <Space wrap className="approval-mapping-filters" style={{ width: '100%', marginBottom: 12 }}>
-      <Select aria-label="审批目标映射类型" value={kind} options={options} onChange={value => { setEditing(undefined); setView({ kind: value, page: 1, q: '' }); }} />
+    <Space wrap size={8} className="approval-mapping-filters" style={{ width: '100%', marginBottom: 12 }}>
+      <Select aria-label="审批目标映射类型" style={{ minWidth: 120 }} value={kind} options={options} onChange={value => { setEditing(undefined); setView({ kind: value, page: 1, q: '' }); }} />
       <ControlledSearchInput
         aria-label="搜索审批选项映射"
         placeholder="搜索审批选项原文"

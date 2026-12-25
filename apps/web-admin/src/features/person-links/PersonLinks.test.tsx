@@ -201,7 +201,8 @@ it('refreshes approval display after applying and keeps batch results reviewable
   render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><PersonDetailPage id={12} capabilities={{ ...caps, operations: { ...caps.operations, 'integration.view_approval_events': true } }} navigate={vi.fn()} /></AppProviders></ConfigProvider>);
   fireEvent.click(await screen.findByRole('tab', { name: '关联审批' }));
   await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith('/approvals'))).toBe(true));
-  fireEvent.click(screen.getByRole('tab', { name: '身份与登录' }));
+  fireEvent.click(screen.getByRole('tab', { name: '来源与身份' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '身份与登录' }));
   fireEvent.click(await screen.findByRole('button', { name: '核验关联' }));
   fireEvent.click(await screen.findByRole('button', { name: '生成预检' }));
   fireEvent.click(await screen.findByRole('checkbox', { name: '选择人员 12' }));

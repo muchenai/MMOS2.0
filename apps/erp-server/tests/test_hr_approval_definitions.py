@@ -17,7 +17,7 @@ EXPECTED = [
     ("OUTING_REQUEST", "外出申请", OUTING_CODE, "SUPPORTED"),
     (
         "PERSONAL_INFO_CHANGE",
-        "主库个人信息变更申请/提交",
+        "个人信息变更申请",
         "8E839A6D-2FCF-4DA5-9AB3-642E595C590D",
         "SUPPORTED",
     ),

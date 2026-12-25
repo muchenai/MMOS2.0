@@ -67,13 +67,13 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
         "annotation": 370,
         "approval": 37,
         "organization": 32,
-        "payroll": 185,
+        "payroll": 194,
         "hr": 207,
-        "integration": 95,
+        "integration": 96,
         "iam": 17,
         "audit": 3,
     }
-    assert len(cmds) == 946
+    assert len(cmds) == 956
     assert by_id["requirement.attachment.ocr-extract"]["scope"] == "requirement:ocr"
     approval_link = by_id["payroll.closing.approval-link"]
     assert approval_link["http_reference"] == "POST /api/v1/payroll/closing/approval-link"
@@ -200,7 +200,7 @@ def test_phase5_integration_iam_audit_reads_and_domain_filtering(client, employe
     avatar = "/api/v1/iam/avatar/" + "a" * 64
     assert client.get(avatar, **read_headers).status_code == 401
     assert client.get(avatar, {"person_id": 1}, **read_headers).status_code == 401
-    for domain, expected in (("integration", 95), ("iam", 17), ("audit", 3)):
+    for domain, expected in (("integration", 96), ("iam", 17), ("audit", 3)):
         resp = client.get(f"{ASSISTANT}?domain={domain}", **read_headers)
         assert resp.status_code == 200
         items = resp.json()["data"]["commands"]

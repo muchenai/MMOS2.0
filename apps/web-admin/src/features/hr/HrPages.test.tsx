@@ -28,7 +28,7 @@ const capabilities: Capabilities = { ...EMPTY_CAPABILITIES, operations: { 'hr.vi
 const navigate = vi.fn();
 const directoryItems: ApprovalDefinition[] = [
   directoryItem('OUTING_REQUEST', '外出申请', 'PENDING'),
-  directoryItem('PERSONAL_INFO_CHANGE', '主库个人信息变更申请/提交', 'PAUSED'),
+  directoryItem('PERSONAL_INFO_CHANGE', '个人信息变更申请', 'PAUSED'),
   directoryItem('BUSINESS_TRIP', '出差申请', 'SUPPORTED', 'BUSINESS_TRIP'),
   directoryItem('SALARY_ADJUSTMENT', '薪资变动审批', 'SUPPORTED', 'SALARY_ADJUSTMENT'),
   directoryItem('POSITION_TRANSFER', '岗位变动申请', 'SUPPORTED', 'POSITION_TRANSFER'),
@@ -171,8 +171,9 @@ it('shows recruitment sources with onboarding access without historical contract
   )));
   page('/people/7', caps);
 
-  expect(await screen.findByRole('tab', { name: '招聘来源' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
+  expect(await screen.findByRole('tab', { name: '来源与身份' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '来源与身份' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '招聘来源' }));
   expect(await screen.findByText('暂无已关联的招聘来源')).toBeInTheDocument();
 });
 
@@ -212,7 +213,8 @@ it('shows the projected bank and salary values without the old finance permissio
   expect(screen.getByText('社保与公积金')).toBeInTheDocument();
   expect(screen.getByText('6000')).toBeInTheDocument();
   expect(screen.queryByText('不应展示')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
+  fireEvent.click(screen.getByRole('tab', { name: '来源与身份' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '招聘来源' }));
   expect(await screen.findByText('历史计划甲、历史计划乙')).toBeInTheDocument();
   expect(await screen.findByText('暂无已关联的招聘来源')).toBeInTheDocument();
 });
@@ -254,7 +256,8 @@ it('drops sensitive rows and links during a detail reload and ignores its reply 
   expect(screen.getByRole('link', { name: '查看银行卡附件' })).toHaveAttribute('href', bankFile);
   fireEvent.click(screen.getByRole('tab', { name: '薪资与保障' }));
   expect(screen.getByText('6000')).toBeVisible();
-  fireEvent.click(screen.getByRole('tab', { name: '飞书来源' }));
+  fireEvent.click(screen.getByRole('tab', { name: '来源与身份' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '飞书来源' }));
   fireEvent.click(screen.getByRole('button', { name: '刷新飞书来源' }));
   await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   function expectStaleValuesCleared() {
@@ -290,6 +293,7 @@ it('discards the previous person and their pending source refresh when the perso
   post.mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve; }));
   const detail = (id: number) => <AppProviders><PersonDetailPage id={id} capabilities={capabilities} navigate={navigate} /></AppProviders>;
   const view = render(detail(7));
+  fireEvent.click(await screen.findByRole('tab', { name: '来源与身份' }));
   fireEvent.click(await screen.findByRole('tab', { name: '飞书来源' }));
   expect(screen.getByText('6000')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '刷新飞书来源' }));
@@ -437,7 +441,7 @@ it('loads person tabs on demand with person-specific queries', async () => {
   page('/people/7');
   await screen.findByRole('heading', { name: '合成员工' });
   expect(screen.getByText('E007')).toBeInTheDocument();
-  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['基本资料', '人员档案', '任职记录', '关联审批', '人事变动', '飞书出勤记录', '身份与登录']);
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['基本资料', '人员档案', '任职记录', '关联审批', '人事变动', '飞书出勤记录', '来源与身份']);
   expect(get.mock.calls.every(([path]) => path === '/api/v1/hr/people/{person_id}')).toBe(true);
   fireEvent.click(screen.getByRole('tab', { name: '人事变动' }));
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/hr/personnel-changes', expect.objectContaining({ params: { query: expect.objectContaining({ person_id: 7 }) } })));
@@ -450,7 +454,7 @@ it('does not expose tabs or load sections for denied permissions', async () => {
   page('/people/7', { ...EMPTY_CAPABILITIES, operations: { 'hr.view_people': true } });
   await screen.findByRole('heading', { name: '合成员工' });
   expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['基本资料', '人员档案', '飞书出勤记录']);
-  expect(screen.queryByRole('tab', { name: '招聘来源' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: '来源与身份' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '飞书出勤记录' }));
   fireEvent.click(screen.getByRole('tab', { name: '请假记录' }));
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/hr/people/{person_id}/attendance-approvals', expect.objectContaining({ params: { path: { person_id: 7 }, query: expect.objectContaining({ kind: 'LEAVE' }) } })));
@@ -481,7 +485,8 @@ it('shows the attendance framework and loads only the selected person’s recrui
   expect(screen.getByLabelText('统计月份')).toHaveAttribute('id', 'person-7-attendance-month');
   expect(get.mock.calls.filter(([path]) => path === '/api/v1/hr/people/{person_id}/attendance')).toHaveLength(1);
   expect(get).toHaveBeenCalledWith('/api/v1/hr/people/{person_id}/attendance', expect.objectContaining({ params: { path: { person_id: 7 }, query: { month: expect.any(String) } } }));
-  fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
+  fireEvent.click(screen.getByRole('tab', { name: '来源与身份' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '招聘来源' }));
   expect(await screen.findByText('RC-007')).toBeInTheDocument();
   expect(screen.getByText('联络员甲')).toBeInTheDocument();
   expect(get).toHaveBeenLastCalledWith('/api/v1/hr/onboarding-samples',
@@ -968,7 +973,8 @@ it('formats feishu_source values, dates, attachments, and bank source references
   expect(await screen.findByText('2026-09-01')).toBeInTheDocument();
   expect(screen.queryByText('1788192000000')).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('tab', { name: '飞书来源' }));
+  fireEvent.click(screen.getByRole('tab', { name: '来源与身份' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '飞书来源' }));
   expect(await screen.findByText('飞书人员主库多维表')).toBeInTheDocument();
   expect(screen.getByText('电子信息工程')).toBeInTheDocument();
   expect(screen.getByText('标注交付线')).toBeInTheDocument();
@@ -1364,6 +1370,7 @@ it('isolates global candidate navigation, /hr/candidates routes, and person cand
   const withoutCandidatePerm = render(
     <AppProviders><PersonDetailPage id={7} capabilities={pmCaps} navigate={navigate} /></AppProviders>,
   );
+  fireEvent.click(await screen.findByRole('tab', { name: '来源与身份' }));
   fireEvent.click(await screen.findByRole('tab', { name: '招聘来源' }));
   expect(await screen.findByText('R-42')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '查看入职办理' })).toBeInTheDocument();
@@ -1375,6 +1382,7 @@ it('isolates global candidate navigation, /hr/candidates routes, and person cand
     operations: { ...pmCaps.operations, 'hr.view_onboarding_candidates': true },
   };
   render(<AppProviders><PersonDetailPage id={7} capabilities={hrCaps} navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '来源与身份' }));
   fireEvent.click(await screen.findByRole('tab', { name: '招聘来源' }));
   const linkBtn = await screen.findByRole('button', { name: '查看候选记录' });
   fireEvent.click(linkBtn);

@@ -639,7 +639,7 @@ def test_detail_groups_use_natural_business_labels_without_mechanical_source_pre
     assert labels["source_phone_check"] == "手机号判断"
     assert labels["source_project_joined"] == "是否已入项"
     assert labels["source_security_level"] == "密级"
-    assert labels["source_reminder"] == "提醒按钮"
+    assert "source_reminder" not in labels
     assert labels["source_offer_action"] == "进入offer审批"
     assert labels["source_message_status"] == "消息推送"
     assert labels["source_created_date"] == "创建记录日期"

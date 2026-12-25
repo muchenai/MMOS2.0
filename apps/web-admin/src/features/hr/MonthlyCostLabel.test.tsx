@@ -33,7 +33,11 @@ it('loads the effective label for the chosen month before saving that month and 
   put.mockResolvedValue({ data: { ...record, month: '2027-02-01', label: 'QA', version: 10 }, response: new Response() });
   render(<MonthlyCostLabel personId={8} record={record} options={['QA', 'L3']} editable reload={vi.fn()} deny={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: '补填' }));
-  fireEvent.change(screen.getByLabelText('生效月份'), { target: { value: '2027-02' } });
+  const monthInput = screen.getByLabelText('生效月份');
+  fireEvent.mouseDown(monthInput);
+  fireEvent.change(monthInput, { target: { value: '2027-02' } });
+  fireEvent.keyDown(monthInput, { key: 'Enter', code: 'Enter' });
+  fireEvent.blur(monthInput);
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/hr/people/{person_id}/monthly-cost-label',
     expect.objectContaining({ params: { path: { person_id: 8 }, query: { month: '2027-02-01' } } })));
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '选择成本标签' }));

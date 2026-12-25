@@ -17,8 +17,8 @@ const fields: { key: ReferenceKind; label: string }[] = [
   { key: 'work_location', label: '工作地点' }, { key: 'manager', label: '直属经理' },
 ];
 
-function ResourceSelect({ personId, kind, value, onChange, onName, initial, disabled }: {
-  personId: number; kind: ReferenceKind; value?: number | null; onChange?: (value: number | null) => void;
+function ResourceSelect({ personId, kind, label, value, onChange, onName, initial, disabled }: {
+  personId: number; kind: ReferenceKind; label: string; value?: number | null; onChange?: (value: number | null) => void;
   onName: (name: string) => void; initial?: { id?: number | null; name?: string }; disabled: boolean;
 }) {
   const [search, setSearch] = useState('');
@@ -32,6 +32,7 @@ function ResourceSelect({ personId, kind, value, onChange, onName, initial, disa
   }
   return <>
     <Select value={value} disabled={disabled} allowClear showSearch filterOption={false} onSearch={setSearch}
+      placeholder={`请选择或搜索${label}`}
       loading={state.loading} options={options.map(row => ({ value: row.id, label: row.name }))}
       onChange={(next: number | undefined) => {
         onChange?.(next ?? null);
@@ -65,9 +66,26 @@ function HistoryEditor({ personId, version, receipt, close, saved, denied }: {
     children: snapshot === null ? '当时未任职' : snapshot?.[field.key]?.name || '待核对',
   }));
 
-  return <Modal open centered width={760} title={receipt ? '核对历史任职补录' : '补录历史任职'} footer={null}
-    styles={{ body: { maxHeight: '72vh', overflowY: 'auto', paddingRight: 8 } }}
-    onCancel={() => { if (!mutation.pending) close(); }}>
+  return <Modal
+    open
+    centered
+    width={760}
+    title={receipt ? '核对历史任职补录' : '补录历史任职'}
+    styles={{ body: { maxHeight: 'calc(100vh - 220px)', overflowY: 'auto', paddingRight: 8 } }}
+    onCancel={() => { if (!mutation.pending) close(); }}
+    footer={preview ? (
+      <Space>
+        <Button disabled={mutation.pending} onClick={() => { setPreview(undefined); setShowSaveError(false); }}>返回修改</Button>
+        <Button disabled={mutation.pending} onClick={close}>取消</Button>
+        <Button type="primary" loading={mutation.pending} onClick={savePreview}>确认保存补录</Button>
+      </Space>
+    ) : (
+      <Space>
+        <Button disabled={mutation.pending} onClick={close}>取消</Button>
+        <Button type="primary" loading={mutation.pending} onClick={() => form.submit()}>预览补录内容</Button>
+      </Space>
+    )}
+  >
     {preview ? <>
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title="请核对本次补录内容"
         description="确认后才会保存。保存时系统还会检查日期、重复来源和任职冲突；缺项或冲突会按规则进入待核对。" />
@@ -81,11 +99,6 @@ function HistoryEditor({ personId, version, receipt, close, saved, denied }: {
         { key: 'reason', label: '补录或更正原因', children: preview.reason, span: 2 },
       ]} />
       {showSaveError && mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginTop: 16 }} />}
-      <Space style={{ marginTop: 16 }}>
-        <Button type="primary" loading={mutation.pending} onClick={savePreview}>确认保存补录</Button>
-        <Button disabled={mutation.pending} onClick={() => { setPreview(undefined); setShowSaveError(false); }}>返回修改</Button>
-        <Button disabled={mutation.pending} onClick={close}>取消</Button>
-      </Space>
     </> : <Form form={form} layout="vertical" initialValues={{ ...receipt, no_previous_assignment: receipt?.before === null }} onFinish={formValues => {
       const { no_previous_assignment, ...values } = formValues;
       setShowSaveError(false);
@@ -96,19 +109,21 @@ function HistoryEditor({ personId, version, receipt, close, saved, denied }: {
       });
     }}>
       <Form.Item label="历史审批或来源编号" name="source_reference" rules={[{ required: true, whitespace: true }]}>
-        <Input maxLength={500} disabled={!!receipt || mutation.pending} />
+        <Input maxLength={500} placeholder="请输入历史审批单号或来源编号" disabled={!!receipt || mutation.pending} />
       </Form.Item>
-      <Form.Item label="可核实材料依据" name="evidence_reference"><Input.TextArea maxLength={2000} disabled={mutation.pending} /></Form.Item>
+      <Form.Item label="可核实材料依据" name="evidence_reference">
+        <Input.TextArea maxLength={2000} placeholder="请填写可核实的材料依据（如历史合同、邮件或审批截图说明）" disabled={mutation.pending} />
+      </Form.Item>
       <Space align="start" wrap>
         <Form.Item label="任职开始日期" name="effective_from"
           getValueProps={(value: string | null | undefined) => ({ value: value ? dayjs(value) : null })}
           getValueFromEvent={(value: Dayjs | null) => value?.format('YYYY-MM-DD') ?? null}>
-          <DatePicker format="YYYY-MM-DD" placeholder="请选择日期" style={{ width: 200 }} disabled={mutation.pending} />
+          <DatePicker format="YYYY-MM-DD" placeholder="请选择任职开始日期" style={{ width: 200 }} disabled={mutation.pending} />
         </Form.Item>
         <Form.Item label="任职结束日期" name="effective_to"
           getValueProps={(value: string | null | undefined) => ({ value: value ? dayjs(value) : null })}
           getValueFromEvent={(value: Dayjs | null) => value?.format('YYYY-MM-DD') ?? null}>
-          <DatePicker format="YYYY-MM-DD" placeholder="请选择日期" style={{ width: 200 }} disabled={mutation.pending} />
+          <DatePicker format="YYYY-MM-DD" placeholder="请选择任职结束日期" style={{ width: 200 }} disabled={mutation.pending} />
         </Form.Item>
       </Space>
       <Form.Item name="no_previous_assignment" valuePropName="checked">
@@ -118,19 +133,17 @@ function HistoryEditor({ personId, version, receipt, close, saved, denied }: {
         <legend>{phase === 'before' ? '变动前任职' : '变动后任职'}</legend>
         {phase === 'before' && noPreviousAssignment ? <span>当时未任职</span> : fields.map(field => <Space key={field.key} align="start" wrap style={{ display: 'flex' }}>
           <Form.Item label={field.label} name={[phase, field.key, 'id']} style={{ width: 260 }}>
-            <ResourceSelect personId={personId} kind={field.key} initial={receipt?.[phase]?.[field.key]} disabled={mutation.pending}
+            <ResourceSelect personId={personId} kind={field.key} label={field.label} initial={receipt?.[phase]?.[field.key]} disabled={mutation.pending}
               onName={name => form.setFieldValue([phase, field.key, 'name'], name)} />
           </Form.Item>
           <Form.Item label={`当时${field.label}名称`} name={[phase, field.key, 'name']} style={{ width: 260 }}>
-            <Input maxLength={128} />
+            <Input maxLength={128} placeholder={`请填写当时${field.label}名称（选填）`} />
           </Form.Item>
         </Space>)}
       </fieldset>)}
       <Form.Item label="补录或更正原因" name="reason" rules={[{ required: true, whitespace: true }]}>
-        <Input.TextArea maxLength={1000} disabled={mutation.pending} />
+        <Input.TextArea maxLength={1000} placeholder="请说明本次历史任职补录或更正的原因" disabled={mutation.pending} />
       </Form.Item>
-      <Space><Button type="primary" htmlType="submit" loading={mutation.pending}>预览补录内容</Button>
-        <Button disabled={mutation.pending} onClick={close}>取消</Button></Space>
     </Form>}
   </Modal>;
 }

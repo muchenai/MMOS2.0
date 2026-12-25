@@ -81,7 +81,7 @@ function OutingDetail({ id, onClose, onChanged, onDenied }: { id: number; onClos
     });
   }
   const unmatchedReason = row ? unmatchedReasonText(row) : undefined;
-  return <Modal open title="外出申请详情" footer={null} onCancel={onClose}>
+  return <Modal open centered width={640} title="外出申请详情" footer={null} onCancel={onClose}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
       {queued && <Alert type="info" showIcon title="重试已受理，请刷新查看读取结果" action={<Button onClick={() => { state.reload(); onChanged(); }}>刷新</Button>} />}
       {row.status === "FAILED" && <Alert type="warning" showIcon title="飞书详情读取失败"
@@ -104,7 +104,7 @@ function OutingDetail({ id, onClose, onChanged, onDenied }: { id: number; onClos
         </Space>}
         action={row.can_rematch && <Button size="small" type="primary" loading={action.pending} onClick={() => void rematch()}>重新匹配</Button>} />}
       {action.error && <Alert type="error" title={action.error.message} />}
-      <Descriptions column={1} bordered size="small" items={[
+      <Descriptions column={1} bordered size="small" styles={{ label: { whiteSpace: "nowrap", width: 168 } }} items={[
         { key: "source", label: "来源", children: <Source value={row.source} /> },
         { key: "serial", label: "飞书单号", children: row.serial_number ?? "—" },
         { key: "state", label: "飞书审批状态", children: row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
@@ -262,20 +262,6 @@ export function OutingApprovalPage() {
       submitOnEmptyChange
       onSearch={value => setFiltersState(prev => ({ ...prev, q: value, offset: 0 }))}
     />
-    <DatePicker.RangePicker
-      aria-label="外出日期"
-      allowEmpty={[true, true]}
-      placeholder={["外出日期起", "外出日期止"]}
-      value={occurredRange}
-      onChange={dates => {
-        setFiltersState(prev => ({
-          ...prev,
-          occurredFrom: dates?.[0]?.format("YYYY-MM-DD"),
-          occurredTo: dates?.[1]?.format("YYYY-MM-DD"),
-          offset: 0,
-        }));
-      }}
-    />
     <Select
       aria-label="飞书审批状态"
       placeholder="飞书审批状态"
@@ -294,7 +280,7 @@ export function OutingApprovalPage() {
       options={readStatusFilterOptions.map(value => ({ value, label: labels[value] }))}
       onChange={value => setFiltersState(prev => ({ ...prev, readStatus: value, offset: 0 }))}
     />
-    <Button loading={state.loading} onClick={state.reload}>刷新记录</Button>
+    <Button loading={state.loading} onClick={state.reload}>刷新</Button>
     <Tooltip title="仅快速同步近 24 小时内的飞书审批变动；如需补拉更早历史记录，请点击右侧「补读历史审批」">
       <Button loading={sync.pending} onClick={() => void sync.run(
         () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),
@@ -305,6 +291,20 @@ export function OutingApprovalPage() {
       )}>同步近24小时</Button>
     </Tooltip>
     {canBackfill && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
+    <DatePicker.RangePicker
+      aria-label="外出日期"
+      allowEmpty={[true, true]}
+      placeholder={["外出日期起", "外出日期止"]}
+      value={occurredRange}
+      onChange={dates => {
+        setFiltersState(prev => ({
+          ...prev,
+          occurredFrom: dates?.[0]?.format("YYYY-MM-DD"),
+          occurredTo: dates?.[1]?.format("YYYY-MM-DD"),
+          offset: 0,
+        }));
+      }}
+    />
   </FilterPanel></div>;
   const showProgressBanner = Boolean(
     state.data &&

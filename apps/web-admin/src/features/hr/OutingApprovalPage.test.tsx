@@ -275,7 +275,7 @@ it("no success before the outing refresh result", async () => {
   get.mockResolvedValueOnce(ok(page)).mockReturnValueOnce(delayed);
   mount();
   await screen.findByText("测试申请人");
-  fireEvent.click(screen.getByRole("button", { name: /刷新记录/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^刷\s*新$/ }));
   expect(get).toHaveBeenCalledTimes(2);
   const premature = !!screen.queryByText("外出记录已刷新");
   await act(async () => {

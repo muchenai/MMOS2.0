@@ -53,3 +53,15 @@ def feishu_approval_detail(request, instance_code: str):
 )
 def rematch_feishu_approval(request, instance_code: str):
     return services.rematch_approval_display(request.auth, instance_code)
+
+
+@router.get(
+    "/{instance_code}/attachments/{attachment_index}",
+    response={200: bytes, 503: Error, **ERRORS},
+)
+def feishu_approval_attachment(
+    request, instance_code: str, attachment_index: int, preview: bool = False
+):
+    return services.approval_display_attachment(
+        request.auth, instance_code, attachment_index, preview=preview
+    )

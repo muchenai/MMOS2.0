@@ -78,9 +78,36 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
     request.current = command;
     void mutation.run(() => api.previewAssignment(person.id, command), (impact) => setPrepared({ command, impact }));
   };
-  return <Modal title={`${person.name} · 任职管理`} open footer={null} width={980} centered onCancel={onClose} destroyOnHidden
-    styles={{ body: { maxHeight: "75vh", overflowY: "auto", paddingRight: 8 } }}
-    closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }}>
+  const showChangeActions = canChange && !(options.error instanceof ApiError && options.error.status === 403) && !options.error;
+  return <Modal
+    title={`${person.name} · 任职管理`}
+    open
+    width={1020}
+    centered
+    onCancel={onClose}
+    destroyOnHidden
+    styles={{ body: { maxHeight: "calc(100vh - 220px)", overflowY: "auto", paddingRight: 8 } }}
+    closable={!mutation.pending}
+    keyboard={!mutation.pending}
+    mask={{ closable: !mutation.pending }}
+    footer={
+      <Space wrap>
+        <Button disabled={mutation.pending} onClick={onClose}>关闭</Button>
+        {showChangeActions && (!prepared ? (
+          <Button type="primary" disabled={options.loading || !options.data} loading={mutation.pending} onClick={() => form.submit()}>
+            预览变更影响
+          </Button>
+        ) : (
+          <Button type="primary" loading={mutation.pending} disabled={options.loading} onClick={() => void mutation.run(
+            () => api.changeAssignment(person.id, { ...prepared.command, preview_token: prepared.impact.preview_token }),
+            () => { onClose(); onChanged?.(); },
+          )}>
+            确认变更
+          </Button>
+        ))}
+      </Space>
+    }
+  >
     {canChange && (options.error instanceof ApiError && options.error.status === 403
       ? <Alert type="info" showIcon title="当前账号无法调整该人员的任职。" />
       : options.error ? <ResourceState error={options.error} reload={options.reload} /> : <Form form={form} layout="vertical" disabled={mutation.pending}
@@ -114,24 +141,16 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
       <Form.Item name="reason" label="变更原因" rules={[{ required: true, whitespace: true, message: "请填写变更原因" }]}><Input.TextArea maxLength={1000} autoSize={{ minRows: 2, maxRows: 5 }} showCount placeholder="请说明本次任职调整原因，最多 1000 字" /></Form.Item>
       {prepared && <AssignmentImpact impact={prepared.impact} />}
       {mutation.error && <Alert type="error" title={mutation.error.message} description="未确认成功。版本或预览已失效时，请关闭窗口重新读取；网络失败可使用原请求重试。" />}
-      <Space style={{ marginTop: 16 }} wrap>
-        {!prepared ? <Button type="primary" htmlType="submit" disabled={options.loading || !options.data} loading={mutation.pending}>预览变更影响</Button> :
-          <Button type="primary" loading={mutation.pending} disabled={options.loading} onClick={() => void mutation.run(
-            () => api.changeAssignment(person.id, { ...prepared.command, preview_token: prepared.impact.preview_token }),
-            () => { onClose(); onChanged?.(); },
-          )}>确认变更</Button>}
-        <Button disabled={mutation.pending} onClick={onClose}>关闭</Button>
-      </Space>
     </Form>)}
-    {canHistory && (!history.data ? <ResourceState error={history.error} reload={history.reload} /> : <Table rowKey="assignment_id" style={{ marginTop: 24 }} dataSource={history.data.items} pagination={false} scroll={{ x: 980 }}
+    {canHistory && (!history.data ? <ResourceState error={history.error} reload={history.reload} /> : <Table rowKey="assignment_id" style={{ marginTop: 24 }} dataSource={history.data.items} pagination={false} scroll={{ x: 1080 }}
       columns={[
-        { title: "生效日期", dataIndex: "effective_from", width: 120, render: (value: string | null | undefined) => <span style={{ whiteSpace: "nowrap" }}>{value || "—"}</span> },
-        { title: "结束日期", dataIndex: "effective_to", width: 120, render: (value: string | null | undefined) => <span style={{ whiteSpace: "nowrap" }}>{formatAssignmentEndDate(value ?? null)}</span> },
-        { title: "公司", dataIndex: "company_name_snapshot", width: 140, ellipsis: true, render: snapshot },
-        { title: "部门", dataIndex: "department_name_snapshot", width: 116, ellipsis: true, render: snapshot },
-        { title: "职位", dataIndex: "position_name_snapshot", width: 116, ellipsis: true, render: snapshot },
-        { title: "主管", dataIndex: "manager_name_snapshot", width: 124, ellipsis: true, render: snapshot },
-        { title: "变更来源", dataIndex: "change_source", width: 124, render: formatChangeSource },
+        { title: "生效日期", dataIndex: "effective_from", width: 128, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => <span style={{ whiteSpace: "nowrap" }}>{value || "—"}</span> },
+        { title: "结束日期", dataIndex: "effective_to", width: 128, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => <span style={{ whiteSpace: "nowrap" }}>{formatAssignmentEndDate(value ?? null)}</span> },
+        { title: "公司", dataIndex: "company_name_snapshot", width: 150, ellipsis: true, render: snapshot },
+        { title: "部门", dataIndex: "department_name_snapshot", width: 124, ellipsis: true, render: snapshot },
+        { title: "职位", dataIndex: "position_name_snapshot", width: 124, ellipsis: true, render: snapshot },
+        { title: "主管", dataIndex: "manager_name_snapshot", width: 140, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: snapshot },
+        { title: "变更来源", dataIndex: "change_source", width: 128, render: formatChangeSource },
         { title: "原因", dataIndex: "change_reason", width: 220, render: (value: string | null | undefined) => <span style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{value || "—"}</span> },
       ]} />)}
   </Modal>;

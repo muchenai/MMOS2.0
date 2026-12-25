@@ -31,18 +31,29 @@ import type { PersonAttendanceViewState } from './PersonAttendanceRecords';
 import { useReturnOrigin, type ReturnOrigin } from '../../shared/navigation/pilotNavigation';
 import { usePersistedEntityState } from '../../shared/navigation/usePersistedState';
 
+type SourceIdentitySubTab = 'recruitment' | 'feishu-source' | 'identity';
+
 type PersonDetailViewState = {
   tab: string;
+  sourceSubTab?: SourceIdentitySubTab;
   attendance?: PersonAttendanceViewState;
 };
 
+const SOURCE_IDENTITY_SUB_TABS = new Set<SourceIdentitySubTab>(['recruitment', 'feishu-source', 'identity']);
 const DEFAULT_PERSON_DETAIL_STATE: PersonDetailViewState = { tab: 'basic' };
 
 function normalizePersonDetailState(raw: unknown, fallback: PersonDetailViewState): PersonDetailViewState {
   if (!raw || typeof raw !== 'object') return fallback;
   const candidate = raw as Partial<PersonDetailViewState>;
+  const rawTab = typeof candidate.tab === 'string' && candidate.tab ? candidate.tab : fallback.tab;
+  const isLegacySub = SOURCE_IDENTITY_SUB_TABS.has(rawTab as SourceIdentitySubTab);
+  const subFromField =
+    typeof candidate.sourceSubTab === 'string' && SOURCE_IDENTITY_SUB_TABS.has(candidate.sourceSubTab as SourceIdentitySubTab)
+      ? (candidate.sourceSubTab as SourceIdentitySubTab)
+      : undefined;
   return {
-    tab: typeof candidate.tab === 'string' && candidate.tab ? candidate.tab : fallback.tab,
+    tab: isLegacySub ? 'source-identity' : rawTab,
+    sourceSubTab: isLegacySub ? (rawTab as SourceIdentitySubTab) : subFromField,
     attendance: candidate.attendance && typeof candidate.attendance === 'object' ? candidate.attendance : undefined,
   };
 }
@@ -108,9 +119,16 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     DEFAULT_PERSON_DETAIL_STATE,
     { normalize: normalizePersonDetailState },
   );
-  const selectedTab = viewState.tab;
-  const setSelectedTab = useCallback(
-    (nextTab: string) => setViewState(prev => (prev.tab === nextTab ? prev : { ...prev, tab: nextTab })),
+  const selectedTab = SOURCE_IDENTITY_SUB_TABS.has(viewState.tab as SourceIdentitySubTab)
+    ? 'source-identity'
+    : viewState.tab;
+  const setSourceSubTab = useCallback(
+    (nextSub: string) => {
+      if (!SOURCE_IDENTITY_SUB_TABS.has(nextSub as SourceIdentitySubTab)) return;
+      setViewState(prev =>
+        prev.sourceSubTab === nextSub ? prev : { ...prev, sourceSubTab: nextSub as SourceIdentitySubTab },
+      );
+    },
     [setViewState],
   );
   const handleAttendanceChange = useCallback(
@@ -118,6 +136,46 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     [setViewState],
   );
   const backTarget = resolvePersonBackTarget(useReturnOrigin(`person:${id}`));
+  const sourceIdentityItems = [
+    ...(readOnboardingCases ? [{
+      key: 'recruitment' as const,
+      label: '招聘来源',
+      children: <PersonRecruitmentPanel personId={id} source={source} navigate={navigate} canViewCandidates={readCandidates} />,
+    }] : []),
+    ...(row?.feishu_source ? [{
+      key: 'feishu-source' as const,
+      label: '飞书来源',
+      children: <PersonFeishuSourcePanel personId={id} source={row.feishu_source} reload={state.reload} deny={state.deny} />,
+    }] : []),
+    ...(canReadLinks(capabilities) ? [{
+      key: 'identity' as const,
+      label: '身份与登录',
+      children: <PersonIdentityPanel compact personId={id} capabilities={capabilities} onApplied={() => { state.reload(); setIdentityRevision(value => value + 1); }} />,
+    }] : []),
+  ];
+  const firstSourceSubTab = sourceIdentityItems[0]?.key;
+  const availableSourceSubTabs = sourceIdentityItems.map(item => item.key).join(',');
+  const setSelectedTab = useCallback(
+    (nextTab: string) =>
+      setViewState(prev => {
+        if (nextTab === 'source-identity') {
+          const validKeys = availableSourceSubTabs ? availableSourceSubTabs.split(',') : [];
+          const nextSub =
+            prev.sourceSubTab && validKeys.includes(prev.sourceSubTab)
+              ? prev.sourceSubTab
+              : firstSourceSubTab;
+          return prev.tab === nextTab && prev.sourceSubTab === nextSub
+            ? prev
+            : { ...prev, tab: nextTab, sourceSubTab: nextSub };
+        }
+        return prev.tab === nextTab ? prev : { ...prev, tab: nextTab };
+      }),
+    [availableSourceSubTabs, firstSourceSubTab, setViewState],
+  );
+  const activeSourceSubTab = viewState.sourceSubTab
+    ? (sourceIdentityItems.some(item => item.key === viewState.sourceSubTab) ? viewState.sourceSubTab : undefined)
+    : firstSourceSubTab;
+  const hasExplicitMissingSubTab = selectedTab === 'source-identity' && !activeSourceSubTab;
   const tabs = [
     { key: 'basic', label: '基本资料', children: row && <PersonBasicPanel row={row} monthlyCostLabel={row.monthly_cost_label &&
       <MonthlyCostLabel key={`${id}-${row.monthly_cost_label.version}`} personId={id} record={row.monthly_cost_label}
@@ -191,14 +249,19 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       key: 'attendance', label: '飞书出勤记录',
       children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} navigate={navigate} attendanceState={viewState.attendance} onAttendanceChange={handleAttendanceChange} />,
     },
-    ...(readOnboardingCases ? [{
-      key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} source={source} navigate={navigate} canViewCandidates={readCandidates} />,
+    ...(sourceIdentityItems.length > 0 ? [{
+      key: 'source-identity',
+      label: '来源与身份',
+      children: activeSourceSubTab ? (
+        <Tabs
+          type="card"
+          size="small"
+          activeKey={activeSourceSubTab}
+          onChange={setSourceSubTab}
+          items={sourceIdentityItems}
+        />
+      ) : null,
     }] : []),
-    ...(row?.feishu_source ? [{
-      key: 'feishu-source', label: '飞书来源',
-      children: <PersonFeishuSourcePanel personId={id} source={row.feishu_source} reload={state.reload} deny={state.deny} />,
-    }] : []),
-    ...(canReadLinks(capabilities) ? [{ key: 'identity', label: '身份与登录', children: <PersonIdentityPanel compact personId={id} capabilities={capabilities} onApplied={() => { state.reload(); setIdentityRevision(value => value + 1); }} /> }] : []),
   ];
   return <div className="person-detail">
     <DetailPageHeader
@@ -212,7 +275,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     {!hasCurrentPerson ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <section className="person-detail__card" aria-label="人员资料">
         {row ? <PersonAssignmentSummary row={row} /> : <ResourceState reload={state.reload} />}
-        <PersonDetailTabBoundary><Tabs activeKey={tabs.some(tab => tab.key === selectedTab) ? selectedTab : 'basic'} onChange={setSelectedTab} items={tabs} /></PersonDetailTabBoundary>
+        <PersonDetailTabBoundary><Tabs activeKey={!hasExplicitMissingSubTab && tabs.some(tab => tab.key === selectedTab) ? selectedTab : 'basic'} onChange={setSelectedTab} items={tabs} /></PersonDetailTabBoundary>
       </section>
     </>}
   </div>;

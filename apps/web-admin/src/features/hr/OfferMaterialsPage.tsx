@@ -237,7 +237,8 @@ function MaterialReview({
     <FilterPanel onClear={hasFilters ? onClear : undefined}>
       <ControlledSearchInput
         aria-label="搜索姓名、资料编号、招聘编号或员工编号"
-        placeholder="姓名、资料编号、招聘编号、员工编号或 Offer 来源"
+        placeholder="姓名、招聘编号、员工编号或 Offer 来源"
+        style={{ width: 296, maxWidth: "100%" }}
         value={search}
         onSearch={value => onChange({ page: 1, search: value })}
       />
@@ -339,13 +340,12 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
-        { title: "资料编号", dataIndex: "id", width: 72 },
-        { title: "姓名", dataIndex: "name", width: 84, ellipsis: true, render: value => value || "待核对" },
-        { title: "联系方式", dataIndex: "phone", width: 118, render: value => value || "待核对" },
-        { title: "Offer 来源", dataIndex: "source_key", width: 100, ellipsis: true, render: formatOfferSource },
-        { title: "招聘编号", dataIndex: "recruitment_number", width: 136, ellipsis: true, render: value => value || "待核对" },
+        { title: "姓名", dataIndex: "name", width: 96, ellipsis: true, render: value => value || "待核对" },
+        { title: "联系方式", dataIndex: "phone", width: 120, render: value => value || "待核对" },
+        { title: "Offer 来源", dataIndex: "source_key", width: 148, ellipsis: true, render: formatOfferSource },
+        { title: "招聘编号", dataIndex: "recruitment_number", width: 144, ellipsis: true, render: value => value || "待核对" },
         { title: "员工编号", dataIndex: "employee_no", width: 148, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value || "待关联" },
-        { title: "企业账号关联", dataIndex: "enterprise_account_linked", width: 96, render: value => value === true ? "已关联" : "待核验" },
+        { title: "企业账号关联", dataIndex: "enterprise_account_linked", width: 100, render: value => value === true ? "已关联" : "待核验" },
         { title: "提交时间", dataIndex: "submitted_at", width: 148, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: formatDateTime },
         {
           title: "本人资料",
@@ -368,7 +368,7 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
           ),
         },
         { title: "关联状态", width: 92, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (_, row) => statuses[row.match_status] },
-        { title: "关联异常", width: 134, render: (_, row) => <Space orientation="vertical" size={0}>
+        { title: "关联异常", width: 186, render: (_, row) => <Space orientation="vertical" size={0}>
           <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>
           {row.has_registered_binding && row.match_issue && <Typography.Text type="secondary">原建档关联已保留</Typography.Text>}
         </Space> },

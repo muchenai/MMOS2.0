@@ -9,6 +9,8 @@
 import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+from pathlib import PurePosixPath
+from urllib.parse import unquote, urlsplit
 from zoneinfo import ZoneInfo
 
 BEIJING = ZoneInfo("Asia/Shanghai")
@@ -66,6 +68,65 @@ def _attachment_count(value):
         items = [item for item in value if item is not None and item != ""]
         return str(len(items)) if items else None
     return None
+
+
+def _sanitize_attachment_name(raw, index: int) -> str:
+    fallback = f"证明材料 {index + 1}"
+    if not isinstance(raw, str):
+        return fallback
+    text = raw.strip()
+    if not text:
+        return fallback
+    if text.startswith(("http://", "https://")):
+        path = unquote(urlsplit(text).path)
+        text = PurePosixPath(path).name
+    else:
+        text = re.split(r"[/\\]", text)[-1]
+    cleaned = re.sub(r"[\x00-\x1f\x7f<>:\"/\\|?*]", "", text).strip(" .")
+    if not cleaned or len(cleaned) > 180 or re.fullmatch(r"[0-9a-f]{24,}", cleaned, re.IGNORECASE):
+        return fallback
+    return cleaned
+
+
+def _extract_attachment_names(control) -> list[dict[str, object]]:
+    """安全提取证明材料附件序号与文件名，绝不保留原始飞书签名链接。"""
+    if not isinstance(control, dict):
+        return []
+    value = control.get("value")
+    if not isinstance(value, list):
+        return []
+    raw_items = [item for item in value if item is not None and item != ""]
+    if not raw_items:
+        return []
+    ext_names: list[str] = []
+    ext = control.get("ext")
+    if isinstance(ext, str) and ext.strip():
+        try:
+            import json
+
+            parsed_ext = json.loads(ext)
+            if isinstance(parsed_ext, list):
+                ext_names = [str(x) if isinstance(x, str) else "" for x in parsed_ext]
+        except ValueError:
+            ext_names = [ext]
+    elif isinstance(ext, list):
+        ext_names = [str(x) if isinstance(x, str) else "" for x in ext]
+
+    attachments: list[dict[str, object]] = []
+    for idx, item in enumerate(raw_items[:20]):
+        candidate = ext_names[idx] if idx < len(ext_names) and ext_names[idx].strip() else None
+        if not candidate and isinstance(item, dict):
+            for key in ("name", "file_name", "filename", "title"):
+                val = item.get(key)
+                if isinstance(val, str) and val.strip():
+                    candidate = val
+                    break
+            if not candidate and isinstance(item.get("url"), str):
+                candidate = item["url"]
+        elif not candidate and isinstance(item, str):
+            candidate = item
+        attachments.append({"index": idx, "name": _sanitize_attachment_name(candidate, idx)})
+    return attachments
 
 
 def _clean_duration(value):
@@ -417,4 +478,10 @@ def extract_hr_display_form(mapping, controls):
         parsed = fn(_field_value(by_id, mapping, src))
         if parsed:
             result[dst] = parsed
+    if kind == "SALARY_ADJUSTMENT":
+        evidence_widget_id = mapping.fields.get("evidence")
+        if evidence_widget_id:
+            attachments = _extract_attachment_names(by_id.get(evidence_widget_id))
+            if attachments:
+                result["evidence_attachments"] = attachments
     return result or None

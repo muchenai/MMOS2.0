@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClampedCellText, DateInput, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
-import { Alert, App, Button, DatePicker, Select, Table, Tag, Tooltip } from 'antd';
+import { Alert, App, Button, DatePicker, Modal, Select, Space, Table, Tag, Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import type { Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
@@ -302,6 +302,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     resetSyncError();
   }, [approvalType, resetSyncError]);
   const [backfillOpen, setBackfillOpen] = useState(false);
+  const [failureModalOpen, setFailureModalOpen] = useState(false);
   const isBackfillActive = Boolean(
     state.data && (state.data.history_read_state === 'READING' || (state.data.pending_reads ?? 0) > 0),
   );
@@ -423,22 +424,102 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
       ((state.data.history_read_state && state.data.history_read_state !== 'COMPLETED') ||
         (state.data.pending_reads ?? 0) > 0),
   );
+  const readFailuresCount = state.data?.read_failures ?? 0;
+  const readFailureItems = state.data?.read_failure_items ?? [];
+  const mergeFailureIntoProgress = Boolean(
+    showProgressBanner &&
+      state.data?.history_read_state === 'FAILED' &&
+      readFailuresCount > 0,
+  );
+  const progressTitle = state.data
+    ? formatBackfillProgressText(
+        state.data.history_read_state,
+        state.data.history_progress,
+        state.data.pending_reads,
+      )
+    : '';
+  const mergedProgressTitle = mergeFailureIntoProgress
+    ? `${progressTitle}（共 ${readFailuresCount} 条读取失败，当前结果可能尚未完整）`
+    : progressTitle;
   const content = !state.data ? <ResourceState error={state.error} reload={state.reload} errorTitle="审批记录读取失败" /> : <>
     {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
     {showProgressBanner && (
       <Alert
         type={state.data.history_read_state === 'FAILED' ? 'warning' : 'info'}
         showIcon
-        title={formatBackfillProgressText(
-          state.data.history_read_state,
-          state.data.history_progress,
-          state.data.pending_reads,
-        )}
-        action={canBackfill && !isBackfillActive ? <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button> : undefined}
+        title={mergedProgressTitle}
+        action={
+          <Space size="small" wrap>
+            {mergeFailureIntoProgress && readFailureItems.length > 0 && (
+              <Button size="small" onClick={() => setFailureModalOpen(true)}>查看失败明细</Button>
+            )}
+            {canBackfill && !isBackfillActive && (
+              <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button>
+            )}
+          </Space>
+        }
       />
     )}
-    {!!state.data.read_failures && <Alert type="warning" showIcon title={`部分审批读取失败（${state.data.read_failures} 条），当前结果可能尚未完整`} />}
+    {readFailuresCount > 0 && !mergeFailureIntoProgress && (
+      <Alert
+        type="warning"
+        showIcon
+        title={`部分审批读取失败（${readFailuresCount} 条），当前结果可能尚未完整`}
+        action={
+          <Space size="small" wrap>
+            {readFailureItems.length > 0 && (
+              <Button size="small" onClick={() => setFailureModalOpen(true)}>查看失败明细</Button>
+            )}
+            {canBackfill && !isBackfillActive && (
+              <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button>
+            )}
+          </Space>
+        }
+      />
+    )}
     <ApprovalTable sticky={!embedded} embedded={embedded} approvalType={approvalType} data={state.data} navigate={navigate} page={currentPage} onPage={page => update({ offset: (page - 1) * 20 })} />
+    <Modal
+      open={failureModalOpen}
+      centered
+      width={680}
+      title={`审批读取失败明细（展示最近 ${readFailureItems.length} 条）`}
+      onCancel={() => setFailureModalOpen(false)}
+      footer={
+        <Space>
+          {canBackfill && !isBackfillActive && (
+            <Button
+              type="primary"
+              onClick={() => {
+                setFailureModalOpen(false);
+                setBackfillOpen(true);
+              }}
+            >
+              重新补读历史审批
+            </Button>
+          )}
+          <Button onClick={() => setFailureModalOpen(false)}>关闭</Button>
+        </Space>
+      }
+    >
+      <Table
+        rowKey="instance_code"
+        size="small"
+        pagination={false}
+        scroll={{ x: 560, y: 360 }}
+        dataSource={readFailureItems}
+        columns={[
+          {
+            title: '审批编号 / 实例编号',
+            width: 200,
+            render: (_, item) => item.serial_number || item.instance_code,
+          },
+          {
+            title: '失败原因',
+            dataIndex: 'reason',
+          },
+        ]}
+      />
+    </Modal>
   </>;
   const backfillModal = canBackfill && backfillOpen ? (
     <AttendanceApprovalBackfillModal

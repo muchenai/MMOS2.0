@@ -87,6 +87,36 @@ type CollapsedTimelineEvent = Schema['ApprovalDisplayEvent'] & {
   latestCheckedAt: string | null;
 };
 
+const SYNC_DEDUP_TRANSPORTS = new Set([
+  'HTTP_SIGNED',
+  'SDK_WEBSOCKET',
+  'MANUAL_SYNC',
+  'API_POLL',
+  'POLL_RECOVERY',
+  'HISTORY_BACKFILL',
+]);
+
+const TRANSPORT_PRIORITY: Record<string, number> = {
+  HTTP_SIGNED: 6,
+  SDK_WEBSOCKET: 5,
+  MANUAL_SYNC: 4,
+  API_POLL: 3,
+  POLL_RECOVERY: 2,
+  HISTORY_BACKFILL: 1,
+};
+
+function isDuplicateSyncEvent(prev: CollapsedTimelineEvent, item: Schema['ApprovalDisplayEvent']): boolean {
+  if (prev.feishu_status !== item.feishu_status || prev.erp_status !== item.erp_status) return false;
+  if (prev.event_version != null && item.event_version != null && prev.event_version !== item.event_version) {
+    return false;
+  }
+  if (!SYNC_DEDUP_TRANSPORTS.has(prev.transport) || !SYNC_DEDUP_TRANSPORTS.has(item.transport)) return false;
+  if (!prev.occurred_at || !item.occurred_at) return false;
+  const prevMs = Date.parse(prev.occurred_at);
+  const itemMs = Date.parse(item.occurred_at);
+  return Number.isFinite(prevMs) && Number.isFinite(itemMs) && Math.abs(itemMs - prevMs) <= 2000;
+}
+
 function collapseTimeline(events: Schema['ApprovalDisplayEvent'][]): CollapsedTimelineEvent[] {
   const result: CollapsedTimelineEvent[] = [];
   for (const item of events) {
@@ -103,6 +133,15 @@ function collapseTimeline(events: Schema['ApprovalDisplayEvent'][]): CollapsedTi
       prev.aggregatedCount += itemCount;
       prev.latestCheckedAt = itemCheckedAt ?? prev.latestCheckedAt;
       prev.occurred_at = item.occurred_at ?? prev.occurred_at;
+      prev.received_at = item.received_at;
+      continue;
+    }
+    if (prev && isDuplicateSyncEvent(prev, item)) {
+      prev.aggregatedCount += itemCount;
+      if ((TRANSPORT_PRIORITY[item.transport] ?? 0) > (TRANSPORT_PRIORITY[prev.transport] ?? 0)) {
+        prev.transport = item.transport;
+      }
+      prev.latestCheckedAt = itemCheckedAt ?? prev.latestCheckedAt;
       prev.received_at = item.received_at;
       continue;
     }
@@ -317,14 +356,54 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       {row.form_detail && <>
         <Typography.Title level={2}>申请内容</Typography.Title>
         <Descriptions bordered size="small" column={{ xs: 1, md: 2 }}
-          items={formDetailRows(row.form_detail).map(item => ({
-            key: item.key,
-            label: item.label,
-            span: NARRATIVE_FORM_KEYS.has(item.key) ? { xs: 1, md: 2 } : 1,
-            children: NARRATIVE_FORM_KEYS.has(item.key)
-              ? <span style={{ whiteSpace: 'pre-wrap' }}>{item.value}</span>
-              : item.value,
-          }))} />
+          items={formDetailRows(row.form_detail).map(item => {
+            if (item.key === 'attachment_count' && row.approval_type === 'SALARY_ADJUSTMENT') {
+              const attachments = row.evidence_attachments ?? [];
+              return {
+                key: item.key,
+                label: item.label,
+                span: { xs: 1, md: 2 },
+                children: attachments.length > 0 ? (
+                  <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+                    {attachments.map(att => (
+                      <Space key={att.index} size={8} wrap>
+                        <span>{att.name}</span>
+                        <Button
+                          type="link"
+                          size="small"
+                          style={{ paddingInline: 0 }}
+                          href={hrApi.approvalAttachmentUrl(row.instance_code, att.index, true)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          预览
+                        </Button>
+                        <Button
+                          type="link"
+                          size="small"
+                          style={{ paddingInline: 0 }}
+                          href={hrApi.approvalAttachmentUrl(row.instance_code, att.index, false)}
+                          download={att.name}
+                        >
+                          下载
+                        </Button>
+                      </Space>
+                    ))}
+                  </Space>
+                ) : (
+                  <Typography.Text type="secondary">{item.value}（暂不支持在线读取，请在飞书客户端查看）</Typography.Text>
+                ),
+              };
+            }
+            return {
+              key: item.key,
+              label: item.label,
+              span: NARRATIVE_FORM_KEYS.has(item.key) ? { xs: 1, md: 2 } : 1,
+              children: NARRATIVE_FORM_KEYS.has(item.key)
+                ? <span style={{ whiteSpace: 'pre-wrap' }}>{item.value}</span>
+                : item.value,
+            };
+          })} />
       </>}
       {row.unprocessed_reason && (isLifecycle || row.execution_error || row.metadata_status === 'NOT_READ') && (
         <Alert

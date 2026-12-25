@@ -279739,6 +279739,42 @@
             ],
             "title": "ApprovalHistoryProgress",
             "type": "object"
+          },
+          "ApprovalReadFailureItem": {
+            "additionalProperties": false,
+            "properties": {
+              "error_code": {
+                "title": "Error Code",
+                "type": "string"
+              },
+              "instance_code": {
+                "title": "Instance Code",
+                "type": "string"
+              },
+              "reason": {
+                "title": "Reason",
+                "type": "string"
+              },
+              "serial_number": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Serial Number"
+              }
+            },
+            "required": [
+              "instance_code",
+              "error_code",
+              "reason"
+            ],
+            "title": "ApprovalReadFailureItem",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -279820,6 +279856,13 @@
             "default": 0,
             "title": "Pending Reads",
             "type": "integer"
+          },
+          "read_failure_items": {
+            "items": {
+              "$ref": "#/$defs/ApprovalReadFailureItem"
+            },
+            "title": "Read Failure Items",
+            "type": "array"
           },
           "read_failures": {
             "default": 0,
@@ -316730,6 +316773,42 @@
             ],
             "title": "ApprovalHistoryProgress",
             "type": "object"
+          },
+          "ApprovalReadFailureItem": {
+            "additionalProperties": false,
+            "properties": {
+              "error_code": {
+                "title": "Error Code",
+                "type": "string"
+              },
+              "instance_code": {
+                "title": "Instance Code",
+                "type": "string"
+              },
+              "reason": {
+                "title": "Reason",
+                "type": "string"
+              },
+              "serial_number": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Serial Number"
+              }
+            },
+            "required": [
+              "instance_code",
+              "error_code",
+              "reason"
+            ],
+            "title": "ApprovalReadFailureItem",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -316811,6 +316890,13 @@
             "default": 0,
             "title": "Pending Reads",
             "type": "integer"
+          },
+          "read_failure_items": {
+            "items": {
+              "$ref": "#/$defs/ApprovalReadFailureItem"
+            },
+            "title": "Read Failure Items",
+            "type": "array"
           },
           "read_failures": {
             "default": 0,
@@ -316956,6 +317042,25 @@
               "received_at"
             ],
             "title": "ApprovalDisplayEvent",
+            "type": "object"
+          },
+          "ApprovalEvidenceAttachment": {
+            "additionalProperties": false,
+            "properties": {
+              "index": {
+                "title": "Index",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "index",
+              "name"
+            ],
+            "title": "ApprovalEvidenceAttachment",
             "type": "object"
           },
           "ApprovalExecutionSummary": {
@@ -317152,6 +317257,13 @@
             ],
             "title": "Erp Status",
             "type": "string"
+          },
+          "evidence_attachments": {
+            "items": {
+              "$ref": "#/$defs/ApprovalEvidenceAttachment"
+            },
+            "title": "Evidence Attachments",
+            "type": "array"
           },
           "execution_after": {
             "anyOf": [
@@ -317421,6 +317533,79 @@
       "risk": "read",
       "scope": "integration:feishu:approval:read",
       "title_zh": "查看飞书人事审批详情"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "max_bytes": 20000000
+      },
+      "cli_path": [
+        "integration",
+        "feishu",
+        "approvals",
+        "attachment",
+        "download"
+      ],
+      "command_id": "integration.feishu.approvals.attachment.download",
+      "confirmation_mode": "none",
+      "domain": "integration",
+      "domain_idempotency_key": null,
+      "group": "integration",
+      "http_reference": "GET /api/v1/integrations/feishu/approvals/{instance_code}/attachments/{attachment_index}",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "attachment_index": {
+            "exclusiveMaximum": 20,
+            "minimum": 0,
+            "title": "Attachment Index",
+            "type": "integer"
+          },
+          "instance_code": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Instance Code",
+            "type": "string"
+          },
+          "preview": {
+            "default": false,
+            "title": "Preview",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "instance_code",
+          "attachment_index"
+        ],
+        "title": "ApprovalAttachmentInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "description": "Streaming operation for Feishu HR approval evidence attachment.",
+        "properties": {
+          "instance_code": {
+            "title": "Instance Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_code"
+        ],
+        "title": "ApprovalAttachmentDownloadOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "integration:feishu:approval:read",
+      "title_zh": "查看或下载飞书薪资变动审批证明材料附件",
+      "transport": "download"
     },
     {
       "audit_action": "cli_command",
@@ -321144,6 +321329,25 @@
             "title": "ApprovalDisplayEvent",
             "type": "object"
           },
+          "ApprovalEvidenceAttachment": {
+            "additionalProperties": false,
+            "properties": {
+              "index": {
+                "title": "Index",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "index",
+              "name"
+            ],
+            "title": "ApprovalEvidenceAttachment",
+            "type": "object"
+          },
           "ApprovalExecutionSummary": {
             "additionalProperties": false,
             "properties": {
@@ -321338,6 +321542,13 @@
             ],
             "title": "Erp Status",
             "type": "string"
+          },
+          "evidence_attachments": {
+            "items": {
+              "$ref": "#/$defs/ApprovalEvidenceAttachment"
+            },
+            "title": "Evidence Attachments",
+            "type": "array"
           },
           "execution_after": {
             "anyOf": [
@@ -330535,8 +330746,8 @@
       "order": 50
     },
     {
-      "available_count": 92,
-      "command_count": 95,
+      "available_count": 93,
+      "command_count": 96,
       "domain": "integration",
       "label": "文件与外部集成",
       "not_enabled_count": 3,
@@ -335121,6 +335332,7 @@
         "integration.feishu.approval-execution.jobs.list",
         "integration.feishu.approval-execution.preflight",
         "integration.feishu.approval-execution.targets.list",
+        "integration.feishu.approvals.attachment.download",
         "integration.feishu.approvals.get",
         "integration.feishu.approvals.list"
       ],
