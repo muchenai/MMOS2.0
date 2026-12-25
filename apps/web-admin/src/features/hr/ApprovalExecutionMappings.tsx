@@ -57,26 +57,27 @@ function MappingList({ configId, configVersion, capabilities, onSaved, onDenied,
   }, [setView]);
   useClampPage(rows.data?.total, page, 20, handleClampPage);
   const canWrite = canOperate(capabilities, options.find(option => option.value === kind)?.writePermission ?? '');
+  const [editing, setEditing] = useState<Schema['MappingOut'] | null | undefined>();
   return <div ref={list}>
     <Typography.Title level={3}>审批选项映射</Typography.Title>
-    <Space wrap className="approval-mapping-filters" style={{ width: '100%' }}>
-      <Select aria-label="审批目标映射类型" value={kind} options={options} onChange={value => setView({ kind: value, page: 1, q: '' })} />
+    <Space wrap className="approval-mapping-filters" style={{ width: '100%', marginBottom: 12 }}>
+      <Select aria-label="审批目标映射类型" value={kind} options={options} onChange={value => { setEditing(undefined); setView({ kind: value, page: 1, q: '' }); }} />
       <ControlledSearchInput
         aria-label="搜索审批选项映射"
         placeholder="搜索审批选项原文"
+        style={{ width: 240, maxWidth: '100%' }}
         value={q}
         onSearch={value => setView(prev => ({ ...prev, q: value, page: 1 }))}
       />
       {q && <Button onClick={() => setView(prev => ({ ...prev, q: '', page: 1 }))}>清除条件</Button>}
+      {canWrite && rows.data && <Button onClick={() => setEditing(null)}>新建明确映射</Button>}
     </Space>
-    {!rows.data ? <ResourceState error={rows.error} reload={rows.reload} /> : <LoadedMappings key={`${configId}:${kind}:${q}:${page}:${canWrite}`} canWrite={canWrite} configId={configId} configVersion={configVersion} kind={kind} data={rows.data} page={page} onPage={nextPage => setView(prev => ({ ...prev, page: nextPage }))} onSaved={() => { rows.reload(); onSaved(); }} onDenied={error => { rows.deny(error); onDenied(error); }} />}
+    {!rows.data ? <ResourceState error={rows.error} reload={rows.reload} /> : <LoadedMappings key={`${configId}:${kind}:${q}:${page}:${canWrite}`} canWrite={canWrite} configId={configId} configVersion={configVersion} kind={kind} data={rows.data} page={page} editing={editing} setEditing={setEditing} onPage={nextPage => setView(prev => ({ ...prev, page: nextPage }))} onSaved={() => { setEditing(undefined); rows.reload(); onSaved(); }} onDenied={error => { rows.deny(error); onDenied(error); }} />}
   </div>;
 }
 
-function LoadedMappings({ configId, configVersion, canWrite, kind, data, page, onPage, onSaved, onDenied }: { configId: number; configVersion: number; canWrite: boolean; kind: Kind; data: Awaited<ReturnType<typeof syncApi.approvalMappings>>; page: number; onPage: (page: number) => void; onSaved: () => void; onDenied: (error: Error) => void }) {
-  const [editing, setEditing] = useState<Schema['MappingOut'] | null | undefined>();
+function LoadedMappings({ configId, configVersion, canWrite, kind, data, page, editing, setEditing, onPage, onSaved, onDenied }: { configId: number; configVersion: number; canWrite: boolean; kind: Kind; data: Awaited<ReturnType<typeof syncApi.approvalMappings>>; page: number; editing: Schema['MappingOut'] | null | undefined; setEditing: (value: Schema['MappingOut'] | null | undefined) => void; onPage: (page: number) => void; onSaved: () => void; onDenied: (error: Error) => void }) {
   return <>
-    {canWrite && <Button style={{ marginTop: 12 }} onClick={() => setEditing(null)}>新建明确映射</Button>}
     <Table sticky rowKey="id" dataSource={data.items} scroll={{ x: 640 }} pagination={{ current: page, pageSize: 20, total: data.total, showSizeChanger: false, onChange: onPage }} columns={[
       { title: '审批选项原文', dataIndex: 'external_value' }, { title: '主库目标', dataIndex: 'target_name' }, { title: '映射版本', dataIndex: 'version' },
       { title: '操作', render: (_, row) => canWrite && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> },

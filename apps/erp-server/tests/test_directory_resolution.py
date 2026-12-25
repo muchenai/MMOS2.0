@@ -502,3 +502,60 @@ def test_audit_failure_rolls_back_decision_and_batch_digest(decision_roster, mon
     assert r.item.decision == "" and r.item.version == before["item_version"]
     assert r.batch.version == before["expected_version"]
     assert r.batch.preview_digest == before["preview_digest"]
+
+
+def test_review_exposes_display_names_for_full_scope_and_preserves_parent_mapping_required(
+    decision_roster,
+):
+    """R27-03 / R27-05: 核对差异透出可读展示名、按范围脱敏并保留 parent_mapping_required 错误码。"""
+    from modules.organization.models import FeishuDepartmentMapping
+
+    r = decision_roster
+    FeishuDepartmentMapping.objects.create(
+        app_id=r.config.app_id,
+        tenant_key=r.tenant.tenant_key,
+        external_id="od-other",
+        organization=r.other,
+    )
+    r.snapshot["departments"].append(
+        dict(external_id="od-other", name=r.other.organization_name, parent_external_id="0")
+    )
+    r.snapshot["departments"][0]["parent_external_id"] = "od-other"
+    r.snapshot["departments"].append(
+        dict(external_id="od-unmapped-parent", name="未映射上级部门", parent_external_id="0")
+    )
+    r.snapshot["departments"].append(
+        dict(external_id="od-orphan", name="待映射子部门", parent_external_id="od-unmapped-parent")
+    )
+    batch = complete(r, "display-names-and-parent-conflict")
+    assert batch.status == "PREVIEW", batch.error_code
+
+    response = r.client.get(f"{BASE}/{batch.pk}/items")
+    assert response.status_code == 200, response.content
+    items = response.json()["items"]
+
+    person_item = next(
+        i for i in items if i["entity_kind"] == "PERSON" and i["external_id"] == "ou-new"
+    )
+    assert person_item["proposed_display"] == dict(
+        department_name=r.person.organization.organization_name,
+        position_name=r.position.position_name,
+        parent_name=None,
+    )
+
+    reparent_dept = next(
+        i for i in items if i["entity_kind"] == "DEPARTMENT" and i["external_id"] == "od-visible"
+    )
+    assert reparent_dept["proposed_display"]["parent_name"] == r.other.organization_name
+
+    orphan_dept = next(
+        i for i in items if i["entity_kind"] == "DEPARTMENT" and i["external_id"] == "od-orphan"
+    )
+    assert orphan_dept["classification"] == "CONFLICT"
+    assert orphan_dept["error_code"] == "parent_mapping_required"
+
+    # 权限收窄后，before_display / proposed_display 与原值字段一并脱敏为 None
+    PermissionScope.objects.filter(permission__codename="view_people").delete()
+    grant_operation(r.person, "hr.view_people", "department")
+    scoped_items = r.client.get(f"{BASE}/{batch.pk}/items").json()["items"]
+    assert all(i["before_display"] is None and i["proposed_display"] is None for i in scoped_items)

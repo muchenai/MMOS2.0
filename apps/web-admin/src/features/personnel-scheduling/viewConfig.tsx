@@ -130,10 +130,10 @@ const logs: TableColumnsType<Row> = [
       </>
     ),
   },
-  { title: '项目', dataIndex: 'project_name', width: 170 },
-  { title: '实际办理人', dataIndex: 'actor_name', width: 130 },
-  { title: '授权人', dataIndex: 'authorizer_name', width: 105 },
-  { title: '代表 PM', dataIndex: 'manager_name', width: 100 },
+  { title: '项目', dataIndex: 'project_name', width: 170, render: (value: string | null | undefined) => value || '—' },
+  { title: '实际办理人', dataIndex: 'actor_name', width: 130, render: (value: string | null | undefined) => value || '—' },
+  { title: '授权人', dataIndex: 'authorizer_name', width: 105, render: (value: string | null | undefined) => value || '—' },
+  { title: '代表 PM', dataIndex: 'manager_name', width: 100, render: (value: string | null | undefined) => value || '—' },
   { title: '接收对象', width: 100, render: (_, r) => r.recipient_name || '—' },
   { title: '记录时间', dataIndex: 'recorded_at', width: 165, render: (value: string) => formatDateTime(value) },
   {
@@ -141,12 +141,12 @@ const logs: TableColumnsType<Row> = [
     width: 130,
     render: (_, r) => (
       <>
-        {r.status === 'PENDING' ? '待投递' : label(r.status)}
+        {r.status === 'PENDING' ? '待投递' : label(r.status) || '—'}
         {r.notice_error_code && <small>失败原因：{label(r.notice_error_code)}</small>}
       </>
     ),
   },
-  { title: '投递次数', dataIndex: 'delivery_attempts', width: 90 },
+  { title: '投递次数', dataIndex: 'delivery_attempts', width: 90, render: (value: number | null | undefined) => value ?? '—' },
 ];
 
 export const viewColumns: Record<View, TableColumnsType<Row>> = {

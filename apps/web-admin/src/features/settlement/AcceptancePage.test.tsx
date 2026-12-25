@@ -264,3 +264,29 @@ it("blocks exclusive acceptance tax exceeding the acceptance amount", async () =
   expect(await screen.findByText("本批实际税额不能超过原单验收金额")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
+
+it("aligns draft 查看详情 button flush left with 编辑批次 and 提交验收 and displays closed project status cleanly (R28-02)", () => {
+  const draftClosed: Acceptance = {
+    ...batch,
+    acceptance_id: 9,
+    workflow_version: 2,
+    status: "DRAFT",
+    project_status: "CLOSED",
+    can_edit: true,
+    can_submit: true,
+  };
+  render(
+    <AcceptanceTable
+      items={[draftClosed]}
+      navigate={vi.fn()}
+      onSelect={vi.fn()}
+      onChanged={vi.fn()}
+      onDenied={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("项目结束")).toBeVisible();
+  const viewBtn = screen.getByRole("button", { name: "查看详情" });
+  expect(viewBtn).toHaveStyle({ paddingInline: "0px" });
+  expect(screen.getByRole("button", { name: "编辑批次" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "提交验收" })).toBeVisible();
+});

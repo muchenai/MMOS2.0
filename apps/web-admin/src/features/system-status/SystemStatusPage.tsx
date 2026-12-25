@@ -106,7 +106,7 @@ export function SystemStatusPage({ capabilities, navigate }: { capabilities: Cap
                   </tr>
                   {data.components.filter(component => ["project_worker", "project_beat"].includes(component.key)).map(component => (
                     <tr key={component.key}>
-                      <th scope="row">{component.label}版本</th>
+                      <th scope="row">{/[A-Za-z0-9]$/.test(component.label) ? `${component.label} 版本` : `${component.label}版本`}</th>
                       <td className="system-status-revision">{component.revision ?? "未知"}</td>
                       <td>{component.config_version ?? "未知"}</td>
                       <td>{formatDateTime(component.observed_at)}</td>

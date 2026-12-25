@@ -313483,6 +313483,49 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "DirectoryItemDisplayValues": {
+            "additionalProperties": false,
+            "properties": {
+              "department_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Name"
+              },
+              "parent_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Name"
+              },
+              "position_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Position Name"
+              }
+            },
+            "title": "DirectoryItemDisplayValues",
+            "type": "object"
+          },
           "DirectoryItemValues": {
             "additionalProperties": false,
             "properties": {
@@ -313564,6 +313607,17 @@
               "batch_id": {
                 "title": "Batch Id",
                 "type": "integer"
+              },
+              "before_display": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/DirectoryItemDisplayValues"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "before_values": {
                 "anyOf": [
@@ -313657,6 +313711,17 @@
               "item_key": {
                 "title": "Item Key",
                 "type": "string"
+              },
+              "proposed_display": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/DirectoryItemDisplayValues"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "proposed_values": {
                 "anyOf": [
@@ -319571,6 +319636,49 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "DirectoryItemDisplayValues": {
+            "additionalProperties": false,
+            "properties": {
+              "department_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Name"
+              },
+              "parent_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Name"
+              },
+              "position_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Position Name"
+              }
+            },
+            "title": "DirectoryItemDisplayValues",
+            "type": "object"
+          },
           "DirectoryItemValues": {
             "additionalProperties": false,
             "properties": {
@@ -319652,6 +319760,17 @@
               "batch_id": {
                 "title": "Batch Id",
                 "type": "integer"
+              },
+              "before_display": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/DirectoryItemDisplayValues"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "before_values": {
                 "anyOf": [
@@ -319745,6 +319864,17 @@
               "item_key": {
                 "title": "Item Key",
                 "type": "string"
+              },
+              "proposed_display": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/DirectoryItemDisplayValues"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "proposed_values": {
                 "anyOf": [

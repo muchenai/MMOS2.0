@@ -19,6 +19,7 @@ export const labels: Record<string, string> = {
   status: '状态',
   evidence_id: '证据编号',
   project_id: '项目编号',
+  project_name: '项目',
   represented_pm_id: '代表 PM',
   decision_reason: '确认意见',
   management_period_version: '管理期间版本',

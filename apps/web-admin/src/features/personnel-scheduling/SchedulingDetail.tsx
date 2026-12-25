@@ -1,6 +1,6 @@
 import { OperationTimeline } from "../audit/BusinessAudit";
 import { useCallback, useEffect, useRef } from 'react';
-import { Alert, Button, Descriptions, Space } from 'antd';
+import { Alert, Button, Descriptions, Space, Tag, Timeline, Typography } from 'antd';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
@@ -8,6 +8,45 @@ import { DATA_QUALITY_CASE_REASONS, ReconciliationEvidence } from './Reconciliat
 import { schedulingApi, type Query, type Row } from './api';
 import { caseDateSummary, inclusiveCalendarDays, label } from './labels';
 import { displayActions } from './access';
+
+const HIDDEN_TIMELINE_FIELDS = new Set([
+  'version',
+  'evidence_id',
+  'management_period_version',
+  'restoration_evidence_id',
+]);
+const TIMESTAMP_TIMELINE_FIELDS = new Set(['decided_at', 'confirmed_at']);
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+function formatTimelineValue(key: string, raw: string | undefined): string {
+  if (!raw) return '';
+  if (TIMESTAMP_TIMELINE_FIELDS.has(key) || ISO_DATETIME_RE.test(raw)) {
+    return formatDateTime(raw);
+  }
+  return label(raw);
+}
+
+function buildTimelineDiffItems(entry: NonNullable<Row['timeline']>[number]) {
+  const beforeMap = entry.before ?? {};
+  const hasBefore = Object.keys(beforeMap).length > 0;
+  const items: { key: string; label: string; children: string }[] = [];
+  for (const [key, rawAfter] of Object.entries(entry.after ?? {})) {
+    if (HIDDEN_TIMELINE_FIELDS.has(key)) continue;
+    // 隐藏纯数字底层项目 ID（后端已同步返回可读项目名称 project_name）
+    if (key === 'project_id' && /^\d+$/.test(String(rawAfter))) continue;
+    const afterText = formatTimelineValue(key, rawAfter);
+    if (!afterText) continue;
+    const rawBefore = beforeMap[key];
+    const beforeText = formatTimelineValue(key, rawBefore);
+    if (hasBefore && beforeText && beforeText === afterText) continue;
+    items.push({
+      key,
+      label: label(key),
+      children: beforeText && beforeText !== afterText ? `${beforeText} → ${afterText}` : afterText,
+    });
+  }
+  return items;
+}
 const outputStatus = {
   NEEDS_VERIFICATION: '待核实，当前可见范围内没有有效出勤证据',
   TARGET_ATTENDANCE: '目标项目有有效出勤',
@@ -121,7 +160,6 @@ export function SchedulingDetail({
               ]
             : []),
           ...(grouped ? [] : [
-            ['业务编号', record.case_id ?? record.arrangement_id ?? record.person_id],
             [
               query.view === 'cases'
                 ? '实际用人 PM'
@@ -131,11 +169,9 @@ export function SchedulingDetail({
               query.view === 'intern' && record.kind === 'LEAVE' && record.rest_mode !== 'PLANNED'
                 ? `无所属PM（调休来源：${record.source_pm_name || record.manager_name || '未记录'}）`
                 : record.manager_name ||
-                    (query.view === 'intern' || query.view === 'rests'
-                      ? '未记录'
-                      : query.view === 'cases' && DATA_QUALITY_CASE_REASONS.has(record.reason)
-                        ? '待产出有效后核实'
-                        : '待核实'),
+                    (query.view === 'cases' && DATA_QUALITY_CASE_REASONS.has(record.reason)
+                      ? '待产出有效后核实'
+                      : '未记录'),
             ],
           ]),
           ...(record.kind === 'LEAVE'
@@ -165,8 +201,8 @@ export function SchedulingDetail({
             : []),
           ...(query.view === 'history'
             ? [
-                ['实际办理人', record.actor_name],
-                ['授权人', record.authorizer_name],
+                ['实际办理人', record.actor_name || '—'],
+                ['授权人', record.authorizer_name || '—'],
                 ['接收对象', record.recipient_name || '—'],
                 ...(record.notice_title ? [['通知内容', record.notice_title]] : []),
                 ['本人投递次数', record.delivery_attempts ?? '—'],
@@ -190,26 +226,38 @@ export function SchedulingDetail({
       )}
       {record.kind === 'CASE' && <ReconciliationEvidence row={record} navigate={navigate} />}
       {!!record.timeline?.length && (
-        <>
+        <div className="ps-timeline-section">
           <h3>办理记录</h3>
-          {record.timeline.map((entry, i) => (
-            <section key={i}>
-              <strong>{label(entry.action)}</strong>
-              <p>
-                {entry.actor_name} · {formatDateTime(entry.recorded_at)}
-              </p>
-              <Descriptions
-                column={1}
-                size="small"
-                items={Object.entries(entry.after).map(([key, value]) => ({
-                  key,
-                  label: label(key),
-                  children: [entry.before[key], value].filter(Boolean).map(label).join(' → '),
-                }))}
-              />
-            </section>
-          ))}
-        </>
+          <Timeline
+            className="ps-timeline"
+            items={record.timeline.map((entry, i) => {
+              const diffItems = buildTimelineDiffItems(entry);
+              return {
+                key: `${entry.recorded_at}-${entry.action}-${i}`,
+                content: (
+                  <div className="ps-timeline-card">
+                    <div className="ps-timeline-card-head">
+                      <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                        {label(entry.action)}
+                      </Tag>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {entry.actor_name || '系统'} · {formatDateTime(entry.recorded_at)}
+                      </Typography.Text>
+                    </div>
+                    {diffItems.length > 0 && (
+                      <Descriptions
+                        column={1}
+                        size="small"
+                        className="ps-timeline-descriptions"
+                        items={diffItems}
+                      />
+                    )}
+                  </div>
+                ),
+              };
+            })}
+          />
+        </div>
       )}
       <Space wrap>
         {canReadPerson && record.person_id && (

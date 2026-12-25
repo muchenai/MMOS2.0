@@ -176,23 +176,50 @@ export function ReconciliationEvidence({ row, navigate }: { row: Row; navigate?:
   );
 }
 
+function formatWorkHours(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value);
+  return num.toFixed(2).replace(/\.?0+$/, '') || '0';
+}
+
 function EvidenceTable({ details, clockIn }: { details: Row['details']; clockIn: boolean }) {
   return (
     <Table
       rowKey="evidence_id"
       size="small"
       pagination={false}
-      scroll={{ x: 880 }}
+      scroll={{ x: 580 }}
       dataSource={details}
       columns={[
-        { title: '业务日期', dataIndex: 'work_date', width: 108 },
-        { title: clockIn ? '打卡时长' : '本项目工时', dataIndex: 'attendance_hours', width: 92 },
-        { title: '来源工号', width: 110, render: (_, r) => r.source_employee_no || '—' },
-        { title: '证据编号', dataIndex: 'evidence_id', width: 82 },
-        { title: '证据版本', dataIndex: 'source_version', width: 95 },
-        { title: '来源修订编号', width: 108, render: (_, r) => r.source_revision_id ?? '—' },
-        { title: '上版证据 / 工时', width: 135, render: (_, r) => r.previous_evidence_id ? `#${r.previous_evidence_id} / ${r.previous_hours ?? '—'}` : '—' },
-        { title: '复核状态', width: 130, render: (_, r) => r.current_reason === 'SUPERSEDED' ? '已被更正替代' : r.resolved ? '已解决' : r.pending ? '已提交待原 PM 确认' : '待复核' },
+        { title: '业务日期', dataIndex: 'work_date', width: 112 },
+        {
+          title: clockIn ? '打卡时长' : '本项目工时',
+          dataIndex: 'attendance_hours',
+          width: 108,
+          render: (value: string | number | null | undefined) => formatWorkHours(value),
+        },
+        { title: '来源工号', width: 120, render: (_, r) => r.source_employee_no || '—' },
+        {
+          title: '上次工时',
+          width: 110,
+          render: (_, r) =>
+            r.previous_hours != null && r.previous_hours !== ''
+              ? formatWorkHours(r.previous_hours)
+              : '—',
+        },
+        {
+          title: '复核状态',
+          width: 130,
+          render: (_, r) =>
+            r.current_reason === 'SUPERSEDED'
+              ? '已被更正替代'
+              : r.resolved
+                ? '已解决'
+                : r.pending
+                  ? '已提交待原 PM 确认'
+                  : '待复核',
+        },
       ]}
     />
   );

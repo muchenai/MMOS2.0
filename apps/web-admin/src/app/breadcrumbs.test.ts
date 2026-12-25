@@ -111,6 +111,24 @@ it("appends role configuration breadcrumb when editing a role under permissions"
   ]);
 });
 
+it("appends sync records and settings breadcrumbs under /directory-sync (R27-02)", () => {
+  const nav = [{ key: "/directory-sync", label: "飞书同步中心" }];
+  expect(buildBreadcrumbs("/directory-sync", "MMOS", nav, "?section=records")).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "飞书同步中心", href: "/directory-sync" },
+    { label: "同步记录" },
+  ]);
+  expect(buildBreadcrumbs("/directory-sync", "MMOS", nav, "?section=settings")).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "飞书同步中心", href: "/directory-sync" },
+    { label: "同步配置" },
+  ]);
+  expect(buildBreadcrumbs("/directory-sync", "MMOS", nav, "")).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "飞书同步中心" },
+  ]);
+});
+
 it("preserves the requirement parent for direct section links", () => {
   const navigation = [{ key: "/requirements", label: "需求列表" }];
   expect(buildBreadcrumbs("/requirements/applying", "MMOS", navigation)).toEqual([

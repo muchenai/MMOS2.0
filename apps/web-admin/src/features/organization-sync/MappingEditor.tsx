@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Alert, Button, Form, Input, Modal, Select, Space, Table } from 'antd';
+import { Alert, Button, Form, Input, Modal, Select, Space, Table, Tooltip, Typography } from 'antd';
 import { useStickyStack } from '@mmos/ui';
 import { ApiError } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { syncApi, type MappingKind, type SyncSchema } from './api';
+import { maskExternalIdentifier } from './presentation';
 import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
 import { spaLinkProps } from '../../shared/navigation/spaLink';
 import { useClampPage, usePersistedEntityState } from '../../shared/navigation/usePersistedState';
@@ -70,6 +71,7 @@ export function MappingEditor({
     <ControlledSearchInput
       aria-label="搜索映射"
       placeholder={approval ? '搜索审批选项原文' : '搜索目标名称或外部标识'}
+      style={{ width: 280, maxWidth: '100%' }}
       value={q}
       onSearch={value => setView(prev => ({ ...prev, q: value, page: 1 }))}
     />
@@ -77,7 +79,21 @@ export function MappingEditor({
     {person ? <Button {...spaLinkProps('/people?identity_links=1', navigate)}>前往人员关联预检</Button> : enabled && <Button onClick={() => setEditing(null)}>新建明确映射</Button>}
   </Space>
     {person && <Alert type="info" title="人员身份请从主库预检后确认关联；仅关联身份，不开通登录。" />}
-    {!rows.data ? <ResourceState error={rows.error} reload={rows.reload} /> : <Table sticky rowKey="id" dataSource={rows.data.items} pagination={{ current: page, pageSize: 20, total: rows.data.total, showSizeChanger: false, onChange: nextPage => setView(prev => ({ ...prev, page: nextPage })) }} scroll={{ x: 680 }} columns={approval ? [{ title: '审批选项原文', dataIndex: 'external_value' }, { title: '主库目标', dataIndex: 'target_name' }, { title: '映射版本', dataIndex: 'version' }, { title: '操作', render: (_, row) => enabled && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> }] : [{ title: '主库对象', dataIndex: 'target_name' }, { title: '员工编号', dataIndex: 'employee_no' }, { title: '外部标识', dataIndex: 'external_value' }, { title: '版本', dataIndex: 'version' }, { title: '操作', render: (_, row) => person ? <Button type="link" {...spaLinkProps(`/people/${row.target_id}`, navigate)}>查看人员关联</Button> : enabled && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> }]} />}
+    {!rows.data ? <ResourceState error={rows.error} reload={rows.reload} /> : <Table sticky rowKey="id" dataSource={rows.data.items} pagination={{ current: page, pageSize: 20, total: rows.data.total, showSizeChanger: false, onChange: nextPage => setView(prev => ({ ...prev, page: nextPage })) }} scroll={{ x: 680 }} columns={approval ? [{ title: '审批选项原文', dataIndex: 'external_value' }, { title: '主库目标', dataIndex: 'target_name' }, { title: '映射版本', dataIndex: 'version' }, { title: '操作', render: (_, row) => enabled && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> }] : [{ title: '主库对象', dataIndex: 'target_name' }, { title: '员工编号', dataIndex: 'employee_no', render: (value: string | null | undefined) => value || '—' }, { title: '外部标识', dataIndex: 'external_value', render: (value: string | null | undefined) => {
+      if (!value) return '—';
+      const masked = maskExternalIdentifier(value);
+      return masked !== value ? (
+        <Tooltip title={value}>
+          <Typography.Text copyable={{ text: value, tooltips: ['复制完整标识', '已复制'] }}>
+            {masked}
+          </Typography.Text>
+        </Tooltip>
+      ) : (
+        <Typography.Text copyable={{ text: value, tooltips: ['复制完整标识', '已复制'] }}>
+          {value}
+        </Typography.Text>
+      );
+    } }, { title: '版本', dataIndex: 'version' }, { title: '操作', render: (_, row) => person ? <Button type="link" {...spaLinkProps(`/people/${row.target_id}`, navigate)}>查看人员关联</Button> : enabled && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> }]} />}
     {!person && enabled && editing !== undefined && <MappingForm key={`${kind}:${editing?.id ?? 'new'}`} config={config} kind={kind} row={editing} approval={approval} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); rows.reload(); onChanged(); }} onDenied={onDenied} />}
   </div>;
 }

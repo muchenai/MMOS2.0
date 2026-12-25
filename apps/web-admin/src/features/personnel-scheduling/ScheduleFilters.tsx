@@ -316,13 +316,21 @@ export function ScheduleFilters({
   const renderDateRange = () => {
     if (view === 'history') return null;
     const title = dateTitles[view];
+    const startPlaceholder: Record<Exclude<View, 'history'>, string> = {
+      roster: '预计可用起',
+      fulltime: '预计可用起',
+      intern: '调休开始起',
+      requests: '申请开始起',
+      rests: '调休/提取起',
+      cases: '核实起始起',
+    };
     return (
       <div className="ps-ctl ps-ctl-dates" role="group" aria-label={title}>
         <Space.Compact block className="ps-date-compact">
           <DatePicker
             value={dateDraft.from ? dayjs(dateDraft.from) : null}
             aria-label={`${title}起始日期`}
-            placeholder={`${title}起`}
+            placeholder={startPlaceholder[view]}
             status={dateError ? 'error' : undefined}
             onChange={(_, text) =>
               applyDateDraft(typeof text === 'string' && text ? text : undefined, dateDraft.to)

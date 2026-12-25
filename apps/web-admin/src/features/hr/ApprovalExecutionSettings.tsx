@@ -51,22 +51,68 @@ function formatCutoff(value: string) {
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}.${parts.fractionalSecond}`;
 }
 
-export function ApprovalExecutionSettings({ capabilities, navigate }: { capabilities: Capabilities; navigate?: (path: string) => void }) {
+export function ApprovalExecutionSettings({
+  capabilities,
+  navigate,
+  onOpenApprovalMappings,
+}: {
+  capabilities: Capabilities;
+  navigate?: (path: string) => void;
+  onOpenApprovalMappings?: () => void;
+}) {
   if (!canOperate(capabilities, 'integration.configure_hr_approvals')) return <Alert type="info" showIcon title="当前账号无权配置人事审批自动生效。" />;
-  return <ConfigurationList capabilities={capabilities} navigate={navigate} />;
+  return (
+    <ConfigurationList
+      capabilities={capabilities}
+      navigate={navigate}
+      onOpenApprovalMappings={onOpenApprovalMappings}
+    />
+  );
 }
 
-function ConfigurationList({ capabilities, navigate }: { capabilities: Capabilities; navigate?: (path: string) => void }) {
+function ConfigurationList({
+  capabilities,
+  navigate,
+  onOpenApprovalMappings,
+}: {
+  capabilities: Capabilities;
+  navigate?: (path: string) => void;
+  onOpenApprovalMappings?: () => void;
+}) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.executionConfigurations(signal), []), { refreshOnPermissionsChanged: true });
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <Space vertical size="large" style={{ width: '100%' }}>
     <Alert type="info" showIcon title="只核验启用起点后新发起的审批，启用前观察记录保留查询。" description="按北京时间执行：转正、调岗在生效日零点，离职在最后工作日次日零点。未来计划到期会重新核验飞书。个人信息变更只核验该类型启用后发起、经飞书批准的本人申请。暂停后恢复沿用各自首次启用起点。" />
     {!state.data.items.length && <Empty description="暂无可配置的 HR 审批公司" />}
-    {state.data.items.map(config => <ConfigurationEditor key={`${config.config_id}:${config.version}:${config.config_version}`} capabilities={capabilities} config={config} onSaved={state.reload} onDenied={state.deny} navigate={navigate} />)}
+    {state.data.items.map(config => (
+      <ConfigurationEditor
+        key={`${config.config_id}:${config.version}:${config.config_version}`}
+        capabilities={capabilities}
+        config={config}
+        onSaved={state.reload}
+        onDenied={state.deny}
+        navigate={navigate}
+        onOpenApprovalMappings={onOpenApprovalMappings}
+      />
+    ))}
   </Space>;
 }
 
-function ConfigurationEditor({ config, capabilities, onSaved, onDenied, navigate }: { config: Configuration; capabilities: Capabilities; onSaved: () => void; onDenied: (error: Error) => void; navigate?: (path: string) => void }) {
+function ConfigurationEditor({
+  config,
+  capabilities,
+  onSaved,
+  onDenied,
+  navigate,
+  onOpenApprovalMappings,
+}: {
+  config: Configuration;
+  capabilities: Capabilities;
+  onSaved: () => void;
+  onDenied: (error: Error) => void;
+  navigate?: (path: string) => void;
+  onOpenApprovalMappings?: () => void;
+}) {
   const [enabledTypes, setEnabledTypes] = useState<Configuration['enabled_types']>(config.enabled_types);
   const initialExpiry = config.valid_until ? formatDateTime(config.valid_until).replace(' ', 'T') : '';
   const [expiry, setExpiry] = useState(initialExpiry);
@@ -127,7 +173,28 @@ function ConfigurationEditor({ config, capabilities, onSaved, onDenied, navigate
       { title: '结果', width: 110, render: (_, row) => row.ok ? '通过' : row.blocking ? '阻止开启' : '需注意' },
       { title: '说明', dataIndex: 'detail', render: (value: string | null | undefined) => <ClampedCellText text={value} /> },
     ]} /></>}
-    <ApprovalExecutionMappings configId={config.config_id} configVersion={config.config_version} capabilities={capabilities} enabled={config.can_manage} onSaved={onSaved} onDenied={onDenied} />
+    {onOpenApprovalMappings ? (
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginTop: 16 }}
+        title="审批选项映射请前往「审批映射」页签统一维护"
+        action={
+          <Button size="small" onClick={onOpenApprovalMappings}>
+            前往审批映射
+          </Button>
+        }
+      />
+    ) : (
+      <ApprovalExecutionMappings
+        configId={config.config_id}
+        configVersion={config.config_version}
+        capabilities={capabilities}
+        enabled={config.can_manage}
+        onSaved={onSaved}
+        onDenied={onDenied}
+      />
+    )}
     {canOperate(capabilities, 'integration.view_approval_events') && canOperate(capabilities, 'hr.view_people') && <ExecutionJobs configId={config.config_id} onDenied={onDenied} navigate={navigate} />}
     <Modal open={confirm !== undefined} title={confirm === 'pause' ? '暂停人事审批自动生效' : confirm === 'save' ? '更新正在执行的审批配置' : '开启人事审批自动生效'} okText={confirm === 'pause' ? '确认暂停' : confirm === 'save' ? '确认保存' : '确认开启'} cancelText="取消" confirmLoading={mutation.pending} closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: false }} onCancel={() => { if (!mutation.pending) setConfirm(undefined); }} onOk={() => {
       if (confirm === 'enable' && !canEnable) return;
