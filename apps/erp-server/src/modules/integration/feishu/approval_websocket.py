@@ -15,13 +15,16 @@ from django.views.decorators.debug import sensitive_variables
 
 from .apps import approval_app
 from .event_verifier import (
+    MAX_BODY,
     VerificationError,
+    _json,
     approval_observation_codes,
     parse_approval_notification,
 )
 from .onboarding_contact_event import dispatch_onboarding_contact_change
 
 logger = logging.getLogger(__name__)
+ACK_ONLY = object()
 _channel_body = ContextVar("feishu_approval_channel_body", default=None)
 _prepared_dispatch = ContextVar("feishu_approval_prepared_dispatch", default=None)
 
@@ -107,6 +110,8 @@ class _SdkOnlyDispatcher:
         if self._parser is None:
             app_id = approval_app().app_id
             if dispatch_onboarding_contact_change(body, app_id):
+                if not settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED:
+                    logger.info("feishu_ws_contact_activation_disabled")
                 return None
             parse_approval_notification(
                 body,
@@ -115,8 +120,8 @@ class _SdkOnlyDispatcher:
                 now=time.time(),
                 approval_codes=approval_observation_codes(),
             )
-        else:
-            self._parser(body)
+        elif self._parser(body) is ACK_ONLY:
+            return None
         token = _channel_body.set(body)
         try:
             return self._dispatcher._do_without_validation(body)
@@ -153,6 +158,38 @@ def create_approval_client(receiver):
     )
 
 
+def _dispatch_failure():
+    # The SDK includes the raw envelope in its own error. Keep only known categories.
+    prepared = _prepared_dispatch.get()
+    if prepared is None:
+        return "sdk"
+    _, body, _, error = prepared
+    if error in {
+        "approval_receiver_busy",
+        "approval_receiver_closed",
+        "approval_receive_timeout",
+        "approval_receive_failed",
+        "invalid_contact_event",
+        "project_incentive_observation_not_configured",
+    }:
+        return error
+    if error != "invalid_approval_event" or not body or len(body) > MAX_BODY:
+        return "other"
+    try:
+        envelope = _json(body)
+    except VerificationError:
+        return "invalid_json"
+    header = envelope.get("header")
+    if isinstance(header, dict):
+        if header.get("event_type") == "contact.user.updated_v3":
+            return "contact_update"
+        return "other_header_event"
+    event = envelope.get("event")
+    if isinstance(event, dict) and event.get("type") == "approval_instance":
+        return "invalid_approval_instance"
+    return "other_envelope"
+
+
 class _SafeSdkLog(logging.Filter):
     """SDK 可在 INFO 输出带凭证的 WS URL；所有记录转译为固定安全码。"""
 
@@ -165,7 +202,7 @@ class _SafeSdkLog(logging.Filter):
         elif "reconnect" in message:
             code = "feishu_ws_reconnecting"
         elif "handle message failed" in message:
-            code = "feishu_ws_event_failed"
+            code = "feishu_ws_event_failed cause=" + _dispatch_failure()
         else:
             code = "feishu_ws_sdk_status"
         record.msg, record.args = code, ()
