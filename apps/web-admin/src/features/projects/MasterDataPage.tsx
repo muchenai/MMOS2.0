@@ -2,8 +2,8 @@ import { canEditField, editablePayload, type FieldAccessMap } from "../../shared
 import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { DownOutlined, UpOutlined } from "@ant-design/icons";
-import { Alert, App, Button, Checkbox, DatePicker, Dropdown, Form, Input, Modal, Pagination, Select, Space, Table, Tabs, type MenuProps } from "antd";
-import { EntityListPage, FilterPanel, ScrollableListPage, clickableRow } from "@mmos/ui";
+import { Alert, App, Button, Checkbox, DatePicker, Dropdown, Form, Input, Modal, Pagination, Select, Space, Table, Tabs, type MenuProps, type TableColumnsType } from "antd";
+import { EntityListPage, FilterPanel, ScrollableListPage, ValueTag, clickableRow, type ValueTone } from "@mmos/ui";
 import { ledgerSlot, type ScrollListSlots } from "../../shared/finance/ledgerSlot";
 import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -82,6 +82,23 @@ type Row = {
 
 const employmentStatusLabel = (value: Row["employmentStatus"]) =>
   value ? enumLabel("employment", value) : "待确认";
+
+const IDENTITY_SELECTION_COLUMN_WIDTH = 48;
+
+const linkStateTone: Record<keyof typeof linkLabels, ValueTone> = {
+  LINKED: "success",
+  REVIEW_REQUIRED: "attention",
+  CONFIG_UNAVAILABLE: "error",
+  UNLINKED: "neutral",
+};
+
+const loginAccessTone: Record<keyof typeof accessLabels, ValueTone> = {
+  ENABLED: "success",
+  DISABLED: "attention",
+  CONFLICT: "error",
+  NOT_PROVISIONED: "neutral",
+  RESTRICTED: "neutral",
+};
 
 function MasterForm({
   kind,
@@ -743,6 +760,119 @@ function LoadedMasterDataPage({
   ) : undefined;
   const advancedFilterCount = countAdvancedPeopleFilters(peopleFilters);
   const Shell = framedCustomers ? FrameContent : EntityListPage;
+  const renderRowName = (value: string, row: Row) => {
+    const linkable = navigate && (kind !== "people" || (standardPeople && canReadPersonDetail(capabilities)));
+    const href = kind === "customers" ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`;
+    return linkable ? <a href={href} onClick={event => {
+      if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        navigate(href);
+      }
+    }}>{value}</a> : value;
+  };
+  const renderRowActions = (_: unknown, row: Row) => (
+    <Space>{(kind === "customers" ? customerCan("edit_customer") : legacyPeopleWrite && can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
+      {kind === "customers" && !customerCan("edit_customer") && customerCan("delete_customer") && <CustomerDeleteButton row={row} onDeleted={state.reload} deny={state.deny} />}
+      {legacyPeopleWrite && can("set_person_status") && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停人员</Button>}
+      {kind === "people" && (canHistory || canAssignment) && <AssignmentButton person={row} canHistory={canHistory} canChange={canAssignment} onChanged={state.reload} onDenied={state.deny} />}
+    </Space>
+  );
+  const identityColumns: TableColumnsType<Row> = [
+    { title: "姓名", dataIndex: "name", fixed: "left", width: 120, render: renderRowName },
+    { title: "工号", dataIndex: "code", fixed: "left", width: 200, render: (value: string) => <CodeValue value={value} /> },
+    {
+      title: "通讯录关联状态",
+      key: "login_link_state",
+      width: 144,
+      render: (_: unknown, row: Row) => row.identity
+        ? <ValueTag label={linkLabels[row.identity.links.login.state]} tone={linkStateTone[row.identity.links.login.state]} detail={row.identity.links.login.reason || undefined} />
+        : "—",
+    },
+    {
+      title: "审批关联状态",
+      key: "hr_link_state",
+      width: 140,
+      render: (_: unknown, row: Row) => row.identity
+        ? <ValueTag label={linkLabels[row.identity.links.hr.state]} tone={linkStateTone[row.identity.links.hr.state]} detail={row.identity.links.hr.reason || undefined} />
+        : "—",
+    },
+    {
+      title: "登录访问",
+      key: "login_access",
+      width: 112,
+      render: (_: unknown, row: Row) => row.identity
+        ? <ValueTag label={accessLabels[row.identity.login_access]} tone={loginAccessTone[row.identity.login_access]} />
+        : "—",
+    },
+    { title: "公司", dataIndex: "companyName", width: 240, render: (value: string | null | undefined) => value ?? "未确认" },
+    { title: "所属部门", dataIndex: "departmentName", width: 168, render: (value: string | null | undefined) => value ?? "未分配" },
+    { title: "公司职位", dataIndex: "positionName", width: 190, render: (value: string | null | undefined) => value ?? "未分配" },
+    { title: "员工类型", dataIndex: "employmentType", width: 112, render: (value: string | null | undefined) => (value ? employmentTypeLabel(value) : null) ?? "—" },
+    { title: "工作地点", dataIndex: "workLocationName", width: 128, render: (value: string | null | undefined) => value ?? "未指定" },
+    { title: "直属经理", dataIndex: "managerName", width: 120, render: (value: string | null | undefined) => value ?? "—" },
+    { title: "在职状态", dataIndex: "employmentStatus", width: 110, render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
+    { title: "试用阶段", dataIndex: "probationStatus", width: 110, render: (value: Row["probationStatus"]) => <EnumTag domain="probation" value={value ?? "UNKNOWN"} /> },
+    { title: "转正日期", dataIndex: "conversionDate", width: 124, render: (value: string | null | undefined) => value ?? "—" },
+    { title: "入职日期", dataIndex: "hireDate", width: 124, render: (value: string | null | undefined) => value ?? "—" },
+    { title: "在岗时长", dataIndex: "onDutyDays", width: 112, render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
+    { title: "档案状态", dataIndex: "status", width: 112, render: (value: string) => <EnumTag domain="person" value={value} /> },
+    { title: "操作", fixed: "right", width: legacyPeopleWrite ? 320 : 132, render: renderRowActions },
+  ];
+  const identityScrollX = identityColumns.reduce(
+    (sum, column) => sum + (typeof column.width === "number" ? column.width : 120),
+    canPreviewLinks(capabilities) ? IDENTITY_SELECTION_COLUMN_WIDTH : 0,
+  );
+  const standardColumns: TableColumnsType<Row> = [
+    { title: kind === "people" ? (standardPeople ? "员工编号" : "工号") : "编号", dataIndex: "code",
+      ...(standardPeople ? { fixed: "left" as const, width: 145 } : kind === "customers" ? { width: 160 } : {}),
+      render: (value: string) => <CodeValue value={value} /> },
+    {
+      title: kind === "people" ? (standardPeople ? "员工姓名" : "姓名") : "客户名称",
+      dataIndex: "name",
+      ...(standardPeople ? { fixed: "left" as const, width: 160 } : {}),
+      render: renderRowName,
+    },
+    ...(kind === "people"
+      ? [
+          { title: "员工类型", dataIndex: "employmentType", render: (value: string | null | undefined) => (value ? employmentTypeLabel(value) : null) ?? "—" },
+          { title: "所属部门", dataIndex: "departmentName", render: (value: string | null | undefined) => value ?? "未分配" },
+          ...(!standardPeople ? [
+            { title: "公司", dataIndex: "companyName", render: (value: string | null | undefined) => value ?? "未确认" },
+            { title: "试用阶段", dataIndex: "probationStatus", render: (value: Row["probationStatus"]) => <EnumTag domain="probation" value={value ?? 'UNKNOWN'} /> },
+            { title: "转正日期", dataIndex: "conversionDate", render: (value: string | null | undefined) => value ?? '—' },
+          ] : []),
+          { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
+          ...(standardPeople ? [{ title: "人员成本级别", render: (_: unknown, row: Row) => row.monthlyCostLabel?.label || (row.monthlyCostLabel?.pending ? "待补标签" : "—") }] : []),
+          { title: "工作地点", dataIndex: "workLocationName", render: (value: string | null | undefined) => value ?? "未指定" },
+          { title: "直属经理", dataIndex: "managerName", render: (value: string | null | undefined) => value ?? "—" },
+          ...(!standardPeople ? [
+            { title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" },
+            { title: "在岗时长", dataIndex: "onDutyDays", render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
+          ] : []),
+          { title: "在职状态", dataIndex: "employmentStatus", render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
+          ...(standardPeople ? [
+            { title: "人员阶段", render: (_: unknown, row: Row) => <PersonnelStage value={row.personnelStage} /> },
+            { title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" },
+            { title: "在岗时长", dataIndex: "onDutyDays", render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
+            { title: "入职合同状态", render: (_: unknown, row: Row) => <OnboardingContractStatus value={row.onboardingContractStatus} /> },
+          ] : []),
+        ]
+      : []),
+    ...(kind === "customers"
+      ? [
+          { title: "项目编号前缀", dataIndex: "prefix", width: 180, render: (value: string | null) => <CodeValue value={value} /> },
+        ]
+      : []),
+    ...(kind === "people" && !standardPeople ? [{ title: "档案状态", dataIndex: "status", render: (value: string) => <EnumTag domain="person" value={value} /> }] : []),
+    {
+      title: "操作",
+      ...(kind === "customers"
+        ? { width: 160 }
+        : { fixed: "right" as const, width: legacyPeopleWrite ? 260 : 128 }),
+      render: renderRowActions,
+    },
+  ];
+  const isIdentityTable = kind === "people" && identityMode;
   const renderList = (slots?: ScrollListSlots) => (
     <Shell
       title={kind === "people" ? "人员主库" : "客户管理"}
@@ -925,14 +1055,15 @@ function LoadedMasterDataPage({
       ))}
       <Table<Row>
         key={kind === "customers" ? "customers" : `${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`}
+        className={isIdentityTable ? "master-people-identity-table" : undefined}
         loading={tableLoading}
         sticky={!framedCustomers}
-        rowSelection={identityMode && canPreviewLinks(capabilities) ? { selectedRowKeys: selected, hideSelectAll: true, onChange: keys => setSelected(keys.map(Number)), getCheckboxProps: row => ({ disabled: !row.identity?.can_preview, 'aria-label': `选择人员 ${row.id}` }) } : undefined}
+        rowSelection={isIdentityTable && canPreviewLinks(capabilities) ? { selectedRowKeys: selected, hideSelectAll: true, fixed: true, columnWidth: IDENTITY_SELECTION_COLUMN_WIDTH, onChange: keys => setSelected(keys.map(Number)), getCheckboxProps: row => ({ disabled: !row.identity?.can_preview, 'aria-label': `选择人员 ${row.id}` }) } : undefined}
         bordered={kind !== "people"}
         onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
-        scroll={{ x: kind === "customers" ? 800 : 1760 }}
+        scroll={{ x: kind === "customers" ? 800 : isIdentityTable ? identityScrollX : 1760 }}
         locale={{ emptyText: `暂无${title}` }}
         pagination={framedCustomers ? false : {
           current: page,
@@ -941,72 +1072,7 @@ function LoadedMasterDataPage({
           showSizeChanger: false,
           onChange: onPageChange,
         }}
-        columns={[
-          { title: kind === "people" ? (standardPeople ? "员工编号" : "工号") : "编号", dataIndex: "code",
-            ...(standardPeople ? { fixed: "left" as const, width: 145 } : kind === "customers" ? { width: 160 } : {}),
-            render: (value: string) => <CodeValue value={value} /> },
-          {
-            title: kind === "people" ? (standardPeople ? "员工姓名" : "姓名") : "客户名称",
-            dataIndex: "name",
-            ...(standardPeople ? { fixed: "left" as const, width: 160 } : {}),
-            render: (value: string, row: Row) => {
-              const linkable = navigate && (kind !== "people" || (standardPeople && canReadPersonDetail(capabilities)));
-              const href = kind === "customers" ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`;
-              return linkable ? <a href={href} onClick={event => {
-                if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-                  event.preventDefault();
-                  navigate(href);
-                }
-              }}>{value}</a> : value;
-            },
-          },
-          ...(kind === "people"
-            ? [
-                { title: "员工类型", dataIndex: "employmentType", render: (value: string | null | undefined) => (value ? employmentTypeLabel(value) : null) ?? "—" },
-                { title: "所属部门", dataIndex: "departmentName", render: (value: string | null | undefined) => value ?? "未分配" },
-                ...(!standardPeople ? [
-                  { title: "公司", dataIndex: "companyName", render: (value: string | null | undefined) => value ?? "未确认" },
-                  { title: "试用阶段", dataIndex: "probationStatus", render: (value: Row["probationStatus"]) => <EnumTag domain="probation" value={value ?? 'UNKNOWN'} /> },
-                  { title: "转正日期", dataIndex: "conversionDate", render: (value: string | null | undefined) => value ?? '—' },
-                ] : []),
-                { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
-                ...(standardPeople ? [{ title: "人员成本级别", render: (_: unknown, row: Row) => row.monthlyCostLabel?.label || (row.monthlyCostLabel?.pending ? "待补标签" : "—") }] : []),
-                { title: "工作地点", dataIndex: "workLocationName", render: (value: string | null | undefined) => value ?? "未指定" },
-                { title: "直属经理", dataIndex: "managerName", render: (value: string | null | undefined) => value ?? "—" },
-                ...(!standardPeople ? [
-                  { title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" },
-                  { title: "在岗时长", dataIndex: "onDutyDays", render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
-                ] : []),
-                { title: "在职状态", dataIndex: "employmentStatus", render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
-                ...(standardPeople ? [
-                  { title: "人员阶段", render: (_: unknown, row: Row) => <PersonnelStage value={row.personnelStage} /> },
-                  { title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" },
-                  { title: "在岗时长", dataIndex: "onDutyDays", render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
-                  { title: "入职合同状态", render: (_: unknown, row: Row) => <OnboardingContractStatus value={row.onboardingContractStatus} /> },
-                ] : []),
-              ]
-            : []),
-          ...(kind === "customers"
-            ? [
-                { title: "项目编号前缀", dataIndex: "prefix", width: 180, render: (value: string | null) => <CodeValue value={value} /> },
-              ]
-            : []),
-          ...(kind === "people" && !standardPeople ? [{ title: "档案状态", dataIndex: "status", render: (value: string) => <EnumTag domain="person" value={value} /> }] : []),
-          ...(identityMode ? [{ title: '飞书关联', render: (_: unknown, row: Row) => row.identity && <Space orientation="vertical" size={0}><span>通讯录：{linkLabels[row.identity.links.login.state]}</span><span>审批：{linkLabels[row.identity.links.hr.state]}</span><span>登录：{accessLabels[row.identity.login_access]}</span></Space> }] : []),
-          {
-            title: "操作",
-            ...(kind === "customers"
-              ? { width: 160 }
-              : { fixed: "right" as const, width: legacyPeopleWrite ? 260 : 128 }),
-            render: (_, row) => (
-              <Space>{(kind === "customers" ? customerCan("edit_customer") : legacyPeopleWrite && can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
-                {kind === "customers" && !customerCan("edit_customer") && customerCan("delete_customer") && <CustomerDeleteButton row={row} onDeleted={state.reload} deny={state.deny} />}
-                {legacyPeopleWrite && can("set_person_status") && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停人员</Button>}
-                {kind === "people" && (canHistory || canAssignment) && <AssignmentButton person={row} canHistory={canHistory} canChange={canAssignment} onChanged={state.reload} onDenied={state.deny} />}
-              </Space>
-            ),
-          },
-        ]}
+        columns={isIdentityTable ? identityColumns : standardColumns}
       />
       {framedCustomers && ledgerSlot(slots?.pager, <>
         <Pagination size="small" current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={onPageChange} />
