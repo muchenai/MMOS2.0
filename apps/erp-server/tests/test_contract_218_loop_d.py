@@ -2313,3 +2313,58 @@ def test_p1_be1_tos_storage_errors_and_baseplate_path_validation(monkeypatch, tm
         )
     assert exc_bp_path.value.status_code == 422
     assert "路径无效" in exc_bp_path.value.message
+
+
+@pytest.mark.django_db
+def test_tos_storage_errors_degraded_in_school_docs_and_onboarding_access(
+    monkeypatch, tmp_path, settings
+):
+    from types import SimpleNamespace
+
+    from ninja.errors import HttpError
+    from tos.exceptions import TosClientError, TosServerError
+
+    from modules.hr.models import SchoolDocumentRecord
+    from modules.hr.use_cases import onboarding_access, school_documents
+
+    w = _setup_world(monkeypatch, tmp_path, settings)
+    hr = w["hr_admin"]
+    emp = w["emp1"]
+
+    # 1) onboarding_access.material_attachment_exists degrades TosClientError -> False
+    class _FailExistsStorage:
+        def exists(self, *_a, **_kw):
+            raise TosClientError("tos network error")
+
+    monkeypatch.setattr(onboarding_access, "default_storage", _FailExistsStorage())
+    fake_intake = SimpleNamespace(
+        pk=7,
+        attachment_paths={"identity_file": f"hr/onboarding-materials/7/{'a' * 32}.pdf"},
+    )
+    assert onboarding_access.material_attachment_exists(fake_intake, "identity_file") is False
+
+    # 2) school_documents.download_school_document_file degrades TosServerError -> HttpError(404)
+    doc = SchoolDocumentRecord.objects.create(
+        person=emp,
+        company=w["comp_a"],
+        doc_type=SchoolDocumentRecord.DocType.INTERNSHIP_APPRAISAL,
+        original_file_path=f"hr/school-documents/{emp.pk}/orig_abc123_def456.pdf",
+        original_file_name="appraisal.pdf",
+        uploaded_by=hr,
+    )
+
+    class _FailOpenStorage:
+        def open(self, *_a, **_kw):
+            raise TosServerError(
+                SimpleNamespace(request_id="req-school-500", status=500, headers={}),
+                "tos down",
+                "InternalError",
+                "host-1",
+                doc.original_file_path,
+            )
+
+    monkeypatch.setattr(school_documents, "default_storage", _FailOpenStorage())
+    with pytest.raises(HttpError) as exc_dl:
+        school_documents.download_school_document_file(hr, doc.pk, kind="original")
+    assert exc_dl.value.status_code == 404
+    assert "暂不可用" in exc_dl.value.message

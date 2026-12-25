@@ -332,7 +332,7 @@ export function ContractInternRetentionTab({
           <div>
             <Typography.Text strong>{row.verified_effective_days} 天</Typography.Text>
             <div style={{ fontSize: 12, color: '#8c8c8c' }}>
-              来源：{SOURCE_LABELS[row.attendance_source] ?? row.attendance_source}
+              来源：{SOURCE_LABELS[row.attendance_source] ?? '其他来源'}
               {Number(row.overtime_hours_excluded || 0) > 0
                 ? `（已剔除加班 ${row.overtime_hours_excluded}h）`
                 : ''}
@@ -379,7 +379,7 @@ export function ContractInternRetentionTab({
       dataIndex: 'status',
       width: 120,
       render: (st: string) => {
-        const meta = STATUS_META[st] ?? { label: st, color: 'default' };
+        const meta = STATUS_META[st] ?? { label: '状态待识别', color: 'default' };
         return <Tag color={meta.color}>{meta.label}</Tag>;
       },
     },
