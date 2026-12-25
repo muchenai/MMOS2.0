@@ -7,6 +7,60 @@ from modules.integration.feishu import approval_websocket as websocket
 from modules.integration.feishu.event_verifier import VerificationError
 
 
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        ("approval_receiver_busy", "approval_receiver_busy"),
+        ("approval_receive_timeout", "approval_receive_timeout"),
+        ("invalid_approval_event", "invalid_approval_instance"),
+        ("untrusted-data", "other"),
+    ],
+)
+def test_failed_dispatch_logs_only_fixed_categories(failure, expected):
+    body = b'{"event":{"type":"approval_instance","detail":"private"}}'
+    token = websocket._prepared_dispatch.set((None, body, None, failure))
+    try:
+        assert websocket._dispatch_failure() == expected
+    finally:
+        websocket._prepared_dispatch.reset(token)
+
+
+def test_disabled_activation_acknowledges_only_valid_hr_contact_updates(monkeypatch, settings):
+    settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED = False
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = "cli_hr"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant-a"]
+    receiver = Mock()
+    enqueue = Mock()
+    monkeypatch.setattr("modules.hr.services.enqueue_activation_for_feishu_event", enqueue)
+    dispatcher = websocket.build_dispatcher(receiver)
+    header = {
+        "event_type": "contact.user.updated_v3",
+        "event_id": "event-1",
+        "tenant_key": "tenant-a",
+        "app_id": "cli_hr",
+    }
+    event = {
+        "schema": "2.0",
+        "header": header,
+        "event": {"object": {"open_id": "ou_employee"}},
+    }
+    dispatcher._do_without_validation(json.dumps(event).encode())
+    for invalid in [
+        {"schema": "1.0"},
+        {"header": {**header, "event_type": "unrelated"}},
+        {"header": {**header, "tenant_key": "other"}},
+        {"header": {**header, "app_id": "other"}},
+        {"header": {**header, "event_id": ""}},
+        {"event": {}},
+        {"event": {"object": {"open_id": "bad"}}},
+    ]:
+        with pytest.raises(VerificationError):
+            dispatcher._do_without_validation(json.dumps(event | invalid).encode())
+    enqueue.assert_not_called()
+    receiver.handle_sdk_event.assert_not_called()
+
+
 def test_hr_contact_event_is_routed_on_existing_sdk_connection(monkeypatch, settings):
     settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED = True
     settings.FEISHU_APPROVAL_APP_PROFILE = "hr"

@@ -12,8 +12,6 @@ from .event_verifier import MAX_BODY, VerificationError, _id, _json
 
 @sensitive_variables()
 def dispatch_onboarding_contact_change(body, connection_app_id):
-    if not settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED:
-        return False
     if connection_app_id != business_app("hr").app_id or not connection_app_id:
         return False
     if not isinstance(body, bytes) or not body or len(body) > MAX_BODY:
@@ -32,12 +30,18 @@ def dispatch_onboarding_contact_change(body, connection_app_id):
     _id(header.get("event_id"))
     event = envelope.get("event")
     user = event.get("object") if isinstance(event, dict) else None
-    open_id = user.get("open_id") if isinstance(user, dict) else None
+    if not isinstance(user, dict):
+        raise VerificationError("invalid_contact_event")
+    open_id = user.get("open_id")
     if open_id is None:
         # Some events omit the account ID. The scheduled query will pick up the case.
         return True
     if not isinstance(open_id, str) or not re.fullmatch(r"ou_[A-Za-z0-9_-]{1,125}", open_id):
         raise VerificationError("invalid_contact_event")
+
+    # A valid directory notification belongs to this channel even when activation is off.
+    if not settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED:
+        return True
 
     from modules.hr.services import enqueue_activation_for_feishu_event
 
