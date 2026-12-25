@@ -2205,4 +2205,7 @@ __all__ += [
     "cli_sensitive_prepare",
     "cli_sensitive_execute",
     "cli_sensitive_result",
+    "STORAGE_IO_ERRORS",
 ]
+
+from .storage import STORAGE_IO_ERRORS  # noqa: E402, F401

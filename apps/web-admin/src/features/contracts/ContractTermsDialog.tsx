@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Form, Input, Modal, Select } from "antd";
+import { Alert, DatePicker, Form, Input, Modal, Select } from "antd";
+import dayjs from "dayjs";
 import { hrApi, type ContractTermsInput, type LocalOnboardingContractRow } from "../hr/api";
 import { useMutation } from "../projects/useResource";
 
@@ -39,8 +40,19 @@ export function ContractTermsDialog({ onboardingId, execution, termination, clos
     {save.error && <Alert type="error" title={save.error.message} />}
     <Form layout="vertical" disabled={save.pending}>
       {termination ? <Form.Item label="终止生效日期">
-        <Input aria-label="终止生效日期" type="date" min={starts} max={ends || undefined}
-          value={effective} onChange={event => setEffective(event.target.value)} />
+        <DatePicker
+          aria-label="终止生效日期"
+          style={{ width: "100%" }}
+          format="YYYY-MM-DD"
+          value={effective ? dayjs(effective) : null}
+          disabledDate={d =>
+            Boolean(
+              (starts && d.isBefore(dayjs(starts), "day")) ||
+                (ends && d.isAfter(dayjs(ends), "day")),
+            )
+          }
+          onChange={d => setEffective(d ? d.format("YYYY-MM-DD") : "")}
+        />
       </Form.Item> : <>
       <Form.Item label="期限类型">
         <Select aria-label="期限类型" value={term} onChange={setTerm} options={[
@@ -48,10 +60,23 @@ export function ContractTermsDialog({ onboardingId, execution, termination, clos
         ]} />
       </Form.Item>
       <Form.Item label="开始日期">
-        <Input aria-label="开始日期" type="date" value={starts} onChange={event => setStarts(event.target.value)} />
+        <DatePicker
+          aria-label="开始日期"
+          style={{ width: "100%" }}
+          format="YYYY-MM-DD"
+          value={starts ? dayjs(starts) : null}
+          onChange={d => setStarts(d ? d.format("YYYY-MM-DD") : "")}
+        />
       </Form.Item>
       {term === "fixed" && <Form.Item label="截止日期">
-        <Input aria-label="截止日期" type="date" min={starts} value={ends} onChange={event => setEnds(event.target.value)} />
+        <DatePicker
+          aria-label="截止日期"
+          style={{ width: "100%" }}
+          format="YYYY-MM-DD"
+          value={ends ? dayjs(ends) : null}
+          disabledDate={d => Boolean(starts && d.isBefore(dayjs(starts), "day"))}
+          onChange={d => setEnds(d ? d.format("YYYY-MM-DD") : "")}
+        />
       </Form.Item>}
       </>}
       <Form.Item label={termination ? "终止材料或业务依据" : "原件核对依据"}>

@@ -4,6 +4,7 @@ import {
   Button,
   Descriptions,
   Drawer,
+  Empty,
   Form,
   Input,
   Modal,
@@ -427,7 +428,14 @@ export function CertificateRecordsTab({
                   showSizeChanger: false,
                   onChange: setPage,
                 }}
-                locale={{ emptyText: '暂无证明办理记录' }}
+                locale={{
+                  emptyText: (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description="暂无证明办理记录"
+                    />
+                  ),
+                }}
                 columns={[
                   {
                     title: '员工',
@@ -457,12 +465,7 @@ export function CertificateRecordsTab({
                     width: 140,
                     render: v => v || '—',
                   },
-                  {
-                    title: '消息 ID',
-                    dataIndex: 'latest_message_id',
-                    width: 170,
-                    render: v => v || '—',
-                  },
+
                   {
                     title: '送达时间',
                     width: 155,
@@ -570,7 +573,14 @@ export function CertificateRecordsTab({
                             showSizeChanger: false,
                             onChange: setAppPage,
                           }}
-                          locale={{ emptyText: '暂无证明申请登记记录' }}
+                          locale={{
+                            emptyText: (
+                              <Empty
+                                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                                description="暂无证明申请登记记录"
+                              />
+                            ),
+                          }}
                           columns={[
                             {
                               title: '员工',
@@ -669,7 +679,11 @@ export function CertificateRecordsTab({
                 pagination={false}
                 scroll={{ x: 'max-content' }}
                 dataSource={detailRec.attempts ?? []}
-                locale={{ emptyText: '暂无飞书投递尝试' }}
+                locale={{
+                  emptyText: (
+                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无飞书投递尝试" />
+                  ),
+                }}
                 columns={[
                   { title: '次数', dataIndex: 'attempt_no', width: 65, render: v => `第 ${v} 次` },
                   {

@@ -294,7 +294,7 @@ class HistoricalBackfillItemIn(Schema):
     term_type: Literal["fixed", "open_ended"] | None = "fixed"
     starts_on: date | None = None
     ends_on: date | None = None
-    signed_at: datetime | None = None
+    signed_at: datetime | date | None = None
     termination_effective_on: date | None = None
     replaces_contract_id: int | None = None
     terminates_contract_id: int | None = None

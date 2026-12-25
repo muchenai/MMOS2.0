@@ -11,6 +11,32 @@ const { get, post, patch } = vi.hoisted(() => ({
   post: vi.fn(),
   patch: vi.fn(),
 }));
+const backfillMockResponse = {
+  bound_count: 0,
+  pending_review_count: 1,
+  duplicate_count: 0,
+  error_count: 1,
+  results: [
+    {
+      index: 0,
+      outcome: 'pending_review',
+      contract_id: 901,
+      person_id: 5,
+      employee_no: 'MCE-5',
+      pending_review: true,
+      message: '已落库待核对：缺少明确签约主体公司',
+    },
+    {
+      index: 1,
+      outcome: 'error',
+      contract_id: null,
+      person_id: null,
+      employee_no: 'MCE-NONE',
+      pending_review: false,
+      message: '未在可见范围内匹配到对应员工',
+    },
+  ],
+};
 
 vi.mock('../../shared/api/client', () => ({
   AUTH_EXPIRED_EVENT: 'mmos:auth-expired',
@@ -487,34 +513,7 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
         );
       }
       if (url === '/api/v1/hr/contract-scenarios/historical-backfill') {
-        return Promise.resolve(
-          ok({
-            bound_count: 0,
-            pending_review_count: 1,
-            duplicate_count: 0,
-            error_count: 1,
-            results: [
-              {
-                index: 0,
-                outcome: 'pending_review',
-                contract_id: 901,
-                person_id: 5,
-                employee_no: 'MCE-5',
-                pending_review: true,
-                message: '已落库待核对：缺少明确签约主体公司',
-              },
-              {
-                index: 1,
-                outcome: 'error',
-                contract_id: null,
-                person_id: null,
-                employee_no: 'MCE-NONE',
-                pending_review: false,
-                message: '未在可见范围内匹配到对应员工',
-              },
-            ],
-          }),
-        );
+        return Promise.resolve(ok(backfillMockResponse));
       }
       return Promise.resolve(ok({}));
     });
@@ -538,9 +537,11 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     fireEvent.click(await screen.findByText(/2025-01-01 ~ 2028-01-01/));
     fireEvent.mouseDown(screen.getByLabelText('新合同甲方公司（公司 B）'));
     fireEvent.click(await screen.findByText('成都橙晨数据科技有限公司'));
-    fireEvent.change(screen.getByLabelText('新合同生效日（旧约于前一日止）'), {
-      target: { value: '2027-01-01' },
-    });
+    {
+      const newStartsOn = screen.getByLabelText('新合同生效日（旧约于前一日止）');
+      fireEvent.change(newStartsOn, { target: { value: '2027-01-01' } });
+      fireEvent.keyDown(newStartsOn, { key: 'Enter' });
+    }
     fireEvent.mouseDown(screen.getByLabelText('解除协议模板（公司 A）'));
     const termTplOpts = await screen.findAllByText('A公司解除协议模板（解除劳动合同协议）');
     fireEvent.click(termTplOpts[termTplOpts.length - 1]!);
@@ -579,9 +580,41 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     fireEvent.change(await screen.findByLabelText('补录来源依据'), {
       target: { value: '纸质档整理补录' },
     });
+    const signedAt = screen.getByLabelText('实际签署日期');
+    fireEvent.mouseDown(signedAt);
+    fireEvent.change(signedAt, { target: { value: '2026-12-24' } });
+    fireEvent.keyDown(signedAt, { key: 'Enter' });
     fireEvent.click(screen.getByRole('button', { name: '提交补录' }));
     expect(await screen.findByText('已落库待核对：缺少明确签约主体公司')).toBeVisible();
     expect(screen.getByText('未在可见范围内匹配到对应员工')).toBeVisible();
+  });
+
+  it('requires actual signed date before submitting a historical main contract', async () => {
+    get.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-scenarios/options') {
+        return Promise.resolve(ok({ companies: [], templates: [] }));
+      }
+      return Promise.resolve(ok({}));
+    });
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <ContractSpecialScenariosTab canDispatch canAddHistorical />
+      </ConfigProvider>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: '纸质扫描与历史补录' }));
+    fireEvent.change(await screen.findByPlaceholderText('例如 MCE00001234'), {
+      target: { value: 'MCE-5' },
+    });
+    fireEvent.change(screen.getByLabelText('补录来源依据'), {
+      target: { value: '纸质档整理补录' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '提交补录' }));
+    expect(await screen.findByText('请选择实际签署日期')).toBeVisible();
+    expect(
+      post.mock.calls.some(([url]) =>
+        String(url).includes('/contract-scenarios/historical-backfill'),
+      ),
+    ).toBe(false);
   });
 
   it('Audit R2 P2: clears stale ccPlan on failed re-preflight, catches form validation, and requires target_company_id when retention status is READY', async () => {
@@ -779,9 +812,11 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     fireEvent.click(await screen.findByText(/2025-01-01 ~ 2028-01-01/));
     fireEvent.mouseDown(screen.getByLabelText('新合同甲方公司（公司 B）'));
     fireEvent.click(await screen.findByText('成都橙晨数据科技有限公司'));
-    fireEvent.change(screen.getByLabelText('新合同生效日（旧约于前一日止）'), {
-      target: { value: '2027-01-01' },
-    });
+    {
+      const newStartsOn = screen.getByLabelText('新合同生效日（旧约于前一日止）');
+      fireEvent.change(newStartsOn, { target: { value: '2027-01-01' } });
+      fireEvent.keyDown(newStartsOn, { key: 'Enter' });
+    }
     fireEvent.mouseDown(screen.getByLabelText('解除协议模板（公司 A）'));
     const termOpts = await screen.findAllByText('A公司解除协议模板（解除劳动合同协议）');
     fireEvent.click(termOpts[termOpts.length - 1]!);
@@ -818,5 +853,142 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: '保存核定' }));
     expect(await within(drawer).findByText('请选择目标签约主体公司')).toBeVisible();
     expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('P1-FE-5 & P2-14: preserves PER_HOUR/PER_MONTH pay_unit on review, deduplicates status filter, and falls back unknown pay_unit', async () => {
+    get.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-scenarios/options') {
+        return Promise.resolve(
+          ok({
+            companies: [{ id: 1, name: '重庆沐晨科技有限公司' }],
+            templates: [],
+          }),
+        );
+      }
+      if (url === '/api/v1/hr/contract-scenarios/part-time-exceptions') {
+        return Promise.resolve(
+          ok({
+            total: 3,
+            offset: 0,
+            limit: 20,
+            items: [
+              {
+                id: 301,
+                project_id: 10,
+                project_name: '标注项目A',
+                company_id: 1,
+                company_name: '重庆沐晨科技有限公司',
+                signer_name: '时薪兼职甲',
+                external_subject_code: 'EXT-301',
+                has_verified_identity: true,
+                signer_mobile_masked: '138****0001',
+                signer_id_masked: '5001**********1234',
+                signer_address: '重庆渝北',
+                pay_unit: 'PER_HOUR',
+                salary_amount: '50.00',
+                reason: '客户要求签约',
+                submitted_by_name: '张PM',
+                status: 'PENDING_HR_REVIEW',
+                review_note: '',
+              },
+              {
+                id: 302,
+                project_id: 10,
+                project_name: '标注项目A',
+                company_id: 1,
+                company_name: '重庆沐晨科技有限公司',
+                signer_name: '月薪兼职丙',
+                external_subject_code: 'EXT-302',
+                has_verified_identity: true,
+                signer_mobile_masked: '138****0002',
+                signer_id_masked: '5001**********5678',
+                signer_address: '重庆渝北',
+                pay_unit: 'PER_MONTH',
+                salary_amount: '4500.00',
+                reason: '客户要求签约',
+                submitted_by_name: '张PM',
+                status: 'PENDING_HR_REVIEW',
+                review_note: '',
+              },
+              {
+                id: 303,
+                project_id: 10,
+                project_name: '标注项目A',
+                company_id: 1,
+                company_name: '重庆沐晨科技有限公司',
+                signer_name: '未知单位乙',
+                external_subject_code: 'EXT-303',
+                has_verified_identity: true,
+                signer_mobile_masked: '138****0003',
+                signer_id_masked: '5001**********9012',
+                signer_address: '重庆渝北',
+                pay_unit: 'CUSTOM_UNIT',
+                salary_amount: '3000.00',
+                reason: '客户要求签约',
+                submitted_by_name: '张PM',
+                status: 'PENDING_HR_REVIEW',
+                review_note: '',
+              },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(ok({ total: 0, offset: 0, limit: 20, items: [] }));
+    });
+    post.mockResolvedValue(ok({ id: 301, status: 'APPROVED' }));
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <ContractPartTimeExceptionsTab canDispatch onDispatchException={vi.fn()} />
+      </ConfigProvider>,
+    );
+
+    expect(await screen.findByText('时薪兼职甲')).toBeVisible();
+    // Unknown pay_unit displays 按约定 rather than raw code
+    expect(screen.getByText('按约定 ¥3000.00')).toBeVisible();
+
+    // Status filter dropdown only shows canonical PENDING_HR_REVIEW (no duplicate 待审核)
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '筛选兼职签约状态' }));
+    expect(await screen.findByText('待人事审核', { selector: '.ant-select-item-option-content' })).toBeInTheDocument();
+    expect(screen.queryByText('待审核', { selector: '.ant-select-item-option-content' })).not.toBeInTheDocument();
+
+    // 1) Open review drawer for PER_HOUR row -> payload preserves HOURLY (not DAILY)
+    const reviewButtons = screen.getAllByRole('button', { name: '审核核实' });
+    fireEvent.click(reviewButtons[0]!);
+    const drawer1 = await screen.findByRole('dialog');
+    fireEvent.click(within(drawer1).getByRole('button', { name: '提交审核结果' }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/v1/hr/contract-scenarios/part-time-exceptions/{request_id}/review',
+        expect.objectContaining({
+          params: { path: { request_id: 301 } },
+          body: expect.objectContaining({
+            decision: 'APPROVE',
+            pay_unit: 'HOURLY',
+          }),
+        }),
+      ),
+    );
+
+    // 2) Open review drawer for PER_MONTH row -> payload preserves MONTHLY (not DAILY)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const reloadedReviewBtns = await screen.findAllByRole('button', { name: '审核核实' });
+    fireEvent.click(reloadedReviewBtns[1]!);
+    const drawer2 = await screen.findByRole('dialog');
+    fireEvent.click(within(drawer2).getByRole('button', { name: '提交审核结果' }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/v1/hr/contract-scenarios/part-time-exceptions/{request_id}/review',
+        expect.objectContaining({
+          params: { path: { request_id: 302 } },
+          body: expect.objectContaining({
+            decision: 'APPROVE',
+            pay_unit: 'MONTHLY',
+          }),
+        }),
+      ),
+    );
   });
 });

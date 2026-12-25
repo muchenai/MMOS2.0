@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Col,
+  DatePicker,
   Descriptions,
   Drawer,
   Form,
@@ -17,6 +18,8 @@ import {
   Typography,
   message,
 } from 'antd';
+import type { Dayjs } from 'dayjs';
+import dayjs from 'dayjs';
 import type { ColumnsType } from 'antd/es/table';
 import { createUuid } from '../../shared/api/idempotencyKey';
 import { FileUploadButton } from '../../shared/components/FileUploadButton';
@@ -69,7 +72,7 @@ interface CrossCompanyFormValues {
   person_id: number;
   original_contract_id: number;
   new_company_id: number;
-  new_starts_on: string;
+  new_starts_on: string | Dayjs;
   termination_template_id: number;
   new_contract_template_id: number;
 }
@@ -84,7 +87,7 @@ interface SocialSecurityFormValues {
     | 'CROSS_REGION_TRANSFER'
     | 'OTHER';
   other_reason_detail?: string;
-  material_deadline: string;
+  material_deadline: string | Dayjs;
   template_id?: number;
   note?: string;
 }
@@ -97,10 +100,11 @@ interface BackfillFormValues {
   contract_type: string;
   contract_number?: string;
   term_type: 'fixed' | 'open_ended';
-  starts_on?: string;
-  ends_on?: string;
+  starts_on?: string | Dayjs;
+  ends_on?: string | Dayjs;
+  signed_at?: string | Dayjs;
   terminates_contract_id?: number;
-  termination_effective_on?: string;
+  termination_effective_on?: string | Dayjs;
   reason: string;
 }
 
@@ -274,7 +278,9 @@ export function ContractSpecialScenariosTab({
           person_id: Number(values.person_id),
           original_contract_id: Number(values.original_contract_id),
           new_company_id: Number(values.new_company_id),
-          new_starts_on: values.new_starts_on,
+          new_starts_on: dayjs.isDayjs(values.new_starts_on)
+            ? values.new_starts_on.format('YYYY-MM-DD')
+            : values.new_starts_on,
           termination_template_id: Number(values.termination_template_id),
           new_contract_template_id: Number(values.new_contract_template_id),
           termination_field_overrides: buildNonEmptyOverrides(ccTerminationOverrides),
@@ -306,7 +312,9 @@ export function ContractSpecialScenariosTab({
           person_id: Number(values.person_id),
           original_contract_id: Number(values.original_contract_id),
           new_company_id: Number(values.new_company_id),
-          new_starts_on: values.new_starts_on,
+          new_starts_on: dayjs.isDayjs(values.new_starts_on)
+            ? values.new_starts_on.format('YYYY-MM-DD')
+            : values.new_starts_on,
           termination_template_id: Number(values.termination_template_id),
           new_contract_template_id: Number(values.new_contract_template_id),
           termination_field_overrides: buildNonEmptyOverrides(ccTerminationOverrides),
@@ -350,7 +358,9 @@ export function ContractSpecialScenariosTab({
           labor_relation_stage: values.labor_relation_stage,
           reason_code: values.reason_code,
           other_reason_detail: values.other_reason_detail?.trim() ?? '',
-          material_deadline: values.material_deadline,
+          material_deadline: dayjs.isDayjs(values.material_deadline)
+            ? values.material_deadline.format('YYYY-MM-DD')
+            : values.material_deadline,
           template_id: values.template_id ? Number(values.template_id) : null,
           note: values.note?.trim() ?? '',
         }),
@@ -411,12 +421,32 @@ export function ContractSpecialScenariosTab({
               contract_number: values.contract_number?.trim() ?? '',
               contract_form: '纸质扫描件',
               term_type: values.term_type,
-              starts_on: values.starts_on || null,
-              ends_on: values.term_type === 'open_ended' ? null : values.ends_on || null,
+              starts_on: values.starts_on
+                ? dayjs.isDayjs(values.starts_on)
+                  ? values.starts_on.format('YYYY-MM-DD')
+                  : values.starts_on
+                : null,
+              ends_on:
+                values.term_type === 'open_ended'
+                  ? null
+                  : values.ends_on
+                    ? dayjs.isDayjs(values.ends_on)
+                      ? values.ends_on.format('YYYY-MM-DD')
+                      : values.ends_on
+                    : null,
+              signed_at: values.signed_at
+                ? dayjs.isDayjs(values.signed_at)
+                  ? values.signed_at.format('YYYY-MM-DD')
+                  : values.signed_at
+                : null,
               terminates_contract_id: values.terminates_contract_id
                 ? Number(values.terminates_contract_id)
                 : null,
-              termination_effective_on: values.termination_effective_on || null,
+              termination_effective_on: values.termination_effective_on
+                ? dayjs.isDayjs(values.termination_effective_on)
+                  ? values.termination_effective_on.format('YYYY-MM-DD')
+                  : values.termination_effective_on
+                : null,
               pdf_base64: pdfBase64,
               pdf_filename: pdfFilename,
               reason: values.reason.trim(),
@@ -425,8 +455,16 @@ export function ContractSpecialScenariosTab({
         }),
       res => {
         setBfResult(res);
-        setBfPdfFile(null);
-        setBfPdfInputKey(k => k + 1);
+        if (
+          res.error_count === 0 ||
+          res.bound_count > 0 ||
+          res.pending_review_count > 0
+        ) {
+          bfForm.resetFields();
+          setBfPdfFile(null);
+          setBfPdfInputKey(k => k + 1);
+          setBfContracts([]);
+        }
         const summaryText = `补录完成：绑定 ${res.bound_count}、待核对 ${res.pending_review_count}、去重 ${res.duplicate_count}、异常 ${res.error_count}`;
         if (res.error_count === 0) {
           message.success(summaryText);
@@ -704,7 +742,7 @@ export function ContractSpecialScenariosTab({
                         name="new_starts_on"
                         rules={[{ required: true, message: '请选择新合同生效日' }]}
                       >
-                        <Input type="date" />
+                        <DatePicker style={{ width: '100%' }} />
                       </Form.Item>
                     </Col>
                     <Col xs={24} md={8}>
@@ -907,7 +945,7 @@ export function ContractSpecialScenariosTab({
                           name="material_deadline"
                           rules={[{ required: true, message: '请选择资料提交期限' }]}
                         >
-                          <Input type="date" />
+                          <DatePicker style={{ width: '100%' }} />
                         </Form.Item>
                       </Col>
                       <Col xs={24} md={8}>
@@ -1114,7 +1152,7 @@ export function ContractSpecialScenariosTab({
                     </Col>
                     <Col xs={24} md={6}>
                       <Form.Item label="合同编号" name="contract_number">
-                        <Input />
+                        <Input placeholder="例如 HT-2019-001（有则填写）" />
                       </Form.Item>
                     </Col>
                     <Col xs={24} md={6}>
@@ -1129,16 +1167,25 @@ export function ContractSpecialScenariosTab({
                     </Col>
                     <Col xs={24} md={6}>
                       <Form.Item label="开始日期" name="starts_on">
-                        <Input type="date" />
+                        <DatePicker style={{ width: '100%' }} />
                       </Form.Item>
                     </Col>
                     {bfTermType !== 'open_ended' && (
                       <Col xs={24} md={6}>
                         <Form.Item label="截止日期" name="ends_on">
-                          <Input type="date" />
+                          <DatePicker style={{ width: '100%' }} />
                         </Form.Item>
                       </Col>
                     )}
+                    <Col xs={24} md={6}>
+                      <Form.Item
+                        label="实际签署日期"
+                        name="signed_at"
+                        rules={[{ required: true, message: '请选择实际签署日期' }]}
+                      >
+                        <DatePicker style={{ width: '100%' }} placeholder="选择实际签署日期" />
+                      </Form.Item>
+                    </Col>
                     {bfCategory === 'TERMINATION' && (
                       <>
                         <Col xs={24} md={6}>
@@ -1159,7 +1206,7 @@ export function ContractSpecialScenariosTab({
                         </Col>
                         <Col xs={24} md={6}>
                           <Form.Item label="实际终止生效日" name="termination_effective_on">
-                            <Input type="date" />
+                            <DatePicker style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                       </>
@@ -1183,7 +1230,10 @@ export function ContractSpecialScenariosTab({
                         name="reason"
                         rules={[{ required: true, whitespace: true, message: '请填写补录来源依据' }]}
                       >
-                        <Input maxLength={200} />
+                        <Input
+                          maxLength={200}
+                          placeholder="例如 纸质合同原件核验，HR 已比对扫描件"
+                        />
                       </Form.Item>
                     </Col>
                   </Row>

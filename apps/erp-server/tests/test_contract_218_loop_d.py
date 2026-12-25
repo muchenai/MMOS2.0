@@ -439,6 +439,24 @@ def test_baseplate_and_certificate_template_lifecycle_and_png_pdf_compositing(
         )
     assert unapproved_err.value.status_code == 422
 
+    # An unapproved baseplate cannot be used for a preview either.
+    prepared_unapproved = hr_services.create_certificate_template(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="mc_in_service_unapproved",
+        name="沐晨在职证明-未核准底板",
+        certificate_type="在职证明-未核准底板测试",
+        uploaded_file=_upload("in_service_unapproved.docx", docx_bytes),
+        baseplate_id=bp_a["id"],
+    )
+    with pytest.raises(HttpError) as preview_unapproved:
+        hr_services.preview_certificate_template_version_pdf(
+            hr,
+            prepared_unapproved["template"]["id"],
+            prepared_unapproved["versions"][0]["id"],
+        )
+    assert preview_unapproved.value.status_code == 422
+
     # Approve bp_a -> bind -> trial preview PDF (PDF baseplate) -> publish
     hr_services.update_certificate_baseplate_status(hr, bp_a["id"], status="APPROVED")
     updated = hr_services.update_certificate_template(
@@ -446,11 +464,23 @@ def test_baseplate_and_certificate_template_lifecycle_and_png_pdf_compositing(
     )
     assert updated["template"]["status"] == "PUBLISHED"
 
-    pdf_bytes, pages = hr_services.preview_certificate_template_version_pdf(
+    pdf_bytes, pages, baseplate_applied = hr_services.preview_certificate_template_version_pdf(
         hr, t1_id, updated["versions"][0]["id"]
     )
     assert pdf_bytes.startswith(b"%PDF")
     assert pages == 1
+    assert baseplate_applied == "VERSION"
+    from modules.hr.models import CertificateTemplateVersion
+
+    template_version = CertificateTemplateVersion.objects.get(pk=updated["versions"][0]["id"])
+    template_version.baseplate = None
+    template_version.save(update_fields=["baseplate"])
+    fallback_pdf, fallback_pages, fallback_source = (
+        hr_services.preview_certificate_template_version_pdf(hr, t1_id, template_version.pk)
+    )
+    assert fallback_pdf.startswith(b"%PDF")
+    assert fallback_pages == 1
+    assert fallback_source == "TEMPLATE"
 
     # PNG baseplate compositing for comp_b
     tpl_b = hr_services.create_certificate_template(
@@ -462,11 +492,14 @@ def test_baseplate_and_certificate_template_lifecycle_and_png_pdf_compositing(
         uploaded_file=_upload("cc.docx", docx_bytes),
         baseplate_id=bp_b["id"],
     )
-    png_pdf, png_pages = hr_services.preview_certificate_template_version_pdf(
-        hr, tpl_b["template"]["id"], tpl_b["versions"][0]["id"]
+    png_pdf, png_pages, png_baseplate_applied = (
+        hr_services.preview_certificate_template_version_pdf(
+            hr, tpl_b["template"]["id"], tpl_b["versions"][0]["id"]
+        )
     )
     assert png_pdf.startswith(b"%PDF")
     assert png_pages == 1
+    assert png_baseplate_applied == "VERSION"
 
     # Unique active published template per (company, certificate_type)
     tpl2 = hr_services.create_certificate_template(
@@ -1923,6 +1956,27 @@ def test_worker_crash_redelivery_partial_text_rehire_and_p1_hardening(
     assert rec_after["latest_message_id"] == "om_file_001"
     assert rec_after["can_retry"] is False
 
+    # Worker render errors preserve their structured ContractRenderError code.
+    render_error_rec = CertificateRecord.objects.create(
+        person=emp1,
+        certificate_type="在职证明",
+        company=w["comp_a"],
+        template_version_id=v2_upd["versions"][0]["id"],
+        baseplate_id=bp_rgba["id"],
+        issue_date=date(2026, 12, 22),
+        rendered_fields_snapshot={},
+        status=CertificateRecord.Status.QUEUED,
+        created_by=hr,
+    )
+    monkeypatch.setattr(
+        "modules.hr.use_cases.certificate_dispatch.render_docx_bytes",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            __import__(
+                "modules.hr.use_cases.contract_docx_render",
+                fromlist=["ContractRenderError"],
+            ).ContractRenderError("DOCX_RENDER_FAILED", "模板渲染失败")
+        ),
+    )
     # Worker crash redelivery with SENDING attempt -> RESULT_PENDING with 0 HTTP calls!
     rec_crash = CertificateRecord.objects.create(
         person=emp1,
@@ -1948,6 +2002,16 @@ def test_worker_crash_redelivery_partial_text_rehire_and_p1_hardening(
         created_by=hr,
     )
     ok_transport, calls = _make_feishu_transport(send_mode="ok")
+    render_res = hr_services.process_certificate_record_delivery(
+        render_error_rec.pk,
+        actor=hr,
+        transport=ok_transport,
+    )
+    assert render_res["status"] == "needs_review"
+    assert render_res["error_code"] == "DOCX_RENDER_FAILED"
+    render_error_rec.refresh_from_db()
+    assert "模板渲染失败" in render_error_rec.skip_or_block_reason
+
     res_crash = hr_services.process_certificate_record_delivery(
         rec_crash.pk, actor=hr, transport=ok_transport
     )
@@ -2045,6 +2109,7 @@ def test_worker_crash_redelivery_partial_text_rehire_and_p1_hardening(
     )
     assert cli_prev["Content-Security-Policy"] == "sandbox; default-src 'none'"
     assert cli_prev["X-Content-Type-Options"] == "nosniff"
+    assert cli_prev["X-MMOS-Baseplate-Applied"] in {"true", "false"}
 
 
 def test_certificate_baseplate_and_template_auto_generate_code_when_blank(
@@ -2094,3 +2159,157 @@ def test_certificate_baseplate_and_template_auto_generate_code_when_blank(
         },
     )
     assert r_bad.status_code == 422
+
+
+def test_p0_compose_media_volume_and_libreoffice_writable_env(monkeypatch, tmp_path):
+    import subprocess
+    from pathlib import Path
+
+    from modules.hr.use_cases import contract_docx_render
+
+    compose_path = Path(__file__).resolve().parents[3] / "deploy" / "compose" / "compose.yaml"
+    compose_text = compose_path.read_text(encoding="utf-8")
+    assert compose_text.count("django-media:/app/media") >= 3
+    assert "django-media:" in compose_text
+    assert "chown -R 65534:65534 /app/media" in compose_text
+
+    captured_env: dict[str, str] = {}
+
+    class FakeProc:
+        returncode = 0
+        pid = 12345
+
+        def __init__(self, cmd, **kwargs):
+            captured_env.update(kwargs.get("env") or {})
+            outdir = Path(cmd[cmd.index("--outdir") + 1])
+            (outdir / "contract.pdf").write_bytes(_make_minimal_pdf(1))
+
+        def communicate(self, timeout=None):
+            return b"", b""
+
+    monkeypatch.setattr(contract_docx_render.shutil, "which", lambda name: "/usr/bin/soffice")
+    monkeypatch.setattr(subprocess, "Popen", FakeProc)
+    pdf_bytes = contract_docx_render._run_libreoffice_convert(b"PK\x03\x04fake")
+    assert pdf_bytes.startswith(b"%PDF")
+    assert captured_env["HOME"]
+    assert captured_env["XDG_CONFIG_HOME"].startswith(captured_env["HOME"])
+    assert captured_env["XDG_CACHE_HOME"].startswith(captured_env["HOME"])
+
+
+def test_p1_be1_tos_storage_errors_and_baseplate_path_validation(monkeypatch, tmp_path, settings):
+    from ninja.errors import HttpError
+    from tos.exceptions import TosClientError, TosServerError
+
+    from modules.hr.models import CertificateBaseplate, CertificateRecord
+    from modules.hr.use_cases import (
+        certificate_dispatch,
+        certificate_templates,
+        contract_docx_render,
+    )
+
+    w = _setup_world(monkeypatch, tmp_path, settings)
+    hr = w["hr_admin"]
+    emp = w["emp1"]
+
+    # 1) P2 #10: invalid custom source copy removes "(manual)"
+    docx_bytes = _make_docx("在职证明：{{员工姓名}}，{{自定义未声明}}")
+    insp = contract_docx_render.inspect_certificate_docx(
+        docx_bytes,
+        "cert.docx",
+        field_mappings=[{"var": "自定义未声明", "source": "system"}],
+    )
+    assert insp.errors
+    assert "（manual）" not in insp.errors[0]
+    assert "仅允许设为发送前人工填写：" in insp.errors[0]
+
+    # Setup template + approved baseplate
+    bp_data = certificate_templates.create_certificate_baseplate(
+        hr,
+        company_id=w["comp_a"].pk,
+        name="TOS异常测试底板",
+        uploaded_file=_upload("bp_tos.pdf", _make_minimal_pdf(1), "application/pdf"),
+        approve_immediately=True,
+    )
+    tpl_detail = certificate_templates.create_certificate_template(
+        hr,
+        name="TOS异常测试模板",
+        company_id=w["comp_a"].pk,
+        certificate_type="在职证明",
+        uploaded_file=_upload("tpl_tos.docx", _make_docx("兹证明 {{员工姓名}} 在职。")),
+        baseplate_id=bp_data["id"],
+    )
+    tpl_id = tpl_detail["template"]["id"]
+    ver_id = tpl_detail["versions"][0]["id"]
+
+    # 2) TosClientError on preview returns 404/422 instead of 500
+    orig_tpl_storage = certificate_templates.default_storage
+
+    class _FailOpenStorage:
+        def __init__(self, exc):
+            self._exc = exc
+
+        def open(self, *args, **kwargs):
+            raise self._exc
+
+    monkeypatch.setattr(
+        certificate_templates, "default_storage", _FailOpenStorage(TosClientError("tos timeout"))
+    )
+    with pytest.raises(HttpError) as exc_preview:
+        certificate_templates.preview_certificate_template_version_pdf(
+            hr, tpl_id, ver_id, converter=_fake_converter
+        )
+    assert exc_preview.value.status_code == 404
+
+    # 3) TosServerError during process_certificate_record marks NEEDS_REVIEW (never stuck in QUEUED)
+    rec = CertificateRecord.objects.create(
+        person=emp,
+        company=w["comp_a"],
+        template_version_id=ver_id,
+        baseplate_id=bp_data["id"],
+        certificate_type="在职证明",
+        status=CertificateRecord.Status.QUEUED,
+        rendered_fields_snapshot={"员工姓名": emp.name},
+        created_by=hr,
+    )
+    monkeypatch.setattr(
+        "modules.integration.services.verify_unique_active_hr_feishu_recipient",
+        lambda *a, **kw: {
+            "ok": True,
+            "app_id": "cli_hr",
+            "receive_id_type": "open_id",
+            "receive_id": "ou_emp1",
+        },
+    )
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        certificate_dispatch,
+        "default_storage",
+        _FailOpenStorage(
+            TosServerError(
+                SimpleNamespace(request_id="req-tos-500", status=500, headers={}),
+                "tos down",
+                "InternalError",
+                "host-1",
+                "/cert/tpl.docx",
+            )
+        ),
+    )
+    result = certificate_dispatch.process_certificate_record_delivery(
+        rec.pk, converter=_fake_converter
+    )
+    assert result["status"] == "needs_review"
+    assert result["error_code"] == "TEMPLATE_READ_FAILED"
+    rec.refresh_from_db()
+    assert rec.status == CertificateRecord.Status.NEEDS_REVIEW
+    assert "证明模板 Word 底稿读取失败" in rec.skip_or_block_reason
+
+    # 4) P2 #11: Invalid baseplate file_path blocked by _CERT_BASEPLATE_PATH_RE
+    monkeypatch.setattr(certificate_templates, "default_storage", orig_tpl_storage)
+    CertificateBaseplate.objects.filter(pk=bp_data["id"]).update(file_path="../etc/passwd")
+    with pytest.raises(HttpError) as exc_bp_path:
+        certificate_templates.preview_certificate_template_version_pdf(
+            hr, tpl_id, ver_id, converter=_fake_converter
+        )
+    assert exc_bp_path.value.status_code == 422
+    assert "路径无效" in exc_bp_path.value.message

@@ -948,7 +948,7 @@ def inspect_contract_docx(
         if var_name not in CONTRACT_VARIABLE_REGISTRY and var_name not in manual_vars:
             errors.append(
                 f"未注册的占位符 {{{{{var_name}}}}}：请修正为白名单变量，"
-                "或在字段映射中显式声明为发前手填（manual）"
+                "或在字段映射中显式声明为发送前手填"
             )
 
     # 4. 签章与日期锚点扫描
@@ -1066,13 +1066,26 @@ def _run_libreoffice_convert(
             str(work_dir),
             str(input_path),
         ]
+        cache_dir = work_dir / "cache"
+        cache_dir.mkdir(parents=True, exist_ok=True)
         popen_kwargs: dict[str, Any] = {
             "stdout": subprocess.PIPE,
             "stderr": subprocess.PIPE,
+            "env": {
+                **os.environ,
+                "HOME": str(work_dir),
+                "XDG_CONFIG_HOME": str(profile_dir),
+                "XDG_CACHE_HOME": str(cache_dir),
+            },
         }
         if os.name != "nt":
             popen_kwargs["start_new_session"] = True
-        proc = subprocess.Popen(cmd, **popen_kwargs)
+        try:
+            proc = subprocess.Popen(cmd, **popen_kwargs)
+        except OSError as exc:
+            raise ContractRenderError(
+                "RENDER_PROCESS_START_FAILED", "LibreOffice 渲染进程启动失败，请检查渲染服务"
+            ) from exc
         try:
             _, _ = proc.communicate(timeout=timeout_seconds)
         except subprocess.TimeoutExpired:
@@ -1092,7 +1105,16 @@ def _run_libreoffice_convert(
             raise ContractRenderError(
                 "PDF_CONVERT_FAILED", "LibreOffice 转换 PDF 失败，请检查模板排版与字体"
             )
-        return output_path.read_bytes()
+        try:
+            return output_path.read_bytes()
+        except OSError as exc:
+            raise ContractRenderError(
+                "RENDER_TEMP_IO_FAILED", "PDF 渲染临时文件读取失败，请检查渲染服务临时目录"
+            ) from exc
+    except OSError as exc:
+        raise ContractRenderError(
+            "RENDER_TEMP_IO_FAILED", "PDF 渲染临时文件准备失败，请检查渲染服务临时目录"
+        ) from exc
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
 
@@ -1472,7 +1494,7 @@ def inspect_certificate_docx(
 
     if invalid_custom_sources:
         errors.append(
-            f"非白名单自定义占位符无系统解析器，仅允许设为发单人工填写（manual）："
+            f"非白名单自定义占位符无系统解析器，仅允许设为发送前人工填写："
             f"{'、'.join(invalid_custom_sources[:5])}"
         )
 

@@ -1472,8 +1472,11 @@ def preview_contract_batch_pdf(
     if version is None:
         raise HttpError(404, "样例人员对应的合同模板版本不存在")
 
-    with default_storage.open(version.source_file_path, "rb") as fh:
-        source_bytes = fh.read()
+    try:
+        with default_storage.open(version.source_file_path, "rb") as fh:
+            source_bytes = fh.read()
+    except integration_services.STORAGE_IO_ERRORS:
+        raise HttpError(404, "合同模板 Word 底稿暂不可用，请检查模板配置") from None
     try:
         filled_docx = render_docx_bytes(source_bytes, target["resolved_fields"])
         pdf_bytes, page_count, _ = convert_docx_to_pdf(filled_docx, converter=converter)
@@ -2752,8 +2755,20 @@ def process_contract_dispatch_item(
     version = item.template_version
     try:
         try:
-            with default_storage.open(version.source_file_path, "rb") as fh:
-                source_bytes = fh.read()
+            try:
+                with default_storage.open(version.source_file_path, "rb") as fh:
+                    source_bytes = fh.read()
+            except integration_services.STORAGE_IO_ERRORS:
+                _mark_item_failed(
+                    item.pk,
+                    contract.pk,
+                    item.batch_id,
+                    error_code="TEMPLATE_READ_FAILED",
+                    error_message=(
+                        "合同模板 Word 底稿读取失败，可能为文件不存在或存储暂不可用，请核对后重试"
+                    ),
+                )
+                return {"status": "failed", "error_code": "TEMPLATE_READ_FAILED"}
             sig_ok, sig_err = validate_template_fixed_company_consistency(
                 version,
                 expected_company_id=entity_cfg.company_id,
@@ -2782,6 +2797,15 @@ def process_contract_dispatch_item(
                 error_message=exc.message,
             )
             return {"status": "failed", "error_code": exc.code}
+        except integration_services.STORAGE_IO_ERRORS:
+            _mark_item_failed(
+                item.pk,
+                contract.pk,
+                item.batch_id,
+                error_code="RENDER_TEMP_IO_FAILED",
+                error_message="合同 PDF 渲染临时文件读写失败，请核对渲染服务与临时目录后重试",
+            )
+            return {"status": "failed", "error_code": "RENDER_TEMP_IO_FAILED"}
 
         anchors = normalize_sign_anchors(
             version.sign_anchors_snapshot or version.template.sign_anchors
@@ -2807,14 +2831,19 @@ def process_contract_dispatch_item(
             return {"status": "failed", "error_code": exc.code}
     except StageARetryableError:
         raise
-    except Exception:
-        logger.warning("contract_stage_a_unexpected_error item_id=%s", item.pk, exc_info=True)
+    except Exception as exc:
+        logger.warning(
+            "contract_stage_a_unexpected_error item_id=%s error_type=%s",
+            item.pk,
+            type(exc).__name__,
+            exc_info=True,
+        )
         _mark_item_failed(
             item.pk,
             contract.pk,
             item.batch_id,
             error_code="STAGE_A_UNEXPECTED_ERROR",
-            error_message="合同准备阶段读取模板或渲染失败，请核对模板文件与渲染服务后重试",
+            error_message="合同准备阶段发生未预期错误，请核对合同模板和渲染服务后重试",
         )
         return {"status": "failed", "error_code": "STAGE_A_UNEXPECTED_ERROR"}
 

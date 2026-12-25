@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Empty,
   Descriptions,
   Drawer,
   Form,
@@ -24,16 +25,34 @@ import { contractScenariosApi, type PartTimeException } from './contractScenario
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
   PENDING_HR_REVIEW: { label: '待人事审核', color: 'gold' },
+  PENDING: { label: '待审核', color: 'gold' },
   APPROVED: { label: '已批准待发单', color: 'blue' },
   REJECTED: { label: '已驳回', color: 'red' },
   DISPATCHED: { label: '已发起签约', color: 'green' },
 };
 
+const STATUS_FILTER_OPTIONS = [
+  { value: 'PENDING_HR_REVIEW', label: STATUS_META.PENDING_HR_REVIEW.label },
+  { value: 'APPROVED', label: STATUS_META.APPROVED.label },
+  { value: 'REJECTED', label: STATUS_META.REJECTED.label },
+  { value: 'DISPATCHED', label: STATUS_META.DISPATCHED.label },
+];
+
 const PAY_UNIT_LABELS: Record<string, string> = {
-  DAILY: '日薪',
-  HOURLY: '时薪',
-  MONTHLY: '月薪',
+  DAILY: '每日',
+  PER_DAY: '每日',
+  HOURLY: '每小时',
+  PER_HOUR: '每小时',
+  MONTHLY: '每月',
+  PER_MONTH: '每月',
 };
+
+function normalizePayUnit(unit: string | null | undefined): 'DAILY' | 'HOURLY' | 'MONTHLY' {
+  const normalized = (unit || '').trim().toUpperCase();
+  if (normalized === 'HOURLY' || normalized === 'PER_HOUR') return 'HOURLY';
+  if (normalized === 'MONTHLY' || normalized === 'PER_MONTH') return 'MONTHLY';
+  return 'DAILY';
+}
 
 export interface ContractPartTimeExceptionsTabProps {
   canDispatch: boolean;
@@ -99,8 +118,7 @@ export function ContractPartTimeExceptionsTab({
       signer_mobile: '',
       signer_id_number: '',
       signer_address: row.signer_address || '',
-      pay_unit:
-        row.pay_unit === 'HOURLY' || row.pay_unit === 'MONTHLY' ? row.pay_unit : 'DAILY',
+      pay_unit: normalizePayUnit(row.pay_unit),
       salary_amount: row.salary_amount ? Number(row.salary_amount) : undefined,
       review_note: row.review_note || '',
     });
@@ -162,10 +180,10 @@ export function ContractPartTimeExceptionsTab({
     {
       title: '报酬标准',
       width: 130,
-      render: (_, row) =>
-        row.salary_amount
-          ? `${PAY_UNIT_LABELS[row.pay_unit] ?? row.pay_unit} ¥${row.salary_amount}`
-          : PAY_UNIT_LABELS[row.pay_unit] ?? row.pay_unit,
+      render: (_, row) => {
+        const unitLabel = PAY_UNIT_LABELS[row.pay_unit] ?? '按约定';
+        return row.salary_amount ? `${unitLabel} ¥${row.salary_amount}` : unitLabel;
+      },
     },
     { title: '提报原因', dataIndex: 'reason', width: 200, ellipsis: true },
     { title: '提报人', dataIndex: 'submitted_by_name', width: 100 },
@@ -174,7 +192,7 @@ export function ContractPartTimeExceptionsTab({
       dataIndex: 'status',
       width: 120,
       render: (st: string) => {
-        const meta = STATUS_META[st] ?? { label: st, color: 'default' };
+        const meta = STATUS_META[st] ?? { label: '状态待识别', color: 'default' };
         return <Tag color={meta.color}>{meta.label}</Tag>;
       },
     },
@@ -261,10 +279,7 @@ export function ContractPartTimeExceptionsTab({
               setPage(1);
               setStatusFilter(v);
             }}
-            options={Object.entries(STATUS_META).map(([value, meta]) => ({
-              value,
-              label: meta.label,
-            }))}
+            options={STATUS_FILTER_OPTIONS}
           />
           <Button onClick={() => listState.reload()}>刷新</Button>
         </div>
@@ -282,6 +297,11 @@ export function ContractPartTimeExceptionsTab({
               columns={columns}
               scroll={{ x: 'max-content' }}
               pagination={false}
+              locale={{
+                emptyText: (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无兼职合同审批记录" />
+                ),
+              }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
               <Pagination

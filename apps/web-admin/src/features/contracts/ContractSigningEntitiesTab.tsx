@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import {
   Alert,
   Button,
+  Empty,
   Form,
   Input,
   Modal,
@@ -178,28 +179,13 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
           dataSource={data?.items ?? []}
           scroll={{ x: 'max-content' }}
           pagination={false}
-          locale={{ emptyText: '暂未配置签约主体电子签信息' }}
+          locale={{
+            emptyText: (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂未配置签约主体电子签信息" />
+            ),
+          }}
           columns={[
-            { title: '签约公司', dataIndex: 'company_name', width: 210 },
-            { title: '法大大企业 ID', dataIndex: 'fadada_corp_open_id', width: 170 },
-            { title: '默认公章 ID', dataIndex: 'default_seal_id', width: 150 },
-            {
-              title: '骑缝章 ID',
-              width: 150,
-              render: (_, row) => row.cross_page_seal_id || '复用默认公章',
-            },
-            {
-              title: '自动盖章授权',
-              width: 115,
-              render: (_, row) =>
-                row.silent_sign_enabled ? (
-                  <Tag color="success">已开通</Tag>
-                ) : (
-                  <Tag color="warning">未开通</Tag>
-                ),
-            },
-            { title: '法定代表人', dataIndex: 'legal_representative', width: 110, render: v => v || '—' },
-            { title: '注册地址', dataIndex: 'registered_address', width: 220, render: v => v || '—' },
+            { title: '签约公司', dataIndex: 'company_name', width: 210, fixed: 'left' },
             {
               title: '启用状态',
               width: 145,
@@ -211,6 +197,16 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
                   {row.dispatch_ready && <Tag color="blue">可发单</Tag>}
                 </div>
               ),
+            },
+            {
+              title: '自动盖章授权',
+              width: 115,
+              render: (_, row) =>
+                row.silent_sign_enabled ? (
+                  <Tag color="success">已开通</Tag>
+                ) : (
+                  <Tag color="warning">未开通</Tag>
+                ),
             },
             {
               title: '接口测试状态',
@@ -227,6 +223,26 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
                   </Space>
                 );
               },
+            },
+            {
+              title: '法大大企业实名认证编号',
+              dataIndex: 'fadada_corp_open_id',
+              width: 170,
+              ellipsis: true,
+            },
+            { title: '默认公章 ID', dataIndex: 'default_seal_id', width: 150 },
+            {
+              title: '骑缝章 ID',
+              width: 150,
+              render: (_, row) => row.cross_page_seal_id || '复用默认公章',
+            },
+            { title: '法定代表人', dataIndex: 'legal_representative', width: 110, render: v => v || '—' },
+            {
+              title: '注册地址',
+              dataIndex: 'registered_address',
+              width: 170,
+              ellipsis: true,
+              render: v => v || '—',
             },
             ...(canManage
               ? [
@@ -289,11 +305,11 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item
-              label="法大大企业 ID"
+              label="法大大企业实名认证编号"
               name="fadada_corp_open_id"
-              rules={[{ required: true, whitespace: true, message: '请填写法大大企业 ID' }]}
+              rules={[{ required: true, whitespace: true, message: '请填写法大大企业实名认证编号' }]}
             >
-              <Input placeholder="法大大企业实名认证 corpOpenId" />
+              <Input placeholder="请从法大大后台复制企业实名认证编号" />
             </Form.Item>
             <Form.Item
               label="默认企业公章 ID"

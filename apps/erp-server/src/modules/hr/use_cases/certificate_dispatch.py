@@ -764,9 +764,7 @@ def preflight_certificate_batch(actor, payload: dict[str, Any]) -> dict[str, Any
         source_contract_id = comp_res["source_contract_id"] if comp_res["ok"] else None
 
         if not comp_res["ok"]:
-            blockers.append(
-                f"主体核对未通过（{comp_res['error_code']}）：{comp_res['error_message']}"
-            )
+            blockers.append(f"主体核对未通过：{comp_res['error_message']}")
         elif resolved_company_id != tpl.company_id:
             blockers.append(
                 f"员工对应主合同主体为「{resolved_company_name}」，与所选证明模板签发公司"
@@ -1109,7 +1107,7 @@ def preview_certificate_batch_pdf(
     except ContractRenderError as exc:
         status_code = 503 if exc.code == "PREVIEW_BUSY" else 422
         raise HttpError(status_code, exc.message) from None
-    except OSError:
+    except integration_services.STORAGE_IO_ERRORS:
         raise HttpError(422, "证明模板或预盖章底板读取失败") from None
 
     fingerprint = preflight["preflight_fingerprint"]
@@ -1687,7 +1685,7 @@ def process_certificate_record_delivery(
         try:
             with default_storage.open(pdf_path, "rb") as fh:
                 pdf_bytes = fh.read()
-        except OSError:
+        except integration_services.STORAGE_IO_ERRORS:
             pdf_bytes = None
 
     if retry_of_attempt_id is not None:
@@ -1714,10 +1712,18 @@ def process_certificate_record_delivery(
             if rec.baseplate_id
             else None
         )
+        if rec.template_version is None:
+            return _mark_needs_review_if_mutable(
+                "证明模板版本不存在，无法重新生成证明成品",
+                "TEMPLATE_VERSION_MISSING",
+            )
+        if fresh_bp is None:
+            return _mark_needs_review_if_mutable(
+                "关联预盖章底板不存在，已拦截推送",
+                "BASEPLATE_NOT_FOUND",
+            )
         if (
-            rec.template_version is None
-            or fresh_bp is None
-            or fresh_bp.status != CertificateBaseplate.Status.APPROVED
+            fresh_bp.status != CertificateBaseplate.Status.APPROVED
             or fresh_bp.company_id != rec.company_id
         ):
             return _mark_needs_review_if_mutable(
@@ -1725,10 +1731,22 @@ def process_certificate_record_delivery(
                 "BASEPLATE_NOT_APPROVED",
             )
         try:
-            with default_storage.open(rec.template_version.source_file_path, "rb") as fh:
-                tpl_bytes = fh.read()
-            with default_storage.open(fresh_bp.file_path, "rb") as fh:
-                bp_bytes = fh.read()
+            try:
+                with default_storage.open(rec.template_version.source_file_path, "rb") as fh:
+                    tpl_bytes = fh.read()
+            except integration_services.STORAGE_IO_ERRORS:
+                return _mark_needs_review_if_mutable(
+                    "证明模板 Word 底稿读取失败，可能为文件不存在或存储暂不可用，请核对后重试",
+                    "TEMPLATE_READ_FAILED",
+                )
+            try:
+                with default_storage.open(fresh_bp.file_path, "rb") as fh:
+                    bp_bytes = fh.read()
+            except integration_services.STORAGE_IO_ERRORS:
+                return _mark_needs_review_if_mutable(
+                    "预盖章底板文件读取失败，可能为文件不存在或存储暂不可用，请核对后重试",
+                    "BASEPLATE_READ_FAILED",
+                )
             filled_docx = render_docx_bytes(tpl_bytes, dict(rec.rendered_fields_snapshot or {}))
             content_pdf, _, _ = convert_docx_to_pdf(filled_docx, converter=converter)
             pdf_bytes, _ = compose_certificate_pdf_with_baseplate(
@@ -1738,11 +1756,15 @@ def process_certificate_record_delivery(
             target_path = f"hr/certificates/issued/{rec.person_id}/{rec.pk}_{pdf_sha256[:16]}.pdf"
             newly_saved_path = default_storage.save(target_path, ContentFile(pdf_bytes))
             pdf_path = newly_saved_path
-        except (ContractRenderError, OSError) as exc:
-            err_msg = exc.message if isinstance(exc, ContractRenderError) else "读取模板或底板失败"
+        except ContractRenderError as exc:
             return _mark_needs_review_if_mutable(
-                f"证明 PDF 生成失败：{err_msg}",
-                "PDF_RENDER_FAILED",
+                f"证明 PDF 生成失败：{exc.message}",
+                exc.code,
+            )
+        except integration_services.STORAGE_IO_ERRORS:
+            return _mark_needs_review_if_mutable(
+                "证明 PDF 写入暂不可用，请核对渲染服务与存储后重试",
+                "RENDER_STORAGE_IO_FAILED",
             )
 
     def _delete_storage_quietly(path: str) -> None:
@@ -2125,7 +2147,7 @@ def download_certificate_record_pdf(actor, record_id: int) -> FileResponse:
         raise HttpError(404, "成品证明文件路径无效")
     try:
         stream = default_storage.open(rec.pdf_file_path, "rb")
-    except OSError:
+    except integration_services.STORAGE_IO_ERRORS:
         raise HttpError(404, "成品证明文件暂不可用") from None
 
     fname = integration_services.format_certificate_delivery_filename(

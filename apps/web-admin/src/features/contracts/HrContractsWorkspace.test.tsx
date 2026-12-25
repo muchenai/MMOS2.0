@@ -351,7 +351,16 @@ it('defaults to templates tab when user has history and template perms without l
   // 默认进入合同模板库而非自动弹出历史合同抽屉，并同步 URL ?tab=templates
   expect(await screen.findByText('全职劳动合同')).toBeInTheDocument();
   expect(window.location.search).toContain('tab=templates');
+  expect(screen.getByRole('radio', { name: '办理' })).toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: '配置' })).toBeChecked();
+  fireEvent.click(screen.getByRole('radio', { name: '办理' }));
   expect(screen.getByRole('tab', { name: '历史合同' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: '配置' }));
+  fireEvent.click(screen.getByRole('tab', { name: '合同发送规则' }));
+  fireEvent.click(screen.getByRole('radio', { name: '办理' }));
+  fireEvent.click(screen.getByRole('radio', { name: '配置' }));
+  expect(screen.getByRole('tab', { name: '合同发送规则' })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(screen.getByRole('radio', { name: '办理' }));
 
   // 切换到历史合同页签 -> 展示受控面板卡片而非锁死整页，且关闭抽屉不会 navigate('/')
   fireEvent.click(screen.getByRole('tab', { name: '历史合同' }));

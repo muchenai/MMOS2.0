@@ -3,7 +3,9 @@ import {
   Alert,
   Button,
   Card,
+  DatePicker,
   Drawer,
+  Empty,
   Form,
   Input,
   InputNumber,
@@ -17,6 +19,7 @@ import {
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import dayjs, { type Dayjs } from 'dayjs';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import type { BatchDispatchSeedPerson } from './ContractBatchDispatchModal';
@@ -63,7 +66,7 @@ interface EditDraftValues {
   confirmed_probation_months?: string;
   confirmed_regular_salary?: number | null;
   confirmed_probation_salary?: number | null;
-  agreed_start_date?: string;
+  agreed_start_date?: Dayjs | string | null;
   status?: 'DRAFT' | 'READY' | 'CANCELLED';
 }
 
@@ -75,7 +78,12 @@ interface CreateDraftValues {
   attendance_source: 'PAYROLL_FUSION' | 'RETENTION_LEDGER' | 'MANUAL_IMPORT';
   verified_effective_days?: number | null;
   overtime_hours_excluded?: number | null;
-  agreed_start_date?: string;
+  agreed_start_date?: Dayjs | string | null;
+}
+
+function formatDateField(value: Dayjs | string | null | undefined): string | null {
+  if (!value) return null;
+  return dayjs.isDayjs(value) ? value.format('YYYY-MM-DD') : value;
 }
 
 export function ContractInternRetentionTab({
@@ -209,7 +217,7 @@ export function ContractInternRetentionTab({
               ? values.verified_effective_days
               : null,
           overtime_hours_excluded: values.overtime_hours_excluded ?? 0,
-          agreed_start_date: values.agreed_start_date || null,
+          agreed_start_date: formatDateField(values.agreed_start_date),
           period_entries: [],
           field_overrides: {},
         }),
@@ -273,7 +281,7 @@ export function ContractInternRetentionTab({
         row.confirmed_probation_salary !== null && row.confirmed_probation_salary !== undefined
           ? Number(row.confirmed_probation_salary)
           : undefined,
-      agreed_start_date: row.agreed_start_date ?? '',
+      agreed_start_date: row.agreed_start_date ? dayjs(row.agreed_start_date) : null,
       status: defaultEditStatus(row) ?? 'READY',
     });
   }
@@ -298,7 +306,7 @@ export function ContractInternRetentionTab({
             values.confirmed_probation_salary !== null
               ? values.confirmed_probation_salary
               : null,
-          agreed_start_date: values.agreed_start_date ? values.agreed_start_date : null,
+          agreed_start_date: formatDateField(values.agreed_start_date),
           status: values.status ?? 'DRAFT',
         }),
       () => {
@@ -486,6 +494,11 @@ export function ContractInternRetentionTab({
               columns={columns}
               scroll={{ x: 'max-content' }}
               pagination={false}
+              locale={{
+                emptyText: (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无实习留任核定记录" />
+                ),
+              }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
               <Pagination
@@ -582,7 +595,7 @@ export function ContractInternRetentionTab({
                 : undefined
             }
           >
-            <Input type="date" />
+            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" placeholder="选择开始日期" />
           </Form.Item>
           <Form.Item label="核定状态" name="status">
             <Select
@@ -687,7 +700,7 @@ export function ContractInternRetentionTab({
             <InputNumber min={0} step={0.25} style={{ width: '100%' }} placeholder="例如：65.25" />
           </Form.Item>
           <Form.Item label="拟定留任合同开始日期（可选）" name="agreed_start_date">
-            <Input type="date" />
+            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" placeholder="选择开始日期" />
           </Form.Item>
         </Form>
       </Modal>

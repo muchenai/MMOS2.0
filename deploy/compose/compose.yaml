@@ -195,7 +195,7 @@ services:
       FEISHU_OAUTH_SCOPES: ${FEISHU_OAUTH_SCOPES:-contact:user.employee_id:readonly}
       PERSONNEL_OUTPUT_CASE_FEISHU_PUSH_ENABLED: ${PERSONNEL_OUTPUT_CASE_FEISHU_PUSH_ENABLED:-true}
       GUNICORN_CMD_ARGS: "--access-logformat '%(m)s %(U)s %(s)s %(L)s'"
-    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn erp_server.wsgi:application --bind 0.0.0.0:8080 --workers ${GUNICORN_WORKERS:-4} --access-logfile -"]
+    command: ["sh", "-c", "mkdir -p /app/media && chown -R 65534:65534 /app/media && find /app/media -type d -exec chmod 2775 {} + && find /app/media -type f -exec chmod 0664 {} + && umask 002 && python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn erp_server.wsgi:application --bind 0.0.0.0:8080 --workers ${GUNICORN_WORKERS:-4} --access-logfile -"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -211,6 +211,7 @@ services:
       - "8080"
     volumes:
       - django-static:/app/staticfiles
+      - django-media:/app/media
     restart: unless-stopped
 
   # Explicit profile only: no inbound port, no automatic schema upgrade, no HR writes.
@@ -255,6 +256,8 @@ services:
     user: "65534:65534"
     environment: *erp-environment
     command: ["celery", "-A", "erp_server", "worker", "--loglevel=INFO", "--concurrency=2"]
+    volumes:
+      - django-media:/app/media
     depends_on:
       postgres:
         condition: service_healthy
@@ -282,6 +285,8 @@ services:
         "--prefetch-multiplier=1",
         "--max-tasks-per-child=50",
       ]
+    volumes:
+      - django-media:/app/media
     depends_on:
       postgres:
         condition: service_healthy
@@ -329,3 +334,4 @@ volumes:
   postgres-data:
   redis-data:
   django-static:
+  django-media:

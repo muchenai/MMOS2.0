@@ -326,11 +326,13 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
   fireEvent.click(screen.getByRole('button', { name: '下一步：核对人员信息' }));
 
   // Controlled readonly field renders as non-input text
-  expect(await screen.findByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
+  expect(await screen.findByLabelText('张三-工作地点')).toBeTruthy();
+  fireEvent.click(screen.getByRole('switch', { name: /仅看需补填/ }));
+  expect(screen.getByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
 
-  // Blocked row prevents Step 4 before edits or checking "跳过暂不可发送人员"
+  // Blocked row must be rechecked before Step 4; the button triggers a fresh preflight.
   const nextPreviewBtn = screen.getByRole('button', { name: '下一步：预览合同效果' });
-  expect(nextPreviewBtn).toBeDisabled();
+  expect(nextPreviewBtn).not.toBeDisabled();
 
   // Edit editable field & verify 还原 appears
   const locInput = screen.getByLabelText('张三-工作地点');
@@ -356,7 +358,7 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
   fireEvent.click(screen.getByRole('checkbox', { name: /跳过暂不可发送人员/ }));
   expect(nextPreviewBtn).not.toBeDisabled();
 
-  // Step 4: Sample PDF preview & Confirm Dispatch
+  // Step 4: rerun preflight for the latest input, then sample PDF preview & dispatch
   fireEvent.click(nextPreviewBtn);
   expect(await screen.findByTitle('合同样例 PDF 预览')).toBeInTheDocument();
   expect(screen.getByText(/即将发送 1 人，已跳过 1 人/)).toBeInTheDocument();
@@ -373,6 +375,219 @@ it('TC-28/30/31: enforces readonly lock, bulk fill blank-only + personal_unique 
         }),
       }),
     ),
+  );
+});
+
+it('ignores an older preflight response after a newer concurrent preflight is requested', async () => {
+  let resolveFirst!: (value: { data: unknown; response: Response }) => void;
+  let resolveSecond!: (value: { data: unknown; response: Response }) => void;
+  let resolveThird!: (value: { data: unknown; response: Response }) => void;
+  const signals: Array<AbortSignal | undefined> = [];
+  let preflightCall = 0;
+  post.mockImplementation(async (path: string, opts?: { signal?: AbortSignal }) => {
+    if (path === '/api/v1/hr/contract-batches/preflight') {
+      preflightCall += 1;
+      signals.push(opts?.signal);
+      if (preflightCall === 1) {
+        return new Promise(resolve => {
+          resolveFirst = resolve;
+        });
+      }
+      if (preflightCall === 2) {
+        return new Promise(resolve => {
+          resolveSecond = resolve;
+        });
+      }
+      if (preflightCall === 3) {
+        return new Promise(resolve => {
+          resolveThird = resolve;
+        });
+      }
+      return {
+        data: makePreflightResponse({ blockedSecond: false }),
+        response: new Response(),
+      };
+    }
+    return { data: {}, response: new Response() };
+  });
+
+  render(
+    <AppProviders>
+      <ContractBatchDispatchModal
+        open
+        entrySource="ONBOARDING_LIST"
+        initialTemplateId={10}
+        initialPeople={[
+          { itemKey: 'p-1', personId: 1, name: '张三', employeeNo: 'MCE001' },
+          { itemKey: 'p-2', personId: 2, name: '李四', employeeNo: 'MCE002' },
+        ]}
+        onClose={vi.fn()}
+      />
+    </AppProviders>,
+  );
+
+  // First preflight enters Step 3
+  fireEvent.click(screen.getByRole('button', { name: '下一步：选择人员' }));
+  fireEvent.click(screen.getByRole('button', { name: '下一步：核对人员信息' }));
+  await waitFor(() => expect(preflightCall).toBe(1));
+  resolveFirst({
+    data: makePreflightResponse({ blockedSecond: true }),
+    response: new Response(),
+  });
+  expect(await screen.findByText('异常 1 人')).toBeInTheDocument();
+
+  // Edit a field so the 「还原」 button appears (which triggers a concurrent runPreflight)
+  fireEvent.change(screen.getByLabelText('张三-工作地点'), { target: { value: '并发修改地点' } });
+  const restoreBtn = await screen.findByRole('button', { name: '还原' });
+
+  // Trigger Request #2 via 「重新核对」, then IMMEDIATELY trigger Request #3 via 「还原」 while #2 is in-flight
+  fireEvent.click(screen.getByRole('button', { name: '重新核对' }));
+  await waitFor(() => expect(preflightCall).toBe(2));
+
+  fireEvent.click(restoreBtn);
+  await waitFor(() => expect(preflightCall).toBe(3));
+  // Request #2's AbortSignal must have been aborted by Request #3
+  expect(signals[1]?.aborted).toBe(true);
+
+  // Resolve Request #3 FIRST (latest), then resolve stale Request #2 AFTER (out-of-order)
+  resolveThird({
+    data: makePreflightResponse({ blockedSecond: false }),
+    response: new Response(),
+  });
+  resolveSecond({
+    data: makePreflightResponse({ blockedSecond: true }),
+    response: new Response(),
+  });
+
+  // Latest Request #3 wins; stale Request #2 must NOT overwrite with 异常 1 人
+  expect(await screen.findByText('异常 0 人')).toBeInTheDocument();
+  expect(screen.queryByText('异常 1 人')).not.toBeInTheDocument();
+});
+
+it('P1-FE-3: renders 重试发单 in Step 5 for retryable failed items and refreshes batch detail', async () => {
+  const failedBatch = {
+    id: 108,
+    entry_source: 'ONBOARDING_LIST',
+    selection_mode: 'UNIFIED_TEMPLATE',
+    total_count: 1,
+    queued_count: 0,
+    dispatched_count: 0,
+    signed_count: 0,
+    failed_count: 1,
+    needs_review_count: 0,
+    skipped_count: 0,
+    created_at: '2026-12-24T08:00:00Z',
+    items: [
+      {
+        id: 501,
+        item_key: 'p-1',
+        person_id: 1,
+        person_name: '张三',
+        employee_no: 'MCE001',
+        contract_id: 801,
+        template_id: 10,
+        template_name: '全职劳动合同模板',
+        item_status: 'FAILED',
+        task_id: '',
+        error_code: 'TEMPLATE_READ_FAILED',
+        error_message: '模板读取暂不可用',
+        template_switch_reason: '',
+        can_get_signing_url: false,
+        can_retry: true,
+        can_rollback_source: false,
+      },
+    ],
+  };
+  const retriedBatch = {
+    ...failedBatch,
+    queued_count: 1,
+    failed_count: 0,
+    items: [{ ...failedBatch.items[0], item_status: 'QUEUED', error_message: '', can_retry: false }],
+  };
+
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/hr/contract-batches/template-options') {
+      return Promise.resolve({
+        data: {
+          items: [
+            {
+              id: 10,
+              code: 'TPL-FT',
+              name: '全职劳动合同模板',
+              contract_type: '全职劳动合同',
+              current_version_id: 100,
+              current_version_no: 1,
+            },
+          ],
+        },
+        response: new Response(),
+      });
+    }
+    if (path === '/api/v1/hr/contract-batches/{batch_id}') {
+      return Promise.resolve({ data: retriedBatch, response: new Response() });
+    }
+    return Promise.resolve({ data: { items: [] }, response: new Response() });
+  });
+
+  post.mockImplementation((path: string) => {
+    if (path === '/api/v1/hr/contract-batches/preflight') {
+      return Promise.resolve({ data: makePreflightResponse({ blockedSecond: false }), response: new Response() });
+    }
+    if (path === '/api/v1/hr/contract-batches/preview-pdf') {
+      return Promise.resolve({
+        data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+        response: new Response(null, {
+          headers: {
+            'X-MMOS-Pdf-Pages': '1',
+            'X-MMOS-Preview-Fingerprint': 'f'.repeat(64),
+            'X-MMOS-Sample-Person-Id': '1',
+            'X-MMOS-Sample-Item-Key': 'p-1',
+          },
+        }),
+      });
+    }
+    if (path === '/api/v1/hr/contract-batches/dispatch') {
+      return Promise.resolve({ data: failedBatch, response: new Response() });
+    }
+    if (path === '/api/v1/hr/contract-batches/{batch_id}/items/{item_id}/retry') {
+      return Promise.resolve({ data: { status: 'queued' }, response: new Response() });
+    }
+    return Promise.resolve({ data: {}, response: new Response() });
+  });
+
+  render(
+    <AppProviders>
+      <ContractBatchDispatchModal
+        open
+        entrySource="ONBOARDING_LIST"
+        initialTemplateId={10}
+        initialPeople={[{ itemKey: 'p-1', personId: 1, name: '张三', employeeNo: 'MCE001' }]}
+        onClose={vi.fn()}
+      />
+    </AppProviders>,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: '下一步：选择人员' }));
+  fireEvent.click(screen.getByRole('button', { name: '下一步：核对人员信息' }));
+  expect(await screen.findByText('可发送 2 人')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '下一步：预览合同效果' }));
+  expect(await screen.findByTitle('合同样例 PDF 预览')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '确认发送（2 人）' }));
+
+  const retryBtn = await screen.findByRole('button', { name: '重试发单' });
+  fireEvent.click(retryBtn);
+
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith('/api/v1/hr/contract-batches/{batch_id}/items/{item_id}/retry', {
+      params: { path: { batch_id: 108, item_id: 501 } },
+      signal: undefined,
+    }),
+  );
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith('/api/v1/hr/contract-batches/{batch_id}', {
+      params: { path: { batch_id: 108 }, query: undefined },
+      signal: undefined,
+    }),
   );
 });
 
@@ -568,11 +783,13 @@ it('Audit P0/P1: uses dispatch template-options without 403, allows inline fix -
 
   // Step 2 -> Step 3 (initial preflight has blockedSecond=true)
   fireEvent.click(screen.getByRole('button', { name: '下一步：核对人员信息' }));
-  expect(await screen.findByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
+  expect(await screen.findByLabelText('张三-工作地点')).toBeTruthy();
+  fireEvent.click(screen.getByRole('switch', { name: /仅看需补填/ }));
+  expect(screen.getByTestId('readonly-p-1-员工姓名')).toHaveTextContent('张三');
   const nextStep4Btn = screen.getByRole('button', { name: '下一步：预览合同效果' });
-  expect(nextStep4Btn).toBeDisabled();
+  expect(nextStep4Btn).not.toBeDisabled();
 
-  // Inline edit unlocks Next button (overridesDirty=true) and clicking re-runs preflight -> enters Step 4!
+  // Inline edit requires a fresh preflight before entering Step 4.
   fireEvent.change(screen.getByLabelText('张三-工作地点'), { target: { value: '重庆-汉国' } });
   expect(nextStep4Btn).not.toBeDisabled();
   fireEvent.click(nextStep4Btn);

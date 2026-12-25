@@ -869,3 +869,26 @@ it("does not announce a successful list refresh before a failed response", async
   expect(screen.getByText("无法读取入职清单")).toBeInTheDocument();
   expect(screen.queryByText("入职清单已刷新")).not.toBeInTheDocument();
 });
+
+it("renders flat material filter options without group headers and still filters normally", async () => {
+  const load = vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([]));
+  render(<LocalOnboardingPage />);
+  await screen.findByText("共 0 条");
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "资料完整情况" }));
+  const dropdown = document.querySelector<HTMLElement>(".ant-select-dropdown:not(.ant-select-dropdown-hidden)");
+  expect(dropdown).not.toBeNull();
+  expect(dropdown!.querySelectorAll(".ant-select-item-group")).toHaveLength(0);
+  expect(within(dropdown!).queryByText("资料状态")).not.toBeInTheDocument();
+  expect(within(dropdown!).queryByText("本人资料与身份")).not.toBeInTheDocument();
+  expect(within(dropdown!).queryByText("任职信息（人事维护）")).not.toBeInTheDocument();
+
+  const option = dropdown!.querySelector<HTMLElement>('.ant-select-item-option[title="入职资料待核验"]');
+  expect(option).not.toBeNull();
+  fireEvent.click(option!);
+
+  await waitFor(() => expect(load).toHaveBeenLastCalledWith(
+    { page: 1, page_size: 20, materials_status: "personal_data" },
+    expect.any(AbortSignal),
+  ));
+});

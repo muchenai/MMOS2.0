@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
+  DatePicker,
+  Empty,
   Form,
   Input,
   Modal,
@@ -12,6 +14,8 @@ import {
   Typography,
   message,
 } from 'antd';
+import type { Dayjs } from 'dayjs';
+import dayjs from 'dayjs';
 import { FileUploadButton } from '../../shared/components/FileUploadButton';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ResourceState } from '../projects/ResourceState';
@@ -20,7 +24,6 @@ import { contractDispatchApi, type ResolvedBatchPerson } from './contractDispatc
 import { certificatesApi, type SchoolDocumentItem } from './certificatesApi';
 
 const MAX_SCHOOL_DOC_BYTES = 10 * 1024 * 1024;
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const DOC_TYPES = [
   { value: 'INTERNSHIP_APPRAISAL', label: '学校实习鉴定表' },
@@ -128,11 +131,13 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
     const fd = new FormData();
     fd.append('person_id', String(values.person_id));
     fd.append('doc_type', values.doc_type);
-    if (values.internship_period_start) {
-      fd.append('internship_period_start', values.internship_period_start.trim());
+    const formatDate = (value: string | Dayjs | undefined) =>
+      value ? (dayjs.isDayjs(value) ? value.format('YYYY-MM-DD') : String(value).trim()) : '';
+    if (formatDate(values.internship_period_start)) {
+      fd.append('internship_period_start', formatDate(values.internship_period_start));
     }
-    if (values.internship_period_end) {
-      fd.append('internship_period_end', values.internship_period_end.trim());
+    if (formatDate(values.internship_period_end)) {
+      fd.append('internship_period_end', formatDate(values.internship_period_end));
     }
     fd.append('remark', (values.remark || '').trim());
     fd.append('file', uploadFile);
@@ -292,7 +297,11 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
             showSizeChanger: false,
             onChange: setPage,
           }}
-          locale={{ emptyText: '暂无学校原件记录' }}
+          locale={{
+            emptyText: (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无学校原件记录" />
+            ),
+          }}
           columns={[
             {
               title: '员工',
@@ -432,38 +441,25 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
             <Select options={DOC_TYPES} />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item
-              label="实习开始日期（可选，YYYY-MM-DD）"
-              name="internship_period_start"
-              rules={[
-                {
-                  validator: (_, val) => {
-                    const s = String(val ?? '').trim();
-                    if (!s) return Promise.resolve();
-                    if (!ISO_DATE_RE.test(s)) {
-                      return Promise.reject(new Error('请按 YYYY-MM-DD 格式填写日期'));
-                    }
-                    return Promise.resolve();
-                  },
-                },
-              ]}
-            >
-              <Input placeholder="例如 2026-06-01" />
+            <Form.Item label="实习开始日期（可选）" name="internship_period_start">
+              <DatePicker style={{ width: '100%' }} placeholder="选择开始日期" />
             </Form.Item>
             <Form.Item
-              label="实习结束日期（可选，YYYY-MM-DD）"
+              label="实习结束日期（可选）"
               name="internship_period_end"
               dependencies={['internship_period_start']}
               rules={[
                 {
                   validator: (_, val) => {
-                    const s = String(val ?? '').trim();
-                    if (!s) return Promise.resolve();
-                    if (!ISO_DATE_RE.test(s)) {
-                      return Promise.reject(new Error('请按 YYYY-MM-DD 格式填写日期'));
-                    }
-                    const start = String(uploadForm.getFieldValue('internship_period_start') ?? '').trim();
-                    if (start && ISO_DATE_RE.test(start) && s < start) {
+                    if (!val) return Promise.resolve();
+                    const end = dayjs.isDayjs(val) ? val.format('YYYY-MM-DD') : String(val).trim();
+                    const startValue = uploadForm.getFieldValue('internship_period_start');
+                    const start = startValue
+                      ? dayjs.isDayjs(startValue)
+                        ? startValue.format('YYYY-MM-DD')
+                        : String(startValue).trim()
+                      : '';
+                    if (start && end < start) {
                       return Promise.reject(new Error('实习结束日期不能早于开始日期'));
                     }
                     return Promise.resolve();
@@ -471,7 +467,7 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
                 },
               ]}
             >
-              <Input placeholder="例如 2026-08-31" />
+              <DatePicker style={{ width: '100%' }} placeholder="选择结束日期" />
             </Form.Item>
           </div>
           <Form.Item label="学校原件文件（PDF / JPG / PNG / DOCX，最大 10MB）" required>

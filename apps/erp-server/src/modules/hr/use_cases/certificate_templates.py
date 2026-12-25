@@ -22,6 +22,7 @@ from ninja.errors import HttpError
 
 from modules.audit import services as audit_services
 from modules.iam import services as iam
+from modules.integration.services import STORAGE_IO_ERRORS
 from modules.organization.models import Organization
 
 from ..models import (
@@ -51,6 +52,7 @@ _CODE_RE = re.compile(r"^[a-zA-Z0-9_-]{2,64}$")
 _CERT_TPL_PATH_RE = re.compile(
     r"^hr/certificate-templates/[A-Za-z0-9_-]+/v\d*_[0-9a-f]+_[0-9a-f]+\.docx$"
 )
+_CERT_BASEPLATE_PATH_RE = re.compile(r"^hr/certificate-baseplates/\d+/[A-Za-z0-9_-]+\.(?:png|pdf)$")
 MAX_BASEPLATE_BYTES = 10 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 PDF_MAGIC = b"%PDF"
@@ -579,6 +581,8 @@ def _trial_render_certificate_version(
         declared_variables=declared_variables,
         field_mappings=field_mappings,
     )
+    if not _CERT_BASEPLATE_PATH_RE.fullmatch((baseplate.file_path or "").replace("\\", "/")):
+        raise HttpError(422, "预盖章底板文件路径无效，请重新上传底板")
     try:
         with default_storage.open(baseplate.file_path, "rb") as fh:
             bp_bytes = fh.read()
@@ -587,7 +591,7 @@ def _trial_render_certificate_version(
         compose_certificate_pdf_with_baseplate(content_pdf, bp_bytes, baseplate.file_type)
     except ContractRenderError as exc:
         raise HttpError(422, f"发布前试渲染或底板合成失败：{exc.message}") from None
-    except OSError:
+    except STORAGE_IO_ERRORS:
         raise HttpError(422, "无法读取预盖章底板文件，请重新上传底板") from None
 
 
@@ -933,7 +937,7 @@ def update_certificate_template(
     try:
         with default_storage.open(target_ver.source_file_path, "rb") as fh:
             source_bytes = fh.read()
-    except OSError:
+    except STORAGE_IO_ERRORS:
         raise HttpError(422, "无法读取证明模板 Word 底稿，请重新上传") from None
 
     try:
@@ -1101,7 +1105,7 @@ def preview_certificate_template_version_pdf(
     *,
     field_overrides: dict[str, Any] | None = None,
     converter=None,
-) -> tuple[bytes, int]:
+) -> tuple[bytes, int, str]:
     """证明模板试填预览 PDF（2 路并发限流；若已绑定底板则自动叠加预盖章底板；绝不触发飞书推送）。"""
 
     _require_view_cert_templates(actor)
@@ -1118,10 +1122,15 @@ def preview_certificate_template_version_pdf(
         raise HttpError(404, "证明模板底稿路径无效")
 
     bp = ver.baseplate or ver.template.baseplate
+    if bp is not None and (
+        bp.status != CertificateBaseplate.Status.APPROVED
+        or bp.company_id != ver.template.company_id
+    ):
+        raise HttpError(422, "预盖章底板未核准或与模板公司不一致，无法生成成品预览")
     try:
         with default_storage.open(ver.source_file_path, "rb") as fh:
             source_bytes = fh.read()
-    except OSError:
+    except STORAGE_IO_ERRORS:
         raise HttpError(404, "证明模板 Word 底稿暂不可用") from None
 
     context = build_certificate_mock_context(
@@ -1137,14 +1146,19 @@ def preview_certificate_template_version_pdf(
             converter=converter,
         )
         if bp is not None:
+            if not _CERT_BASEPLATE_PATH_RE.fullmatch((bp.file_path or "").replace("\\", "/")):
+                raise HttpError(422, "预盖章底板文件路径无效")
             with default_storage.open(bp.file_path, "rb") as fh:
                 bp_bytes = fh.read()
-            return compose_certificate_pdf_with_baseplate(content_pdf, bp_bytes, bp.file_type)
-        return content_pdf, page_count
+            merged_pdf, merged_pages = compose_certificate_pdf_with_baseplate(
+                content_pdf, bp_bytes, bp.file_type
+            )
+            return merged_pdf, merged_pages, ("VERSION" if ver.baseplate_id else "TEMPLATE")
+        return content_pdf, page_count, "NONE"
     except ContractRenderError as exc:
         status_code = 503 if exc.code == "PREVIEW_BUSY" else 422
         raise HttpError(status_code, exc.message) from None
-    except OSError:
+    except STORAGE_IO_ERRORS:
         raise HttpError(422, "无法读取预盖章底板文件") from None
 
 
@@ -1161,7 +1175,7 @@ def download_certificate_template_version(actor, template_id: int, version_id: i
         raise HttpError(404, "证明模板底稿路径无效")
     try:
         stream = default_storage.open(ver.source_file_path, "rb")
-    except OSError:
+    except STORAGE_IO_ERRORS:
         raise HttpError(404, "证明模板底稿暂不可用") from None
     response = FileResponse(
         stream,

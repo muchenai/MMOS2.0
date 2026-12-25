@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Input, Select, Switch, Table, Tag, Typography } from 'antd';
+import { Button, Empty, Input, Select, Switch, Table, Tag, Typography } from 'antd';
 import {
   CERTIFICATE_LOCKED_SYSTEM_VARS,
   type TemplateFieldMappingItem,
@@ -67,12 +67,18 @@ export function TemplateFieldMappingsEditor({
         pagination={false}
         scroll={{ x: 'max-content' }}
         dataSource={value}
-        locale={{ emptyText: '暂无自定义字段' }}
+        locale={{
+          emptyText: (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无自定义字段" />
+          ),
+        }}
+        tableLayout="fixed"
         columns={[
           {
             title: '字段名称',
             dataIndex: 'var',
             width: 150,
+            fixed: 'left',
             render: (v: string) => (
               <Tag color={lockedSystemVars.has(v) ? 'geekblue' : 'blue'}>{`{{${v}}}`}</Tag>
             ),
@@ -160,6 +166,7 @@ export function TemplateFieldMappingsEditor({
                 {
                   title: '操作',
                   width: 70,
+                  fixed: 'right' as const,
                   render: (_: unknown, row: TemplateFieldMappingItem) =>
                     !lockedSystemVars.has(row.var) && row.source === 'manual' ? (
                       <Button
@@ -179,11 +186,11 @@ export function TemplateFieldMappingsEditor({
         ]}
       />
       {allowAddCustom && !disabled && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Input
             aria-label="新增自定义字段名"
             size="small"
-            style={{ width: 220 }}
+            style={{ width: 320, maxWidth: '100%' }}
             value={newVarName}
             placeholder="输入自定义字段名，如：餐补标准"
             onChange={e => setNewVarName(e.target.value)}
