@@ -1401,7 +1401,7 @@ export function CertificateTemplatesTab({
                 rowKey="id"
                 size="small"
                 pagination={false}
-                scroll={{ x: 'max-content' }}
+                scroll={{ x: 1120 }}
                 dataSource={detailState.data.versions}
                 locale={{
                   emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无版本记录" />,
@@ -1432,7 +1432,9 @@ export function CertificateTemplatesTab({
                   { title: '修订说明', dataIndex: 'change_note', width: 160 },
                   {
                     title: '上传人 / 时间',
-                    width: 170,
+                    width: 220,
+                    onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                    onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                     render: (_, v) => `${v.created_by_name} · ${formatDateTime(v.created_at)}`,
                   },
                   {

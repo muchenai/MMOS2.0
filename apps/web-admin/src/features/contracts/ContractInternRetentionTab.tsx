@@ -326,7 +326,8 @@ export function ContractInternRetentionTab({
     { title: '拟签甲方公司', dataIndex: 'target_company_name', width: 180, render: v => v || '—' },
     {
       title: '有效出勤天数（不含加班）',
-      width: 170,
+      width: 220,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (_, row) =>
         row.verified_effective_days !== null && row.verified_effective_days !== undefined ? (
           <div>
@@ -446,7 +447,7 @@ export function ContractInternRetentionTab({
             <Input.Search
               aria-label="搜索留任员工或审批单号"
               placeholder="姓名 / 员工编号 / 留任审批单号"
-              style={{ width: 260 }}
+              style={{ width: 300, maxWidth: '100%' }}
               value={search}
               onChange={e => setSearch(e.target.value)}
               onSearch={val => {
