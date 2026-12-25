@@ -1077,7 +1077,7 @@ def _archive(contract_id, onboarding_id, result, pdf):
             try:
                 if not default_storage.exists(path):
                     path = default_storage.save(path, ContentFile(pdf))
-            except OSError:
+            except integration_services.STORAGE_IO_ERRORS:
                 issue = "storage_failed"
                 path = ""
         else:

@@ -455,7 +455,7 @@ export function CertificateRecordsTab({
                     title: '状态',
                     width: 115,
                     render: (_, r) => {
-                      const meta = STATUS_META[r.status] ?? { label: r.status, color: 'default' };
+                      const meta = STATUS_META[r.status] ?? { label: '状态待识别', color: 'default' };
                       return <Tag color={meta.color}>{meta.label}</Tag>;
                     },
                   },
@@ -690,7 +690,7 @@ export function CertificateRecordsTab({
                     title: '结果',
                     width: 95,
                     render: (_, a) => {
-                      const meta = ATTEMPT_STATUS_META[a.status] ?? { label: a.status, color: 'default' };
+                      const meta = ATTEMPT_STATUS_META[a.status] ?? { label: '状态待识别', color: 'default' };
                       return <Tag color={meta.color}>{meta.label}</Tag>;
                     },
                   },

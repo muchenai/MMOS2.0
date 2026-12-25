@@ -21,6 +21,7 @@ from ninja.errors import HttpError
 
 from modules.audit import services as audit_services
 from modules.iam import services as iam
+from modules.integration import services as integration_services
 from modules.organization.models import Organization
 
 from ..models import SchoolDocumentRecord
@@ -420,7 +421,7 @@ def download_school_document_file(actor, doc_id: int, *, kind: str = "original")
         raise HttpError(404, "归档文件路径不合法")
     try:
         stream = default_storage.open(file_path, "rb")
-    except OSError:
+    except integration_services.STORAGE_IO_ERRORS:
         raise HttpError(404, "归档文件暂不可用") from None
 
     content_type = (

@@ -650,7 +650,7 @@ export function PayrollProfileDetailDrawer({
                             dataIndex: 'status',
                             width: 115,
                             render: (v: string) => {
-                              const meta = VERSION_STATUS_META[v] ?? { label: v, color: 'default' };
+                              const meta = VERSION_STATUS_META[v] ?? { label: '状态待识别', color: 'default' };
                               return <Tag color={meta.color}>{meta.label}</Tag>;
                             },
                           },
@@ -664,7 +664,7 @@ export function PayrollProfileDetailDrawer({
                             title: '发薪主体 / 线路',
                             key: 'entity',
                             width: 140,
-                            render: (_, row) => `${row.payroll_entity_name} · ${SALARY_LINE_LABELS[row.salary_line] ?? row.salary_line}`,
+                            render: (_, row) => `${row.payroll_entity_name} · ${SALARY_LINE_LABELS[row.salary_line] ?? '未知条线'}`,
                           },
                           {
                             title: '审批单号 / 说明',
@@ -859,7 +859,7 @@ export function PayrollProfileDetailDrawer({
                             dataIndex: 'status',
                             width: 110,
                             render: (v: string) => {
-                              const meta = SPECIAL_PLAN_STATUS_META[v] ?? { label: v, color: 'default' };
+                              const meta = SPECIAL_PLAN_STATUS_META[v] ?? { label: '状态待识别', color: 'default' };
                               return <Tag color={meta.color}>{meta.label}</Tag>;
                             },
                           },

@@ -709,7 +709,7 @@ export function ContractTemplatesTab({
               title: '状态',
               width: 100,
               render: (_, row) => {
-                const meta = STATUS_META[row.status] ?? { label: row.status, color: 'default' };
+                const meta = STATUS_META[row.status] ?? { label: '状态待识别', color: 'default' };
                 return <Tag color={meta.color}>{meta.label}</Tag>;
               },
             },

@@ -342,7 +342,7 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
             {
               title: '适用场景',
               width: 100,
-              render: (_, row) => SCENE_LABELS[row.scene] ?? row.scene,
+              render: (_, row) => SCENE_LABELS[row.scene] ?? '其他场景',
             },
             { title: '匹配条件摘要', dataIndex: 'condition_summary', width: 280, ellipsis: true },
             {
