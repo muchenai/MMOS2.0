@@ -683,6 +683,28 @@ export function LocalOnboardingPage({
   useClampPage(state.data?.total, page, 20, handleClampPage);
   const step = selected ? currentStep(selected) : undefined;
   const conditionItems = selected ? registrationConditions(selected) : [];
+  const closeModal = () => {
+    if (pendingId !== undefined) return;
+    setError("");
+    setRegistrationOpen(false);
+    setPreparationOpen(false);
+    setExitReason(undefined);
+    setIntakeOpen(false);
+    setRecruitmentReviewOpen(false);
+    setSelectedId(undefined);
+    if (initialId !== undefined) {
+      if (isExternalOnboardingOrigin(initialOrigin) && navigate) {
+        navigate(initialOrigin.path);
+      } else {
+        onCloseInitial?.();
+      }
+    }
+  };
+  const modalTitle = selected?.person_name
+    ? `入职办理 · ${selected.person_name}${selected.recruitment_number ? `（${selected.recruitment_number}）` : ""}`
+    : selected?.recruitment_number
+      ? `入职办理 · ${selected.recruitment_number}`
+      : "入职办理";
 
   return <EntityListPage title="入职清单" showHeader={false} className="erp-sticky-list" filters={<FilterPanel
     onClear={hasFilters ? resetFilters : undefined}>
@@ -778,41 +800,10 @@ export function LocalOnboardingPage({
           onClick={() => { setError(""); setSelectedId(row.id); }}>办理</Button> },
       ]} />
     {selectedId !== undefined && <Modal open centered width={760}
-      styles={{ body: { maxHeight: "72vh", overflowY: "auto" } }}
-      title={`入职办理 · ${selected?.person_name ? `${selected.person_name}（${selected.recruitment_number || selectedId}）` : (selected?.recruitment_number || selectedId)}`}
-      onCancel={() => {
-        if (pendingId !== undefined) return;
-        setError("");
-        setRegistrationOpen(false);
-        setPreparationOpen(false);
-        setExitReason(undefined);
-        setIntakeOpen(false);
-        setRecruitmentReviewOpen(false);
-        setSelectedId(undefined);
-        if (initialId !== undefined) {
-          if (isExternalOnboardingOrigin(initialOrigin) && navigate) {
-            navigate(initialOrigin.path);
-          } else {
-            onCloseInitial?.();
-          }
-        }
-      }}
-      centered
       styles={{ body: { maxHeight: "calc(100vh - 220px)", overflowY: "auto", paddingRight: 8, paddingBottom: 16 } }}
-      footer={<Button disabled={disabled} onClick={() => {
-        if (!disabled) {
-          setSelectedId(undefined);
-          setRegistrationOpen(false);
-          setPreparationOpen(false);
-          setRecruitmentReviewOpen(false);
-          setError("");
-          if (initialId !== undefined && returnOrigin && navigate) {
-            navigate(returnOrigin.path);
-          } else {
-            onCloseInitial?.();
-          }
-        }
-      }}>关闭</Button>}>
+      title={modalTitle}
+      onCancel={closeModal}
+      footer={preparationOpen ? null : <Button disabled={pendingId !== undefined} onClick={closeModal}>关闭</Button>}>
       {error && <Alert type="error" title={error} />}
       {readFailed && !refreshing && <Alert type="error" title={state.error ? "无法读取入职清单" : "当前记录不可用"}
         action={<Button onClick={state.error ? reloadList : fallbackSelected.reload}>重试读取</Button>} />}

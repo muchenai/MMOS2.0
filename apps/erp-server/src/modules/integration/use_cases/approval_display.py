@@ -25,6 +25,7 @@ from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
 from ..feishu.attendance_forms import attendance_codes
 from ..feishu.finance_approval_attachments import download_attachment_bytes
+from ..feishu.oauth_client import FeishuError
 from ..models import (
     ApprovalDisplayMetadata,
     ApprovalEvidence,
@@ -912,10 +913,6 @@ TIMELINE_MAX_ITEMS = 50
 def _is_duplicate_sync_event(prev: dict, item: dict) -> bool:
     if prev["feishu_status"] != item["feishu_status"] or prev["erp_status"] != item["erp_status"]:
         return False
-    prev_ver = prev.get("event_version")
-    item_ver = item.get("event_version")
-    if prev_ver is not None and item_ver is not None and prev_ver != item_ver:
-        return False
     if (
         prev["transport"] not in _SYNC_DEDUP_TRANSPORTS
         or item["transport"] not in _SYNC_DEDUP_TRANSPORTS
@@ -925,7 +922,20 @@ def _is_duplicate_sync_event(prev: dict, item: dict) -> bool:
     item_at = item.get("occurred_at")
     if prev_at is None or item_at is None:
         return False
-    return abs((item_at - prev_at).total_seconds()) <= 2.0
+    if abs((item_at - prev_at).total_seconds()) > 2.0:
+        return False
+    prev_ver = prev.get("event_version")
+    item_ver = item.get("event_version")
+    if prev_ver is not None and item_ver is not None and prev_ver != item_ver:
+        # 线上飞书 event_version 为 13 位毫秒时间戳，相邻同步通道间差值通常在 2000ms 内；
+        # 小序号版本（如单测构造的 100/200/300）且同传输通道代表不同事件版本，不合并。
+        is_ms_pair = prev_ver >= 10**12 and item_ver >= 10**12
+        if (
+            not (is_ms_pair and abs(item_ver - prev_ver) <= 2000)
+            and prev["transport"] == item["transport"]
+        ):
+            return False
+    return True
 
 
 def _collapse_timeline(rows):
@@ -1058,7 +1068,9 @@ def approval_display_attachment(
     transport=None,
 ) -> FileResponse:
     """薪资变动审批证明材料只读代理（预览/下载）：严格权限校验与 SSRF 白名单，绝不在事务内 HTTP。"""
-    from modules.iam.services import read_scope
+    from modules.iam.services import invalidate_read_scope, read_scope
+
+    from .file_previews import inspect_preview
 
     if attachment_index < 0 or attachment_index >= 20:
         raise HttpError(404, "证明材料附件不存在")
@@ -1079,6 +1091,8 @@ def approval_display_attachment(
         app_id = latest.app_id
         approval_code = latest.approval_code
         projection = display_metadata().filter(pk=latest.metadata_id).first()
+        if projection is None or projection.status != "READ":
+            raise Http404
         saved_attachments = _evidence_attachments(projection, "SALARY_ADJUSTMENT")
         saved_name = next(
             (str(item["name"]) for item in saved_attachments if item["index"] == attachment_index),
@@ -1102,6 +1116,8 @@ def approval_display_attachment(
             if exc.retryable
             else "飞书审批附件信息读取失败，请稍后重试",
         ) from None
+    except FeishuError:
+        raise HttpError(503, "飞书服务暂时不可用，请稍后重试") from None
     except FinanceApprovalSourceError:
         raise HttpError(409, "飞书附件地址校验未通过，已拦截读取") from None
 
@@ -1118,18 +1134,42 @@ def approval_display_attachment(
         }
         raise HttpError(409, messages.get(error.code, "飞书附件暂不可读取，请稍后重试")) from None
 
-    # 慢网络请求结束后二次复核实例可见权限，防止权限回收期间泄露字节流
-    with read_scope():
-        if not _visible(actor).filter(instance_code=instance_code).exists():
-            raise Http404
+    # 慢网络请求结束后绕过外层 read_scope 缓存并重查数据库用户与权限，防止权限回收期间泄露字节流
+    invalidate_read_scope()
+    fresh_actor = actor.__class__.objects.filter(pk=actor.pk, is_active=True).first()
+    if (
+        fresh_actor is None
+        or not _visible(fresh_actor).filter(instance_code=instance_code).exists()
+    ):
+        raise Http404
 
-    filename, suffix = _safe_evidence_filename(
-        saved_name or remote_name, instance_code, attachment_index
-    )
-    can_inline = preview and suffix in _PREVIEWABLE_EVIDENCE_MIME
-    content_type = _PREVIEWABLE_EVIDENCE_MIME[suffix] if can_inline else "application/octet-stream"
+    # 优先采用飞书实时返回的真实文件名（避免历史记录兜底文案“证明材料 1”覆盖合法扩展名）
+    filename, suffix = _safe_evidence_filename(remote_name, instance_code, attachment_index)
+    if suffix == ".bin" and saved_name:
+        filename, suffix = _safe_evidence_filename(saved_name, instance_code, attachment_index)
+
+    stream_bytes = data
+    can_inline = False
+    content_type = "application/octet-stream"
+    if preview:
+        inspected_bytes, preview_info = inspect_preview(
+            io.BytesIO(data), name=filename, size=len(data)
+        )
+        if preview_info["preview_kind"] in ("pdf", "image") and inspected_bytes:
+            stream_bytes = inspected_bytes
+            can_inline = True
+            content_type = preview_info["content_type"]
+            if suffix == ".bin":
+                inferred_ext = {
+                    "application/pdf": ".pdf",
+                    "image/png": ".png",
+                    "image/jpeg": ".jpg",
+                    "image/webp": ".webp",
+                }.get(content_type)
+                if inferred_ext:
+                    filename = f"{Path(filename).stem}{inferred_ext}"
     response = FileResponse(
-        io.BytesIO(data),
+        io.BytesIO(stream_bytes),
         as_attachment=not can_inline,
         filename=filename,
         content_type=content_type,

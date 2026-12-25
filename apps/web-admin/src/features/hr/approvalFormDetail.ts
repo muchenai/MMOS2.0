@@ -167,8 +167,11 @@ const fieldOrder = [
 export const formDetailLabel = (key: string) => fieldLabels[key] ?? key;
 
 export function formDuration(detail: ApprovalFormDetail): string | null {
-  const value = detail.duration;
+  const value = detail.duration?.trim();
   if (!value) return null;
+  if (/(小时|分钟|半天|天|h|hr|hrs|hour|hours|d|day|days)$/i.test(value)) {
+    return value;
+  }
   const unit = detail.duration_unit ? unitLabels[detail.duration_unit] ?? detail.duration_unit : '';
   return `${value}${unit}`;
 }

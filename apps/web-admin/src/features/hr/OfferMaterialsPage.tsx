@@ -236,7 +236,7 @@ function MaterialReview({
   return <>
     <FilterPanel onClear={hasFilters ? onClear : undefined}>
       <ControlledSearchInput
-        aria-label="搜索姓名、资料编号、招聘编号或员工编号"
+        aria-label="搜索姓名、招聘编号、员工编号或 Offer 来源"
         placeholder="姓名、招聘编号、员工编号或 Offer 来源"
         style={{ width: 296, maxWidth: "100%" }}
         value={search}
@@ -336,7 +336,7 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   </>;
   return <>
     {feedback && !items.some(row => row.id === feedback.id) && notice}
-    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1620 }}
+    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1680 }}
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[

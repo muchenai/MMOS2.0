@@ -1,6 +1,6 @@
 import { Component, useCallback, useState, type ReactNode } from 'react';
 import { ClampedCellText, DetailPageHeader } from '@mmos/ui';
-import { Alert, Table, Tabs, Typography } from 'antd';
+import { Alert, Spin, Table, Tabs, Typography } from 'antd';
 import { api, type Capabilities, type Schema } from '../projects/api';
 import { hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -31,7 +31,7 @@ import type { PersonAttendanceViewState } from './PersonAttendanceRecords';
 import { useReturnOrigin, type ReturnOrigin } from '../../shared/navigation/pilotNavigation';
 import { usePersistedEntityState } from '../../shared/navigation/usePersistedState';
 
-type SourceIdentitySubTab = 'recruitment' | 'feishu-source' | 'identity';
+type SourceIdentitySubTab = 'recruitment' | 'feishu-source' | 'identity' | 'onboarding-location';
 
 type PersonDetailViewState = {
   tab: string;
@@ -39,7 +39,7 @@ type PersonDetailViewState = {
   attendance?: PersonAttendanceViewState;
 };
 
-const SOURCE_IDENTITY_SUB_TABS = new Set<SourceIdentitySubTab>(['recruitment', 'feishu-source', 'identity']);
+const SOURCE_IDENTITY_SUB_TABS = new Set<SourceIdentitySubTab>(['recruitment', 'feishu-source', 'identity', 'onboarding-location']);
 const DEFAULT_PERSON_DETAIL_STATE: PersonDetailViewState = { tab: 'basic' };
 
 function normalizePersonDetailState(raw: unknown, fallback: PersonDetailViewState): PersonDetailViewState {
@@ -136,21 +136,33 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     [setViewState],
   );
   const backTarget = resolvePersonBackTarget(useReturnOrigin(`person:${id}`));
+  const keepingFeishuSourceDuringReload =
+    state.loading &&
+    hasCurrentPerson &&
+    selectedTab === 'source-identity' &&
+    viewState.sourceSubTab === 'feishu-source';
   const sourceIdentityItems = [
     ...(readOnboardingCases ? [{
       key: 'recruitment' as const,
       label: '招聘来源',
       children: <PersonRecruitmentPanel personId={id} source={source} navigate={navigate} canViewCandidates={readCandidates} />,
     }] : []),
-    ...(row?.feishu_source ? [{
+    ...(row?.feishu_source || keepingFeishuSourceDuringReload ? [{
       key: 'feishu-source' as const,
       label: '飞书来源',
-      children: <PersonFeishuSourcePanel personId={id} source={row.feishu_source} reload={state.reload} deny={state.deny} />,
+      children: row?.feishu_source
+        ? <PersonFeishuSourcePanel personId={id} source={row.feishu_source} reload={state.reload} deny={state.deny} />
+        : <Spin />,
     }] : []),
     ...(canReadLinks(capabilities) ? [{
       key: 'identity' as const,
       label: '身份与登录',
       children: <PersonIdentityPanel compact personId={id} capabilities={capabilities} onApplied={() => { state.reload(); setIdentityRevision(value => value + 1); }} />,
+    }] : []),
+    ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{
+      key: 'onboarding-location' as const,
+      label: '入职地点',
+      children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} navigate={navigate} />,
     }] : []),
   ];
   const firstSourceSubTab = sourceIdentityItems[0]?.key;
@@ -222,7 +234,6 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         navigate={navigate}
       />{capabilities.operations?.['payroll.view_housing_fund'] === true && <CoveragePersonPanel key={id} personId={id} />}</>,
     }] : []),
-    ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} navigate={navigate} /> }] : []),
     ...(history ? [{ key: 'assignments', label: '任职记录', children: <>
       <AssignmentHistory key={row?.assignment_version} personId={id} navigate={navigate} />
       <HistoricalAssignments personId={id} canImport={hasBusinessAccess(capabilities, 'hr.import_assignment_history')} onSaved={state.reload} />

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ObjectDetailPage } from '@mmos/ui';
 import { Alert, App, Button, Descriptions, Space, Table, Typography } from 'antd';
-import type { Capabilities, Schema } from '../projects/api';
+import { ApiError, type Capabilities, type Schema } from '../projects/api';
+import { saveBlob } from '../../shared/api/request';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { canOperate } from '../projects/permissions';
@@ -107,14 +108,20 @@ const TRANSPORT_PRIORITY: Record<string, number> = {
 
 function isDuplicateSyncEvent(prev: CollapsedTimelineEvent, item: Schema['ApprovalDisplayEvent']): boolean {
   if (prev.feishu_status !== item.feishu_status || prev.erp_status !== item.erp_status) return false;
-  if (prev.event_version != null && item.event_version != null && prev.event_version !== item.event_version) {
-    return false;
-  }
   if (!SYNC_DEDUP_TRANSPORTS.has(prev.transport) || !SYNC_DEDUP_TRANSPORTS.has(item.transport)) return false;
   if (!prev.occurred_at || !item.occurred_at) return false;
   const prevMs = Date.parse(prev.occurred_at);
   const itemMs = Date.parse(item.occurred_at);
-  return Number.isFinite(prevMs) && Number.isFinite(itemMs) && Math.abs(itemMs - prevMs) <= 2000;
+  if (!Number.isFinite(prevMs) || !Number.isFinite(itemMs) || Math.abs(itemMs - prevMs) > 2000) {
+    return false;
+  }
+  if (prev.event_version != null && item.event_version != null && prev.event_version !== item.event_version) {
+    const isMsPair = prev.event_version >= 1e12 && item.event_version >= 1e12;
+    if (!(isMsPair && Math.abs(item.event_version - prev.event_version) <= 2000)) {
+      if (prev.transport === item.transport) return false;
+    }
+  }
+  return true;
 }
 
 function collapseTimeline(events: Schema['ApprovalDisplayEvent'][]): CollapsedTimelineEvent[] {
@@ -177,8 +184,46 @@ function ExecutionDifference({ row }: { row: Schema['ApprovalDisplayDetail'] }) 
 
 export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { instanceCode: string; capabilities: Capabilities; navigate: (path: string) => void }) {
   const { message } = App.useApp();
+  const [attachmentLoadingKey, setAttachmentLoadingKey] = useState<string | null>(null);
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const rematch = useMutation(state.deny);
+  const openEvidenceAttachment = useCallback(
+    async (code: string, att: { index: number; name: string }, preview: boolean) => {
+      const actionKey = `${att.index}:${preview ? 'preview' : 'download'}`;
+      if (attachmentLoadingKey) return;
+      setAttachmentLoadingKey(actionKey);
+      try {
+        const { blob, headers, filename } = await hrApi.approvalAttachmentBlob(code, att.index, preview);
+        const resolvedName = filename || att.name;
+        const disposition = headers.get('content-disposition') ?? '';
+        const canOpenInline = preview && disposition.toLowerCase().includes('inline');
+        if (canOpenInline) {
+          const objectUrl = URL.createObjectURL(blob);
+          const opened = window.open(objectUrl, '_blank', 'noopener,noreferrer');
+          if (!opened) {
+            void message.warning?.('浏览器拦截了新窗口，已自动转为下载');
+            URL.revokeObjectURL(objectUrl);
+            saveBlob(blob, resolvedName);
+          } else {
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+          }
+        } else {
+          saveBlob(blob, resolvedName);
+        }
+      } catch (err) {
+        const errText =
+          err instanceof ApiError && err.message
+            ? err.message
+            : preview
+              ? '证明材料预览失败，请稍后重试'
+              : '证明材料下载失败，请稍后重试';
+        void message.error?.(errText);
+      } finally {
+        setAttachmentLoadingKey(null);
+      }
+    },
+    [attachmentLoadingKey, message],
+  );
   const row = state.data;
   useEffect(() => {
     if (!row) return;
@@ -353,46 +398,56 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
           { key: 'position', label: '目标职位', children: row.target.position_name ?? '未匹配' },
         ] : []),
       ]} />
-      {row.form_detail && <>
-        <Typography.Title level={2}>申请内容</Typography.Title>
-        <Descriptions bordered size="small" column={{ xs: 1, md: 2 }}
-          items={formDetailRows(row.form_detail).map(item => {
+      {(row.form_detail || (row.approval_type === 'SALARY_ADJUSTMENT' && (row.evidence_attachments?.length ?? 0) > 0)) && (() => {
+        const evidenceList = row.approval_type === 'SALARY_ADJUSTMENT' ? (row.evidence_attachments ?? []) : [];
+        const baseRows = row.form_detail ? formDetailRows(row.form_detail) : [];
+        const hasAttachmentRow = baseRows.some(item => item.key === 'attachment_count');
+        const renderEvidenceChildren = (fallbackText?: string) =>
+          evidenceList.length > 0 ? (
+            <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+              {evidenceList.map(att => {
+                const previewKey = `${att.index}:preview`;
+                const downloadKey = `${att.index}:download`;
+                return (
+                  <Space key={att.index} size={8} wrap>
+                    <span>{att.name}</span>
+                    <Button
+                      type="link"
+                      size="small"
+                      style={{ paddingInline: 0 }}
+                      loading={attachmentLoadingKey === previewKey}
+                      disabled={Boolean(attachmentLoadingKey) && attachmentLoadingKey !== previewKey}
+                      onClick={() => void openEvidenceAttachment(row.instance_code, att, true)}
+                    >
+                      预览
+                    </Button>
+                    <Button
+                      type="link"
+                      size="small"
+                      style={{ paddingInline: 0 }}
+                      loading={attachmentLoadingKey === downloadKey}
+                      disabled={Boolean(attachmentLoadingKey) && attachmentLoadingKey !== downloadKey}
+                      onClick={() => void openEvidenceAttachment(row.instance_code, att, false)}
+                    >
+                      下载
+                    </Button>
+                  </Space>
+                );
+              })}
+            </Space>
+          ) : (
+            <Typography.Text type="secondary">
+              {fallbackText ?? '0 个'}（暂不支持在线读取，请在飞书客户端查看）
+            </Typography.Text>
+          );
+        const detailItems = [
+          ...baseRows.map(item => {
             if (item.key === 'attachment_count' && row.approval_type === 'SALARY_ADJUSTMENT') {
-              const attachments = row.evidence_attachments ?? [];
               return {
                 key: item.key,
                 label: item.label,
                 span: { xs: 1, md: 2 },
-                children: attachments.length > 0 ? (
-                  <Space orientation="vertical" size={4} style={{ width: '100%' }}>
-                    {attachments.map(att => (
-                      <Space key={att.index} size={8} wrap>
-                        <span>{att.name}</span>
-                        <Button
-                          type="link"
-                          size="small"
-                          style={{ paddingInline: 0 }}
-                          href={hrApi.approvalAttachmentUrl(row.instance_code, att.index, true)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          预览
-                        </Button>
-                        <Button
-                          type="link"
-                          size="small"
-                          style={{ paddingInline: 0 }}
-                          href={hrApi.approvalAttachmentUrl(row.instance_code, att.index, false)}
-                          download={att.name}
-                        >
-                          下载
-                        </Button>
-                      </Space>
-                    ))}
-                  </Space>
-                ) : (
-                  <Typography.Text type="secondary">{item.value}（暂不支持在线读取，请在飞书客户端查看）</Typography.Text>
-                ),
+                children: renderEvidenceChildren(item.value),
               };
             }
             return {
@@ -403,8 +458,23 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
                 ? <span style={{ whiteSpace: 'pre-wrap' }}>{item.value}</span>
                 : item.value,
             };
-          })} />
-      </>}
+          }),
+          ...(!hasAttachmentRow && evidenceList.length > 0
+            ? [{
+                key: 'evidence_attachments',
+                label: '证明材料',
+                span: { xs: 1, md: 2 },
+                children: renderEvidenceChildren(),
+              }]
+            : []),
+        ];
+        return (
+          <>
+            <Typography.Title level={2}>申请内容</Typography.Title>
+            <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={detailItems} />
+          </>
+        );
+      })()}
       {row.unprocessed_reason && (isLifecycle || row.execution_error || row.metadata_status === 'NOT_READ') && (
         <Alert
           type={row.execution_error || row.metadata_status === 'FAILED' ? 'warning' : 'info'}

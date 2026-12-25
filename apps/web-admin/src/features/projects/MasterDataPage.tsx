@@ -814,7 +814,7 @@ function LoadedMasterDataPage({
     { title: "试用阶段", dataIndex: "probationStatus", width: 110, render: (value: Row["probationStatus"]) => <EnumTag domain="probation" value={value ?? "UNKNOWN"} /> },
     { title: "转正日期", dataIndex: "conversionDate", width: 124, render: (value: string | null | undefined) => value ?? "—" },
     { title: "入职日期", dataIndex: "hireDate", width: 124, render: (value: string | null | undefined) => value ?? "—" },
-    { title: "在岗时长", dataIndex: "onDutyDays", width: 112, render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
+    { title: "在岗时长", dataIndex: "onDutyDays", width: 116, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
     { title: "档案状态", dataIndex: "status", width: 112, render: (value: string) => <EnumTag domain="person" value={value} /> },
     { title: "操作", fixed: "right", width: legacyPeopleWrite ? 320 : 132, render: renderRowActions },
   ];
@@ -841,7 +841,7 @@ function LoadedMasterDataPage({
             { title: "试用阶段", dataIndex: "probationStatus", width: 108, render: (value: Row["probationStatus"]) => <EnumTag domain="probation" value={value ?? 'UNKNOWN'} /> },
             { title: "转正日期", dataIndex: "conversionDate", width: 120, render: (value: string | null | undefined) => value ?? '—' },
           ] : []),
-          { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", width: 196, render: (value: string | null | undefined) => value ?? "未分配" },
+          { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", width: 248, ellipsis: true, render: (value: string | null | undefined) => value ?? "未分配" },
           ...(standardPeople ? [{ title: "人员成本级别", width: 124, render: (_: unknown, row: Row) => row.monthlyCostLabel?.label || (row.monthlyCostLabel?.pending ? "待补标签" : "—") }] : []),
           { title: "工作地点", dataIndex: "workLocationName", width: 132, render: (value: string | null | undefined) => value ?? "未指定" },
           { title: "直属经理", dataIndex: "managerName", width: 116, render: (value: string | null | undefined) => value ?? "—" },

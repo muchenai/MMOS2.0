@@ -102,7 +102,7 @@ function PreparationForm({ onboardingId, current, busy, onSaved, onCancel, reloa
     </Form.Item>
     <Form.Item name="reason" label="保存原因"
       rules={[{ required: true, whitespace: true, message: "请填写保存原因" }]}>
-      <Input.TextArea maxLength={500} />
+      <Input.TextArea maxLength={500} placeholder="请填写本次人事办理信息修改或核对原因" />
     </Form.Item>
     <Space
       orientation="vertical"

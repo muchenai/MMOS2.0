@@ -97,7 +97,7 @@ it("supports search, Feishu status, and read status filter dropdowns", async () 
   ));
 
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "读取状态" }));
-  fireEvent.click(await screen.findByText("读取失败"));
+  fireEvent.click(await screen.findByText("读取失败", { selector: ".ant-select-item-option-content" }));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(
     "/api/v1/integrations/feishu/outing-approvals",
     expect.objectContaining({ params: { query: expect.objectContaining({ status: "FAILED", offset: 0 }) } }),

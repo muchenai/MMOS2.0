@@ -6,7 +6,10 @@
 - 解析失败或字段为空时安全跳过，不影响审批记录本体读取。
 """
 
+import csv
+import json
 import re
+from contextlib import suppress
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
@@ -101,14 +104,22 @@ def _extract_attachment_names(control) -> list[dict[str, object]]:
     ext_names: list[str] = []
     ext = control.get("ext")
     if isinstance(ext, str) and ext.strip():
-        try:
-            import json
-
-            parsed_ext = json.loads(ext)
-            if isinstance(parsed_ext, list):
-                ext_names = [str(x) if isinstance(x, str) else "" for x in parsed_ext]
-        except ValueError:
-            ext_names = [ext]
+        stripped_ext = ext.strip()
+        if stripped_ext.startswith("["):
+            try:
+                parsed_ext = json.loads(stripped_ext)
+                if isinstance(parsed_ext, list):
+                    ext_names = [str(x) if isinstance(x, str) else "" for x in parsed_ext]
+            except ValueError:
+                pass
+        if not ext_names:
+            with suppress(csv.Error, StopIteration):
+                ext_names = next(
+                    csv.reader([stripped_ext], quotechar="'", skipinitialspace=True, strict=True)
+                )
+        if not ext_names:
+            with suppress(csv.Error, StopIteration):
+                ext_names = next(csv.reader([stripped_ext], skipinitialspace=True))
     elif isinstance(ext, list):
         ext_names = [str(x) if isinstance(x, str) else "" for x in ext]
 

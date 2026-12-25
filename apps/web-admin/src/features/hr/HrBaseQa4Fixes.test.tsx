@@ -119,8 +119,11 @@ it('HR-11 & HR-17: ApprovalDetailPage renders salary evidence preview/download l
   const rows = formDetailRows({ duration: '2', duration_unit: 'HOUR', leave_type: '事假' });
   expect(rows.some(r => r.key === 'duration_unit')).toBe(false);
   expect(rows.find(r => r.key === 'duration')?.value).toBe('2小时');
+  expect(
+    formDetailRows({ duration: '2小时', duration_unit: 'HOUR' }).find(r => r.key === 'duration')?.value,
+  ).toBe('2小时');
 
-  get.mockResolvedValue(
+  get.mockResolvedValueOnce(
     ok({
       instance_code: 'sal-001',
       latest_event_id: 2,
@@ -145,7 +148,7 @@ it('HR-11 & HR-17: ApprovalDetailPage renders salary evidence preview/download l
       timeline: [
         {
           id: 1,
-          event_version: 1,
+          event_version: 1766649600100,
           feishu_status: 'APPROVED',
           erp_status: 'OBSERVED',
           transport: 'API_POLL',
@@ -155,7 +158,7 @@ it('HR-11 & HR-17: ApprovalDetailPage renders salary evidence preview/download l
         },
         {
           id: 2,
-          event_version: 1,
+          event_version: 1766649600950,
           feishu_status: 'APPROVED',
           erp_status: 'OBSERVED',
           transport: 'SDK_WEBSOCKET',
@@ -166,24 +169,56 @@ it('HR-11 & HR-17: ApprovalDetailPage renders salary evidence preview/download l
       ],
     }),
   );
-  render(
-    <AppProviders>
-      <ApprovalDetailPage instanceCode="sal-001" capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} />
-    </AppProviders>,
-  );
-  expect(await screen.findByText('调薪证明.pdf')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: '预览' })).toHaveAttribute(
-    'href',
-    '/api/v1/integrations/feishu/approvals/sal-001/attachments/0?preview=true',
-  );
-  expect(screen.getByRole('link', { name: '下载' })).toHaveAttribute(
-    'href',
-    '/api/v1/integrations/feishu/approvals/sal-001/attachments/0',
-  );
-  await waitFor(() => {
-    const timelineSection = screen.getByText('事件时间线').nextElementSibling as HTMLElement;
-    expect(timelineSection.querySelectorAll('tbody tr.ant-table-row')).toHaveLength(1);
-  });
+  get
+    .mockResolvedValueOnce({
+      error: { detail: '飞书附件已过期，请稍后重试' },
+      response: new Response(null, { status: 409 }),
+    })
+    .mockResolvedValueOnce({
+      data: new Blob(['%PDF-1.4']),
+      response: new Response(null, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': 'inline; filename="salary.pdf"',
+        },
+      }),
+    });
+  const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-pdf');
+  const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const openSpy = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+  try {
+    render(
+      <AppProviders>
+        <ApprovalDetailPage instanceCode="sal-001" capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} />
+      </AppProviders>,
+    );
+    expect(await screen.findByText('调薪证明.pdf')).toBeInTheDocument();
+    const previewBtn = screen.getByRole('button', { name: '预览' });
+    expect(screen.getByRole('button', { name: '下载' })).toBeInTheDocument();
+    fireEvent.click(previewBtn);
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(
+        '/api/v1/integrations/feishu/approvals/{instance_code}/attachments/{attachment_index}',
+        expect.objectContaining({
+          params: { path: { instance_code: 'sal-001', attachment_index: 0 }, query: { preview: true } },
+          parseAs: 'blob',
+        }),
+      ),
+    );
+    expect(await screen.findByText('飞书附件已过期，请稍后重试')).toBeInTheDocument();
+    await waitFor(() => expect(previewBtn).not.toHaveClass('ant-btn-loading'));
+    fireEvent.click(previewBtn);
+    await waitFor(() => expect(openSpy).toHaveBeenCalledWith('blob:mock-pdf', '_blank', 'noopener,noreferrer'));
+    await waitFor(() => {
+      const timelineSection = screen.getByText('事件时间线').nextElementSibling as HTMLElement;
+      expect(timelineSection.querySelectorAll('tbody tr.ant-table-row')).toHaveLength(1);
+    });
+  } finally {
+    createUrlSpy.mockRestore();
+    revokeUrlSpy.mockRestore();
+    openSpy.mockRestore();
+  }
 });
 
 it('HR-16: TrainingScopeDialog includes placeholder guidance on 核对依据', async () => {
@@ -196,7 +231,7 @@ it('HR-16: TrainingScopeDialog includes placeholder guidance on 核对依据', a
           source_record_id: 'rec-1',
           recruitment_number: 'RC-1',
           number_verified: true,
-          day_one_passed: null,
+          day_one_passed: false,
           day_one_outcome: null,
           day_two_outcome: null,
           onboarding_id: null,

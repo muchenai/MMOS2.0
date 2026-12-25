@@ -362,9 +362,9 @@ it('shows separate statuses, unknown metadata, server-wide counts and keyboard r
 });
 it('sends ISO reception days and clears previous rows on a permission denial', async () => {
   page('/hr-approvals/transfer'); await screen.findByRole('cell', { name: '仅展示' });
-  fillDateInput(screen.getByLabelText('接收日期起'), '2026-10-12');
+  fillDateInput(screen.getByPlaceholderText('接收日期起'), '2026-10-12');
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ received_from: '2026-10-12' }) } })));
-  fireEvent.click(within(screen.getByLabelText('接收日期起').closest('.ant-picker')!).getByRole('button', { name: /清除|Clear/ }));
+  fireEvent.click(within(screen.getByPlaceholderText('接收日期起').closest('.ant-picker')!).getByRole('button', { name: /清除|Clear/ }));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ received_from: undefined }) } })));
   get.mockResolvedValue({ error: { detail: 'revoked' }, response: new Response('', { status: 403 }) });
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
@@ -575,7 +575,12 @@ it('sends server search, inclusive end date and page offset rather than filterin
   page('/hr-approvals/transfer'); await screen.findByRole('cell', { name: '仅展示' });
   fireEvent.change(screen.getByLabelText('搜索审批'), { target: { value: 'E007' } });
   fireEvent.keyDown(screen.getByLabelText('搜索审批'), { key: 'Enter' });
-  fillDateInput(screen.getByLabelText('接收日期止'), '2026-10-13');
+  const endInput = screen.getByPlaceholderText('接收日期止');
+  fireEvent.mouseDown(endInput);
+  fireEvent.focus(endInput);
+  fireEvent.change(endInput, { target: { value: '2026-10-13' } });
+  fireEvent.keyDown(endInput, { key: 'Enter', code: 'Enter' });
+  fireEvent.blur(endInput);
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ q: 'E007', received_to: '2026-10-13', offset: 0, limit: 20 }) } })));
   await screen.findByRole('cell', { name: '仅展示' });
   fireEvent.click(screen.getByTitle('2'));
@@ -790,8 +795,8 @@ it.each(['probation', 'transfer', 'resignation'])('restores %s filters after rea
   fireEvent.click(await screen.findByText('已通过', { selector: '.ant-select-item-option-content' }));
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '系统同步状态' }));
   fireEvent.click(await screen.findByText('已接收', { selector: '.ant-select-item-option-content' }));
-  fillDateInput(screen.getByLabelText('接收日期起'), '2026-10-12');
-  fillDateInput(screen.getByLabelText('接收日期止'), '2026-10-13');
+  fillDateInput(screen.getByPlaceholderText('接收日期起'), '2026-10-12');
+  fillDateInput(screen.getByPlaceholderText('接收日期止'), '2026-10-13');
   fireEvent.click(await screen.findByTitle('2'));
   const query = { q: 'Synthetic employee', feishu_status: 'APPROVED', erp_status: 'RECEIVED', received_from: '2026-10-12', received_to: '2026-10-13', offset: 20, limit: 20 };
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ params: { query: expect.objectContaining(query) } })));
@@ -801,8 +806,8 @@ it.each(['probation', 'transfer', 'resignation'])('restores %s filters after rea
   view.rerender(rememberedPage(path));
   await screen.findByRole('cell', { name: '仅展示' });
   expect(screen.getByLabelText('搜索审批')).toHaveValue('Synthetic employee');
-  expect(screen.getByLabelText('接收日期起')).toHaveValue('2026-10-12');
-  expect(screen.getByLabelText('接收日期止')).toHaveValue('2026-10-13');
+  expect(screen.getByPlaceholderText('接收日期起')).toHaveValue('2026-10-12');
+  expect(screen.getByPlaceholderText('接收日期止')).toHaveValue('2026-10-13');
   expect(screen.getByTitle('2')).toHaveClass('ant-pagination-item-active');
   expect(screen.getByRole('combobox', { name: '飞书审批状态' }).closest('.ant-select')).toHaveTextContent('已通过');
   expect(screen.getByRole('combobox', { name: '系统同步状态' }).closest('.ant-select')).toHaveTextContent('已接收');
@@ -882,7 +887,9 @@ it('saves and registers the onboarding location with the displayed record versio
       ? [{ onboarding_id: 12, work_location_id: saved ? 3 : null, version: applied ? 2 : saved ? 1 : 0, applied_at: applied ? '2026-11-11T00:00:00Z' : null }]
       : path.endsWith('/work-locations')
         ? { items: [{ id: 3, name: '测试总部', selectable: true }] }
-        : { ...person, current_work_location: applied ? { id: 3, name: '测试总部', code: 'L3' } : null },
+        : path.includes('/person-links/')
+          ? identity
+          : { ...person, current_work_location: applied ? { id: 3, name: '测试总部', code: 'L3' } : null },
   ));
   put.mockImplementation(async () => {
     saved = true;
@@ -895,6 +902,7 @@ it('saves and registers the onboarding location with the displayed record versio
   page('/people/7', { ...capabilities, operations: {
     ...capabilities.operations, 'hr.edit_person': true, 'organization.view_work_locations': true,
   } });
+  fireEvent.click(await screen.findByRole('tab', { name: '来源与身份' }));
   fireEvent.click(await screen.findByRole('tab', { name: '入职地点' }));
   fireEvent.mouseDown(await screen.findByRole('combobox', { name: '入职记录 12 的工作地点' }));
   fireEvent.click(await screen.findByText('测试总部'));

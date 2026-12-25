@@ -142,14 +142,14 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
       {prepared && <AssignmentImpact impact={prepared.impact} />}
       {mutation.error && <Alert type="error" title={mutation.error.message} description="未确认成功。版本或预览已失效时，请关闭窗口重新读取；网络失败可使用原请求重试。" />}
     </Form>)}
-    {canHistory && (!history.data ? <ResourceState error={history.error} reload={history.reload} /> : <Table rowKey="assignment_id" style={{ marginTop: 24 }} dataSource={history.data.items} pagination={false} scroll={{ x: 1080 }}
+    {canHistory && (!history.data ? <ResourceState error={history.error} reload={history.reload} /> : <Table rowKey="assignment_id" style={{ marginTop: 24 }} dataSource={history.data.items} pagination={false} scroll={{ x: 1150 }}
       columns={[
         { title: "生效日期", dataIndex: "effective_from", width: 128, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => <span style={{ whiteSpace: "nowrap" }}>{value || "—"}</span> },
         { title: "结束日期", dataIndex: "effective_to", width: 128, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => <span style={{ whiteSpace: "nowrap" }}>{formatAssignmentEndDate(value ?? null)}</span> },
         { title: "公司", dataIndex: "company_name_snapshot", width: 150, ellipsis: true, render: snapshot },
         { title: "部门", dataIndex: "department_name_snapshot", width: 124, ellipsis: true, render: snapshot },
         { title: "职位", dataIndex: "position_name_snapshot", width: 124, ellipsis: true, render: snapshot },
-        { title: "主管", dataIndex: "manager_name_snapshot", width: 140, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: snapshot },
+        { title: "主管", dataIndex: "manager_name_snapshot", width: 140, ellipsis: true, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: snapshot },
         { title: "变更来源", dataIndex: "change_source", width: 128, render: formatChangeSource },
         { title: "原因", dataIndex: "change_reason", width: 220, render: (value: string | null | undefined) => <span style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{value || "—"}</span> },
       ]} />)}
