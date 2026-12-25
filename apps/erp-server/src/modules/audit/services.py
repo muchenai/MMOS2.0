@@ -1114,6 +1114,7 @@ BUSINESS_FIELDS["project_training"] = {
     "days",
     "version",
     "project_id",
+    "department_id",
     "candidate_id",
     "state",
     "assessed_day",
@@ -1123,7 +1124,13 @@ BUSINESS_FIELDS["project_training"] = {
     "remaining_count",
     "error_code",
 }
-BUSINESS_FIELDS["training_checkout"] = {"candidate_id", "project_id", "state", "version"}
+BUSINESS_FIELDS["training_checkout"] = {
+    "candidate_id",
+    "project_id",
+    "department_id",
+    "state",
+    "version",
+}
 BUSINESS_FIELDS["project_training_policy"] = {"days", "version", "project_id"}
 BUSINESS_FIELDS["candidate_training_writeback"] = {"candidate_id", "version", "state", "error_code"}
 BUSINESS_FIELDS["project_training_reminder"] = {"project_id", "remaining_count", "state"}

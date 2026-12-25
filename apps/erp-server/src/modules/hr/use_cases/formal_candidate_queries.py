@@ -399,7 +399,11 @@ def candidate_page(actor, *, query):
                 scope,
                 number_scope_digest=number_scope_digest,
                 subsidy=subsidies.get(candidate.pk),
-                configured_training_days=policy_days.get(candidate.training_project_id),
+                configured_training_days=(
+                    policy_days.get(candidate.training_project_id)
+                    if candidate.training_project_id
+                    else (3 if candidate.training_department_id else None)
+                ),
                 actor_perms=actor_perms,
                 project_training=project_trainings.get(candidate.pk),
                 project_training_loaded=True,
@@ -498,7 +502,11 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
         scope,
         number_scope_digest=integration_services.active_candidate_number_scope_digest(),
         subsidy=subsidies.get(candidate.pk),
-        configured_training_days=policy_days.get(candidate.training_project_id),
+        configured_training_days=(
+            policy_days.get(candidate.training_project_id)
+            if candidate.training_project_id
+            else (3 if candidate.training_department_id else None)
+        ),
         actor_perms=actor_perms,
         material_intake_id=intake_ids.get(candidate.pk),
         material_intake_loaded=True,

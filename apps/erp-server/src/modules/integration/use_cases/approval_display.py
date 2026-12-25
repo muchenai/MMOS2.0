@@ -49,6 +49,7 @@ EXECUTION_ERRORS = {
     "approval_target_mapping_changed": "审批目标映射已变更或停用，需要重新核验",
     "approval_retry_exhausted": "核验重试次数已用尽，请检查配置后重新核验",
     "approval_read_unavailable": "飞书读取暂不可用，请稍后重新核验",
+    "approval_read_rejected": "飞书审批读取被拒绝，请检查应用权限或审批状态后重新核验",
     "approval_read_not_configured": "飞书审批读取凭证未配置，请检查集成配置",
     "approval_detail_invalid": "飞书审批详情格式异常，需要人工核实",
     "approval_detail_not_current": "飞书审批状态正在同步更新，请稍后重新核验",
@@ -720,14 +721,61 @@ def approval_display_detail(actor, instance_code):
         return _approval_display_detail(actor, instance_code)
 
 
+TIMELINE_FETCH_LIMIT = 200
+TIMELINE_MAX_ITEMS = 50
+
+
+def _collapse_timeline(rows):
+    """合并连续纯轮询检查节点并限制详情时间线长度，避免历史脏数据卡死页面。"""
+    entries = []
+    for e in rows:
+        details = e.details if isinstance(e.details, dict) else {}
+        item = dict(
+            id=e.pk,
+            event_version=e.event_version,
+            feishu_status=e.approval_status,
+            erp_status=e.status,
+            transport=e.transport,
+            occurred_at=e.occurred_at,
+            received_at=e.created_at,
+            last_checked_at=details.get("last_checked_at"),
+            check_count=int(details.get("check_count") or 1),
+        )
+        if (
+            entries
+            and item["transport"] == "API_CONFIRMED"
+            and entries[-1]["transport"] == "API_CONFIRMED"
+            and entries[-1]["feishu_status"] == item["feishu_status"]
+            and entries[-1]["erp_status"] == item["erp_status"]
+        ):
+            prev = entries[-1]
+            prev["check_count"] += item["check_count"]
+            prev["last_checked_at"] = (
+                item["last_checked_at"]
+                or (item["occurred_at"].isoformat() if item["occurred_at"] else None)
+                or prev["last_checked_at"]
+            )
+            continue
+        entries.append(item)
+    if len(entries) > TIMELINE_MAX_ITEMS:
+        entries = [entries[0], *entries[-(TIMELINE_MAX_ITEMS - 1) :]]
+    return entries
+
+
 def _approval_display_detail(actor, instance_code):
     visible = _visible(actor).filter(instance_code=instance_code)
     read = {"visible": visible, "changes": _changes(actor, visible)}
-    rows = _with_erp_status(visible, read["changes"]).order_by("event_version", "pk")
-    timeline = list(rows)
-    if not timeline:
+    recent_desc = list(visible.order_by("-event_version", "-pk")[:TIMELINE_FETCH_LIMIT])
+    if not recent_desc:
         raise Http404
-    row = timeline[-1]
+    row = _with_erp_status(visible.filter(pk=recent_desc[0].pk), read["changes"]).first()
+    if row is None:
+        raise Http404
+    timeline_rows = list(reversed(recent_desc))
+    if len(recent_desc) == TIMELINE_FETCH_LIMIT:
+        first_row = visible.order_by("event_version", "pk").first()
+        if first_row is not None and first_row.pk != timeline_rows[0].pk:
+            timeline_rows.insert(0, first_row)
     result = _entries(actor, [row], read=read)[0]
     projection = (
         display_metadata()
@@ -774,28 +822,7 @@ def _approval_display_detail(actor, instance_code):
         unprocessed_reason=reason,
         execution_before=before,
         execution_after=after,
-        timeline=[
-            dict(
-                id=e.pk,
-                event_version=e.event_version,
-                feishu_status=e.approval_status,
-                erp_status=e.status,
-                transport=e.transport,
-                occurred_at=e.occurred_at,
-                received_at=e.created_at,
-                last_checked_at=(
-                    (e.details or {}).get("last_checked_at")
-                    if isinstance(e.details, dict)
-                    else None
-                ),
-                check_count=(
-                    int((e.details or {}).get("check_count") or 1)
-                    if isinstance(e.details, dict)
-                    else 1
-                ),
-            )
-            for e in timeline
-        ],
+        timeline=_collapse_timeline(timeline_rows),
     )
 
 

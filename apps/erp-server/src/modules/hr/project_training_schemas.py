@@ -39,7 +39,8 @@ class TrainingPolicyInput(StrictSchema):
 class ProjectTrainingOut(Schema):
     id: int
     version: int
-    project_id: int
+    project_id: int | None = None
+    department_id: int | None = None
     state: Literal["training", "passed", "eliminated"]
     locked_days: int
     started_on: date

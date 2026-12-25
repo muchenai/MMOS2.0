@@ -15,11 +15,17 @@ from ninja.errors import HttpError
 from modules.annotation.models import Project
 from modules.annotation.types import TERMINAL_PROJECT_STATUSES
 from modules.audit.services import record_business_operation
+from modules.organization import services as organization
+from modules.organization.models import Organization
 
 from ..models import Candidate, ProjectTrainingEnrollment, TrainingCheckout
 from .candidate_sample_supplement import lock_local_candidate_updates
 from .formal_candidate_intake import formal_training_scope_confirmed
-from .project_training_periods import locked_schedule, training_permission
+from .project_training_periods import (
+    locked_department_schedule,
+    locked_schedule,
+    training_permission,
+)
 
 BUSINESS_TZ = ZoneInfo("Asia/Shanghai")
 LOCATIONS = ("金山大厦4108", "线上培训", "成都太平洋职场", "渝中挑花职场")
@@ -114,14 +120,27 @@ def _match_issue(candidate):
         return "training_already_final"
     if candidate.training_checkouts.filter(match_state="matched").exists():
         return "candidate_already_checked_out"
-    if not candidate.training_project_id or not formal_training_scope_confirmed(candidate):
+    if not (
+        candidate.training_project_id or candidate.training_department_id
+    ) or not formal_training_scope_confirmed(candidate):
         return "training_scope_unverified"
-    if (
-        not Project.objects.filter(pk=candidate.training_project_id)
-        .exclude(status__in=TERMINAL_PROJECT_STATUSES)
-        .exists()
-    ):
-        return "project_unavailable"
+    if candidate.training_project_id:
+        if (
+            not Project.objects.filter(pk=candidate.training_project_id)
+            .exclude(status__in=TERMINAL_PROJECT_STATUSES)
+            .exists()
+        ):
+            return "project_unavailable"
+        return ""
+    if not Organization.objects.filter(
+        pk=candidate.training_department_id,
+        organization_type="DEPARTMENT",
+        status="ACTIVE",
+        deleted_at__isnull=True,
+        company__status="ACTIVE",
+        company__deleted_at__isnull=True,
+    ).exists():
+        return "department_unavailable"
     return ""
 
 
@@ -133,23 +152,56 @@ def _attach(checkout, candidate, *, actor=None, reason=""):
         checkout.match_issue = issue
         checkout.save(update_fields=["match_issue"])
         return False
-    # Serializes configuration changes with the lock point. The effective revision
-    # is still selected at the original submission instant when HR resolves later.
-    project = Project.objects.select_for_update().get(pk=candidate.training_project_id)
-    if project.status in TERMINAL_PROJECT_STATUSES:
-        checkout.match_issue = "project_unavailable"
-        checkout.save(update_fields=["match_issue"])
-        return False
-    if checkout.intention == "participate":
-        ProjectTrainingEnrollment.objects.create(
-            candidate=candidate,
-            checkout=checkout,
-            project_id=candidate.training_project_id,
-            **locked_schedule(candidate.training_project_id, checkout.submitted_at),
-        )
-        status = "培训中"
+    if candidate.training_project_id:
+        # Serializes configuration changes with the lock point. The effective revision
+        # is still selected at the original submission instant when HR resolves later.
+        project = Project.objects.select_for_update().get(pk=candidate.training_project_id)
+        if project.status in TERMINAL_PROJECT_STATUSES:
+            checkout.match_issue = "project_unavailable"
+            checkout.save(update_fields=["match_issue"])
+            return False
+        if checkout.intention == "participate":
+            ProjectTrainingEnrollment.objects.create(
+                candidate=candidate,
+                checkout=checkout,
+                project_id=candidate.training_project_id,
+                department=None,
+                **locked_schedule(candidate.training_project_id, checkout.submitted_at),
+            )
+            status = "培训中"
+        else:
+            status = "岗前培训中放弃"
     else:
-        status = "岗前培训中放弃"
+        organization.lock_structure_mutation()
+        department = (
+            Organization.objects.select_for_update(of=("self",))
+            .select_related("company")
+            .filter(pk=candidate.training_department_id)
+            .first()
+        )
+        if (
+            department is None
+            or department.organization_type != "DEPARTMENT"
+            or department.status != "ACTIVE"
+            or department.deleted_at is not None
+            or department.company is None
+            or department.company.status != "ACTIVE"
+            or department.company.deleted_at is not None
+        ):
+            checkout.match_issue = "department_unavailable"
+            checkout.save(update_fields=["match_issue"])
+            return False
+        if checkout.intention == "participate":
+            ProjectTrainingEnrollment.objects.create(
+                candidate=candidate,
+                checkout=checkout,
+                project=None,
+                department=department,
+                **locked_department_schedule(department, checkout.submitted_at),
+            )
+            status = "培训中"
+        else:
+            status = "岗前培训中放弃"
     checkout.candidate = candidate
     checkout.match_state = "matched"
     checkout.match_issue = ""
@@ -177,6 +229,7 @@ def _attach(checkout, candidate, *, actor=None, reason=""):
         after={
             "candidate_id": candidate.pk,
             "project_id": candidate.training_project_id,
+            "department_id": candidate.training_department_id,
             "state": "matched",
             "version": checkout.version,
         },

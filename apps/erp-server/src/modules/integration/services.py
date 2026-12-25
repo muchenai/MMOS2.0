@@ -611,6 +611,14 @@ def scan_approval_execution_instances(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def backfill_recent_approval_execution_instances(*args, **kwargs):
+    from .use_cases.approval_execution import (
+        backfill_recent_approval_execution_instances as execute,
+    )
+
+    return execute(*args, **kwargs)
+
+
 __all__ += [
     "verify_approval_execution_event",
     "verify_approval_execution_retry",
@@ -625,6 +633,7 @@ __all__ += [
     "execute_approval_execution_job",
     "recover_approval_execution_jobs",
     "scan_approval_execution_instances",
+    "backfill_recent_approval_execution_instances",
 ]
 
 

@@ -3,6 +3,17 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 
 export type TrainingRecord = LocalTrainingRow & Partial<Pick<CandidateDetail, "formal" | "has_onboarding" | "can_retry_training_link" | "training_flow" | "configured_training_days" | "project_training">>;
 
+export function needsTrainingScopeVerification(
+  row: Pick<LocalTrainingRow, "training_project_id" | "training_department_id"> & {
+    source_issues?: string[];
+  },
+): boolean {
+  return Boolean(
+    row.source_issues?.includes("training_scope_unverified") ||
+      (!row.training_project_id && !row.training_department_id),
+  );
+}
+
 export function candidateTrainingPhase(row: TrainingRecord) {
   if (row.training_flow === "project_v1") {
     if (!row.project_training) {

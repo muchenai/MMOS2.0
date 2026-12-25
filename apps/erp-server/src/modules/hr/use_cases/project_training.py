@@ -14,6 +14,8 @@ from modules.annotation.models import Project
 from modules.annotation.types import TERMINAL_PROJECT_STATUSES
 from modules.audit.services import record_business_operation
 from modules.iam import services as iam
+from modules.organization import services as organization
+from modules.organization.models import Organization
 from modules.payroll import services as payroll
 
 from ..models import (
@@ -28,8 +30,11 @@ from .candidate_sample_supplement import lock_local_candidate_updates
 from .candidate_training import _link_with_recovery, _reconcile_after_training
 from .project_training_periods import (
     assessable_candidates,
+    assessment_department_ids,
     assessment_project_ids,
     can_assess_candidate,
+    can_assess_department,
+    locked_department_schedule,
     locked_schedule,
     require_training_actor,
     training_workday_dates,
@@ -141,9 +146,14 @@ def training_projections(actor, candidates):
     show_money = can_view_amount(actor)
     review = training_permission(actor, "hr.review_training_checkout")
     projects = assessment_project_ids(actor)
+    departments = assessment_department_ids(actor)
     assessable = assessable_candidates(
         actor,
-        [(enrollment.project_id, enrollment.candidate_id) for enrollment in enrollments],
+        [
+            (enrollment.project_id, enrollment.candidate_id)
+            for enrollment in enrollments
+            if enrollment.project_id is not None
+        ],
         projects=projects,
     )
     now = timezone.now()
@@ -156,7 +166,12 @@ def training_projections(actor, candidates):
             else None
         )
         latest = latest_writebacks.get(enrollment.candidate_id)
-        may_assess = (enrollment.project_id, enrollment.candidate_id) in assessable
+        if enrollment.project_id is not None:
+            may_assess = (enrollment.project_id, enrollment.candidate_id) in assessable
+        else:
+            may_assess = can_assess_department(
+                actor, enrollment.department_id, departments=departments
+            )
         schedule_key = (enrollment.company_id, enrollment.started_on, enrollment.locked_days)
         if schedule_key not in schedule_cache:
             schedule_cache[schedule_key] = training_workday_dates(*schedule_key)
@@ -164,6 +179,7 @@ def training_projections(actor, candidates):
             "id": enrollment.pk,
             "version": enrollment.version,
             "project_id": enrollment.project_id,
+            "department_id": enrollment.department_id,
             "state": enrollment.state,
             "locked_days": enrollment.locked_days,
             "started_on": enrollment.started_on,
@@ -181,7 +197,10 @@ def training_projections(actor, candidates):
             "can_retry_writeback": bool(
                 latest and latest.state in {"blocked", "failed"} and (review or may_assess)
             ),
-            "can_repair_schedule": review and not enrollment.deadline_on,
+            "can_repair_schedule": bool(
+                (review or (enrollment.department_id is not None and may_assess))
+                and not enrollment.deadline_on
+            ),
         }
     return projections
 
@@ -195,6 +214,7 @@ def project_training_detail(actor, candidate_id):
     from .project_training_periods import current_policy_days_map, training_permission
 
     allowed_projects = assessment_project_ids(actor)
+    allowed_departments = assessment_department_ids(actor)
     candidate = (
         Candidate.objects.filter(pk=candidate_id)
         .exclude(formal_source__disposition="external")
@@ -206,9 +226,26 @@ def project_training_detail(actor, candidate_id):
     target_project_id = (
         enrollment.project_id if enrollment is not None else candidate.training_project_id
     )
-    if not target_project_id or not can_assess_candidate(
-        actor, candidate.pk, target_project_id, projects=allowed_projects
-    ):
+    target_department_id = (
+        enrollment.department_id if enrollment is not None else candidate.training_department_id
+    )
+    if target_project_id:
+        allowed = can_assess_candidate(
+            actor, candidate.pk, target_project_id, projects=allowed_projects
+        )
+        configured_days = current_policy_days_map([target_project_id])[target_project_id]
+        may_retry_owner = target_project_id in allowed_projects
+    elif target_department_id:
+        allowed = can_assess_department(
+            actor, target_department_id, departments=allowed_departments
+        )
+        configured_days = 3
+        may_retry_owner = target_department_id in allowed_departments
+    else:
+        allowed = False
+        configured_days = None
+        may_retry_owner = False
+    if not allowed:
         raise PermissionDenied
     checkout = (
         TrainingCheckout.objects.filter(candidate=candidate, match_state="matched")
@@ -228,14 +265,14 @@ def project_training_detail(actor, candidate_id):
         "name": details.get("name"),
         "first_day_status": details.get("first_day_status"),
         "candidate_status": _candidate_lifecycle_status(candidate, enrollment, checkout),
-        "configured_training_days": current_policy_days_map([target_project_id])[target_project_id],
+        "configured_training_days": configured_days,
         "project_training": projection,
         "writeback_state": latest_writeback.state if latest_writeback else None,
         "writeback_error": latest_writeback.error_code if latest_writeback else "",
         "can_retry_writeback": bool(
             latest_writeback
             and latest_writeback.state in {"blocked", "failed"}
-            and (review or target_project_id in allowed_projects)
+            and (review or may_retry_owner)
         ),
         "onboarding_id": result.get("onboarding_id")
         if permits_onboarding_action(actor, "hr.view_pendingonboarding")
@@ -454,7 +491,9 @@ def project_candidates(actor, project_id, *, q="", status="", page=1, page_size=
 
 def project_training_personnel_states(project_ids):
     enrollments = list(
-        ProjectTrainingEnrollment.objects.filter(project_id__in=project_ids).values_list(
+        ProjectTrainingEnrollment.objects.filter(
+            project_id__isnull=False, project_id__in=project_ids
+        ).values_list(
             "project_id",
             "candidate_id",
             "state",
@@ -516,18 +555,45 @@ def assess_project_training(
     if outcome not in {"passed", "eliminated"}:
         raise HttpError(422, "请选择通过或淘汰")
     allowed_projects = assessment_project_ids(actor)
+    allowed_departments = assessment_department_ids(actor)
     lock_local_candidate_updates()
     candidate = Candidate.objects.select_for_update().filter(pk=candidate_id).first()
     enrollment = (
         ProjectTrainingEnrollment.objects.select_for_update().filter(candidate=candidate).first()
     )
-    if enrollment is None or not can_assess_candidate(
-        actor, candidate_id, enrollment.project_id, projects=allowed_projects
-    ):
+    if enrollment is None:
         raise PermissionDenied
-    Project.objects.select_for_update().get(pk=enrollment.project_id)
-    if not can_assess_candidate(actor, candidate_id, enrollment.project_id):
-        raise PermissionDenied
+    if enrollment.project_id is not None:
+        if not can_assess_candidate(
+            actor, candidate_id, enrollment.project_id, projects=allowed_projects
+        ):
+            raise PermissionDenied
+        Project.objects.select_for_update().get(pk=enrollment.project_id)
+        if not can_assess_candidate(actor, candidate_id, enrollment.project_id):
+            raise PermissionDenied
+    else:
+        if not can_assess_department(
+            actor, enrollment.department_id, departments=allowed_departments
+        ):
+            raise PermissionDenied
+        organization.lock_structure_mutation()
+        department = (
+            Organization.objects.select_for_update(of=("self",))
+            .select_related("company")
+            .filter(pk=enrollment.department_id)
+            .first()
+        )
+        if (
+            department is None
+            or department.organization_type != "DEPARTMENT"
+            or department.status != "ACTIVE"
+            or department.deleted_at is not None
+            or department.company is None
+            or department.company.status != "ACTIVE"
+            or department.company.deleted_at is not None
+            or not can_assess_department(actor, department.pk)
+        ):
+            raise PermissionDenied
     if day is not None and (type(day) is not int or not 1 <= day <= enrollment.locked_days):
         raise HttpError(422, f"评定天数须在 1 至本次锁定的 {enrollment.locked_days} 天之间")
     if candidate.status != "ACTIVE" or candidate.details.get("training_terminated_at"):
@@ -616,7 +682,8 @@ def assess_project_training(
         values["source_subsidy_days"] = result["subsidy_days"]
     queue_training_writeback(candidate, values)
     resolve_training_handoffs(actor, candidate.pk)
-    reconcile_training_reminder(enrollment.project_id, enrollment.deadline_on, actor=actor)
+    if enrollment.project_id is not None:
+        reconcile_training_reminder(enrollment.project_id, enrollment.deadline_on, actor=actor)
     record_business_operation(
         actor=actor,
         action="project_training.assessed",
@@ -628,6 +695,7 @@ def assess_project_training(
             "version": enrollment.version,
             "candidate_id": candidate.pk,
             "project_id": enrollment.project_id,
+            "department_id": enrollment.department_id,
             "assessed_day": day,
             "onboarding_id": result.get("onboarding_id"),
             "subsidy_days": result.get("subsidy_days"),
@@ -641,7 +709,10 @@ def assess_project_training(
 def repair_training_schedule(actor, candidate_id):
     from .project_training_periods import training_permission
 
-    if not training_permission(actor, "hr.review_training_checkout"):
+    require_training_actor(actor)
+    has_review = training_permission(actor, "hr.review_training_checkout")
+    allowed_departments = set() if has_review else assessment_department_ids(actor)
+    if not has_review and not allowed_departments:
         raise PermissionDenied
     lock_local_candidate_updates()
     candidate = (
@@ -653,13 +724,31 @@ def repair_training_schedule(actor, candidate_id):
     if candidate is None:
         raise PermissionDenied
     enrollment = (
-        ProjectTrainingEnrollment.objects.select_for_update().filter(candidate=candidate).first()
+        ProjectTrainingEnrollment.objects.select_for_update(of=("self",))
+        .select_related("department")
+        .filter(candidate=candidate)
+        .first()
     )
     if enrollment is None:
+        if not has_review:
+            raise PermissionDenied
         raise HttpError(409, "该候选人尚未进入项目培训")
+    if not has_review:
+        if enrollment.department_id is None or not can_assess_department(
+            actor, enrollment.department_id, departments=allowed_departments
+        ):
+            raise PermissionDenied
+        organization.lock_structure_mutation()
+        if not can_assess_department(actor, enrollment.department_id):
+            raise PermissionDenied
     if enrollment.deadline_on:
         return training_projection(actor, candidate)
-    schedule = locked_schedule(enrollment.project_id, enrollment.checkout.submitted_at)
+    if enrollment.project_id is not None:
+        schedule = locked_schedule(enrollment.project_id, enrollment.checkout.submitted_at)
+    else:
+        schedule = locked_department_schedule(
+            enrollment.department, enrollment.checkout.submitted_at
+        )
     for key, value in schedule.items():
         setattr(enrollment, key, value)
     enrollment.version += 1
@@ -672,6 +761,7 @@ def repair_training_schedule(actor, candidate_id):
         after={
             "candidate_id": candidate.pk,
             "project_id": enrollment.project_id,
+            "department_id": enrollment.department_id,
             "version": enrollment.version,
             "state": enrollment.calendar_issue or "ready",
         },
@@ -698,8 +788,12 @@ def retry_training_writeback(actor, candidate_id):
     target_project_id = (
         enrollment.project_id if enrollment is not None else candidate.training_project_id
     )
+    target_department_id = (
+        enrollment.department_id if enrollment is not None else candidate.training_department_id
+    )
     if not (
         (target_project_id and can_assess_candidate(actor, candidate_id, target_project_id))
+        or (target_department_id and can_assess_department(actor, target_department_id))
         or training_permission(actor, "hr.review_training_checkout")
     ):
         raise PermissionDenied

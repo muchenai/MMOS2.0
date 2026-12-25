@@ -807,3 +807,52 @@ it("persists candidate filters and active tab across unmount, respects URL overr
   ));
   window.history.replaceState(null, "", "/");
 });
+
+it("shows 待核对归属 only when training scope is unverified or missing, and switches button to 修改培训归属 once bound", async () => {
+  const unboundRow = {
+    ...candidate,
+    id: 42,
+    name: "未绑归属甲",
+    can_assign_scope: true,
+    training_project_id: null,
+    training_department_id: null,
+    source_issues: ["training_scope_unverified"],
+  };
+  const boundRow = {
+    ...candidate,
+    id: 43,
+    name: "已绑部门乙",
+    can_assign_scope: true,
+    training_project_id: null,
+    training_department_id: 18,
+    training_department_name: "产研职能部",
+    source_issues: [],
+  };
+  api.candidatePage.mockResolvedValue({ total: 2, page: 1, page_size: 20, items: [unboundRow, boundRow] });
+  api.candidateDetail.mockImplementation((id: number) =>
+    Promise.resolve(
+      id === 42
+        ? { ...unboundRow, training_scope_version: "a".repeat(64) }
+        : { ...boundRow, training_scope_version: "b".repeat(64) },
+    ),
+  );
+
+  render(<FormalCandidatesPage syncPermissions={{ view: false, sync: false, supplement: false }} />);
+
+  const unboundAction = await screen.findByRole("button", { name: "办理 未绑归属甲" });
+  const boundAction = screen.getByRole("button", { name: "查看 已绑部门乙" });
+  expect(unboundAction.closest("td")).toHaveTextContent("待核对归属");
+  expect(boundAction.closest("td")).not.toHaveTextContent("待核对归属");
+
+  // Unbound detail shows warning and 「核对培训归属」
+  fireEvent.click(unboundAction);
+  expect(await screen.findByText(/待办理事项：待核对归属/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "核对培训归属" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Close|关闭/ }));
+
+  // Bound detail hides warning and shows 「修改培训归属」
+  fireEvent.click(boundAction);
+  expect(await screen.findByRole("button", { name: "修改培训归属" })).toBeInTheDocument();
+  expect(screen.queryByText(/待办理事项：.*待核对归属/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "核对培训归属" })).not.toBeInTheDocument();
+});

@@ -83710,6 +83710,17 @@
             ],
             "title": "Deadline On"
           },
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -83723,8 +83734,15 @@
             "type": "boolean"
           },
           "project_id": {
-            "title": "Project Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           },
           "schedule_dates": {
             "items": {
@@ -83793,7 +83811,6 @@
         "required": [
           "id",
           "version",
-          "project_id",
           "state",
           "locked_days",
           "started_on",

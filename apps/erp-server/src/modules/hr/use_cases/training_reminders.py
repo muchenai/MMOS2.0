@@ -47,6 +47,8 @@ def _enqueue_notice(pk):
 
 
 def reconcile_training_reminder(project_id, deadline, *, actor=None):
+    if project_id is None or deadline is None:
+        return
     reminder = (
         ProjectTrainingReminder.objects.select_for_update()
         .filter(project_id=project_id, deadline_on=deadline)
@@ -129,7 +131,9 @@ def schedule_training_operations(*, now=None):
         )
         if created:
             _enqueue_notice(notice.pk)
-    groups = ProjectTrainingEnrollment.objects.filter(state="training", deadline_on__lte=day)
+    groups = ProjectTrainingEnrollment.objects.filter(
+        state="training", project_id__isnull=False, deadline_on__lte=day
+    )
     if now.hour < 17:
         groups = groups.filter(deadline_on__lt=day)
     count = 0

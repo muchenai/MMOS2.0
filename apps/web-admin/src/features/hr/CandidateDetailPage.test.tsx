@@ -595,3 +595,23 @@ it("Wave 1 #8: renders onboarding material status without duplicated 资料 pref
     unmount();
   }
 });
+
+it("switches scope button to 修改培训归属 when department scope is already confirmed", async () => {
+  api.candidateDetail.mockResolvedValueOnce({
+    ...candidate,
+    can_assign_scope: true,
+    training_project_id: null,
+    training_department_id: 18,
+    training_department_name: "产研职能部",
+    source_issues: [],
+  });
+  render(
+    <AppProviders>
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <CandidateDetailPage id={42} navigate={vi.fn()} />
+      </ConfigProvider>
+    </AppProviders>,
+  );
+  expect(await screen.findByRole("button", { name: "修改培训归属" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "核对培训归属" })).not.toBeInTheDocument();
+});

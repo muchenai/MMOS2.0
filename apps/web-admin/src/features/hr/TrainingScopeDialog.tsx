@@ -2,9 +2,10 @@ import { useCallback, useState } from "react";
 import { Alert, Form, Input, Modal, Select } from "antd";
 import { useMutation, useResource } from "../projects/useResource";
 import { hrApi, type LocalTrainingRow, type TrainingScopeInput } from "./api";
+import { needsTrainingScopeVerification } from "./candidateSourceLabels";
 
 export function TrainingScopeDialog({ candidate, expectedVersion, close, saved }: {
-  candidate: LocalTrainingRow;
+  candidate: LocalTrainingRow & { source_issues?: string[] };
   expectedVersion?: string | null;
   close: () => void;
   saved: () => void;
@@ -21,7 +22,9 @@ export function TrainingScopeDialog({ candidate, expectedVersion, close, saved }
   const options = useResource(readOptions, { refreshOnPermissionsChanged: true });
   const save = useMutation(options.deny);
 
-  return <Modal open title="核对培训归属" okText="保存归属" confirmLoading={save.pending}
+  const scopeActionTitle = needsTrainingScopeVerification(candidate) ? "核对培训归属" : "修改培训归属";
+
+  return <Modal open title={scopeActionTitle} okText="保存归属" confirmLoading={save.pending}
     okButtonProps={{ disabled: target === undefined || !reason.trim() || Boolean(options.error) }}
     onCancel={() => { if (!save.pending) close(); }}
     onOk={() => {

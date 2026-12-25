@@ -18,6 +18,10 @@ from .oauth_client import TENANT_TOKEN_URL
 from .outing import OUTING_CODES, read_outing_form
 
 INSTANCE_URL = "https://open.feishu.cn/open-apis/approval/v4/instances/"
+# 飞书频控、临时 token 刷新与审批服务短暂繁忙错误码，按可重试异常处理。
+RETRYABLE_UPSTREAM_CODES = frozenset(
+    {99991400, 99991401, 99991403, 99991661, 99991663, 99991664, 99991668, 1390003}
+)
 
 
 class ApprovalReadError(ValueError):
@@ -94,16 +98,18 @@ class FeishuApprovalClient:
             body = response.json()
         except ValueError:
             raise ApprovalReadError() from None
+        upstream_code = body.get("code") if isinstance(body, dict) else None
+        if type(upstream_code) is int and upstream_code in RETRYABLE_UPSTREAM_CODES:
+            raise ApprovalReadError(
+                "approval_read_unavailable", retryable=True, upstream_code=upstream_code
+            )
         if (
             response.status_code != 200
             or not isinstance(body, dict)
-            or type(body.get("code")) is not int
-            or body["code"] != 0
+            or type(upstream_code) is not int
+            or upstream_code != 0
         ):
-            raise ApprovalReadError(
-                "approval_read_rejected",
-                upstream_code=body.get("code") if isinstance(body, dict) else None,
-            )
+            raise ApprovalReadError("approval_read_rejected", upstream_code=upstream_code)
         return body
 
     @sensitive_variables()

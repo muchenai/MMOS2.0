@@ -13,6 +13,7 @@ import {
   candidateTrainingPhase,
   candidateTrainingResult,
   formatSourceTime,
+  needsTrainingScopeVerification,
 } from "./candidateSourceLabels";
 import { useMutation, useResource } from "../projects/useResource";
 import { CandidateProfileGroups } from "./CandidateProfileGroups";
@@ -250,7 +251,7 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
     <>
       {candidate.can_assign_scope && (
         <Button disabled={busy} onClick={() => setAssignScope(true)}>
-          核对培训归属
+          {needsTrainingScopeVerification(candidate) ? "核对培训归属" : "修改培训归属"}
         </Button>
       )}
       {candidate.material_intake_id && (

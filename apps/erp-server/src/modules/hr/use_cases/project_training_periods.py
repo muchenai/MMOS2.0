@@ -60,6 +60,23 @@ def _hr_training_handoffs(actor):
     return OnboardingHandoff.objects.none()
 
 
+def _actor_may_assess_training(actor):
+    return (
+        training_permission(actor, "hr.assess_onboarding_candidates")
+        if iam.business_permissions_enabled()
+        else actor.has_perm("hr.change_candidate")
+    )
+
+
+def _actor_has_all_scope_assessment(actor):
+    from .onboarding_access import permits_onboarding_action
+
+    return permits_onboarding_action(actor, "hr.manage_candidate_training_scope") and (
+        not iam.business_permissions_enabled()
+        or permits_onboarding_action(actor, "hr.change_candidate")
+    )
+
+
 def assessment_project_ids(actor):
     from modules.annotation.services import member_project_ids
 
@@ -67,18 +84,8 @@ def assessment_project_ids(actor):
     if not settings.HR_ONBOARDING_ENABLED:
         return set()
     projects = set(member_project_ids(actor, "training_assess"))
-    pm_may_assess = (
-        training_permission(actor, "hr.assess_onboarding_candidates")
-        if iam.business_permissions_enabled()
-        else actor.has_perm("hr.change_candidate")
-    )
-    if pm_may_assess:
-        from .onboarding_access import permits_onboarding_action
-
-        if permits_onboarding_action(actor, "hr.manage_candidate_training_scope") and (
-            not iam.business_permissions_enabled()
-            or permits_onboarding_action(actor, "hr.change_candidate")
-        ):
+    if _actor_may_assess_training(actor):
+        if _actor_has_all_scope_assessment(actor):
             projects.update(
                 Project.objects.exclude(status__in=TERMINAL_PROJECT_STATUSES).values_list(
                     "pk", flat=True
@@ -123,8 +130,44 @@ def assessable_candidates(actor, candidates, *, projects):
 
 
 def can_assess_candidate(actor, candidate_id, project_id, *, projects=None):
+    if not project_id:
+        return False
     projects = assessment_project_ids(actor) if projects is None else projects
     return bool(assessable_candidates(actor, [(project_id, candidate_id)], projects=projects))
+
+
+def assessment_department_ids(actor):
+    from modules.organization.models import Organization
+
+    require_training_actor(actor)
+    if not settings.HR_ONBOARDING_ENABLED or not _actor_may_assess_training(actor):
+        return set()
+    active_departments = Organization.objects.filter(
+        organization_type="DEPARTMENT",
+        status="ACTIVE",
+        deleted_at__isnull=True,
+        company__status="ACTIVE",
+        company__deleted_at__isnull=True,
+    )
+    if _actor_has_all_scope_assessment(actor):
+        return set(active_departments.values_list("pk", flat=True))
+    active_ids = list(active_departments.values_list("pk", flat=True))
+    if not active_ids:
+        return set()
+    loaded = {row.pk: row for row in Organization.objects.all()}
+    if not any(row.manager_user_id == actor.pk for row in loaded.values()):
+        return set()
+    context = {"departments": loaded}
+    return {
+        pk for pk in active_ids if organization.is_department_manager(actor, pk, context=context)
+    }
+
+
+def can_assess_department(actor, department_id, *, departments=None):
+    if not department_id:
+        return False
+    departments = assessment_department_ids(actor) if departments is None else departments
+    return department_id in departments
 
 
 def policy_at(project_id, at):
@@ -242,12 +285,8 @@ def save_training_policy(actor, project_id, *, days, expected_version):
     return training_policy(actor, project_id)
 
 
-def locked_schedule(project_id, submitted_at):
-    """Read in bounded chunks, with no business ceiling on the configured period."""
-    revision = policy_at(project_id, submitted_at)
-    count = revision.days if revision else 3
+def _locked_calendar_schedule(*, revision, count, company_id, submitted_at):
     start = submitted_at.astimezone(timezone.get_default_timezone()).date()
-    company_id = organization.sole_calendar_company_id()
     result = {
         "policy_revision": revision,
         "locked_days": count,
@@ -274,6 +313,28 @@ def locked_schedule(project_id, submitted_at):
                 return {**result, "calendar_issue": "calendar_incomplete"}
             cursor += timedelta(days=1)
     return {**result, "calendar_issue": "calendar_incomplete"}
+
+
+def locked_schedule(project_id, submitted_at):
+    """Read in bounded chunks, with no business ceiling on the configured period."""
+    revision = policy_at(project_id, submitted_at)
+    count = revision.days if revision else 3
+    company_id = organization.sole_calendar_company_id()
+    return _locked_calendar_schedule(
+        revision=revision, count=count, company_id=company_id, submitted_at=submitted_at
+    )
+
+
+def locked_department_schedule(department, submitted_at):
+    """Lock default 3-workday department training period on the company calendar."""
+    company_id = (
+        department.company_id
+        if department is not None and department.company_id
+        else organization.sole_calendar_company_id()
+    )
+    return _locked_calendar_schedule(
+        revision=None, count=3, company_id=company_id, submitted_at=submitted_at
+    )
 
 
 def training_workday_dates(company_id, started_on, locked_days, *, limit=31):

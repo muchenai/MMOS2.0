@@ -685,6 +685,9 @@ CELERY_TASK_ROUTES = {
     "modules.hr.tasks.process_contract_dispatch_item_task": {
         "queue": "contract_signing",
     },
+    "modules.integration.tasks.backfill_recent_approval_execution_instances_task": {
+        "queue": "hr-approval-execution",
+    },
 }
 
 FADADA_ONBOARDING_PROVIDER_FACTORY = os.getenv("FADADA_ONBOARDING_PROVIDER_FACTORY", "")
@@ -871,4 +874,9 @@ CELERY_BEAT_SCHEDULE["recover-personnel-schedules"] = {
 CELERY_BEAT_SCHEDULE["scan-auto-person-links"] = {
     "task": "modules.integration.tasks.scan_auto_person_links_task",
     "schedule": float(FEISHU_PERSON_AUTO_LINK_INTERVAL_SECONDS),
+}
+CELERY_BEAT_SCHEDULE["backfill-recent-hr-approval-executions"] = {
+    "task": "modules.integration.tasks.backfill_recent_approval_execution_instances_task",
+    "schedule": 7200.0,
+    "options": {"queue": "hr-approval-execution"},
 }
