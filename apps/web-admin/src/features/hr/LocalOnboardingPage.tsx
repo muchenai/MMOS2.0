@@ -696,10 +696,10 @@ export function LocalOnboardingPage({
       onChange={value => setFilters(prev => ({ ...prev, contractFilter: value, page: 1 }))} />
     <Select allowClear aria-label="资料完整情况" placeholder="资料完整情况" style={{ width: 170 }}
       value={materialsFilter} onChange={value => setFilters(prev => ({ ...prev, materialsFilter: value, page: 1 }))} options={[
-        { label: "资料状态", options: materialStatuses.map(value => ({ value })) },
-        ...blockerGroups.slice(0, 2).map(group => ({
-          label: group.label, options: group.codes.map(value => ({ value, label: blockerLabels[value] })),
-        })),
+        ...materialStatuses.map(value => ({ value })),
+        ...blockerGroups.slice(0, 2).flatMap(group =>
+          group.codes.map(value => ({ value, label: blockerLabels[value] })),
+        ),
       ]} />
     <Select allowClear aria-label="需求项目" placeholder="需求项目" style={{ width: 160 }}
       value={projectFilter} options={projects.map(value => ({ value }))}
