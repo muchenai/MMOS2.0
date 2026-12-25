@@ -102,6 +102,31 @@ def work_type_text(value):
     return text(value)
 
 
+def display_text(value, limit=None):
+    """Readable source text for diagnostics only. Never raises and never decides identity."""
+    try:
+        # Read like sync first, so a shown employee number is the one sync saw.
+        shown = work_type_text(value)
+    except RowError:
+        shown = _loose_display_text(value)
+    return shown[:limit]
+
+
+def _loose_display_text(value):
+    if isinstance(value, Mapping):
+        # Base formula/lookup cells wrap results as {"type": n, "value": [...]};
+        # link cells carry "text" and person cells carry "name".
+        for key in ("value", "text", "name"):
+            if value.get(key) is not None:
+                return display_text(value[key])
+        return json.dumps(value, ensure_ascii=False, default=str)
+    if isinstance(value, (list, tuple)):
+        return "、".join(part for part in map(display_text, value) if part)
+    if isinstance(value, float):
+        return str(int(value)) if value.is_integer() else str(value)
+    return str(value)
+
+
 def trial_row_matches(project, row):
     return not is_trial_project(project) or is_trial_work(
         work_type_text(row.values.get("工作类型"))

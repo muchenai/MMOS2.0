@@ -12,7 +12,7 @@ import { ProjectAttendanceRows, ProjectOutputRows } from "./ProjectMetricTables"
 import { ProjectMetricSync } from "./ProjectMetricSync";
 import { useOutputPolling } from "../output/useOutputPolling";
 import { ProjectMetricDataIssues } from "./ProjectMetricDataIssues";
-import { numericIssueLabels } from "./metricDataIssueLabels";
+import { metricIssueLabel } from "./metricDataIssueLabels";
 import { ProjectPersonTypeIssues } from "./ProjectPersonTypeIssues";
 import { OutputSourceModal } from "../output/OutputSourceModal";
 
@@ -84,7 +84,7 @@ export function ProjectMetrics({ view, projectId, projectCode, projectName, init
       {output.warnings.includes("SUMMARY_MISMATCH") && <Alert type="warning" title="汇总与明细产量不一致；总量按源表去重汇总，内外部产量按人员明细。" />}
       {output.warnings.includes("UNKNOWN_PERSON_TYPE") && <Alert type="warning" showIcon title={`${output.unknown_type_rows ?? 0} 条明细涉及 ${output.unknown_type_people ?? 0} 位人员，内部／外部身份待核对。`}
         action={<Button onClick={() => setIssuesOpen(true)}>查看待核对明细</Button>} />}
-      {Boolean(output.data_issue_count) && <Alert type="warning" showIcon title={`存在 ${output.data_issue_count} 处数据异常`} description={output.data_issue_summary?.map(item => `${item.column}：${numericIssueLabels[item.reason] || item.reason}（${item.count} 条）`).join("；")} action={<Button onClick={() => setDataIssuesOpen(true)}>查看数据异常</Button>} />}
+      {Boolean(output.data_issue_count) && <Alert type="warning" showIcon title={`存在 ${output.data_issue_count} 处数据异常`} description={output.data_issue_summary?.map(item => `${item.column}：${metricIssueLabel(item.reason)}（${item.count} 条）`).join("；")} action={<Button onClick={() => setDataIssuesOpen(true)}>查看数据异常</Button>} />}
       {output.logical_source_id ? <ProjectOutputRows key={key + ":" + output.logical_source_id}
         output={output} projectId={projectId} source={output.logical_source_id} from={outputFrom} to={outputTo}
         confirmation={confirmation} onPending={() => setConfirmation("待确认")} scope={scope} refreshToken={refresh + ":" + output.last_sync_at} />
