@@ -1908,9 +1908,32 @@ def process_certificate_record_delivery(
         err_code = str(exc) or "bot_send_rejected"
         res_data = {"file_key": getattr(exc, "file_key", "") or ""}
         err_msg = f"飞书机器人推送明确失败（{err_code}），核对本人账号一致后可按原文件单条重试"
+    except Exception:
+        # 永久红线 4：未预期异常同样回执不明，严禁自动重试或卡死在推送中，统一转结果待查
+        logger.exception(
+            "Unexpected error during certificate Feishu bot delivery (record_id=%s, attempt_no=%s)",
+            record_id,
+            attempt.attempt_no,
+        )
+        final_status = CertificateRecord.Status.RESULT_PENDING
+        att_status = CertificateDeliveryAttempt.Status.RESULT_PENDING
+        err_code = "bot_delivery_unexpected_error"
+        res_data = {}
+        err_msg = (
+            "飞书机器人投递过程发生未预期异常，已转「结果待查」，请先核查原投递状态，严禁盲目重发"
+        )
 
-    # Step 5 (Short Atomic TX): 回写投递尝试与证明台账状态（绝不改写 EmploymentContract 签署状态）
+    # Step 5 (Short Atomic TX): 先落盘投递尝试与证明台账最终状态（不改写合同签署状态）
     now = timezone.now()
+    audit_action = (
+        "certificate_record.delivered"
+        if final_status == CertificateRecord.Status.SENT
+        else (
+            "certificate_record.delivery_result_pending"
+            if final_status == CertificateRecord.Status.RESULT_PENDING
+            else "certificate_record.delivery_failed"
+        )
+    )
     with transaction.atomic():
         locked = CertificateRecord.objects.select_for_update().get(pk=record_id)
         att_locked = CertificateDeliveryAttempt.objects.select_for_update().get(pk=attempt.pk)
@@ -1943,30 +1966,33 @@ def process_certificate_record_delivery(
         if locked.batch_id:
             _refresh_cert_batch_counts(locked.batch_id)
 
-        audit_action = (
-            "certificate_record.delivered"
-            if final_status == CertificateRecord.Status.SENT
-            else (
-                "certificate_record.delivery_result_pending"
-                if final_status == CertificateRecord.Status.RESULT_PENDING
-                else "certificate_record.delivery_failed"
-            )
-        )
+        audit_after = {
+            "person_id": locked.person_id,
+            "company_id": locked.company_id,
+            "certificate_type": locked.certificate_type,
+            "status": locked.status,
+            "attempt_no": att_locked.attempt_no,
+            "delivery_channel": "FEISHU_BOT",
+            "message_id": att_locked.feishu_message_id,
+            "error_code": err_code,
+        }
+
+    # 状态已安全提交；次级审计写入异常不得反向回滚已投递单据使其锁死在 SENDING
+    try:
         audit_services.record_business_operation(
             actor=actor,
             action=audit_action,
             object_type="certificate_record",
-            object_id=str(locked.pk),
-            after={
-                "person_id": locked.person_id,
-                "company_id": locked.company_id,
-                "certificate_type": locked.certificate_type,
-                "status": locked.status,
-                "attempt_no": att_locked.attempt_no,
-                "delivery_channel": "FEISHU_BOT",
-                "message_id": att_locked.feishu_message_id,
-                "error_code": err_code,
-            },
+            object_id=str(record_id),
+            after=audit_after,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to record certificate delivery audit log after state commit "
+            "(record_id=%s, status=%s, attempt_no=%s)",
+            record_id,
+            final_status,
+            attempt.attempt_no,
         )
 
     return {

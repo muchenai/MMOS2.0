@@ -2445,3 +2445,49 @@ def test_wp18_audit_r1_cross_person_renewal_auxiliary_and_terminal_conflict_guar
     assert c_revoked_state.details["terminal_result_conflict"] is True
     rn_term.refresh_from_db()
     assert rn_term.details["stage"] == "签署中"
+
+
+@pytest.mark.django_db
+def test_c31_10_fadada_validate_pdf_bytes_calls_real_validate_upload():
+    """C31-10: _validate_pdf_bytes must invoke real validate_upload with 1 positional arg."""
+    from modules.integration.use_cases.fadada_word_pdf import _validate_pdf_bytes
+
+    valid_pdf = _make_pdf_bytes(1)
+    assert _validate_pdf_bytes(valid_pdf) is True
+    assert _validate_pdf_bytes(b"not a pdf") is False
+    assert _validate_pdf_bytes(b"%PDF-1.4\ncorrupted-no-eof") is False
+    assert _validate_pdf_bytes(b"") is False
+
+
+@pytest.mark.django_db
+def test_c31_09_rollback_audit_actions_allowed_without_actor():
+    """C31-09: Async worker rollback audit actions accept actor=None via real audit service."""
+    from modules.audit import services as audit_services
+    from modules.audit.models import BusinessOperation
+
+    op_ret = audit_services.record_business_operation(
+        actor=None,
+        action="intern_retention_draft.rolled_back",
+        object_type="intern_retention_draft",
+        object_id="9001",
+        after={"person_id": 1, "status": "READY"},
+    )
+    op_pt = audit_services.record_business_operation(
+        actor=None,
+        action="part_time_exception.rolled_back",
+        object_type="part_time_exception_request",
+        object_id="9002",
+        after={"project_id": 2, "status": "APPROVED"},
+    )
+    assert BusinessOperation.objects.filter(
+        pk=op_ret.pk,
+        actor__isnull=True,
+        action="intern_retention_draft.rolled_back",
+        object_type="intern_retention_draft",
+    ).exists()
+    assert BusinessOperation.objects.filter(
+        pk=op_pt.pk,
+        actor__isnull=True,
+        action="part_time_exception.rolled_back",
+        object_type="part_time_exception_request",
+    ).exists()
