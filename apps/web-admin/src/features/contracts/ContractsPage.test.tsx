@@ -137,7 +137,11 @@ it('records a historical contract termination with its current revision and evid
   const form = within((await screen.findByText('补齐或更正历史合同', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!);
   expect(form.getByLabelText('合同编号')).toHaveValue('H-15');
   fireEvent.change(form.getByLabelText('合同类型'), { target: { value: '劳动合同' } });
-  fireEvent.change(form.getByLabelText('终止生效日（北京时间）'), { target: { value: '2026-11-20' } });
+  const termDateInput = form.getByLabelText('终止生效日（北京时间）');
+  fireEvent.mouseDown(termDateInput);
+  fireEvent.change(termDateInput, { target: { value: '2026-11-20' } });
+  fireEvent.keyDown(termDateInput, { key: 'Enter', code: 'Enter' });
+  fireEvent.blur(termDateInput);
   fireEvent.change(form.getByLabelText('更正依据'), { target: { value: '按原件复核' } });
   fireEvent.click(form.getByRole('button', { name: '保存更正' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/historical-contracts/{contract_id}/update', expect.objectContaining({
@@ -246,8 +250,16 @@ it('saves verified contract terms with the displayed revision', async () => {
   fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
   fireEvent.click(screen.getByRole('button', { name: '核对合同期限' }));
   const form = within((await screen.findByText('核对合同期限', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!);
-  fireEvent.change(form.getByLabelText('开始日期'), { target: { value: '2026-11-10' } });
-  fireEvent.change(form.getByLabelText('截止日期'), { target: { value: '2026-11-30' } });
+  const startsInput = form.getByLabelText('开始日期');
+  fireEvent.mouseDown(startsInput);
+  fireEvent.change(startsInput, { target: { value: '2026-11-10' } });
+  fireEvent.keyDown(startsInput, { key: 'Enter', code: 'Enter' });
+  fireEvent.blur(startsInput);
+  const endsInput = form.getByLabelText('截止日期');
+  fireEvent.mouseDown(endsInput);
+  fireEvent.change(endsInput, { target: { value: '2026-11-30' } });
+  fireEvent.keyDown(endsInput, { key: 'Enter', code: 'Enter' });
+  fireEvent.blur(endsInput);
   expect(form.getByRole('button', { name: '保存期限' })).toBeDisabled();
   fireEvent.change(form.getByLabelText('原件核对依据'), { target: { value: '已核对归档原件' } });
   fireEvent.click(form.getByRole('button', { name: '保存期限' }));

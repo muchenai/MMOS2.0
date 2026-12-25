@@ -1066,9 +1066,17 @@ def _run_libreoffice_convert(
             str(work_dir),
             str(input_path),
         ]
+        cache_dir = work_dir / "cache"
+        cache_dir.mkdir(parents=True, exist_ok=True)
         popen_kwargs: dict[str, Any] = {
             "stdout": subprocess.PIPE,
             "stderr": subprocess.PIPE,
+            "env": {
+                **os.environ,
+                "HOME": str(work_dir),
+                "XDG_CONFIG_HOME": str(profile_dir),
+                "XDG_CACHE_HOME": str(cache_dir),
+            },
         }
         if os.name != "nt":
             popen_kwargs["start_new_session"] = True
@@ -1486,7 +1494,7 @@ def inspect_certificate_docx(
 
     if invalid_custom_sources:
         errors.append(
-            f"非白名单自定义占位符无系统解析器，仅允许设为发单人工填写（manual）："
+            f"非白名单自定义占位符无系统解析器，仅允许设为发送前人工填写："
             f"{'、'.join(invalid_custom_sources[:5])}"
         )
 

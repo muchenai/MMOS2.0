@@ -1693,6 +1693,27 @@ def _can_backfill_historical(actor) -> bool:
 
 
 @sensitive_variables()
+def _normalize_backfill_signed_at(raw_value: Any) -> tuple[datetime | None, str | None]:
+    """规范化历史补录签署时间（在事务与 pending_reasons 校验前执行）。"""
+    tz_cn = ZoneInfo("Asia/Shanghai")
+    if raw_value is None:
+        return None, None
+    if isinstance(raw_value, datetime):
+        return (raw_value if raw_value.tzinfo else raw_value.replace(tzinfo=tz_cn)), None
+    if isinstance(raw_value, date):
+        return datetime.combine(raw_value, time.min, tzinfo=tz_cn), None
+    if isinstance(raw_value, str):
+        text = raw_value.strip()
+        if not text:
+            return None, None
+        try:
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError:
+            return None, "实际签署日期格式无效，请填写合法日期（YYYY-MM-DD 或 ISO 时间）"
+        return (parsed if parsed.tzinfo else parsed.replace(tzinfo=tz_cn)), None
+    return None, "实际签署日期格式无效，请填写合法日期（YYYY-MM-DD 或 ISO 时间）"
+
+
 def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[str, Any]:
     """批量补录历史主合同、无固定期限合同与纸质解除扫描件。
 
@@ -1823,10 +1844,27 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
             elif not affiliation:
                 affiliation = org.organization_name
 
+        # 先于 pending_reasons 与事务外完成 signed_at 规范化与格式校验
+        normalized_signed_at, signed_at_error = _normalize_backfill_signed_at(row.get("signed_at"))
+        if signed_at_error:
+            error_count += 1
+            results.append(
+                {
+                    "index": idx,
+                    "outcome": "error",
+                    "contract_id": None,
+                    "person_id": person.pk,
+                    "employee_no": person.employee_no or "",
+                    "pending_review": False,
+                    "message": signed_at_error,
+                }
+            )
+            continue
+
         # 评估是否缺失关键依据 -> 落库为 pending_review=True
         pending_reasons: list[str] = []
         replaces_id = row.get("replaces_contract_id")
-        if contract_category == "MAIN" and not row.get("signed_at"):
+        if contract_category == "MAIN" and normalized_signed_at is None:
             pending_reasons.append("缺少实际签署日期")
         if replaces_id is not None:
             rep_orig = EmploymentContract.objects.filter(pk=replaces_id, status="ACTIVE").first()
@@ -1936,26 +1974,7 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
                 if dup_locked is not None:
                     dup_locked_hit = dup_locked
                 else:
-                    signed_at = row.get("signed_at")
-                    if isinstance(signed_at, date) and not isinstance(signed_at, datetime):
-                        signed_at = datetime.combine(
-                            signed_at,
-                            time.min,
-                            tzinfo=ZoneInfo("Asia/Shanghai"),
-                        )
-                    elif isinstance(signed_at, str) and signed_at.strip():
-                        try:
-                            parsed_signed = datetime.fromisoformat(
-                                signed_at.strip().replace("Z", "+00:00")
-                            )
-                            signed_at = (
-                                parsed_signed
-                                if parsed_signed.tzinfo
-                                else parsed_signed.replace(tzinfo=ZoneInfo("Asia/Shanghai"))
-                            )
-                        except ValueError:
-                            signed_at = None
-                    signing_status = "signed" if signed_at else "unknown"
+                    signing_status = "signed" if normalized_signed_at else "unknown"
                     backfill_terms: dict[str, Any] = {
                         "term_type": term_type,
                         "starts_on": starts_on.isoformat() if starts_on else None,
@@ -1976,7 +1995,9 @@ def batch_backfill_historical_contracts(actor, payload: dict[str, Any]) -> dict[
                         "contract_type": contract_type,
                         "contract_number": contract_number,
                         "contract_form": str(row.get("contract_form") or "纸质扫描件").strip(),
-                        "signed_at": signed_at.isoformat() if signed_at else None,
+                        "signed_at": normalized_signed_at.isoformat()
+                        if normalized_signed_at
+                        else None,
                         "signing_status": signing_status,
                         "replaces_contract_id": replaces_id,
                         "terminates_contract_id": terminates_id,

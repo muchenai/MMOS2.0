@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Checkbox, Drawer, Form, Input, Modal, Pagination, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Checkbox, DatePicker, Drawer, Form, Input, Modal, Pagination, Select, Space, Table, Tag, Typography } from "antd";
+import dayjs, { type Dayjs } from "dayjs";
 import { ClampedCellText } from "@mmos/ui";
 import { createUuid } from "../../shared/api/idempotencyKey";
 import { FileUploadButton } from "../../shared/components/FileUploadButton";
@@ -270,7 +271,17 @@ function HistoricalContractStateDialog({ action, close, saved }: {
   </Modal>;
 }
 
-type Values = Omit<HistoricalContractDraft, "request_key"> & { termination_effective_on?: string };
+type DateInputValue = Dayjs | string | null | undefined;
+type Values = Omit<HistoricalContractDraft, "request_key" | "starts_on" | "ends_on"> & {
+  starts_on?: DateInputValue;
+  ends_on?: DateInputValue;
+  termination_effective_on?: DateInputValue;
+};
+
+function formatDateInput(value: DateInputValue): string | null {
+  if (!value) return null;
+  return dayjs.isDayjs(value) ? value.format("YYYY-MM-DD") : value;
+}
 
 function HistoricalContractForm({ close, saved, editing }: {
   close: () => void; saved: () => void; editing?: HistoricalContractRow;
@@ -352,14 +363,14 @@ function HistoricalContractForm({ close, saved, editing }: {
       replaces_contract_id: values.replaces_contract_id ?? null,
       terminates_contract_id: values.terminates_contract_id ?? null,
       term_type: values.term_type ?? null,
-      starts_on: values.starts_on || null,
-      ends_on: termType === "open_ended" ? null : values.ends_on || null,
+      starts_on: formatDateInput(values.starts_on),
+      ends_on: termType === "open_ended" ? null : formatDateInput(values.ends_on),
       signed_at: signedAt,
       reason: values.reason,
     };
     void saving.run(() => editing
       ? hrApi.updateHistoricalContract(editing.id, {
-        ...fields, expected_revision: editing.revision ?? 0, termination_effective_on: values.termination_effective_on || undefined,
+        ...fields, expected_revision: editing.revision ?? 0, termination_effective_on: formatDateInput(values.termination_effective_on) || undefined,
       }, file)
       : hrApi.addHistoricalContract({ ...fields, person_id: values.person_id, request_key: requestKey }, file), saved);
   }
@@ -376,9 +387,15 @@ function HistoricalContractForm({ close, saved, editing }: {
         contract_category: (editing.contract_category || undefined) as Values["contract_category"],
         replaces_contract_id: editing.replaces_contract_id ?? undefined,
         terminates_contract_id: editing.terminates_contract_id ?? undefined,
-        term_type: editing.execution.term_type, starts_on: editing.execution.starts_on ?? "",
-        ends_on: editing.contractual_ends_on ?? editing.execution.ends_on ?? "", signed_at: initialSignedTime,
-        termination_effective_on: editing.execution.termination_effective_on ?? "",
+        term_type: editing.execution.term_type,
+        starts_on: editing.execution.starts_on ? dayjs(editing.execution.starts_on) : null,
+        ends_on: (editing.contractual_ends_on ?? editing.execution.ends_on)
+          ? dayjs(editing.contractual_ends_on ?? editing.execution.ends_on)
+          : null,
+        signed_at: initialSignedTime,
+        termination_effective_on: editing.execution.termination_effective_on
+          ? dayjs(editing.execution.termination_effective_on)
+          : null,
       }}>
       {editing ? <Form.Item label="关联人员">{editing.person_name}</Form.Item> : <Form.Item label="关联人员" name="person_id" rules={[{ required: true, message: "请选择人员" }]}>
         <Select aria-label="关联人员" showSearch={{ filterOption: false, onSearch: setSearch }}
@@ -451,14 +468,20 @@ function HistoricalContractForm({ close, saved, editing }: {
         ]} />
       </Form.Item>
       <Space wrap>
-        <Form.Item label="开始日期" name="starts_on"><Input type="date" /></Form.Item>
-        {termType !== "open_ended" && <Form.Item label="截止日期" name="ends_on"><Input type="date" /></Form.Item>}
+        <Form.Item label="开始日期" name="starts_on">
+          <DatePicker format="YYYY-MM-DD" placeholder="选择开始日期" />
+        </Form.Item>
+        {termType !== "open_ended" && (
+          <Form.Item label="截止日期" name="ends_on">
+            <DatePicker format="YYYY-MM-DD" placeholder="选择截止日期" />
+          </Form.Item>
+        )}
       </Space>
       <Form.Item label="实际签署时间（北京时间）" name="signed_at"><Input type="datetime-local" disabled={editing?.provider_managed} /></Form.Item>
       {editing && <Form.Item label="终止生效日（北京时间）" name="termination_effective_on"
         extra="依据已确认材料填写，此日开始结束执行。"
         rules={editing.execution.termination_effective_on ? [{ required: true, message: "请填写已登记的终止生效日" }] : undefined}>
-        <Input type="date" disabled={editing.provider_managed} />
+        <DatePicker style={{ width: "100%" }} format="YYYY-MM-DD" placeholder="选择终止生效日" disabled={editing.provider_managed} />
       </Form.Item>}
       {(!editing || editing.can_replace_original) && <Form.Item label="合同原件（PDF）" extra={editing?.has_original ? "选择新文件后，原件的历史版本会保留。" : undefined}>
         <FileUploadButton

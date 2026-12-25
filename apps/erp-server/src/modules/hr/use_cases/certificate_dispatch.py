@@ -1107,7 +1107,7 @@ def preview_certificate_batch_pdf(
     except ContractRenderError as exc:
         status_code = 503 if exc.code == "PREVIEW_BUSY" else 422
         raise HttpError(status_code, exc.message) from None
-    except OSError:
+    except integration_services.STORAGE_IO_ERRORS:
         raise HttpError(422, "证明模板或预盖章底板读取失败") from None
 
     fingerprint = preflight["preflight_fingerprint"]
@@ -1685,7 +1685,7 @@ def process_certificate_record_delivery(
         try:
             with default_storage.open(pdf_path, "rb") as fh:
                 pdf_bytes = fh.read()
-        except OSError:
+        except integration_services.STORAGE_IO_ERRORS:
             pdf_bytes = None
 
     if retry_of_attempt_id is not None:
@@ -1734,7 +1734,7 @@ def process_certificate_record_delivery(
             try:
                 with default_storage.open(rec.template_version.source_file_path, "rb") as fh:
                     tpl_bytes = fh.read()
-            except OSError:
+            except integration_services.STORAGE_IO_ERRORS:
                 return _mark_needs_review_if_mutable(
                     "证明模板 Word 底稿读取失败，可能为文件不存在或存储暂不可用，请核对后重试",
                     "TEMPLATE_READ_FAILED",
@@ -1742,7 +1742,7 @@ def process_certificate_record_delivery(
             try:
                 with default_storage.open(fresh_bp.file_path, "rb") as fh:
                     bp_bytes = fh.read()
-            except OSError:
+            except integration_services.STORAGE_IO_ERRORS:
                 return _mark_needs_review_if_mutable(
                     "预盖章底板文件读取失败，可能为文件不存在或存储暂不可用，请核对后重试",
                     "BASEPLATE_READ_FAILED",
@@ -1761,7 +1761,7 @@ def process_certificate_record_delivery(
                 f"证明 PDF 生成失败：{exc.message}",
                 exc.code,
             )
-        except OSError:
+        except integration_services.STORAGE_IO_ERRORS:
             return _mark_needs_review_if_mutable(
                 "证明 PDF 写入暂不可用，请核对渲染服务与存储后重试",
                 "RENDER_STORAGE_IO_FAILED",
@@ -2147,7 +2147,7 @@ def download_certificate_record_pdf(actor, record_id: int) -> FileResponse:
         raise HttpError(404, "成品证明文件路径无效")
     try:
         stream = default_storage.open(rec.pdf_file_path, "rb")
-    except OSError:
+    except integration_services.STORAGE_IO_ERRORS:
         raise HttpError(404, "成品证明文件暂不可用") from None
 
     fname = integration_services.format_certificate_delivery_filename(

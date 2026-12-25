@@ -455,10 +455,16 @@ export function ContractSpecialScenariosTab({
         }),
       res => {
         setBfResult(res);
-        bfForm.resetFields();
-        setBfPdfFile(null);
-        setBfPdfInputKey(k => k + 1);
-        setBfContracts([]);
+        if (
+          res.error_count === 0 ||
+          res.bound_count > 0 ||
+          res.pending_review_count > 0
+        ) {
+          bfForm.resetFields();
+          setBfPdfFile(null);
+          setBfPdfInputKey(k => k + 1);
+          setBfContracts([]);
+        }
         const summaryText = `补录完成：绑定 ${res.bound_count}、待核对 ${res.pending_review_count}、去重 ${res.duplicate_count}、异常 ${res.error_count}`;
         if (res.error_count === 0) {
           message.success(summaryText);

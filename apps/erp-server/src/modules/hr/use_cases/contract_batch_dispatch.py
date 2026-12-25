@@ -1472,8 +1472,11 @@ def preview_contract_batch_pdf(
     if version is None:
         raise HttpError(404, "样例人员对应的合同模板版本不存在")
 
-    with default_storage.open(version.source_file_path, "rb") as fh:
-        source_bytes = fh.read()
+    try:
+        with default_storage.open(version.source_file_path, "rb") as fh:
+            source_bytes = fh.read()
+    except integration_services.STORAGE_IO_ERRORS:
+        raise HttpError(404, "合同模板 Word 底稿暂不可用，请检查模板配置") from None
     try:
         filled_docx = render_docx_bytes(source_bytes, target["resolved_fields"])
         pdf_bytes, page_count, _ = convert_docx_to_pdf(filled_docx, converter=converter)
@@ -2755,7 +2758,7 @@ def process_contract_dispatch_item(
             try:
                 with default_storage.open(version.source_file_path, "rb") as fh:
                     source_bytes = fh.read()
-            except OSError:
+            except integration_services.STORAGE_IO_ERRORS:
                 _mark_item_failed(
                     item.pk,
                     contract.pk,
@@ -2794,7 +2797,7 @@ def process_contract_dispatch_item(
                 error_message=exc.message,
             )
             return {"status": "failed", "error_code": exc.code}
-        except OSError:
+        except integration_services.STORAGE_IO_ERRORS:
             _mark_item_failed(
                 item.pk,
                 contract.pk,

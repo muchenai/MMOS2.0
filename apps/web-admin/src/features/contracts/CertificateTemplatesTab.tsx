@@ -161,6 +161,8 @@ export function CertificateTemplatesTab({
   const [wizardBaseplateId, setWizardBaseplateId] = useState<number | undefined>();
   const [wizardPreviewUrl, setWizardPreviewUrl] = useState<string | null>(null);
   const [wizardPreviewPages, setWizardPreviewPages] = useState(0);
+  const [wizardPreviewBaseplateApplied, setWizardPreviewBaseplateApplied] = useState(false);
+  const [wizardPreviewBaseplateSource, setWizardPreviewBaseplateSource] = useState('NONE');
   const [wizardForm] = Form.useForm();
   const wizardMut = useMutation();
   const wizardCompanyId = Form.useWatch('company_id', wizardForm);
@@ -284,8 +286,22 @@ export function CertificateTemplatesTab({
     if (wizardPreviewUrl) URL.revokeObjectURL(wizardPreviewUrl);
     setWizardPreviewUrl(null);
     setWizardPreviewPages(0);
+    setWizardPreviewBaseplateApplied(false);
+    setWizardPreviewBaseplateSource('NONE');
     setWizardPreviewPending(false);
     setWizardPreviewError(null);
+  }
+
+  function openBaseplateModal(companyId?: number) {
+    bpForm.resetFields();
+    bpForm.setFieldsValue({
+      ...(companyId !== undefined ? { company_id: companyId } : {}),
+      auto_approve: true,
+    });
+    setBpFile(null);
+    setBpInputKey(k => k + 1);
+    bpCreateMut.reset();
+    setBpModalOpen(true);
   }
 
   function closeWizard() {
@@ -414,6 +430,8 @@ export function CertificateTemplatesTab({
       }
       setWizardPreviewUrl(url);
       setWizardPreviewPages(res.pages);
+      setWizardPreviewBaseplateApplied(res.baseplateApplied);
+      setWizardPreviewBaseplateSource(res.baseplateSource);
     } catch (err) {
       if (isAbortError(err, controller.signal) || wizardPreviewReqRef.current !== reqId) return;
       setWizardPreviewError(err instanceof Error ? err : new Error('试填预览生成失败'));
@@ -610,7 +628,6 @@ export function CertificateTemplatesTab({
     setPreviewModal(null);
     setPreviewPending(false);
     setPreviewError(null);
-    previewAbortRef.current = null;
   }
 
   const wizardCompanyBaseplates = useMemo(() => {
@@ -660,14 +677,7 @@ export function CertificateTemplatesTab({
             <Button
               size="small"
               type="primary"
-              onClick={() => {
-                bpForm.resetFields();
-                bpForm.setFieldsValue({ auto_approve: true });
-                setBpFile(null);
-                setBpInputKey(k => k + 1);
-                bpCreateMut.reset();
-                setBpModalOpen(true);
-              }}
+              onClick={() => openBaseplateModal()}
             >
               上传预盖章底板
             </Button>
@@ -1112,8 +1122,9 @@ export function CertificateTemplatesTab({
                     size="small"
                     style={{ padding: 0, marginLeft: 8 }}
                     onClick={() => {
-                      setWizardOpen(false);
-                      setBpModalOpen(true);
+                      const companyId = wizardDetail?.template.company_id;
+                      closeWizard();
+                      openBaseplateModal(companyId);
                     }}
                   >
                     去上传底板
@@ -1147,15 +1158,23 @@ export function CertificateTemplatesTab({
               showIcon
               title="试填预览仅用于核对排版与预盖章底板位置，绝不会向任何员工推送飞书消息。"
             />
-            <Space>
+            <Space wrap>
               <Button
                 loading={wizardPreviewPending}
                 onClick={() => void handleWizardPreviewPdf()}
               >
-                生成试填预览 PDF（叠加预盖章底板）
+                {wizardBaseplateId || wizardDetail.template.baseplate_id
+                  ? '生成试填预览 PDF（叠加预盖章底板）'
+                  : '生成正文试填预览 PDF'}
               </Button>
               {wizardPreviewUrl && (
-                <Tag color="green">{`预览已生成（共 ${wizardPreviewPages} 页）`}</Tag>
+                <Tag color={wizardPreviewBaseplateApplied ? 'green' : 'gold'}>
+                  {wizardPreviewBaseplateApplied
+                    ? wizardPreviewBaseplateSource === 'TEMPLATE'
+                      ? `预览已生成（共 ${wizardPreviewPages} 页，已沿用模板预盖章底板）`
+                      : `预览已生成（共 ${wizardPreviewPages} 页，已叠加本版预盖章底板）`
+                    : `正文预览已生成（共 ${wizardPreviewPages} 页，未叠加预盖章底板）`}
+                </Tag>
               )}
             </Space>
             {wizardPreviewError && (
@@ -1252,8 +1271,7 @@ export function CertificateTemplatesTab({
       {/* 模板详情与可视化字段映射配置抽屉 */}
       <Drawer
         open={detailId !== null}
-        size="large"
-        width={980}
+        size={980}
         title={
           detailState.data ? `证明模板详情：${detailState.data.template.name}` : '证明模板详情'
         }

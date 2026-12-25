@@ -291,8 +291,7 @@ export function ContractDispatchBatchesTab({
       <Drawer
         open={detailBatchId !== null}
         title={detailBatchId ? `批量发合同明细 · 批次 #${detailBatchId}` : '批次明细'}
-        size="large"
-        width={1100}
+        size={1100}
         onClose={() => {
           retryItemMut.reset();
           rollbackSourceMut.reset();

@@ -186,25 +186,6 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
           }}
           columns={[
             { title: '签约公司', dataIndex: 'company_name', width: 210, fixed: 'left' },
-            { title: '法大大企业实名认证编号', dataIndex: 'fadada_corp_open_id', width: 210 },
-            { title: '默认公章 ID', dataIndex: 'default_seal_id', width: 150 },
-            {
-              title: '骑缝章 ID',
-              width: 150,
-              render: (_, row) => row.cross_page_seal_id || '复用默认公章',
-            },
-            {
-              title: '自动盖章授权',
-              width: 115,
-              render: (_, row) =>
-                row.silent_sign_enabled ? (
-                  <Tag color="success">已开通</Tag>
-                ) : (
-                  <Tag color="warning">未开通</Tag>
-                ),
-            },
-            { title: '法定代表人', dataIndex: 'legal_representative', width: 110, render: v => v || '—' },
-            { title: '注册地址', dataIndex: 'registered_address', width: 220, render: v => v || '—' },
             {
               title: '启用状态',
               width: 145,
@@ -216,6 +197,16 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
                   {row.dispatch_ready && <Tag color="blue">可发单</Tag>}
                 </div>
               ),
+            },
+            {
+              title: '自动盖章授权',
+              width: 115,
+              render: (_, row) =>
+                row.silent_sign_enabled ? (
+                  <Tag color="success">已开通</Tag>
+                ) : (
+                  <Tag color="warning">未开通</Tag>
+                ),
             },
             {
               title: '接口测试状态',
@@ -232,6 +223,26 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
                   </Space>
                 );
               },
+            },
+            {
+              title: '法大大企业实名认证编号',
+              dataIndex: 'fadada_corp_open_id',
+              width: 170,
+              ellipsis: true,
+            },
+            { title: '默认公章 ID', dataIndex: 'default_seal_id', width: 150 },
+            {
+              title: '骑缝章 ID',
+              width: 150,
+              render: (_, row) => row.cross_page_seal_id || '复用默认公章',
+            },
+            { title: '法定代表人', dataIndex: 'legal_representative', width: 110, render: v => v || '—' },
+            {
+              title: '注册地址',
+              dataIndex: 'registered_address',
+              width: 170,
+              ellipsis: true,
+              render: v => v || '—',
             },
             ...(canManage
               ? [

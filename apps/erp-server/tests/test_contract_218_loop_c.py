@@ -1440,10 +1440,73 @@ def test_tc23_historical_backfill_date_only_signed_at_uses_beijing_day(loop_c_en
     assert response.status_code == 200
     contract = EmploymentContract.objects.get(pk=response.json()["results"][0]["contract_id"])
     assert contract.details["signing_status"] == "signed"
-    assert contract.details["signed_at"] in {
-        "2026-12-24T00:00:00+08:00",
-        "2026-12-24T00:00:00",
-    }
+    assert contract.details["signed_at"] == "2026-12-24T00:00:00+08:00"
+
+    # Direct service-layer checks for naive datetime, whitespace-only, and invalid signed_at
+    from datetime import datetime
+
+    from modules.hr.use_cases import contract_scenarios
+
+    svc_res = contract_scenarios.batch_backfill_historical_contracts(
+        loop_c_env["hr_user"],
+        {
+            "items": [
+                {
+                    "request_key": "backfill-signed-naive-dt-1",
+                    "employee_no": person.employee_no,
+                    "company_id": loop_c_env["comp_a"].pk,
+                    "contract_category": "MAIN",
+                    "contract_type": "劳动合同",
+                    "term_type": "fixed",
+                    "starts_on": date(2026, 2, 1),
+                    "ends_on": date(2028, 2, 1),
+                    "signed_at": datetime(2026, 12, 24, 9, 30),
+                    "reason": "naive datetime 补时区测试",
+                },
+                {
+                    "request_key": "backfill-signed-blank-1",
+                    "employee_no": person.employee_no,
+                    "company_id": loop_c_env["comp_a"].pk,
+                    "contract_category": "MAIN",
+                    "contract_type": "劳动合同",
+                    "term_type": "fixed",
+                    "starts_on": date(2026, 3, 1),
+                    "ends_on": date(2028, 3, 1),
+                    "signed_at": "   ",
+                    "reason": "空白签署日期测试",
+                },
+                {
+                    "request_key": "backfill-signed-invalid-1",
+                    "employee_no": person.employee_no,
+                    "company_id": loop_c_env["comp_a"].pk,
+                    "contract_category": "MAIN",
+                    "contract_type": "劳动合同",
+                    "term_type": "fixed",
+                    "starts_on": date(2026, 4, 1),
+                    "ends_on": date(2028, 4, 1),
+                    "signed_at": "2026-13-45",
+                    "reason": "非法签署日期测试",
+                },
+            ]
+        },
+    )
+    naive_item, blank_item, invalid_item = svc_res["results"]
+
+    assert naive_item["outcome"] == "bound"
+    naive_contract = EmploymentContract.objects.get(pk=naive_item["contract_id"])
+    assert naive_contract.details["signing_status"] == "signed"
+    assert naive_contract.details["signed_at"] == "2026-12-24T09:30:00+08:00"
+
+    assert blank_item["outcome"] == "pending_review"
+    assert blank_item["pending_review"] is True
+    blank_contract = EmploymentContract.objects.get(pk=blank_item["contract_id"])
+    assert blank_contract.details["signing_status"] == "unknown"
+    assert blank_contract.details["signed_at"] is None
+    assert "缺少实际签署日期" in blank_contract.details["pending_review_reason"]
+
+    assert invalid_item["outcome"] == "error"
+    assert invalid_item["contract_id"] is None
+    assert "实际签署日期格式无效" in invalid_item["message"]
 
 
 def test_tc23_historical_backfill_and_missing_main_contracts(loop_c_env, client):

@@ -12,7 +12,10 @@ from django.core.files.base import File
 from django.core.files.storage import FileSystemStorage, Storage
 from django.utils.deconstruct import deconstructible
 from tos.enum import HttpMethodType
-from tos.exceptions import TosServerError
+from tos.exceptions import TosError, TosServerError
+
+# 统一存储读写异常元组，覆盖本地 FileSystemStorage 与 TOS 异常。
+STORAGE_IO_ERRORS: tuple[type[Exception], ...] = (OSError, TosError)
 
 
 def validate_storage_key(name: str) -> None:

@@ -183,6 +183,7 @@ export function OnboardingContracts({
   return <EntityListPage title="人员合同管理" description="本地入职合同" showHeader={false} className="erp-sticky-list"
     filters={<FilterPanel onClear={hasFilters ? resetView : undefined}>
       <Input aria-label="搜索姓名、招聘编号或签署任务编号" placeholder="姓名 / 招聘编号 / 任务编号" allowClear value={search}
+        style={{ width: 220 }}
         onChange={event => setView(prev => ({ ...prev, search: event.target.value, page: 1 }))} />
       <Select aria-label="筛选合同类型" placeholder="合同类型" allowClear value={contractType}
         style={{ width: 150 }} onChange={value => setView(prev => ({ ...prev, contractType: value, page: 1 }))}

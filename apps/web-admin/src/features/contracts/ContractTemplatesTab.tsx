@@ -983,8 +983,7 @@ export function ContractTemplatesTab({
       <Drawer
         open={detailId !== null}
         title={detailState.data ? `合同模板详情：${detailState.data.name}` : '合同模板详情'}
-        size="large"
-        width={980}
+        size={980}
         onClose={() => {
           saveMut.reset();
           setDetailMappingsDraft(null);

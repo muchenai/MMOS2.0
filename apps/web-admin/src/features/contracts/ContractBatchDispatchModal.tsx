@@ -153,8 +153,10 @@ function ContractBatchDispatchModalBody({
   const [skipBlocked, setSkipBlocked] = useState(false);
   const [checkedRowKeys, setCheckedRowKeys] = useState<string[]>([]);
   const [preflight, setPreflight] = useState<ContractBatchPreflightOut | null>(null);
-  const preflightMut = useMutation();
+  const preflightAbortRef = useRef<AbortController | null>(null);
   const preflightReqIdRef = useRef(0);
+  const [preflightPending, setPreflightPending] = useState(false);
+  const [preflightError, setPreflightError] = useState<Error | null>(null);
   const [preflightSnapshot, setPreflightSnapshot] = useState<string>('');
 
   // Bulk same-value modal
@@ -189,8 +191,10 @@ function ContractBatchDispatchModalBody({
   // Step 5: result
   const [batchResult, setBatchResult] = useState<ContractDispatchBatchDetail | null>(null);
   const [copyingContractId, setCopyingContractId] = useState<number | null>(null);
+  const [retryingItemId, setRetryingItemId] = useState<number | null>(null);
   const refreshBatchMut = useMutation();
   const signingUrlMut = useMutation();
+  const retryItemMut = useMutation();
 
   const clearPreviewBlob = useCallback(() => {
     previewAbortRef.current?.abort();
@@ -207,6 +211,9 @@ function ContractBatchDispatchModalBody({
 
   useEffect(() => {
     return () => {
+      preflightReqIdRef.current += 1;
+      preflightAbortRef.current?.abort();
+      previewReqIdRef.current += 1;
       previewAbortRef.current?.abort();
     };
   }, []);
@@ -250,6 +257,9 @@ function ContractBatchDispatchModalBody({
       nextTplOverrides = templateOverrideByKey,
       onDone?: (res: ContractBatchPreflightOut) => void,
     ) => {
+      preflightAbortRef.current?.abort();
+      const controller = new AbortController();
+      preflightAbortRef.current = controller;
       const reqId = ++preflightReqIdRef.current;
       const snapshot = JSON.stringify({
         overrides: nextOverrides,
@@ -257,22 +267,29 @@ function ContractBatchDispatchModalBody({
       });
       clearPreviewBlob();
       setIdempotencyKey(makeIdempotencyKey());
-      await preflightMut.run(
-        () =>
-          contractDispatchApi.preflight({
+      setPreflightError(null);
+      setPreflightPending(true);
+      try {
+        const res = await contractDispatchApi.preflight(
+          {
             entry_source: entrySource,
             selection_mode: selectionMode,
             default_template_id: selectionMode === 'UNIFIED_TEMPLATE' ? defaultTemplateId : null,
             items: buildItemsPayload(nextOverrides, nextTplOverrides),
-          }),
-        res => {
-          if (preflightReqIdRef.current !== reqId) return;
-          setPreflight(res);
-          setPreflightSnapshot(snapshot);
-          setOverridesDirty(false);
-          onDone?.(res);
-        },
-      );
+          },
+          controller.signal,
+        );
+        if (preflightReqIdRef.current !== reqId || controller.signal.aborted) return;
+        setPreflight(res);
+        setPreflightSnapshot(snapshot);
+        setOverridesDirty(false);
+        setPreflightPending(false);
+        onDone?.(res);
+      } catch (err) {
+        if (controller.signal.aborted || preflightReqIdRef.current !== reqId) return;
+        setPreflightError(err instanceof Error ? err : new Error('预检核对失败，请稍后重试'));
+        setPreflightPending(false);
+      }
     },
     [
       entrySource,
@@ -282,7 +299,6 @@ function ContractBatchDispatchModalBody({
       overridesByKey,
       templateOverrideByKey,
       clearPreviewBlob,
-      preflightMut,
     ],
   );
 
@@ -679,6 +695,22 @@ function ContractBatchDispatchModalBody({
     }
   }
 
+  async function handleRetryBatchItem(itemId: number) {
+    if (!batchResult) return;
+    setRetryingItemId(itemId);
+    try {
+      await retryItemMut.run(
+        () => contractDispatchApi.retryBatchItem(batchResult.id, itemId),
+        async () => {
+          message.success('已重新提交发送，正在刷新进度');
+          await handleRefreshResult();
+        },
+      );
+    } finally {
+      setRetryingItemId(prev => (prev === itemId ? null : prev));
+    }
+  }
+
   // Dynamic columns for Step 3 table
   const step3Columns = useMemo<ColumnsType<ContractBatchPreflightItem>>(() => {
     const base: ColumnsType<ContractBatchPreflightItem> = [
@@ -930,8 +962,8 @@ function ContractBatchDispatchModalBody({
               <Alert type="error" showIcon title={searchState.error.message} />
             )}
 
-            {preflightMut.error && (
-              <Alert type="error" showIcon title={preflightMut.error.message} />
+            {preflightError && (
+              <Alert type="error" showIcon title={preflightError.message} />
             )}
 
             {overCap && (
@@ -1045,7 +1077,7 @@ function ContractBatchDispatchModalBody({
               <Button
                 type="primary"
                 disabled={selectedPeople.length === 0 || overCap}
-                loading={preflightMut.pending}
+                loading={preflightPending}
                 onClick={() => {
                   void runPreflight(overridesByKey, templateOverrideByKey, () => setStep(2));
                 }}
@@ -1059,8 +1091,8 @@ function ContractBatchDispatchModalBody({
         {/* Step 3: Per-person review & batch fill */}
         {step === 2 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
-            {preflightMut.error && (
-              <Alert type="error" showIcon title={preflightMut.error.message} />
+            {preflightError && (
+              <Alert type="error" showIcon title={preflightError.message} />
             )}
 
             <div
@@ -1103,7 +1135,7 @@ function ContractBatchDispatchModalBody({
                   Excel 单列粘贴（填不同内容）
                 </Button>
                 <Button
-                  loading={preflightMut.pending}
+                  loading={preflightPending}
                   onClick={() => void runPreflight()}
                 >
                   重新核对
@@ -1127,7 +1159,7 @@ function ContractBatchDispatchModalBody({
               bordered
               size="small"
               rowKey="item_key"
-              loading={preflightMut.pending}
+              loading={preflightPending}
               dataSource={preflight?.items ?? []}
               scroll={{ x: 'max-content', y: 340 }}
               pagination={false}
@@ -1166,7 +1198,7 @@ function ContractBatchDispatchModalBody({
               <Button onClick={() => setStep(1)}>上一步</Button>
               <Button
                 type="primary"
-                loading={preflightMut.pending || previewLoading}
+                loading={preflightPending || previewLoading}
                 onClick={() => {
                   void runPreflight(overridesByKey, templateOverrideByKey, latest => {
                     const nextSendable = (latest.items ?? []).filter(r => !r.skip && !r.blocked);
@@ -1302,6 +1334,10 @@ function ContractBatchDispatchModalBody({
               <Alert type="error" showIcon title={signingUrlMut.error.message} />
             )}
 
+            {retryItemMut.error && (
+              <Alert type="error" showIcon title={retryItemMut.error.message} />
+            )}
+
             <Table<ContractDispatchBatchItem>
               bordered
               size="small"
@@ -1318,7 +1354,7 @@ function ContractBatchDispatchModalBody({
                   dataIndex: 'item_status',
                   width: 110,
                   render: (st: string) => {
-                    const meta = ITEM_STATUS_META[st] ?? { label: st, color: 'default' };
+                    const meta = ITEM_STATUS_META[st] ?? { label: '状态待识别', color: 'default' };
                     return <Tag color={meta.color}>{meta.label}</Tag>;
                   },
                 },
@@ -1331,23 +1367,36 @@ function ContractBatchDispatchModalBody({
                 {
                   title: '操作',
                   fixed: 'right',
-                  width: 130,
-                  render: (_, row) => (
-                    <div style={{ display: 'inline-flex', whiteSpace: 'nowrap' }}>
-                      {row.can_get_signing_url && row.contract_id ? (
-                        <Button
-                          type="link"
-                          size="small"
-                          loading={copyingContractId === row.contract_id}
-                          onClick={() => void handleCopySigningUrl(row.contract_id!)}
-                        >
-                          复制催签链接
-                        </Button>
-                      ) : (
-                        <Typography.Text type="secondary">—</Typography.Text>
-                      )}
-                    </div>
-                  ),
+                  width: 170,
+                  render: (_, row) => {
+                    const hasAction =
+                      (row.can_get_signing_url && row.contract_id) || row.can_retry;
+                    return (
+                      <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
+                        {row.can_get_signing_url && row.contract_id && (
+                          <Button
+                            type="link"
+                            size="small"
+                            loading={copyingContractId === row.contract_id}
+                            onClick={() => void handleCopySigningUrl(row.contract_id!)}
+                          >
+                            复制催签链接
+                          </Button>
+                        )}
+                        {row.can_retry && (
+                          <Button
+                            type="link"
+                            size="small"
+                            loading={retryingItemId === row.id}
+                            onClick={() => void handleRetryBatchItem(row.id)}
+                          >
+                            重试发单
+                          </Button>
+                        )}
+                        {!hasAction && <Typography.Text type="secondary">—</Typography.Text>}
+                      </div>
+                    );
+                  },
                 },
               ]}
             />
