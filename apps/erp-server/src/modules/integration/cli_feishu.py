@@ -11,6 +11,7 @@ from erp_server.business import PositiveId, StrictSchema
 from erp_server.cli_helpers import (
     EmptyInput,
     build_sensitive_preview,
+    download_spec,
     list_output,
     paged_output,
     read_spec,
@@ -164,6 +165,20 @@ ApprovalMappingSaveCliInput = strict_input_from(
     ApprovalTargetMappingInput,
     extra_fields={"config_id": (PositiveId, ...), "kind": (str, ...)},
 )
+
+
+class ApprovalAttachmentInput(StrictSchema):
+    instance_code: str = Field(min_length=1, max_length=128)
+    attachment_index: int = Field(ge=0, lt=20)
+    preview: bool = False
+
+
+class ApprovalAttachmentDownloadOut(Schema):
+    """Streaming operation for Feishu HR approval evidence attachment."""
+
+    instance_code: str
+
+
 DirectoryItemsListCliInput = strict_input_from(
     "CliFeishuDirectoryItemsListInput",
     SyncQuery,
@@ -428,6 +443,17 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         domain="integration",
         group="integration",
         title_zh="查看飞书人事审批详情",
+    ),
+    download_spec(
+        "integration.feishu.approvals.attachment.download",
+        "integration:feishu:approval:read",
+        ApprovalAttachmentInput,
+        ApprovalAttachmentDownloadOut,
+        f"GET {_PREFIX}approvals/{{instance_code}}/attachments/{{attachment_index}}",
+        domain="integration",
+        group="integration",
+        title_zh="查看或下载飞书薪资变动审批证明材料附件",
+        max_bytes=20_000_000,
     ),
     read_spec(
         "integration.feishu.approval-execution.configs.list",
@@ -1269,3 +1295,16 @@ def handle_sensitive_result(actor, command_id: str, reference: dict):
             raise PermissionDenied
         return reference["snapshot"]
     raise ValueError(f"Unknown integration feishu sensitive result: {command_id}")
+
+
+def handle_download(actor, command_id: str, params: dict):
+    from . import services
+
+    if command_id == "integration.feishu.approvals.attachment.download":
+        return services.approval_display_attachment(
+            actor,
+            params["instance_code"],
+            params["attachment_index"],
+            preview=params.get("preview", False),
+        )
+    raise ValueError(f"Unknown integration feishu download: {command_id}")

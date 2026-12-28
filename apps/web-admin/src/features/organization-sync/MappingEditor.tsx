@@ -71,7 +71,7 @@ export function MappingEditor({
     <ControlledSearchInput
       aria-label="搜索映射"
       placeholder={approval ? '搜索审批选项原文' : '搜索目标名称或外部标识'}
-      style={{ width: 280, maxWidth: '100%' }}
+      style={{ width: 320, maxWidth: '100%' }}
       value={q}
       onSearch={value => setView(prev => ({ ...prev, q: value, page: 1 }))}
     />

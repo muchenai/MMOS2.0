@@ -39,7 +39,7 @@ DEFINITIONS = (
     # 表单没有「被变更人员」控件，只能本人对自己发起变更，身份从提交人反查。
     Definition(
         "PERSONAL_INFO_CHANGE",
-        "主库个人信息变更申请/提交",
+        "个人信息变更申请",
         approval_code="8E839A6D-2FCF-4DA5-9AB3-642E595C590D",
         verified_at=datetime.fromisoformat("2026-11-27T11:40:00+08:00"),
         query_type="PERSONAL_INFO_CHANGE",

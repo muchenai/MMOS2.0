@@ -98,6 +98,13 @@ def read_scope_active():
     return _read_cache.get() is not None
 
 
+def invalidate_read_scope():
+    """Drop memoized reads in the active request scope so follow-up checks query DB fresh."""
+    scope = _read_cache.get()
+    if scope is not None:
+        scope.invalidate()
+
+
 def authorization_read_scope(function):
     @wraps(function)
     def wrapped(*args, **kwargs):

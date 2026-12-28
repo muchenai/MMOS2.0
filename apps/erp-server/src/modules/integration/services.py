@@ -10,6 +10,9 @@ from .feishu.payroll_approval import (
 from .feishu.project_master_client import ProjectMasterSyncError
 from .feishu.recruitment_client import RecruitmentDeliveryError
 from .use_cases.approval_display import (
+    approval_display_attachment as approval_display_attachment,
+)
+from .use_cases.approval_display import (
     approval_display_detail,
     approval_display_page,
     approval_display_references,

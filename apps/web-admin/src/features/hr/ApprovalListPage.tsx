@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ClampedCellText, DateInput, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
-import { Alert, App, Button, DatePicker, Select, Table, Tag, Tooltip } from 'antd';
+import { ClampedCellText, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
+import { Alert, App, Button, DatePicker, Modal, Select, Space, Table, Tag, Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import type { Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
@@ -160,7 +160,7 @@ export function ApprovalTable({
     {
       title: '审批编号',
       dataIndex: 'serial_number',
-      width: 140,
+      width: 124,
       ellipsis: true,
       render: (value: string | null, row: Schema['ApprovalDisplayEntry']) => (
         <>
@@ -170,7 +170,10 @@ export function ApprovalTable({
               type="link"
               size="small"
               style={{ paddingInline: 0, height: 'auto' }}
-              onClick={() => openRowDetail(row)}
+              onClick={event => {
+                event.stopPropagation();
+                openRowDetail(row);
+              }}
             >
               {value ?? '待读取'}
             </Button>
@@ -181,7 +184,7 @@ export function ApprovalTable({
       ),
     },
     ...(!approvalType ? [{ title: '审批类型', dataIndex: 'approval_type', width: 112, render: (value: string) => <EnumTag domain="hrApprovalType" value={value} /> }] : []),
-    { title: '工号', dataIndex: 'employee_no', width: 116, ellipsis: true, onCell: () => ({ style: { whiteSpace: 'nowrap' } }), render: (_: string | null, row: Schema['ApprovalDisplayEntry']) => formatApprovalEmployeeNo(row) },
+    { title: '工号', dataIndex: 'employee_no', width: 104, ellipsis: true, onCell: () => ({ style: { whiteSpace: 'nowrap' } }), render: (_: string | null, row: Schema['ApprovalDisplayEntry']) => formatApprovalEmployeeNo(row) },
     { title: '姓名', dataIndex: 'person_name', width: 104, ellipsis: true, render: (_: string | null, row: Schema['ApprovalDisplayEntry']) => formatApprovalPersonName(row) },
     ...(showForm ? [{
       title: formTitle, key: 'form_detail', width: 152,
@@ -207,12 +210,12 @@ export function ApprovalTable({
     }] : []),
     { title: '飞书审批状态', dataIndex: 'feishu_status', width: 96, render: (value: string) => <EnumTag domain="feishuApproval" value={value} /> },
     ...(showErpStatus ? [{ title: '系统同步状态', dataIndex: 'erp_status', width: 114, render: (value: string) => <EnumTag domain="hrExecution" value={value} /> }] : []),
-    { title: '接收时间', dataIndex: 'received_at', width: 128, render: formatDateTime },
+    { title: '接收时间', dataIndex: 'received_at', width: 118, render: formatDateTime },
     ...(showEffective ? [{ title: effectiveTitle, dataIndex: 'effective_at', width: 98, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => formatEffectiveValue(row) }] : []),
     {
       title: '处理说明',
       key: 'processing',
-      width: 200,
+      width: 156,
       ellipsis: { showTitle: false },
       render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => (
         <ClampedCellText
@@ -228,6 +231,28 @@ export function ApprovalTable({
           }
         />
       ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 84,
+      fixed: 'right' as const,
+      render: (_: unknown, row: Schema['ApprovalDisplayEntry']) =>
+        row.instance_code ? (
+          <Button
+            type="link"
+            size="small"
+            style={{ paddingInline: 0 }}
+            onClick={event => {
+              event.stopPropagation();
+              openRowDetail(row);
+            }}
+          >
+            查看详情
+          </Button>
+        ) : (
+          '—'
+        ),
     },
   ];
   const scrollWidth = columns.reduce((total, column) => total + column.width, 0);
@@ -302,6 +327,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     resetSyncError();
   }, [approvalType, resetSyncError]);
   const [backfillOpen, setBackfillOpen] = useState(false);
+  const [failureModalOpen, setFailureModalOpen] = useState(false);
   const isBackfillActive = Boolean(
     state.data && (state.data.history_read_state === 'READING' || (state.data.pending_reads ?? 0) > 0),
   );
@@ -412,33 +438,129 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     {canBackfill && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
     {attendance ? <>
       <DatePicker aria-label="审批实际发生月份" picker="month" value={selectedMonth} onChange={value => update({ occurred_from: value?.startOf('month').format('YYYY-MM-DD'), occurred_to: value?.endOf('month').format('YYYY-MM-DD') })} />
-      <DatePicker.RangePicker aria-label="审批实际发生日期区间" value={query.occurred_from && query.occurred_to ? [dayjs(query.occurred_from), dayjs(query.occurred_to)] : undefined} onChange={value => update({ occurred_from: value?.[0]?.format('YYYY-MM-DD'), occurred_to: value?.[1]?.format('YYYY-MM-DD') })} />
-    </> : <>
-      <label className="hr-approval-date-field">接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
-      <label className="hr-approval-date-field">接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
-    </>}
+      <DatePicker.RangePicker aria-label="审批实际发生日期区间" allowEmpty={[true, true]} placeholder={['发生日期起', '发生日期止']} value={query.occurred_from || query.occurred_to ? [query.occurred_from ? dayjs(query.occurred_from) : null, query.occurred_to ? dayjs(query.occurred_to) : null] : null} onChange={value => update({ occurred_from: value?.[0]?.format('YYYY-MM-DD'), occurred_to: value?.[1]?.format('YYYY-MM-DD') })} />
+    </> : (
+      <DatePicker.RangePicker
+        aria-label="接收日期区间"
+        allowEmpty={[true, true]}
+        placeholder={['接收日期起', '接收日期止']}
+        value={query.received_from || query.received_to ? [query.received_from ? dayjs(query.received_from) : null, query.received_to ? dayjs(query.received_to) : null] : null}
+        onChange={value => update({ received_from: value?.[0]?.format('YYYY-MM-DD'), received_to: value?.[1]?.format('YYYY-MM-DD') })}
+      />
+    )}
   </FilterPanel></div>;
   const showProgressBanner = Boolean(
     state.data &&
       ((state.data.history_read_state && state.data.history_read_state !== 'COMPLETED') ||
         (state.data.pending_reads ?? 0) > 0),
   );
+  const readFailuresCount = state.data?.read_failures ?? 0;
+  const readFailureItems = state.data?.read_failure_items ?? [];
+  const mergeFailureIntoProgress = Boolean(
+    showProgressBanner &&
+      state.data?.history_read_state === 'FAILED' &&
+      readFailuresCount > 0,
+  );
+  const progressTitle = state.data
+    ? formatBackfillProgressText(
+        state.data.history_read_state,
+        state.data.history_progress,
+        state.data.pending_reads,
+      )
+    : '';
+  const mergedProgressTitle = mergeFailureIntoProgress
+    ? `${progressTitle}（共 ${readFailuresCount} 条读取失败，当前结果可能尚未完整）`
+    : progressTitle;
   const content = !state.data ? <ResourceState error={state.error} reload={state.reload} errorTitle="审批记录读取失败" /> : <>
     {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
     {showProgressBanner && (
       <Alert
         type={state.data.history_read_state === 'FAILED' ? 'warning' : 'info'}
         showIcon
-        title={formatBackfillProgressText(
-          state.data.history_read_state,
-          state.data.history_progress,
-          state.data.pending_reads,
-        )}
-        action={canBackfill && !isBackfillActive ? <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button> : undefined}
+        title={mergedProgressTitle}
+        action={
+          <Space size="small" wrap>
+            {(mergeFailureIntoProgress || state.data.history_read_state === 'FAILED') && (
+              <Button size="small" onClick={() => setFailureModalOpen(true)}>查看失败明细</Button>
+            )}
+            {canBackfill && !isBackfillActive && (
+              <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button>
+            )}
+          </Space>
+        }
       />
     )}
-    {!!state.data.read_failures && <Alert type="warning" showIcon title={`部分审批读取失败（${state.data.read_failures} 条），当前结果可能尚未完整`} />}
+    {readFailuresCount > 0 && !mergeFailureIntoProgress && (
+      <Alert
+        type="warning"
+        showIcon
+        title={`部分审批读取失败（${readFailuresCount} 条），当前结果可能尚未完整`}
+        action={
+          <Space size="small" wrap>
+            <Button size="small" onClick={() => setFailureModalOpen(true)}>查看失败明细</Button>
+            {canBackfill && !isBackfillActive && (
+              <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button>
+            )}
+          </Space>
+        }
+      />
+    )}
     <ApprovalTable sticky={!embedded} embedded={embedded} approvalType={approvalType} data={state.data} navigate={navigate} page={currentPage} onPage={page => update({ offset: (page - 1) * 20 })} />
+    <Modal
+      open={failureModalOpen}
+      centered
+      width={680}
+      title={
+        readFailureItems.length > 0
+          ? `审批读取失败明细（共 ${Math.max(readFailuresCount, readFailureItems.length)} 条，展示最近 ${readFailureItems.length} 条）`
+          : '审批读取失败说明'
+      }
+      onCancel={() => setFailureModalOpen(false)}
+      footer={
+        <Space>
+          {canBackfill && !isBackfillActive && (
+            <Button
+              type="primary"
+              onClick={() => {
+                setFailureModalOpen(false);
+                setBackfillOpen(true);
+              }}
+            >
+              重新补读历史审批
+            </Button>
+          )}
+          <Button onClick={() => setFailureModalOpen(false)}>关闭</Button>
+        </Space>
+      }
+    >
+      {readFailureItems.length > 0 ? (
+        <Table
+          rowKey="instance_code"
+          size="small"
+          pagination={false}
+          scroll={{ x: 560, y: 360 }}
+          dataSource={readFailureItems}
+          columns={[
+            {
+              title: '审批编号 / 实例编号',
+              width: 200,
+              render: (_, item) => item.serial_number || item.instance_code,
+            },
+            {
+              title: '失败原因',
+              dataIndex: 'reason',
+            },
+          ]}
+        />
+      ) : (
+        <Alert
+          type="warning"
+          showIcon
+          title="暂未定位到具体失败单据明细"
+          description="可能是飞书审批列表接口拉取超时、限流或应用读取权限受限导致整批读取未完成。请确认飞书同步配置与权限后，点击下方「重新补读历史审批」或稍后重试。"
+        />
+      )}
+    </Modal>
   </>;
   const backfillModal = canBackfill && backfillOpen ? (
     <AttendanceApprovalBackfillModal

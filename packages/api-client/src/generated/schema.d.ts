@@ -10792,6 +10792,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/approvals/{instance_code}/attachments/{attachment_index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feishu Approval Attachment */
+        get: operations["modules_integration_approval_display_api_feishu_approval_attachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/approvals/{instance_code}/rematch": {
         parameters: {
             query?: never;
@@ -16554,6 +16571,8 @@ export interface components {
              * @enum {string}
              */
             erp_status: "OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED" | "BEFORE_CUTOFF" | "PENDING_APPROVAL";
+            /** Evidence Attachments */
+            evidence_attachments?: components["schemas"]["ApprovalEvidenceAttachment"][];
             execution_after?: components["schemas"]["ApprovalExecutionSummary"] | null;
             execution_before?: components["schemas"]["ApprovalExecutionSummary"] | null;
             /** Execution Error */
@@ -16736,6 +16755,8 @@ export interface components {
              * @default 0
              */
             pending_reads: number;
+            /** Read Failure Items */
+            read_failure_items?: components["schemas"]["ApprovalReadFailureItem"][];
             /**
              * Read Failures
              * @default 0
@@ -16795,6 +16816,13 @@ export interface components {
             pending: number;
             /** Waiting */
             waiting: number;
+        };
+        /** ApprovalEvidenceAttachment */
+        ApprovalEvidenceAttachment: {
+            /** Index */
+            index: number;
+            /** Name */
+            name: string;
         };
         /** ApprovalExecutionCheck */
         ApprovalExecutionCheck: {
@@ -16971,6 +16999,17 @@ export interface components {
             state: "NOT_READ" | "READING" | "FAILED" | "COMPLETED";
             /** Through Date */
             through_date?: string | null;
+        };
+        /** ApprovalReadFailureItem */
+        ApprovalReadFailureItem: {
+            /** Error Code */
+            error_code: string;
+            /** Instance Code */
+            instance_code: string;
+            /** Reason */
+            reason: string;
+            /** Serial Number */
+            serial_number?: string | null;
         };
         /** ApprovalSafeTarget */
         ApprovalSafeTarget: {
@@ -102326,6 +102365,85 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_approval_display_api_feishu_approval_attachment: {
+        parameters: {
+            query?: {
+                preview?: boolean;
+            };
+            header?: never;
+            path: {
+                instance_code: string;
+                attachment_index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -52,6 +52,7 @@ from .cli_admin import (
 from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User, UserPersonLink
 from .permission_catalog import business_permission_dependencies  # noqa: F401
 from .read_scope import authorization_read_scope as authorization_read_scope
+from .read_scope import invalidate_read_scope as invalidate_read_scope
 from .read_scope import memoized_read as memoized_authorization_read  # noqa: F401
 from .read_scope import read_scope as read_scope
 from .use_cases.active_users import active_user as active_user

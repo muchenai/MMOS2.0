@@ -13,7 +13,12 @@ from .approval_controls import project_approval_controls
 from .approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
 from .apps import approval_app, approval_app_for_id, business_app
 from .attendance_forms import form_spec_for, read_form_detail
-from .hr_approval_forms import extract_hr_display_form
+from .finance_approval_attachments import validated_url
+from .hr_approval_forms import (
+    _extract_attachment_names,
+    _index_controls,
+    extract_hr_display_form,
+)
 from .oauth_client import TENANT_TOKEN_URL
 from .outing import OUTING_CODES, read_outing_form
 
@@ -120,6 +125,66 @@ class FeishuApprovalClient:
     def fetch_display_metadata(self, instance_code, approval_code) -> ApprovalDisplayDetail:
         detail, serial, fields = self._fetch_instance(instance_code, approval_code, display=True)
         return ApprovalDisplayDetail(detail, serial, fields)
+
+    @sensitive_variables()
+    def fetch_evidence_attachment_urls(
+        self, instance_code: str, approval_code: str, widget_id: str
+    ) -> list[tuple[str, str]]:
+        """实时读取飞书审批实例指定附件控件，经严格域名白名单校验后返回 (url, name) 列表。"""
+        instance_code, approval_code = _identifier(instance_code), _identifier(approval_code)
+        if not self.app.app_id or not self.app.app_secret:
+            raise ApprovalReadError("approval_read_not_configured")
+        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+            token = self._json(
+                client,
+                "POST",
+                TENANT_TOKEN_URL,
+                json={"app_id": self.app.app_id, "app_secret": self.app.app_secret},
+            ).get("tenant_access_token")
+            if not isinstance(token, str) or not token or len(token) > 4096:
+                raise ApprovalReadError()
+            data = self._json(
+                client,
+                "GET",
+                INSTANCE_URL + quote(instance_code, safe=""),
+                headers={"Authorization": f"Bearer {token}"},
+                params={
+                    "locale": "zh-CN",
+                    "user_id_type": "open_id",
+                    "nested_mutable_group": "false",
+                },
+            ).get("data")
+        if (
+            not isinstance(data, dict)
+            or data.get("instance_code") != instance_code
+            or data.get("approval_code") != approval_code
+        ):
+            raise ApprovalReadError()
+        form = data.get("form")
+        if not isinstance(form, str) or len(form.encode()) > 262144:
+            raise ApprovalReadError()
+        try:
+            controls = json.loads(form)
+        except (ValueError, UnicodeError, RecursionError):
+            raise ApprovalReadError() from None
+        if not isinstance(controls, list) or len(controls) > 500:
+            raise ApprovalReadError()
+        control = _index_controls(controls).get(widget_id)
+        if not isinstance(control, dict) or not isinstance(control.get("value"), list):
+            return []
+        raw_items = [item for item in control["value"] if item is not None and item != ""]
+        safe_names = _extract_attachment_names(control)
+        results: list[tuple[str, str]] = []
+        for idx, item in enumerate(raw_items[:20]):
+            raw_url = item.get("url") if isinstance(item, dict) else item
+            if not isinstance(raw_url, str) or not raw_url.strip():
+                raise ApprovalReadError("approval_detail_invalid")
+            url = validated_url(raw_url.strip())
+            display_name = (
+                str(safe_names[idx]["name"]) if idx < len(safe_names) else f"证明材料 {idx + 1}"
+            )
+            results.append((url, display_name))
+        return results
 
     @sensitive_variables()
     def list_instances(
