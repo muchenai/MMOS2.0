@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { EntityListPage, PageState } from '@mmos/ui';
-import { Alert, Button, DatePicker, Empty, Flex, Select, Space, Table, Tabs } from 'antd';
+import { Alert, Button, DatePicker, Empty, Flex, Select, Space, Table, Tabs, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { ApiError, type Capabilities } from '../projects/api';
 import { canOperate, hasBusinessAccess } from '../projects/permissions';
@@ -11,6 +11,11 @@ import { SyncSteps } from './SyncSteps';
 import { SyncBatchDetail } from './SyncBatchDetail';
 import { MappingEditor } from './MappingEditor';
 import { syncApi } from './api';
+import {
+  formatFallbackSourceName,
+  formatSyncSourceName,
+  SYNC_CENTER_VIEW_CHANGED_EVENT,
+} from './presentation';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ApprovalExecutionSettings } from '../hr/ApprovalExecutionSettings';
@@ -114,10 +119,58 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
   const configs = useResource(useCallback((signal: AbortSignal) => syncApi.configs(signal), []), { refreshOnPermissionsChanged: true });
   const [view, setView] = usePersistedState<DirectorySyncViewState>(
     'hr.directorySync',
-    DEFAULT_SYNC_VIEW,
-    { normalize: normalizeSyncViewState },
+    () => {
+      const param = new URLSearchParams(window.location.search).get('section');
+      const initialSection: SyncSection =
+        param === 'records' || param === 'settings' ? param : DEFAULT_SYNC_VIEW.section;
+      return { ...DEFAULT_SYNC_VIEW, section: initialSection };
+    },
+    {
+      normalize: (raw, fallback) => {
+        const normalized = normalizeSyncViewState(raw, fallback);
+        const param = new URLSearchParams(window.location.search).get('section');
+        if (param === 'records' || param === 'settings') {
+          return { ...normalized, section: param };
+        }
+        return normalized;
+      },
+    },
   );
   const { configId, batchId, settingsTab, section, offset, q, batchStatus, createdDates } = view;
+  useEffect(() => {
+    const syncSectionFromUrl = () => {
+      const param = new URLSearchParams(window.location.search).get('section');
+      const nextSection: SyncSection =
+        param === 'records' || param === 'settings' ? param : 'directory';
+      setView(prev => (prev.section === nextSection ? prev : { ...prev, section: nextSection }));
+    };
+    window.addEventListener('popstate', syncSectionFromUrl);
+    return () => window.removeEventListener('popstate', syncSectionFromUrl);
+  }, [setView]);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const currentParam = url.searchParams.get('section');
+    if (section === 'records' || section === 'settings') {
+      if (currentParam !== section) {
+        url.searchParams.set('section', section);
+        window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+      }
+      window.dispatchEvent(new Event(SYNC_CENTER_VIEW_CHANGED_EVENT));
+    } else if (currentParam === 'records' || currentParam === 'settings') {
+      url.searchParams.delete('section');
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+      window.dispatchEvent(new Event(SYNC_CENTER_VIEW_CHANGED_EVENT));
+    }
+    return () => {
+      const leaveUrl = new URL(window.location.href);
+      const leaveParam = leaveUrl.searchParams.get('section');
+      if (leaveParam === 'records' || leaveParam === 'settings') {
+        leaveUrl.searchParams.delete('section');
+        window.history.replaceState(window.history.state, '', `${leaveUrl.pathname}${leaveUrl.search}${leaveUrl.hash}`);
+        window.dispatchEvent(new Event(SYNC_CENTER_VIEW_CHANGED_EVENT));
+      }
+    };
+  }, [section]);
   const createdFrom = createdDates?.[0] ?? undefined;
   const createdTo = createdDates?.[1] ?? undefined;
   const createdPickerValue: [Dayjs | null, Dayjs | null] | null = createdDates
@@ -172,7 +225,7 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
   };
   const canPreview = canOperate(capabilities, 'integration.preview_sync') && config?.can_request_preview;
   const sources = configs.data ?? [];
-  const sourceName = (row: typeof sources[number]) => `${row.company_name} · ${row.tenant_name || row.tenant_key}`;
+  const sourceName = (row: typeof sources[number]) => formatSyncSourceName(row);
   const source = sources.length === 1 ? <strong>{sourceName(sources[0])}</strong> :
     <Select aria-label="同步来源" placeholder="选择来源" value={config?.id} disabled={mutation.pending}
       onChange={value => setView(prev => ({ ...prev, configId: value, batchId: undefined }))} style={{ minWidth: 180, maxWidth: '100%' }}
@@ -184,13 +237,25 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
   const settingsItems = [
     { key: 'mapping', label: '目录映射', children: mapping(false) },
     { key: 'approvalMapping', label: '审批映射', children: mapping(true) },
-    ...(canConfigure ? [{ key: 'approval', label: '人事审批自动生效', children: <ApprovalExecutionSettings capabilities={capabilities} navigate={navigate} /> }] : []),
+    ...(canConfigure ? [{
+      key: 'approval',
+      label: '人事审批自动生效',
+      children: (
+        <ApprovalExecutionSettings
+          capabilities={capabilities}
+          navigate={navigate}
+          onOpenApprovalMappings={() => setView(prev => ({ ...prev, settingsTab: 'approvalMapping' }))}
+        />
+      ),
+    }] : []),
   ];
 
   const activeSettings = settingsItems.some(row => row.key === settingsTab) ? settingsTab : 'mapping';
+  const sectionTitle = section === 'records' ? '同步记录' : section === 'settings' ? '同步配置' : null;
 
   return <EntityListPage title="飞书同步中心" showHeader={false} stickyLayers={syncLayers}>
-    <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+    <Flex justify={sectionTitle ? 'space-between' : 'flex-end'} align="center" wrap="wrap" gap={8} style={{ marginBottom: 12 }}>
+      {sectionTitle && <Typography.Title level={4} style={{ margin: 0 }}>{sectionTitle}</Typography.Title>}
       <Space wrap>
         {section !== 'records' && <Button disabled={mutation.pending} onClick={() => setView(prev => ({ ...prev, section: 'records' }))}>同步记录</Button>}
         {section !== 'settings' && <Button aria-label="配置" disabled={mutation.pending} onClick={() => setView(prev => ({ ...prev, section: 'settings' }))}>配置</Button>}
@@ -246,7 +311,7 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
         {!batches.data ? <ResourceState error={batches.error} reload={batches.reload} /> : <>
           <Table sticky rowKey="id" dataSource={batches.data} pagination={false} scroll={{ x: 650 }} columns={[
             { title: '时间', dataIndex: 'created_at', render: formatDateTime },
-            { title: '来源', render: (_, row) => { const match = sources.find(s => s.id === row.config_id); return match ? sourceName(match) : row.tenant_key; } },
+            { title: '来源', render: (_, row) => { const match = sources.find(s => s.id === row.config_id); return match ? sourceName(match) : formatFallbackSourceName(row.tenant_key); } },
             { title: '可见条目', render: (_, row) => row.schema_version === 2 ? Object.values(row.summary ?? {}).reduce((sum, count) => sum + count, 0) : '—' },
             { title: '结果', dataIndex: 'status', render: value => <EnumTag domain="directoryBatch" value={value} /> },
             { title: '操作', render: (_, row) => <Button type="link" onClick={() => {

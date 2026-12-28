@@ -3336,6 +3336,13 @@
             "title": "Erp Status",
             "type": "string"
           },
+          "evidence_attachments": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalEvidenceAttachment"
+            },
+            "title": "Evidence Attachments",
+            "type": "array"
+          },
           "execution_after": {
             "anyOf": [
               {
@@ -4003,6 +4010,13 @@
             "title": "Pending Reads",
             "type": "integer"
           },
+          "read_failure_items": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalReadFailureItem"
+            },
+            "title": "Read Failure Items",
+            "type": "array"
+          },
           "read_failures": {
             "default": 0,
             "title": "Read Failures",
@@ -4227,6 +4241,25 @@
           "observed"
         ],
         "title": "ApprovalDisplayStatistics",
+        "type": "object"
+      },
+      "ApprovalEvidenceAttachment": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "name"
+        ],
+        "title": "ApprovalEvidenceAttachment",
         "type": "object"
       },
       "ApprovalExecutionCheck": {
@@ -4836,6 +4869,41 @@
           "state"
         ],
         "title": "ApprovalHistoryProgress",
+        "type": "object"
+      },
+      "ApprovalReadFailureItem": {
+        "additionalProperties": false,
+        "properties": {
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "instance_code": {
+            "title": "Instance Code",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          }
+        },
+        "required": [
+          "instance_code",
+          "error_code",
+          "reason"
+        ],
+        "title": "ApprovalReadFailureItem",
         "type": "object"
       },
       "ApprovalSafeTarget": {
@@ -42120,6 +42188,46 @@
         "title": "DirectoryItemDecisionInput",
         "type": "object"
       },
+      "DirectoryItemDisplayValues": {
+        "additionalProperties": false,
+        "properties": {
+          "department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Name"
+          },
+          "parent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Name"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          }
+        },
+        "title": "DirectoryItemDisplayValues",
+        "type": "object"
+      },
       "DirectoryItemValues": {
         "additionalProperties": false,
         "properties": {
@@ -54654,6 +54762,11 @@
           },
           "employee_no": {
             "title": "Employee No",
+            "type": "string"
+          },
+          "error_code": {
+            "default": "",
+            "title": "Error Code",
             "type": "string"
           },
           "job_id": {
@@ -106136,6 +106249,16 @@
             "title": "Batch Id",
             "type": "integer"
           },
+          "before_display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectoryItemDisplayValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "before_values": {
             "anyOf": [
               {
@@ -106225,6 +106348,16 @@
           "item_key": {
             "title": "Item Key",
             "type": "string"
+          },
+          "proposed_display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectoryItemDisplayValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "proposed_values": {
             "anyOf": [
@@ -186620,6 +186753,125 @@
           }
         ],
         "summary": "Feishu Approval Detail",
+        "tags": [
+          "integration",
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approvals/{instance_code}/attachments/{attachment_index}": {
+      "get": {
+        "operationId": "modules_integration_approval_display_api_feishu_approval_attachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_code",
+            "required": true,
+            "schema": {
+              "title": "Instance Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attachment_index",
+            "required": true,
+            "schema": {
+              "title": "Attachment Index",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preview",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Preview",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "format": "binary",
+                  "title": "Response",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Feishu Approval Attachment",
         "tags": [
           "integration",
           "integration"

@@ -221,7 +221,8 @@ it('调休深链打开调休记录页签，关闭详情回到该页签列表', a
     total: 1,
   });
   render(<ProjectPeoplePage {...schedulingProps} navigate={navigate} />);
-  expect(await screen.findByText('业务编号')).toBeVisible();
+  expect(await screen.findByText('安排详情')).toBeVisible();
+  expect(screen.queryByText('业务编号')).toBeNull();
   expect(screen.getByRole('tab', { name: '调休记录' })).toHaveAttribute('aria-selected', 'true');
   expect(schedulingApi.rows).toHaveBeenCalledWith(
     expect.objectContaining({ view: 'rests', arrangement_id: 11, project_id: 7 }),
@@ -532,7 +533,8 @@ it('在项人员以预计释放列展示，实习生不显示计划，不能办�
   const unmanaged = within(screen.getByRole('row', { name: /员工4.*P4/ }));
   expect(unmanaged.getByRole('cell', { name: /^全职/ })).toHaveTextContent('全职缺少管理期间');
   fireEvent.click(intern.getByRole('button', { name: '详情' }));
-  await screen.findByText('业务编号');
+  await screen.findByText('安排详情');
+  expect(screen.queryByText('业务编号')).toBeNull();
   const field = screen.getByText('预计释放', { selector: '.ant-descriptions-item-label' });
   expect(field.closest('.ant-descriptions-item')).toHaveTextContent('预计释放—');
 });
@@ -764,10 +766,10 @@ it('分组详情按项目列明日期、原始证据与核实单，可直达具�
   const seven = within(await drawer.findByRole('region', { name: '项目七' }));
   const eight = within(drawer.getByRole('region', { name: '项目八' }));
   expect(seven.getByText('2026-12-01')).toBeVisible();
-  expect(seven.getByText('151')).toBeVisible();
-  expect(seven.queryByText('155')).toBeNull();
+  expect(seven.queryByText('证据编号')).toBeNull();
+  expect(seven.queryByText('证据版本')).toBeNull();
+  expect(seven.queryByText('来源修订编号')).toBeNull();
   expect(eight.getByText('2026-12-05')).toBeVisible();
-  expect(eight.getByText('155')).toBeVisible();
   expect(drawer.queryByText('截止日期')).toBeNull();
   expect(drawer.getAllByRole('link', { name: /核实单/ })).toHaveLength(5);
   const link = eight.getByRole('link', { name: '核实单 #55' });
@@ -778,7 +780,8 @@ it('分组详情按项目列明日期、原始证据与核实单，可直达具�
   await waitFor(() => expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({
     view: 'cases', case_id: 55, project_id: 8, row_key: 'c:55',
   }));
-  expect(await screen.findByText('业务编号')).toBeVisible();
+  expect(await screen.findByText('安排详情')).toBeVisible();
+  expect(screen.queryByText('业务编号')).toBeNull();
 });
 
 it('历史补办在批量栏仅为单选核实记录提供既有入口', async () => {
@@ -855,7 +858,8 @@ it('打开详情重查稳定业务键，权限收回时清除旧人员字段', a
   window.history.replaceState(null, '', '/project-people?arrangement_id=11&project_id=7');
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows.slice(0, 1), total: 1 });
   render(<ProjectPeoplePage {...schedulingProps} />);
-  expect(await screen.findByText('业务编号')).toBeVisible();
+  expect(await screen.findByText('安排详情')).toBeVisible();
+  expect(screen.queryByText('业务编号')).toBeNull();
   expect(screen.getByRole('tab', { name: '申请记录' })).toHaveAttribute('aria-selected', 'true');
   expect(schedulingApi.rows).toHaveBeenCalledWith(
     expect.objectContaining({ view: 'requests', arrangement_id: 11, row_key: 'a:1', project_id: 7 }),
@@ -866,7 +870,7 @@ it('打开详情重查稳定业务键，权限收回时清除旧人员字段', a
   vi.mocked(schedulingApi.workspace).mockRejectedValue(new Error('授权已撤回'));
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
   expect(await screen.findByText('授权已撤回')).toBeVisible();
-  expect(screen.queryByText('业务编号')).toBeNull();
+  expect(screen.queryByText('安排详情')).toBeNull();
   expect(screen.queryByText('甲')).toBeNull();
 });
 
@@ -878,12 +882,12 @@ it('第二页筛选详情办理后重查同一页和业务编号', async () => {
   fireEvent.change(await screen.findByRole('textbox',{name:'搜索姓名或员工编号'}),{target:{value:'A0'}});
   fireEvent.click(await screen.findByText('2',{selector:'.ant-pagination-item a'}));
   fireEvent.click(await screen.findByRole('button',{name:'详情'}));
-  await screen.findByText('业务编号');
+  await screen.findByText('安排详情');
   fireEvent.click(screen.getAllByRole('button',{name:'取消预计释放'}).at(-1)!);
   fireEvent.click(await screen.findByRole('button',{name:'确认办理'}));
   await screen.findByText('甲 · 成功');
   await waitFor(()=> expect(vi.mocked(schedulingApi.rows).mock.calls.filter(([q])=>q.search==='A0' && q.offset===10)).toHaveLength(2));
-  expect(screen.getByText('业务编号')).toBeVisible();
+  expect(screen.getByText('安排详情')).toBeVisible();
   expect(vi.mocked(schedulingApi.rows).mock.calls.filter(([q])=>q.row_key==='a:1')).toHaveLength(2);
 });
 
@@ -905,9 +909,12 @@ it('逐行区分未提交、待确认、已替代和已解决并显示更正依�
     source_revision_id: null, previous_evidence_id: index === 1 ? 1 : null, previous_hours: index === 1 ? '3' : null,
   }));
   render(<ReconciliationEvidence row={{...base,details}} />);
-  for (const status of ['待复核','已提交待原 PM 确认','已被更正替代','已解决','#1 / 3']) {
+  for (const status of ['待复核','已提交待原 PM 确认','已被更正替代','已解决','3']) {
     expect(screen.getByText(status)).toBeVisible();
   }
+  expect(screen.queryByText('证据编号')).toBeNull();
+  expect(screen.queryByText('证据版本')).toBeNull();
+  expect(screen.queryByText('来源修订编号')).toBeNull();
 });
 
 it('日志详情显示零次本人投递', async () => {

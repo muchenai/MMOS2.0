@@ -107,7 +107,7 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
   };
   if (open && !saveAllowed) setOpen(false);
   if (!saveAllowed) return null;
-  return <>{!autoOpen && <Button type={triggerType} onClick={openEditor}>{triggerLabel ?? (batch ? "编辑批次" : "新增验收批次")}</Button>}
+  return <>{!autoOpen && <Button size={batch ? "small" : undefined} type={triggerType} onClick={openEditor}>{triggerLabel ?? (batch ? "编辑批次" : "新增验收批次")}</Button>}
     <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "发起验收"} open={open} destroyOnHidden width="min(1080px, calc(100vw - 32px))" footer={null} closable={!mutation.pending && !uploading} mask={{ closable: !mutation.pending && !uploading }} keyboard={!mutation.pending && !uploading} onCancel={cancel}>
       {mutation.error && <Alert showIcon type="error" title={submitting ? "草稿已保存，提交失败" : mutation.error.message}
         description={submitting ? mutation.error.message : undefined} style={{ marginBottom: 12 }} />}
@@ -130,14 +130,14 @@ export function AcceptanceV2Actions({ batch, navigate, onChanged, onDenied }: { 
   const [draft, setDraft] = useState<Acceptance>();
   const current = latestDraft(batch, draft);
   const act = (action: "submit" | "withdraw" | "retry-billing") => void mutation.run(() => action === "submit" ? settlementApi.submit(current.acceptance_id, { version: current.version }) : action === "withdraw" ? settlementApi.withdraw(current.acceptance_id, { version: current.version }) : settlementApi.retryBilling(current.acceptance_id, { version: current.version }), onChanged);
-  return <Space wrap>
+  return <Space wrap size={[8, 4]}>
     {batch.approval_group_id && <a {...spaLinkProps(`/acceptance-groups/${batch.approval_group_id}`, navigate)}>查看合并组</a>}
-    {batch.can_review && batch.review_todo_id && <Button type="link" onClick={() => { const path = `/todos/${batch.review_todo_id}`; if (navigate) navigate(path); else window.location.assign(path); }}>审核验收</Button>}
+    {batch.can_review && batch.review_todo_id && <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => { const path = `/todos/${batch.review_todo_id}`; if (navigate) navigate(path); else window.location.assign(path); }}>审核验收</Button>}
     {batch.can_edit && <AcceptanceV2Editor batch={current} canSubmit={batch.can_submit} projectId={batch.project_id} acceptanceSource={current.source}
       onDraftSaved={setDraft} onCancel={() => { if (current === draft) onChanged(); }} onChanged={onChanged} onDenied={onDenied} />}
-    {batch.can_submit && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("submit")}>提交验收</Button>}
-    {batch.can_withdraw && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("withdraw")}>撤回验收</Button>}
-    {batch.can_retry_billing && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("retry-billing")}>重试财务交接</Button>}
+    {batch.can_submit && <Button size="small" loading={mutation.pending} disabled={mutation.pending} onClick={() => act("submit")}>提交验收</Button>}
+    {batch.can_withdraw && <Button size="small" loading={mutation.pending} disabled={mutation.pending} onClick={() => act("withdraw")}>撤回验收</Button>}
+    {batch.can_retry_billing && <Button size="small" loading={mutation.pending} disabled={mutation.pending} onClick={() => act("retry-billing")}>重试财务交接</Button>}
     {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
   </Space>;
 }

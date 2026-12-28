@@ -974,3 +974,60 @@ it("AUTH-03 & AUTH-04: syncs role-config URL query for breadcrumb and shows read
   expect(await screen.findByText("王核验 · 项目复核")).toBeInTheDocument();
   expect(screen.queryByText("16592")).not.toBeInTheDocument();
 });
+
+it("MJ-577BA73FC9D4 #1: formats legacy deleted authorization dict text in history without raw dict leak", async () => {
+  window.history.replaceState(null, "", "/permissions");
+  get.mockImplementation((path: string) => {
+    if (path === "/api/v1/iam/authorization/events") {
+      return Promise.resolve(ok({
+        count: 2,
+        items: [
+          {
+            id: 101,
+            actor_id: 1,
+            actor_name: "管理员",
+            action: "authorization.deleted",
+            object_id: 201,
+            object_label: "{'employee_no': 'MCE000000000003', 'person_name': '刘纯洁1', 'department_name': None, 'position_name': None} → {'id': 9, 'name': '标注查看'}",
+            reason: "历史删除授权",
+            before: {},
+            after: { configuration: { kind: "binding", id: 201, archived: true } },
+            created_at: "2026-12-22T04:36:00Z",
+            person_names: {},
+          },
+          {
+            id: 102,
+            actor_id: 1,
+            actor_name: "管理员",
+            action: "authorization.deleted",
+            object_id: 202,
+            object_label: "",
+            reason: "归档对象兜底",
+            before: {
+              configuration: {
+                kind: "exception",
+                effect: "deny",
+                target: { person_name: "李核对", employee_no: "MCE000000000008" },
+              },
+            },
+            after: { configuration: { kind: "exception", id: 202, archived: true } },
+            created_at: "2026-12-22T04:40:00Z",
+            person_names: {},
+          },
+        ],
+      }));
+    }
+    return Promise.resolve(ok(base));
+  });
+  render(
+    <AppProviders>
+      <MenuPagesContext.Provider value={menuPagesFixture}>
+        <PermissionManagementPage canManage />
+      </MenuPagesContext.Provider>
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: "变更记录" }));
+  expect(await screen.findByText("刘纯洁1（MCE000000000003） → 标注查看")).toBeInTheDocument();
+  expect(screen.getByText("李核对（MCE000000000008） · 明确禁止")).toBeInTheDocument();
+  expect(screen.queryByText(/employee_no/)).not.toBeInTheDocument();
+});

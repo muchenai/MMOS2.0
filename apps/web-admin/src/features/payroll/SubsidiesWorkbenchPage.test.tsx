@@ -403,12 +403,15 @@ describe('SubsidiesWorkbenchPage', () => {
       expect(screen.getByText('地点矛盾员')).toBeInTheDocument();
     });
 
-    // 切换到稳岗满 50 天达标并打开单人下钻抽屉
+    // 切换到稳岗满 50 天达标并打开单人明细抽屉
     fireEvent.click(screen.getByRole('tab', { name: /稳岗满 50 天达标/ }));
     await waitFor(() => {
       expect(screen.getByText('稳岗达标实习生')).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByText('按月下钻'));
+    expect(screen.getByText(/月度考勤已锁定/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /累加 2026-11 已锁定出勤并自动入档/ })).toBeInTheDocument();
+    expect(screen.queryByText('按月下钻')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('查看月度明细'));
     await waitFor(() => {
       expect(screen.getByText('第 1 段任职')).toBeInTheDocument();
       expect(screen.getByText('闭环三已封口融合底表')).toBeInTheDocument();
@@ -505,5 +508,22 @@ describe('SubsidiesWorkbenchPage', () => {
     });
     expect(screen.getAllByText('2026-12 领取确认')[0]).toBeInTheDocument();
     expect(screen.getAllByRole('switch')[0]).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('disables special subsidy export button when list is empty (#28)', async () => {
+    mockHappyResponses();
+    vi.mocked(subsidiesApi.specialList).mockResolvedValue({
+      month: '2026-11',
+      total_count: 0,
+      active_count: 0,
+      active_amount: '0.00',
+      excluded_count: 0,
+      unmatched_count: 0,
+      configured_approval_codes: [],
+      items: [],
+    });
+    render(<SubsidiesWorkbenchPage search="?month=2026-11&tab=special" />);
+    const exportBtn = await screen.findByRole('button', { name: /导出专项补贴底表/ });
+    await waitFor(() => expect(exportBtn).toBeDisabled());
   });
 });

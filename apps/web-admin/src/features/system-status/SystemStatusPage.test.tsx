@@ -48,6 +48,8 @@ it("shows scoped observations and never promotes a missing signal to ready or nu
   await screen.findByText("HR 任务");
   expect(screen.getByText("未接入")).toBeVisible();
   const worker = screen.getByText("项目 Worker").closest("tr")!;
+  expect(screen.getByText("项目 Worker 版本")).toBeVisible();
+  expect(screen.queryByText("项目 Worker版本")).not.toBeInTheDocument();
   expect(within(worker).getByText("未知")).toBeVisible();
   expect(within(worker).getByText("未收到心跳")).toBeVisible();
   expect(screen.getByText("近24小时失败")).toBeVisible();

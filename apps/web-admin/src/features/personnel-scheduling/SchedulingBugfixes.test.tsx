@@ -1,5 +1,5 @@
 import { ConfigProvider } from 'antd';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../projects/api';
 import { schedulingApi, type Project, type Row } from './api';
@@ -628,7 +628,8 @@ it('HXFP-027/185/190/191: 提交遇到 FORBIDDEN 撤权时关闭弹窗并清除�
     </ConfigProvider>,
   );
   fireEvent.click(await screen.findByRole('button', { name: '详情' }));
-  expect(await screen.findByText('业务编号')).toBeVisible();
+  expect(await screen.findByText('安排详情')).toBeVisible();
+  expect(screen.queryByText('业务编号')).toBeNull();
 
   // 打开办理弹窗后权限被收回，后端返回 FORBIDDEN -> 弹窗关闭、清空逐人结果、关闭旧详情抽屉并重新读取工作区
   fireEvent.click(screen.getAllByRole('button', { name: '取消预计释放' }).at(-1)!);
@@ -637,7 +638,7 @@ it('HXFP-027/185/190/191: 提交遇到 FORBIDDEN 撤权时关闭弹窗并清除�
   fireEvent.click(confirmBtn);
 
   await waitFor(() => expect(screen.queryByRole('button', { name: '确认办理' })).toBeNull());
-  expect(screen.queryByText('业务编号')).toBeNull();
+  expect(screen.queryByText('安排详情')).toBeNull();
   expect(screen.queryByText(/敏感人员甲 ·/)).toBeNull();
 });
 
@@ -713,4 +714,180 @@ it('P3 回归：通知与日志记录时间格式化为 YYYY-MM-DD HH:mm，单�
   expect(await screen.findByRole('columnheader', { name: '业务日期' })).toBeVisible();
   const drawerWrapper = document.querySelector('.ant-drawer-content-wrapper');
   expect(drawerWrapper?.getAttribute('style')).toContain('960px');
+});
+
+it('R25-01/02/04/05/07/08/09/10: 统一PM口径、隐藏数字编号、宽抽屉时间轴、脱零工时、空值占位与调休无批量隐藏勾选列', async () => {
+  vi.mocked(schedulingApi.rows).mockImplementation(async (query) => {
+    if (query.row_key === 'p:7:1') {
+      return {
+        items: [
+          baseRow({
+            key: 'p:7:1',
+            arrangement_id: 34,
+            manager_id: null,
+            manager_name: '',
+            actions: [],
+            timeline: [
+              {
+                action: 'loan_confirmed',
+                actor_name: '项目经理甲',
+                recorded_at: '2026-12-02T10:36:13.203167+00:00',
+                before: {
+                  version: '1',
+                  ends_on: '2026-12-03',
+                  project_id: '303',
+                  status: 'PENDING',
+                },
+                after: {
+                  version: '2',
+                  ends_on: '2026-12-03',
+                  project_id: '303',
+                  project_name: '电商语音项目',
+                  status: 'CONFIRMED',
+                  decided_at: '2026-12-02T10:36:13.203167+00:00',
+                },
+              },
+            ],
+          }),
+        ],
+        total: 1,
+        scope_total: 1,
+      };
+    }
+    if (query.view === 'rests') {
+      return {
+        items: [
+          baseRow({
+            key: 'a:88',
+            kind: 'LEAVE',
+            status: 'ENDED',
+            actions: [],
+            rest_summary: {
+              starts_on: '2026-12-01',
+              restored_on: '2026-12-05',
+              planned_resume_on: null,
+              rest_days: 4,
+              original_pm_name: '经理甲',
+              receiver_project_name: null,
+              receiver_pm_name: null,
+            },
+          }),
+        ],
+        total: 1,
+        scope_total: 1,
+      };
+    }
+    if (query.view === 'history') {
+      return {
+        items: [
+          baseRow({
+            key: 'e:902',
+            kind: 'loan_started',
+            status: 'SENT',
+            actor_name: '系统',
+            authorizer_name: '',
+            manager_name: '',
+            recipient_name: '',
+            recorded_at: '2026-12-16T08:36:09+00:00',
+            delivery_attempts: 1,
+            actions: [],
+          }),
+        ],
+        total: 1,
+        scope_total: 1,
+      };
+    }
+    if (query.view === 'cases') {
+      return {
+        items: [
+          baseRow({
+            key: 'c:66',
+            case_id: 66,
+            kind: 'CASE',
+            status: 'OPEN',
+            reason: 'UNCOVERED',
+            unresolved_count: 1,
+            unresolved_hours: '4',
+            actions: [],
+            details: [
+              {
+                evidence_id: 211,
+                source_version: '1',
+                source_revision_id: 13272,
+                previous_evidence_id: 200,
+                previous_hours: '2.500000',
+                work_date: '2026-12-10',
+                attendance_hours: '4.000000',
+                resolved: false,
+                current_reason: 'UNCOVERED',
+                pending: false,
+                source_employee_no: 'A0',
+                source_record_key: 'rk-211',
+              },
+            ],
+          }),
+        ],
+        total: 1,
+        scope_total: 1,
+      };
+    }
+    return {
+      items: [baseRow({ key: 'p:7:1', manager_id: null, manager_name: '', actions: [] })],
+      total: 1,
+      scope_total: 1,
+    };
+  });
+
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <ProjectPeoplePage {...pageProps} />
+    </ConfigProvider>,
+  );
+
+  // R25-10: 操作列固定在右侧；R25-01: 空 PM 在列表与抽屉统一为“未记录”且隐藏业务编号
+  const actionHeader = await screen.findByRole('columnheader', { name: '操作' });
+  expect(actionHeader).toHaveClass('ant-table-cell-fix-end');
+  expect(screen.getByText('未记录')).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '详情' }));
+  const drawer = await screen.findByRole('dialog');
+  const wrapper = document.querySelector('.ant-drawer-content-wrapper');
+  expect(wrapper?.getAttribute('style')).toContain('720px');
+  expect(within(drawer).queryByText('业务编号')).toBeNull();
+  const pmLabel = within(drawer).getByText('当前所属 PM', { selector: '.ant-descriptions-item-label' });
+  expect(pmLabel.closest('.ant-descriptions-item')).toHaveTextContent('当前所属 PM未记录');
+
+  // R25-08: 办理记录时间轴、北京时间、隐藏业务版本/项目编号303、过滤 A -> A 冗余 diff
+  expect(within(drawer).getByText('2026-12-02 18:36')).toBeVisible();
+  expect(within(drawer).queryByText(/10:36:13|\+00:00/)).toBeNull();
+  expect(within(drawer).queryByText('业务版本')).toBeNull();
+  expect(within(drawer).queryByText(/2026-12-03 → 2026-12-03/)).toBeNull();
+  expect(within(drawer).getByText('电商语音项目')).toBeVisible();
+  expect(within(drawer).getByText('待确认 → 已确认待生效')).toBeVisible();
+
+  fireEvent.click(within(drawer).getByRole('button', { name: /Close|关闭/ }));
+
+  // R25-02: 调休记录无批量动作时隐藏勾选列与全选搜索结果按钮
+  fireEvent.click(screen.getByRole('tab', { name: '调休记录' }));
+  expect(await screen.findByRole('columnheader', { name: '调休日数（恢复日不计）' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '全选搜索结果' })).toBeNull();
+  expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+
+  // R25-04: 通知与日志空值统一展示“—”
+  fireEvent.click(screen.getByRole('tab', { name: '通知与日志' }));
+  const logRow = await screen.findByRole('row', { name: /甲.*A0/ });
+  const dashes = within(logRow).getAllByText('—');
+  expect(dashes.length).toBeGreaterThanOrEqual(3);
+
+  // R25-09: 产出核实明细工时去尾随零，隐藏 3 列底层编号
+  fireEvent.click(screen.getByRole('tab', { name: /产出核实与补办/ }));
+  await screen.findByRole('columnheader', { name: '核实原因' });
+  fireEvent.click(screen.getByRole('button', { name: '详情' }));
+  const caseDrawer = await screen.findByRole('dialog');
+  expect(await within(caseDrawer).findByText('4')).toBeVisible();
+  expect(within(caseDrawer).getByText('2.5')).toBeVisible();
+  expect(within(caseDrawer).queryByText('4.000000')).toBeNull();
+  expect(within(caseDrawer).queryByText('证据编号')).toBeNull();
+  expect(within(caseDrawer).queryByText('证据版本')).toBeNull();
+  expect(within(caseDrawer).queryByText('来源修订编号')).toBeNull();
 });

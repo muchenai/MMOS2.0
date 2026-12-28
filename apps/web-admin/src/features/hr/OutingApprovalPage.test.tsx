@@ -97,7 +97,7 @@ it("supports search, Feishu status, and read status filter dropdowns", async () 
   ));
 
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "读取状态" }));
-  fireEvent.click(await screen.findByText("读取失败"));
+  fireEvent.click(await screen.findByText("读取失败", { selector: ".ant-select-item-option-content" }));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(
     "/api/v1/integrations/feishu/outing-approvals",
     expect.objectContaining({ params: { query: expect.objectContaining({ status: "FAILED", offset: 0 }) } }),
@@ -275,7 +275,7 @@ it("no success before the outing refresh result", async () => {
   get.mockResolvedValueOnce(ok(page)).mockReturnValueOnce(delayed);
   mount();
   await screen.findByText("测试申请人");
-  fireEvent.click(screen.getByRole("button", { name: /刷新记录/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^刷\s*新$/ }));
   expect(get).toHaveBeenCalledTimes(2);
   const premature = !!screen.queryByText("外出记录已刷新");
   await act(async () => {

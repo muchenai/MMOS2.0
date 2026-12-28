@@ -35,6 +35,22 @@ it("shows the effective output trend and offers numeric issue details", async ()
   expect(await within(dialog).findByText("人员甲")).toBeInTheDocument();
   expect(within(dialog).getByText("缺少对应列或字段映射")).toBeInTheDocument();
 });
+it("explains rejected rows in Chinese with their sync row error", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? {
+    ...projectMetricsFixture, output: { ...projectMetricsFixture.output, data_issue_count: 2,
+      data_issue_summary: [{ column: "产出记录", reason: "REJECTED_ROW", count: 1 }, { column: "工号", reason: "REJECTED_ROW", count: 1 }] },
+  } : path.endsWith("/data-issues") ? { count: 2, items: [
+    { key: "error:1:工号:2026-10-01", work_date: "2026-10-01", employee_no: "MCE00001234", person_name: "人员甲", column: "工号", reason: "REJECTED_ROW", error_code: "person_not_found", source_value: "MCE00001234", job_id: 3 },
+    { key: "error:2:产出记录:2026-10-02", work_date: "2026-10-02", employee_no: "MCE00001235", person_name: "", column: "产出记录", reason: "REJECTED_ROW", error_code: "missing_person_name", source_value: "", job_id: 3 },
+  ] } : { count: 0, items: [] }));
+  mount();
+  expect(await screen.findByText("产出记录：该行未通过同步校验，未参与本次统计（1 条）；工号：该行未通过同步校验，未参与本次统计（1 条）")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "查看数据异常" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByText("该行未通过同步校验，未参与本次统计：工号未匹配人员主库，请核对工号或补齐人员资料")).toBeInTheDocument();
+  expect(within(dialog).getByText("该行未通过同步校验，未参与本次统计：姓名为空，请补齐姓名")).toBeInTheDocument();
+  expect(dialog).not.toHaveTextContent(/REJECTED_ROW|person_not_found|missing_person_name/);
+});
 it("shows the empty output overview while records use the same current source", async () => {
   mount();
   expect(await screen.findByText("人力投入")).toBeVisible();

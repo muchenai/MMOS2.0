@@ -390,6 +390,8 @@ class MetricDataIssue(Schema):
     person_name: str
     column: str
     reason: str
+    # Row-level sync error behind a rejected-row issue; empty for retained-fact issues.
+    error_code: str = ""
     source_value: str
     job_id: int | None
 

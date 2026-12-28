@@ -97,6 +97,7 @@
   background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
 }
 .acceptance-list-table .ant-table-thead > tr > th.ant-table-cell-fix-start,
+.acceptance-list-table .ant-table-thead > tr > th.ant-table-cell-fix-end,
 .weekly-report-list .ant-table-thead > tr > th.ant-table-cell-fix-start,
 .weekly-report-list .ant-table-thead > tr > th.ant-table-cell-fix-end,
 .weekly-report-detail .ant-table-thead > tr > th.ant-table-cell-fix-start,

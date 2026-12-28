@@ -371,3 +371,20 @@ it.each([
   fireEvent.click(await screen.findByRole("button", { name: label }));
   expect(navigate).toHaveBeenCalledWith(expected);
 });
+
+it("displays project name and sync time in OutputJobDetail title without internal auto-increment ID (R26-01)", async () => {
+  job.mockReset();
+  job.mockResolvedValue({
+    job: {
+      ...outputJobFixture,
+      id: 3086,
+      project_name: "QA-电商语音-甲",
+      requested_at: "2026-12-20T02:30:00Z",
+    },
+    errors: [],
+    error_count: 0,
+  });
+  render(<AppProviders><OutputJobDetail jobId={3086} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByRole("heading", { name: "QA-电商语音-甲 · 产出同步任务（2026-12-20 10:30）" })).toBeVisible();
+  expect(screen.queryByText(/同步任务 #3086/)).not.toBeInTheDocument();
+});

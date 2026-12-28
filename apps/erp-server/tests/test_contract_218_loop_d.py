@@ -2313,3 +2313,327 @@ def test_p1_be1_tos_storage_errors_and_baseplate_path_validation(monkeypatch, tm
         )
     assert exc_bp_path.value.status_code == 422
     assert "路径无效" in exc_bp_path.value.message
+
+
+@pytest.mark.django_db
+def test_tos_storage_errors_degraded_in_school_docs_and_onboarding_access(
+    monkeypatch, tmp_path, settings
+):
+    from types import SimpleNamespace
+
+    from ninja.errors import HttpError
+    from tos.exceptions import TosClientError, TosServerError
+
+    from modules.hr.models import SchoolDocumentRecord
+    from modules.hr.use_cases import onboarding_access, school_documents
+
+    w = _setup_world(monkeypatch, tmp_path, settings)
+    hr = w["hr_admin"]
+    emp = w["emp1"]
+
+    # 1) onboarding_access.material_attachment_exists degrades TosClientError -> False
+    class _FailExistsStorage:
+        def exists(self, *_a, **_kw):
+            raise TosClientError("tos network error")
+
+    monkeypatch.setattr(onboarding_access, "default_storage", _FailExistsStorage())
+    fake_intake = SimpleNamespace(
+        pk=7,
+        attachment_paths={"identity_file": f"hr/onboarding-materials/7/{'a' * 32}.pdf"},
+    )
+    assert onboarding_access.material_attachment_exists(fake_intake, "identity_file") is False
+
+    # 2) school_documents.download_school_document_file degrades TosServerError -> HttpError(404)
+    doc = SchoolDocumentRecord.objects.create(
+        person=emp,
+        company=w["comp_a"],
+        doc_type=SchoolDocumentRecord.DocType.INTERNSHIP_APPRAISAL,
+        original_file_path=f"hr/school-documents/{emp.pk}/orig_abc123_def456.pdf",
+        original_file_name="appraisal.pdf",
+        uploaded_by=hr,
+    )
+
+    class _FailOpenStorage:
+        def open(self, *_a, **_kw):
+            raise TosServerError(
+                SimpleNamespace(request_id="req-school-500", status=500, headers={}),
+                "tos down",
+                "InternalError",
+                "host-1",
+                doc.original_file_path,
+            )
+
+    monkeypatch.setattr(school_documents, "default_storage", _FailOpenStorage())
+    with pytest.raises(HttpError) as exc_dl:
+        school_documents.download_school_document_file(hr, doc.pk, kind="original")
+    assert exc_dl.value.status_code == 404
+    assert "暂不可用" in exc_dl.value.message
+
+
+@pytest.mark.django_db
+def test_c31_09_certificate_delivery_actor_none_real_audit_and_unexpected_exception_guard(
+    monkeypatch, tmp_path, settings
+):
+    """C31-09: process_certificate_record_delivery(actor=None) passes real audit on all paths
+    and never leaves a record stuck in SENDING on unexpected Step 4 or Step 5 audit failures.
+    """
+    from modules.audit.models import BusinessOperation
+    from modules.hr.use_cases import certificate_dispatch
+    from modules.integration import services as integration_services
+
+    w = _setup_world(monkeypatch, tmp_path, settings)
+    hr = w["hr_admin"]
+    emp1 = w["emp1"]
+
+    bp = hr_services.create_certificate_baseplate(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="bp_c31_09",
+        name="C31-09底板",
+        uploaded_file=_upload("bp.pdf", _make_minimal_pdf(1), "application/pdf"),
+        approve_immediately=True,
+    )
+    tpl = hr_services.create_certificate_template(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="tpl_c31_09",
+        name="C31-09在职证明",
+        certificate_type="在职证明",
+        uploaded_file=_upload("cert.docx", _make_docx("证明 {{员工姓名}} 在 {{公司名称}} 工作")),
+        baseplate_id=bp["id"],
+    )
+    tpl_id = tpl["template"]["id"]
+    ver_id = tpl["versions"][0]["id"]
+    hr_services.update_certificate_template(hr, tpl_id, {"status": "PUBLISHED"})
+
+    def _make_queued_record(tag: str) -> CertificateRecord:
+        return CertificateRecord.objects.create(
+            person=emp1,
+            company=w["comp_a"],
+            certificate_type="在职证明",
+            template_version_id=ver_id,
+            baseplate_id=bp["id"],
+            status=CertificateRecord.Status.QUEUED,
+            rendered_fields_snapshot={
+                "员工姓名": emp1.name,
+                "公司名称": w["comp_a"].organization_name,
+            },
+            created_by=hr,
+        )
+
+    def _fake_converter(_docx_bytes, **_kw):
+        return _make_minimal_pdf(1), 1, (595.0, 842.0)
+
+    # 1) SENT path with actor=None and real audit_services.record_business_operation
+    rec_sent = _make_queued_record("sent")
+    monkeypatch.setattr(
+        integration_services,
+        "deliver_certificate_pdf_via_feishu_bot",
+        lambda **_kw: {
+            "file_key": "fk_sent_1",
+            "text_message_id": "tm_sent_1",
+            "message_id": "om_sent_1",
+        },
+    )
+    res_sent = certificate_dispatch.process_certificate_record_delivery(
+        rec_sent.pk, actor=None, converter=_fake_converter
+    )
+    assert res_sent["status"] == CertificateRecord.Status.SENT
+    rec_sent.refresh_from_db()
+    assert rec_sent.status == CertificateRecord.Status.SENT
+    assert rec_sent.latest_message_id == "om_sent_1"
+    assert BusinessOperation.objects.filter(
+        actor__isnull=True,
+        action="certificate_record.delivered",
+        object_type="certificate_record",
+        object_id=str(rec_sent.pk),
+    ).exists()
+
+    # 2) FAILED path (explicit FeishuError) with actor=None and real audit
+    rec_fail = _make_queued_record("fail")
+
+    def _raise_feishu_error(**_kw):
+        raise integration_services.FeishuError("bot_send_rejected")
+
+    monkeypatch.setattr(
+        integration_services, "deliver_certificate_pdf_via_feishu_bot", _raise_feishu_error
+    )
+    res_fail = certificate_dispatch.process_certificate_record_delivery(
+        rec_fail.pk, actor=None, converter=_fake_converter
+    )
+    assert res_fail["status"] == CertificateRecord.Status.FAILED
+    rec_fail.refresh_from_db()
+    assert rec_fail.status == CertificateRecord.Status.FAILED
+    assert BusinessOperation.objects.filter(
+        actor__isnull=True,
+        action="certificate_record.delivery_failed",
+        object_type="certificate_record",
+        object_id=str(rec_fail.pk),
+    ).exists()
+
+    # 3) RESULT_PENDING path (MessageDeliveryUnconfirmed) with actor=None and real audit
+    rec_pending = _make_queued_record("pending")
+
+    def _raise_unconfirmed(**_kw):
+        raise integration_services.MessageDeliveryUnconfirmed("bot_timeout")
+
+    monkeypatch.setattr(
+        integration_services, "deliver_certificate_pdf_via_feishu_bot", _raise_unconfirmed
+    )
+    res_pending = certificate_dispatch.process_certificate_record_delivery(
+        rec_pending.pk, actor=None, converter=_fake_converter
+    )
+    assert res_pending["status"] == CertificateRecord.Status.RESULT_PENDING
+    rec_pending.refresh_from_db()
+    assert rec_pending.status == CertificateRecord.Status.RESULT_PENDING
+    assert BusinessOperation.objects.filter(
+        actor__isnull=True,
+        action="certificate_record.delivery_result_pending",
+        object_type="certificate_record",
+        object_id=str(rec_pending.pk),
+    ).exists()
+
+    # 4) Step 4 unexpected RuntimeError -> MUST land in RESULT_PENDING, NEVER stuck in SENDING
+    rec_unexp = _make_queued_record("unexpected")
+
+    def _raise_unexpected(**_kw):
+        raise RuntimeError("unexpected socket reset with secret-token")
+
+    monkeypatch.setattr(
+        integration_services, "deliver_certificate_pdf_via_feishu_bot", _raise_unexpected
+    )
+    res_unexp = certificate_dispatch.process_certificate_record_delivery(
+        rec_unexp.pk, actor=None, converter=_fake_converter
+    )
+    assert res_unexp["status"] == CertificateRecord.Status.RESULT_PENDING
+    assert res_unexp["error_code"] == "bot_delivery_unexpected_error"
+    rec_unexp.refresh_from_db()
+    assert rec_unexp.status == CertificateRecord.Status.RESULT_PENDING
+    assert rec_unexp.status != CertificateRecord.Status.SENDING
+    assert "secret-token" not in rec_unexp.skip_or_block_reason
+    att_unexp = (
+        CertificateDeliveryAttempt.objects.filter(record=rec_unexp).order_by("-attempt_no").first()
+    )
+    assert att_unexp is not None
+    assert att_unexp.status == CertificateDeliveryAttempt.Status.RESULT_PENDING
+    assert att_unexp.error_code == "bot_delivery_unexpected_error"
+    assert BusinessOperation.objects.filter(
+        actor__isnull=True,
+        action="certificate_record.delivery_result_pending",
+        object_type="certificate_record",
+        object_id=str(rec_unexp.pk),
+    ).exists()
+
+    # 5) Step 5 secondary audit exception must NOT roll back committed SENT state to SENDING
+    rec_audit_fail = _make_queued_record("audit_fail")
+    monkeypatch.setattr(
+        integration_services,
+        "deliver_certificate_pdf_via_feishu_bot",
+        lambda **_kw: {
+            "file_key": "fk_sent_2",
+            "text_message_id": "tm_sent_2",
+            "message_id": "om_sent_2",
+        },
+    )
+    monkeypatch.setattr(
+        certificate_dispatch.audit_services,
+        "record_business_operation",
+        lambda **_kw: (_ for _ in ()).throw(RuntimeError("secondary audit error")),
+    )
+    res_af = certificate_dispatch.process_certificate_record_delivery(
+        rec_audit_fail.pk, actor=None, converter=_fake_converter
+    )
+    assert res_af["status"] == CertificateRecord.Status.SENT
+    rec_audit_fail.refresh_from_db()
+    assert rec_audit_fail.status == CertificateRecord.Status.SENT
+    assert rec_audit_fail.latest_message_id == "om_sent_2"
+
+
+@pytest.mark.django_db
+def test_c31_09_certificate_bot_error_messages_localized_no_raw_code(
+    monkeypatch, tmp_path, settings
+):
+    """C31-09: Feishu bot failure user-facing reason must be localized Chinese without leaking
+    raw internal English error codes, while keeping error_code on CertificateDeliveryAttempt.
+    """
+    from modules.hr.use_cases import certificate_dispatch
+    from modules.integration import services as integration_services
+
+    w = _setup_world(monkeypatch, tmp_path, settings)
+    hr = w["hr_admin"]
+    emp1 = w["emp1"]
+
+    bp = hr_services.create_certificate_baseplate(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="bp_c31_09_i18n",
+        name="C31-09中文化底板",
+        uploaded_file=_upload("bp.pdf", _make_minimal_pdf(1), "application/pdf"),
+        approve_immediately=True,
+    )
+    tpl = hr_services.create_certificate_template(
+        hr,
+        company_id=w["comp_a"].pk,
+        code="tpl_c31_09_i18n",
+        name="C31-09中文化在职证明",
+        certificate_type="在职证明",
+        uploaded_file=_upload("cert.docx", _make_docx("证明 {{员工姓名}} 在 {{公司名称}} 工作")),
+        baseplate_id=bp["id"],
+    )
+    ver_id = tpl["versions"][0]["id"]
+    hr_services.update_certificate_template(hr, tpl["template"]["id"], {"status": "PUBLISHED"})
+
+    def _fake_converter(_docx_bytes, **_kw):
+        return _make_minimal_pdf(1), 1, (595.0, 842.0)
+
+    cases = [
+        (
+            "bot_file_upload_rejected",
+            "飞书应用上传文件权限不足（请核对开放平台 im:resource:upload 权限）或文件上传被拒",
+        ),
+        ("bot_send_rejected", "飞书机器人发送单聊消息被拒"),
+        ("bot_token_unavailable", "飞书机器人应用配置或凭据不可用"),
+        ("bot_file_too_large", "证明文件校验或大小不合规"),
+        ("bot_recipient_invalid", "收件人飞书账号无效或未通过本人核验"),
+        ("bot_response_invalid", "飞书消息请求参数或响应格式异常"),
+        ("some_unknown_internal_code", "飞书接口拒绝推送"),
+    ]
+
+    for raw_code, expected_reason in cases:
+        rec = CertificateRecord.objects.create(
+            person=emp1,
+            company=w["comp_a"],
+            certificate_type="在职证明",
+            template_version_id=ver_id,
+            baseplate_id=bp["id"],
+            status=CertificateRecord.Status.QUEUED,
+            rendered_fields_snapshot={
+                "员工姓名": emp1.name,
+                "公司名称": w["comp_a"].organization_name,
+            },
+            created_by=hr,
+        )
+
+        def _raise_code(code=raw_code, **_kw):
+            raise integration_services.FeishuError(code)
+
+        monkeypatch.setattr(
+            integration_services, "deliver_certificate_pdf_via_feishu_bot", _raise_code
+        )
+        res = certificate_dispatch.process_certificate_record_delivery(
+            rec.pk, actor=None, converter=_fake_converter
+        )
+        assert res["status"] == CertificateRecord.Status.FAILED
+        rec.refresh_from_db()
+        expected_msg = (
+            f"飞书机器人推送失败：{expected_reason}，核对配置与本人账号一致后可按原文件单条重试"
+        )
+        assert rec.status == CertificateRecord.Status.FAILED
+        assert rec.skip_or_block_reason == expected_msg
+        assert raw_code not in rec.skip_or_block_reason
+        att = CertificateDeliveryAttempt.objects.filter(record=rec).order_by("-attempt_no").first()
+        assert att is not None
+        assert att.status == CertificateDeliveryAttempt.Status.FAILED
+        assert att.error_code == raw_code
+        assert att.error_message == expected_msg
+        assert raw_code not in att.error_message

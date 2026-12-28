@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { Alert, Button, Input, Select, Space, Tag } from 'antd';
+import { Alert, Button, DatePicker, Select, Space, Tag } from 'antd';
+import dayjs from 'dayjs';
 import { erpApi } from '../../shared/api/client';
 import { ApiError, result, type Schema } from '../projects/api';
 import { useMutation, useResource } from '../projects/useResource';
@@ -43,9 +44,22 @@ function LabelEditor({ personId, record, options, reload, deny, close }: Props &
   const refresh = () => { close(); reload(); };
   return <Space orientation="vertical">
     <Space wrap>
-      <Input aria-label="生效月份" type="month" min="2026-12" value={month} disabled={mutation.pending || stale}
-        style={{ width: 150 }} onChange={e => { setMonth(e.target.value); setSelection(undefined); }} />
-      <Select aria-label="选择成本标签" virtual={false} style={{ minWidth: 148 }} value={selected || undefined}
+      <DatePicker
+        aria-label="生效月份"
+        picker="month"
+        format="YYYY-MM"
+        placeholder="请选择生效月份"
+        allowClear={false}
+        value={month && dayjs(`${month}-01`).isValid() ? dayjs(`${month}-01`) : null}
+        disabled={mutation.pending || stale}
+        disabledDate={current => Boolean(current && current.isBefore(dayjs('2026-12-01'), 'month'))}
+        style={{ width: 150 }}
+        onChange={value => {
+          setMonth(value ? value.format('YYYY-MM') : '');
+          setSelection(undefined);
+        }}
+      />
+      <Select aria-label="选择成本标签" placeholder="请选择成本级别" virtual={false} style={{ minWidth: 156 }} value={selected || undefined}
         onChange={setSelection} disabled={!effective || mutation.pending || stale} options={options.map(label => ({ value: label, label }))} />
       <Button type="primary" size="small" loading={mutation.pending} disabled={!effective || !selected || selected === effective.label || stale}
         onClick={() => effective && selected && void mutation.run(() => result(erpApi.PUT('/api/v1/hr/people/{person_id}/monthly-cost-label', {

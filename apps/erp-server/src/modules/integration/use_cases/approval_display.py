@@ -1,9 +1,12 @@
 """Scope filtering precedes aggregation, search, totals and pagination."""
 
+import io
 import json
+import re
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, time
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import EmptyResultSet, PermissionDenied
@@ -11,16 +14,23 @@ from django.db import connection, transaction
 from django.db.models import Case, CharField, Count, Exists, F, OuterRef, Q, Subquery, Value, When
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Coalesce, Substr
-from django.http import Http404
+from django.http import FileResponse, Http404
+from django.views.decorators.debug import sensitive_variables
+from ninja.errors import HttpError
 
 from modules.hr.models import Person
 
+from ..dto.finance_approval_source import FinanceApprovalSourceError
+from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
 from ..feishu.attendance_forms import attendance_codes
+from ..feishu.finance_approval_attachments import download_attachment_bytes
+from ..feishu.oauth_client import FeishuError
 from ..models import (
     ApprovalDisplayMetadata,
     ApprovalEvidence,
     ApprovalExecutionJob,
+    AttendanceApprovalHistoryItem,
     AttendanceApprovalRead,
 )
 from .approval_display_access import (
@@ -174,6 +184,110 @@ def _form_kind_condition(form_kind, keys):
         else:
             cond |= Q(outing_fields__contains={key: form_kind})
     return cond
+
+
+READ_FAILURE_REASONS: dict[str, str] = {
+    "approval_detail_invalid": "飞书审批详情格式异常，暂无法解析",
+    "approval_read_unavailable": "飞书审批服务暂不可用或触发限流，请稍后重试",
+    "approval_read_rejected": "飞书审批读取权限或实例访问被拒绝",
+    "approval_read_not_configured": "当前环境尚未配置可用的飞书审批读取应用",
+    "approval_display_invalid": "审批展示资料字段校验未通过",
+    "approval_display_stale": "飞书审批状态已变更，等待重新读取",
+    "approval_subject_unmatched": "审批人飞书账号尚未匹配人员主库",
+    "approval_subject_missing": "审批单缺少申请人/人员字段，无法识别归属",
+    "approval_subject_ambiguous": "审批单包含多名人员，归属待核对",
+}
+
+_PREVIEWABLE_EVIDENCE_MIME: dict[str, str] = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+    ".txt": "text/plain; charset=utf-8",
+}
+
+_SAFE_EVIDENCE_EXTENSIONS: frozenset[str] = frozenset(
+    {
+        *_PREVIEWABLE_EVIDENCE_MIME,
+        ".doc",
+        ".docx",
+        ".xls",
+        ".xlsx",
+        ".csv",
+        ".zip",
+    }
+)
+
+_SYNC_DEDUP_TRANSPORTS = frozenset(
+    {
+        "HTTP_SIGNED",
+        "SDK_WEBSOCKET",
+        "MANUAL_SYNC",
+        "API_POLL",
+        "POLL_RECOVERY",
+        "HISTORY_BACKFILL",
+    }
+)
+
+_TRANSPORT_PRIORITY: dict[str, int] = {
+    "HTTP_SIGNED": 6,
+    "SDK_WEBSOCKET": 5,
+    "MANUAL_SYNC": 4,
+    "API_POLL": 3,
+    "POLL_RECOVERY": 2,
+    "HISTORY_BACKFILL": 1,
+}
+
+
+def _read_failure_reason(code: str) -> str:
+    return READ_FAILURE_REASONS.get(code, "飞书审批读取失败，请稍后重试")
+
+
+def _evidence_attachments(projection, approval_type: str) -> list[dict[str, object]]:
+    if approval_type != "SALARY_ADJUSTMENT" or projection is None or projection.status != "READ":
+        return []
+    fields = projection.outing_fields if isinstance(projection.outing_fields, dict) else {}
+    raw_list = fields.get("evidence_attachments")
+    if isinstance(raw_list, list) and raw_list:
+        cleaned: list[dict[str, object]] = []
+        for idx, item in enumerate(raw_list[:20]):
+            if isinstance(item, dict):
+                name = str(item.get("name") or f"证明材料 {idx + 1}").strip()[:180]
+                item_idx = item.get("index")
+                cleaned.append(
+                    {
+                        "index": item_idx if type(item_idx) is int and item_idx >= 0 else idx,
+                        "name": name or f"证明材料 {idx + 1}",
+                    }
+                )
+        if cleaned:
+            return cleaned
+    # 兼容旧已读记录：仅有 attachment_count 时按数量兜底展示可读取入口
+    raw_count = fields.get("attachment_count")
+    try:
+        count = int(str(raw_count).strip()) if raw_count not in (None, "") else 0
+    except ValueError:
+        count = 0
+    if 0 < count <= 20:
+        return [{"index": idx, "name": f"证明材料 {idx + 1}"} for idx in range(count)]
+    return []
+
+
+def _safe_evidence_filename(display_name: str, instance_code: str, index: int) -> tuple[str, str]:
+    fallback = f"salary-evidence-{instance_code}-{index + 1}.bin"
+    base = re.split(r"[/\\]", (display_name or "").strip())[-1]
+    cleaned = re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*]', "", base).strip(" .")
+    if not cleaned:
+        return fallback, ".bin"
+    path = Path(cleaned)
+    suffix = path.suffix.lower()
+    if suffix not in _SAFE_EVIDENCE_EXTENSIONS or not path.stem.strip(" ."):
+        return fallback, ".bin"
+    stem = path.stem.strip(" .")[: 180 - len(suffix)]
+    return (f"{stem}{suffix}" if stem else fallback), suffix
 
 
 def _form_detail(projection):
@@ -662,6 +776,7 @@ def _approval_display_page(
                 history_state = raw_progress["state"]
     known_failures = 0
     known_pending = 0
+    read_failure_items: list[dict[str, object]] = []
     if approval_type and approval_type in DISPLAY_MAPPINGS:
         approval_code = DISPLAY_MAPPINGS[approval_type].approval_code
         if _attendance_person:
@@ -692,6 +807,75 @@ def _approval_display_page(
         )
         known_failures = read_counts["failures"] or 0
         known_pending = read_counts["pending"] or 0
+        if known_failures > 0:
+            failed_rows = list(
+                known_reads.exclude(error_code="")
+                .order_by("-updated_at", "-pk")
+                .values("instance_code", "error_code")[:20]
+            )
+            failed_codes = [item["instance_code"] for item in failed_rows]
+            serial_map = dict(
+                display_metadata()
+                .filter(approval_code=approval_code, instance_code__in=failed_codes)
+                .exclude(serial_number__isnull=True)
+                .exclude(serial_number="")
+                .values_list("instance_code", "serial_number")
+            )
+            seen_failed: set[str] = set()
+            for item in failed_rows:
+                code = item["instance_code"]
+                if code in seen_failed:
+                    continue
+                seen_failed.add(code)
+                err = (
+                    item["error_code"]
+                    if item["error_code"] in SAFE_ERRORS
+                    else "approval_read_unavailable"
+                )
+                read_failure_items.append(
+                    {
+                        "instance_code": code,
+                        "serial_number": serial_map.get(code),
+                        "error_code": err,
+                        "reason": _read_failure_reason(err),
+                    }
+                )
+        if not _attendance_person and scope[1] and len(read_failure_items) < 20:
+            seen_codes = {str(item["instance_code"]) for item in read_failure_items}
+            hist_failed = list(
+                AttendanceApprovalHistoryItem.objects.filter(
+                    history__config__in=outing_configs(),
+                    history__approval_code=approval_code,
+                    read__state="failed",
+                )
+                .exclude(read__instance_code__in=seen_codes)
+                .order_by("-read__updated_at", "-pk")
+                .values("read__instance_code", "read__error_code")[: 20 - len(read_failure_items)]
+            )
+            if hist_failed:
+                h_codes = [item["read__instance_code"] for item in hist_failed]
+                h_serials = dict(
+                    display_metadata()
+                    .filter(approval_code=approval_code, instance_code__in=h_codes)
+                    .exclude(serial_number__isnull=True)
+                    .exclude(serial_number="")
+                    .values_list("instance_code", "serial_number")
+                )
+                for item in hist_failed:
+                    code = item["read__instance_code"]
+                    if code in seen_codes:
+                        continue
+                    seen_codes.add(code)
+                    raw_err = item["read__error_code"] or ""
+                    err = raw_err if raw_err in SAFE_ERRORS else "approval_read_unavailable"
+                    read_failure_items.append(
+                        {
+                            "instance_code": code,
+                            "serial_number": h_serials.get(code),
+                            "error_code": err,
+                            "reason": _read_failure_reason(err),
+                        }
+                    )
     if not _attendance_person and scope[1] and history_progress is not None:
         known_failures = max(known_failures, history_progress["failed_count"])
         known_pending = max(known_pending, history_progress["pending_count"])
@@ -704,6 +888,7 @@ def _approval_display_page(
             else bool(_attendance_person and can_backfill_approval_type(actor, approval_type))
         ),
         "read_failures": known_failures,
+        "read_failure_items": read_failure_items,
         "pending_reads": known_pending,
         "count": sum(summary.values()),
         "summary": summary,
@@ -725,8 +910,36 @@ TIMELINE_FETCH_LIMIT = 200
 TIMELINE_MAX_ITEMS = 50
 
 
+def _is_duplicate_sync_event(prev: dict, item: dict) -> bool:
+    if prev["feishu_status"] != item["feishu_status"] or prev["erp_status"] != item["erp_status"]:
+        return False
+    if (
+        prev["transport"] not in _SYNC_DEDUP_TRANSPORTS
+        or item["transport"] not in _SYNC_DEDUP_TRANSPORTS
+    ):
+        return False
+    prev_at = prev.get("occurred_at")
+    item_at = item.get("occurred_at")
+    if prev_at is None or item_at is None:
+        return False
+    if abs((item_at - prev_at).total_seconds()) > 2.0:
+        return False
+    prev_ver = prev.get("event_version")
+    item_ver = item.get("event_version")
+    if prev_ver is not None and item_ver is not None and prev_ver != item_ver:
+        # 线上飞书 event_version 为 13 位毫秒时间戳，相邻同步通道间差值通常在 2000ms 内；
+        # 小序号版本（如单测构造的 100/200/300）且同传输通道代表不同事件版本，不合并。
+        is_ms_pair = prev_ver >= 10**12 and item_ver >= 10**12
+        if (
+            not (is_ms_pair and abs(item_ver - prev_ver) <= 2000)
+            and prev["transport"] == item["transport"]
+        ):
+            return False
+    return True
+
+
 def _collapse_timeline(rows):
-    """合并连续纯轮询检查节点并限制详情时间线长度，避免历史脏数据卡死页面。"""
+    """合并连续纯轮询检查节点及相邻重复同步事件，并限制详情时间线长度。"""
     entries = []
     for e in rows:
         details = e.details if isinstance(e.details, dict) else {}
@@ -753,6 +966,23 @@ def _collapse_timeline(rows):
             prev["last_checked_at"] = (
                 item["last_checked_at"]
                 or (item["occurred_at"].isoformat() if item["occurred_at"] else None)
+                or prev["last_checked_at"]
+            )
+            continue
+        if entries and _is_duplicate_sync_event(entries[-1], item):
+            prev = entries[-1]
+            prev["check_count"] += item["check_count"]
+            if _TRANSPORT_PRIORITY.get(item["transport"], 0) > _TRANSPORT_PRIORITY.get(
+                prev["transport"], 0
+            ):
+                prev["transport"] = item["transport"]
+            if item["received_at"] and (
+                not prev["received_at"] or item["received_at"] > prev["received_at"]
+            ):
+                prev["received_at"] = item["received_at"]
+            prev["last_checked_at"] = (
+                item["last_checked_at"]
+                or (item["received_at"].isoformat() if item["received_at"] else None)
                 or prev["last_checked_at"]
             )
             continue
@@ -822,8 +1052,132 @@ def _approval_display_detail(actor, instance_code):
         unprocessed_reason=reason,
         execution_before=before,
         execution_after=after,
+        evidence_attachments=_evidence_attachments(projection, result["approval_type"]),
         timeline=_collapse_timeline(timeline_rows),
     )
+
+
+@sensitive_variables()
+def approval_display_attachment(
+    actor,
+    instance_code: str,
+    attachment_index: int,
+    *,
+    preview: bool = False,
+    client=None,
+    transport=None,
+) -> FileResponse:
+    """薪资变动审批证明材料只读代理（预览/下载）：严格权限校验与 SSRF 白名单，绝不在事务内 HTTP。"""
+    from modules.iam.services import invalidate_read_scope, read_scope
+
+    from .file_previews import inspect_preview
+
+    if attachment_index < 0 or attachment_index >= 20:
+        raise HttpError(404, "证明材料附件不存在")
+    salary_mapping = DISPLAY_MAPPINGS.get("SALARY_ADJUSTMENT")
+    evidence_widget_id = salary_mapping.fields.get("evidence") if salary_mapping else ""
+    if not salary_mapping or not evidence_widget_id:
+        raise HttpError(404, "当前未配置证明材料字段映射")
+
+    with read_scope():
+        latest = (
+            _visible(actor)
+            .filter(instance_code=instance_code)
+            .order_by("-event_version", "-pk")
+            .first()
+        )
+        if latest is None or latest.approval_code != salary_mapping.approval_code:
+            raise Http404
+        app_id = latest.app_id
+        approval_code = latest.approval_code
+        projection = display_metadata().filter(pk=latest.metadata_id).first()
+        if projection is None or projection.status != "READ":
+            raise Http404
+        saved_attachments = _evidence_attachments(projection, "SALARY_ADJUSTMENT")
+        saved_name = next(
+            (str(item["name"]) for item in saved_attachments if item["index"] == attachment_index),
+            "",
+        )
+
+    # 事务外实时向飞书读取签名链接并经 SSRF 域名白名单下载字节流
+    try:
+        reader = client or FeishuApprovalClient(app_id=app_id)
+        remote_items = reader.fetch_evidence_attachment_urls(
+            instance_code, approval_code, evidence_widget_id
+        )
+    except ApprovalReadError as exc:
+        if exc.code == "approval_read_not_configured":
+            raise HttpError(409, "当前环境未配置可用的飞书审批读取应用") from None
+        if exc.code == "approval_read_rejected":
+            raise HttpError(503, "飞书审批读取权限被拒绝，暂无法读取附件") from None
+        raise HttpError(
+            503,
+            "飞书接口暂时限流或不可用，请稍后重试"
+            if exc.retryable
+            else "飞书审批附件信息读取失败，请稍后重试",
+        ) from None
+    except FeishuError:
+        raise HttpError(503, "飞书服务暂时不可用，请稍后重试") from None
+    except FinanceApprovalSourceError:
+        raise HttpError(409, "飞书附件地址校验未通过，已拦截读取") from None
+
+    if attachment_index >= len(remote_items):
+        raise HttpError(404, "证明材料附件不存在或已在飞书变更")
+    url, remote_name = remote_items[attachment_index]
+    try:
+        data = download_attachment_bytes(url, transport=transport)
+    except FinanceApprovalSourceError as error:
+        messages = {
+            "finance_approval_attachment_expired": "飞书附件已过期或无权访问，请稍后重试",
+            "finance_approval_attachment_too_large": "附件超过 20MB，请在飞书客户端查看",
+            "finance_approval_attachment_unconfirmed": "飞书附件地址校验未通过，已拦截读取",
+        }
+        raise HttpError(409, messages.get(error.code, "飞书附件暂不可读取，请稍后重试")) from None
+
+    # 慢网络请求结束后绕过外层 read_scope 缓存并重查数据库用户与权限，防止权限回收期间泄露字节流
+    invalidate_read_scope()
+    fresh_actor = actor.__class__.objects.filter(pk=actor.pk, is_active=True).first()
+    if (
+        fresh_actor is None
+        or not _visible(fresh_actor).filter(instance_code=instance_code).exists()
+    ):
+        raise Http404
+
+    # 优先采用飞书实时返回的真实文件名（避免历史记录兜底文案“证明材料 1”覆盖合法扩展名）
+    filename, suffix = _safe_evidence_filename(remote_name, instance_code, attachment_index)
+    if suffix == ".bin" and saved_name:
+        filename, suffix = _safe_evidence_filename(saved_name, instance_code, attachment_index)
+
+    stream_bytes = data
+    can_inline = False
+    content_type = "application/octet-stream"
+    if preview:
+        inspected_bytes, preview_info = inspect_preview(
+            io.BytesIO(data), name=filename, size=len(data)
+        )
+        if preview_info["preview_kind"] in ("pdf", "image") and inspected_bytes:
+            stream_bytes = inspected_bytes
+            can_inline = True
+            content_type = preview_info["content_type"]
+            if suffix == ".bin":
+                inferred_ext = {
+                    "application/pdf": ".pdf",
+                    "image/png": ".png",
+                    "image/jpeg": ".jpg",
+                    "image/webp": ".webp",
+                }.get(content_type)
+                if inferred_ext:
+                    filename = f"{Path(filename).stem}{inferred_ext}"
+    response = FileResponse(
+        io.BytesIO(stream_bytes),
+        as_attachment=not can_inline,
+        filename=filename,
+        content_type=content_type,
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "sandbox; default-src 'none'"
+    return response
 
 
 @_without_jit()

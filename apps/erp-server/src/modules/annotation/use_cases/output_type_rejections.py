@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from .output_normalization import RowError, text, work_date, work_type_text
+from .output_normalization import RowError, display_text, text, work_date, work_type_text
 from .output_trial_scope import is_trial_work
 
 TYPE_REJECTION_CODES = frozenset(
@@ -138,20 +138,21 @@ def rejected_type_issues(
             if error.code == "invalid_number"
             else "REJECTED_ROW"
         )
-        src_val = (
-            str(raw.get("人员类型") or "")[:120]
-            if is_type_err
-            else str(raw.get(col) or error.code)[:120]
-        )
+        # Raw fields keep Base cell structures such as text segments. The source
+        # value shows only source content; the row error code has its own field.
+        src_val = display_text(raw.get(col), 120)
+        employee_no = display_text(raw.get("工号"), 64)
+        person_name = display_text(raw.get("姓名"), 128)
         for issue_day, ids in scoped.items():
             issues.append(
                 {
                     "key": f"error:{error.pk}:{col}:{issue_day}",
                     "work_date": issue_day,
-                    "employee_no": str(raw.get("工号") or "")[:64],
-                    "person_name": str(raw.get("姓名") or "")[:128],
+                    "employee_no": employee_no,
+                    "person_name": person_name,
                     "column": col,
                     "reason": reason,
+                    "error_code": error.code,
                     "source_value": src_val,
                     "job_id": error.job_id,
                     "_fact_ids": ids,

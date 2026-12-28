@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, DatePicker, Descriptions, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { EntityListPage, FilterPanel } from "@mmos/ui";
+import { EntityListPage, FilterPanel, SummaryCards } from "@mmos/ui";
 import { erpApi } from "../../shared/api/client";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ApiError, result, type Schema } from "../projects/api";
@@ -81,7 +81,7 @@ function OutingDetail({ id, onClose, onChanged, onDenied }: { id: number; onClos
     });
   }
   const unmatchedReason = row ? unmatchedReasonText(row) : undefined;
-  return <Modal open title="外出申请详情" footer={null} onCancel={onClose}>
+  return <Modal open centered width={640} title="外出申请详情" footer={null} onCancel={onClose}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
       {queued && <Alert type="info" showIcon title="重试已受理，请刷新查看读取结果" action={<Button onClick={() => { state.reload(); onChanged(); }}>刷新</Button>} />}
       {row.status === "FAILED" && <Alert type="warning" showIcon title="飞书详情读取失败"
@@ -104,7 +104,7 @@ function OutingDetail({ id, onClose, onChanged, onDenied }: { id: number; onClos
         </Space>}
         action={row.can_rematch && <Button size="small" type="primary" loading={action.pending} onClick={() => void rematch()}>重新匹配</Button>} />}
       {action.error && <Alert type="error" title={action.error.message} />}
-      <Descriptions column={1} bordered size="small" items={[
+      <Descriptions column={1} bordered size="small" styles={{ label: { whiteSpace: "nowrap", width: 168 } }} items={[
         { key: "source", label: "来源", children: <Source value={row.source} /> },
         { key: "serial", label: "飞书单号", children: row.serial_number ?? "—" },
         { key: "state", label: "飞书审批状态", children: row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
@@ -181,6 +181,7 @@ export function OutingApprovalPage() {
   const { offset, q, feishuStatus, readStatus, occurredFrom, occurredTo } = filtersState;
   const [detail, setDetail] = useState<number>();
   const [backfillOpen, setBackfillOpen] = useState(false);
+  const [failureModalOpen, setFailureModalOpen] = useState(false);
   const occurredRange: [Dayjs | null, Dayjs | null] | null =
     occurredFrom || occurredTo
       ? [
@@ -262,20 +263,6 @@ export function OutingApprovalPage() {
       submitOnEmptyChange
       onSearch={value => setFiltersState(prev => ({ ...prev, q: value, offset: 0 }))}
     />
-    <DatePicker.RangePicker
-      aria-label="外出日期"
-      allowEmpty={[true, true]}
-      placeholder={["外出日期起", "外出日期止"]}
-      value={occurredRange}
-      onChange={dates => {
-        setFiltersState(prev => ({
-          ...prev,
-          occurredFrom: dates?.[0]?.format("YYYY-MM-DD"),
-          occurredTo: dates?.[1]?.format("YYYY-MM-DD"),
-          offset: 0,
-        }));
-      }}
-    />
     <Select
       aria-label="飞书审批状态"
       placeholder="飞书审批状态"
@@ -294,7 +281,7 @@ export function OutingApprovalPage() {
       options={readStatusFilterOptions.map(value => ({ value, label: labels[value] }))}
       onChange={value => setFiltersState(prev => ({ ...prev, readStatus: value, offset: 0 }))}
     />
-    <Button loading={state.loading} onClick={state.reload}>刷新记录</Button>
+    <Button loading={state.loading} onClick={state.reload}>刷新</Button>
     <Tooltip title="仅快速同步近 24 小时内的飞书审批变动；如需补拉更早历史记录，请点击右侧「补读历史审批」">
       <Button loading={sync.pending} onClick={() => void sync.run(
         () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),
@@ -305,14 +292,53 @@ export function OutingApprovalPage() {
       )}>同步近24小时</Button>
     </Tooltip>
     {canBackfill && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
+    <DatePicker.RangePicker
+      aria-label="外出日期"
+      allowEmpty={[true, true]}
+      placeholder={["外出日期起", "外出日期止"]}
+      value={occurredRange}
+      onChange={dates => {
+        setFiltersState(prev => ({
+          ...prev,
+          occurredFrom: dates?.[0]?.format("YYYY-MM-DD"),
+          occurredTo: dates?.[1]?.format("YYYY-MM-DD"),
+          offset: 0,
+        }));
+      }}
+    />
   </FilterPanel></div>;
   const showProgressBanner = Boolean(
     state.data &&
       ((state.data.history_read_state && state.data.history_read_state !== "COMPLETED") ||
         (state.data.pending_reads ?? 0) > 0),
   );
+  const readFailuresCount = state.data?.read_failures ?? 0;
+  const mergeFailureIntoProgress = Boolean(
+    showProgressBanner &&
+      state.data?.history_read_state === "FAILED" &&
+      readFailuresCount > 0,
+  );
+  const progressTitle = state.data
+    ? formatBackfillProgressText(
+        state.data.history_read_state,
+        state.data.history_progress,
+        state.data.pending_reads,
+      )
+    : "";
+  const mergedProgressTitle = mergeFailureIntoProgress
+    ? `${progressTitle}（共 ${readFailuresCount} 条读取失败，当前结果可能尚未完整）`
+    : progressTitle;
+  const summary = state.data && (
+    <SummaryCards
+      items={[
+        { label: "外出记录总数", value: state.data.count },
+        { label: "待读取", value: state.data.pending_reads ?? 0 },
+        { label: "读取失败", value: readFailuresCount },
+      ]}
+    />
+  );
   return <>
-    <EntityListPage title="外出申请" description="可查看审批记录" showHeader={false} className="erp-sticky-list" filters={filters}>
+    <EntityListPage title="外出申请" description="可查看审批记录" showHeader={false} className="erp-sticky-list" filters={filters} summary={summary}>
       {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
         {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
         {rematchRow.error && <Alert type="error" showIcon title={rematchRow.error.message} />}
@@ -322,22 +348,53 @@ export function OutingApprovalPage() {
           <Alert
             type={state.data.history_read_state === "FAILED" ? "warning" : "info"}
             showIcon
-            title={formatBackfillProgressText(
-              state.data.history_read_state,
-              state.data.history_progress,
-              state.data.pending_reads,
-            )}
-            action={canBackfill && !isBackfillActive ? <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button> : undefined}
+            title={mergedProgressTitle}
+            action={
+              <Space size="small" wrap>
+                {(mergeFailureIntoProgress || state.data.history_read_state === "FAILED") && (
+                  <Button size="small" onClick={() => setFailureModalOpen(true)}>查看失败明细</Button>
+                )}
+                {canBackfill && !isBackfillActive && (
+                  <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button>
+                )}
+              </Space>
+            }
           />
         )}
-        {!!state.data.read_failures && <Alert type="warning" showIcon title={`部分外出审批读取失败（${state.data.read_failures} 条），当前结果可能尚未完整`} />}
+        {readFailuresCount > 0 && !mergeFailureIntoProgress && (
+          <Alert
+            type="warning"
+            showIcon
+            title={`部分外出审批读取失败（${readFailuresCount} 条），当前结果可能尚未完整`}
+            action={
+              <Space size="small" wrap>
+                <Button size="small" onClick={() => setFailureModalOpen(true)}>查看失败明细</Button>
+                {canBackfill && !isBackfillActive && (
+                  <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button>
+                )}
+              </Space>
+            }
+          />
+        )}
         {!showProgressBanner && state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}
-        <Table<Schema["OutingRecord"]> sticky rowKey="id" dataSource={state.data.items} scroll={{ x: 960 }}
+        <Table<Schema["OutingRecord"]> sticky bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 960 }}
           locale={{ emptyText: state.data.feishu_configured ? "暂无已读取且在当前权限范围内的外出记录" : "暂无本地测试记录" }}
           pagination={{ current: currentPage, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setFiltersState(prev => ({ ...prev, offset: (page - 1) * 20 })) }}
           columns={[
-            { title: "来源", render: (_, row) => <Source value={row.source} /> },
-            { title: "飞书单号", ellipsis: true, render: (_, row) => row.serial_number ?? "—" },
+            { title: "来源", width: 96, render: (_, row) => <Source value={row.source} /> },
+            {
+              title: "飞书单号",
+              width: 148,
+              ellipsis: true,
+              render: (_, row) =>
+                row.serial_number ? (
+                  <Button type="link" size="small" style={{ paddingInline: 0, height: "auto" }} onClick={() => setDetail(row.id)}>
+                    {row.serial_number}
+                  </Button>
+                ) : (
+                  "—"
+                ),
+            },
             {
               title: "申请人",
               ellipsis: true,
@@ -391,6 +448,50 @@ export function OutingApprovalPage() {
       </Space>}
     </EntityListPage>
     {detail !== undefined && <OutingDetail key={detail} id={detail} onClose={() => setDetail(undefined)} onChanged={state.reload} onDenied={state.deny} />}
+    <Modal
+      open={failureModalOpen}
+      centered
+      width={620}
+      title={readFailuresCount > 0 ? `外出审批读取失败说明（共 ${readFailuresCount} 条）` : "外出审批读取失败说明"}
+      onCancel={() => setFailureModalOpen(false)}
+      footer={
+        <Space>
+          {readFailuresCount > 0 && (
+            <Button
+              onClick={() => {
+                setFailureModalOpen(false);
+                setFiltersState(prev => ({ ...prev, readStatus: "FAILED", offset: 0 }));
+              }}
+            >
+              筛选读取失败记录
+            </Button>
+          )}
+          {canBackfill && !isBackfillActive && (
+            <Button
+              type="primary"
+              onClick={() => {
+                setFailureModalOpen(false);
+                setBackfillOpen(true);
+              }}
+            >
+              重新补读历史审批
+            </Button>
+          )}
+          <Button onClick={() => setFailureModalOpen(false)}>关闭</Button>
+        </Space>
+      }
+    >
+      <Alert
+        type="warning"
+        showIcon
+        title={readFailuresCount > 0 ? `当前共有 ${readFailuresCount} 条外出审批读取失败` : "外出审批历史补读未完全成功"}
+        description={
+          readFailuresCount > 0
+            ? "可能因飞书接口限流、网络超时或应用权限受限导致单据详情读取失败。您可点击「筛选读取失败记录」定位具体单据逐条重试，或点击「重新补读历史审批」重新拉取。"
+            : "可能因飞书接口限流、网络超时或应用权限受限导致历史补读未完全成功。请确认飞书同步配置与权限后，点击「重新补读历史审批」或稍后重试。"
+        }
+      />
+    </Modal>
     {canBackfill && backfillOpen && (
       <AttendanceApprovalBackfillModal
         open

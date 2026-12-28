@@ -321,11 +321,14 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     expect(screen.getByText('跨线保留奖励')).toBeInTheDocument();
     expect(screen.getByText('已剔除 4 天')).toBeInTheDocument();
 
-    // 打开下钻明细抽屉，验证飞书加班、请假与每日打卡明细渲染
-    fireEvent.click(screen.getByRole('button', { name: '下钻明细' }));
-    expect(await screen.findByText('飞书加班审批下钻明细（1 条）')).toBeInTheDocument();
+    // 打开明细抽屉，验证飞书加班、请假与每日打卡明细渲染及 2 位小数飞书工作日（R26-02）
+    expect(screen.getByText('19.00')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看明细' }));
+    expect(await screen.findByText('飞书加班审批明细（1 条）')).toBeInTheDocument();
     expect(screen.getByText('版本上线支持')).toBeInTheDocument();
-    expect(screen.getByText('飞书请假分类下钻明细（1 条 · 原值保留不做工资换算）')).toBeInTheDocument();
+    expect(screen.getByText('飞书请假分类明细（1 条 · 原值保留不做工资换算）')).toBeInTheDocument();
+    expect(screen.getByText('19.00 天')).toBeInTheDocument();
+    expect(screen.queryByText('下钻明细')).not.toBeInTheDocument();
     expect(screen.getByText('正常打卡')).toBeInTheDocument();
     expect(screen.getByText('免打卡/休息日')).toBeInTheDocument();
   });
@@ -487,7 +490,8 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     render(<AttendanceFusionPage />);
     fireEvent.click(await screen.findByRole('tab', { name: '月度考勤汇总表' }));
     await waitFor(() => expect(screen.getByText('考勤翻译测试')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '下钻明细' }));
+    expect(screen.getByText('17.00')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看明细' }));
 
     expect(await screen.findByText('严重迟到（不二次扣减）')).toBeInTheDocument();
     expect(screen.getByText('未打卡')).toBeInTheDocument();

@@ -79,6 +79,11 @@ function dateText(value: string | null | undefined) {
   return value || '待核对';
 }
 
+function formatRenewalDateRange(start: string | null | undefined, end: string | null | undefined): string {
+  if (!start && !end) return '待核对';
+  return `${start || '待核对'} 至 ${end || '待核对'}`;
+}
+
 function expiryText(row: ContractRenewalPage['items'][number]) {
   const date = dateText(row.original_ends_on);
   if (row.expiry_delta_days === null || row.expiry_delta_days === undefined) return date;
@@ -351,7 +356,8 @@ function RenewalList({
           key: 'renewalPeriod',
           title: '续签期限',
           width: 190,
-          render: (_: unknown, row: ContractRenewalPage['items'][number]) => `${dateText(row.renewal_starts_on)} 至 ${dateText(row.renewal_ends_on)}`,
+          render: (_: unknown, row: ContractRenewalPage['items'][number]) =>
+            formatRenewalDateRange(row.renewal_starts_on, row.renewal_ends_on),
         },
         {
           key: 'progress',
@@ -473,7 +479,7 @@ function RenewalDetail({ row, renewalId, canManage, canViewOriginal, refreshBoth
   const assigneeDisplay = formatRenewalAssignee(row.stage, row.assignee_name, row.assignee_kind);
   return <>
       <Typography.Title level={4}>{isTerminal ? row.stage : `${row.stage} · ${assigneeDisplay}`}</Typography.Title>
-      <Typography.Paragraph strong>{row.renewal_starts_on || '待核对'} 至 {row.renewal_ends_on || '待核对'}{salary && ` · ${salary}`}</Typography.Paragraph>
+      <Typography.Paragraph strong>{formatRenewalDateRange(row.renewal_starts_on, row.renewal_ends_on)}{salary && ` · ${salary}`}</Typography.Paragraph>
       {row.salary_issue && <Alert type="warning" title={row.salary_issue} />}
       {row.signing_issue && <Alert type="warning" title="签署办理待核对" description={signingIssueLabels[row.signing_issue] || '请人事核对本轮签署记录'} />}
       {!!row.discovery_issues?.length && <Alert type="warning" showIcon title="续签来源待核对"
@@ -487,7 +493,7 @@ function RenewalDetail({ row, renewalId, canManage, canViewOriginal, refreshBoth
       ]} />
       <Descriptions bordered column={1} size="small" title="本次续签" style={{ marginTop: 16 }} items={[
         { key: 'original', label: '原合同', children: <Space>
-          <span>{`${row.original_starts_on || '待核对'} 至 ${row.original_ends_on || '待核对'}${row.original_contract_number ? ` · ${row.original_contract_number}` : ''}`}</span>
+          <span>{`${formatRenewalDateRange(row.original_starts_on, row.original_ends_on)}${row.original_contract_number ? ` · ${row.original_contract_number}` : ''}`}</span>
           {canViewOriginal && row.original_contract_id && row.original_contract_url && <Button
             type="link"
             href={row.original_contract_url}
@@ -496,7 +502,7 @@ function RenewalDetail({ row, renewalId, canManage, canViewOriginal, refreshBoth
             style={{ padding: 0 }}
           >查看原合同</Button>}
         </Space> },
-        { key: 'renewal', label: '续签期限', children: `${row.renewal_starts_on || '待核对'} 至 ${row.renewal_ends_on || '待核对'}` },
+        { key: 'renewal', label: '续签期限', children: formatRenewalDateRange(row.renewal_starts_on, row.renewal_ends_on) },
         { key: 'salary', label: '本轮实际薪资', children: salary || '待核对或无字段查看权限' },
         { key: 'type', label: '续签合同类型', children: row.renewal_type || '待核对' },
         { key: 'replacement', label: '合同替代关系', children: <Space orientation="vertical" size={2}>

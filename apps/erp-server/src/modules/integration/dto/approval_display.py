@@ -130,11 +130,19 @@ class ApprovalHistoryProgress(StrictSchema):
     through_date: date | None = None
 
 
+class ApprovalReadFailureItem(StrictSchema):
+    instance_code: str
+    serial_number: str | None = None
+    error_code: str
+    reason: str
+
+
 class ApprovalDisplayPage(StrictSchema):
     history_read_state: Literal["NOT_READ", "READING", "FAILED", "COMPLETED"] | None = None
     history_progress: ApprovalHistoryProgress | None = None
     can_backfill: bool = True
     read_failures: int = 0
+    read_failure_items: list[ApprovalReadFailureItem] = Field(default_factory=list)
     pending_reads: int = 0
     count: int
     items: list[ApprovalDisplayEntry]
@@ -218,9 +226,15 @@ class ApprovalExecutionSummary(StrictSchema):
     probation_status: Literal["UNKNOWN", "PROBATION", "REGULAR"] | None = None
 
 
+class ApprovalEvidenceAttachment(StrictSchema):
+    index: int
+    name: str
+
+
 class ApprovalDisplayDetail(ApprovalDisplayEntry):
     timeline: list[ApprovalDisplayEvent]
     target: ApprovalSafeTarget
     unprocessed_reason: str | None
     execution_before: ApprovalExecutionSummary | None = None
     execution_after: ApprovalExecutionSummary | None = None
+    evidence_attachments: list[ApprovalEvidenceAttachment] = Field(default_factory=list)

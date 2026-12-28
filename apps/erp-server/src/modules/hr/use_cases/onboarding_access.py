@@ -6,6 +6,7 @@ from django.core.files.storage import default_storage
 from ninja.errors import HttpError
 
 from modules.iam import services as iam
+from modules.integration import services as integration_services
 
 from ..material_intake_form import MATERIAL_UPLOAD_FIELDS, material_attachment_path_valid
 from ..models import OnboardingMaterialReceipt, Person
@@ -206,7 +207,7 @@ def material_attachment_exists(intake, field):
         return False
     try:
         return default_storage.exists(path)
-    except OSError:
+    except integration_services.STORAGE_IO_ERRORS:
         return False
 
 

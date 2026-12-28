@@ -167,8 +167,11 @@ const fieldOrder = [
 export const formDetailLabel = (key: string) => fieldLabels[key] ?? key;
 
 export function formDuration(detail: ApprovalFormDetail): string | null {
-  const value = detail.duration;
+  const value = detail.duration?.trim();
   if (!value) return null;
+  if (/(小时|分钟|半天|天|h|hr|hrs|hour|hours|d|day|days)$/i.test(value)) {
+    return value;
+  }
   const unit = detail.duration_unit ? unitLabels[detail.duration_unit] ?? detail.duration_unit : '';
   return `${value}${unit}`;
 }
@@ -260,10 +263,11 @@ export function formSummary(detail: ApprovalFormDetail): ApprovalFormSummary {
 }
 
 export function formDetailRows(detail: ApprovalFormDetail) {
+  const hideDurationUnit = Boolean(detail.duration);
   const keys = [
     ...fieldOrder.filter(key => key in detail),
     ...Object.keys(detail).filter(key => !fieldOrder.includes(key)).sort(),
-  ];
+  ].filter(key => !(hideDurationUnit && key === 'duration_unit'));
   return keys.map(key => {
     const value = key === 'duration' ? formDuration(detail) ?? detail.duration
       : key === 'duration_unit' ? unitLabels[detail[key]] ?? detail[key]

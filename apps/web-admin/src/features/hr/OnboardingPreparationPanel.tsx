@@ -15,10 +15,11 @@ const intents = [
   { value: "DECLINED", label: "不入职" },
 ];
 
-export function OnboardingPreparationPanel({ onboardingId, busy, onSaved }: {
+export function OnboardingPreparationPanel({ onboardingId, busy, onSaved, onCancel }: {
   onboardingId: number;
   busy: boolean;
   onSaved: () => void;
+  onCancel?: () => void;
 }) {
   const load = useCallback((signal: AbortSignal) => hrApi.onboardingPreparation(onboardingId, signal), [onboardingId]);
   const state = useResource(load, { refreshOnPermissionsChanged: true });
@@ -29,15 +30,16 @@ export function OnboardingPreparationPanel({ onboardingId, busy, onSaved }: {
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !state.data ? <Spin /> :
       <PreparationForm key={state.data.version} onboardingId={onboardingId} current={state.data}
         busy={busy} reload={() => { setSaved(false); state.reload(); }} deny={state.deny}
-        onSaved={() => { setSaved(true); state.reload(); onSaved(); }} />}
+        onSaved={() => { setSaved(true); state.reload(); onSaved(); }} onCancel={onCancel} />}
   </section>;
 }
 
-function PreparationForm({ onboardingId, current, busy, onSaved, reload, deny }: {
+function PreparationForm({ onboardingId, current, busy, onSaved, onCancel, reload, deny }: {
   onboardingId: number;
   current: OnboardingPreparation;
   busy: boolean;
   onSaved: () => void;
+  onCancel?: () => void;
   reload: () => void;
   deny: (error: Error) => void;
 }) {
@@ -100,12 +102,24 @@ function PreparationForm({ onboardingId, current, busy, onSaved, reload, deny }:
     </Form.Item>
     <Form.Item name="reason" label="保存原因"
       rules={[{ required: true, whitespace: true, message: "请填写保存原因" }]}>
-      <Input.TextArea maxLength={500} />
+      <Input.TextArea maxLength={500} placeholder="请填写本次人事办理信息修改或核对原因" />
     </Form.Item>
-    <Space orientation="vertical">
+    <Space
+      orientation="vertical"
+      style={{
+        position: "sticky",
+        bottom: 0,
+        zIndex: 2,
+        width: "100%",
+        background: "#fff",
+        padding: "10px 0 4px",
+        borderTop: "1px solid #f0f0f0",
+      }}
+    >
       {mutation.error && <Alert type={stale ? "warning" : "error"} showIcon title={mutation.error.message} />}
-      <Space>
+      <Space wrap>
         <Button type="primary" htmlType="submit" loading={mutation.pending}>保存人事办理信息</Button>
+        {onCancel && <Button disabled={mutation.pending} onClick={onCancel}>收起</Button>}
         {stale && <Button disabled={false} onClick={reload}>重新读取</Button>}
       </Space>
     </Space>

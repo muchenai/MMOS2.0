@@ -1,4 +1,4 @@
-.system-status { min-width: 0; max-width: 100%; }
+.system-status { min-width: 0; max-width: 100%; padding-bottom: 24px; }
 .system-status > section { margin-top: 24px; }
 .system-status h2 { font-size: 18px; margin: 0 0 12px; color: var(--mmos-text); }
 .system-status p { color: var(--mmos-muted); line-height: 1.6; }
@@ -11,7 +11,7 @@
 .system-status-table tbody tr:last-child > * { border-bottom: 0; }
 .system-status-table th { font-weight: 600; }
 .system-status-table:focus-visible { outline: 2px solid #2268e8; outline-offset: 2px; }
-.system-status-links { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 12px; }
+.system-status-links { display: flex; gap: 16px; flex-wrap: wrap; margin: 16px 0 8px; padding-bottom: 8px; }
 .system-status-links a { min-height: 44px; display: inline-flex; align-items: center; }
 @media (max-width: 600px) { .system-status .erp-page-header { flex-wrap: wrap; gap: 12px; } }
 

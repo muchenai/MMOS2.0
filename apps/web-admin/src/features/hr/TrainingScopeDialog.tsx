@@ -50,6 +50,7 @@ export function TrainingScopeDialog({ candidate, expectedVersion, close, saved }
       </Form.Item>
       <Form.Item label="核对依据">
         <Input.TextArea aria-label="核对依据" maxLength={200} value={reason} disabled={save.pending}
+          placeholder="请填写核对依据（例如：已与项目经理/招聘负责人核实培训归属）"
           onChange={event => setReason(event.target.value)} />
       </Form.Item>
     </Form>

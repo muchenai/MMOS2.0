@@ -78,7 +78,7 @@ it("removes reassignment tasks from project configuration", async () => {
 it("prevents publishing an enabled pool with only return candidates", async () => {
  post.mockResolvedValue(ok({ candidates: [{ ...candidate, can_approve: false }], preview_token: "return" }));
  render(<ProjectGroupSettings capabilities={caps} />); await screen.findByLabelText("变更原因");
- fireEvent.click(screen.getByRole("switch", { name: "启用审批配置" }));
+ expect(screen.getByRole("switch", { name: "启用审批配置" })).toBeChecked();
  fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "候选调整" } });
  fireEvent.click(screen.getByRole("button", { name: "核对审批人" }));
  expect(await screen.findByText(/没有可通过审批/)).toBeInTheDocument(); expect(screen.getByRole("button", { name: "保存并生效" })).toBeDisabled();
@@ -176,4 +176,44 @@ it("keeps published candidates collapsed until requested and displays actor_name
  fireEvent.click(screen.getByRole("button", { name: /修改记录/ }));
  await waitFor(() => expect(screen.getByText("合成审批管理员")).toBeVisible());
  expect(screen.queryByText("操作人 ID")).not.toBeInTheDocument();
+});
+
+it("defaults unconfigured policy switch ON, switches button to 保存并停用 when toggled OFF, and requires confirmation modal before disabling (R28-06)", async () => {
+ render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectGroupSettings capabilities={caps} /></ConfigProvider>);
+ const toggle = await screen.findByRole("switch", { name: "启用审批配置" });
+ expect(toggle).toBeChecked();
+ expect(screen.getByRole("button", { name: "保存并生效" })).toBeDisabled();
+
+ fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "首次启用立项审批" } });
+ fireEvent.click(screen.getByRole("button", { name: "核对审批人" }));
+ await waitFor(() => expect(screen.getByRole("button", { name: "保存并生效" })).toBeEnabled());
+ await waitFor(() => expect(screen.getByRole("button", { name: "保存并生效" })).not.toHaveClass("ant-btn-loading"));
+ fireEvent.click(screen.getByRole("button", { name: "保存并生效" }));
+ await waitFor(() => expect(put).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+   body: expect.objectContaining({ enabled: true, reason: "首次启用立项审批" }),
+ })));
+
+ put.mockClear();
+ await waitFor(() => expect(screen.getByRole("switch", { name: "启用审批配置" })).toBeChecked());
+ fireEvent.click(screen.getByRole("switch", { name: "启用审批配置" }));
+ expect(screen.getByRole("switch", { name: "启用审批配置" })).not.toBeChecked();
+ expect(screen.getByRole("button", { name: "保存并停用" })).toBeDisabled();
+ fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "临时停用审批" } });
+ fireEvent.click(screen.getByRole("button", { name: "核对审批人" }));
+ await waitFor(() => expect(screen.getByRole("button", { name: "保存并停用" })).toBeEnabled());
+ await waitFor(() => expect(screen.getByRole("button", { name: "保存并停用" })).not.toHaveClass("ant-btn-loading"));
+ fireEvent.click(screen.getByRole("button", { name: "保存并停用" }));
+ expect(put).not.toHaveBeenCalled();
+
+ const dialog = await screen.findByRole("dialog");
+ expect(within(dialog).getByText(/停用将阻止需要该审批配置的新立项提交/)).toBeInTheDocument();
+ fireEvent.click(within(dialog).getByRole("button", { name: /取\s*消/ }));
+ expect(put).not.toHaveBeenCalled();
+
+ fireEvent.click(screen.getByRole("button", { name: "保存并停用" }));
+ const confirmDialog = await screen.findByRole("dialog");
+ fireEvent.click(within(confirmDialog).getByRole("button", { name: "确认停用" }));
+ await waitFor(() => expect(put).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+   body: expect.objectContaining({ enabled: false, reason: "临时停用审批" }),
+ })));
 });

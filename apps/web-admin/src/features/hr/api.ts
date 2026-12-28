@@ -1,5 +1,6 @@
 import type { paths } from '@mmos/api-client';
 import { erpApi } from '../../shared/api/client';
+import { blobResult } from '../../shared/api/request';
 import { result, type Schema } from '../projects/api';
 
 export type ApprovalQuery = NonNullable<paths['/api/v1/integrations/feishu/approvals']['get']['parameters']['query']>;
@@ -432,6 +433,13 @@ export const hrApi = {
   backfillAttendanceApprovals: (body: Schema['AttendanceApprovalBackfillIn']) =>
     result(erpApi.POST('/api/v1/integrations/feishu/approvals/attendance-history/backfill', { body })),
   approval: (instance_code: string, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approvals/{instance_code}', { params: { path: { instance_code } }, signal })),
+  approvalAttachmentBlob: (instance_code: string, attachment_index: number, preview = false) =>
+    blobResult(
+      erpApi.GET('/api/v1/integrations/feishu/approvals/{instance_code}/attachments/{attachment_index}', {
+        params: { path: { instance_code, attachment_index }, query: { preview } },
+        parseAs: 'blob',
+      }) as Promise<{ data?: Blob; error?: unknown; response: Response }>,
+    ),
   rematchApproval: (instance_code: string) => result(erpApi.POST('/api/v1/integrations/feishu/approvals/{instance_code}/rematch', { params: { path: { instance_code } } })),
   syncOutingApprovals: () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),
   syncOnboardingOfferSources: () => result(erpApi.POST('/api/v1/hr/onboarding-materials/offer-sources/sync', {})),

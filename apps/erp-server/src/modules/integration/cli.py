@@ -122,6 +122,8 @@ def cli_download_command(actor, command_id: str, params: dict):
         )
     if command_id in cli_business.COMMAND_IDS:
         return cli_business.handle_download(actor, command_id, params)
+    if command_id in cli_feishu.COMMAND_IDS:
+        return cli_feishu.handle_download(actor, command_id, params)
     raise CliError("UNKNOWN_COMMAND", 404)
 
 

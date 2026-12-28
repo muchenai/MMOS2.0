@@ -77,3 +77,35 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.master-people-identity-table .ant-table-thead > tr > th {
+  white-space: nowrap;
+}
+
+.master-people-identity-table .erp-code-value,
+.master-people-identity-table .erp-value-tag {
+  white-space: nowrap;
+}
+
+.master-people-identity-table .ant-table-tbody > tr > td.ant-table-cell-fix-start,
+.master-people-identity-table .ant-table-tbody > tr > td.ant-table-cell-fix-end,
+.master-people-identity-table .ant-table-tbody > tr > td.ant-table-cell-fix-left,
+.master-people-identity-table .ant-table-tbody > tr > td.ant-table-cell-fix-right {
+  background: var(--mmos-surface, #fff);
+}
+
+.master-people-identity-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-start,
+.master-people-identity-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end,
+.master-people-identity-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left,
+.master-people-identity-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right {
+  background: var(--mmos-hover, #fafafa);
+}
+
+@media (max-width: 767px) {
+  .master-people-identity-table.ant-table-wrapper .ant-table-cell.ant-table-cell-fix {
+    position: static;
+  }
+  .master-people-identity-table .ant-table-cell-fix::after {
+    display: none;
+  }
+}

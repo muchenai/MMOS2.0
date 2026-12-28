@@ -100,7 +100,7 @@ it("keeps the receipt visible after the record leaves a searched, paged pending 
   open(); await screen.findByText("测试资料-1");
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "关联状态" }));
   fireEvent.click((await screen.findAllByText("待关联")).find(el => el.classList.contains("ant-select-item-option-content"))!);
-  const search = screen.getByPlaceholderText("姓名、资料编号、招聘编号、员工编号或 Offer 来源");
+  const search = screen.getByPlaceholderText("姓名、招聘编号、员工编号或 Offer 来源");
   fireEvent.change(search, { target: { value: "R" } });
   fireEvent.keyDown(search, { key: "Enter", code: "Enter", keyCode: 13 });
   fireEvent.click(await screen.findByTitle("2"));
@@ -202,7 +202,7 @@ it("persists review search, status, page and active tab per account", async () =
     </AppProviders>,
   );
   await screen.findByText("测试资料-2");
-  const search = screen.getByPlaceholderText("姓名、资料编号、招聘编号、员工编号或 Offer 来源");
+  const search = screen.getByPlaceholderText("姓名、招聘编号、员工编号或 Offer 来源");
   fireEvent.change(search, { target: { value: "R-2" } });
   fireEvent.keyDown(search, { key: "Enter", code: "Enter", keyCode: 13 });
   fireEvent.click(await screen.findByTitle("2"));
@@ -217,7 +217,7 @@ it("persists review search, status, page and active tab per account", async () =
     </AppProviders>,
   );
   await screen.findByText("测试资料-2");
-  expect(screen.getByPlaceholderText("姓名、资料编号、招聘编号、员工编号或 Offer 来源")).toHaveValue("R-2");
+  expect(screen.getByPlaceholderText("姓名、招聘编号、员工编号或 Offer 来源")).toHaveValue("R-2");
   expect(screen.getByTitle("2")).toHaveClass("ant-pagination-item-active");
   fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
   await waitFor(() => expect(load).toHaveBeenLastCalledWith("all", "", 0, expect.any(AbortSignal)));

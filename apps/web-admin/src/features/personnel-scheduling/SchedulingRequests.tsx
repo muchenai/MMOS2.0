@@ -22,7 +22,7 @@ export const personnelColumn: TableColumnsType<Row>[number] = {
 };
 export const periodColumn: TableColumnsType<Row>[number] = {
   title: '项目 / 时段',
-  width: 220,
+  width: 295,
   render: (_, r) => {
     if (r.case_parts?.length) {
       const projects = new Map(r.case_parts.map((part) => [part.project_id, part.project_name]));
@@ -57,9 +57,13 @@ export const periodColumn: TableColumnsType<Row>[number] = {
           {days !== null && `（预计 ${days} 天）`}
         </small>
         {r.kind === 'SECONDMENT' && r.actual_returned_on && (
-          <small>
-            预计归还 {r.planned_ends_on || r.ends_on || '—'} · 实际归还 {r.actual_returned_on}
-            {r.return_mode ? `（${label(r.return_mode)}）` : ''}
+          <small className="ps-return-note">
+            <span>预计归还 {r.planned_ends_on || r.ends_on || '—'}</span>
+            {' · '}
+            <span style={{ whiteSpace: 'nowrap' }}>
+              实际归还 {r.actual_returned_on}
+              {r.return_mode ? `（${label(r.return_mode)}）` : ''}
+            </span>
           </small>
         )}
         {r.confirmed_plan_project_name && r.relation !== 'BORROWED' && (

@@ -23,6 +23,7 @@ from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 from modules.iam.services import company_department_valid
+from modules.integration import services as integration_services
 from modules.organization import services as organization_services
 from modules.organization.models import Organization, Position
 
@@ -1596,7 +1597,7 @@ def export_local_onboarding_contracts(actor, onboarding_ids):
                         with default_storage.open(path, "rb") as stream:
                             maximum = 25 * 1024 * 1024
                             content = stream.read(maximum + 1)
-                    except OSError:
+                    except integration_services.STORAGE_IO_ERRORS:
                         item["issue"] = "归档文件不可用"
                     else:
                         if content and len(content) <= maximum:

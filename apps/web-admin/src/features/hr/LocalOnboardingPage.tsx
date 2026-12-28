@@ -683,6 +683,28 @@ export function LocalOnboardingPage({
   useClampPage(state.data?.total, page, 20, handleClampPage);
   const step = selected ? currentStep(selected) : undefined;
   const conditionItems = selected ? registrationConditions(selected) : [];
+  const closeModal = () => {
+    if (pendingId !== undefined) return;
+    setError("");
+    setRegistrationOpen(false);
+    setPreparationOpen(false);
+    setExitReason(undefined);
+    setIntakeOpen(false);
+    setRecruitmentReviewOpen(false);
+    setSelectedId(undefined);
+    if (initialId !== undefined) {
+      if (isExternalOnboardingOrigin(initialOrigin) && navigate) {
+        navigate(initialOrigin.path);
+      } else {
+        onCloseInitial?.();
+      }
+    }
+  };
+  const modalTitle = selected?.person_name
+    ? `入职办理 · ${selected.person_name}${selected.recruitment_number ? `（${selected.recruitment_number}）` : ""}`
+    : selected?.recruitment_number
+      ? `入职办理 · ${selected.recruitment_number}`
+      : "入职办理";
 
   return <EntityListPage title="入职清单" showHeader={false} className="erp-sticky-list" filters={<FilterPanel
     onClear={hasFilters ? resetFilters : undefined}>
@@ -778,25 +800,10 @@ export function LocalOnboardingPage({
           onClick={() => { setError(""); setSelectedId(row.id); }}>办理</Button> },
       ]} />
     {selectedId !== undefined && <Modal open centered width={760}
-      styles={{ body: { maxHeight: "72vh", overflowY: "auto" } }}
-      title={`入职办理 · ${selected?.person_name ? `${selected.person_name}（${selected.recruitment_number || selectedId}）` : (selected?.recruitment_number || selectedId)}`}
-      onCancel={() => {
-        if (pendingId !== undefined) return;
-        setError("");
-        setRegistrationOpen(false);
-        setPreparationOpen(false);
-        setExitReason(undefined);
-        setIntakeOpen(false);
-        setRecruitmentReviewOpen(false);
-        setSelectedId(undefined);
-        if (initialId !== undefined) {
-          if (isExternalOnboardingOrigin(initialOrigin) && navigate) {
-            navigate(initialOrigin.path);
-          } else {
-            onCloseInitial?.();
-          }
-        }
-      }} footer={null}>
+      styles={{ body: { maxHeight: "calc(100vh - 220px)", overflowY: "auto", paddingRight: 8, paddingBottom: 16 } }}
+      title={modalTitle}
+      onCancel={closeModal}
+      footer={preparationOpen ? null : <Button disabled={pendingId !== undefined} onClick={closeModal}>关闭</Button>}>
       {error && <Alert type="error" title={error} />}
       {readFailed && !refreshing && <Alert type="error" title={state.error ? "无法读取入职清单" : "当前记录不可用"}
         action={<Button onClick={state.error ? reloadList : fallbackSelected.reload}>重试读取</Button>} />}
@@ -817,7 +824,7 @@ export function LocalOnboardingPage({
             onConfirm={() => void simulate(selected, "verify_materials")} />}
         <Descriptions className="onboarding-dialog__summary" size="small"
           column={{ xs: 1, sm: 2 }} items={[
-          { key: "id", label: "清单编号", children: selected.id },
+          { key: "recruitment", label: "招聘编号", children: selected.recruitment_number || "—" },
           { key: "employee", label: "员工编号", children: selected.employee_no || "—" },
           { key: "training", label: "培训通过日期", children: selected.training_passed_date || "—" },
           { key: "intent", label: "入职意愿", children: selected.hiring_intent === "DECLINED"
@@ -827,7 +834,7 @@ export function LocalOnboardingPage({
           onRecheck={id => void processAnomaly(id, "recheck")}
           onResolve={id => void processAnomaly(id, "resolve")} />
         {selected.can_prepare && (preparationOpen
-          ? <OnboardingPreparationPanel key={selected.id} onboardingId={selected.id} busy={disabled} onSaved={reloadList} />
+          ? <OnboardingPreparationPanel key={selected.id} onboardingId={selected.id} busy={disabled} onSaved={reloadList} onCancel={() => setPreparationOpen(false)} />
           : <Button disabled={disabled} onClick={() => setPreparationOpen(true)}>维护入职意愿和任职信息</Button>)}
         <details ref={accountDetailsRef} className="onboarding-account">
           <summary className="onboarding-account__toggle">

@@ -1165,7 +1165,7 @@ function CertificateBatchDispatchModalInner({
                 title: '状态',
                 width: 110,
                 render: (_, r) => {
-                  const meta = RECORD_STATUS_META[r.status] ?? { label: r.status, color: 'default' };
+                  const meta = RECORD_STATUS_META[r.status] ?? { label: '状态待识别', color: 'default' };
                   return <Tag color={meta.color}>{meta.label}</Tag>;
                 },
               },

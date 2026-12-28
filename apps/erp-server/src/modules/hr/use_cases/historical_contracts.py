@@ -23,6 +23,7 @@ from ninja.errors import HttpError
 
 from modules.audit.services import business_operations_for_object, record_business_operation
 from modules.iam import services as iam
+from modules.integration import services as integration_services
 from modules.integration.services import validate_direct_contract_pdf
 from modules.organization.models import Organization
 
@@ -493,7 +494,7 @@ def export_historical_contracts(actor, contract_ids):
                     try:
                         with default_storage.open(path, "rb") as stream:
                             content = stream.read(25 * 1024 * 1024 + 1)
-                    except OSError:
+                    except integration_services.STORAGE_IO_ERRORS:
                         item["issue"] = "归档文件不可用"
                     else:
                         if content and len(content) <= 25 * 1024 * 1024:

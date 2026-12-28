@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Drawer, Space, Table, Typography } from 'antd';
+import { Alert, Button, Drawer, Empty, Space, Table, Tooltip, Typography } from 'antd';
 import type { TableColumnsType } from 'antd';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useClampPage } from '../../shared/navigation/usePersistedState';
@@ -21,6 +21,33 @@ import {
   viewColumns,
 } from './viewConfig';
 
+const BATCH_ACTION_PREREQUISITES: Record<string, string> = {
+  publish: '请先勾选本人管辖项目下的在职全职人员（且尚未设置预计释放）',
+  rest: '请先勾选本人管辖项目下的在职实习生',
+  withdraw: '请先勾选已设置预计释放且由本人管辖的全职人员',
+  pick: '请先勾选非本人管辖的可调配全职人员',
+  claim: '请先勾选处于直接调休状态的实习生',
+  borrow_rest: '请先勾选非本人管辖且处于预计调休状态的实习生',
+  decide_transfer: '请先勾选待本人确认的长期使用申请',
+  decide_loan: '请先勾选待本人确认的短期使用申请',
+};
+
+function batchDisabledTooltip(
+  action: string,
+  selected: Row[],
+  actionsOf: (row: Row) => string[],
+  hasDuplicatePerson: boolean,
+  hasTarget: boolean,
+): string {
+  const prerequisite = BATCH_ACTION_PREREQUISITES[action] ?? '请先勾选满足条件的记录';
+  if (selected.length === 0) return prerequisite;
+  if (hasDuplicatePerson) return '所选记录包含同一人员的多条记录，请取消重复勾选后再执行批量操作';
+  if (!selected.every((row) => actionsOf(row).includes(action))) {
+    return `当前所选人员不满足该操作条件：${prerequisite.replace(/^请先勾选/, '仅支持')}`;
+  }
+  if (!hasTarget) return '当前所选人员无可用的目标接收项目';
+  return '当前所选对象不兼容，请调整选择';
+}
 function WorkExperienceMatch({ sentence, search }: { sentence: string; search: string }) {
   const terms = search.split(/[\s,，;；、]+/).filter(Boolean).sort((a, b) => b.length - a.length);
   if (!terms.length) return null;
@@ -195,8 +222,6 @@ function ListResults({
   const listView = isListView(view);
   const actionsOf = (row: Row) => displayActions(row.actions, view);
   const writable = projects.some((p) => p.actions.length) || items.some((r) => r.actions.length);
-  const selectable =
-    writable && view !== 'history' && (view !== 'cases' || items.some((r) => r.actions.length > 0));
   const columns = viewColumns[view];
   const personColumns: TableColumnsType<Row> = listView
     ? [
@@ -226,8 +251,10 @@ function ListResults({
         ),
       ]
     : columns;
+  const hasDuplicatePerson =
+    selected.length > 0 && new Set(selected.map((r) => r.person_id)).size !== selected.length;
   const enabledActions =
-    selected.length && new Set(selected.map((r) => r.person_id)).size === selected.length
+    selected.length && !hasDuplicatePerson
       ? actionsOf(selected[0]).filter(
           (a) => selected.every((r) => actionsOf(r).includes(a)) && (selected.length === 1 || a !== 'backfill'),
         )
@@ -239,6 +266,14 @@ function ListResults({
     .filter(([action, grant]) => loadedActions.has(action) || projects.some((p) => p.actions.includes(grant)))
     .map(([action]) => action);
   const batchActions = new Set([...persistentActions, ...loadedActions, ...enabledActions]);
+  const selectable =
+    writable &&
+    view !== 'history' &&
+    (view === 'cases'
+      ? items.some((r) => r.actions.length > 0)
+      : view === 'rests'
+        ? batchActions.size > 0 && items.some((r) => actionsOf(r).length > 0)
+        : batchActions.size > 0);
   const executableBatchActions = [...batchActions].filter(
     (a) =>
       enabledActions.includes(a) &&
@@ -309,6 +344,14 @@ function ListResults({
   const countUnit = listView ? '人' : '条';
   const emptyText =
     listView && state.data.scope_total === 0 ? '当前范围没有可查看人员' : '暂无符合条件的记录';
+  const emptyHint =
+    listView && state.data.scope_total === 0
+      ? view === 'intern'
+        ? '当前暂无处于调休状态的实习生，可切换至「已释放全职」或稍后再查看'
+        : view === 'fulltime'
+          ? '当前暂无已发布预计释放的全职人员，可稍后再查看'
+          : '可调整筛选条件或联系管理员确认项目查看范围'
+      : '可调整筛选条件或点击「重置筛选」查看全部记录';
   return (
     <>
       {state.error && (
@@ -402,16 +445,26 @@ function ListResults({
             )}
             {[...batchActions].map((a) => {
               const disabled = !executableBatchActions.includes(a);
+              const hasTarget = !targetActions.includes(a) || eligibleTargets(projects, a, selected).length > 0;
               return (
-                <Button
+                <Tooltip
                   key={a}
-                  size="small"
-                  disabled={disabled}
-                  title={disabled && selected.length > 0 ? '所选对象不兼容，请调整选择' : undefined}
-                  onClick={() => act(a, selected)}
+                  title={
+                    disabled
+                      ? batchDisabledTooltip(a, selected, actionsOf, hasDuplicatePerson, hasTarget)
+                      : undefined
+                  }
                 >
-                  批量{label(a)}
-                </Button>
+                  <span style={{ display: 'inline-block' }}>
+                    <Button
+                      size="small"
+                      disabled={disabled}
+                      onClick={() => act(a, selected)}
+                    >
+                      批量{label(a)}
+                    </Button>
+                  </span>
+                </Tooltip>
               );
             })}
             {incompatibleSelection && (
@@ -430,16 +483,30 @@ function ListResults({
         scroll={{
           x:
             view === 'rests'
-              ? 1275
+              ? 1380
               : view === 'history'
-                ? 1320
+                ? 1360
                 : view === 'cases'
-                  ? 1020
+                  ? 1120
                   : listView
-                    ? 1220
-                    : 880,
+                    ? 1440
+                    : 1040,
         }}
-        locale={{ emptyText }}
+        locale={{
+          emptyText: (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={
+                <div className="ps-empty-description">
+                  <div>{emptyText}</div>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {emptyHint}
+                  </Typography.Text>
+                </div>
+              }
+            />
+          ),
+        }}
         pagination={
           total > 0
             ? {
@@ -474,7 +541,8 @@ function ListResults({
           ...personColumns,
           {
             title: '操作',
-            width: 220,
+            width: 200,
+            fixed: 'right',
             render: (_, r) => (
               <Space wrap size={0}>
                 <Button type="link" onClick={() => setDetail(r)}>
@@ -530,7 +598,7 @@ function ListResults({
         <Drawer
           open
           title={record.case_parts?.length ? '核实详情' : '安排详情'}
-          size={record.kind === 'CASE' || record.case_parts?.length ? 'min(960px, 100vw)' : undefined}
+          size={record.kind === 'CASE' || record.case_parts?.length ? 'min(960px, 100vw)' : 'min(720px, 100vw)'}
           onClose={() => {
             setDetail(null);
             // 深链进入时关闭详情回到对应页签的列表。

@@ -401,3 +401,90 @@ def test_hxfp147_068_notice_retry_and_history_fields(roster, monkeypatch, settin
     # 确认不存在的通知返回 403/404（非本人可见）
     missing_id = PersonnelScheduleNotice.objects.order_by("-pk").first().pk + 999
     assert origin_client.post(ROOT + f"notices/{missing_id}/retry").status_code == 403
+
+
+def test_r25_01_live_manager_unified_across_roster_and_fulltime_pool(roster):
+    """R25-01: 在项人员列表与可用人员池统一实时读取人员主库当前所属 PM。"""
+    f = roster
+    pub = transfers.release(f, starts_on=TODAY)
+    assert pub["status"] == "SUCCEEDED"
+    confirmed = transfers.decide(f, transfers.request(f, pub))
+    assert confirmed["status"] == "SUCCEEDED"
+
+    origin_client = authenticated_client(f.original)
+    receiver_client = authenticated_client(f.receiver)
+
+    # 1) 清空主库 manager 后，名册与可用人员池（已确认去向只读行）同步为空，不残留旧 PM
+    f.worker.manager = None
+    f.worker.save(update_fields=["manager"])
+    roster_empty = next(
+        r
+        for r in origin_client.get(
+            ROOT + "rows", {"view": "roster", "project_id": f.source.pk}
+        ).json()["items"]
+        if r["person_id"] == f.worker.pk
+    )
+    pool_empty = next(
+        r
+        for r in receiver_client.get(ROOT + "rows", {"view": "fulltime"}).json()["items"]
+        if r["person_id"] == f.worker.pk
+    )
+    assert roster_empty["manager_id"] is None and roster_empty["manager_name"] == ""
+    assert pool_empty["manager_id"] is None and pool_empty["manager_name"] == ""
+
+    # 2) 主库直属经理变更为另一位 PM 后，名册与可用人员池同步展示新 PM
+    f.worker.manager = f.receiver_person
+    f.worker.save(update_fields=["manager"])
+    roster_after = next(
+        r
+        for r in origin_client.get(
+            ROOT + "rows", {"view": "roster", "project_id": f.source.pk}
+        ).json()["items"]
+        if r["person_id"] == f.worker.pk
+    )
+    pool_after = next(
+        r
+        for r in receiver_client.get(ROOT + "rows", {"view": "fulltime"}).json()["items"]
+        if r["person_id"] == f.worker.pk
+    )
+    assert roster_after["manager_name"] == f.receiver_person.name
+    assert pool_after["manager_name"] == f.receiver_person.name
+
+
+def test_r25_08_audit_timeline_resolves_project_name_and_hides_internal_ids(roster):
+    """R25-08: 办理记录时间线把 project_id 翻译为项目名称，并隐藏内部版本与证据编号。"""
+    f = roster
+    pub = transfers.release(f, starts_on=TODAY)
+    req = transfers.request(f, pub)
+    confirmed = transfers.decide(f, req)
+    assert confirmed["status"] == "SUCCEEDED"
+
+    receiver_client = authenticated_client(f.receiver)
+    detail_res = receiver_client.get(
+        ROOT + "rows",
+        {
+            "view": "requests",
+            "project_id": f.target.pk,
+            "arrangement_id": confirmed["result"]["arrangement_id"],
+        },
+    )
+    assert detail_res.status_code == 200, detail_res.content
+    detail_rows = detail_res.json()["items"]
+    assert len(detail_rows) == 1
+    timeline = detail_rows[0]["timeline"]
+    assert timeline, "expected non-empty audit timeline"
+
+    forbidden_keys = {
+        "project_id",
+        "version",
+        "evidence_id",
+        "management_period_version",
+        "restoration_evidence_id",
+    }
+    saw_project_name = False
+    for entry in timeline:
+        for side in (entry["before"], entry["after"]):
+            assert forbidden_keys.isdisjoint(side.keys()), f"unexpected internal keys: {side}"
+            if side.get("project_name") == f.target.project_name:
+                saw_project_name = True
+    assert saw_project_name

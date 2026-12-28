@@ -488,7 +488,7 @@ def submitted_material_detail(actor, intake_id):
         "bank_correction": correction_access(actor, intake, category=BANK),
         "attachment_correction": attachment_correction_access(actor, intake),
         "recruitment_number": intake.recruitment_number,
-        "match_status": intake.receipt.get_match_status_display(),
+        "match_status": intake.receipt.match_status,
         "match_issue": intake.receipt.match_issue,
         "has_registered_binding": intake.receipt.bound_person_id is not None,
         "material_check": saved_material_check(intake),
