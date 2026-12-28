@@ -23,7 +23,7 @@ def _validate_pdf_bytes(data: bytes) -> bool:
     from ninja.errors import HttpError
 
     try:
-        validate_upload(ContentFile(bytes(data), name="contract.pdf"), "contract")
+        validate_upload(ContentFile(bytes(data), name="contract.pdf"))
     except HttpError:
         return False
     return True
