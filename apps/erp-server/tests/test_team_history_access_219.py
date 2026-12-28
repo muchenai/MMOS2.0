@@ -1,15 +1,16 @@
 from uuid import uuid4
 
 import pytest
+from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from django.utils import timezone
 from tests.granular_helpers import create_ready_actor, grant_operation
 from tests.output_person_type_fixtures import ensure_output_person_type_seeds
 from tests.test_project_approval_routing import routing_case as _routing_case
 from tests.test_project_member_actions import delegate, member
-from tests.test_project_trials import _record_result
 from tests.test_rev7_trial_review import trial_setup
-from tests.test_trial_failure_219 import EXTERNAL
+from tests.trial_history_helpers import legacy_trial_task
 
 from modules.annotation.models import (
     AttendanceMonth,
@@ -22,7 +23,8 @@ from modules.annotation.models import (
 )
 from modules.annotation.use_cases.project_work_items import record_shared_completion
 from modules.approval import services as approval
-from modules.approval.models import ApprovalTask
+from modules.approval.models import ApprovalAction
+from modules.iam.models import AuthorizationBinding, ProjectAuthorizationPolicy, RoleProfile
 
 pytestmark = pytest.mark.django_db
 routing_case = _routing_case
@@ -38,18 +40,120 @@ def history_case(routing_case):
     return routing_case
 
 
+def test_retired_trial_tasks_cannot_be_opened_or_handled(history_case):
+    c = history_case
+    trial = ProjectTrial.objects.create(project=c.application.parent)
+    with pytest.raises(ValueError, match="Unsupported fixed approval type"):
+        approval.open_business_task(
+            approval_type="TRIAL_FAILURE_CONFIRM",
+            object_type="project_trial",
+            object_id=trial.pk,
+            round=1,
+            initiator_id=c.initiator.pk,
+            snapshot={},
+        )
+    first = legacy_trial_task(
+        trial, initiator_id=c.initiator.pk, status="RETURNED", handled_by_id=c.reviewer.pk
+    )
+    task = legacy_trial_task(trial, initiator_id=c.initiator.pk, round_number=2)
+    assert list(approval.pending_trial_failure_ids()) == [trial.pk]
+    for actor, tab in ((c.reviewer, "PENDING"), (c.initiator, "INITIATED")):
+        rows = approval.todos(actor, tab=tab, task_type="TRIAL_FAILURE_CONFIRM")["items"]
+        assert all(item["id"] != task.pk for item in rows)
+        with pytest.raises(Http404):
+            approval.todo_detail(actor, task.pk)
+    with pytest.raises(Http404):
+        approval.review_todo(c.reviewer, task.pk, {"decision": "APPROVE"})
+    at = timezone.now()
+    approval.retire_trial_failure_confirmation(
+        trial_id=trial.pk,
+        project_id=trial.project_id,
+        round_number=2,
+        version=trial.version,
+        returned=False,
+        actor_id=c.reviewer.pk,
+        at=at,
+        apply=True,
+    )
+    first.refresh_from_db()
+    task.refresh_from_db()
+    assert first.status == "RETURNED" and first.handled_by_id == c.reviewer.pk
+    assert task.status == task.instance.status == "CANCELLED"
+    assert task.handled_at == at and task.handled_by_id == c.reviewer.pk
+    assert not approval.pending_trial_failure_ids().exists()
+    assert not ApprovalAction.objects.filter(instance=task.instance).exists()
+
+
+def test_retired_trial_cancellation_rejects_inconsistent_round(history_case):
+    c = history_case
+    trial = ProjectTrial.objects.create(project=c.application.parent)
+    task = legacy_trial_task(trial, initiator_id=c.initiator.pk)
+    task.instance.current_round = 2
+    task.instance.save(update_fields=["current_round"])
+    with pytest.raises(approval.TrialConfirmationConflict):
+        approval.retire_trial_failure_confirmation(
+            trial_id=trial.pk,
+            project_id=trial.project_id,
+            round_number=1,
+            version=trial.version,
+            returned=False,
+            actor_id=c.reviewer.pk,
+            at=timezone.now(),
+            apply=True,
+        )
+    task.refresh_from_db()
+    assert task.status == task.instance.status == "PENDING"
+
+
+def test_handled_trial_history_requires_current_reviewer_access_and_non_owner(
+    history_case, settings
+):
+    c = history_case
+    actor, person = create_ready_actor(settings, suffix="previous-handler")
+    project = c.application.parent
+    trial = ProjectTrial.objects.create(project=project)
+    task = legacy_trial_task(
+        trial, initiator_id=c.initiator.pk, status="RETURNED", handled_by_id=actor.pk
+    )
+    grant_operation(person, "annotation.view_project")
+    grant_operation(person, "annotation.view_trial")
+    permission = grant_operation(person, "annotation.approve_application")
+    assert not approval.todos(actor, tab="HANDLED", task_type="TRIAL_FAILURE_CONFIRM")["items"]
+    role = RoleProfile.objects.create(group=Group.objects.create(name="trial-reviewer"))
+    ProjectAuthorizationPolicy.objects.create(pk=1, department=person.organization, role=role)
+    AuthorizationBinding.objects.create(
+        role=role, person=person, target_type="person", reason="test"
+    )
+    (row,) = approval.todos(actor, tab="HANDLED", task_type="TRIAL_FAILURE_CONFIRM")["items"]
+    assert row["id"] == task.pk and row["history_only"] and not row["can_review"]
+    assert approval.todo_detail(actor, task.pk)["history_only"]
+    permission.delete()
+    assert not approval.todos(actor, tab="HANDLED", task_type="TRIAL_FAILURE_CONFIRM")["items"]
+    with pytest.raises(PermissionDenied):
+        approval.todo_detail(actor, task.pk)
+    grant_operation(person, "annotation.approve_application")
+    project.pm = person
+    project.save(update_fields=["pm"])
+    assert not approval.todos(actor, tab="HANDLED", task_type="TRIAL_FAILURE_CONFIRM")["items"]
+    with pytest.raises(PermissionDenied):
+        approval.todo_detail(actor, task.pk)
+
+
 def test_pa_and_represented_pm_need_current_trial_access_for_initiated_tasks(settings):
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
     settings.SESSION_COOKIE_SECURE = False
-    settings.TRIAL_FAILURE_FLOW = "FULL"
     admin, pm, project, trial = trial_setup()
     pa = member(admin, project)
     delegate(pm, project, "trial_fail")
-    response = _record_result(pa, trial, **EXTERNAL)
-    assert response.status_code == 200, response.content
-    task = ApprovalTask.objects.get(instance__approval_type="TRIAL_FAILURE_CONFIRM")
+    task = legacy_trial_task(
+        trial,
+        initiator_id=int(pa.session["_auth_user_id"]),
+        status="CANCELLED",
+        handled_by_id=int(admin.session["_auth_user_id"]),
+        progress={"submitted_by_name": "MEMBER-PA", "represented_pm_id": project.pm_id},
+    )
     path = "/api/v1/approvals/todos"
     query = {"tab": "INITIATED", "task_type": "TRIAL_FAILURE_CONFIRM"}
     for client in (pa, pm):
@@ -107,18 +211,27 @@ def test_team_history_requires_read_scope_and_never_grants_review(
         AttendanceMonthRow.objects.create(change=record, project=project, ordinal=1)
         grant_operation(person, "annotation.view_attendance_month_summary")
     view = grant_operation(person, "annotation." + permission)
-    task = approval.open_business_task(
-        approval_type=kind,
-        object_type=object_type,
-        object_id=record.pk,
-        round=1,
-        initiator_id=c.initiator.pk,
-        snapshot={"project_id": project.pk, "pm_id": project.pm_id},
-    )
-    assert not approval.todos(actor, tab="PENDING")["items"]
-    approval.finish_business_task(
-        approval_type=kind, object_id=record.pk, actor_id=c.reviewer.pk, status="RETURNED", at=now
-    )
+    if kind == "TRIAL_FAILURE_CONFIRM":
+        task = legacy_trial_task(
+            record, initiator_id=c.initiator.pk, status="RETURNED", handled_by_id=c.reviewer.pk
+        )
+    else:
+        task = approval.open_business_task(
+            approval_type=kind,
+            object_type=object_type,
+            object_id=record.pk,
+            round=1,
+            initiator_id=c.initiator.pk,
+            snapshot={"project_id": project.pk, "pm_id": project.pm_id},
+        )
+        assert not approval.todos(actor, tab="PENDING")["items"]
+        approval.finish_business_task(
+            approval_type=kind,
+            object_id=record.pk,
+            actor_id=c.reviewer.pk,
+            status="RETURNED",
+            at=now,
+        )
     assert not approval.todos(actor, tab="TEAM_HANDLED")["items"]
     with pytest.raises(PermissionDenied):
         approval.todo_detail(actor, task.pk)

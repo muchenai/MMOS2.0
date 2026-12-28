@@ -1,4 +1,5 @@
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { createAccountPageStore } from "../../shared/navigation/pageStateStore";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectList } from "./ProjectList";
@@ -48,11 +49,20 @@ it("keeps legacy project statuses out of the master filter", async () => {
   fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
   expect(screen.getAllByText("试标中").some(item => item.classList.contains("ant-select-item-option-content"))).toBe(true);
-  expect(screen.getAllByText("外因待确认").some(item => item.classList.contains("ant-select-item-option-content"))).toBe(true);
-  // Exactly the 12 current lifecycle statuses (including 2.19 TRIAL_FAILURE_REVIEW) the list query accepts.
-  expect(document.querySelectorAll(".ant-select-dropdown .ant-select-item-option")).toHaveLength(12);
-  for (const label of ["待试标", "试标成功", "试标失败", "已立项", "验收中", "结算中", "业务交付完成", "已作废", "已取消"])
+  expect(document.querySelectorAll(".ant-select-dropdown .ant-select-item-option")).toHaveLength(11);
+  for (const label of ["外因待确认", "待试标", "试标成功", "试标失败", "已立项", "验收中", "结算中", "业务交付完成", "已作废", "已取消"])
     expect(screen.queryByText(label, { selector: ".ant-select-item-option-content" })).not.toBeInTheDocument();
+});
+
+it("discards the retired review filter and keeps other saved project statuses", async () => {
+  createAccountPageStore("7").write("projects.list", { filters: { status: ["TRIAL_FAILURE_REVIEW", "ENDED"] } });
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<PilotNavigationProvider path="/projects" userId={7}>
+    <ProjectList manageAll navigate={vi.fn()} userId={7} />
+  </PilotNavigationProvider>);
+  await screen.findByText("没有符合条件的项目");
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ status: "ENDED" }) } }));
 });
 
 it("opens only verified project groups from the master list", async () => {

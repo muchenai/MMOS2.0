@@ -27773,11 +27773,6 @@
             "title": "Can Configure Output",
             "type": "boolean"
           },
-          "can_confirm_failure": {
-            "default": false,
-            "title": "Can Confirm Failure",
-            "type": "boolean"
-          },
           "can_correct_failure": {
             "default": false,
             "title": "Can Correct Failure",
@@ -27817,11 +27812,6 @@
             "title": "Can Request Secondment",
             "type": "boolean"
           },
-          "can_resubmit_failure": {
-            "default": false,
-            "title": "Can Resubmit Failure",
-            "type": "boolean"
-          },
           "can_retry_work": {
             "default": false,
             "title": "Can Retry Work",
@@ -27829,11 +27819,6 @@
           },
           "can_start_retrospective": {
             "title": "Can Start Retrospective",
-            "type": "boolean"
-          },
-          "can_withdraw_failure": {
-            "default": false,
-            "title": "Can Withdraw Failure",
             "type": "boolean"
           },
           "confirmation_round": {
@@ -44544,7 +44529,6 @@
             "enum": [
               "WAITING_TRIAL",
               "TRIAL",
-              "TRIAL_FAILURE_REVIEW",
               "TRIAL_SUCCEEDED",
               "RETROSPECTIVE",
               "TRIAL_FAILED",
@@ -44676,7 +44660,6 @@
           "TrialStatus": {
             "enum": [
               "IN_PROGRESS",
-              "PENDING_PMO_CONFIRM",
               "RETROSPECTIVE",
               "SUCCEEDED",
               "FAILED"
@@ -45134,11 +45117,6 @@
             "title": "Can Configure Output",
             "type": "boolean"
           },
-          "can_confirm_failure": {
-            "default": false,
-            "title": "Can Confirm Failure",
-            "type": "boolean"
-          },
           "can_correct_failure": {
             "default": false,
             "title": "Can Correct Failure",
@@ -45178,11 +45156,6 @@
             "title": "Can Request Secondment",
             "type": "boolean"
           },
-          "can_resubmit_failure": {
-            "default": false,
-            "title": "Can Resubmit Failure",
-            "type": "boolean"
-          },
           "can_retry_work": {
             "default": false,
             "title": "Can Retry Work",
@@ -45190,11 +45163,6 @@
           },
           "can_start_retrospective": {
             "title": "Can Start Retrospective",
-            "type": "boolean"
-          },
-          "can_withdraw_failure": {
-            "default": false,
-            "title": "Can Withdraw Failure",
             "type": "boolean"
           },
           "confirmation_round": {
@@ -54294,7 +54262,6 @@
                 "enum": [
                   "WAITING_TRIAL",
                   "TRIAL",
-                  "TRIAL_FAILURE_REVIEW",
                   "TRIAL_SUCCEEDED",
                   "RETROSPECTIVE",
                   "TRIAL_FAILED",
@@ -54434,7 +54401,6 @@
             "enum": [
               "WAITING_TRIAL",
               "TRIAL",
-              "TRIAL_FAILURE_REVIEW",
               "TRIAL_SUCCEEDED",
               "RETROSPECTIVE",
               "TRIAL_FAILED",
@@ -64567,11 +64533,6 @@
             "title": "Can Configure Output",
             "type": "boolean"
           },
-          "can_confirm_failure": {
-            "default": false,
-            "title": "Can Confirm Failure",
-            "type": "boolean"
-          },
           "can_correct_failure": {
             "default": false,
             "title": "Can Correct Failure",
@@ -64611,11 +64572,6 @@
             "title": "Can Request Secondment",
             "type": "boolean"
           },
-          "can_resubmit_failure": {
-            "default": false,
-            "title": "Can Resubmit Failure",
-            "type": "boolean"
-          },
           "can_retry_work": {
             "default": false,
             "title": "Can Retry Work",
@@ -64623,11 +64579,6 @@
           },
           "can_start_retrospective": {
             "title": "Can Start Retrospective",
-            "type": "boolean"
-          },
-          "can_withdraw_failure": {
-            "default": false,
-            "title": "Can Withdraw Failure",
             "type": "boolean"
           },
           "confirmation_round": {
@@ -65087,11 +65038,6 @@
             "title": "Can Configure Output",
             "type": "boolean"
           },
-          "can_confirm_failure": {
-            "default": false,
-            "title": "Can Confirm Failure",
-            "type": "boolean"
-          },
           "can_correct_failure": {
             "default": false,
             "title": "Can Correct Failure",
@@ -65131,11 +65077,6 @@
             "title": "Can Request Secondment",
             "type": "boolean"
           },
-          "can_resubmit_failure": {
-            "default": false,
-            "title": "Can Resubmit Failure",
-            "type": "boolean"
-          },
           "can_retry_work": {
             "default": false,
             "title": "Can Retry Work",
@@ -65143,11 +65084,6 @@
           },
           "can_start_retrospective": {
             "title": "Can Start Retrospective",
-            "type": "boolean"
-          },
-          "can_withdraw_failure": {
-            "default": false,
-            "title": "Can Withdraw Failure",
             "type": "boolean"
           },
           "confirmation_round": {
@@ -65532,11 +65468,6 @@
             "title": "Can Configure Output",
             "type": "boolean"
           },
-          "can_confirm_failure": {
-            "default": false,
-            "title": "Can Confirm Failure",
-            "type": "boolean"
-          },
           "can_correct_failure": {
             "default": false,
             "title": "Can Correct Failure",
@@ -65576,11 +65507,6 @@
             "title": "Can Request Secondment",
             "type": "boolean"
           },
-          "can_resubmit_failure": {
-            "default": false,
-            "title": "Can Resubmit Failure",
-            "type": "boolean"
-          },
           "can_retry_work": {
             "default": false,
             "title": "Can Retry Work",
@@ -65588,11 +65514,6 @@
           },
           "can_start_retrospective": {
             "title": "Can Start Retrospective",
-            "type": "boolean"
-          },
-          "can_withdraw_failure": {
-            "default": false,
-            "title": "Can Withdraw Failure",
             "type": "boolean"
           },
           "confirmation_round": {
@@ -69389,476 +69310,6 @@
       "availability": "available",
       "cli_path": [
         "trial",
-        "failure-decision"
-      ],
-      "command_id": "trial.failure-decision",
-      "confirmation_mode": "session",
-      "domain": "annotation",
-      "domain_idempotency_key": {
-        "mapping": "sha256(command_id + ':' + outer_key)",
-        "must_match": true,
-        "parameter": "idempotency_key"
-      },
-      "group": "project",
-      "http_reference": "POST /api/v1/annotation-projects/trials/{trial_id}/failure-decision",
-      "idempotency_key_schema": {
-        "maxLength": 128,
-        "minLength": 1,
-        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
-        "type": "string"
-      },
-      "idempotency_mode": "required",
-      "input_schema": {
-        "additionalProperties": false,
-        "properties": {
-          "decision": {
-            "enum": [
-              "APPROVE",
-              "RETURN",
-              "WITHDRAW"
-            ],
-            "title": "Decision",
-            "type": "string"
-          },
-          "reason": {
-            "default": "",
-            "maxLength": 1000,
-            "title": "Reason",
-            "type": "string"
-          },
-          "trial_id": {
-            "exclusiveMinimum": 0,
-            "title": "Trial Id",
-            "type": "integer"
-          },
-          "version": {
-            "exclusiveMinimum": 0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "trial_id",
-          "version",
-          "decision"
-        ],
-        "title": "CliTrialDecisionInput",
-        "type": "object"
-      },
-      "minimum_protocol_version": "1",
-      "operation_revision": "1",
-      "output_schema": {
-        "$defs": {
-          "TrialResultRevisionOut": {
-            "properties": {
-              "action": {
-                "default": "",
-                "title": "Action",
-                "type": "string"
-              },
-              "confirmation_round": {
-                "default": 0,
-                "title": "Confirmation Round",
-                "type": "integer"
-              },
-              "evidence_text": {
-                "default": "",
-                "title": "Evidence Text",
-                "type": "string"
-              },
-              "evidence_url": {
-                "default": "",
-                "title": "Evidence Url",
-                "type": "string"
-              },
-              "failure_category": {
-                "default": "",
-                "title": "Failure Category",
-                "type": "string"
-              },
-              "failure_description": {
-                "default": "",
-                "title": "Failure Description",
-                "type": "string"
-              },
-              "failure_flow": {
-                "default": "",
-                "title": "Failure Flow",
-                "type": "string"
-              },
-              "failure_reason": {
-                "title": "Failure Reason",
-                "type": "string"
-              },
-              "failure_reason_code": {
-                "default": "",
-                "title": "Failure Reason Code",
-                "type": "string"
-              },
-              "failure_revision": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Failure Revision"
-              },
-              "improvement_actions": {
-                "title": "Improvement Actions",
-                "type": "string"
-              },
-              "is_correction": {
-                "title": "Is Correction",
-                "type": "boolean"
-              },
-              "lessons_learned": {
-                "title": "Lessons Learned",
-                "type": "string"
-              },
-              "material_url": {
-                "title": "Material Url",
-                "type": "string"
-              },
-              "reason": {
-                "title": "Reason",
-                "type": "string"
-              },
-              "recorded_at": {
-                "format": "date-time",
-                "title": "Recorded At",
-                "type": "string"
-              },
-              "recorded_by_id": {
-                "title": "Recorded By Id",
-                "type": "integer"
-              },
-              "recorded_by_name": {
-                "default": "姓名未维护",
-                "title": "Recorded By Name",
-                "type": "string"
-              },
-              "responsibility": {
-                "default": "",
-                "title": "Responsibility",
-                "type": "string"
-              },
-              "responsibility_code": {
-                "default": "",
-                "title": "Responsibility Code",
-                "type": "string"
-              },
-              "result": {
-                "title": "Result",
-                "type": "string"
-              },
-              "revision": {
-                "title": "Revision",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "revision",
-              "result",
-              "failure_reason",
-              "lessons_learned",
-              "improvement_actions",
-              "material_url",
-              "is_correction",
-              "reason",
-              "recorded_by_id",
-              "recorded_at"
-            ],
-            "title": "TrialResultRevisionOut",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "can_complete_retrospective": {
-            "title": "Can Complete Retrospective",
-            "type": "boolean"
-          },
-          "can_configure_output": {
-            "default": false,
-            "title": "Can Configure Output",
-            "type": "boolean"
-          },
-          "can_confirm_failure": {
-            "default": false,
-            "title": "Can Confirm Failure",
-            "type": "boolean"
-          },
-          "can_correct_failure": {
-            "default": false,
-            "title": "Can Correct Failure",
-            "type": "boolean"
-          },
-          "can_correct_result": {
-            "default": false,
-            "title": "Can Correct Result",
-            "type": "boolean"
-          },
-          "can_record_failure": {
-            "default": false,
-            "title": "Can Record Failure",
-            "type": "boolean"
-          },
-          "can_record_failure_review": {
-            "default": false,
-            "title": "Can Record Failure Review",
-            "type": "boolean"
-          },
-          "can_record_result": {
-            "title": "Can Record Result",
-            "type": "boolean"
-          },
-          "can_request_recommendation": {
-            "default": false,
-            "title": "Can Request Recommendation",
-            "type": "boolean"
-          },
-          "can_request_recruitment": {
-            "default": false,
-            "title": "Can Request Recruitment",
-            "type": "boolean"
-          },
-          "can_request_secondment": {
-            "default": false,
-            "title": "Can Request Secondment",
-            "type": "boolean"
-          },
-          "can_resubmit_failure": {
-            "default": false,
-            "title": "Can Resubmit Failure",
-            "type": "boolean"
-          },
-          "can_retry_work": {
-            "default": false,
-            "title": "Can Retry Work",
-            "type": "boolean"
-          },
-          "can_start_retrospective": {
-            "title": "Can Start Retrospective",
-            "type": "boolean"
-          },
-          "can_withdraw_failure": {
-            "default": false,
-            "title": "Can Withdraw Failure",
-            "type": "boolean"
-          },
-          "confirmation_round": {
-            "default": 0,
-            "title": "Confirmation Round",
-            "type": "integer"
-          },
-          "evidence_text": {
-            "default": "",
-            "title": "Evidence Text",
-            "type": "string"
-          },
-          "evidence_url": {
-            "default": "",
-            "title": "Evidence Url",
-            "type": "string"
-          },
-          "failure_category": {
-            "default": "",
-            "title": "Failure Category",
-            "type": "string"
-          },
-          "failure_description": {
-            "default": "",
-            "title": "Failure Description",
-            "type": "string"
-          },
-          "failure_flow": {
-            "default": "",
-            "title": "Failure Flow",
-            "type": "string"
-          },
-          "failure_reason": {
-            "title": "Failure Reason",
-            "type": "string"
-          },
-          "failure_reason_code": {
-            "default": "",
-            "title": "Failure Reason Code",
-            "type": "string"
-          },
-          "failure_revision": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Failure Revision"
-          },
-          "first_result_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "First Result At"
-          },
-          "flow_revision": {
-            "default": 1,
-            "title": "Flow Revision",
-            "type": "integer"
-          },
-          "improvement_actions": {
-            "title": "Improvement Actions",
-            "type": "string"
-          },
-          "lessons_learned": {
-            "title": "Lessons Learned",
-            "type": "string"
-          },
-          "material_url": {
-            "title": "Material Url",
-            "type": "string"
-          },
-          "output_binding_required": {
-            "default": false,
-            "title": "Output Binding Required",
-            "type": "boolean"
-          },
-          "output_binding_valid": {
-            "default": false,
-            "title": "Output Binding Valid",
-            "type": "boolean"
-          },
-          "project_code": {
-            "default": "",
-            "title": "Project Code",
-            "type": "string"
-          },
-          "project_id": {
-            "title": "Project Id",
-            "type": "integer"
-          },
-          "project_name": {
-            "default": "",
-            "title": "Project Name",
-            "type": "string"
-          },
-          "project_status": {
-            "title": "Project Status",
-            "type": "string"
-          },
-          "responsibility": {
-            "default": "",
-            "title": "Responsibility",
-            "type": "string"
-          },
-          "responsibility_code": {
-            "default": "",
-            "title": "Responsibility Code",
-            "type": "string"
-          },
-          "result": {
-            "title": "Result",
-            "type": "string"
-          },
-          "retrospective_completed_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retrospective Completed At"
-          },
-          "retrospective_content": {
-            "title": "Retrospective Content",
-            "type": "string"
-          },
-          "revisions": {
-            "items": {
-              "$ref": "#/$defs/TrialResultRevisionOut"
-            },
-            "title": "Revisions",
-            "type": "array"
-          },
-          "started_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Started At"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "trial_id": {
-            "title": "Trial Id",
-            "type": "integer"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          },
-          "work_update_status": {
-            "default": "COMPLETE",
-            "title": "Work Update Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "trial_id",
-          "project_id",
-          "project_status",
-          "can_record_result",
-          "can_start_retrospective",
-          "can_complete_retrospective",
-          "status",
-          "result",
-          "started_at",
-          "first_result_at",
-          "retrospective_completed_at",
-          "failure_reason",
-          "retrospective_content",
-          "lessons_learned",
-          "improvement_actions",
-          "material_url",
-          "version",
-          "revisions"
-        ],
-        "title": "TrialOut",
-        "type": "object"
-      },
-      "pagination_mode": "none",
-      "reason": null,
-      "reason_code": null,
-      "risk": "write",
-      "scope": "trial:failure-decision",
-      "title_zh": "确认、驳回或撤回试标外因"
-    },
-    {
-      "audit_action": "cli_command",
-      "availability": "available",
-      "cli_path": [
-        "trial",
         "correction"
       ],
       "command_id": "trial.correction",
@@ -70129,11 +69580,6 @@
             "title": "Can Configure Output",
             "type": "boolean"
           },
-          "can_confirm_failure": {
-            "default": false,
-            "title": "Can Confirm Failure",
-            "type": "boolean"
-          },
           "can_correct_failure": {
             "default": false,
             "title": "Can Correct Failure",
@@ -70173,11 +69619,6 @@
             "title": "Can Request Secondment",
             "type": "boolean"
           },
-          "can_resubmit_failure": {
-            "default": false,
-            "title": "Can Resubmit Failure",
-            "type": "boolean"
-          },
           "can_retry_work": {
             "default": false,
             "title": "Can Retry Work",
@@ -70185,11 +69626,6 @@
           },
           "can_start_retrospective": {
             "title": "Can Start Retrospective",
-            "type": "boolean"
-          },
-          "can_withdraw_failure": {
-            "default": false,
-            "title": "Can Withdraw Failure",
             "type": "boolean"
           },
           "confirmation_round": {
@@ -72829,7 +72265,6 @@
             "enum": [
               "WAITING_TRIAL",
               "TRIAL",
-              "TRIAL_FAILURE_REVIEW",
               "TRIAL_SUCCEEDED",
               "RETROSPECTIVE",
               "TRIAL_FAILED",
@@ -75877,7 +75312,6 @@
             "enum": [
               "WAITING_TRIAL",
               "TRIAL",
-              "TRIAL_FAILURE_REVIEW",
               "TRIAL_SUCCEEDED",
               "RETROSPECTIVE",
               "TRIAL_FAILED",
@@ -330706,8 +330140,8 @@
   "contract_version": "1",
   "domains": [
     {
-      "available_count": 354,
-      "command_count": 370,
+      "available_count": 353,
+      "command_count": 369,
       "domain": "annotation",
       "label": "项目经营与财务",
       "not_enabled_count": 16,
@@ -331578,20 +331012,6 @@
       "label": "更正试标结果",
       "risk": "write",
       "scope": "trial:correction"
-    },
-    {
-      "availability": "available",
-      "commands": [
-        "trial.failure-decision"
-      ],
-      "confirmation_mode": "session",
-      "domain": "annotation",
-      "domain_label": "项目经营与财务",
-      "group": "project",
-      "group_label": "项目经营",
-      "label": "确认、驳回或撤回试标外因",
-      "risk": "write",
-      "scope": "trial:failure-decision"
     },
     {
       "availability": "available",

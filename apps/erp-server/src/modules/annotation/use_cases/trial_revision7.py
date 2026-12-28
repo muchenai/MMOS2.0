@@ -10,7 +10,7 @@ from ninja.errors import HttpError
 from ..models import Project, ProjectTrial, ProjectTrialResultRevision
 from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectWorkItem
 from .access import check_url
-from .trial_failures import apply_failure, current_failure_flow, success_target
+from .trial_failures import apply_failure, success_target
 
 
 def _review_work_title(trial):
@@ -146,9 +146,7 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
         advance_trial_review(trial.pk)
         trial.project = project
         return _trial_result(trial, actor)
-    if (completing and trial.failure_flow) or (
-        not completing and payload["result"] == "FAILURE" and current_failure_flow()
-    ):
+    if (completing and trial.failure_flow) or (not completing and payload["result"] == "FAILURE"):
         result = apply_failure(actor, project, trial, payload, completing=completing)
         ProjectFlowCommand.objects.create(
             project=project, actor=actor, operation=operation, key=key, payload_hash=digest

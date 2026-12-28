@@ -10,7 +10,6 @@ from ..models import ApprovalAction, ApprovalInstance, ApprovalTask
 FIXED_BUSINESS_OBJECTS = {
     "RECRUITMENT_REQUEST": "recruitment_request",
     "PROJECT_INITIATION": "project_initiation_request",
-    "TRIAL_FAILURE_CONFIRM": "project_trial",
     "PROJECT_QUOTATION": "project_quote",
     "PROJECT_QUOTATION_AMENDMENT": "quotation_amendment",
     "PROJECT_ACCEPTANCE": "acceptance_batch",
@@ -20,6 +19,65 @@ FIXED_BUSINESS_OBJECTS = {
     "HR_PROJECT_TRAINING": "project_training_reminder",
     "HR_ONBOARDING_FOLLOWUP": "onboarding_anomaly_dispatch",
 }
+
+
+class TrialConfirmationConflict(ValueError):
+    """The retired trial task does not match its approval instance."""
+
+
+def pending_trial_failure_ids():
+    return (
+        ApprovalInstance.objects.filter(approval_type="TRIAL_FAILURE_CONFIRM")
+        .filter(Q(status="PENDING") | Q(tasks__status="PENDING"))
+        .values_list("object_id", flat=True)
+        .distinct()
+    )
+
+
+@transaction.atomic
+def retire_trial_failure_confirmation(
+    *, trial_id, project_id, round_number, version, returned, actor_id, at, apply
+):
+    """Validate the original receipt, cancelling only live tasks when applying."""
+    from .progress import finish
+
+    instances = ApprovalInstance.objects.filter(
+        approval_type="TRIAL_FAILURE_CONFIRM", object_id=trial_id
+    )
+    if apply:
+        instances = instances.select_for_update()
+    instances = list(instances)
+    if len(instances) != 1 or instances[0].object_type != "project_trial":
+        raise TrialConfirmationConflict("外因确认审批对象不一致")
+    instance = instances[0]
+    tasks = instance.tasks.filter(Q(status="PENDING") | Q(round=round_number))
+    if apply:
+        tasks = tasks.select_for_update()
+    tasks = list(tasks)
+    expected = "RETURNED" if returned else "PENDING"
+    if (
+        instance.status != expected
+        or instance.current_round != round_number
+        or len(tasks) != 1
+        or tasks[0].round != round_number
+        or tasks[0].status != expected
+    ):
+        raise TrialConfirmationConflict("外因确认审批状态或轮次不一致")
+    task = tasks[0]
+    snapshot = task.details.get("snapshot") if isinstance(task.details, dict) else None
+    if (
+        not isinstance(snapshot, dict)
+        or snapshot.get("project_id") != project_id
+        or snapshot.get("trial_id") != trial_id
+        or snapshot.get("version") != version
+    ):
+        raise TrialConfirmationConflict("外因确认审批快照与项目、试标或版本不一致")
+    if not apply or returned:
+        return
+    finish(task, actor_id, "CANCELLED", at)
+    instance.status = "CANCELLED"
+    instance.decided_at = at
+    instance.save(update_fields=["status", "decided_at", "updated_at"])
 
 
 def _type(approval_type, object_type=None):

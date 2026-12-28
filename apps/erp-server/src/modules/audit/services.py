@@ -977,6 +977,7 @@ BUSINESS_ACTIONS = {
     "trial.cost_transferred",
     "trial.cost_reversed",
     "trial.failure_registered",
+    "trial.failure_external_closed",
     "trial.failure_resubmitted",
     "trial.failure_withdrawn",
     "trial.failure_approved",

@@ -1,4 +1,5 @@
 import { ApprovalHistory } from "../todos/ApprovalProgress";
+import { OperationTimeline } from "../audit/BusinessAudit";
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Modal, Select, Space, Table, Tag } from "antd";
 import { CommercialListPage, DateInput, ObjectDetailPage, ProjectNameCell } from "@mmos/ui";
@@ -24,9 +25,9 @@ import "./project-list.css";
 
 type TrialListItem = Schema["TrialListItem"];
 type TrialStatus = Schema["TrialStatus"];
-const trialStatuses: TrialStatus[] = ["IN_PROGRESS", "PENDING_PMO_CONFIRM", "RETROSPECTIVE", "SUCCEEDED", "FAILED"];
+const trialStatuses: TrialStatus[] = ["IN_PROGRESS", "RETROSPECTIVE", "SUCCEEDED", "FAILED"];
 const projectStatuses: Schema["ProjectStatus"][] = [
-  "TRIAL", "TRIAL_FAILURE_REVIEW", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING",
+  "TRIAL", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING",
   "WAITING_START", "OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED",
   "CLOSED",
 ];
@@ -63,7 +64,11 @@ function normalizeTrialListState(
   const filters: Record<string, string> = {};
   if (obj.filters && typeof obj.filters === "object" && !Array.isArray(obj.filters)) {
     for (const [key, value] of Object.entries(obj.filters as Record<string, unknown>)) {
-      if (typeof value === "string" && value) filters[key] = value;
+      if (typeof value !== "string" || !value) continue;
+      const current = key === "project_status"
+        ? selectedTrialValues(value).filter(item => projectStatuses.some(status => status === item)).join(",")
+        : value;
+      if (current) filters[key] = current;
     }
   }
   const filterOptions: TrialFilterOptions = {};
@@ -372,7 +377,9 @@ export function TrialDetail({
     >
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       {quotationNotice && <Alert type="info" showIcon title={quotationNotice} />}
-      <ApprovalHistory objectType="project_trial" objectId={trial.trial_id}/>
+      {trial.confirmation_round > 0
+        ? <ApprovalHistory objectType="project_trial" objectId={trial.trial_id}/>
+        : <OperationTimeline objectType="project_trial" objectId={trial.trial_id}/>}
       <TrialOverview trial={trial} />
     </ObjectDetailPage></div>
   );

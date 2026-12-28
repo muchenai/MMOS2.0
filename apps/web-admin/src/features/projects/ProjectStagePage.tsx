@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { Alert, Button, Descriptions, Divider, Space, Table } from "antd";
 import { ObjectDetailPage, StageProgress } from "@mmos/ui";
-import { api } from "./api";
+import { api, type Schema } from "./api";
 import { useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
 import { projectStageItems, projectStages, statusStage, type ProjectStageKey } from "./projectStages";
@@ -10,7 +10,11 @@ import { CodeValue } from "../../shared/presentation/DataValue";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { FieldDetails } from "./Fields";
 import { progressFields, projectFields } from "./fieldDefinitions";
-import { ProjectHistory } from "./ProjectHistory";
+import { ProjectHistory, ProjectHistoryStatus } from "./ProjectHistory";
+
+function historyStage(status: Schema["StatusEntry"]["to_status"]) {
+  return status === "TRIAL_FAILURE_REVIEW" ? "trial" : statusStage[status];
+}
 
 export function ProjectStagePage({ id, stageKey, navigate }: {
   id: number; stageKey: ProjectStageKey; navigate: (path: string) => void;
@@ -28,7 +32,7 @@ export function ProjectStagePage({ id, stageKey, navigate }: {
   const selected = items.find((item) => item.key === stageKey)!;
   const reserved = ["quotation", "execution", "acceptance", "settlement", "closure"].includes(stageKey);
   const records = history?.statuses.filter((entry) =>
-    statusStage[entry.to_status] === stageKey || (entry.from_status && statusStage[entry.from_status] === stageKey)) ?? [];
+    historyStage(entry.to_status) === stageKey || (entry.from_status && historyStage(entry.from_status) === stageKey)) ?? [];
   return <div className="project-stage-page"><ObjectDetailPage
     title={`${project.project_name} · ${stage.label}`}
     back={{ label: "返回项目主库", onClick: () => navigate("/projects") }}
@@ -57,8 +61,8 @@ export function ProjectStagePage({ id, stageKey, navigate }: {
         locale={{ emptyText: "暂无该阶段的流转记录" }}
         columns={[
           { title: "时间", dataIndex: "changed_at", render: formatDateTime },
-          { title: "原状态", dataIndex: "from_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
-          { title: "新状态", dataIndex: "to_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
+          { title: "原状态", dataIndex: "from_status", render: (value: string) => <ProjectHistoryStatus value={value} /> },
+          { title: "新状态", dataIndex: "to_status", render: (value: string) => <ProjectHistoryStatus value={value} /> },
           { title: "原因", dataIndex: "reason" },
         ]} />
     </>)}

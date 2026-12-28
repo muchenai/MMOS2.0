@@ -161,7 +161,6 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
     back={{label:"返回待办中心",onClick:()=>navigate("/todos")}}
     status={<EnumTag domain="todo" value={task.status}/>} metadata={[]} history={null} decision={null}>
     <ApprovalProgress task={task}/>
-    {task.type==="TRIAL_FAILURE_CONFIRM" && task.status==="PENDING" && task.project_id && <Button onClick={()=>navigate(`/trials/${task.project_id}`)}>查看试标</Button>}
   </ReviewWorkspace>;
   if ("onboarding_id" in task && task.onboarding_id) return <ReviewWorkspace title={task.title} description="入职跟进"
     back={{ label: "返回待办中心", onClick: () => navigate("/todos") }}

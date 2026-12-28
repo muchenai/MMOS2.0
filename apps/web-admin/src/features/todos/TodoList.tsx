@@ -22,7 +22,7 @@ import { useTodoChoice, useTodoPageRange, useTodoPagination } from "./useTodoVie
 
 const types: Record<string, string> = {
   RECRUITMENT_REQUEST: "招聘提报审批",
-  TRIAL_FAILURE_CONFIRM: "外因确认",
+  TRIAL_FAILURE_CONFIRM: "外因确认（历史）",
   PROJECT_INITIATION: "立项审核", PROJECT_SUBPROJECT: "子项目立项审核",
   PROJECT_QUOTATION: "报价审核", PROJECT_QUOTATION_AMENDMENT: "报价修改审核",
   PROJECT_ACCEPTANCE: "验收审核",
@@ -83,7 +83,10 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
   }, [tab, reload]);
   useTodoPageRange(state.data?.count, paging);
   const typeOptions = [
-    ...Object.entries(types).filter(([value])=>tab !== "TEAM_HANDLED" || value !== "HR_CONTRACT_RENEWAL").map(([value, label]) => ({ value, label })),
+    ...Object.entries(types).filter(([value]) =>
+      !(tab === "PENDING" && value === "TRIAL_FAILURE_CONFIRM") &&
+      !(tab === "TEAM_HANDLED" && value === "HR_CONTRACT_RENEWAL")
+    ).map(([value, label]) => ({ value, label })),
     ...(tab === 'PENDING' ? pendingExtraTypes : []),
     ...(handled ? [{value:"PROJECT_SIGNING",label:"签单"},{value:"PENDING_QUOTATION",label:"待报价"},{value:"INVOICE_PENDING",label:"待开票"}] : []),
   ];

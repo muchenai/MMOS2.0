@@ -6,14 +6,20 @@ from modules.approval.types import NormalizedApproval
 from .cli import cli_operations as cli_operations
 from .cli import cli_read as cli_read
 from .use_cases.business_tasks import (
+    TrialConfirmationConflict,
     current_business_task,
     finish_business_task,
     open_business_task,
+    pending_trial_failure_ids,
     reassign_business_task,
     record_business_review,
+    retire_trial_failure_confirmation,
 )
 
 __all__ = [
+    "TrialConfirmationConflict",
+    "retire_trial_failure_confirmation",
+    "pending_trial_failure_ids",
     "current_business_task",
     "finish_business_task",
     "open_business_task",

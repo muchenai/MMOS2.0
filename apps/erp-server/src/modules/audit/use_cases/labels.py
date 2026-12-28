@@ -181,6 +181,7 @@ ACTION_LABELS: dict[str, str] = {
     "project.created": "创建项目",
     "project.created_from_application": "立项生效",
     "trial.failure_registered": "登记试标失败",
+    "trial.failure_external_closed": "外因流程调整，试标结束",
     "trial.failure_resubmitted": "重提试标失败",
     "trial.failure_approved": "确认外因",
     "trial.failure_returned": "驳回外因",

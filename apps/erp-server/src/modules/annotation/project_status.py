@@ -6,7 +6,6 @@ from django.db import models
 class ProjectStatus(models.TextChoices):
     WAITING_TRIAL = "WAITING_TRIAL", "待试标"
     TRIAL = "TRIAL", "试标中"
-    TRIAL_FAILURE_REVIEW = "TRIAL_FAILURE_REVIEW", "外因待确认"
     TRIAL_SUCCEEDED = "TRIAL_SUCCEEDED", "试标成功"
     RETROSPECTIVE = "RETROSPECTIVE", "项目复盘"
     TRIAL_FAILED = "TRIAL_FAILED", "试标失败"
@@ -31,7 +30,6 @@ PROJECT_STATUS_VALUES = tuple(status.value for status in ProjectStatus)
 PROJECT_STATUS_LABELS = dict(ProjectStatus.choices)
 CURRENT_PROJECT_STATUS_VALUES = (
     ProjectStatus.TRIAL,
-    ProjectStatus.TRIAL_FAILURE_REVIEW,
     ProjectStatus.RETROSPECTIVE,
     ProjectStatus.ENDED,
     ProjectStatus.WAITING_QUOTE,
@@ -46,7 +44,6 @@ CURRENT_PROJECT_STATUS_VALUES = (
 _PROJECT_STATUS_LITERALS = [
     "WAITING_TRIAL",
     "TRIAL",
-    "TRIAL_FAILURE_REVIEW",
     "TRIAL_SUCCEEDED",
     "RETROSPECTIVE",
     "TRIAL_FAILED",
@@ -71,7 +68,6 @@ assert tuple(_PROJECT_STATUS_LITERALS) == PROJECT_STATUS_VALUES, "筛选类型�
 ProjectStatusFilter = Literal[
     "WAITING_TRIAL",
     "TRIAL",
-    "TRIAL_FAILURE_REVIEW",
     "TRIAL_SUCCEEDED",
     "RETROSPECTIVE",
     "TRIAL_FAILED",
@@ -104,12 +100,8 @@ TERMINAL_PROJECT_STATUSES = frozenset(
     }
 )
 PROJECT_STATUS_TRANSITIONS = {
-    ProjectStatus.TRIAL_FAILURE_REVIEW: frozenset(
-        {ProjectStatus.TRIAL, ProjectStatus.RETROSPECTIVE, ProjectStatus.ENDED}
-    ),
     ProjectStatus.TRIAL: frozenset(
         {
-            ProjectStatus.TRIAL_FAILURE_REVIEW,
             ProjectStatus.ENDED,
             ProjectStatus.WAITING_START,
             ProjectStatus.WAITING_QUOTE,
@@ -118,7 +110,6 @@ PROJECT_STATUS_TRANSITIONS = {
     ),
     ProjectStatus.RETROSPECTIVE: frozenset(
         {
-            ProjectStatus.TRIAL_FAILURE_REVIEW,
             ProjectStatus.WAITING_START,
             ProjectStatus.WAITING_QUOTE,
             ProjectStatus.ENDED,

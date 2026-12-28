@@ -355,14 +355,18 @@ it("shows the frozen handler in team history and opens a completed work item rea
 });
 
 
-it("distinguishes an empty external confirmation pool from missing historical evidence", async () => {
-  const trial = { ...row, type: "TRIAL_FAILURE_CONFIRM", can_review: false, pending_candidates: [] };
+it("removes external confirmation from pending tasks while retaining historical records", async () => {
+  const trial = { ...row, type: "TRIAL_FAILURE_CONFIRM", title: "旧试标", status: "CANCELLED", can_review: false };
   get.mockImplementation(async (_path: string, opts: { params?: { query?: { tab?: string } } }) =>
     ok(opts?.params?.query?.tab === "INITIATED"
-      ? { count: 2, items: [{ ...trial, assignee_scope_mode: "ROLE_POOL" }, { ...trial, id: 9, title: "旧试标" }] }
+      ? { count: 1, items: [trial] }
       : { count: 0, items: [], approval: 0 }));
   render(<TodoList navigate={vi.fn()} />);
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选审批事项类型" }));
+  await screen.findByText("立项审核");
+  expect(screen.queryByText(/外因确认/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "我发起的" }));
-  expect(await screen.findByText("提交时无候选人，请核对审批权限")).toBeVisible();
-  expect(within(screen.getByRole("row", { name: /旧试标/ })).getByText("历史未记录")).toBeVisible();
+  expect(await screen.findByText("旧试标")).toBeVisible();
+  expect(screen.getByText("外因确认（历史）")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "确认外因" })).not.toBeInTheDocument();
 });
