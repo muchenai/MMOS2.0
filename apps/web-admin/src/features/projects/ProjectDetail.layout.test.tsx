@@ -620,3 +620,96 @@ it("does not show the startup guidance banner once a project is operating", asyn
   expect(screen.queryByText("当前项目处于待启动状态，还需确认管理文档")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "去维护文档" })).not.toBeInTheDocument();
 });
+
+it("consumes startup guide document auto-open once across tab switches, sub-view returns, and project changes while allowing repeat clicks", async () => {
+  const startupFor = (projectId: number) => ({
+    project_id: projectId,
+    project_version: 3,
+    flow_revision: 7,
+    project_status: "WAITING_START",
+    first_started_at: null,
+    management_document_url: `https://example.com/project-${projectId}`,
+    links: {},
+    missing_conditions: ["MANAGEMENT"],
+    progression_status: "COMPLETE",
+    can_submit: true,
+    can_submit_management: true,
+    can_manage_output: false,
+    can_retry: false,
+  });
+  const projectFor = (projectId: number) => ({
+    ...project,
+    project_id: projectId,
+    project_code: `P-00${projectId}`,
+    project_name: projectId === 42 ? "待启动项目甲" : "待启动项目乙",
+    management_document_url: `https://example.com/project-${projectId}`,
+    status: "WAITING_START",
+    flow_revision: 7,
+  });
+  get.mockImplementation(async (path: string, init?: { params?: { path?: { project_id?: number } } }) => {
+    const pid = init?.params?.path?.project_id ?? 42;
+    if (path.endsWith("/startup")) return { data: startupFor(pid), response: new Response() };
+    if (path.endsWith("/incentive-plans")) return { data: { items: [], total: 0 }, response: new Response() };
+    if (path.endsWith("/history")) return { data: { application: null, operations: [], statuses: [] }, response: new Response() };
+    return { data: projectFor(pid), response: new Response() };
+  });
+
+  const navigate = vi.fn();
+  const view = render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <ProjectDetail id={42} section="overview" manageAll={false} navigate={navigate} />
+    </ConfigProvider>,
+  );
+
+  // 1. Click "去维护文档" opens the modal and switches to "文档与附件"
+  fireEvent.click(await screen.findByRole("button", { name: "去维护文档" }));
+  expect(screen.getByRole("tab", { name: "文档与附件" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("dialog", { name: "维护文档" })).toBeInTheDocument();
+
+  // 2. Close modal
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument());
+
+  // 3. Switch to another tab and manually return to "文档与附件": must NOT reopen modal
+  fireEvent.click(screen.getByRole("tab", { name: "基本信息" }));
+  expect(screen.getByRole("tab", { name: "基本信息" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("tab", { name: "文档与附件" }));
+  expect(screen.getByRole("tab", { name: "文档与附件" })).toHaveAttribute("aria-selected", "true");
+  await screen.findByRole("button", { name: "维护文档" });
+  expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument();
+
+  // 4. Navigate to a sub-view (unmounting ProjectDocuments) and return to overview: must NOT reopen modal
+  view.rerender(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <ProjectDetail id={42} section="history" manageAll={false} navigate={navigate} />
+    </ConfigProvider>,
+  );
+  await waitFor(() => expect(screen.queryByRole("tab", { name: "文档与附件" })).not.toBeInTheDocument());
+  view.rerender(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <ProjectDetail id={42} section="overview" manageAll={false} navigate={navigate} />
+    </ConfigProvider>,
+  );
+  expect(await screen.findByRole("tab", { name: "文档与附件" })).toHaveAttribute("aria-selected", "true");
+  await screen.findByRole("button", { name: "维护文档" });
+  expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument();
+
+  // 5. Clicking "去维护文档" again still opens the modal cleanly
+  fireEvent.click(screen.getByRole("tab", { name: "基本信息" }));
+  fireEvent.click(screen.getByRole("button", { name: "去维护文档" }));
+  expect(screen.getByRole("tab", { name: "文档与附件" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("dialog", { name: "维护文档" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument());
+
+  // 6. Switching to another project and entering "文档与附件" must NOT pop up the modal
+  view.rerender(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <ProjectDetail id={43} section="overview" manageAll={false} navigate={navigate} />
+    </ConfigProvider>,
+  );
+  await screen.findByRole("heading", { name: "待启动项目乙" });
+  fireEvent.click(screen.getByRole("tab", { name: "文档与附件" }));
+  await screen.findByRole("button", { name: "维护文档" });
+  expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument();
+});

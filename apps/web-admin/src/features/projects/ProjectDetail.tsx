@@ -1,7 +1,7 @@
 import { useProjectBackTarget } from "../../shared/navigation/pilotNavigation";
 import { usePersistedEntityState } from "../../shared/navigation/usePersistedState";
 import { DetailPageHeader } from "@mmos/ui";
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { Alert, App, Button, Modal, Space, Spin } from "antd";
 import { EditOutlined } from "@ant-design/icons";
 import { PageState } from "@mmos/ui";
@@ -75,11 +75,31 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
   );
   const [sectionCategoryOverride, setSectionCategoryOverride] = useState<{ section: ProjectSection; title: string }>();
   const [mode, setMode] = useState<"edit" | "reassign" | null>(null);
-  const [managementOpenSeq, setManagementOpenSeq] = useState(0);
+  const managementOpenCounter = useRef(0);
+  const [managementOpenIntent, setManagementOpenIntent] = useState<{ projectId: number; seq: number } | null>(null);
   const [authority, setAuthority] = useState(capabilities);
   const startupIntentKey = `${id}:${section}:${stageKey || ""}:${startupKind || ""}`;
   const [startupIntent, setStartupIntent] = useState({ key: startupIntentKey, consumed: false });
-  if (startupIntent.key !== startupIntentKey) setStartupIntent({ key: startupIntentKey, consumed: false });
+  if (startupIntent.key !== startupIntentKey) {
+    setStartupIntent({ key: startupIntentKey, consumed: false });
+    if (managementOpenIntent) setManagementOpenIntent(null);
+  } else if (managementOpenIntent && managementOpenIntent.projectId !== id) {
+    setManagementOpenIntent(null);
+  }
+  const consumeStartupAutoOpen = useCallback(() => {
+    setStartupIntent((current) =>
+      current.key === startupIntentKey && current.consumed
+        ? current
+        : { key: startupIntentKey, consumed: true },
+    );
+  }, [startupIntentKey]);
+  const consumeManagementOpen = useCallback((request: { projectId: number; seq: number }) => {
+    setManagementOpenIntent((current) =>
+      current && current.projectId === request.projectId && current.seq === request.seq
+        ? null
+        : current,
+    );
+  }, []);
   const refresh = () => { setMode(null); state.reload(); };
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); refresh(); }
   if (!state.data) {
@@ -122,17 +142,28 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
     ? (sectionCategoryOverride?.section === section ? sectionCategoryOverride.title : sectionCategory)
     : detailState.category;
   const handleCategoryChange = (title: string) => {
+    if (title !== "文档与附件") setManagementOpenIntent(null);
     if (sectionCategory) setSectionCategoryOverride({ section, title });
     setDetailState((prev) => ({ ...prev, category: title }));
   };
   const openManagementDocuments = () => {
     if (activeSection !== "overview") {
+      setManagementOpenIntent(null);
       navigate(`/projects/${id}/startup/MANAGEMENT`);
       return;
     }
     handleCategoryChange("文档与附件");
-    setManagementOpenSeq((seq) => seq + 1);
+    managementOpenCounter.current += 1;
+    setManagementOpenIntent({ projectId: id, seq: managementOpenCounter.current });
   };
+  const activeManagementOpenIntent =
+    project.status === "WAITING_START" &&
+    !project.member_only_read &&
+    activeSection === "overview" &&
+    activeCategory === "文档与附件" &&
+    managementOpenIntent?.projectId === id
+      ? managementOpenIntent
+      : null;
   const categoryContent = {
     "验收与回款": memberRead
       ? <MemberFinancialSummary key={id} projectId={id} actions={memberActions} />
@@ -145,7 +176,7 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
     "出勤": <ProjectMetrics view="attendance" projectId={id} navigate={navigate} initialScope={fromExternalPeople ? "external" : "all"} />,
     "文档与附件": project.member_only_read ? (memberActions.includes("output_config") &&
       <ProjectOutputConfig key={id} projectId={id} projectCode={project.project_code} projectName={project.project_name} onSaved={refresh} onDenied={state.deny} />)
-      : <ProjectDocuments key={startupIntentKey} projectId={id} projectCode={project.project_code} projectName={project.project_name} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} openManagementSeq={managementOpenSeq} onAutoOpenConsumed={() => setStartupIntent({ key: startupIntentKey, consumed: true })} onChanged={refresh} onDenied={state.deny} />,
+      : <ProjectDocuments key={startupIntentKey} projectId={id} projectCode={project.project_code} projectName={project.project_name} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} openManagementRequest={activeManagementOpenIntent} onAutoOpenConsumed={consumeStartupAutoOpen} onManagementOpenConsumed={consumeManagementOpen} onChanged={refresh} onDenied={state.deny} />,
   };
   const content = activeSection === "overview" ? <ProjectDetailOverview key={id} categoryContent={categoryContent} project={project} initialCategory={activeCategory} onCategoryChange={handleCategoryChange} capabilities={capabilities} navigate={navigate} onDenied={state.deny} onChanged={refresh} manageAll={manageAll} />
     : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance || memberActions.includes("acceptance_read") ? <ProjectAcceptances capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />

@@ -77,22 +77,58 @@ function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { d
   </>;
 }
 
-export function ProjectDocuments({ projectId, projectCode, projectName, onChanged, onDenied, focusKind, openManagementSeq = 0, onAutoOpenConsumed }: { projectId: number; projectCode?: string; projectName?: string; onChanged: () => void; onDenied: (error: Error) => void; focusKind?: "MANAGEMENT" | "OUTPUT"; openManagementSeq?: number; onAutoOpenConsumed?: () => void }) {
+export function ProjectDocuments({
+  projectId,
+  projectCode,
+  projectName,
+  onChanged,
+  onDenied,
+  focusKind,
+  openManagementRequest,
+  onAutoOpenConsumed,
+  onManagementOpenConsumed,
+}: {
+  projectId: number;
+  projectCode?: string;
+  projectName?: string;
+  onChanged: () => void;
+  onDenied: (error: Error) => void;
+  focusKind?: "MANAGEMENT" | "OUTPUT";
+  openManagementRequest?: { projectId: number; seq: number } | null;
+  onAutoOpenConsumed?: () => void;
+  onManagementOpenConsumed?: (request: { projectId: number; seq: number }) => void;
+}) {
   const state = useResource(useCallback((signal: AbortSignal) => startupApi.detail(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const repair = useMutation(error => { state.deny(error); onDenied(error); });
-  const [open, setOpen] = useState(focusKind === "MANAGEMENT" || openManagementSeq > 0);
+  const matchingManagementRequest =
+    openManagementRequest &&
+    openManagementRequest.projectId === projectId &&
+    openManagementRequest.seq > 0
+      ? openManagementRequest
+      : null;
+  const [trackedProjectId, setTrackedProjectId] = useState(projectId);
+  const [handledManagementSeq, setHandledManagementSeq] = useState(
+    matchingManagementRequest ? matchingManagementRequest.seq : 0,
+  );
+  const [open, setOpen] = useState(focusKind === "MANAGEMENT" || Boolean(matchingManagementRequest));
   const [outputOpen, setOutputOpen] = useState(focusKind === "OUTPUT");
   const [saved, setSaved] = useState<Schema["ProjectStartupOut"]>();
   const refreshAfterClose = useRef(false);
-  const lastHandledManagementSeq = useRef(openManagementSeq);
   const editor = useRef<{ cancel: () => void }>(null);
+  if (trackedProjectId !== projectId) {
+    setTrackedProjectId(projectId);
+    setHandledManagementSeq(matchingManagementRequest ? matchingManagementRequest.seq : 0);
+    setOpen(focusKind === "MANAGEMENT" || Boolean(matchingManagementRequest));
+    setOutputOpen(focusKind === "OUTPUT");
+    setSaved(undefined);
+  } else if (matchingManagementRequest && matchingManagementRequest.seq !== handledManagementSeq) {
+    setHandledManagementSeq(matchingManagementRequest.seq);
+    if (!repair.pending) setOpen(true);
+  }
   useEffect(() => { if (focusKind) onAutoOpenConsumed?.(); }, [focusKind, onAutoOpenConsumed]);
   useEffect(() => {
-    if (openManagementSeq > 0 && openManagementSeq !== lastHandledManagementSeq.current) {
-      lastHandledManagementSeq.current = openManagementSeq;
-      setOpen(true);
-    }
-  }, [openManagementSeq]);
+    if (matchingManagementRequest) onManagementOpenConsumed?.(matchingManagementRequest);
+  }, [matchingManagementRequest, onManagementOpenConsumed]);
   useEffect(() => { const close = () => { setOpen(false); setOutputOpen(false); setSaved(undefined); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, []);
   const denied = (error: Error) => { setOpen(false); setOutputOpen(false); setSaved(undefined); state.deny(error); onDenied(error); };
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
