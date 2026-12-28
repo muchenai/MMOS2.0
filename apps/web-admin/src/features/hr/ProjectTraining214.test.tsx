@@ -375,3 +375,21 @@ it.each(["0", "-1", "1.5", "999", "abc", "   "])(
     expect(put).not.toHaveBeenCalled();
   },
 );
+
+it("REG-L03: renders guidance placeholders on TrainingCheckoutPage inputs and selects", async () => {
+  get.mockResolvedValue(
+    ok({
+      configured: true,
+      locations: ["重庆-汉国中心", "线上"],
+      languages: ["英语", "日语"],
+      submission: null,
+    }),
+  );
+  page(<TrainingCheckoutPage />);
+  expect(await screen.findByPlaceholderText("请输入真实姓名")).toBeInTheDocument();
+  expect(screen.getByPlaceholderText("请输入 11 位手机号")).toBeInTheDocument();
+  expect(screen.getByText("请选择培训地点")).toBeInTheDocument();
+  expect(screen.getByText("选填，请选择对应语言")).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText("放弃培训"));
+  expect(await screen.findByPlaceholderText("请说明放弃本次培训的原因")).toBeInTheDocument();
+});

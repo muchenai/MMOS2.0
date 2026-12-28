@@ -1,6 +1,15 @@
 <div class="field{% if field.name == 'identity_file' or field.name == 'education_file' or field.name == 'bank_file' %} full{% endif %}"{% if hidden %} hidden{% endif %}>
-  {{ field.label_tag }}
-  {{ field }}
+  <label for="{{ field.id_for_label }}">{% if field.field.required %}<span class="required-mark" aria-hidden="true">*</span>{% elif field.name == 'previous_name' or field.name == 'entered_on' or field.name == 'leaves_on' %}<span class="required-mark" aria-hidden="true"{% if hidden %} hidden{% endif %}>*</span>{% endif %}<span class="field-label-text">{{ field.label|cut:"："|cut:":" }}</span></label>
+  {% if field.name == 'identity_file' or field.name == 'education_file' or field.name == 'bank_file' %}
+    <div class="file-upload-control" data-file-field="{{ field.name }}">
+      <div class="file-input-sr">{{ field }}</div>
+      <button type="button" class="file-pick-btn secondary" data-file-trigger="{{ field.name }}">选择文件</button>
+      <span class="file-name-display" data-file-name="{{ field.name }}">未选择文件</span>
+      <button type="button" class="file-clear-btn" data-file-clear="{{ field.name }}" hidden>移除</button>
+    </div>
+  {% else %}
+    {{ field }}
+  {% endif %}
   {% if field.errors %}<ul class="errorlist">{{ field.errors }}</ul>{% endif %}
   {% if help %}<p class="help">{{ help }}</p>{% endif %}
 </div>

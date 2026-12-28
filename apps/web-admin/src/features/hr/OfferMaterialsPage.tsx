@@ -336,7 +336,7 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   </>;
   return <>
     {feedback && !items.some(row => row.id === feedback.id) && notice}
-    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1680 }}
+    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1760 }}
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
@@ -368,10 +368,26 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
           ),
         },
         { title: "关联状态", width: 92, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (_, row) => statuses[row.match_status] },
-        { title: "关联异常", width: 186, render: (_, row) => <Space orientation="vertical" size={0}>
-          <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>
-          {row.has_registered_binding && row.match_issue && <Typography.Text type="secondary">原建档关联已保留</Typography.Text>}
-        </Space> },
+        {
+          title: "关联异常",
+          width: 240,
+          onCell: () => ({ style: { overflow: "hidden" } }),
+          render: (_, row) => {
+            const issueText = materialMatchIssues[row.match_issue] ?? "—";
+            return (
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, maxWidth: "100%" }}>
+                <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: "100%" }}>
+                  {issueText}
+                </Typography.Text>
+                {row.has_registered_binding && row.match_issue && (
+                  <Typography.Text type="secondary" ellipsis={{ tooltip: true }} style={{ maxWidth: "100%" }}>
+                    原建档关联已保留
+                  </Typography.Text>
+                )}
+              </div>
+            );
+          },
+        },
         { title: "操作", width: 140, fixed: "right", render: (_, row) => <Space size={4} wrap>
           <Button type="link" style={{ paddingInline: 4 }} onClick={() => setSelected(row.id)}>查看资料</Button>
           {row.match_status !== "MATCHED" && <Button type="link" style={{ paddingInline: 4 }} loading={retry.pending.has(row.id)}

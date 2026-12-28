@@ -753,8 +753,8 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   ];
 
   const finalResultColumns: ColumnsType<CommissionFinalResultOut> = [
-    { title: '员工编号', dataIndex: 'employee_no', width: 165, fixed: 'left' },
-    { title: '姓名', dataIndex: 'person_name', width: 140, fixed: 'left' },
+    { title: '员工编号', dataIndex: 'employee_no', width: 150, fixed: 'left' },
+    { title: '姓名', dataIndex: 'person_name', width: 115, fixed: 'left' },
     {
       title: '人员类别',
       dataIndex: 'person_category_label',
@@ -766,27 +766,27 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     {
       title: '财务实得提成',
       dataIndex: 'finance_commission',
-      width: 125,
+      width: 115,
       align: 'right',
       render: (v) => `¥${v}`,
     },
     {
       title: 'Offer月保底',
       dataIndex: 'offer_monthly_guarantee',
-      width: 115,
+      width: 110,
       align: 'right',
       render: (v) => (v ? `¥${v}` : '—'),
     },
     {
       title: '保底截止日',
       dataIndex: 'offer_guarantee_until',
-      width: 115,
+      width: 110,
       render: (v) => v || '—',
     },
     {
       title: '工作日折算',
       key: 'workdays',
-      width: 120,
+      width: 110,
       render: (_, r) =>
         r.month_working_days
           ? `${r.guarantee_working_days ?? 0} / ${r.month_working_days} 天`
@@ -795,14 +795,14 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     {
       title: '当月应享保底',
       dataIndex: 'prorated_guarantee',
-      width: 125,
+      width: 115,
       align: 'right',
       render: (v) => (Number(v) > 0 ? `¥${v}` : '—'),
     },
     {
       title: '命中来源',
       dataIndex: 'hit_source_label',
-      width: 130,
+      width: 120,
       render: (label, r) => (
         <Tag color={HIT_SOURCE_COLORS[r.hit_source] ?? 'default'}>{label}</Tag>
       ),
@@ -810,19 +810,23 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     {
       title: '最终生效提成',
       dataIndex: 'final_commission',
-      width: 130,
+      width: 120,
       align: 'right',
       render: (v) => <Text strong>¥{v}</Text>,
     },
     {
       title: '历史亏损提醒',
       key: 'loss_alert',
-      width: 190,
+      width: 240,
       render: (_, r) => {
         if (!r.has_unsettled_loss_alert) return <Text type="secondary">无</Text>;
         return (
           <Space orientation="vertical" size={2}>
-            <Tag icon={<WarningOutlined />} color={r.loss_alert_acknowledged ? 'default' : 'red'}>
+            <Tag
+              icon={<WarningOutlined />}
+              color={r.loss_alert_acknowledged ? 'default' : 'red'}
+              style={{ whiteSpace: 'nowrap', marginInlineEnd: 0 }}
+            >
               待抵扣 ¥{r.unsettled_loss_balance}
               {r.loss_alert_acknowledged ? '（已复核）' : '（未复核）'}
             </Tag>
@@ -836,7 +840,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     {
       title: '调整/备注说明',
       dataIndex: 'remarks',
-      width: 260,
+      width: 220,
       render: (v) => (v ? <ClampedCellText text={v} lines={2} /> : '—'),
     },
     ...(canManage
@@ -888,9 +892,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   );
 
   const importRowColumns: ColumnsType<CommissionImportRowOut> = [
-    { title: '源行号', dataIndex: 'source_row_no', width: 85 },
-    { title: '员工编号', dataIndex: 'employee_no', width: 165 },
-    { title: '姓名', dataIndex: 'person_name', width: 140 },
+    { title: '源行号', dataIndex: 'source_row_no', width: 75 },
+    { title: '员工编号', dataIndex: 'employee_no', width: 150 },
+    { title: '姓名', dataIndex: 'person_name', width: 115 },
     {
       title: '人员类别',
       dataIndex: 'person_category_label',
@@ -902,18 +906,22 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     {
       title: '财务实得提成',
       dataIndex: 'finance_commission',
-      width: 130,
+      width: 120,
       align: 'right',
       render: (v) => <Text strong>¥{v}</Text>,
     },
     {
       title: '历史亏损提醒',
       key: 'loss_alert',
-      width: 200,
+      width: 240,
       render: (_, r) => {
         if (!r.has_unsettled_loss_alert) return <Text type="secondary">无</Text>;
         return (
-          <Tag icon={<WarningOutlined />} color={r.loss_alert_acknowledged ? 'default' : 'red'}>
+          <Tag
+            icon={<WarningOutlined />}
+            color={r.loss_alert_acknowledged ? 'default' : 'red'}
+            style={{ whiteSpace: 'nowrap', marginInlineEnd: 0 }}
+          >
             待抵扣 ¥{r.unsettled_loss_snapshot}
             {r.loss_alert_acknowledged ? '（已复核）' : '（未复核）'}
           </Tag>
@@ -923,7 +931,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     {
       title: '调整/备注说明',
       dataIndex: 'remarks',
-      width: 260,
+      width: 220,
       render: (v) => (v ? <ClampedCellText text={v} lines={2} /> : '—'),
     },
     ...(canManage && !isViewingSupersededBatch
@@ -1369,7 +1377,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                     loading={loading}
                     columns={finalResultColumns}
                     dataSource={resultsData?.items ?? []}
-                    scroll={{ x: 1980 }}
+                    scroll={{ x: 1840 }}
                     pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条核算结果` }}
                   />
                 ) : (
@@ -1393,7 +1401,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                       loading={loading}
                       columns={importRowColumns}
                       dataSource={resultsData?.import_rows ?? []}
-                      scroll={{ x: 1320 }}
+                      scroll={{ x: 1220 }}
                       pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条导入明细` }}
                     />
                   </>

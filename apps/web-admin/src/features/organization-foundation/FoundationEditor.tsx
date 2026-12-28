@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Space } from 'antd';
+import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { erpApi } from '../../shared/api/client';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
@@ -100,30 +100,33 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
       }, onSaved);
     }}>
       <Form.Item label="所属公司"><span>{row?.company_name ?? root?.name ?? '本公司'}</span></Form.Item>
-      <Form.Item label={kind === 'department' ? '部门名称' : '职位名称'} name="name" rules={[{ required: true, whitespace: true, message: kind === 'department' ? '请输入部门名称' : '请输入职位名称' }]}><Input maxLength={128} disabled={mutation.pending} /></Form.Item>
+      <Form.Item label={kind === 'department' ? '部门名称' : '职位名称'} name="name" rules={[{ required: true, whitespace: true, message: kind === 'department' ? '请输入部门名称' : '请输入职位名称' }]}><Input maxLength={128} placeholder={kind === 'department' ? '请输入部门名称' : '请输入职位名称'} disabled={mutation.pending} /></Form.Item>
       {kind === 'department' ? <>
-        {!department && <Form.Item label="上级部门" name="parent_id" rules={[{ required: true, message: '请选择上级部门' }]}><Select showSearch optionFilterProp="label" options={(options.data ?? []).map(item => ({ value: item.id, label: item.name }))} disabled={mutation.pending} /></Form.Item>}
-        <Form.Item label="显示排序" name="sort_order"><InputNumber min={0} max={1000000} precision={0} disabled={mutation.pending} /></Form.Item>
-        <Form.Item label="备注" name="remarks"><Input.TextArea maxLength={1000} disabled={mutation.pending} /></Form.Item>
-        {department ? <Form.Item label="部门经理账号" name="manager_user_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearchInput} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).filter(item => item.user_id !== null).map(item => ({ value: item.user_id!, label: item.employee_no ? `${item.name}（${item.employee_no}）` : item.name }))} /></Form.Item> : <Alert type="info" style={{ marginBottom: 16 }} title="部门建立后，可在编辑中配置部门经理账号。" />}
+        {!department && <Form.Item label="上级部门" name="parent_id" rules={[{ required: true, message: '请选择上级部门' }]}><Select showSearch optionFilterProp="label" placeholder="请选择上级部门" options={(options.data ?? []).map(item => ({ value: item.id, label: item.name }))} disabled={mutation.pending} /></Form.Item>}
+        <Form.Item label="显示排序" name="sort_order"><InputNumber min={0} max={1000000} precision={0} style={{ width: '100%' }} placeholder="请输入显示排序（默认 0）" disabled={mutation.pending} /></Form.Item>
+        <Form.Item label="备注" name="remarks"><Input.TextArea maxLength={1000} placeholder="选填，可填写部门职责或说明" disabled={mutation.pending} /></Form.Item>
+        {department ? <Form.Item label="部门经理账号" name="manager_user_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearchInput} loading={managers.loading} placeholder="选填，搜索并选择部门经理账号" disabled={mutation.pending} options={(managers.data ?? []).filter(item => item.user_id !== null).map(item => ({ value: item.user_id!, label: item.employee_no ? `${item.name}（${item.employee_no}）` : item.name }))} /></Form.Item> : <Alert type="info" style={{ marginBottom: 16 }} title="部门建立后，可在编辑中配置部门经理账号。" />}
       </> : <>
-        <Form.Item label="所属部门" name="department_id" rules={[{ required: true, message: '请选择所属部门' }]}><Select aria-label="所属部门" showSearch optionFilterProp="label" disabled={mutation.pending} options={departmentOptions.map(item => ({ value: item.id, label: item.name }))} /></Form.Item>
+        <Form.Item label="所属部门" name="department_id" rules={[{ required: true, message: '请选择所属部门' }]}><Select aria-label="所属部门" showSearch optionFilterProp="label" placeholder="请选择所属部门" disabled={mutation.pending} options={departmentOptions.map(item => ({ value: item.id, label: item.name }))} /></Form.Item>
         {!position?.department_id && position && <Alert type="warning" style={{ marginBottom: 16 }} title="请核对职位部门与有效期；已被人员引用时不可改归属。" />}
-        <Form.Item label="职位默认经理" name="default_manager_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearchInput} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).map(item => ({ value: item.person_id, label: item.employee_no ? `${item.name}（${item.employee_no}）` : item.name }))} /></Form.Item>
-        <Form.Item label="有效性模式" name="validity_mode" rules={[{ required: true, message: '请选择有效性模式' }]}><Select aria-label="有效性模式" disabled={mutation.pending} options={[{ value: 'DATE_RANGE', label: '时间段' }, { value: 'ALWAYS_ENABLED', label: '永久启用' }, { value: 'ALWAYS_DISABLED', label: '永久停用' }]} /></Form.Item>
+        <Form.Item label="职位默认经理" name="default_manager_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearchInput} loading={managers.loading} placeholder="选填，搜索并选择职位默认经理" disabled={mutation.pending} options={(managers.data ?? []).map(item => ({ value: item.person_id, label: item.employee_no ? `${item.name}（${item.employee_no}）` : item.name }))} /></Form.Item>
+        <Form.Item label="有效性模式" name="validity_mode" rules={[{ required: true, message: '请选择有效性模式' }]}><Select aria-label="有效性模式" placeholder="请选择有效性模式" disabled={mutation.pending} options={[{ value: 'DATE_RANGE', label: '时间段' }, { value: 'ALWAYS_ENABLED', label: '永久启用' }, { value: 'ALWAYS_DISABLED', label: '永久停用' }]} /></Form.Item>
         {mode === 'DATE_RANGE' && <>
-          <Form.Item label="启用时间" name="valid_from" rules={[{ required: true, message: '请选择启用时间' }]}><DatePicker disabled={mutation.pending} /></Form.Item>
-          <Form.Item label="截止日期" name="valid_until" dependencies={['valid_from']} rules={[{ required: true, message: '请选择截止日期' }, { validator: (_, value: Dayjs | undefined) => !value || !form.getFieldValue('valid_from') || !value.isBefore(form.getFieldValue('valid_from'), 'day') ? Promise.resolve() : Promise.reject(new Error('截止日期不能早于启用时间')) }]}><DatePicker disabled={mutation.pending} /></Form.Item>
+          <Form.Item label="启用时间" name="valid_from" rules={[{ required: true, message: '请选择启用时间' }]}><DatePicker style={{ width: '100%' }} placeholder="请选择启用时间" disabled={mutation.pending} /></Form.Item>
+          <Form.Item label="截止日期" name="valid_until" dependencies={['valid_from']} rules={[{ required: true, message: '请选择截止日期' }, { validator: (_, value: Dayjs | undefined) => !value || !form.getFieldValue('valid_from') || !value.isBefore(form.getFieldValue('valid_from'), 'day') ? Promise.resolve() : Promise.reject(new Error('截止日期不能早于启用时间')) }]}><DatePicker style={{ width: '100%' }} placeholder="请选择截止日期" disabled={mutation.pending} /></Form.Item>
         </>}
         {(['key_position_type', 'bonus_level'] as const).map(field => <Form.Item key={field} label={field === 'key_position_type' ? '关键岗位类型' : '奖金级别'} name={field}>
           <Select allowClear showSearch optionFilterProp="label" loading={configuration.loading} disabled={mutation.pending || configuration.loading || !!configuration.error} options={(configuration.data?.[field] ?? []).map(value => ({ value, label: value }))} placeholder="选择已确认来源选项" />
         </Form.Item>)}
         {configuration.error && <Alert type="error" style={{ marginBottom: 16 }} title="职位选项读取失败" action={<Button onClick={configuration.reload}>重试</Button>} />}
       </>}
-      {!row && canSetStatus && <Form.Item label="状态" name="status"><Select options={[{ value: 'ACTIVE', label: '启用' }, { value: 'INACTIVE', label: '停用' }]} disabled={mutation.pending} /></Form.Item>}
+      {!row && canSetStatus && <Form.Item label="状态" name="status"><Select placeholder="请选择状态" options={[{ value: 'ACTIVE', label: '启用' }, { value: 'INACTIVE', label: '停用' }]} disabled={mutation.pending} /></Form.Item>}
       {managers.error && <Alert type="error" style={{ marginBottom: 16 }} title="经理选项读取失败，请重试后保存" action={<Button onClick={managers.reload}>重试</Button>} />}
       {mutation.error && <Alert type="error" style={{ marginBottom: 16 }} title={mutation.error.message} description="输入已保留；若资料已变化，请取消并刷新列表，核对后再操作。" />}
-      <Space style={{ marginTop: 8 }}><Button type="primary" htmlType="submit" loading={mutation.pending} disabled={Boolean(managers.error)}>保存</Button><Button disabled={mutation.pending} onClick={onClose}>取消</Button></Space>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+        <Button disabled={mutation.pending} onClick={onClose}>取消</Button>
+        <Button type="primary" htmlType="submit" loading={mutation.pending} disabled={Boolean(managers.error)}>保存</Button>
+      </div>
     </Form>}
   </Modal>;
 }

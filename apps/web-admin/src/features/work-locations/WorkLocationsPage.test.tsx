@@ -147,16 +147,22 @@ it('uses 请选择 validation prompts for status, mode, and validity dates when 
   render(<AppProviders><WorkLocationsPage capabilities={capabilities} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '新增地点' }));
   const dialog = screen.getByRole('dialog');
-  fireEvent.click(within(dialog).getByRole('button', { name: /^保\s*存$/ }));
-  expect(await within(dialog).findByText('请选择状态')).toBeInTheDocument();
-  expect(within(dialog).getByText('请选择有效性模式')).toBeInTheDocument();
+  const saveBtn = within(dialog).getByRole('button', { name: /^保\s*存$/ });
+  const cancelBtn = within(dialog).getByRole('button', { name: /^取\s*消$/ });
+  // REG-L05: 取消在左、保存在右，且补齐 placeholder
+  expect(cancelBtn.compareDocumentPosition(saveBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(dialog).getByPlaceholderText('请输入工作地点名称')).toBeInTheDocument();
+  expect(within(dialog).getByPlaceholderText('选填，请输入详细地址')).toBeInTheDocument();
+  fireEvent.click(saveBtn);
+  expect(await within(dialog).findByText('请选择状态', { selector: '.ant-form-item-explain-error' })).toBeInTheDocument();
+  expect(within(dialog).getByText('请选择有效性模式', { selector: '.ant-form-item-explain-error' })).toBeInTheDocument();
 
   fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: '有效性模式' }));
   fireEvent.click(await screen.findByText('时间段', { selector: '.ant-select-item-option-content' }));
   expect(await within(dialog).findByText('启用时间')).toBeInTheDocument();
-  fireEvent.click(within(dialog).getByRole('button', { name: /^保\s*存$/ }));
-  expect(await within(dialog).findByText('请选择启用时间')).toBeInTheDocument();
-  expect(within(dialog).getByText('请选择截止日期')).toBeInTheDocument();
+  fireEvent.click(saveBtn);
+  expect(await within(dialog).findByText('请选择启用时间', { selector: '.ant-form-item-explain-error' })).toBeInTheDocument();
+  expect(within(dialog).getByText('请选择截止日期', { selector: '.ant-form-item-explain-error' })).toBeInTheDocument();
   expect(within(dialog).queryByText(/请输入状态|请输入有效性模式|请输入启用时间|请输入截止日期/)).not.toBeInTheDocument();
 });
 
