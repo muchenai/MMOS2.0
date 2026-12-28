@@ -378,6 +378,17 @@ type ContractListState = { filters: ContractFilters; offset: number };
 const emptyFilters: ContractFilters = { search: "", type: "", status: "" };
 const initialContractListState: ContractListState = { filters: emptyFilters, offset: 0 };
 
+function formatContractAmount(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '未提供';
+  const raw = String(value).trim();
+  if (!raw) return '未提供';
+  const normalized = raw.replace(/,/g, '');
+  if (!/^-?\d+(?:\.\d+)?$/.test(normalized)) return raw;
+  const num = Number(normalized);
+  if (!Number.isFinite(num)) return raw;
+  return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 function normalizeContractListState(raw: unknown, fallback: ContractListState): ContractListState {
   if (!raw || typeof raw !== "object") return fallback;
   const obj = raw as Record<string, unknown>;
@@ -489,7 +500,7 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
           { title: '合同名称', render: (_, row) => <Button type="link" className="contract-name" onClick={() => setSelected(row.id)}>{row.name ?? '未提供'}</Button> },
           { title: '类型', dataIndex: 'contract_type' }, { title: '甲方', dataIndex: 'party_a' },
           { title: '乙方', dataIndex: 'party_b' }, { title: '状态', dataIndex: 'status' },
-          { title: '到期日期', dataIndex: 'end_date' }, { title: '合同金额', dataIndex: 'amount', align: 'right', render: value => value ?? '未提供' },
+          { title: '到期日期', dataIndex: 'end_date' }, { title: '合同金额（元）', dataIndex: 'amount', align: 'right', render: value => formatContractAmount(value) },
         ]} />}
   </ScrollableListPage>
   {canManage && <Drawer title="同步管理" open={syncOpen} onClose={() => setSyncOpen(false)} size={960} destroyOnHidden>

@@ -570,3 +570,53 @@ it("uses useProjectBackTarget to return to /applications when opened from applic
   fireEvent.click(await screen.findByRole("button", { name: "返回立项申请" }));
   expect(navigate).toHaveBeenCalledExactlyOnceWith("/applications");
 });
+
+it("shows a first-screen startup guidance banner for WAITING_START projects and jumps directly to document maintenance", async () => {
+  const startup = {
+    project_id: 42,
+    project_version: 3,
+    flow_revision: 7,
+    project_status: "WAITING_START",
+    first_started_at: null,
+    management_document_url: "https://example.com/project",
+    links: {},
+    missing_conditions: ["MANAGEMENT"],
+    progression_status: "COMPLETE",
+    can_submit: true,
+    can_submit_management: true,
+    can_manage_output: false,
+    can_retry: false,
+  };
+  get.mockImplementation(async (path: string) => ({
+    data: path.endsWith("/startup")
+      ? startup
+      : path.endsWith("/history")
+        ? { application: null, operations: [], statuses: [] }
+        : { ...project, status: "WAITING_START", flow_revision: 7 },
+    response: new Response(),
+  }));
+
+  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={vi.fn()} /></ConfigProvider>);
+  expect(await screen.findByText("当前项目处于待启动状态，还需确认管理文档")).toBeInTheDocument();
+  expect(screen.getByText(/已填写管理文档链接，请前往「文档与附件 → 维护文档」勾选确认并保存/)).toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.endsWith("/startup"))).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "去维护文档" }));
+  expect(screen.getByRole("tab", { name: "文档与附件" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("dialog", { name: "维护文档" })).toBeInTheDocument();
+  expect(await screen.findByText("待完成：管理文档")).toBeInTheDocument();
+  expect(screen.queryByText("待完成：管理表")).not.toBeInTheDocument();
+});
+
+it("does not show the startup guidance banner once a project is operating", async () => {
+  get.mockImplementation(async (path: string) => ({
+    data: path.endsWith("/history")
+      ? { application: null, operations: [], statuses: [] }
+      : { ...project, status: "OPERATING" },
+    response: new Response(),
+  }));
+  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={vi.fn()} /></ConfigProvider>);
+  await screen.findByRole("heading", { name: project.project_name });
+  expect(screen.queryByText("当前项目处于待启动状态，还需确认管理文档")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "去维护文档" })).not.toBeInTheDocument();
+});

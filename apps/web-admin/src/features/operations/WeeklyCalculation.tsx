@@ -31,8 +31,18 @@ function MetricAmount({ metric, fallback, kind = 'money', allowSubtotal = true }
   const value = metric ? !allowSubtotal && !metric.complete ? null : metric.value ?? (allowSubtotal ? metric.subtotal : null) : fallback;
   const partial = metric && !metric.complete;
   const formatted = formatWeeklyNumber(value, kind);
-  const explanation = metric ? [`已知${metric.known_count}项，缺${metric.missing_count}项`, ...metric.issues.map(issue => issue.message)].join('；') : undefined;
-  return <span className="weekly-amount"><span className={`weekly-number${value && Number(value) < 0 ? ' weekly-negative' : ''}`}>{formatted}</span>{partial && <Tooltip title={explanation}><span className="weekly-subtotal">{allowSubtotal && formatted !== '—' ? '已知小计' : '待补齐'} · 缺{metric.missing_count}项</span></Tooltip>}</span>;
+  const upstreamPending = Boolean(metric && metric.missing_count === 0);
+  const explanation = metric
+    ? upstreamPending
+      ? (metric.issues.length ? metric.issues.map(issue => issue.message).join('；') : '依赖上游产值或成本指标尚未补齐')
+      : [`已知${metric.known_count}项，缺${metric.missing_count}项`, ...metric.issues.map(issue => issue.message)].join('；')
+    : undefined;
+  const partialLabel = metric
+    ? upstreamPending
+      ? (allowSubtotal && formatted !== '—' ? '已知小计 · 待上游补齐' : '待上游补齐')
+      : `${allowSubtotal && formatted !== '—' ? '已知小计' : '待补齐'} · 缺${metric.missing_count}项`
+    : '';
+  return <span className="weekly-amount"><span className={`weekly-number${value && Number(value) < 0 ? ' weekly-negative' : ''}`}>{formatted}</span>{partial && <Tooltip title={explanation}><span className="weekly-subtotal">{partialLabel}</span></Tooltip>}</span>;
 }
 
 type StatusReport = CalculatedReport & Pick<WeeklyReport, 'issues' | 'scope_issues'> & { confirmation_status: string; calculation_status: string };

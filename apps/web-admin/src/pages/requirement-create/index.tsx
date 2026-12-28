@@ -31,11 +31,11 @@ const sections = [
 ];
 
 function fieldControl(field: Field) {
-  if (field.kind === 'long') return <Input.TextArea rows={3} maxLength={field.max} />;
-  if (field.kind === 'select') return <Select allowClear options={field.options} placeholder="请选择" />;
-  if (field.kind === 'bool') return <Select allowClear options={[{ value: 'yes', label: '是' }, { value: 'no', label: '否' }]} placeholder="请选择" />;
-  if (field.kind === 'date' || field.kind === 'datetime') return <DatePicker showTime={field.kind === 'datetime'} format={field.kind === 'date' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm'} />;
-  return <Input maxLength={field.max} inputMode={field.kind === 'number' ? 'numeric' : undefined} />;
+  if (field.kind === 'long') return <Input.TextArea rows={3} maxLength={field.max} placeholder={field.placeholder} />;
+  if (field.kind === 'select') return <Select allowClear options={field.options} placeholder={field.placeholder ?? `请选择${field.label}`} />;
+  if (field.kind === 'bool') return <Select allowClear options={[{ value: 'yes', label: '是' }, { value: 'no', label: '否' }]} placeholder={`请选择是否${field.label}`} />;
+  if (field.kind === 'date' || field.kind === 'datetime') return <DatePicker showTime={field.kind === 'datetime'} format={field.kind === 'date' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm'} placeholder={field.kind === 'datetime' ? '选择日期和小时' : '请选择日期'} />;
+  return <Input maxLength={field.max} inputMode={field.kind === 'number' ? 'numeric' : undefined} placeholder={field.placeholder} />;
 }
 
 function CreateForm({ onBack, onSaved, submitRequest }: {
@@ -187,7 +187,7 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
       <div className={styles.layout}>
         <aside className={styles.source}>
           <h2>原文识别</h2>
-          <Form.Item name="source_text" label="需求原文"><Input.TextArea rows={12} maxLength={20000} /></Form.Item>
+          <Form.Item name="source_text" label="需求原文"><Input.TextArea rows={12} maxLength={20000} placeholder="粘贴需求原文，点击下方「识别填充」可自动解析字段" /></Form.Item>
           <Button block onClick={() => void recognize()} loading={recognizing} disabled={saving}>识别填充</Button>
         </aside>
         <div className={styles.formPanel}>
@@ -209,7 +209,7 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
                   },
                 ]}
               >
-                <Input maxLength={64} />
+                <Input maxLength={64} placeholder="例如 REQ-2026-001" />
               </Form.Item>
             </div>
             <div data-field-key="customer_id"><Form.Item name="customer_id" label="客户" rules={[{ required: true, message: '请选择客户' }]}>

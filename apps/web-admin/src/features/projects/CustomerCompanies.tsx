@@ -17,11 +17,11 @@ import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
 type Company = Schema["CustomerCompanyOut"];
 type Basic = Schema["CustomerCompanyBasic"];
 const fields = [
-  { key: "short_name", label: "主体简称", required: true, max: 200 },
-  { key: "full_name", label: "公司全称", required: true, max: 200 },
-  { key: "taxpayer_id", label: "纳税人识别号", required: true, max: 32 },
-  { key: "invoice_project_name", label: "项目名称（开票）", max: 200 },
-  { key: "tax_classification_code", label: "产品和服务编码", max: 64 },
+  { key: "short_name", label: "主体简称", required: true, max: 200, placeholder: "请输入主体简称，如某某科技" },
+  { key: "full_name", label: "公司全称", required: true, max: 200, placeholder: "请输入营业执照上的公司全称" },
+  { key: "taxpayer_id", label: "纳税人识别号", required: true, max: 32, placeholder: "请输入 6–32 位纳税人识别号" },
+  { key: "invoice_project_name", label: "项目名称（开票）", max: 200, placeholder: "选填，请输入开票项目名称" },
+  { key: "tax_classification_code", label: "产品和服务编码", max: 64, placeholder: "选填，请输入产品和服务编码" },
 ] as const;
 
 function companyAccess(access?: FieldAccessMap): FieldAccessMap {
@@ -143,10 +143,13 @@ function CompanyEditor({ customerId, company, access, onSaved, onCancel, onDenie
               : Promise.reject(new Error("纳税人识别号仅支持 6–32 位字母、数字或连字符"));
           },
         }] : []),
-      ]}><Input maxLength={field.max} /></Form.Item>)}
+      ]}><Input maxLength={field.max} placeholder={field.placeholder} /></Form.Item>)}
       {canEditField(access, "payment_terms_days") && <Form.Item name="payment_terms_days" label="账期（天）" rules={[{ type: "number", min: 0, max: 3650, message: "账期须为 0–3650 天的整数" }]}><InputNumber min={0} max={3650} precision={0} placeholder="选填（0–3650）" style={{ width: "100%" }} /></Form.Item>}
       {mutation.error && <Alert type="error" title={mutation.error.message} showIcon style={{ marginBottom: 16 }} />}
-      <Space><Button type="primary" htmlType="submit" loading={mutation.pending}>保存主体</Button><Button disabled={mutation.pending} onClick={onCancel}>取消</Button></Space>
+      <div className="customer-modal-actions">
+        <Button disabled={mutation.pending} onClick={onCancel}>取消</Button>
+        <Button type="primary" htmlType="submit" loading={mutation.pending}>保存主体</Button>
+      </div>
     </Form>
   </Modal>;
 }

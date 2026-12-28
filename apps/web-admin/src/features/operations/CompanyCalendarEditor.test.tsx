@@ -249,3 +249,39 @@ it("prunes stale working days from statutory paid modal and displays save errors
   // Error feedback must appear visibly inside the open modal dialog
   await waitFor(() => expect(dialog).toHaveTextContent("测试校验失败：法定带薪假保存异常"));
 });
+
+it("highlights today cell using defined --mmos-accent tokens instead of undefined --mmos-action", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { resolve } = await import("node:path");
+  const css = readFileSync(resolve(import.meta.dirname, "companyCalendar.css"), "utf8");
+  expect(css).not.toContain("--mmos-action");
+  expect(css).not.toContain("--mmos-shadow-focus");
+  expect(css).toMatch(/\.cal-cell--today\s+\.cal-cell__num\s*\{[^}]*background:\s*var\(--mmos-accent,\s*#2268e8\);[^}]*color:\s*#ffffff;/);
+
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const todayMonth = today.slice(0, 7);
+  const [y, m] = todayMonth.split("-").map(Number);
+  const days = new Date(y, m, 0).getDate();
+  const items = Array.from({ length: days }, (_, idx) => {
+    const day = `${todayMonth}-${String(idx + 1).padStart(2, "0")}`;
+    return { day, is_working_day: true, is_holiday: false, is_makeup_workday: false, is_manual_override: false, holiday_name: "", note: "" };
+  });
+  get.mockImplementation(async (path: string) => {
+    if (path.includes("statutory-paid")) {
+      return ok({ company_id: 1, month: todayMonth, configured: false, source: "NONE", source_ref: "", calendar_digest: "", paid_dates: [], version: 0, editable: true, locked: false, lock_reason: "", stale: false });
+    }
+    return ok({ items, missing_days: [] });
+  });
+
+  render(<AppProviders><CompanyCalendarEditor companies={[{ id: 1, label: "测试公司" }]} /></AppProviders>);
+  const todayCell = await screen.findByRole("checkbox", { name: `选择 ${today}` });
+  expect(todayCell).toHaveClass("cal-cell--today");
+  const numEl = todayCell.querySelector(".cal-cell__num");
+  expect(numEl).not.toBeNull();
+  expect(numEl).toHaveTextContent(String(Number(today.slice(8, 10))));
+});

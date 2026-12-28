@@ -2,7 +2,7 @@ import { useProjectBackTarget } from "../../shared/navigation/pilotNavigation";
 import { usePersistedEntityState } from "../../shared/navigation/usePersistedState";
 import { DetailPageHeader } from "@mmos/ui";
 import { lazy, Suspense, useCallback, useState } from "react";
-import { App, Button, Modal, Space, Spin } from "antd";
+import { Alert, App, Button, Modal, Space, Spin } from "antd";
 import { EditOutlined } from "@ant-design/icons";
 import { PageState } from "@mmos/ui";
 import { api, ApiError, type Capabilities, type Schema } from "./api";
@@ -75,6 +75,7 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
   );
   const [sectionCategoryOverride, setSectionCategoryOverride] = useState<{ section: ProjectSection; title: string }>();
   const [mode, setMode] = useState<"edit" | "reassign" | null>(null);
+  const [managementOpenSeq, setManagementOpenSeq] = useState(0);
   const [authority, setAuthority] = useState(capabilities);
   const startupIntentKey = `${id}:${section}:${stageKey || ""}:${startupKind || ""}`;
   const [startupIntent, setStartupIntent] = useState({ key: startupIntentKey, consumed: false });
@@ -124,6 +125,14 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
     if (sectionCategory) setSectionCategoryOverride({ section, title });
     setDetailState((prev) => ({ ...prev, category: title }));
   };
+  const openManagementDocuments = () => {
+    if (activeSection !== "overview") {
+      navigate(`/projects/${id}/startup/MANAGEMENT`);
+      return;
+    }
+    handleCategoryChange("文档与附件");
+    setManagementOpenSeq((seq) => seq + 1);
+  };
   const categoryContent = {
     "验收与回款": memberRead
       ? <MemberFinancialSummary key={id} projectId={id} actions={memberActions} />
@@ -136,7 +145,7 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
     "出勤": <ProjectMetrics view="attendance" projectId={id} navigate={navigate} initialScope={fromExternalPeople ? "external" : "all"} />,
     "文档与附件": project.member_only_read ? (memberActions.includes("output_config") &&
       <ProjectOutputConfig key={id} projectId={id} projectCode={project.project_code} projectName={project.project_name} onSaved={refresh} onDenied={state.deny} />)
-      : <ProjectDocuments key={startupIntentKey} projectId={id} projectCode={project.project_code} projectName={project.project_name} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} onAutoOpenConsumed={() => setStartupIntent({ key: startupIntentKey, consumed: true })} onChanged={refresh} onDenied={state.deny} />,
+      : <ProjectDocuments key={startupIntentKey} projectId={id} projectCode={project.project_code} projectName={project.project_name} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} openManagementSeq={managementOpenSeq} onAutoOpenConsumed={() => setStartupIntent({ key: startupIntentKey, consumed: true })} onChanged={refresh} onDenied={state.deny} />,
   };
   const content = activeSection === "overview" ? <ProjectDetailOverview key={id} categoryContent={categoryContent} project={project} initialCategory={activeCategory} onCategoryChange={handleCategoryChange} capabilities={capabilities} navigate={navigate} onDenied={state.deny} onChanged={refresh} manageAll={manageAll} />
     : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance || memberActions.includes("acceptance_read") ? <ProjectAcceptances capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
@@ -180,6 +189,25 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
           {activeSection === "overview" && <ProjectCompactStages project={project} navigate={navigate} onDenied={state.deny} />}
         </div>
       </div>
+      {project.status === "WAITING_START" && !project.member_only_read && (
+        <div className="pd-startup-guide">
+          <Alert
+            type="warning"
+            showIcon
+            title="当前项目处于待启动状态，还需确认管理文档"
+            description={
+              project.management_document_url?.trim()
+                ? "已填写管理文档链接，请前往「文档与附件 → 维护文档」勾选确认并保存；启动条件全部满足后项目将自动启动。"
+                : "请前往「文档与附件 → 维护文档」填写并提交管理文档链接；启动条件全部满足后项目将自动启动。"
+            }
+            action={
+              <Button type="primary" size="small" onClick={openManagementDocuments}>
+                去维护文档
+              </Button>
+            }
+          />
+        </div>
+      )}
     </section>
     <div className={`pd-page-content${activeSection !== "overview" ? " pd-page-content--nested" : ""}`}>
       <Suspense fallback={panelFallback}>{content}</Suspense>

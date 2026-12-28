@@ -41,12 +41,12 @@ const peopleStickyLayers = [
 ] as const;
 
 const personFields: Field[] = [
-  { name: "employee_no", label: "员工编号", required: true, max: 64 },
-  { name: "name", label: "姓名", required: true, max: 128 },
+  { name: "employee_no", label: "员工编号", required: true, max: 64, placeholder: "请输入员工编号" },
+  { name: "name", label: "姓名", required: true, max: 128, placeholder: "请输入姓名" },
   { name: "status", label: "状态", kind: "status", required: true },
 ];
 const customerFields: Field[] = [
-  { name: "customer_name", label: "客户名称", required: true, max: 200 },
+  { name: "customer_name", label: "客户名称", required: true, max: 200, placeholder: "请输入客户名称" },
 ];
 type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"] & { project_prefix?: string };
 type Row = {
@@ -209,15 +209,24 @@ function MasterForm({
       ]}><Input maxLength={16} placeholder="例如 MC" /></Form.Item>}
       {!people && category !== "status" && canEditField(fieldAccess, "requires_quotation_signing") && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="勾选后，新立项项目须签单后启动。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
       {mutation.error && !confirmDelete && <Alert type="error" style={{ marginBottom: 16 }} title={mutation.error.message} />}
-      <Space>
-        {!people && row && canDelete && <Button danger disabled={mutation.pending || confirmDelete} onClick={() => { mutation.reset(); setConfirmDelete(true); }}>删除客户</Button>}
-        <Button type="primary" htmlType="submit" disabled={mutation.pending || confirmDelete} loading={mutation.pending}>
-          {people ? "保存人员" : "保存客户"}
-        </Button>
+      <div className="customer-modal-actions">
+        {!people && row && canDelete && (
+          <Button
+            danger
+            className="customer-modal-danger"
+            disabled={mutation.pending || confirmDelete}
+            onClick={() => { mutation.reset(); setConfirmDelete(true); }}
+          >
+            删除客户
+          </Button>
+        )}
         <Button disabled={mutation.pending} onClick={onCancel}>
           {people && row ? "取消编辑" : "取消"}
         </Button>
-      </Space>
+        <Button type="primary" htmlType="submit" disabled={mutation.pending || confirmDelete} loading={mutation.pending}>
+          {people ? "保存人员" : "保存客户"}
+        </Button>
+      </div>
     </Form>
   );
   return (
@@ -1039,6 +1048,22 @@ function LoadedMasterDataPage({
             </div>
           )}
         </section>
+      ) : framedCustomers ? (
+        <div role="search" aria-label="客户管理筛选" className="commercial-toolbar customer-list-toolbar">
+          <ControlledSearchInput
+            aria-label="搜索客户"
+            placeholder="搜索客户编号、名称、全称或税号"
+            value={search}
+            submitOnEmptyChange
+            onSearch={onSearch}
+          />
+          {Boolean(search) && <Button onClick={onClearFilters}>清除条件</Button>}
+          {canCreateCustomer && (
+            <Button className="commercial-toolbar-action" type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
+              新建客户
+            </Button>
+          )}
+        </div>
       ) : (
         <FilterPanel onClear={
           (kind === "people"
@@ -1086,7 +1111,7 @@ function LoadedMasterDataPage({
     </Shell>
   );
   return framedCustomers
-    ? <SlottedScrollList title="客户管理" showTitle={false} actions={actions} render={renderList} />
+    ? <SlottedScrollList title="客户管理" showTitle={false} render={renderList} />
     : renderList();
 }
 

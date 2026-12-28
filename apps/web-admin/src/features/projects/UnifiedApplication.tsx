@@ -45,9 +45,19 @@ async function sources(_kind: OptionKind, query: Query, signal: AbortSignal) {
 
 export function ApplicationSource({ application }: { application: ApplicationData }) {
   const source = application.requirement_input;
+  const sourceCustomerCode =
+    (typeof source?.customer_code === "string" && source.customer_code.trim())
+    || (
+      source?.customer_id != null
+      && application.snapshot?.customer_id === source.customer_id
+      && typeof application.snapshot?.customer_code === "string"
+      && application.snapshot.customer_code.trim()
+    )
+    || null;
+  const sourceValues = source ? { ...source, customer_code: sourceCustomerCode } : null;
   return <>
-    {source && <FieldDetails values={source} fields={[
-      { name: "requirement_code", label: "需求编号" }, { name: "customer_id", label: "需求客户编号" },
+    {sourceValues && <FieldDetails values={sourceValues} fields={[
+      { name: "requirement_code", label: "需求编号" }, { name: "customer_code", label: "需求客户编号" },
       { name: "source_text", label: "需求原文" }, ...requirementFields,
     ]} />}
     {application.requirement_supplement && <Typography.Paragraph>本轮补充 {application.requirement_supplement}</Typography.Paragraph>}

@@ -119,21 +119,21 @@ export function OutputSourceConfirmStep({
             )}
           </div>
         </div>
-      ) : (
+      ) : remainingMissingRequired.length === 0 ? (
         <Alert
           type="success"
           showIcon
-          title="已匹配字段均使用系统标准原名列，无需手动确认表头映射"
+          title="已匹配字段均使用系统标准列名，无需手动确认表头映射"
           description="核对上方来源信息无误后，点击「保存产出配置」即可生效；采集数据需在保存后发起同步。"
         />
-      )}
+      ) : null}
 
       {remainingMissingRequired.length > 0 && (
         <Alert
           type="warning"
           showIcon
           title="仍有必填字段未匹配"
-          description={`${remainingMissingRequired.join("、")}。如源表使用其他列名，可点击「上一步：调整映射」返回补充。`}
+          description={`${remainingMissingRequired.join("、")}。请点击「上一步：调整映射」补充列映射，或返回第 1 步重新上传/更换产出来源后再保存。`}
         />
       )}
 

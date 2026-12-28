@@ -657,6 +657,47 @@ it("runs the 3-step wizard with live required-field clearing, step back-navigati
   expect(onSaved).toHaveBeenCalledOnce();
 });
 
+it("hides success banner and disables save on wizard step 3 when required columns remain unmatched", async () => {
+  const url = "https://tenant.feishu.cn/sheets/doc?sheet=s1";
+  preview.mockResolvedValue({
+    actual_columns: ["日期", "实际产量"],
+    canonical_columns: ["日期", "产出量"],
+    mapped_columns: ["日期"],
+    missing_columns: ["产出量"],
+    missing_required_columns: ["产出量"],
+    field_mapping: {},
+    suggested_mapping: { 产出量: "实际产量" },
+  });
+  const savedConfig: OutputConfig = { ...config, table_url: url };
+  render(
+    <AppProviders>
+      <OutputSourceForm
+        config={savedConfig}
+        savedConfig={savedConfig}
+        onSaved={vi.fn()}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "下一步：预览字段" }));
+  expect(await screen.findByText("缺少必填字段")).toBeVisible();
+
+  // Advance directly to Step 3 while required column is still unmatched.
+  fireEvent.click(screen.getByRole("button", { name: "下一步：确认配置" }));
+  expect(screen.getByText("仍有必填字段未匹配")).toBeVisible();
+  expect(screen.queryByText(/无需手动确认表头映射/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/点击「保存产出配置」即可生效/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "保存产出配置" })).toBeDisabled();
+
+  // Return to Step 2, adopt suggested mapping, then verify Step 3 re-enables saving.
+  fireEvent.click(screen.getByRole("button", { name: "上一步：调整映射" }));
+  fireEvent.click(screen.getByRole("button", { name: "采用建议映射" }));
+  fireEvent.click(screen.getByRole("button", { name: "下一步：确认配置" }));
+  expect(screen.queryByText("仍有必填字段未匹配")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "保存产出配置" })).toBeEnabled();
+});
+
 it("falls back to step 1 with error if initialStep=mapping auto-preview fails", async () => {
   preview.mockRejectedValueOnce(new Error("源表暂不可访问"));
   const configured: OutputConfig = {

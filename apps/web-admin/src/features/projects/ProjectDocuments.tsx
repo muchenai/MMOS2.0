@@ -12,7 +12,7 @@ import { refreshTodos } from "../todos/api";
 import { ApiError, type Schema } from "./api";
 import "./project-documents.css";
 import { ProjectIncentivePlans } from "../project-incentives/ProjectIncentivePlans";
-const conditions: Record<string, string> = { MANAGEMENT: "管理表", OUTPUT: "产出表", QUOTATION: "报价" };
+const conditions: Record<string, string> = { MANAGEMENT: "管理文档", OUTPUT: "产出表", QUOTATION: "报价" };
 
 function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { detail: Schema["ProjectStartupOut"]; onSaved: (detail: Schema["ProjectStartupOut"]) => void; onDenied: (error: Error) => void; onCancel: () => void; cancelRef: Ref<{ cancel: () => void }> }) {
   const [form] = Form.useForm<{ url: string }>();
@@ -77,15 +77,22 @@ function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { d
   </>;
 }
 
-export function ProjectDocuments({ projectId, projectCode, projectName, onChanged, onDenied, focusKind, onAutoOpenConsumed }: { projectId: number; projectCode?: string; projectName?: string; onChanged: () => void; onDenied: (error: Error) => void; focusKind?: "MANAGEMENT" | "OUTPUT"; onAutoOpenConsumed?: () => void }) {
+export function ProjectDocuments({ projectId, projectCode, projectName, onChanged, onDenied, focusKind, openManagementSeq = 0, onAutoOpenConsumed }: { projectId: number; projectCode?: string; projectName?: string; onChanged: () => void; onDenied: (error: Error) => void; focusKind?: "MANAGEMENT" | "OUTPUT"; openManagementSeq?: number; onAutoOpenConsumed?: () => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => startupApi.detail(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const repair = useMutation(error => { state.deny(error); onDenied(error); });
-  const [open, setOpen] = useState(focusKind === "MANAGEMENT");
+  const [open, setOpen] = useState(focusKind === "MANAGEMENT" || openManagementSeq > 0);
   const [outputOpen, setOutputOpen] = useState(focusKind === "OUTPUT");
   const [saved, setSaved] = useState<Schema["ProjectStartupOut"]>();
   const refreshAfterClose = useRef(false);
+  const lastHandledManagementSeq = useRef(openManagementSeq);
   const editor = useRef<{ cancel: () => void }>(null);
   useEffect(() => { if (focusKind) onAutoOpenConsumed?.(); }, [focusKind, onAutoOpenConsumed]);
+  useEffect(() => {
+    if (openManagementSeq > 0 && openManagementSeq !== lastHandledManagementSeq.current) {
+      lastHandledManagementSeq.current = openManagementSeq;
+      setOpen(true);
+    }
+  }, [openManagementSeq]);
   useEffect(() => { const close = () => { setOpen(false); setOutputOpen(false); setSaved(undefined); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, []);
   const denied = (error: Error) => { setOpen(false); setOutputOpen(false); setSaved(undefined); state.deny(error); onDenied(error); };
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;

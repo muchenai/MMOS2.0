@@ -303,4 +303,16 @@ describe("inherited management links awaiting startup submission", () => {
     expect(screen.queryByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "保存资料" })).toBeDisabled();
   });
+
+  it("uses 管理文档 consistently instead of 管理表 when MANAGEMENT condition is pending", async () => {
+    get.mockImplementation(async (path: string) => ({
+      data: path.endsWith("/output-config")
+        ? config
+        : { ...detail, missing_conditions: ["MANAGEMENT"] },
+      response: new Response(),
+    }));
+    render(<AppProviders><ProjectDocuments projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+    expect(await screen.findByText("待完成：管理文档")).toBeInTheDocument();
+    expect(screen.queryByText("待完成：管理表")).not.toBeInTheDocument();
+  });
 });
