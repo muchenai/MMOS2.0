@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ObjectDetailPage } from '@mmos/ui';
-import { Alert, App, Button, Descriptions, Space, Table, Typography } from 'antd';
+import { Alert, App, Button, Descriptions, Modal, Space, Table, Typography } from 'antd';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { saveBlob } from '../../shared/api/request';
 import { ResourceState } from '../projects/ResourceState';
@@ -182,9 +182,21 @@ function ExecutionDifference({ row }: { row: Schema['ApprovalDisplayDetail'] }) 
   ]} /></>;
 }
 
+type EvidencePreviewState = {
+  name: string;
+  url: string;
+  blob: Blob;
+  kind: 'pdf' | 'image';
+};
+
 export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { instanceCode: string; capabilities: Capabilities; navigate: (path: string) => void }) {
   const { message } = App.useApp();
   const [attachmentLoadingKey, setAttachmentLoadingKey] = useState<string | null>(null);
+  const [evidencePreview, setEvidencePreview] = useState<EvidencePreviewState | null>(null);
+  useEffect(() => {
+    if (!evidencePreview) return;
+    return () => URL.revokeObjectURL(evidencePreview.url);
+  }, [evidencePreview]);
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const rematch = useMutation(state.deny);
   const openEvidenceAttachment = useCallback(
@@ -196,17 +208,18 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
         const { blob, headers, filename } = await hrApi.approvalAttachmentBlob(code, att.index, preview);
         const resolvedName = filename || att.name;
         const disposition = headers.get('content-disposition') ?? '';
-        const canOpenInline = preview && disposition.toLowerCase().includes('inline');
+        const contentType = (headers.get('content-type') || blob.type || '').toLowerCase();
+        const isImage = contentType.startsWith('image/');
+        const isPdf = contentType.includes('application/pdf');
+        const canOpenInline = preview && disposition.toLowerCase().includes('inline') && (isPdf || isImage);
         if (canOpenInline) {
           const objectUrl = URL.createObjectURL(blob);
-          const opened = window.open(objectUrl, '_blank', 'noopener,noreferrer');
-          if (!opened) {
-            void message.warning?.('浏览器拦截了新窗口，已自动转为下载');
-            URL.revokeObjectURL(objectUrl);
-            saveBlob(blob, resolvedName);
-          } else {
-            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
-          }
+          setEvidencePreview({
+            name: resolvedName,
+            url: objectUrl,
+            blob,
+            kind: isImage ? 'image' : 'pdf',
+          });
         } else {
           saveBlob(blob, resolvedName);
         }
@@ -506,5 +519,40 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
         },
       ]} />
     </>}
-  </ObjectDetailPage></div>;
+  </ObjectDetailPage>
+    <Modal
+      open={Boolean(evidencePreview)}
+      centered
+      width={920}
+      title={evidencePreview ? `证明材料预览 · ${evidencePreview.name}` : '证明材料预览'}
+      onCancel={() => setEvidencePreview(null)}
+      styles={{ body: { padding: 12, maxHeight: 'calc(100vh - 200px)', overflow: 'auto' } }}
+      footer={
+        <Space>
+          {evidencePreview && (
+            <Button type="primary" onClick={() => saveBlob(evidencePreview.blob, evidencePreview.name)}>
+              下载文件
+            </Button>
+          )}
+          <Button onClick={() => setEvidencePreview(null)}>关闭</Button>
+        </Space>
+      }
+    >
+      {evidencePreview?.kind === 'image' ? (
+        <div style={{ textAlign: 'center' }}>
+          <img
+            src={evidencePreview.url}
+            alt={evidencePreview.name}
+            style={{ maxWidth: '100%', maxHeight: '72vh', objectFit: 'contain' }}
+          />
+        </div>
+      ) : evidencePreview ? (
+        <iframe
+          title={evidencePreview.name}
+          src={evidencePreview.url}
+          style={{ width: '100%', height: '72vh', border: 'none' }}
+        />
+      ) : null}
+    </Modal>
+  </div>;
 }

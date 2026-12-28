@@ -452,18 +452,20 @@ export function OutingApprovalPage() {
       open={failureModalOpen}
       centered
       width={620}
-      title={`外出审批读取失败说明（共 ${readFailuresCount} 条）`}
+      title={readFailuresCount > 0 ? `外出审批读取失败说明（共 ${readFailuresCount} 条）` : "外出审批读取失败说明"}
       onCancel={() => setFailureModalOpen(false)}
       footer={
         <Space>
-          <Button
-            onClick={() => {
-              setFailureModalOpen(false);
-              setFiltersState(prev => ({ ...prev, readStatus: "FAILED", offset: 0 }));
-            }}
-          >
-            筛选读取失败记录
-          </Button>
+          {readFailuresCount > 0 && (
+            <Button
+              onClick={() => {
+                setFailureModalOpen(false);
+                setFiltersState(prev => ({ ...prev, readStatus: "FAILED", offset: 0 }));
+              }}
+            >
+              筛选读取失败记录
+            </Button>
+          )}
           {canBackfill && !isBackfillActive && (
             <Button
               type="primary"
@@ -483,7 +485,11 @@ export function OutingApprovalPage() {
         type="warning"
         showIcon
         title={readFailuresCount > 0 ? `当前共有 ${readFailuresCount} 条外出审批读取失败` : "外出审批历史补读未完全成功"}
-        description="可能因飞书接口限流、网络超时或应用权限受限导致单据详情读取失败。您可点击「筛选读取失败记录」定位具体单据逐条重试，或点击「重新补读历史审批」重新拉取。"
+        description={
+          readFailuresCount > 0
+            ? "可能因飞书接口限流、网络超时或应用权限受限导致单据详情读取失败。您可点击「筛选读取失败记录」定位具体单据逐条重试，或点击「重新补读历史审批」重新拉取。"
+            : "可能因飞书接口限流、网络超时或应用权限受限导致历史补读未完全成功。请确认飞书同步配置与权限后，点击「重新补读历史审批」或稍后重试。"
+        }
       />
     </Modal>
     {canBackfill && backfillOpen && (

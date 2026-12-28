@@ -433,8 +433,6 @@ export const hrApi = {
   backfillAttendanceApprovals: (body: Schema['AttendanceApprovalBackfillIn']) =>
     result(erpApi.POST('/api/v1/integrations/feishu/approvals/attendance-history/backfill', { body })),
   approval: (instance_code: string, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approvals/{instance_code}', { params: { path: { instance_code } }, signal })),
-  approvalAttachmentUrl: (instance_code: string, attachment_index: number, preview = false) =>
-    `/api/v1/integrations/feishu/approvals/${encodeURIComponent(instance_code)}/attachments/${attachment_index}${preview ? '?preview=true' : ''}`,
   approvalAttachmentBlob: (instance_code: string, attachment_index: number, preview = false) =>
     blobResult(
       erpApi.GET('/api/v1/integrations/feishu/approvals/{instance_code}/attachments/{attachment_index}', {

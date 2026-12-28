@@ -186,7 +186,7 @@ it('HR-11 & HR-17: ApprovalDetailPage renders salary evidence preview/download l
     });
   const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-pdf');
   const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-  const openSpy = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+  const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   try {
     render(
       <AppProviders>
@@ -209,7 +209,14 @@ it('HR-11 & HR-17: ApprovalDetailPage renders salary evidence preview/download l
     expect(await screen.findByText('飞书附件已过期，请稍后重试')).toBeInTheDocument();
     await waitFor(() => expect(previewBtn).not.toHaveClass('ant-btn-loading'));
     fireEvent.click(previewBtn);
-    await waitFor(() => expect(openSpy).toHaveBeenCalledWith('blob:mock-pdf', '_blank', 'noopener,noreferrer'));
+    const previewDialog = await screen.findByRole('dialog');
+    const iframe = within(previewDialog).getByTitle('salary.pdf');
+    expect(iframe).toHaveAttribute('src', 'blob:mock-pdf');
+    expect(screen.queryByText(/浏览器拦截/)).not.toBeInTheDocument();
+    expect(anchorClickSpy).not.toHaveBeenCalled();
+    expect(revokeUrlSpy).not.toHaveBeenCalled();
+    fireEvent.click(within(previewDialog).getByRole('button', { name: '关 闭' }));
+    await waitFor(() => expect(revokeUrlSpy).toHaveBeenCalledWith('blob:mock-pdf'));
     await waitFor(() => {
       const timelineSection = screen.getByText('事件时间线').nextElementSibling as HTMLElement;
       expect(timelineSection.querySelectorAll('tbody tr.ant-table-row')).toHaveLength(1);
@@ -217,7 +224,7 @@ it('HR-11 & HR-17: ApprovalDetailPage renders salary evidence preview/download l
   } finally {
     createUrlSpy.mockRestore();
     revokeUrlSpy.mockRestore();
-    openSpy.mockRestore();
+    anchorClickSpy.mockRestore();
   }
 });
 
