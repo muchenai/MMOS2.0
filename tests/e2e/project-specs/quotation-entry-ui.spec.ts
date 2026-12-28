@@ -8,7 +8,7 @@ for (const width of [1280, 390]) test(`quotation entries share full page and in-
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   const capabilities = { ...quotationFixture.capabilities, can_create: true, can_review: false, can_submit_directly: true };
-  const successful = { ...quotationFixture, flow_revision: 7, status: 'SUCCEEDED', stage: 'SUCCEEDED', capabilities: { ...capabilities, can_create: false } };
+  const successful = { ...quotationFixture, flow_revision: 7, status: 'SUCCEEDED', stage: 'SUCCEEDED', quoted_efficiency: '15.500000', quoted_efficiency_visible: true, capabilities: { ...capabilities, can_create: false } };
   let saved = false;
   await page.route('**/api/**', async route => {
     const request = route.request(); const path = new URL(request.url()).pathname;
@@ -44,11 +44,15 @@ for (const width of [1280, 390]) test(`quotation entries share full page and in-
   await page.getByLabel('计价方式', { exact: true }).click();
   await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').filter({ hasText: /^计件$/ }).click();
   await page.getByLabel('单价', { exact: true }).fill('2.5');
+  // REQ-0039: 计件 quotes carry the optional 报价人效 with its fixed unit.
+  await expect(page.getByText('件/人/小时', { exact: true })).toBeVisible();
+  await page.getByLabel('报价人效', { exact: true }).fill('15.5');
   await page.getByRole('button', { name: '提交项目报价', exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
   await expect(page.getByLabel('单价', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('当前路由')).toHaveText('/quotations/12');
   await expect(page.getByRole('region', { name: '报价概况' })).toBeVisible();
-  expect(writes[0]).toMatchObject({ submit: true, unit_price: '2.5' });
+  await expect(page.getByRole('region', { name: '报价概况' })).toContainText('15.5 件/人/小时');
+  expect(writes[0]).toMatchObject({ submit: true, unit_price: '2.5', quoted_efficiency: '15.5' });
   expect(unexpected).toEqual([]); expect(errors).toEqual([]);
 });

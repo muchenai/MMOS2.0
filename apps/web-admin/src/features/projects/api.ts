@@ -35,7 +35,7 @@ const validationLabels: Record<string, string> = {
   started_on: "起始日期", ended_on: "结束日期", project_name: "项目名称",
   customer_id: "客户", pm_id: "项目经理", pa_ids: "PA", qa_lead_ids: "QA",
   management_url: "管理文档链接", table_url: "产出表链接", url: "链接",
-  amount: "金额", reason: "原因", employee_no: "员工编号",
+  amount: "金额", reason: "原因", employee_no: "员工编号", quoted_efficiency: "报价人效",
 };
 export function errorText(detail: unknown, status?: number): string {
   if (detail === "字段值不合法") return "请检查必填项及字段格式";

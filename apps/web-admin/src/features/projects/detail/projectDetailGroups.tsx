@@ -8,6 +8,7 @@ import { ValueTag } from "@mmos/ui";
 import type { Project } from "../api";
 import { EnumTag } from "../../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../../shared/presentation/dateTime";
+import { QUOTED_EFFICIENCY_LABEL, formatQuotedEfficiency, quotedEfficiencyText } from "../../../shared/presentation/quotedEfficiency";
 import { ProjectQuotePrice } from "./ProjectQuotePrice";
 
 export type DetailField = { label: string; value: ReactNode; wide?: boolean };
@@ -35,6 +36,8 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
       field("密级", p.confidentiality_level ? <EnumTag domain="security" value={p.confidentiality_level} /> : unfilled),
       field("终端", text(p.terminal)), field("项目标签", text(p.project_tag)),
       ...(p.can_view_finance ? [field("计价方式 / 单价", <ProjectQuotePrice key={p.project_id} projectId={p.project_id} quote={p.quotation_summary} navigate={navigate} />)] : []),
+      // 报价人效 is readable by every project viewer (no finance gate) while the effective quote is 计件.
+      ...(p.quoted_efficiency_visible ? [field(QUOTED_EFFICIENCY_LABEL, formatQuotedEfficiency(p.quoted_efficiency) == null ? unfilled : quotedEfficiencyText(p.quoted_efficiency))] : []),
     ] },
     { title: "项目人员", icon: <TeamOutlined />, kind: "people", wide: true, fields: [] },
     { title: "招聘", icon: <TeamOutlined />, wide: true, fields: [] },

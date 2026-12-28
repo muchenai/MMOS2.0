@@ -837,6 +837,8 @@ class CliQuotationOut(Schema):
     signing_file_id: int | None = None
     signing_file_name: str = ""
     signing_file_content_type: str = ""
+    quoted_efficiency: Decimal | None = None
+    quoted_efficiency_visible: bool = False
     status: str
     round: int
     previous_quote_id: int | None

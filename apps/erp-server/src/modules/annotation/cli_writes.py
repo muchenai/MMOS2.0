@@ -135,6 +135,8 @@ ApplicationSubmitInput = _input("ApplicationSubmitInput", schemas.ApplicationAct
 ApplicationWithdrawInput = _input(
     "ApplicationWithdrawInput", schemas.ApplicationWithdraw, ("version", "reason")
 )
+# REQ-0039 review: quoted_efficiency stays browser-only for now; the CLI reads it through
+# CliQuotationOut but cannot write it. Keep the order: QuotationSubmitInput slices [6:].
 _QUOTE_FIELDS = (
     "pricing_method",
     "unit_price",

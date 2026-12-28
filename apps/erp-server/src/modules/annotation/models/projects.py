@@ -72,6 +72,8 @@ class Project(models.Model):
     business_type = models.CharField(max_length=100, blank=True)
     confidentiality_level = models.CharField(max_length=100, blank=True)
     risk_level = models.CharField(max_length=100, null=True, blank=True)
+    # 项目当前采用的报价人效（件/人/小时），仅计件项目有意义；空值表示未填写。
+    quoted_efficiency = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     member_permission_defaults = models.JSONField(default=dict, blank=True)
     member_permission_revision = models.PositiveBigIntegerField(default=0)
@@ -173,6 +175,11 @@ class Project(models.Model):
             models.CheckConstraint(
                 condition=models.Q(is_legacy=True) | models.Q(status__in=PROJECT_STATUS_VALUES),
                 name="project_status_valid_for_nonlegacy",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quoted_efficiency__isnull=True)
+                | models.Q(quoted_efficiency__gt=0),
+                name="project_quoted_efficiency_positive",
             ),
         ]
 

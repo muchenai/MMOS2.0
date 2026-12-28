@@ -23,6 +23,11 @@ def apply_signing(actor, project, quote, payload):
 
 
 def establish_quoted_project(actor, project, quote, reason):
+    # Both effective paths (direct submit, review approval) pass here; adopt before the
+    # deferred early return so a quote completed after startup still reaches the project.
+    from .quoted_efficiency import adopt_quoted_efficiency
+
+    adopt_quoted_efficiency(project, quote)
     if project.flow_revision >= 7:
         from .project_startup import mark_project_waiting_start
 

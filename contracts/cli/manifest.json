@@ -14707,6 +14707,27 @@
             "title": "Quote Id",
             "type": "integer"
           },
+          "quoted_efficiency": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quoted Efficiency"
+          },
+          "quoted_efficiency_visible": {
+            "default": false,
+            "title": "Quoted Efficiency Visible",
+            "type": "boolean"
+          },
           "requires_signing_confirmation": {
             "default": false,
             "title": "Requires Signing Confirmation",
@@ -16261,6 +16282,27 @@
             "title": "Quote Id",
             "type": "integer"
           },
+          "quoted_efficiency": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quoted Efficiency"
+          },
+          "quoted_efficiency_visible": {
+            "default": false,
+            "title": "Quoted Efficiency Visible",
+            "type": "boolean"
+          },
           "requires_signing_confirmation": {
             "default": false,
             "title": "Requires Signing Confirmation",
@@ -17738,6 +17780,27 @@
           "quote_id": {
             "title": "Quote Id",
             "type": "integer"
+          },
+          "quoted_efficiency": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quoted Efficiency"
+          },
+          "quoted_efficiency_visible": {
+            "default": false,
+            "title": "Quoted Efficiency Visible",
+            "type": "boolean"
           },
           "requires_signing_confirmation": {
             "default": false,
@@ -47039,6 +47102,27 @@
             "title": "Quote Id",
             "type": "integer"
           },
+          "quoted_efficiency": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quoted Efficiency"
+          },
+          "quoted_efficiency_visible": {
+            "default": false,
+            "title": "Quoted Efficiency Visible",
+            "type": "boolean"
+          },
           "requires_signing_confirmation": {
             "default": false,
             "title": "Requires Signing Confirmation",
@@ -57496,6 +57580,27 @@
               "quote_id": {
                 "title": "Quote Id",
                 "type": "integer"
+              },
+              "quoted_efficiency": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Quoted Efficiency"
+              },
+              "quoted_efficiency_visible": {
+                "default": false,
+                "title": "Quoted Efficiency Visible",
+                "type": "boolean"
               },
               "requires_signing_confirmation": {
                 "default": false,
@@ -73313,6 +73418,27 @@
             "title": "Quotation Timing",
             "type": "string"
           },
+          "quoted_efficiency": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quoted Efficiency"
+          },
+          "quoted_efficiency_visible": {
+            "default": false,
+            "title": "Quoted Efficiency Visible",
+            "type": "boolean"
+          },
           "receipt_status": {
             "default": "HIDDEN",
             "title": "Receipt Status",
@@ -74159,6 +74285,27 @@
           "quote_id": {
             "title": "Quote Id",
             "type": "integer"
+          },
+          "quoted_efficiency": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quoted Efficiency"
+          },
+          "quoted_efficiency_visible": {
+            "default": false,
+            "title": "Quoted Efficiency Visible",
+            "type": "boolean"
           },
           "requires_signing_confirmation": {
             "default": false,
@@ -184289,6 +184436,27 @@
               "quote_id": {
                 "title": "Quote Id",
                 "type": "integer"
+              },
+              "quoted_efficiency": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Quoted Efficiency"
+              },
+              "quoted_efficiency_visible": {
+                "default": false,
+                "title": "Quoted Efficiency Visible",
+                "type": "boolean"
               },
               "requires_signing_confirmation": {
                 "default": false,

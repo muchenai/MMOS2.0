@@ -21,6 +21,7 @@ from modules.iam.services import (
 
 from ..models import Project
 from ..project_status import TERMINAL_PROJECT_STATUSES
+from .quoted_efficiency import QUOTE_FIELDS, is_piecework_project
 
 
 def scoped_rows(actor, rows, code, owner_field, *, authorization=None):
@@ -97,8 +98,10 @@ def editable_project_fields(actor, project, authorization):
     )
     owner = authorization.person_id is not None and authorization.person_id == project.pm_id
     # A scoped progress grant on another project never confers personnel administration.
+    # 报价人效 is a PMO basics field that exists only while the effective quote is 计件.
     return [
         *(BASIC_FIELDS if pmo_basics else ()),
+        *(QUOTE_FIELDS if pmo_basics and is_piecework_project(project) else ()),
         *(PROGRESS_FIELDS if progress else ()),
         *(PEOPLE_FIELDS if pmo_basics or (owner and progress) else ()),
     ]
@@ -817,6 +820,7 @@ def project_snapshot(project):
         "business_type",
         "confidentiality_level",
         "risk_level",
+        "quoted_efficiency",
         "started_on",
         "ended_on",
         "status",
@@ -891,6 +895,11 @@ def project_result(
         )
     result["signing_summary"] = signing_summaries[project.pk]
     result["quotation_summary"] = quotation_summaries[project.pk]
+    # Readable by anyone who may open the project, unlike the finance-gated price; shown only
+    # while the effective quote is 计件 (the summaries batch records that per project).
+    result["quoted_efficiency_visible"] = is_piecework_project(project)
+    if not result["quoted_efficiency_visible"]:
+        result["quoted_efficiency"] = None
     progress = project_progress(actor, project, authorization=authorization)
     if progress["overdue_amount"] is not None:
         progress["overdue_amount"] = str(progress["overdue_amount"])

@@ -8,6 +8,10 @@ import { RemoteSelect } from "./RemoteSelect";
 import { RemoteMultiSelect } from "./RemoteMultiSelect";
 import { applicationBusinessValues, applicationRoleChanges, applicationRoleFields } from "./applicationFieldDefinitions";
 import { useMutation } from "./useResource";
+import {
+  QUOTED_EFFICIENCY_ERROR, QUOTED_EFFICIENCY_LABEL, QUOTED_EFFICIENCY_PLACEHOLDER, QUOTED_EFFICIENCY_UNIT,
+  formatQuotedEfficiency, isValidQuotedEfficiency, quotedEfficiencyInput, quotedEfficiencyText, sameQuotedEfficiency,
+} from "../../shared/presentation/quotedEfficiency";
 
 export function ProjectEdit({
   project,
@@ -36,17 +40,22 @@ export function ProjectEdit({
   const originalValues = pickFields(basics, project);
   const canEdit = (key: string) => !project.editable_fields || project.editable_fields.includes(key);
   const fields = [...basics, ...(allowProgress ? progressFields : [])].filter(field => canEdit(field.name));
+  // 报价人效 exists only for 计件 projects and is editable only when the server lists it (PMO).
+  const efficiencyVisible = Boolean(project.quoted_efficiency_visible);
+  const efficiencyEditable = efficiencyVisible && Boolean(project.editable_fields?.includes("quoted_efficiency"));
   const changesFor = (values: Record<string, unknown>) => {
     const submitted = pickFields(fields, values);
     const original = pickFields(fields, project);
-    return { ...Object.fromEntries(Object.entries(submitted).filter(([key, value]) => value !== original[key])), ...(canEdit("pa_ids") ? applicationRoleChanges(values, project) : {}) };
+    const efficiency = efficiencyEditable && !sameQuotedEfficiency(values.quoted_efficiency, project.quoted_efficiency)
+      ? { quoted_efficiency: quotedEfficiencyInput(values.quoted_efficiency) } : {};
+    return { ...Object.fromEntries(Object.entries(submitted).filter(([key, value]) => value !== original[key])), ...efficiency, ...(canEdit("pa_ids") ? applicationRoleChanges(values, project) : {}) };
   };
   const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) =>
     api.projectPeople(project.project_id, query, signal), [project.project_id]);
   return (
     <Form
       layout="vertical"
-      initialValues={{ ...project, ...applicationBusinessValues(project) }}
+      initialValues={{ ...project, ...applicationBusinessValues(project), quoted_efficiency: formatQuotedEfficiency(project.quoted_efficiency) ?? "" }}
       onValuesChange={(_, values: Record<string, unknown>) => {
         setDirty(Object.keys(changesFor(values)).length > 0);
         setDateError("");
@@ -69,6 +78,11 @@ export function ProjectEdit({
         <Input readOnly value={field.options?.find(option => option.value === originalValues[field.name])?.label ?? String(originalValues[field.name] ?? "—")} />
       </Form.Item>)}
       <FieldInputs fields={fields} compact />
+      {efficiencyEditable
+        ? <Form.Item name="quoted_efficiency" label={QUOTED_EFFICIENCY_LABEL} extra={QUOTED_EFFICIENCY_UNIT} rules={[{ validator: (_, value: unknown) => isValidQuotedEfficiency(value) ? Promise.resolve() : Promise.reject(new Error(QUOTED_EFFICIENCY_ERROR)) }]}>
+          <Input allowClear inputMode="decimal" maxLength={20} placeholder={QUOTED_EFFICIENCY_PLACEHOLDER} />
+        </Form.Item>
+        : efficiencyVisible && <Form.Item label={QUOTED_EFFICIENCY_LABEL}><Input readOnly value={quotedEfficiencyText(project.quoted_efficiency)} /></Form.Item>}
       {canEdit("pa_ids") && applicationRoleFields.map(({ name, snapshot: role, label, multiple }) => <Form.Item key={role} name={name} label={label}>
         {multiple ? <RemoteMultiSelect initialPeople={project[`${role}_people`]} loadOptions={loadPeople} /> : <RemoteSelect kind="people" initialLabel={project[`${role}_name`]} loadOptions={loadPeople} />}
       </Form.Item>)}

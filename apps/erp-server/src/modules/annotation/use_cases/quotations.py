@@ -38,6 +38,7 @@ from .quotation_queries import (
     quotation_result,
     source_for_project,
 )
+from .quoted_efficiency import draft_efficiency
 
 
 def fingerprint(data):
@@ -46,13 +47,16 @@ def fingerprint(data):
     ).hexdigest()
 
 
+# Optional inputs added after release: an empty value must not invalidate pre-upgrade receipts.
+UPGRADE_OPTIONAL_FIELDS = frozenset({*QuotationSigningInput.model_fields, "quoted_efficiency"})
+
+
 def quotation_fingerprint(payload):
-    # New optional signing defaults must not invalidate pre-upgrade receipts.
     return fingerprint(
         {
             key: value
             for key, value in payload.items()
-            if key not in QuotationSigningInput.model_fields or value is not None
+            if key not in UPGRADE_OPTIONAL_FIELDS or value is not None
         }
     )
 
@@ -113,6 +117,13 @@ def quote_snapshot(quote):
         | (
             {"quotation_policy": quote.details["quotation_policy"]}
             if quote.details.get("quotation_policy")
+            else {}
+        )
+        # Only present when filled: amendment reviews recompute preview fingerprints from
+        # this snapshot, so pre-upgrade (empty) quotes must keep their original shape.
+        | (
+            {"quoted_efficiency": quote.quoted_efficiency}
+            if quote.quoted_efficiency is not None
             else {}
         )
     )
@@ -276,6 +287,7 @@ def quotation_create(actor, data):
         for field in (
             "pricing_method",
             "unit_price",
+            "quoted_efficiency",
             "project_plan",
             "theoretical_output",
             "profit_file_id",
@@ -291,6 +303,11 @@ def quotation_create(actor, data):
 
     validate_draft_signing(actor, project, payload)
     fields["pricing_method"] = fields["pricing_method"] or ""
+    fields["quoted_efficiency"] = draft_efficiency(
+        fields["pricing_method"],
+        fields["quoted_efficiency"],
+        explicit="quoted_efficiency" in data,
+    )
     from .quotation_timing import needs_trial
 
     trial_based = needs_trial(project)
@@ -344,9 +361,18 @@ def quotation_update(actor, quote_id, data):
                 field,
                 value
                 if field
-                in {"unit_price", "profit_file_id", "signing_file_id", "signing_confirmed_at"}
+                in {
+                    "unit_price",
+                    "quoted_efficiency",
+                    "profit_file_id",
+                    "signing_file_id",
+                    "signing_confirmed_at",
+                }
                 else value or "",
             )
+    quote.quoted_efficiency = draft_efficiency(
+        quote.pricing_method, quote.quoted_efficiency, explicit="quoted_efficiency" in data
+    )
     validate_material(
         actor, project, {"profit_file_id": quote.profit_file_id, "profit_url": quote.profit_url}
     )

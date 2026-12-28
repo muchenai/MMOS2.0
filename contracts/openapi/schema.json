@@ -80941,6 +80941,23 @@
             "title": "Quotation Timing",
             "type": "string"
           },
+          "quoted_efficiency": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quoted Efficiency"
+          },
+          "quoted_efficiency_visible": {
+            "default": false,
+            "title": "Quoted Efficiency Visible",
+            "type": "boolean"
+          },
           "receipt_status": {
             "default": "HIDDEN",
             "title": "Receipt Status",
@@ -84416,6 +84433,22 @@
             "title": "Qa Lead Ids",
             "type": "array"
           },
+          "quoted_efficiency": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,19}0*$)\\d{0,12}\\.\\d{0,6}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quoted Efficiency"
+          },
           "remarks": {
             "anyOf": [
               {
@@ -86081,6 +86114,22 @@
             "title": "Project Plan",
             "type": "string"
           },
+          "quoted_efficiency": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,19}0*$)\\d{0,12}\\.\\d{0,6}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quoted Efficiency"
+          },
           "signing_confirmation_result": {
             "anyOf": [
               {
@@ -86794,6 +86843,23 @@
           "quote_id": {
             "title": "Quote Id",
             "type": "integer"
+          },
+          "quoted_efficiency": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quoted Efficiency"
+          },
+          "quoted_efficiency_visible": {
+            "default": false,
+            "title": "Quoted Efficiency Visible",
+            "type": "boolean"
           },
           "requires_signing_confirmation": {
             "default": false,
@@ -88106,6 +88172,22 @@
               }
             ],
             "title": "Project Plan"
+          },
+          "quoted_efficiency": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,19}0*$)\\d{0,12}\\.\\d{0,6}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quoted Efficiency"
           },
           "signing_confirmation_result": {
             "anyOf": [
