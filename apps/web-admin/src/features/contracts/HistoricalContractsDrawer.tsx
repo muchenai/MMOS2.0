@@ -272,15 +272,27 @@ function HistoricalContractStateDialog({ action, close, saved }: {
 }
 
 type DateInputValue = Dayjs | string | null | undefined;
-type Values = Omit<HistoricalContractDraft, "request_key" | "starts_on" | "ends_on"> & {
+type Values = Omit<HistoricalContractDraft, "request_key" | "starts_on" | "ends_on" | "signed_at"> & {
   starts_on?: DateInputValue;
   ends_on?: DateInputValue;
+  signed_at?: DateInputValue;
   termination_effective_on?: DateInputValue;
 };
 
 function formatDateInput(value: DateInputValue): string | null {
   if (!value) return null;
   return dayjs.isDayjs(value) ? value.format("YYYY-MM-DD") : value;
+}
+
+function formatDateTimeMinutesInput(value: DateInputValue): string | null {
+  if (!value) return null;
+  if (dayjs.isDayjs(value)) {
+    return value.isValid() ? value.format("YYYY-MM-DD HH:mm") : null;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = dayjs(trimmed.replace("T", " ").slice(0, 16));
+  return parsed.isValid() ? parsed.format("YYYY-MM-DD HH:mm") : null;
 }
 
 function HistoricalContractForm({ close, saved, editing }: {
@@ -346,12 +358,18 @@ function HistoricalContractForm({ close, saved, editing }: {
   }, [watchedPersonId, editing]);
   const loadPeople = useCallback((signal: AbortSignal) =>
     editing ? Promise.resolve([]) : hrApi.historicalContractPeople(search, signal), [search, editing]);
-  const initialSignedTime = editing?.signed_at ? formatDateTime(editing.signed_at).replace(" ", "T") : "";
+  const initialSignedLabel = editing?.signed_at ? formatDateTime(editing.signed_at) : "";
+  const initialSignedMinutes =
+    initialSignedLabel && initialSignedLabel !== "—" ? initialSignedLabel : "";
+  const initialSignedValue: Dayjs | null = initialSignedMinutes ? dayjs(initialSignedMinutes) : null;
   const people = useResource(loadPeople, { refreshOnPermissionsChanged: true });
   const saving = useMutation(people.deny);
   function submit(values: Values) {
-    const signedAt = values.signed_at
-      ? values.signed_at === initialSignedTime ? editing?.signed_at : values.signed_at + ":00+08:00"
+    const submittedSignedMinutes = formatDateTimeMinutesInput(values.signed_at);
+    const signedAt = submittedSignedMinutes
+      ? submittedSignedMinutes === initialSignedMinutes && editing?.signed_at
+        ? editing.signed_at
+        : submittedSignedMinutes.replace(" ", "T") + ":00+08:00"
       : null;
     const fields = {
       contract_type: values.contract_type ?? "",
@@ -392,7 +410,7 @@ function HistoricalContractForm({ close, saved, editing }: {
         ends_on: (editing.contractual_ends_on ?? editing.execution.ends_on)
           ? dayjs(editing.contractual_ends_on ?? editing.execution.ends_on)
           : null,
-        signed_at: initialSignedTime,
+        signed_at: initialSignedValue,
         termination_effective_on: editing.execution.termination_effective_on
           ? dayjs(editing.execution.termination_effective_on)
           : null,
@@ -477,7 +495,15 @@ function HistoricalContractForm({ close, saved, editing }: {
           </Form.Item>
         )}
       </Space>
-      <Form.Item label="实际签署时间（北京时间）" name="signed_at"><Input type="datetime-local" disabled={editing?.provider_managed} /></Form.Item>
+      <Form.Item label="实际签署时间（北京时间）" name="signed_at">
+        <DatePicker
+          showTime={{ format: "HH:mm" }}
+          format="YYYY-MM-DD HH:mm"
+          style={{ width: "100%" }}
+          placeholder="选择实际签署时间"
+          disabled={editing?.provider_managed}
+        />
+      </Form.Item>
       {editing && <Form.Item label="终止生效日（北京时间）" name="termination_effective_on"
         extra="依据已确认材料填写，此日开始结束执行。"
         rules={editing.execution.termination_effective_on ? [{ required: true, message: "请填写已登记的终止生效日" }] : undefined}>

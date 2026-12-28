@@ -26,8 +26,9 @@ from ninja.errors import HttpError
 from modules.audit import services as audit_services
 from modules.iam import services as iam
 from modules.integration import services as integration_services
-from modules.organization.models import Organization
+from modules.organization.models import Organization, Position
 
+from ..material_intake_form import effective_material_fields
 from ..models import (
     Candidate,
     ContractDispatchBatch,
@@ -40,6 +41,8 @@ from ..models import (
     EmploymentContract,
     InternRetentionContractDraft,
     OfferCompensationSnapshot,
+    OnboardingMaterialIntake,
+    OnboardingMaterialReceipt,
     PartTimeContractExceptionRequest,
     PendingOnboarding,
     Person,
@@ -295,6 +298,126 @@ def _resolve_person_contact_identity(
 ) -> dict[str, str]:
     """Read authoritative mobile, id_number, and address via unified HR service."""
     return resolve_person_contact_identity(person=person, onboarding=onboarding)
+
+
+def _coerce_positive_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value > 0 else None
+    if isinstance(value, str) and value.strip().isdigit():
+        parsed = int(value.strip())
+        return parsed if parsed > 0 else None
+    return None
+
+
+def _resolve_pending_onboarding_fallback(onboarding: PendingOnboarding) -> dict[str, Any]:
+    """Read-only fallback resolution for unarchived PendingOnboarding (person is None).
+
+    Reads hr_preparation (department/position/employment_type and department.company_id),
+    employee_no, and person_name (details.name -> Candidate -> submitted intake) without
+    weakening account activation gating or permission checks.
+    """
+    details = onboarding.details if isinstance(onboarding.details, dict) else {}
+    raw_prep = details.get("hr_preparation")
+    hr_prep = raw_prep if isinstance(raw_prep, dict) else {}
+
+    raw_dept_id = _coerce_positive_int(
+        details.get("department_id")
+        or details.get("organization_id")
+        or hr_prep.get("department_id")
+    )
+    department: Organization | None = None
+    if raw_dept_id is not None:
+        department = Organization.objects.filter(
+            pk=raw_dept_id,
+            status="ACTIVE",
+            deleted_at__isnull=True,
+        ).first()
+    department_id = department.pk if department is not None else None
+    department_name = department.organization_name if department is not None else ""
+
+    company_id = _coerce_positive_int(details.get("company_id"))
+    if company_id is None and department is not None and department.company_id:
+        company_id = department.company_id
+
+    raw_pos_id = _coerce_positive_int(details.get("position_id") or hr_prep.get("position_id"))
+    position: Position | None = None
+    if raw_pos_id is not None:
+        position = Position.objects.filter(
+            pk=raw_pos_id,
+            status="ACTIVE",
+            deleted_at__isnull=True,
+        ).first()
+    position_id = position.pk if position is not None else None
+    position_name = position.position_name if position is not None else ""
+
+    employment_type = _canonical_employment_type(details.get("employment_type"))
+    if not employment_type:
+        employment_type = _canonical_employment_type(hr_prep.get("employment_type"))
+
+    employee_no = str(details.get("employee_no") or "").strip()
+
+    person_name = str(details.get("name") or "").strip()
+    candidate: Candidate | None = None
+    if not person_name:
+        cand_id = _coerce_positive_int(
+            details.get("local_training_candidate_id") or getattr(onboarding, "candidate_id", None)
+        )
+        if cand_id is not None:
+            candidate = Candidate.objects.select_related("formal_source").filter(pk=cand_id).first()
+        if candidate is None and details.get("formal_candidate_source"):
+            candidate = (
+                Candidate.objects.select_related("formal_source")
+                .filter(source_key=str(details["formal_candidate_source"]).strip())
+                .first()
+            )
+        if candidate is not None:
+            cand_det = candidate.details if isinstance(candidate.details, dict) else {}
+            person_name = str(cand_det.get("name") or "").strip()
+            if not person_name and getattr(candidate, "formal_source", None) is not None:
+                snap = candidate.formal_source.snapshot
+                if isinstance(snap, dict):
+                    person_name = str(snap.get("name") or "").strip()
+
+    if not person_name:
+        intake: OnboardingMaterialIntake | None = None
+        receipt = (
+            OnboardingMaterialReceipt.objects.filter(onboarding_id=onboarding.pk)
+            .order_by("-pk")
+            .first()
+        )
+        if receipt is not None:
+            intake = (
+                OnboardingMaterialIntake.objects.filter(
+                    receipt_id=receipt.pk, submitted_at__isnull=False
+                )
+                .order_by("-pk")
+                .first()
+            )
+        if intake is None and candidate is not None:
+            intake = (
+                OnboardingMaterialIntake.objects.filter(
+                    candidate_id=candidate.pk, submitted_at__isnull=False
+                )
+                .order_by("-pk")
+                .first()
+            )
+        if intake is not None:
+            eff = effective_material_fields(intake)
+            raw_mat = intake.materials if isinstance(intake.materials, dict) else {}
+            person_name = str(eff.get("name") or raw_mat.get("name") or "").strip()
+
+    return {
+        "company_id": company_id,
+        "department_id": department_id,
+        "department_name": department_name,
+        "position_id": position_id,
+        "position_name": position_name,
+        "employment_type": employment_type,
+        "employee_no": employee_no,
+        "person_name": person_name,
+    }
 
 
 def _resolve_offer_snapshot(
@@ -585,11 +708,16 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
             elif onboarding.person_id is not None:
                 _assert_person_visible(visible_people_qs, onboarding.person_id)
             elif not is_global_scope:
-                ob_dept = (onboarding.details or {}).get("department_id") or (
-                    onboarding.details or {}
-                ).get("organization_id")
+                ob_det_scope = onboarding.details if isinstance(onboarding.details, dict) else {}
+                ob_prep_scope = ob_det_scope.get("hr_preparation")
+                ob_prep_scope = ob_prep_scope if isinstance(ob_prep_scope, dict) else {}
+                ob_dept = _coerce_positive_int(
+                    ob_det_scope.get("department_id")
+                    or ob_det_scope.get("organization_id")
+                    or ob_prep_scope.get("department_id")
+                )
                 if not (
-                    isinstance(ob_dept, int)
+                    ob_dept is not None
                     and people_scope is not None
                     and people_scope.department_allowed(ob_dept)
                 ):
@@ -738,6 +866,13 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                 ):
                     blockers.append("关联的原主合同不存在、非本人归属或非有效主合同，禁止覆盖")
 
+        # Read-only fallback from PendingOnboarding/hr_preparation/Candidate/Intake (person=None)
+        ob_fallback = (
+            _resolve_pending_onboarding_fallback(onboarding)
+            if person is None and onboarding is not None
+            else None
+        )
+
         # Determine company, org, position, employment_type
         company_id: int | None = raw_item.get("company_id")
         if company_id is None and pt_exception is not None:
@@ -751,9 +886,12 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
         if company_id is None and person is not None:
             company_id = person.company_id
         if company_id is None and onboarding is not None:
-            oc = (onboarding.details or {}).get("company_id")
-            if isinstance(oc, int):
-                company_id = oc
+            if ob_fallback is not None:
+                company_id = ob_fallback["company_id"]
+            else:
+                oc = _coerce_positive_int((onboarding.details or {}).get("company_id"))
+                if oc is not None:
+                    company_id = oc
 
         # TC-14 / §1.3 同公司续签核对原主合同甲方一致性
         if (
@@ -804,18 +942,34 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                 "请先在「签约主体设置」中完成配置"
             )
 
-        department_id = person.organization_id if person else None
-        department_name = (
-            person.organization.organization_name if person and person.organization_id else ""
+        department_id = (
+            person.organization_id
+            if person
+            else (ob_fallback["department_id"] if ob_fallback is not None else None)
         )
-        position_id = person.position_id if person else None
-        position_name = person.position.position_name if person and person.position_id else ""
+        department_name = (
+            person.organization.organization_name
+            if person and person.organization_id
+            else (ob_fallback["department_name"] if ob_fallback is not None else "")
+        )
+        position_id = (
+            person.position_id
+            if person
+            else (ob_fallback["position_id"] if ob_fallback is not None else None)
+        )
+        position_name = (
+            person.position.position_name
+            if person and person.position_id
+            else (ob_fallback["position_name"] if ob_fallback is not None else "")
+        )
         employment_type = _canonical_employment_type(person.employment_type if person else "")
         if not employment_type and pt_exception is not None:
             employment_type = "PART_TIME_LABOR"
         if not employment_type and onboarding is not None:
-            employment_type = _canonical_employment_type(
-                (onboarding.details or {}).get("employment_type")
+            employment_type = (
+                ob_fallback["employment_type"]
+                if ob_fallback is not None
+                else _canonical_employment_type((onboarding.details or {}).get("employment_type"))
             )
         # TC-12: 纯兼职默认免签，无已批准例外提报单禁止进入入职发单流程
         if (
@@ -979,11 +1133,19 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
             person_name = (
                 person.name
                 if person
+                else ob_fallback["person_name"]
+                if ob_fallback is not None
                 else str((onboarding.details or {}).get("name") or "")
                 if onboarding
                 else ""
             )
-            employee_no = (person.employee_no or "") if person else ""
+            employee_no = (
+                (person.employee_no or "")
+                if person
+                else ob_fallback["employee_no"]
+                if ob_fallback is not None
+                else ""
+            )
 
         mapping_by_var: dict[str, dict[str, Any]] = {}
         declared_vars: list[str] = []
