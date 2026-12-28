@@ -1401,7 +1401,7 @@ export function CertificateTemplatesTab({
                 rowKey="id"
                 size="small"
                 pagination={false}
-                scroll={{ x: 1120 }}
+                scroll={{ x: 926 }}
                 dataSource={detailState.data.versions}
                 locale={{
                   emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无版本记录" />,
@@ -1409,7 +1409,7 @@ export function CertificateTemplatesTab({
                 columns={[
                   {
                     title: '版本',
-                    width: 100,
+                    width: 96,
                     render: (_, v) => (
                       <Space size={4}>
                         <Tag
@@ -1427,20 +1427,19 @@ export function CertificateTemplatesTab({
                       </Space>
                     ),
                   },
-                  { title: '原文件名', dataIndex: 'file_name', width: 180 },
-                  { title: '绑定底板', dataIndex: 'baseplate_name', width: 150 },
-                  { title: '修订说明', dataIndex: 'change_note', width: 160 },
+                  { title: '原文件名', dataIndex: 'file_name', width: 150, ellipsis: true },
+                  { title: '绑定底板', dataIndex: 'baseplate_name', width: 120, ellipsis: true },
+                  { title: '修订说明', dataIndex: 'change_note', width: 120, ellipsis: true },
                   {
                     title: '上传人 / 时间',
-                    width: 220,
+                    width: 190,
                     onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                     onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                     render: (_, v) => `${v.created_by_name} · ${formatDateTime(v.created_at)}`,
                   },
                   {
                     title: '操作',
-                    fixed: 'right',
-                    width: 280,
+                    width: 250,
                     render: (_, v) => (
                       <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
                         {canManage && v.id !== detailState.data?.template.current_version_id && (

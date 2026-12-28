@@ -94,6 +94,25 @@ _SALARY_CERT_VAR_KEYWORDS = (
 
 RESIGNATION_CERT_TYPES = frozenset({"全职离职证明", "离职证明"})
 
+_FEISHU_BOT_ERROR_REASON_ZH: dict[str, str] = {
+    "bot_file_upload_rejected": (
+        "飞书应用上传文件权限不足（请核对开放平台 im:resource:upload 权限）或文件上传被拒"
+    ),
+    "bot_send_rejected": "飞书机器人发送单聊消息被拒",
+    "bot_token_unavailable": "飞书机器人应用配置或凭据不可用",
+    "feishu_bot_not_configured": "飞书机器人应用配置或凭据不可用",
+    "feishu_app_unknown": "飞书机器人应用配置或凭据不可用",
+    "bot_file_invalid": "证明文件校验或大小不合规",
+    "bot_file_too_large": "证明文件校验或大小不合规",
+    "bot_file_name_invalid": "证明文件校验或大小不合规",
+    "bot_file_type_invalid": "证明文件校验或大小不合规",
+    "bot_recipient_invalid": "收件人飞书账号无效或未通过本人核验",
+    "bot_recipient_unverified": "收件人飞书账号无效或未通过本人核验",
+    "bot_content_invalid": "飞书消息请求参数或响应格式异常",
+    "bot_message_key_invalid": "飞书消息请求参数或响应格式异常",
+    "bot_response_invalid": "飞书消息请求参数或响应格式异常",
+}
+
 # 受控只读字段（严禁在发前手填改写公司、落款、接收人等）
 CERT_CONTROLLED_READONLY_FIELDS = frozenset(
     {
@@ -1905,9 +1924,10 @@ def process_certificate_record_delivery(
     except integration_services.FeishuError as exc:
         final_status = CertificateRecord.Status.FAILED
         att_status = CertificateDeliveryAttempt.Status.FAILED
-        err_code = str(exc) or "bot_send_rejected"
+        err_code = str(exc).strip() or "bot_send_rejected"
         res_data = {"file_key": getattr(exc, "file_key", "") or ""}
-        err_msg = f"飞书机器人推送明确失败（{err_code}），核对本人账号一致后可按原文件单条重试"
+        reason_zh = _FEISHU_BOT_ERROR_REASON_ZH.get(err_code, "飞书接口拒绝推送")
+        err_msg = f"飞书机器人推送失败：{reason_zh}，核对配置与本人账号一致后可按原文件单条重试"
     except Exception:
         # 永久红线 4：未预期异常同样回执不明，严禁自动重试或卡死在推送中，统一转结果待查
         logger.exception(

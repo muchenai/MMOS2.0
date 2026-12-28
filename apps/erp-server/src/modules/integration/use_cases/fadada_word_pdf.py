@@ -107,25 +107,49 @@ def _parse_keyword_positions(response: dict[str, Any]) -> dict[str, list[dict[st
                 if not isinstance(pos, dict):
                     continue
                 page_no = pos.get("positionPageNo") or pos.get("pageNo") or pos.get("pageNum") or 1
-                coords = pos.get("coordinates") or pos.get("coordinateList")
-                if isinstance(coords, list) and coords:
-                    for coord in coords:
-                        if not isinstance(coord, dict):
-                            continue
-                        x = coord.get("positionX") if "positionX" in coord else coord.get("x")
-                        y = coord.get("positionY") if "positionY" in coord else coord.get("y")
-                        if x is not None and y is not None:
-                            bucket.append(
-                                {
-                                    "pageNo": int(page_no),
-                                    "x": float(x),
-                                    "y": float(y),
-                                }
-                            )
-                else:
+                extracted = False
+                single_coord = pos.get("coordinate")
+                if isinstance(single_coord, dict):
+                    x = (
+                        single_coord.get("positionX")
+                        if "positionX" in single_coord
+                        else single_coord.get("x")
+                    )
+                    y = (
+                        single_coord.get("positionY")
+                        if "positionY" in single_coord
+                        else single_coord.get("y")
+                    )
+                    if x not in (None, "") and y not in (None, ""):
+                        bucket.append(
+                            {
+                                "pageNo": int(page_no),
+                                "x": float(x),
+                                "y": float(y),
+                            }
+                        )
+                        extracted = True
+                if not extracted:
+                    coords = pos.get("coordinates") or pos.get("coordinateList")
+                    if isinstance(coords, list) and coords:
+                        for coord in coords:
+                            if not isinstance(coord, dict):
+                                continue
+                            x = coord.get("positionX") if "positionX" in coord else coord.get("x")
+                            y = coord.get("positionY") if "positionY" in coord else coord.get("y")
+                            if x not in (None, "") and y not in (None, ""):
+                                bucket.append(
+                                    {
+                                        "pageNo": int(page_no),
+                                        "x": float(x),
+                                        "y": float(y),
+                                    }
+                                )
+                                extracted = True
+                if not extracted:
                     x = pos.get("positionX") if "positionX" in pos else pos.get("x")
                     y = pos.get("positionY") if "positionY" in pos else pos.get("y")
-                    if x is not None and y is not None:
+                    if x not in (None, "") and y not in (None, ""):
                         bucket.append(
                             {
                                 "pageNo": int(page_no),

@@ -2558,6 +2558,7 @@ def _build_fadada_create_payload(
     ).strip()
     employee_mobile = str(resolved.get("手机号") or "").strip()
 
+    doc_fields: list[dict[str, Any]] = []
     employee_fields: list[dict[str, Any]] = []
     corp_fields: list[dict[str, Any]] = []
 
@@ -2572,26 +2573,35 @@ def _build_fadada_create_payload(
         offset_x = float(cfg.get("offset_x") or 0)
         offset_y = float(cfg.get("offset_y") or 0)
         field_type = str(cfg.get("field_type") or anchor_key)
+        field_label = str(cfg.get("label") or anchor_key).strip() or anchor_key
         order_no = int(cfg.get("order_no") or (1 if anchor_key.startswith("person_") else 2))
 
         for hit_idx, hit in enumerate(selected_hits, start=1):
-            field_obj: dict[str, Any] = {
-                "fieldId": f"{anchor_key}_{hit_idx}",
-                "fieldType": field_type,
+            field_id = f"{anchor_key}_{hit_idx}"
+            field_name = field_label if len(selected_hits) == 1 else f"{field_label}{hit_idx}"
+            doc_fields.append(
+                {
+                    "fieldId": field_id,
+                    "fieldName": field_name,
+                    "fieldType": field_type,
+                    "position": {
+                        "positionMode": "pixel",
+                        "positionPageNo": int(hit["pageNo"]),
+                        "positionX": round(float(hit["x"]) + offset_x, 2),
+                        "positionY": round(float(hit["y"]) + offset_y, 2),
+                    },
+                }
+            )
+            sign_field_ref: dict[str, Any] = {
                 "fieldDocId": "1",
-                "position": {
-                    "positionMode": "pixel",
-                    "positionPageNo": int(hit["pageNo"]),
-                    "positionX": round(float(hit["x"]) + offset_x, 2),
-                    "positionY": round(float(hit["y"]) + offset_y, 2),
-                },
+                "fieldId": field_id,
             }
             if anchor_key == "corp_seal":
-                field_obj["sealId"] = entity_cfg.default_seal_id
+                sign_field_ref["sealId"] = entity_cfg.default_seal_id
             if order_no == 1:
-                employee_fields.append(field_obj)
+                employee_fields.append(sign_field_ref)
             else:
-                corp_fields.append(field_obj)
+                corp_fields.append(sign_field_ref)
 
     # Dynamic cross-page seal (TC-07)
     cross_page_seal_applied = False
@@ -2601,18 +2611,24 @@ def _build_fadada_create_payload(
             cp_cfg = version.cross_page_seal_config_snapshot or {}
             y_ratio = float(cp_cfg.get("position_y_ratio", 0.5))
             page_w, page_h = page_size
-            corp_fields.append(
+            doc_fields.append(
                 {
                     "fieldId": "corp_seal_cross_page_1",
+                    "fieldName": "企业骑缝章",
                     "fieldType": "corp_seal_cross_page",
-                    "fieldDocId": "1",
-                    "sealId": seal_id,
                     "position": {
                         "positionMode": "pixel",
                         "positionPageNo": 1,
                         "positionX": round(max(10.0, page_w - 20.0), 2),
                         "positionY": round(page_h * y_ratio, 2),
                     },
+                }
+            )
+            corp_fields.append(
+                {
+                    "fieldDocId": "1",
+                    "fieldId": "corp_seal_cross_page_1",
+                    "sealId": seal_id,
                 }
             )
             cross_page_seal_applied = True
@@ -2640,6 +2656,7 @@ def _build_fadada_create_payload(
                 "docId": "1",
                 "docName": f"{version.template.name}.pdf",
                 "docFileId": file_id,
+                "docFields": doc_fields,
             }
         ],
         "actors": [
