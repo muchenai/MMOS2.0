@@ -90,6 +90,7 @@ OBJECT_TYPE_LABELS: dict[str, str] = {
     "operating_source": "经营数据源",
     "output_person_type": "产出人员类型",
     "output_type_reclassification": "产出人员类型重分类",
+    "output_work_types": "产出工作类型",
     "part_time_exception_request": "兼职异常申请",
     "part_time_identity": "兼职身份",
     "payroll_arrears_import": "薪资补发导入",
@@ -328,6 +329,8 @@ ACTION_LABELS: dict[str, str] = {
     "employment_contract.word_pdf_launched": "发起合同 PDF 签署",
     "employment_contract.word_pdf_needs_review": "合同 PDF 签署待核查",
     "onboarding.word_pdf_signature_applied": "应用入职合同 PDF 签署结果",
+    "output_work_types.apply": "修正产出工作类型",
+    "output_work_types.rollback": "回退产出工作类型修正",
     # Stand-alone actions without dots
     "project_incentive_backfill_confirmed": "确认项目激励补采",
     "project_incentive_backfill_previewed": "预览项目激励补采",

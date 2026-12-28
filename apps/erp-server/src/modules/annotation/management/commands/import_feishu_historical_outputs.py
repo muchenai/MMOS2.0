@@ -122,7 +122,10 @@ class Command(BaseCommand):
         if actor is None:
             raise CommandError(f"Active user id={actor_id} not found.")
 
+        preview_conflicts = len(plan.work_type_conflicts)
         applied = apply_historical_output_plan(plan, actor=actor, idempotency_key=idempotency_key)
+        if options["report_dir"] and len(plan.work_type_conflicts) != preview_conflicts:
+            reports = write_historical_output_reports(plan, Path(options["report_dir"]))
         output = {
             "mode": "apply",
             **applied,

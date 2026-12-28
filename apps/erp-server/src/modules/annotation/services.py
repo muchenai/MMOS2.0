@@ -1654,6 +1654,12 @@ __all__ += [
 ]
 
 
+def correct_output_work_types(actor, project_id, **options):
+    from .use_cases.output_work_type_corrections import correct_output_work_types as execute
+
+    return execute(actor, project_id, **options)
+
+
 def output_person_type_reclassification_projects(actor, **query):
     from .use_cases.output_person_type_reclassification import (
         output_person_type_reclassification_projects as execute,
@@ -1679,6 +1685,7 @@ def confirm_output_person_type_reclassification(actor, preview_id, **data):
 
 
 __all__ += [
+    "correct_output_work_types",
     "output_person_type_reclassification_projects",
     "preview_output_person_type_reclassification",
     "confirm_output_person_type_reclassification",

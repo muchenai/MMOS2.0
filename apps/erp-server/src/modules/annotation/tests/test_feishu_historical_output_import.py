@@ -33,6 +33,7 @@ from modules.annotation.use_cases.feishu_historical_output_import import (
     HISTORICAL_LOGICAL_SOURCE_ID,
     apply_historical_output_plan,
     build_historical_output_plan,
+    write_historical_output_reports,
 )
 from modules.audit.models import BusinessOperation
 from modules.hr.models import Person
@@ -657,3 +658,115 @@ def test_dry_run_and_apply_historical_outputs_end_to_end(output_env, tmp_path, c
     assert (
         BusinessOperation.objects.filter(action="historical_output_import.confirmed").count() == 2
     )
+
+
+def _work_type_record(kind, record_id, work_type, **changes):
+    fields = _sample_snapshot()[f"{kind}_records"][0]["fields"]
+    return {"record_id": record_id, "fields": {**fields, "工作类型": work_type, **changes}}
+
+
+def test_historical_work_type_renames_keep_source_fields_across_batches(output_env):
+    snapshot = {
+        "internal_records": [_work_type_record("internal", "i", _rich_text("助理"))],
+        "external_records": [_work_type_record("external", "e", _formula_text("经理"))],
+    }
+    actor = output_env["admin"]
+    plan = build_historical_output_plan(snapshot)
+    assert [row.work_type for row in plan.facts] == ["项目助理", "项目经理"]
+    apply_historical_output_plan(plan, actor=actor, idempotency_key="initial")
+    # A partial reimport into a database with old participation tags.
+    ProjectOutputParticipation.objects.filter(person__isnull=False).update(
+        work_types=["助理", "标注"]
+    )
+    ProjectOutputParticipation.objects.filter(external_subject__isnull=False).update(
+        work_types=["经理"]
+    )
+    result = apply_historical_output_plan(
+        build_historical_output_plan(snapshot), actor=actor, idempotency_key="again"
+    )["result"]
+    assert result["created_facts"] == 0 and result["updated_facts"] == 2
+    for kind, expected in (("internal", "项目助理"), ("external", "项目经理")):
+        fact = ProjectOutputFact.objects.get(source_record_key__startswith=f"{kind}:")
+        assert fact.work_type == fact.normalized_fields["工作类型"] == expected
+        assert fact.raw_fields == snapshot[f"{kind}_records"][0]["fields"]
+        participation = ProjectOutputParticipation.objects.get(
+            person_id=fact.person_id, external_subject_id=fact.external_subject_id
+        )
+        assert set(participation.work_types) == (
+            {"标注", "项目助理"} if kind == "internal" else {"项目经理"}
+        )
+
+
+@pytest.mark.parametrize("kind", ["internal", "external"])
+def test_historical_rename_checks_content_and_skips_the_whole_group(output_env, kind, tmp_path):
+    alias = _work_type_record(kind, "a", "经理", 出勤工时=8)
+    full = _work_type_record(kind, "b", "项目经理", 出勤工时="8.0")
+    other = _work_type_record(kind, "c", "助理")
+    plan = build_historical_output_plan({f"{kind}_records": [alias, full, other]})
+    assert [row.work_type for row in plan.facts] == ["项目助理"]
+    assert {row["record_id"] for row in plan.work_type_conflicts} == {"a", "b"}
+    assert plan.summary()["skipped_rows"]["total"] == 2
+    if kind == "internal":
+        assert plan.summary()["identities"]["internal_match_breakdown"] == {"ok_emp_no": 1}
+    write_historical_output_reports(plan, tmp_path)
+    with (tmp_path / "work_type_conflicts.csv").open(encoding="utf-8-sig") as f:
+        assert {row["record_id"] for row in csv.DictReader(f)} == {"a", "b"}
+    apply_historical_output_plan(plan, actor=output_env["admin"], idempotency_key="conflict")
+    assert ProjectOutputFact.objects.get().source_record_key == f"{kind}:c"
+
+    # Same identity and date with genuinely different quantities remains valid.
+    full["fields"]["产出量（实际）" if kind == "internal" else "产出量"] = 200
+    split = build_historical_output_plan({f"{kind}_records": [alias, full]})
+    assert [row.work_type for row in split.facts] == ["项目经理", "项目经理"]
+    assert not split.work_type_conflicts
+
+
+def test_historical_rename_rechecks_conflicts_at_write_and_partial_reimport(output_env):
+    actor = output_env["admin"]
+    alias = _work_type_record("internal", "a", "经理")
+    full = _work_type_record("internal", "b", "项目经理")
+    other = _work_type_record("internal", "c", "助理")
+    stale = build_historical_output_plan({"internal_records": [alias, other]})
+    initial = build_historical_output_plan({"internal_records": [full]})
+    apply_historical_output_plan(initial, actor=actor, idempotency_key="concurrent")
+    saved = ProjectOutputFact.objects.get()
+    result = apply_historical_output_plan(stale, actor=actor, idempotency_key="stale")["result"]
+    assert result["created_facts"] == 1
+    assert {row["record_id"] for row in result["work_type_conflicts"]} == {"a", "b"}
+    assert not ProjectOutputFact.objects.filter(source_record_key="internal:a").exists()
+
+    # Simulate an unresolved pre-upgrade pair. Importing just one side must not overwrite it.
+    old = ProjectOutputFact.objects.get(pk=saved.pk)
+    old.pk = None
+    old.source_record_key = "internal:a"
+    old.work_type = "经理"
+    old.raw_fields["工作类型"] = old.normalized_fields["工作类型"] = "经理"
+    old.save()
+    for index, records in enumerate(([alias], [full], [alias, full])):
+        plan = build_historical_output_plan({"internal_records": records})
+        assert not plan.facts
+        assert {row["record_id"] for row in plan.work_type_conflicts} == {"a", "b"}
+        result = apply_historical_output_plan(plan, actor=actor, idempotency_key=f"replay-{index}")[
+            "result"
+        ]
+        assert result["created_facts"] == result["updated_facts"] == 0
+    assert ProjectOutputFact.objects.count() == 3
+    assert ProjectOutputFact.objects.get(pk=old.pk).work_type == "经理"
+    assert ProjectOutputFact.objects.get(pk=saved.pk).last_job_id == saved.last_job_id
+
+
+def test_historical_conflicts_do_not_affect_unrelated_types_or_trial_counts(output_env):
+    project = output_env["trial_project"]
+    records = [
+        _work_type_record("internal", key, work, 项目编号=project.project_code)
+        for key, work in (
+            ("a", "经理"),
+            ("b", "项目经理"),
+            ("c", "标注"),
+            ("d", "标注"),
+            ("e", "高级项目助理"),
+        )
+    ]
+    plan = build_historical_output_plan({"internal_records": records})
+    assert [row.work_type for row in plan.facts] == ["标注", "标注", "高级项目助理"]
+    assert plan.summary()["trial_non_trial_rows_retained"] == {"internal": 3}

@@ -99,6 +99,7 @@ from .operating_sources import (
 )
 from .output_facts import (
     OutputJobStatus,
+    OutputWorkTypeCorrection,
     ProjectOutputDeletionLog,
     ProjectOutputError,
     ProjectOutputFact,
@@ -263,6 +264,7 @@ __all__ += [
     "OutputJobStatus",
     "ProjectOutputSyncJob",
     "ProjectOutputFact",
+    "OutputWorkTypeCorrection",
     "ProjectOutputRevision",
     "ProjectOutputError",
     "ProjectOutputDeletionLog",

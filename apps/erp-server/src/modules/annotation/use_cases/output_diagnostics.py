@@ -18,6 +18,7 @@ from .output_normalization import (
     work_type_text,
 )
 from .output_source_validation import OUTPUT_REQUIRED_COLUMNS, SOURCE_ERROR_MESSAGES
+from .output_work_types import WORK_TYPE_RENAMES
 
 ISSUES = {
     "invalid_date": ("date", "日期", "有效日期，如 2026-10-10", "修正日期格式后重新同步"),
@@ -116,6 +117,9 @@ def issue(code, raw, *, field=None, historical=False):
     )
     field = "" if historical else default_field if field is None else field
     value = raw.get(field) if field else None
+    if code == "invalid_work_type" and (full_name := WORK_TYPE_RENAMES.get(work_type_text(value))):
+        expected = full_name
+        advice = f"请在原表中改填「{full_name}」后重新同步"
     rendered = (
         "" if value is None else json.dumps(json_value(value), ensure_ascii=False, default=str)
     )
