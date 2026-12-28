@@ -933,10 +933,15 @@ def test_tc07_two_stage_signing_cross_page_seal_and_idempotent_archival(
     corp_actor = next(a for a in sent_payload["actors"] if a["actor"]["actorType"] == "corp")
     assert corp_actor["signConfigInfo"]["orderNo"] == 2
     assert corp_actor["signConfigInfo"]["freeLogin"] is True
-    cross_page_field = next(
-        f for f in corp_actor["signFields"] if f["fieldType"] == "corp_seal_cross_page"
-    )
+    doc_fields = sent_payload["docs"][0]["docFields"]
+    cross_page_field = next(f for f in doc_fields if f["fieldType"] == "corp_seal_cross_page")
     assert cross_page_field["position"]["positionPageNo"] == 1
+    assert any(
+        ref["fieldDocId"] == "1"
+        and ref["fieldId"] == cross_page_field["fieldId"]
+        and bool(ref.get("sealId"))
+        for ref in corp_actor["signFields"]
+    )
 
     # Case 3: Single-page PDF -> cross-page seal SKIPPED cleanly
     contract_1p = EmploymentContract.objects.create(
@@ -2491,3 +2496,197 @@ def test_c31_09_rollback_audit_actions_allowed_without_actor():
         action="part_time_exception.rolled_back",
         object_type="part_time_exception_request",
     ).exists()
+
+
+def test_c31_10_fadada_parse_keyword_positions_v51_singular_coordinate():
+    """C31-10: _parse_keyword_positions supports Fadada v5.1 singular `coordinate` dict
+    alongside legacy plural `coordinates`/`coordinateList` lists and flat coordinate keys.
+    """
+    from modules.integration.use_cases.fadada_word_pdf import _parse_keyword_positions
+
+    v51_resp = {
+        "positions": [
+            {
+                "keyword": "甲方（公章）：",
+                "positions": [
+                    {
+                        "positionPageNo": 2,
+                        "coordinate": {"positionX": "146.353", "positionY": "296.878"},
+                    }
+                ],
+            },
+            {
+                "keyword": "乙方（签字）：",
+                "positions": [
+                    {
+                        "positionPageNo": 2,
+                        "coordinate": {"positionX": "362.5", "positionY": "296.878"},
+                    }
+                ],
+            },
+            {
+                "keyword": "甲方签署日期：",
+                "positions": [
+                    {
+                        "pageNo": 2,
+                        "coordinate": {"x": 146.5, "y": 240.25},
+                    }
+                ],
+            },
+            {
+                "keyword": "乙方签署日期：",
+                "positions": [
+                    {
+                        "positionPageNo": 2,
+                        "coordinates": [{"positionX": "362.5", "positionY": "240.25"}],
+                    }
+                ],
+            },
+            {
+                "keyword": "兼容扁平坐标：",
+                "positions": [
+                    {"positionPageNo": 1, "positionX": "88.0", "positionY": "99.5"},
+                ],
+            },
+        ]
+    }
+
+    parsed = _parse_keyword_positions(v51_resp)
+    assert parsed["甲方（公章）："] == [{"pageNo": 2, "x": 146.353, "y": 296.878}]
+    assert parsed["乙方（签字）："] == [{"pageNo": 2, "x": 362.5, "y": 296.878}]
+    assert parsed["甲方签署日期："] == [{"pageNo": 2, "x": 146.5, "y": 240.25}]
+    assert parsed["乙方签署日期："] == [{"pageNo": 2, "x": 362.5, "y": 240.25}]
+    assert parsed["兼容扁平坐标："] == [{"pageNo": 1, "x": 88.0, "y": 99.5}]
+
+
+@pytest.mark.django_db
+def test_c31_10_fadada_create_payload_declares_doc_fields_and_actor_refs(loop_b_env):
+    """C31-10: Fadada v5.1 /sign-task/create must declare all controls in docs[0].docFields
+    and reference them from actors[].signFields via fieldDocId + fieldId (+ sealId for seals).
+    """
+    from modules.hr.use_cases.contract_batch_dispatch import _build_fadada_create_payload
+
+    company = loop_b_env["company"]
+    p1 = Person.objects.create(
+        employee_no="MCE-V51-001",
+        name="法大大实测员",
+        company=company,
+        organization=loop_b_env["dept"],
+        position=loop_b_env["pos"],
+    )
+    entity_cfg = loop_b_env["entity_cfg"]
+    version = loop_b_env["version"]
+    batch = ContractDispatchBatch.objects.create(
+        idempotency_key="idem-c31-10-v51",
+        entry_source="ONBOARDING_LIST",
+        selection_mode="RULE_MATCHED",
+        total_count=1,
+        queued_count=1,
+        created_by=loop_b_env["hr_user"],
+    )
+    contract = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        template_version=version,
+        dispatch_batch=batch,
+        details={
+            "source": "fadada_word_pdf",
+            "state": "launch_pending",
+            "person_id": p1.pk,
+            "company_id": company.pk,
+            "signing_entity_config_id": entity_cfg.pk,
+            "contract_type": "劳动合同",
+        },
+    )
+    item = ContractDispatchBatchItem.objects.create(
+        batch=batch,
+        person=p1,
+        scene="ONBOARDING",
+        company=company,
+        signing_entity_config_id=entity_cfg.pk,
+        template_version=version,
+        contract=contract,
+        resolved_fields={"员工姓名": p1.name, "手机号": "13800138001"},
+        item_status=ContractDispatchBatchItem.ItemStatus.QUEUED,
+    )
+    anchor_positions = {
+        "甲方（公章）：": [{"pageNo": 2, "x": 146.353, "y": 296.878}],
+        "乙方（签字）：": [{"pageNo": 2, "x": 362.5, "y": 296.878}],
+        "甲方签署日期：": [{"pageNo": 2, "x": 146.353, "y": 240.0}],
+        "乙方签署日期：": [{"pageNo": 2, "x": 362.5, "y": 240.0}],
+    }
+
+    # Multi-page PDF -> declares all 4 anchor controls + corp_seal_cross_page_1 in docs[0].docFields
+    payload_multi, cross_applied = _build_fadada_create_payload(
+        contract=contract,
+        item=item,
+        entity_cfg=entity_cfg,
+        version=version,
+        file_id="fdd_file_v51",
+        anchor_positions=anchor_positions,
+        page_count=2,
+        page_size=(595.0, 842.0),
+        launch_reference="launch-v51-multi",
+    )
+    assert cross_applied is True
+    doc = payload_multi["docs"][0]
+    assert doc["docId"] == "1"
+    doc_fields = doc["docFields"]
+    doc_fields_by_id = {f["fieldId"]: f for f in doc_fields}
+    assert set(doc_fields_by_id) == {
+        "person_sign_1",
+        "person_date_1",
+        "corp_seal_1",
+        "corp_date_1",
+        "corp_seal_cross_page_1",
+    }
+    for field_id, field_def in doc_fields_by_id.items():
+        assert field_def["fieldId"] == field_id
+        assert isinstance(field_def["fieldName"], str) and field_def["fieldName"].strip()
+        assert field_def["fieldType"]
+        assert "position" in field_def
+        assert "sealId" not in field_def
+        assert "fieldDocId" not in field_def
+
+    emp_actor = next(a for a in payload_multi["actors"] if a["actor"]["actorType"] == "person")
+    corp_actor = next(a for a in payload_multi["actors"] if a["actor"]["actorType"] == "corp")
+
+    assert emp_actor["signFields"] == [
+        {"fieldDocId": "1", "fieldId": "person_sign_1"},
+        {"fieldDocId": "1", "fieldId": "person_date_1"},
+    ]
+    assert corp_actor["signFields"] == [
+        {"fieldDocId": "1", "fieldId": "corp_seal_1", "sealId": entity_cfg.default_seal_id},
+        {"fieldDocId": "1", "fieldId": "corp_date_1"},
+        {
+            "fieldDocId": "1",
+            "fieldId": "corp_seal_cross_page_1",
+            "sealId": entity_cfg.cross_page_seal_id or entity_cfg.default_seal_id,
+        },
+    ]
+    # Every actor signField references a declared docField without duplicate position/fieldType
+    for actor in (emp_actor, corp_actor):
+        for ref in actor["signFields"]:
+            assert ref["fieldDocId"] == doc["docId"]
+            assert ref["fieldId"] in doc_fields_by_id
+            assert "position" not in ref
+            assert "fieldType" not in ref
+
+    # Single-page PDF -> cross-page seal omitted from both docFields and corp actor signFields
+    payload_1p, cross_applied_1p = _build_fadada_create_payload(
+        contract=contract,
+        item=item,
+        entity_cfg=entity_cfg,
+        version=version,
+        file_id="fdd_file_v51_1p",
+        anchor_positions=anchor_positions,
+        page_count=1,
+        page_size=(595.0, 842.0),
+        launch_reference="launch-v51-1p",
+    )
+    assert cross_applied_1p is False
+    doc_ids_1p = {f["fieldId"] for f in payload_1p["docs"][0]["docFields"]}
+    assert "corp_seal_cross_page_1" not in doc_ids_1p
+    assert doc_ids_1p == {"person_sign_1", "person_date_1", "corp_seal_1", "corp_date_1"}
+    corp_1p = next(a for a in payload_1p["actors"] if a["actor"]["actorType"] == "corp")
+    assert all(ref["fieldId"] != "corp_seal_cross_page_1" for ref in corp_1p["signFields"])

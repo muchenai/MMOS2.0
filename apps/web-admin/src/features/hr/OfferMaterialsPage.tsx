@@ -238,7 +238,7 @@ function MaterialReview({
       <ControlledSearchInput
         aria-label="搜索姓名、招聘编号、员工编号或 Offer 来源"
         placeholder="姓名、招聘编号、员工编号或 Offer 来源"
-        style={{ width: 296, maxWidth: "100%" }}
+        style={{ width: 340, maxWidth: "100%" }}
         value={search}
         onSearch={value => onChange({ page: 1, search: value })}
       />
