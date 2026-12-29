@@ -67,12 +67,22 @@ it('does not turn the selected department into a move when editing an unassigned
 it('requires confirmation and keeps the record when deletion is rejected', async () => {
   remove.mockResolvedValue(denied('仍有人员关联'));
   render(<AppProviders><StructureDeleteDialog {...callbacks} kind="department" id={2} name="开发部" version={3} /></AppProviders>);
+  expect(screen.getByText('即将删除部门“开发部”。')).toBeInTheDocument();
+  expect(screen.getByText(/删除后将从组织列表中移除，且不能恢复/)).toBeInTheDocument();
+  expect(screen.queryByText(/请改用「启停部门」/)).not.toBeInTheDocument();
   expect(remove).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
   await screen.findByText('仍有人员关联');
   expect(remove).toHaveBeenCalledWith('/api/v1/organization/structure/departments/{object_id}', { params: { path: { object_id: 2 } }, body: { expected_version: 3 } });
   expect(callbacks.onSaved).not.toHaveBeenCalled();
   await waitFor(() => expect(screen.getByText('确认删除').closest('button')).toBeDisabled());
+});
+
+it('points editors who can stop the record to the status action before deleting', () => {
+  render(<AppProviders><StructureDeleteDialog {...callbacks} kind="position" id={5} name="工程师" version={1} canSetStatus /></AppProviders>);
+  expect(screen.getByText('即将删除职位“工程师”。')).toBeInTheDocument();
+  expect(screen.getByText(/删除后将从组织列表中移除，且不能恢复.*只是暂停使用，请改用「启停职位」/)).toBeInTheDocument();
+  expect(remove).not.toHaveBeenCalled();
 });
 
 it('blocks initialization when an old same-name department needs review', async () => {
