@@ -2110,6 +2110,13 @@ def _serialize_batch_summary(
     names: dict[int, str],
     signed_counts: dict[int, int],
 ) -> dict[str, Any]:
+    scope_summary = batch.confirmed_scope_summary or {}
+    if batch.created_by_id:
+        created_by_name = names.get(batch.created_by_id, "—")
+    elif scope_summary.get("auto_dispatched"):
+        created_by_name = "系统自动发送"
+    else:
+        created_by_name = "—"
     return {
         "id": batch.pk,
         "idempotency_key": batch.idempotency_key,
@@ -2119,7 +2126,7 @@ def _serialize_batch_summary(
         "default_template_name": batch.default_template.name if batch.default_template_id else "",
         "sample_person_id": batch.sample_person_id,
         "preview_fingerprint": batch.preview_fingerprint,
-        "confirmed_scope_summary": batch.confirmed_scope_summary or {},
+        "confirmed_scope_summary": scope_summary,
         "total_count": batch.total_count,
         "queued_count": batch.queued_count,
         "dispatched_count": batch.dispatched_count,
@@ -2127,7 +2134,7 @@ def _serialize_batch_summary(
         "needs_review_count": batch.needs_review_count,
         "skipped_count": batch.skipped_count,
         "signed_count": signed_counts.get(batch.pk, 0),
-        "created_by_name": names.get(batch.created_by_id, "—") if batch.created_by_id else "—",
+        "created_by_name": created_by_name,
         "created_at": batch.created_at,
         "updated_at": batch.updated_at,
     }
@@ -4242,7 +4249,8 @@ def queue_auto_dispatch_word_pdf_contracts() -> int:
             .select_related("person")
             .order_by("pk")
         )
-        for ob in ob_qs.iterator(chunk_size=100):
+        ob_candidates = list(ob_qs[: FOLLOWUP_BATCH_SIZE * 4])
+        for ob in ob_candidates:
             if queued >= FOLLOWUP_BATCH_SIZE:
                 break
             if not _onboarding_is_auto_dispatch_eligible(ob):
@@ -4274,7 +4282,8 @@ def queue_auto_dispatch_word_pdf_contracts() -> int:
             .filter(~Exists(prior_rn_items))
             .order_by("pk")
         )
-        for rn in rn_qs.iterator(chunk_size=100):
+        rn_candidates = list(rn_qs[: FOLLOWUP_BATCH_SIZE * 4])
+        for rn in rn_candidates:
             if queued >= FOLLOWUP_BATCH_SIZE:
                 break
             if not _renewal_is_auto_dispatch_eligible(rn):

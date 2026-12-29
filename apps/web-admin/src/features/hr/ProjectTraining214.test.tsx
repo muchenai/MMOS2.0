@@ -277,6 +277,7 @@ it.each([false, true])(
 );
 
 it("renders configured project training days in pre-checkout preview and saves policy in settings", async () => {
+  const onOpenCheckouts = vi.fn();
   page(
     <ProjectTrainingPanel
       row={{
@@ -287,9 +288,15 @@ it("renders configured project training days in pre-checkout preview and saves p
         onboarding_id: null,
       }}
       saved={vi.fn()}
+      onOpenCheckouts={onOpenCheckouts}
     />,
   );
   expect(screen.getByText(/当前 5 个工作日/)).toBeVisible();
+  expect(
+    screen.getByText(/若新人已扫码仍显示待签退，请前往「签退记录与核对」手动关联/),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "前往核对签退" }));
+  expect(onOpenCheckouts).toHaveBeenCalledOnce();
   expect(screen.getByText("第五天")).toBeVisible();
 
   get.mockResolvedValue(

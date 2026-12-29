@@ -85,12 +85,13 @@ export const projectTrainingApi = {
     result(
       erpApi.GET("/api/v1/hr/candidate-arrivals", { params: { query }, signal }),
     ),
-  checkouts: (query: TrainingCheckoutQuery, signal: AbortSignal) =>
+  checkouts: (query: TrainingCheckoutQuery, signal: AbortSignal, refreshOnDenied = true) =>
     result(
       erpApi.GET("/api/v1/hr/training-checkouts", {
         params: { query: { page: 1, page_size: 20, ...query } },
         signal,
       }),
+      refreshOnDenied,
     ),
   resolve: (checkout_id: string, body: components["schemas"]["CheckoutResolveInput"]) =>
     result(

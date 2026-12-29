@@ -3039,7 +3039,14 @@ def test_auto_dispatch_word_pdf_contracts_scheduler_full_lifecycle(
     assert ContractDispatchBatchItem.objects.filter(onboarding_id=onb_nr.pk).count() == 1
 
     # Real actor=None BusinessOperation audit records exist for both auto-dispatched batches
+    hr_user = loop_b_env["hr_user"]
+    batch_list = hr_services.list_contract_batches(hr_user, offset=0, limit=50)
+    by_batch_id = {b["id"]: b for b in batch_list["items"]}
+    assert by_batch_id[prior_fail_batch.pk]["created_by_name"] == "—"
     for it in auto_items:
+        assert by_batch_id[it.batch_id]["created_by_name"] == "系统自动发送"
+        detail = hr_services.get_contract_batch_detail(hr_user, it.batch_id)
+        assert detail["created_by_name"] == "系统自动发送"
         assert BusinessOperation.objects.filter(
             actor__isnull=True,
             action="contract_batch.auto_dispatched",
@@ -3177,17 +3184,21 @@ def test_auto_dispatch_word_pdf_contracts_scheduler_full_lifecycle(
         },
     )
 
+    from modules.hr.tasks import queue_direct_contract_followups_task
+
     settings.FADADA_ONBOARDING_PROVIDER_FACTORY = ""
     monkeypatch.setattr(hr_services, "queue_word_pdf_contract_followups", lambda: 0)
     with django_capture_on_commit_callbacks(execute=True):
-        queued_via_followup = hr_services.queue_direct_contract_followups()
-    assert queued_via_followup == 1
+        queued_via_task = queue_direct_contract_followups_task()
+    assert queued_via_task == 1
     assert not ContractDispatchBatchItem.objects.filter(onboarding_id=onb_rn.pk).exists()
     rn_item = ContractDispatchBatchItem.objects.filter(renewal_id=rn.pk).first()
     assert rn_item is not None
     assert rn_item.pk in enqueued_items
     assert rn_item.matched_rule_id == rule_rn.pk
     assert rn_item.item_status == ContractDispatchBatchItem.ItemStatus.QUEUED
+    rn_detail = hr_services.get_contract_batch_detail(hr_user, rn_item.batch_id)
+    assert rn_detail["created_by_name"] == "系统自动发送"
     rn.refresh_from_db()
     assert rn.details["stage"] == "签署中"
     assert BusinessOperation.objects.filter(
@@ -3197,5 +3208,5 @@ def test_auto_dispatch_word_pdf_contracts_scheduler_full_lifecycle(
         object_id=str(rn_item.batch_id),
     ).exists()
 
-    # Second call through queue_direct_contract_followups -> 0
-    assert hr_services.queue_direct_contract_followups() == 0
+    # Second call through queue_direct_contract_followups_task -> 0
+    assert queue_direct_contract_followups_task() == 0

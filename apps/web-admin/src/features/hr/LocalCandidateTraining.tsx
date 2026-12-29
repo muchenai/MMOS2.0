@@ -60,15 +60,25 @@ function InfoItem({ label, value }: { label: string; value: string }) {
   </div>;
 }
 
-export function CandidateTrainingPanel({ row, busy, setBusy, loading = false, saved, navigate }: {
+export function CandidateTrainingPanel({ row, busy, setBusy, loading = false, saved, onOpenCheckouts, navigate }: {
   row: TrainingRecord;
   busy: boolean;
   setBusy: (value: boolean) => void;
   loading?: boolean;
   saved: () => void;
+  onOpenCheckouts?: () => void;
   navigate?: (path: string) => void;
 }) {
-  if (row.training_flow === "project_v1") return <ProjectTrainingPanel row={{ ...row, project_training: row.project_training ?? null }} saved={saved} navigate={navigate} />;
+  if (row.training_flow === "project_v1") {
+    return (
+      <ProjectTrainingPanel
+        row={{ ...row, project_training: row.project_training ?? null }}
+        saved={saved}
+        onOpenCheckouts={onOpenCheckouts}
+        navigate={navigate}
+      />
+    );
+  }
   return <LegacyCandidateTrainingPanel row={row} busy={busy} setBusy={setBusy} loading={loading} saved={saved} navigate={navigate} />;
 }
 
