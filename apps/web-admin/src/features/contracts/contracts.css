@@ -1,4 +1,32 @@
-.contracts .contract-name { white-space: normal; height: auto; text-align: left; font-weight: 600; padding: 0; }
+.contracts .contract-name {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  font-weight: 600;
+  line-height: inherit;
+}
+.contracts .contract-name > span,
+.contracts .contract-name .contract-name-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contracts .contracts-table .ant-table-thead > tr > th,
+.contracts .contracts-table .contract-col-nowrap {
+  white-space: nowrap;
+}
+.contracts .contracts-table .contract-ellipsis-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .contracts .commercial-toolbar > .ant-input,
 .contracts .commercial-toolbar > .ant-input-affix-wrapper { width: min(220px, 100%); }
 .contracts .commercial-toolbar > .ant-select { width: min(180px, 100%); }

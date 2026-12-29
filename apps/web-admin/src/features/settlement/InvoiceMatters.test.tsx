@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
@@ -152,4 +152,44 @@ it("restores saved invoice tab on bare breadcrumb return and lets explicit URL o
   );
   expect(await screen.findByRole("tab", { name: "开票申请" })).toHaveAttribute("aria-selected", "true");
   await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ status: "PENDING" }));
+});
+
+it("formats invoice matter and invoice record amounts with thousand separators and two decimals (UI-C08)", async () => {
+  const largeMatters = [
+    { ...rows[0], total_amount: "60000.00" },
+    { ...rows[1], total_amount: "17280.00" },
+    { ...rows[2], total_amount: null },
+  ];
+  const largeInvoices = [
+    { id: 31, project_name: "发票项目甲", invoice_no: "INV-001", issued_on: "2026-12-01", amount: "60000.00", status: "ISSUED", version: 1, can_reverse: false, field_access: access },
+    { id: 32, project_name: "发票项目乙", invoice_no: "INV-002", issued_on: "2026-12-02", amount: "17280.00", status: "ISSUED", version: 1, can_reverse: false, field_access: access },
+    { id: 33, project_name: "隐藏金额项目", invoice_no: "INV-003", issued_on: "2026-12-03", amount: "99999.00", status: "ISSUED", version: 1, can_reverse: false, field_access: { ...access, amount: { read: "hidden", editable: false, exportable: false } } },
+  ];
+  get.mockImplementation((path: string) => {
+    if (path.endsWith("/invoice-matters")) {
+      return Promise.resolve({ data: { count: largeMatters.length, items: largeMatters, field_access: access }, response: new Response() });
+    }
+    if (path.endsWith("/settlement/invoices")) {
+      return Promise.resolve({ data: { count: largeInvoices.length, items: largeInvoices, field_access: access }, response: new Response() });
+    }
+    return Promise.resolve({ data: { pending_amount: "338273.00", month_issued_amount: "17280.00", month_reversed_amount: "0.00", partial: false }, response: new Response() });
+  });
+
+  render(<AppProviders><InvoiceLedger canManage={false} capabilities={caps} /></AppProviders>);
+  const mattersTable = await screen.findByRole("table");
+  expect(await within(mattersTable).findByText("60,000.00")).toBeVisible();
+  expect(within(mattersTable).getByText("17,280.00")).toBeVisible();
+  expect(within(mattersTable).queryByText("60000.00")).not.toBeInTheDocument();
+  expect(within(mattersTable).queryByText("17280.00")).not.toBeInTheDocument();
+  expect(within(mattersTable).getByText("无权查看")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("tab", { name: "发票" }));
+  expect(await screen.findByText("INV-001")).toBeVisible();
+  const invoicesTable = screen.getByRole("table");
+  expect(within(invoicesTable).getByText("60,000.00")).toBeVisible();
+  expect(within(invoicesTable).getByText("17,280.00")).toBeVisible();
+  expect(within(invoicesTable).queryByText("60000.00")).not.toBeInTheDocument();
+  expect(within(invoicesTable).queryByText("17280.00")).not.toBeInTheDocument();
+  expect(within(invoicesTable).queryByText("99,999.00")).not.toBeInTheDocument();
+  expect(within(invoicesTable).getByText("无权限")).toBeVisible();
 });

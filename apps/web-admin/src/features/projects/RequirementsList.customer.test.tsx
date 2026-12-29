@@ -22,3 +22,37 @@ it("shows the customer name above its business code, never the database ID", asy
   fireEvent.click(name);
   expect(navigate).toHaveBeenCalledExactlyOnceWith("/requirements/12");
 });
+
+it("widens the customer column and renders long customer names with single-line ellipsis and hover tooltip (UI-C03)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { resolve } = await import("node:path");
+  const css = readFileSync(resolve(import.meta.dirname, "../../../../../packages/ui/src/pages/commercial.css"), "utf8");
+  expect(css).toMatch(/\.requirement-customer-name\s*\{[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap/);
+
+  const longCustomer = "MMOS1021测试-非签单确认";
+  get.mockResolvedValue({
+    response: new Response(),
+    data: {
+      count: 1,
+      items: [{
+        id: 13,
+        requirement_code: "REQ-13",
+        name: "长客户需求",
+        customer_id: 22,
+        customer_name: longCustomer,
+        customer_code: "KH000013",
+        business_type: "标注",
+        confidentiality_level: "",
+        status: "DRAFT",
+        version: 1,
+      }],
+    },
+  });
+  const { container } = render(<RequirementsList navigate={vi.fn()} />);
+  const name = await screen.findByText(longCustomer);
+  expect(name).toHaveClass("requirement-customer-name");
+  const cols = Array.from(container.querySelectorAll("colgroup col"));
+  expect(cols.some(col => (col as HTMLElement).style.width === "240px")).toBe(true);
+  fireEvent.mouseOver(name);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(longCustomer);
+});

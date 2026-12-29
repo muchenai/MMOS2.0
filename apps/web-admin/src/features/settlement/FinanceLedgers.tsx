@@ -23,6 +23,7 @@ import { billingRequestIdFromLocation } from "./billingLocation";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { financePageFromParams, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
+import { formatAmount } from "../../shared/presentation/formatAmount";
 import "./financeLedgers.css";
 
 function LedgerFrame({ title, tabs, activeKey, onTabChange, render }: {
@@ -258,7 +259,7 @@ function InvoiceRecords({ capabilities, projectId, returnBasePath, onChanged, on
     : <FilterPanel>{filter.controls}</FilterPanel>;
   const content = <>{ledgerSlot(filterTarget, filterBar)}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><InvoiceTable<Invoice> sticky={sticky} onRow={row => clickableRow(() => openLedger("invoices", row.id, projectId, navigate, returnBasePath))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 960 }} columns={[
-      { title: "项目", dataIndex: "project_name" }, { title: "发票号码", dataIndex: "invoice_no" }, { title: "开票日期", dataIndex: "issued_on" }, { title: "金额（元）", dataIndex: "amount", align: "right" }, { title: "状态", dataIndex: "status", render: status },
+      { title: "项目", dataIndex: "project_name" }, { title: "发票号码", dataIndex: "invoice_no" }, { title: "开票日期", dataIndex: "issued_on" }, { title: "金额（元）", dataIndex: "amount", align: "right", render: (value: unknown) => formatAmount(value) }, { title: "状态", dataIndex: "status", render: status },
       { title: "操作", fixed: "right", width: 180, render: (_, row) => <Space><Button type="link" onClick={() => openLedger("invoices", row.id, projectId, navigate, returnBasePath)}>查看详情</Button>{!projectId && financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed={financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse)} id={row.id} version={row.version} facts={invoiceReversalFacts(row)} onChanged={changed} onDenied={deny} />}</Space> },
     ]} />
       {ledgerSlot(pager, <><Pagination size={projectId === undefined ? "small" : "medium"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />{projectId === undefined && <span className="erp-scroll-list-total">共 {state.data.count} 条</span>}</>)}</>}
