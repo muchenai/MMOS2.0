@@ -415,3 +415,115 @@ class PersonScenarioContractListOut(Schema):
     person_id: int
     total: int
     items: list[PersonScenarioContractItemOut] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# 6. 跨公司换签双文书（批量）与社保专项确认书（批量）
+# ---------------------------------------------------------------------------
+
+
+class CrossCompanyResignPersonOverrideIn(Schema):
+    original_contract_id: int | None = Field(default=None, gt=0)
+    termination_field_overrides: dict[str, str] = Field(default_factory=dict)
+    new_contract_field_overrides: dict[str, str] = Field(default_factory=dict)
+
+
+class CrossCompanyResignBatchPreflightIn(Schema):
+    person_ids: list[int] = Field(min_length=1, max_length=100)
+    source_company_id: int | None = Field(default=None, gt=0)
+    new_company_id: int = Field(gt=0)
+    new_starts_on: date
+    termination_template_id: int = Field(gt=0)
+    new_contract_template_id: int = Field(gt=0)
+    shared_termination_overrides: dict[str, str] = Field(default_factory=dict)
+    shared_new_contract_overrides: dict[str, str] = Field(default_factory=dict)
+    per_person_overrides: dict[str, CrossCompanyResignPersonOverrideIn] = Field(
+        default_factory=dict
+    )
+
+
+class CrossCompanyResignBatchPreflightItemOut(Schema):
+    person_id: int
+    person_name: str = ""
+    employee_no: str = ""
+    ok: bool
+    original_contract_id: int | None = None
+    original_contract_label: str = ""
+    available_main_contracts: list[PersonScenarioContractItemOut] = Field(default_factory=list)
+    termination_company_id: int | None = None
+    termination_company_name: str = ""
+    new_company_id: int | None = None
+    new_company_name: str = ""
+    blockers: list[str] = Field(default_factory=list)
+    termination_document: CrossCompanyResignDocumentPlanOut | None = None
+    new_contract_document: CrossCompanyResignDocumentPlanOut | None = None
+
+
+class CrossCompanyResignBatchPreflightOut(Schema):
+    total_count: int
+    sendable_count: int
+    blocked_count: int
+    items: list[CrossCompanyResignBatchPreflightItemOut] = Field(default_factory=list)
+
+
+class CrossCompanyResignBatchDispatchIn(CrossCompanyResignBatchPreflightIn):
+    idempotency_key: str = Field(..., min_length=1, max_length=128)
+    skip_blocked: bool = False
+
+
+class CrossCompanyResignBatchResultOut(Schema):
+    person_id: int
+    person_name: str = ""
+    employee_no: str = ""
+    cross_company_resign_group_id: str
+    batch_id: int
+    termination_contract_id: int
+    new_contract_id: int
+    replayed: bool = False
+
+
+class CrossCompanyResignBatchSkippedOut(Schema):
+    person_id: int
+    person_name: str = ""
+    employee_no: str = ""
+    reason: str = ""
+
+
+class CrossCompanyResignBatchDispatchOut(Schema):
+    total_count: int
+    dispatched_count: int
+    skipped_count: int
+    failed_count: int
+    results: list[CrossCompanyResignBatchResultOut] = Field(default_factory=list)
+    skipped_items: list[CrossCompanyResignBatchSkippedOut] = Field(default_factory=list)
+
+
+class SocialSecurityConfirmationBatchCreateIn(Schema):
+    person_ids: list[int] = Field(min_length=1, max_length=100)
+    company_id: int | None = None
+    labor_relation_stage: Literal["PLANNED", "ESTABLISHED"]
+    reason_code: Literal[
+        "PRIOR_EMPLOYER_NOT_STOPPED",
+        "FLEXIBLE_EMPLOYMENT_TRANSITION",
+        "CROSS_REGION_TRANSFER",
+        "OTHER",
+    ]
+    other_reason_detail: str = Field(default="", max_length=500)
+    material_deadline: date
+    template_id: int | None = None
+    note: str = Field(default="", max_length=500)
+
+
+class SocialSecurityConfirmationBatchFailedItemOut(Schema):
+    person_id: int
+    person_name: str = ""
+    employee_no: str = ""
+    error_message: str = ""
+
+
+class SocialSecurityConfirmationBatchCreateOut(Schema):
+    total_count: int
+    succeeded_count: int
+    failed_count: int
+    succeeded_items: list[SocialSecurityConfirmationOut] = Field(default_factory=list)
+    failed_items: list[SocialSecurityConfirmationBatchFailedItemOut] = Field(default_factory=list)

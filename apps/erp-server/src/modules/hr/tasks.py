@@ -48,9 +48,14 @@ def process_direct_onboarding_contract_task(onboarding_id, *, followup_only=Fals
 
 @shared_task(ignore_result=True)
 def queue_direct_contract_followups_task():
-    from .services import queue_direct_contract_followups
+    from .services import (
+        queue_auto_dispatch_word_pdf_contracts,
+        queue_direct_contract_followups,
+    )
 
-    return queue_direct_contract_followups()
+    queued = queue_direct_contract_followups()
+    auto_queued = queue_auto_dispatch_word_pdf_contracts()
+    return queued + auto_queued
 
 
 @shared_task(ignore_result=True)

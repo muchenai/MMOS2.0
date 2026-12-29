@@ -7506,6 +7506,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/contract-scenarios/cross-company-resign/batch-dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dispatch Cross Company Resign Batch */
+        post: operations["dispatchCrossCompanyResignBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-scenarios/cross-company-resign/batch-preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preflight Cross Company Resign Batch */
+        post: operations["preflightCrossCompanyResignBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/contract-scenarios/cross-company-resign/dispatch": {
         parameters: {
             query?: never;
@@ -7723,6 +7757,23 @@ export interface paths {
         put?: never;
         /** Create Social Security Confirmation */
         post: operations["createSocialSecurityConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-scenarios/social-security-confirmations/batch-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch Create Social Security Confirmations */
+        post: operations["batchCreateSocialSecurityConfirmations"];
         delete?: never;
         options?: never;
         head?: never;
@@ -28180,6 +28231,191 @@ export interface components {
             /** Version */
             version: string | null;
         };
+        /** CrossCompanyResignBatchDispatchIn */
+        CrossCompanyResignBatchDispatchIn: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** New Company Id */
+            new_company_id: number;
+            /** New Contract Template Id */
+            new_contract_template_id: number;
+            /**
+             * New Starts On
+             * Format: date
+             */
+            new_starts_on: string;
+            /** Per Person Overrides */
+            per_person_overrides?: {
+                [key: string]: components["schemas"]["CrossCompanyResignPersonOverrideIn"];
+            };
+            /** Person Ids */
+            person_ids: number[];
+            /** Shared New Contract Overrides */
+            shared_new_contract_overrides?: {
+                [key: string]: string;
+            };
+            /** Shared Termination Overrides */
+            shared_termination_overrides?: {
+                [key: string]: string;
+            };
+            /**
+             * Skip Blocked
+             * @default false
+             */
+            skip_blocked: boolean;
+            /** Source Company Id */
+            source_company_id?: number | null;
+            /** Termination Template Id */
+            termination_template_id: number;
+        };
+        /** CrossCompanyResignBatchDispatchOut */
+        CrossCompanyResignBatchDispatchOut: {
+            /** Dispatched Count */
+            dispatched_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Results */
+            results?: components["schemas"]["CrossCompanyResignBatchResultOut"][];
+            /** Skipped Count */
+            skipped_count: number;
+            /** Skipped Items */
+            skipped_items?: components["schemas"]["CrossCompanyResignBatchSkippedOut"][];
+            /** Total Count */
+            total_count: number;
+        };
+        /** CrossCompanyResignBatchPreflightIn */
+        CrossCompanyResignBatchPreflightIn: {
+            /** New Company Id */
+            new_company_id: number;
+            /** New Contract Template Id */
+            new_contract_template_id: number;
+            /**
+             * New Starts On
+             * Format: date
+             */
+            new_starts_on: string;
+            /** Per Person Overrides */
+            per_person_overrides?: {
+                [key: string]: components["schemas"]["CrossCompanyResignPersonOverrideIn"];
+            };
+            /** Person Ids */
+            person_ids: number[];
+            /** Shared New Contract Overrides */
+            shared_new_contract_overrides?: {
+                [key: string]: string;
+            };
+            /** Shared Termination Overrides */
+            shared_termination_overrides?: {
+                [key: string]: string;
+            };
+            /** Source Company Id */
+            source_company_id?: number | null;
+            /** Termination Template Id */
+            termination_template_id: number;
+        };
+        /** CrossCompanyResignBatchPreflightItemOut */
+        CrossCompanyResignBatchPreflightItemOut: {
+            /** Available Main Contracts */
+            available_main_contracts?: components["schemas"]["PersonScenarioContractItemOut"][];
+            /** Blockers */
+            blockers?: string[];
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
+            /** New Company Id */
+            new_company_id?: number | null;
+            /**
+             * New Company Name
+             * @default
+             */
+            new_company_name: string;
+            new_contract_document?: components["schemas"]["CrossCompanyResignDocumentPlanOut"] | null;
+            /** Ok */
+            ok: boolean;
+            /** Original Contract Id */
+            original_contract_id?: number | null;
+            /**
+             * Original Contract Label
+             * @default
+             */
+            original_contract_label: string;
+            /** Person Id */
+            person_id: number;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
+            /** Termination Company Id */
+            termination_company_id?: number | null;
+            /**
+             * Termination Company Name
+             * @default
+             */
+            termination_company_name: string;
+            termination_document?: components["schemas"]["CrossCompanyResignDocumentPlanOut"] | null;
+        };
+        /** CrossCompanyResignBatchPreflightOut */
+        CrossCompanyResignBatchPreflightOut: {
+            /** Blocked Count */
+            blocked_count: number;
+            /** Items */
+            items?: components["schemas"]["CrossCompanyResignBatchPreflightItemOut"][];
+            /** Sendable Count */
+            sendable_count: number;
+            /** Total Count */
+            total_count: number;
+        };
+        /** CrossCompanyResignBatchResultOut */
+        CrossCompanyResignBatchResultOut: {
+            /** Batch Id */
+            batch_id: number;
+            /** Cross Company Resign Group Id */
+            cross_company_resign_group_id: string;
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
+            /** New Contract Id */
+            new_contract_id: number;
+            /** Person Id */
+            person_id: number;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
+            /** Termination Contract Id */
+            termination_contract_id: number;
+        };
+        /** CrossCompanyResignBatchSkippedOut */
+        CrossCompanyResignBatchSkippedOut: {
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
+            /** Person Id */
+            person_id: number;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
         /** CrossCompanyResignDispatchIn */
         CrossCompanyResignDispatchIn: {
             /** Field Overrides */
@@ -28287,6 +28523,19 @@ export interface components {
             template_version_id?: number | null;
             /** Template Version No */
             template_version_no?: number | null;
+        };
+        /** CrossCompanyResignPersonOverrideIn */
+        CrossCompanyResignPersonOverrideIn: {
+            /** New Contract Field Overrides */
+            new_contract_field_overrides?: {
+                [key: string]: string;
+            };
+            /** Original Contract Id */
+            original_contract_id?: number | null;
+            /** Termination Field Overrides */
+            termination_field_overrides?: {
+                [key: string]: string;
+            };
         };
         /** CrossCompanyResignPreflightIn */
         CrossCompanyResignPreflightIn: {
@@ -49431,6 +49680,73 @@ export interface components {
             can_manage: boolean;
             /** Can View */
             can_view: boolean;
+        };
+        /** SocialSecurityConfirmationBatchCreateIn */
+        SocialSecurityConfirmationBatchCreateIn: {
+            /** Company Id */
+            company_id?: number | null;
+            /**
+             * Labor Relation Stage
+             * @enum {string}
+             */
+            labor_relation_stage: "PLANNED" | "ESTABLISHED";
+            /**
+             * Material Deadline
+             * Format: date
+             */
+            material_deadline: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Other Reason Detail
+             * @default
+             */
+            other_reason_detail: string;
+            /** Person Ids */
+            person_ids: number[];
+            /**
+             * Reason Code
+             * @enum {string}
+             */
+            reason_code: "PRIOR_EMPLOYER_NOT_STOPPED" | "FLEXIBLE_EMPLOYMENT_TRANSITION" | "CROSS_REGION_TRANSFER" | "OTHER";
+            /** Template Id */
+            template_id?: number | null;
+        };
+        /** SocialSecurityConfirmationBatchCreateOut */
+        SocialSecurityConfirmationBatchCreateOut: {
+            /** Failed Count */
+            failed_count: number;
+            /** Failed Items */
+            failed_items?: components["schemas"]["SocialSecurityConfirmationBatchFailedItemOut"][];
+            /** Succeeded Count */
+            succeeded_count: number;
+            /** Succeeded Items */
+            succeeded_items?: components["schemas"]["SocialSecurityConfirmationOut"][];
+            /** Total Count */
+            total_count: number;
+        };
+        /** SocialSecurityConfirmationBatchFailedItemOut */
+        SocialSecurityConfirmationBatchFailedItemOut: {
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
+            /** Person Id */
+            person_id: number;
+            /**
+             * Person Name
+             * @default
+             */
+            person_name: string;
         };
         /** SocialSecurityConfirmationCreateIn */
         SocialSecurityConfirmationCreateIn: {
@@ -87004,6 +87320,144 @@ export interface operations {
             };
         };
     };
+    dispatchCrossCompanyResignBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrossCompanyResignBatchDispatchIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossCompanyResignBatchDispatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    preflightCrossCompanyResignBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrossCompanyResignBatchPreflightIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossCompanyResignBatchPreflightOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     dispatchCrossCompanyResign: {
         parameters: {
             query?: never;
@@ -87990,6 +88444,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SocialSecurityConfirmationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    batchCreateSocialSecurityConfirmations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialSecurityConfirmationBatchCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialSecurityConfirmationBatchCreateOut"];
                 };
             };
             /** @description Unauthorized */

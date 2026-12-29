@@ -39,7 +39,7 @@ const SCENE_LABELS: Record<string, string> = {
 
 const TRIGGER_LABELS: Record<string, { label: string; color: string }> = {
   MANUAL_CONFIRM: { label: '人工预览确认发送', color: 'blue' },
-  AUTO_DISPATCH: { label: '自动发送（仅实习生）', color: 'purple' },
+  AUTO_DISPATCH: { label: '自动发送（入职/续签）', color: 'purple' },
 };
 
 const PAY_UNIT_OPTIONS = [
@@ -49,7 +49,7 @@ const PAY_UNIT_OPTIONS = [
   { value: 'HOURLY', label: '时薪' },
 ];
 
-const INTERN_EMPLOYMENT_TYPES = new Set(['STUDENT_INTERN', 'FORMER_INTERN', 'INTERN']);
+const AUTO_DISPATCH_EMPLOYMENT_TYPES = new Set(['FULL_TIME', 'STUDENT_INTERN', 'FORMER_INTERN']);
 
 export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) {
   const [sceneFilter, setSceneFilter] = useState<string | undefined>();
@@ -87,7 +87,7 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
     (watchedScene === 'ONBOARDING' || watchedScene === 'RENEWAL') &&
     Array.isArray(watchedEmploymentTypes) &&
     watchedEmploymentTypes.length > 0 &&
-    watchedEmploymentTypes.every(t => INTERN_EMPLOYMENT_TYPES.has(t));
+    watchedEmploymentTypes.every(t => AUTO_DISPATCH_EMPLOYMENT_TYPES.has(t));
 
   useEffect(() => {
     if (editOpen && !canAutoDispatch && watchedTriggerMode === 'AUTO_DISPATCH') {
@@ -482,8 +482,8 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
               rules={[{ required: true }]}
               extra={
                 canAutoDispatch
-                  ? '当前为实习生入职/续签规则，可选择自动发送或人工预览确认。'
-                  : '仅当场景为「入职/续签」且用工类型全部限定为实习生时才可选自动发送，其余场景固定人工预览确认。'
+                  ? '当前为全职/实习生入职或续签规则，可选择自动发送或人工预览确认。'
+                  : '仅当场景为「入职/续签」且用工类型限定为全职、在校实习生或往届实习生时才可选自动发送，其余场景固定人工预览确认。'
               }
             >
               <Select
@@ -492,7 +492,7 @@ export function ContractDispatchRulesTab({ canManage }: { canManage: boolean }) 
                   { value: 'MANUAL_CONFIRM', label: '人工预览确认发送（推荐）' },
                   {
                     value: 'AUTO_DISPATCH',
-                    label: '自动发送（仅允许实习生入职/续签）',
+                    label: '自动发送（入职/续签）',
                     disabled: !canAutoDispatch,
                   },
                 ]}

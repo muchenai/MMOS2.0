@@ -735,104 +735,133 @@ describe('Wave 2 P1 + P2 contract & certificate fixes', () => {
       items: [],
     });
     const preflightSpy = vi
-      .spyOn(contractScenariosApi, 'preflightCrossCompanyResign')
+      .spyOn(contractScenariosApi, 'preflightCrossCompanyResignBatch')
       .mockResolvedValueOnce({
-        ok: false,
-        person_id: 101,
-        person_name: '张换签',
-        employee_no: 'MCE1001',
-        original_contract_id: 501,
-        new_starts_on: '2027-01-01',
-        termination_company_id: 1,
-        termination_company_name: '公司A',
-        new_company_id: 2,
-        new_company_name: '公司B',
-        blockers: ['缺少必填字段：解除原因'],
-        termination_document: {
-          doc_role: 'TERMINATION',
-          contract_category: 'TERMINATION',
-          company_id: 1,
-          company_name: '公司A',
-          signing_entity_config_id: 1,
-          template_id: 11,
-          template_name: '解除协议模板',
-          template_version_id: 111,
-          template_version_no: 1,
-          contract_type: '解除协议',
-          blocked: true,
-          blockers: ['缺少必填字段：解除原因'],
-          missing_fields: ['解除原因'],
-          resolved_fields: {},
-        },
-        new_contract_document: {
-          doc_role: 'NEW_CONTRACT',
-          contract_category: 'MAIN',
-          company_id: 2,
-          company_name: '公司B',
-          signing_entity_config_id: 2,
-          template_id: 12,
-          template_name: '新劳动合同模板',
-          template_version_id: 121,
-          template_version_no: 1,
-          contract_type: '劳动合同',
-          blocked: false,
-          blockers: [],
-          missing_fields: [],
-          resolved_fields: {},
-        },
+        total_count: 1,
+        sendable_count: 0,
+        blocked_count: 1,
+        items: [
+          {
+            person_id: 101,
+            person_name: '张换签',
+            employee_no: 'MCE1001',
+            ok: false,
+            original_contract_id: 501,
+            original_contract_label: '全职劳动合同｜主合同｜公司A｜2025-01-01 ~ 2028-01-01｜已归档',
+            available_main_contracts: [
+              {
+                id: 501,
+                contract_type: '全职劳动合同',
+                contract_category: 'MAIN',
+                contract_category_label: '主合同',
+                company_id: 1,
+                company_name: '公司A',
+                starts_on: '2025-01-01',
+                ends_on: '2028-01-01',
+                state: 'archived',
+                state_label: '已归档',
+                is_main: true,
+                label: '全职劳动合同｜主合同｜公司A｜2025-01-01 ~ 2028-01-01｜已归档',
+              },
+            ],
+            termination_company_id: 1,
+            termination_company_name: '公司A',
+            new_company_id: 2,
+            new_company_name: '公司B',
+            blockers: ['缺少必填字段：解除原因'],
+            termination_document: {
+              doc_role: 'TERMINATION',
+              contract_category: 'TERMINATION',
+              company_id: 1,
+              company_name: '公司A',
+              signing_entity_config_id: 1,
+              template_id: 11,
+              template_name: '解除协议模板',
+              template_version_id: 111,
+              template_version_no: 1,
+              contract_type: '解除协议',
+              blocked: true,
+              blockers: ['缺少必填字段：解除原因'],
+              missing_fields: ['解除原因'],
+              resolved_fields: {},
+            },
+            new_contract_document: {
+              doc_role: 'NEW_CONTRACT',
+              contract_category: 'MAIN',
+              company_id: 2,
+              company_name: '公司B',
+              signing_entity_config_id: 2,
+              template_id: 12,
+              template_name: '新劳动合同模板',
+              template_version_id: 121,
+              template_version_no: 1,
+              contract_type: '劳动合同',
+              blocked: false,
+              blockers: [],
+              missing_fields: [],
+              resolved_fields: {},
+            },
+          },
+        ],
       })
       .mockResolvedValueOnce({
-        ok: true,
-        person_id: 101,
-        person_name: '张换签',
-        employee_no: 'MCE1001',
-        original_contract_id: 501,
-        new_starts_on: '2027-01-01',
-        termination_company_id: 1,
-        termination_company_name: '公司A',
-        new_company_id: 2,
-        new_company_name: '公司B',
-        blockers: [],
-        termination_document: {
-          doc_role: 'TERMINATION',
-          contract_category: 'TERMINATION',
-          company_id: 1,
-          company_name: '公司A',
-          signing_entity_config_id: 1,
-          template_id: 11,
-          template_name: '解除协议模板',
-          template_version_id: 111,
-          template_version_no: 1,
-          contract_type: '解除协议',
-          blocked: false,
-          blockers: [],
-          missing_fields: [],
-          resolved_fields: { 解除原因: '跨主体换签协商解除' },
-        },
-        new_contract_document: {
-          doc_role: 'NEW_CONTRACT',
-          contract_category: 'MAIN',
-          company_id: 2,
-          company_name: '公司B',
-          signing_entity_config_id: 2,
-          template_id: 12,
-          template_name: '新劳动合同模板',
-          template_version_id: 121,
-          template_version_no: 1,
-          contract_type: '劳动合同',
-          blocked: false,
-          blockers: [],
-          missing_fields: [],
-          resolved_fields: {},
-        },
+        total_count: 1,
+        sendable_count: 1,
+        blocked_count: 0,
+        items: [
+          {
+            person_id: 101,
+            person_name: '张换签',
+            employee_no: 'MCE1001',
+            ok: true,
+            original_contract_id: 501,
+            original_contract_label: '全职劳动合同｜主合同｜公司A｜2025-01-01 ~ 2028-01-01｜已归档',
+            available_main_contracts: [],
+            termination_company_id: 1,
+            termination_company_name: '公司A',
+            new_company_id: 2,
+            new_company_name: '公司B',
+            blockers: [],
+            termination_document: {
+              doc_role: 'TERMINATION',
+              contract_category: 'TERMINATION',
+              company_id: 1,
+              company_name: '公司A',
+              signing_entity_config_id: 1,
+              template_id: 11,
+              template_name: '解除协议模板',
+              template_version_id: 111,
+              template_version_no: 1,
+              contract_type: '解除协议',
+              blocked: false,
+              blockers: [],
+              missing_fields: [],
+              resolved_fields: { 解除原因: '跨主体换签协商解除' },
+            },
+            new_contract_document: {
+              doc_role: 'NEW_CONTRACT',
+              contract_category: 'MAIN',
+              company_id: 2,
+              company_name: '公司B',
+              signing_entity_config_id: 2,
+              template_id: 12,
+              template_name: '新劳动合同模板',
+              template_version_id: 121,
+              template_version_no: 1,
+              contract_type: '劳动合同',
+              blocked: false,
+              blockers: [],
+              missing_fields: [],
+              resolved_fields: {},
+            },
+          },
+        ],
       });
 
     render(<ContractSpecialScenariosTab canDispatch />);
 
     fireEvent.mouseDown(await screen.findByLabelText('换签选择员工'));
     fireEvent.click(await screen.findByText(/张换签（MCE1001/));
-    fireEvent.mouseDown(screen.getByLabelText('选择原主合同'));
-    fireEvent.click(await screen.findByText(/2025-01-01 ~ 2028-01-01/));
     fireEvent.mouseDown(screen.getByLabelText('新合同甲方公司（公司 B）'));
     fireEvent.click(await screen.findByText('公司B'));
     fireEvent.change(screen.getByLabelText('新合同生效日（旧约于前一日止）'), {
@@ -848,18 +877,22 @@ describe('Wave 2 P1 + P2 contract & certificate fixes', () => {
     // First preflight returns missing_fields: ['解除原因'] -> input rendered, confirm disabled
     fireEvent.click(screen.getByRole('button', { name: '核对解除协议与新合同信息' }));
     const missingInput = await screen.findByLabelText('文书一：原公司 A 解除协议-解除原因');
-    expect(screen.getByRole('button', { name: '确认发起跨公司双文书' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /确认批量发起跨公司双文书/ })).toBeDisabled();
 
-    // Fill missing field & re-preflight -> overrides passed, confirm enabled
+    // Fill missing field & re-preflight -> per_person_overrides passed, confirm enabled
     fireEvent.change(missingInput, { target: { value: '跨主体换签协商解除' } });
     fireEvent.click(screen.getByRole('button', { name: '核对解除协议与新合同信息' }));
     await waitFor(() => {
       expect(preflightSpy).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          termination_field_overrides: { 解除原因: '跨主体换签协商解除' },
+          per_person_overrides: {
+            '101': expect.objectContaining({
+              termination_field_overrides: { 解除原因: '跨主体换签协商解除' },
+            }),
+          },
         }),
       );
-      expect(screen.getByRole('button', { name: '确认发起跨公司双文书' })).not.toBeDisabled();
+      expect(screen.getByRole('button', { name: /确认批量发起跨公司双文书（1 人）/ })).not.toBeDisabled();
     });
   });
 

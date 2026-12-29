@@ -21,7 +21,15 @@ const api = vi.hoisted(() => ({
   candidateSyncJob: vi.fn(),
 }));
 
+const trainingApi = vi.hoisted(() => ({
+  arrivals: vi.fn(),
+  checkouts: vi.fn(),
+  resolve: vi.fn(),
+  retryWriteback: vi.fn(),
+}));
+
 vi.mock("./api", () => ({ hrApi: api }));
+vi.mock("./projectTrainingApi", () => ({ projectTrainingApi: trainingApi }));
 
 const candidate = {
   id: 42, formal: true, name: "候选甲", employee_no: "MCE00000042", recruitment_number: "RC-42",
@@ -54,6 +62,9 @@ beforeEach(() => {
     id: "accepted-job", kind: "supplement", business_date: "2026-12-05", state: "PENDING",
     read_complete: false, mapping_version: 1, total: 0, results: [], counts: {}, can_retry: false,
   });
+  trainingApi.arrivals.mockResolvedValue({ items: [], total: 0, filter_options: {} });
+  trainingApi.checkouts.mockResolvedValue({ items: [], total: 0, can_resolve: false, filter_options: {} });
+  trainingApi.resolve.mockResolvedValue(true);
 });
 
 function useRow(overrides: Record<string, unknown>) {
@@ -855,4 +866,73 @@ it("shows 待核对归属 only when training scope is unverified or missing, and
   expect(await screen.findByRole("button", { name: "修改培训归属" })).toBeInTheDocument();
   expect(screen.queryByText(/待办理事项：.*待核对归属/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "核对培训归属" })).not.toBeInTheDocument();
+});
+
+it("shows 签退记录与核对 tab with pending badge, jumps from candidate modal, and ignores badge errors", async () => {
+  let pendingTotal = 3;
+  trainingApi.checkouts.mockImplementation((query: { match_state?: string }) => {
+    if (query.match_state === "pending") {
+      return Promise.resolve({ items: [], total: pendingTotal, can_resolve: true, filter_options: {} });
+    }
+    return Promise.resolve({
+      items: [
+        {
+          id: "chk-1",
+          version: 1,
+          name: "候选甲",
+          phone: "13800001111",
+          submitted_at: "2026-12-28T18:00:00+08:00",
+          intention: "participate",
+          training_location: "线上培训",
+          work_location: "线上",
+          project: "项目甲",
+          group_link: "",
+          decline_reason: "",
+          match_state: "pending",
+          candidate_id: null,
+          writeback_state: null,
+          can_retry_writeback: false,
+        },
+      ],
+      total: 1,
+      can_resolve: true,
+      filter_options: {},
+    });
+  });
+  useRow({ training_flow: "project_v1", project_training: null, can_edit: true, configured_training_days: 3 });
+
+  const view = render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  const checkoutsTab = await screen.findByRole("tab", { name: /签退记录与核对/ });
+  await waitFor(() => expect(within(checkoutsTab).getByText("3")).toBeInTheDocument());
+
+  fireEvent.click(await screen.findByRole("button", { name: "办理 候选甲" }));
+  const dialog = await dialogForTitle("候选甲");
+  expect(
+    within(dialog).getByText(/若新人已扫码仍显示待签退，请前往「签退记录与核对」手动关联/),
+  ).toBeVisible();
+  const jumpBtn = within(dialog).getByRole("button", { name: "前往核对签退" });
+  fireEvent.click(jumpBtn);
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("tab", { name: /签退记录与核对/ })).toHaveAttribute("aria-selected", "true");
+  expect(
+    await screen.findByText(/新人到岗当天扫码且姓名、手机号与招聘登记一致会自动关联/),
+  ).toBeVisible();
+
+  // Resolving a checkout record refreshes the pending badge count
+  pendingTotal = 2;
+  fireEvent.click(await screen.findByRole("button", { name: /^核\s*对$/ }));
+  const resolveDialog = within(await screen.findByRole("dialog"));
+  fireEvent.mouseDown(resolveDialog.getByRole("combobox"));
+  fireEvent.click(await screen.findByText(/候选甲 · RC-42/, { selector: ".ant-select-item-option-content" }));
+  fireEvent.change(resolveDialog.getByRole("textbox"), { target: { value: "补签退核对" } });
+  fireEvent.click(resolveDialog.getByRole("button", { name: "确认关联" }));
+  await waitFor(() => expect(within(screen.getByRole("tab", { name: /签退记录与核对/ })).getByText("2")).toBeInTheDocument());
+  view.unmount();
+
+  // Silent fallback when user has no permission / checkouts request fails
+  trainingApi.checkouts.mockRejectedValue(new Error("403 forbidden"));
+  render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  expect(await screen.findByRole("button", { name: "办理 候选甲" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "签退记录与核对" })).toBeVisible();
 });

@@ -530,15 +530,8 @@ def test_tc03_dispatch_rules_priority_conflict_shadow_and_auto_dispatch_guard(
     )
     assert r_draft.status_code == 422
 
-    # 2. 全职/留任越权切 AUTO_DISPATCH 一律 422 拒绝
+    # 2. 不限人群 / 留任 / 纯兼职 / 未区分实习生切 AUTO_DISPATCH 一律 422 拒绝
     for bad_payload in (
-        {
-            "name": "全职自动发禁止",
-            "scene": "ONBOARDING",
-            "trigger_mode": "AUTO_DISPATCH",
-            "employment_types": ["FULL_TIME"],
-            "template_id": tpl_pm_id,
-        },
         {
             "name": "不限人群自动发禁止",
             "scene": "ONBOARDING",
@@ -550,8 +543,36 @@ def test_tc03_dispatch_rules_priority_conflict_shadow_and_auto_dispatch_guard(
             "name": "留任自动发禁止",
             "scene": "CONVERSION",
             "trigger_mode": "AUTO_DISPATCH",
+            "employment_types": ["FULL_TIME"],
+            "template_id": tpl_pm_id,
+        },
+        {
+            "name": "留任实习生自动发禁止",
+            "scene": "CONVERSION",
+            "trigger_mode": "AUTO_DISPATCH",
             "employment_types": ["STUDENT_INTERN"],
             "template_id": tpl_intern_id,
+        },
+        {
+            "name": "纯兼职自动发禁止",
+            "scene": "ONBOARDING",
+            "trigger_mode": "AUTO_DISPATCH",
+            "employment_types": ["PART_TIME_LABOR"],
+            "template_id": tpl_intern_id,
+        },
+        {
+            "name": "未区分实习生自动发禁止",
+            "scene": "ONBOARDING",
+            "trigger_mode": "AUTO_DISPATCH",
+            "employment_types": ["INTERN"],
+            "template_id": tpl_intern_id,
+        },
+        {
+            "name": "混入纯兼职自动发禁止",
+            "scene": "RENEWAL",
+            "trigger_mode": "AUTO_DISPATCH",
+            "employment_types": ["FULL_TIME", "PART_TIME_LABOR"],
+            "template_id": tpl_pm_id,
         },
     ):
         resp = client.post(
@@ -561,23 +582,51 @@ def test_tc03_dispatch_rules_priority_conflict_shadow_and_auto_dispatch_guard(
         )
         assert resp.status_code == 422, bad_payload
 
-    # 实习生入职允许 AUTO_DISPATCH
-    r_intern = client.post(
-        "/api/v1/hr/contract-dispatch-rules",
-        data=json.dumps(
-            {
-                "name": "在校实习生入职自动发",
-                "scene": "ONBOARDING",
-                "trigger_mode": "AUTO_DISPATCH",
-                "employment_types": ["STUDENT_INTERN"],
-                "template_id": tpl_intern_id,
-                "priority": 50,
-                "is_enabled": True,
-            }
-        ),
-        content_type="application/json",
-    )
-    assert r_intern.status_code == 200, r_intern.content
+    # 全职（含经理）、在校实习生、往届实习生入职与续签允许 AUTO_DISPATCH
+    for ok_payload in (
+        {
+            "name": "全职入职自动发",
+            "scene": "ONBOARDING",
+            "trigger_mode": "AUTO_DISPATCH",
+            "employment_types": ["FULL_TIME"],
+            "template_id": tpl_pm_id,
+            "priority": 40,
+            "is_enabled": False,
+        },
+        {
+            "name": "全职续签自动发",
+            "scene": "RENEWAL",
+            "trigger_mode": "AUTO_DISPATCH",
+            "employment_types": ["FULL_TIME"],
+            "template_id": tpl_pm_id,
+            "priority": 41,
+            "is_enabled": False,
+        },
+        {
+            "name": "往届实习生入职自动发",
+            "scene": "ONBOARDING",
+            "trigger_mode": "AUTO_DISPATCH",
+            "employment_types": ["FORMER_INTERN"],
+            "template_id": tpl_intern_id,
+            "priority": 42,
+            "is_enabled": False,
+        },
+        {
+            "name": "在校实习生入职自动发",
+            "scene": "ONBOARDING",
+            "trigger_mode": "AUTO_DISPATCH",
+            "employment_types": ["STUDENT_INTERN"],
+            "template_id": tpl_intern_id,
+            "priority": 50,
+            "is_enabled": True,
+        },
+    ):
+        r_ok = client.post(
+            "/api/v1/hr/contract-dispatch-rules",
+            data=json.dumps(ok_payload),
+            content_type="application/json",
+        )
+        assert r_ok.status_code == 200, (ok_payload, r_ok.content)
 
     # 3. 启用多维规则（含父部门匹配子部门 + 经理岗位 + 薪资闭区间）
     r_pm = client.post(

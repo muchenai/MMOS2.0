@@ -450,10 +450,12 @@ function normalizeCheckoutState(raw: unknown, fallback: CheckoutPersistedState):
 export function CandidateCheckouts({
   page: controlledPage,
   onPageChange,
+  onResolved,
   navigate,
 }: {
   page?: number;
   onPageChange?: (page: number) => void;
+  onResolved?: () => void;
   navigate?: (path: string) => void;
 }) {
   const [form] = Form.useForm<CheckoutFilterValues>();
@@ -524,6 +526,11 @@ export function CandidateCheckouts({
 
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
+      <Alert
+        type="info"
+        showIcon
+        title="新人到岗当天扫码且姓名、手机号与招聘登记一致会自动关联；非到岗当天补签退或信息有误的记录会留在「待核对」，请点击右侧「核对」手动关联到候选人后即可解锁培训评定。"
+      />
       <Form<CheckoutFilterValues>
         form={form}
         className="formal-candidates-filter-form"
@@ -751,6 +758,7 @@ export function CandidateCheckouts({
                 () => {
                   setResolving(undefined);
                   state.reload();
+                  onResolved?.();
                 },
               )
             }

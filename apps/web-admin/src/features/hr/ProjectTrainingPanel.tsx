@@ -90,6 +90,7 @@ export function ProjectTrainingAssessmentDialog({
 export function ProjectTrainingPanel({
   row,
   saved,
+  onOpenCheckouts,
   navigate,
 }: {
   row: Pick<CandidateDetail, "id" | "project_training" | "first_day_status" | "onboarding_id"> & {
@@ -102,6 +103,7 @@ export function ProjectTrainingPanel({
     can_retry_training_link?: boolean;
   };
   saved: () => void;
+  onOpenCheckouts?: () => void;
   navigate?: (path: string) => void;
 }) {
   const [confirmingDay, setConfirmingDay] = useState<number>();
@@ -138,8 +140,16 @@ export function ProjectTrainingPanel({
       <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
         <Alert
           type="info"
+          showIcon
           title="等待本人签退及候选人关联"
-          description={`新人扫码签退并匹配本候选人后，将按项目培训周期（当前 ${previewCount} 个工作日）开放逐日评定下拉。`}
+          description={`新人扫码签退并匹配本候选人后，将按项目培训周期（当前 ${previewCount} 个工作日）开放逐日评定下拉。若新人已扫码仍显示待签退，请前往「签退记录与核对」手动关联。`}
+          action={
+            onOpenCheckouts && (
+              <Button size="small" type="primary" ghost onClick={onOpenCheckouts}>
+                前往核对签退
+              </Button>
+            )
+          }
         />
         <div>
           <Typography.Text strong>逐日培训评定（签退后开放）</Typography.Text>

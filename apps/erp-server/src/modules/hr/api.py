@@ -110,6 +110,10 @@ from .contract_dispatch_schemas import (
 )
 from .contract_scenarios_schemas import (
     ContractScenarioOptionsOut,
+    CrossCompanyResignBatchDispatchIn,
+    CrossCompanyResignBatchDispatchOut,
+    CrossCompanyResignBatchPreflightIn,
+    CrossCompanyResignBatchPreflightOut,
     CrossCompanyResignDispatchIn,
     CrossCompanyResignDispatchOut,
     CrossCompanyResignPreflightIn,
@@ -129,6 +133,8 @@ from .contract_scenarios_schemas import (
     PersonScenarioContractListOut,
     ResolveContractCompanyIn,
     ResolveContractCompanyOut,
+    SocialSecurityConfirmationBatchCreateIn,
+    SocialSecurityConfirmationBatchCreateOut,
     SocialSecurityConfirmationCreateIn,
     SocialSecurityConfirmationListOut,
     SocialSecurityConfirmationOut,
@@ -2216,6 +2222,26 @@ def dispatch_cross_company_resign(request, payload: CrossCompanyResignDispatchIn
     return services.dispatch_cross_company_resign(request.auth, payload.model_dump())
 
 
+@router.post(
+    "contract-scenarios/cross-company-resign/batch-preflight",
+    response={200: CrossCompanyResignBatchPreflightOut, **ERRORS},
+    operation_id="preflightCrossCompanyResignBatch",
+)
+@sensitive_variables()
+def preflight_cross_company_resign_batch(request, payload: CrossCompanyResignBatchPreflightIn):
+    return services.preflight_cross_company_resign_batch(request.auth, payload.model_dump())
+
+
+@router.post(
+    "contract-scenarios/cross-company-resign/batch-dispatch",
+    response={200: CrossCompanyResignBatchDispatchOut, **ERRORS},
+    operation_id="dispatchCrossCompanyResignBatch",
+)
+@sensitive_variables()
+def dispatch_cross_company_resign_batch(request, payload: CrossCompanyResignBatchDispatchIn):
+    return services.dispatch_cross_company_resign_batch(request.auth, payload.model_dump())
+
+
 @router.get(
     "contract-scenarios/intern-retentions",
     response={200: InternRetentionDraftListOut, **ERRORS},
@@ -2360,6 +2386,18 @@ def list_social_security_confirmations(
 @sensitive_variables()
 def create_social_security_confirmation(request, payload: SocialSecurityConfirmationCreateIn):
     return services.create_social_security_confirmation(request.auth, payload.model_dump())
+
+
+@router.post(
+    "contract-scenarios/social-security-confirmations/batch-create",
+    response={200: SocialSecurityConfirmationBatchCreateOut, **ERRORS},
+    operation_id="batchCreateSocialSecurityConfirmations",
+)
+@sensitive_variables()
+def batch_create_social_security_confirmations(
+    request, payload: SocialSecurityConfirmationBatchCreateIn
+):
+    return services.batch_create_social_security_confirmations(request.auth, payload.model_dump())
 
 
 # ---------------------------------------------------------------------------
