@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfigProvider } from "antd";
 import { beforeEach, expect, it, vi } from "vitest";
+import { finishModalClose } from "../../test/finishModalClose";
 import { AcceptancePage, AcceptanceTable } from "./AcceptancePage";
 import { InvoiceLedger } from "./FinanceLedgers";
 import { ReverseButton } from "./ReverseButton";
@@ -87,4 +88,93 @@ it("requires reversal reason and sends version with evidence", async () => {
   fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "号码录入错误" } });
   fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reversal" } });
   fireEvent.click(screen.getByText("确认冲销")); await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+});
+
+it("shows invoice risk banner, danger confirm button, and placeholders for invoice reversal", async () => {
+  const full = { read: "full" as const, editable: false, exportable: false };
+  render(
+    <ReverseButton
+      kind="invoice"
+      id={9}
+      version={3}
+      invoice={{
+        invoice_no: "INV-2026-001",
+        amount: "1280.50",
+        project_name: "语音标注项目A",
+        field_access: { invoice_no: full, amount: full, project_name: full },
+      }}
+      onChanged={vi.fn()}
+      onDenied={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "冲 销" }));
+  const dialog = await screen.findByRole("dialog", { name: "确认冲销发票" });
+  const alert = dialog.querySelector(".reverse-invoice-risk-alert");
+  expect(alert).toBeTruthy();
+  expect(alert).toHaveClass("ant-alert-error");
+  expect(within(dialog).getByText("INV-2026-001")).toBeInTheDocument();
+  expect(within(dialog).getByText("1280.50")).toBeInTheDocument();
+  expect(within(dialog).getByText("语音标注项目A")).toBeInTheDocument();
+  expect(within(dialog).getByText(/不可恢复.*应收.*退回/)).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "确认冲销" })).toHaveClass("ant-btn-dangerous");
+  expect(within(dialog).getByLabelText("冲销原因")).toHaveAttribute("placeholder", expect.stringContaining("冲销原因"));
+  expect(within(dialog).getByLabelText("冲销凭证链接")).toHaveAttribute("placeholder", expect.stringContaining("https://"));
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "取 消" }));
+  await finishModalClose(dialog);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("falls back empty invoice fields to '-' and respects hidden field access", async () => {
+  const full = { read: "full" as const, editable: false, exportable: false };
+  const hidden = { read: "hidden" as const, editable: false, exportable: false };
+  const view = render(
+    <ReverseButton
+      kind="invoice"
+      id={9}
+      version={3}
+      invoice={{
+        invoice_no: "",
+        amount: null,
+        project_name: "   ",
+        field_access: { invoice_no: full, amount: full, project_name: full },
+      }}
+      onChanged={vi.fn()}
+      onDenied={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "冲 销" }));
+  let dialog = within(await screen.findByRole("dialog", { name: "确认冲销发票" }));
+  expect(dialog.getAllByText("-")).toHaveLength(3);
+
+  view.rerender(
+    <ReverseButton
+      kind="invoice"
+      id={9}
+      version={3}
+      invoice={{
+        invoice_no: "INV-2026-002",
+        amount: null,
+        project_name: null,
+        field_access: { invoice_no: full, amount: hidden, project_name: full },
+      }}
+      onChanged={vi.fn()}
+      onDenied={vi.fn()}
+    />,
+  );
+  dialog = within(await screen.findByRole("dialog", { name: "确认冲销发票" }));
+  expect(dialog.getByText("INV-2026-002")).toBeInTheDocument();
+  expect(dialog.getByText("无权限")).toBeInTheDocument();
+  expect(dialog.getByText("-")).toBeInTheDocument();
+});
+
+it("keeps non-invoice allocation reversal dialog title, button style, and inputs unchanged", async () => {
+  render(<ReverseButton kind="allocation" allowed id={4} version={1} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "冲 销" }));
+  const dialog = await screen.findByRole("dialog", { name: "冲销记录" });
+  expect(dialog.querySelector(".reverse-invoice-risk-alert")).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "确认冲销" })).not.toHaveClass("ant-btn-dangerous");
+  expect(within(dialog).getByLabelText("冲销原因")).not.toHaveAttribute("placeholder");
+  expect(within(dialog).getByLabelText("冲销凭证链接")).not.toHaveAttribute("placeholder");
 });
