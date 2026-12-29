@@ -2,6 +2,7 @@
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import QuerySet
+from django.shortcuts import get_object_or_404
 
 from modules.iam.services import (
     active_person_id,
@@ -14,7 +15,9 @@ from modules.iam.services import (
     project_reviewer_eligible,
 )
 
-from .access import manages_projects, scoped_rows
+from ..models import Project
+from .access import manages_projects, scoped_rows, visible_projects
+from .settlement_scope import require_project_read
 
 _LEGACY_READS = {
     "view_project_notifications": ("view_project", "manage_all_projects"),
@@ -176,6 +179,35 @@ def operation_allowed(actor, project, permission_code: str, *, authorization=Non
 def require_operation(actor, project, permission_code: str) -> None:
     if not operation_allowed(actor, project, permission_code):
         raise PermissionDenied
+
+
+def settlement_projects(actor, *, authorization=None) -> QuerySet:
+    """The finance ledgers alone can work without 查看项目. Always apply operation_rows too."""
+    if require_project_read.get():
+        return visible_projects(actor, authorization=authorization)
+    if not actor.is_active:
+        raise PermissionDenied
+    return Project.objects.filter(is_legacy=False)
+
+
+def settlement_project(actor, project_id, permission_code, *, authorization=None, lock=False):
+    """One project for a ledger filter or a ledger write; hidden and absent IDs answer alike."""
+    if lock:
+        from modules.organization.services import lock_structure_mutation
+
+        lock_structure_mutation()
+        # Write-side authorization must be evaluated after acquiring the lock.
+        authorization = None
+    rows = operation_rows(
+        actor,
+        settlement_projects(actor, authorization=authorization),
+        permission_code,
+        "pm_id",
+        authorization=authorization,
+    )
+    if lock:
+        rows = rows.select_for_update()
+    return get_object_or_404(rows, pk=project_id)
 
 
 def operation_rows(

@@ -342,6 +342,13 @@ it("requires finance viewing permission in addition to project viewing permissio
   expect(names({ ...base, can_view_projects: false, can_view_settlement: true })).not.toContain("/receipts");
 });
 
+it("shows granular invoice and receipt ledgers without project viewing permission", () => {
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", can_view_projects: false, finance_access: true, operations: { "annotation.view_settlement_invoice": true, "annotation.view_settlement_receivable": true } }, canReadAudit: false });
+  const billing = items.find((item) => item.key === "finance-management")?.children?.find((item) => item.key === "finance-billing");
+  expect(billing?.children?.map((item) => item.key)).toEqual(["/invoices", "/receipts"]);
+  expect(JSON.stringify(items)).not.toContain("项目主库");
+});
+
 it("shows output collection for independent source access without project access", () => {
   const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", can_view_projects: false, operations: { "annotation.view_project_output_configuration": true } }, canReadAudit: false });
   expect(JSON.stringify(items)).toContain("产出出勤");

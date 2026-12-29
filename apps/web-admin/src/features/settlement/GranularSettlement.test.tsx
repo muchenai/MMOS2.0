@@ -446,6 +446,17 @@ it.each([true, false])("updates invoice rows and both monthly totals only after 
     expect(get.mock.calls.filter(([path]) => path.endsWith(suffix))).toHaveLength(success ? 2 : 1);
 });
 
+it("opens the invoice ledger without project viewing permission and hides billing applications", async () => {
+  await mountAuthorityRoute("/invoices", { "annotation.view_settlement_invoice": true });
+  expect(screen.queryByRole("tab", { name: "开票申请" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => String(path).endsWith("/invoice-matters"))).toBe(false);
+});
+
+it("opens the receipt ledger without project viewing permission", async () => {
+  const app = await mountAuthorityRoute("/receipts", { "annotation.view_settlement_receipt": true });
+  expect(within(app.table).getByText("R3")).toBeInTheDocument();
+});
+
 it("does not reload a denied mounted ledger when its 403 refresh returns unchanged operations", async () => {
   const operations = { "annotation.view_project": true, "annotation.view_settlement_invoice": true, "annotation.reverse_settlement_invoice": true };
   const app = await mountAuthorityRoute("/invoices", operations);

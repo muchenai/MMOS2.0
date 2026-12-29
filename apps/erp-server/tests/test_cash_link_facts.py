@@ -128,13 +128,18 @@ def test_partial_merged_invoice_scope_never_discloses_a_visible_members_source(
     invoice.project = None
     invoice.group = group
     invoice.save(update_fields=["project", "group"])
-    actor, person, _ = invoice_reader(settings, project_scope="self")
+    actor, person, invoice_scope = invoice_reader(settings)
+    # Since FIN-019 the merged invoice's whole-member check uses the invoice ledger scope,
+    # not 查看项目.
+    invoice_scope.scope = "self"
+    invoice_scope.save(update_fields=["scope"])
     first.project.pm = person
     first.project.save(update_fields=["pm"])
     assert second.project.pm_id != person.pk
     output = services.cash_entry(actor, created["id"])
     assert output["allocations"][0]["business"] is None
-    grant_operation(person, "annotation.view_project", "all")
+    invoice_scope.scope = "all"
+    invoice_scope.save(update_fields=["scope"])
     assert services.cash_entry(actor, created["id"])["allocations"][0]["business"]
 
 

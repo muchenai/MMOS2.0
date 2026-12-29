@@ -15,7 +15,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { settlementApi, type Invoice, type InvoiceSummary, type Receipt, type ReceiptStatus, type Receivable, type ReceivableScope } from "./api";
 import { ReverseButton } from "./ReverseButton";
 import { ApiError, type Capabilities } from "../projects/api";
-import { canUseObjectAction } from "../projects/permissions";
+import { canUseObjectAction, hasBusinessAccess } from "../projects/permissions";
 import { ProjectSelect } from "./ProjectSelect";
 import { InvoiceMatters } from "./InvoiceMatters";
 import { billingRequestIdFromLocation } from "./billingLocation";
@@ -177,9 +177,11 @@ export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded
 
 function WorkspaceInvoiceLedger(props: ScopeProps & { canManage: boolean }) {
   const { navigate } = props;
+  // 开票申请仍以查看项目为前提；没有时只保留发票页签，发票台账照常可用。
+  const canViewMatters = props.capabilities ? hasBusinessAccess(props.capabilities, "annotation.view_project") : true;
   const totals = useResource(settlementApi.invoiceSummary);
   const onChanged = () => { totals.reload(); props.onChanged?.(); };
-  const [activeKey, setActiveKey] = useUrlSyncedPersistedState<"matters" | "invoices">({
+  const [requestedKey, setActiveKey] = useUrlSyncedPersistedState<"matters" | "invoices">({
     slotKey: "finance.invoices.tab",
     defaultValue: "matters",
     ownedParams: INVOICE_TAB_PARAMS,
@@ -193,6 +195,7 @@ function WorkspaceInvoiceLedger(props: ScopeProps & { canManage: boolean }) {
     },
     normalize: (raw, fallback) => (raw === "invoices" || raw === "matters" ? raw : fallback),
   });
+  const activeKey = canViewMatters ? requestedKey : "invoices";
   // Remounting the matters list makes it read the status a card just wrote to the URL, like a bookmark.
   const [matterView, setMatterView] = useState(0);
   useEffect(() => {
@@ -210,22 +213,22 @@ function WorkspaceInvoiceLedger(props: ScopeProps & { canManage: boolean }) {
     setActiveKey("matters"); setMatterView(view => view + 1);
   };
   return <LedgerFrame title="开票" activeKey={activeKey} onTabChange={tabChange} tabs={[
-    { key: "matters", label: "开票申请" },
+    ...(canViewMatters ? [{ key: "matters", label: "开票申请" }] : []),
     { key: "invoices", label: "发票" },
   ]} render={slots => <>
-    {ledgerSlot(slots.summary, <InvoiceTotals totals={totals} access={access} onPending={showPending} />)}
+    {ledgerSlot(slots.summary, <InvoiceTotals totals={totals} access={access} onPending={canViewMatters ? showPending : undefined} />)}
     {activeKey === "invoices"
       ? <InvoiceRecords {...props} onChanged={onChanged} filters={slots.filters} pager={slots.pager} />
       : <InvoiceMatters key={matterView} navigate={props.navigate} access={access} onDenied={props.onDenied} filters={slots.filters} pager={slots.pager} />}
   </>} />;
 }
 /** 待开票 opens the matching matters; the monthly invoice figures only describe the ledger. */
-function InvoiceTotals({ totals, access, onPending }: { totals: { data?: InvoiceSummary; error?: Error }; access: FieldAccessMap | undefined; onPending: () => void }) {
+function InvoiceTotals({ totals, access, onPending }: { totals: { data?: InvoiceSummary; error?: Error }; access: FieldAccessMap | undefined; onPending?: () => void }) {
   const { pending_amount: pending, month_issued_amount: issued, month_reversed_amount: reversed, partial } = totals.data ?? {};
   const hint = partial ? PARTIAL_TOTAL : undefined;
   const unavailable = withheld(totals);
   // The matters list filters status only when status and amount are fully readable.
-  const filterable = pending != null && fullRead(access, "status") && fullRead(access, "amount");
+  const filterable = onPending !== undefined && pending != null && fullRead(access, "status") && fullRead(access, "amount");
   return <SummaryCards items={[
     { label: "待开票金额", kind: "amount", unit: "元", value: pending, unavailable, hint, onClick: filterable ? onPending : undefined },
     { label: "本月已开票", kind: "amount", unit: "元", status: "positive", value: issued, unavailable, hint },

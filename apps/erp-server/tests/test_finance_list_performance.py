@@ -216,16 +216,25 @@ def test_finance_lists_intersect_project_and_operation_scopes(ctx, read, scope, 
         assert read(ctx.actor, billing_request_id=hidden.pk)["items"] == []
 
 
+# 开票申请仍以查看项目为前提；发票、回款台账只看各自的查看权限（FIN-019）。
+LIST_READ_CODES = {
+    billing.billing_requests: "view_project",
+    ledger.settlement_invoices: "view_settlement_invoice",
+    ledger.settlement_receipts: "view_settlement_receipt",
+}
+
+
 @pytest.mark.parametrize("read", LISTS, ids=["billing", "invoices", "receipts"])
 @pytest.mark.parametrize("revoke", ["permission", "deny", "login", "inactive"])
 def test_finance_list_authorization_is_fresh_for_same_actor(ctx, read, revoke):
     grants = authorize(ctx, "GRANULAR")
     records(ctx, 1)
     assert read(ctx.actor)["count"] == 1
+    code = LIST_READ_CODES[read]
     if revoke == "permission":
-        grants["view_project"].delete()
+        grants[code].delete()
     elif revoke == "deny":
-        grant_operation(ctx.person, "annotation.view_project", "all", effect="deny")
+        grant_operation(ctx.person, "annotation." + code, "all", effect="deny")
     elif revoke == "login":
         LoginGrant.objects.filter(user=ctx.actor).update(is_active=False)
     else:

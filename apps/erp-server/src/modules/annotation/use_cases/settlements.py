@@ -35,12 +35,18 @@ from ..settlement_schemas import (
     SettlementAllocate,
     SettlementReverse,
 )
-from .access import check_url, project_for_actor, visible_projects
+from .access import check_url
 from .billing_closure import financial_status_allowed, sync_project_billing_closure
 from .finance_projection import FinanceProjection, finance_read, require_payload, require_search
 from .invoice_details import invoice_detail_lines, invoice_read_facts
 from .project_read_authorization import ProjectReadAuthorization
-from .settlement_access import operation_allowed, operation_rows, require_operation
+from .settlement_access import (
+    operation_allowed,
+    operation_rows,
+    require_operation,
+    settlement_project,
+    settlement_projects,
+)
 
 ZERO = Decimal("0.00")
 FINANCIAL_PROJECT_STATUSES = {
@@ -67,7 +73,7 @@ def _actor(actor):
 
 def _project(actor, project_id, permission_code):
     lock_structure_mutation()
-    project = project_for_actor(actor, project_id, lock=True)
+    project = settlement_project(actor, project_id, permission_code, lock=True)
     require_operation(actor, project, permission_code)
     if not financial_status_allowed(project):
         raise HttpError(409, "仅报价、已立项、执行、最终验收或结算中的项目可登记或更正财务记录")
@@ -367,12 +373,11 @@ def _receivable_out(row):
 def _list_rows(actor, model, search, project_id, permission_code, *, authorization=None):
     projects = operation_rows(
         actor,
-        visible_projects(actor, authorization=authorization),
+        settlement_projects(actor, authorization=authorization),
         permission_code,
         "pm_id",
         authorization=authorization,
     )
-    # Scope intersection is intentional: finance privilege never widens project visibility.
     if model is SettlementInvoice:
         from .group_invoices import group_invoice_rows
 
@@ -388,7 +393,9 @@ def _list_rows(actor, model, search, project_id, permission_code, *, authorizati
     else:
         rows = model.objects.filter(project_id__in=projects.values("pk")).select_related("project")
     if project_id is not None:
-        project = project_for_actor(actor, project_id, authorization=authorization)
+        project = settlement_project(
+            actor, project_id, permission_code, authorization=authorization
+        )
         if not operation_allowed(actor, project, permission_code, authorization=authorization):
             raise PermissionDenied
         if model is SettlementInvoice:
@@ -1277,7 +1284,12 @@ def settlement_invoice_summary(actor):
     today = timezone.localdate()
     month_start = today.replace(day=1)
     next_month = _next_month(month_start)
-    pending, visible = pending_matter_totals(actor, authorization)
+    # 待开票 lists billing applications, which still require 查看项目; without that read the
+    # figure is withheld while the invoice ledger itself stays available.
+    pending_withheld = authorization.scopes.get("annotation.view_project", "none") == "none"
+    pending, visible = (
+        ({}, set()) if pending_withheld else pending_matter_totals(actor, authorization)
+    )
     issued, reversed_ = {}, {}
     for key, status, issued_on, reversed_at, amount in invoices:
         visible.update(key)
@@ -1289,8 +1301,10 @@ def settlement_invoice_summary(actor):
             and month_start <= timezone.localdate(reversed_at) < next_month
         ):
             reversed_[key] = reversed_.get(key, ZERO) + amount
-    pending_amount, pending_partial = _owner_total(
-        projection, "invoice", PENDING_INVOICE_FIELDS, visible, pending
+    pending_amount, pending_partial = (
+        (None, False)
+        if pending_withheld
+        else _owner_total(projection, "invoice", PENDING_INVOICE_FIELDS, visible, pending)
     )
     issued_amount, issued_partial = _owner_total(
         projection, "invoice", ISSUED_INVOICE_FIELDS, visible, issued

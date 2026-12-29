@@ -23,10 +23,16 @@ from ..models.settlement import (
     InvoiceAllocation,
     SettlementInvoice,
 )
-from .access import project_for_actor, visible_projects
+from .access import project_for_actor
 from .billing_closure import financial_status_allowed
 from .finance_projection import require_payload
-from .settlement_access import operation_allowed, operation_rows, require_operation
+from .settlement_access import (
+    operation_allowed,
+    operation_rows,
+    require_operation,
+    settlement_project,
+    settlement_projects,
+)
 
 ZERO = Decimal("0.00")
 
@@ -36,7 +42,7 @@ def group_invoice_rows(
 ):
     projects = operation_rows(
         actor,
-        visible_projects(actor, authorization=authorization),
+        settlement_projects(actor, authorization=authorization),
         permission_code,
         "pm_id",
         authorization=authorization,
@@ -83,13 +89,18 @@ def can_reverse_group_invoice(actor, invoice, *, authorization):
     )
 
 
-def _lock_group(actor, group_id, operation):
+def _lock_group(actor, group_id, operation, *, ledger=False):
+    """``ledger`` marks an invoice-ledger action, which no longer requires 查看项目."""
     group = get_object_or_404(AcceptanceApprovalGroup, pk=group_id)
     project_ids = sorted(set(group.members.values_list("batch__project_id", flat=True)))
     if not project_ids:
         raise HttpError(409, "验收组没有有效分项")
     for project_id in project_ids:
-        project = project_for_actor(actor, project_id, lock=True)
+        project = (
+            settlement_project(actor, project_id, "annotation.view_settlement_invoice", lock=True)
+            if ledger
+            else project_for_actor(actor, project_id, lock=True)
+        )
         require_operation(actor, project, "annotation.view_settlement_invoice")
         require_operation(actor, project, operation)
         if not financial_status_allowed(project):
@@ -230,7 +241,7 @@ def reverse_group_invoice(actor, invoice_id, data):
     lock_structure_mutation()
     pointer = get_object_or_404(SettlementInvoice, pk=invoice_id, group__isnull=False)
     group, _, batches = _lock_group(
-        actor, pointer.group_id, "annotation.reverse_settlement_invoice"
+        actor, pointer.group_id, "annotation.reverse_settlement_invoice", ledger=True
     )
     require_payload(
         actor,

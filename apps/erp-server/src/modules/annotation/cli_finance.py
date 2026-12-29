@@ -18,6 +18,7 @@ from . import settlement_schemas as settlement
 from .acceptance_schemas import AcceptanceZeroComplete
 from .cli_schemas import CliSettlementInvoiceOut
 from .cli_writes import _strict_money
+from .use_cases.settlement_scope import project_scoped_settlements
 
 
 def _contract(name, source, fields, *, extra=None, nested=None):
@@ -330,6 +331,7 @@ def prepare(actor, command_id, params):
 
 
 @transaction.atomic
+@project_scoped_settlements()
 def execute_prepared(actor, command_id, params, *, key, prepared):
     from . import services
 
@@ -369,6 +371,7 @@ def execute_prepared(actor, command_id, params, *, key, prepared):
     return reference, result(actor, command_id, reference)
 
 
+@project_scoped_settlements()
 def result(actor, command_id, reference):
     from decimal import Decimal
 

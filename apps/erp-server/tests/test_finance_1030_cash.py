@@ -408,17 +408,18 @@ def test_income_targets_and_http_writes_require_whole_invoice_visibility(setting
         first.pm = person
         first.save(update_fields=["pm"])
         grant_operation(person, "annotation.view_project", "self")
+        for code in ("view_cash_journal", "create_cash_entry", "allocate_cash_entry"):
+            grant_operation(person, "annotation." + code, "all")
+        # Ledger reads no longer intersect 查看项目 (FIN-019): the other member is hidden by
+        # the settlement scope itself.
         for code in (
-            "view_cash_journal",
-            "create_cash_entry",
-            "allocate_cash_entry",
             "view_settlement_invoice",
             "view_settlement_receivable",
             "view_settlement_receipt",
             "create_settlement_receipt",
             "allocate_settlement_receipt",
         ):
-            grant_operation(person, "annotation." + code, "all")
+            grant_operation(person, "annotation." + code, "self")
         client = Client()
         client.force_login(actor)
         session = client.session

@@ -8,7 +8,8 @@ import { InvoiceLedger } from "./FinanceLedgers";
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 const access = fullFinanceAccess("invoice");
-const caps = { ...EMPTY_CAPABILITIES, finance_access: true, finance_fields: { invoice: access } };
+// 开票申请仍以查看项目为前提（FIN-019 只解绑发票、回款台账）。
+const caps = { ...EMPTY_CAPABILITIES, finance_access: true, finance_fields: { invoice: access }, operations: { "annotation.view_project": true } };
 const rows = [
   { key: "APPLICATION:9", source_type: "APPLICATION", source_id: 9, target_url: "/finance/billing-applications/9", status: "PENDING", source_status: "SUBMITTED", total_amount: "50.00", customer_name: "新申请客户", company_snapshot: {}, created_at: "2026-11-12T08:00:00Z", field_access: access, members: [] },
   { key: "REQUEST:8", source_type: "REQUEST", source_id: 8, target_url: "/invoices/requests/8", status: "PROCESSING", source_status: "PARTIAL", total_amount: "30.00", customer_name: "旧事项客户", company_snapshot: {}, created_at: "2026-11-11T08:00:00Z", field_access: access, members: [] },

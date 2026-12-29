@@ -49,9 +49,9 @@ MENU_PAGES = (
         entry=(
             (FIN, "annotation.view_cash_journal"),
             (FIN, "annotation.view_bank_accounts"),
-            (FIN, "annotation.view_project", "annotation.view_settlement_invoice"),
-            (FIN, "annotation.view_project", "annotation.view_settlement_receipt"),
-            (FIN, "annotation.view_project", "annotation.view_settlement_receivable"),
+            (FIN, "annotation.view_settlement_invoice"),
+            (FIN, "annotation.view_settlement_receipt"),
+            (FIN, "annotation.view_settlement_receivable"),
             (FIN, "integration.view_finance_approval"),
         ),
         note=(
@@ -255,15 +255,15 @@ MENU_PAGES = (
         "invoices",
         ("财务", "开票与回款", "开票"),
         "/invoices",
-        entry=((FIN, "annotation.view_project", "annotation.view_settlement_invoice"),),
+        entry=((FIN, "annotation.view_settlement_invoice"),),
     ),
     MenuPage(
         "receipts",
         ("财务", "开票与回款", "回款"),
         "/receipts",
         entry=(
-            (FIN, "annotation.view_project", "annotation.view_settlement_receipt"),
-            (FIN, "annotation.view_project", "annotation.view_settlement_receivable"),
+            (FIN, "annotation.view_settlement_receipt"),
+            (FIN, "annotation.view_settlement_receivable"),
         ),
     ),
     MenuPage(
