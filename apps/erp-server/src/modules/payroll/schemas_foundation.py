@@ -577,7 +577,7 @@ class PayrollSpecialCostPlanListOut(Schema):
 
 
 class PayrollSpecialCostPlanCreateIn(StrictSchema):
-    plan_name: NonEmpty = Field(max_length=128)
+    plan_name: NonEmpty = Field(max_length=64)
     label: NonEmpty = Field(max_length=64)
     effective_from: date
     effective_to: date

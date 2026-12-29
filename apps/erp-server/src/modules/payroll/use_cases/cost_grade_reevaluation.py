@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import hashlib
 import json
 from datetime import date
@@ -53,6 +54,7 @@ from .payroll_access import (
     PERM_MANAGE_COST_GRADE_STANDARDS,
     PERM_PUBLISH_COST_GRADE_REEVALUATION,
     PERM_VIEW_COST_GRADE_STANDARDS,
+    PERM_VIEW_PROFILES,
     has_payroll_permission,
 )
 from .payroll_audit import record_payroll_sensitive_audit
@@ -236,12 +238,15 @@ def _load_target_month_evaluation_context(
         ):
             versions_by_profile[v.profile_id] = v
 
+    target_month_end = target_month.replace(
+        day=calendar.monthrange(target_month.year, target_month.month)[1]
+    )
     special_plans_by_person: dict[int, PayrollSpecialCostPlan] = {
         sp.person_id: sp
         for sp in PayrollSpecialCostPlan.objects.filter(
             person_id__in=person_ids,
             is_active=True,
-            effective_from__lte=target_month,
+            effective_from__lte=target_month_end,
             effective_to__gte=target_month,
         )
         .order_by("person_id", "-effective_from", "-pk")
@@ -518,7 +523,9 @@ def _simulate_rows(context: dict, *, target_month: date, overwrite_manual: bool)
     return rows
 
 
-def _serialize_reevaluation_item(item: CostGradeReevaluationItem) -> dict:
+def _serialize_reevaluation_item(
+    item: CostGradeReevaluationItem, *, include_salary: bool = False
+) -> dict:
     return {
         "id": item.pk,
         "person_id": item.person_id,
@@ -526,13 +533,17 @@ def _serialize_reevaluation_item(item: CostGradeReevaluationItem) -> dict:
         "person_name": item.person_name,
         "department_name": item.department_name,
         "position_name": item.position_name,
-        "salary_basis": format(item.salary_basis, ".2f") if item.salary_basis is not None else None,
+        "salary_basis": (
+            format(item.salary_basis, ".2f")
+            if include_salary and item.salary_basis is not None
+            else None
+        ),
         "before_label": item.before_label,
         "before_status": item.before_status or None,
         "after_label": item.after_label,
         "after_status": item.after_status or None,
         "change_category": item.change_category,
-        "specialist_m_nonzero": item.specialist_m_nonzero,
+        "specialist_m_nonzero": bool(item.specialist_m_nonzero) if include_salary else False,
         "has_manual_override": item.has_manual_override,
         "special_plan_preserved": item.special_plan_preserved,
         "location_conflict": item.location_conflict,
@@ -569,9 +580,12 @@ def _serialize_batch(
     page: int = 1,
     limit: int = 50,
     recalc_statuses: list[dict] | None = None,
+    include_salary: bool = False,
+    attach_names: bool = True,
 ) -> dict:
-    attach_user_names([batch], id_field="previewed_by_id", name_field="previewed_by_name")
-    attach_user_names([batch], id_field="published_by_id", name_field="published_by_name")
+    if attach_names:
+        attach_user_names([batch], id_field="previewed_by_id", name_field="previewed_by_name")
+        attach_user_names([batch], id_field="published_by_id", name_field="published_by_name")
     out = {
         "id": batch.pk,
         "target_month": batch.target_month.strftime("%Y-%m"),
@@ -602,7 +616,8 @@ def _serialize_batch(
         out["page"] = page
         out["limit"] = limit
         out["items"] = [
-            _serialize_reevaluation_item(row) for row in items_qs[offset : offset + limit]
+            _serialize_reevaluation_item(row, include_salary=include_salary)
+            for row in items_qs[offset : offset + limit]
         ]
     return out
 
@@ -732,7 +747,10 @@ def preview_cost_grade_reevaluation(
     items_qs = batch.items.exclude(
         change_category=CostGradeReevaluationItem.ChangeCategory.UNCHANGED
     ).order_by("id")
-    return _serialize_batch(batch, items_qs=items_qs, page=page, limit=limit)
+    can_view_salary = has_payroll_permission(user, PERM_VIEW_PROFILES)
+    return _serialize_batch(
+        batch, items_qs=items_qs, page=page, limit=limit, include_salary=can_view_salary
+    )
 
 
 @transaction.atomic
@@ -962,7 +980,13 @@ def publish_cost_grade_reevaluation(
     items_qs = batch.items.exclude(
         change_category=CostGradeReevaluationItem.ChangeCategory.UNCHANGED
     ).order_by("id")
-    return _serialize_batch(batch, items_qs=items_qs, recalc_statuses=recalc_statuses)
+    can_view_salary = has_payroll_permission(user, PERM_VIEW_PROFILES)
+    return _serialize_batch(
+        batch,
+        items_qs=items_qs,
+        recalc_statuses=recalc_statuses,
+        include_salary=can_view_salary,
+    )
 
 
 def get_cost_grade_reevaluation_batch(
@@ -989,8 +1013,14 @@ def get_cost_grade_reevaluation_batch(
         qs = qs.filter(change_category=change_category)
     elif not include_unchanged:
         qs = qs.exclude(change_category=CostGradeReevaluationItem.ChangeCategory.UNCHANGED)
+    can_view_salary = has_payroll_permission(user, PERM_VIEW_PROFILES)
     return _serialize_batch(
-        batch, items_qs=qs, page=page, limit=limit, recalc_statuses=recalc_statuses
+        batch,
+        items_qs=qs,
+        page=page,
+        limit=limit,
+        recalc_statuses=recalc_statuses,
+        include_salary=can_view_salary,
     )
 
 
@@ -1018,11 +1048,14 @@ def list_cost_grade_reevaluation_batches(
     total = qs.count()
     offset = (page - 1) * limit
     rows = list(qs[offset : offset + limit])
+    if rows:
+        attach_user_names(rows, id_field="previewed_by_id", name_field="previewed_by_name")
+        attach_user_names(rows, id_field="published_by_id", name_field="published_by_name")
     return {
         "total": total,
         "page": page,
         "limit": limit,
-        "items": [_serialize_batch(row) for row in rows],
+        "items": [_serialize_batch(row, attach_names=False) for row in rows],
     }
 
 

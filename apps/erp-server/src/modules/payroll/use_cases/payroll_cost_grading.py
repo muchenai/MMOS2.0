@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import calendar
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -18,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -31,6 +32,7 @@ from modules.iam.services import (
     business_read_scope,
     interactive_user,
 )
+from modules.organization.services import lock_structure_mutation
 
 from ..models import (
     CostGradePositionMapping,
@@ -164,10 +166,18 @@ def _resolve_effective_salary_version(person_id: int, as_of: date) -> PayrollPro
     if ver is not None:
         return ver
     return (
-        profile.versions.filter(status=PayrollProfileVersion.Status.EFFECTIVE)
+        profile.versions.filter(
+            status=PayrollProfileVersion.Status.EFFECTIVE,
+            effective_from__lte=as_of,
+        )
         .order_by("-effective_from", "-sort_order", "-pk")
         .first()
     )
+
+
+def _month_end(month: date) -> date:
+    first = month.replace(day=1)
+    return first.replace(day=calendar.monthrange(first.year, first.month)[1])
 
 
 def active_special_cost_plan(
@@ -184,6 +194,33 @@ def active_special_cost_plan(
         .order_by("-effective_from", "-pk")
         .first()
     )
+
+
+def active_special_cost_plan_for_month(
+    person_id: int, month: date
+) -> PayrollSpecialCostPlan | None:
+    """按月区间重叠判定指定成本月是否存在生效中的特殊成本方案（兼容月中起效方案，P1-5）。"""
+    month_start = month.replace(day=1)
+    month_end = _month_end(month_start)
+    return (
+        PayrollSpecialCostPlan.objects.filter(
+            person_id=person_id,
+            is_active=True,
+            effective_from__lte=month_end,
+            effective_to__gte=month_start,
+        )
+        .order_by("-effective_from", "-pk")
+        .first()
+    )
+
+
+def _has_same_month_manual_override(person_id: int, month: date) -> bool:
+    """判断指定自然月是否已有同月显式人工覆盖行（P2: 同月 F04/F05 不覆写当月人工值）。"""
+    return PersonMonthlyCostLabel.objects.filter(
+        person_id=person_id,
+        month=month.replace(day=1),
+        label_status=PersonMonthlyCostLabel.LabelStatus.MANUAL,
+    ).exists()
 
 
 def _match_grade_band(monthly_std: Decimal, bands: list[tuple[str, int, int]]) -> str:
@@ -420,7 +457,13 @@ def effective_cost_grade_for_person(
             version=version,
             special_plan=special,
         )
-        standard_label = ev.standard_label
+        if ev.location_conflict:
+            standard_label = profile.current_cost_label if profile else ""
+            if not standard_label:
+                prior = monthly_cost_labels([person_id], month).get(person_id)
+                standard_label = prior["label"] if prior else ""
+        else:
+            standard_label = ev.standard_label
         in_delivery = ev.in_delivery_scope
         specialist_m = ev.specialist_m_nonzero
     else:
@@ -523,8 +566,8 @@ def _sync_special_plan_fallback_month(
             pk=pid
         )
     revert_month = max(DECEMBER, _next_month_first_day(plan.effective_to))
-    # 若结束次月首日已有另一生效中的特殊方案接续，由接续方案决定，不覆写。
-    if active_special_cost_plan(person.pk, as_of=revert_month) is not None:
+    # 若结束次月存在另一生效中的特殊方案重叠覆盖（含月中起效），由接续方案决定，不覆写。
+    if active_special_cost_plan_for_month(person.pk, revert_month) is not None:
         return
     if standard_label is not None:
         if standard_label:
@@ -621,7 +664,10 @@ def recalculate_cost_grade_for_version(
         version=version,
         special_plan=None,
     )
-    version.cost_label_snapshot = ev_ver.standard_label
+    before_label = profile.current_cost_label or ""
+    version.cost_label_snapshot = (
+        before_label if ev_ver.location_conflict else ev_ver.standard_label
+    )
     version.specialist_m_nonzero = ev_ver.specialist_m_nonzero
     version.save(update_fields=["cost_label_snapshot", "specialist_m_nonzero"])
 
@@ -633,8 +679,7 @@ def recalculate_cost_grade_for_version(
             profile=profile,
         )["effective_label"]
 
-    before_label = profile.current_cost_label or ""
-    if profile.current_cost_label != ev_ver.standard_label:
+    if not ev_ver.location_conflict and profile.current_cost_label != ev_ver.standard_label:
         profile.current_cost_label = ev_ver.standard_label
         profile.save(update_fields=["current_cost_label", "updated_at"])
 
@@ -691,8 +736,8 @@ def recalculate_cost_grade_for_version(
     )
 
     ver_ref = f"薪资档案版本 v{version.version_no}（生效日 {version.effective_from.isoformat()}）"
-    # 若目标生效月处于生效中的特殊方案窗口内，对外保持特殊方案不变（后台快照与到期回退已更新）
-    special_at_target = active_special_cost_plan(profile.person_id, as_of=effective_month)
+    # 若目标生效月存在重叠生效的特殊方案（含月中起效），对外保持特殊方案不变
+    special_at_target = active_special_cost_plan_for_month(profile.person_id, effective_month)
     if special_at_target is not None:
         PayrollCostGradeLog.objects.create(
             person=person,
@@ -731,14 +776,21 @@ def recalculate_cost_grade_for_version(
     prior_eff_label = prior_at_eff["label"] if prior_at_eff else ""
     prior_eff_status = prior_at_eff.get("status", "") if prior_at_eff else ""
 
+    # F08 同月人工覆盖保护：若目标月已存在同月 MANUAL 行，F04 不覆写该月人工值（后续月份仍自动更新）
+    if _has_same_month_manual_override(profile.person_id, effective_month):
+        return prior_eff_label
+
+    # 无档位及状态变化时（如按期转正不变档），短路跳过冗余写行与日志
+    if prior_eff_label == ev_target.standard_label and prior_eff_status == ev_target.status:
+        return ev_target.standard_label
+
     effective_expected_version = (
         expected_cost_label_version
         if expected_cost_label_version is not None
         else _current_monthly_cost_label_version(profile.person_id, effective_month)
     )
-    log_reason = (reason or version.reason or f"薪资档案版本 v{version.version_no} 触发自动定级")[
-        :500
-    ]
+    # 使用固定脱敏文案写入公开月度标签与时间轴，严禁把 HR 手填薪资备注透传到普通人事/PMO
+    log_reason = f"薪资档案版本 v{version.version_no} 触发自动定级"
     PayrollCostGradeLog.objects.create(
         person=person,
         trigger_version=version,
@@ -892,6 +944,13 @@ def recalculate_cost_grade_for_assignment(
             if same_day_month is not None
             else compute_effective_cost_month(effective_date, had_valid_label=True)
         )
+        if active_special_cost_plan_for_month(person.pk, cancel_month) is not None:
+            return {
+                "action": "DEFERRED_CANCEL_BY_SPECIAL_PLAN",
+                "direction": "DELIVERY_TO_FUNCTIONAL",
+            }
+        if _has_same_month_manual_override(person.pk, cancel_month):
+            return {"action": "MANUAL_PRESERVED", "direction": "DELIVERY_TO_FUNCTIONAL"}
         prior_at_cancel = monthly_cost_labels([person.pk], cancel_month).get(person.pk)
         prior_label = prior_at_cancel["label"] if prior_at_cancel else ""
         prior_status = prior_at_cancel.get("status", "") if prior_at_cancel else ""
@@ -989,10 +1048,14 @@ def recalculate_cost_grade_for_assignment(
         )
         return {"action": "LOCATION_CONFLICT", "direction": direction}
 
-    # 目标月正处于特殊方案有效期内：对外保持特殊方案不变
-    special_at_eff = active_special_cost_plan(person.pk, as_of=eff_month)
+    # 目标月存在重叠生效的特殊方案（含月中起效）：对外保持特殊方案不变
+    special_at_eff = active_special_cost_plan_for_month(person.pk, eff_month)
     if special_at_eff is not None:
         return {"action": "SPECIAL_PLAN_PRESERVED", "direction": direction}
+
+    # 目标月已存在同月 MANUAL 人工覆盖行：F05 不覆写当月人工值
+    if _has_same_month_manual_override(person.pk, eff_month):
+        return {"action": "MANUAL_PRESERVED", "direction": direction}
 
     prior_at_eff = monthly_cost_labels([person.pk], eff_month).get(person.pk)
     prior_label = prior_at_eff["label"] if prior_at_eff else ""
@@ -1104,6 +1167,7 @@ def create_special_cost_plan(
 ) -> dict:
     """F06：新增特殊成本方案。非 16 项自定义标签必填 daily_rate（>0 最多 2 位小数）。"""
     user = require_payroll_permission(actor, PERM_MANAGE_SPECIAL_COST)
+    lock_structure_mutation()
     person = get_object_or_404(Person.objects.select_for_update(), pk=person_id)
     clean_name = (plan_name or "").strip()
     clean_label = (label or "").strip()
@@ -1212,12 +1276,18 @@ def deactivate_special_cost_plan(
     clean_reason = (reason or "").strip()
     if not clean_reason:
         raise HttpError(422, "停用特殊成本方案必须填写停用原因")
+    lock_structure_mutation()
+    person = get_object_or_404(Person.objects.select_for_update(), pk=person_id)
     plan = get_object_or_404(
         PayrollSpecialCostPlan.objects.select_for_update(), pk=plan_id, person_id=person_id
     )
     if plan.version != expected_version:
         raise HttpError(409, "特殊成本方案已被他人更新，请刷新后重试")
-    person = Person.objects.select_for_update().get(pk=person_id)
+    today = _today_beijing()
+    if not plan.is_active:
+        raise HttpError(409, "该特殊成本方案已停用，不可重复停用")
+    if plan.effective_to < today:
+        raise HttpError(409, "该特殊成本方案已到期，不可执行停用操作")
     before_label = plan.label
     plan.is_active = False
     plan.version += 1
@@ -1225,20 +1295,10 @@ def deactivate_special_cost_plan(
     plan.note = f"{plan.note}；停用原因：{clean_reason}".strip("；")[:500]
     plan.save(update_fields=["is_active", "version", "updated_by", "note", "updated_at"])
 
-    today = _today_beijing()
     effective_month = max(DECEMBER, today.replace(day=1))
-    _apply_special_plan_revert(
-        person=person,
-        plan=plan,
-        before_label=before_label,
-        target_month=effective_month,
-        as_of=today,
-        reason=clean_reason,
-        actor=user,
-        expected_cost_label_version=expected_cost_label_version,
-    )
     plan_start_month = max(DECEMBER, plan.effective_from.replace(day=1))
     if plan_start_month > effective_month:
+        # 停用未来待生效方案：仅清理目标起效月，严禁触碰当前生效月（P1-4）
         _apply_special_plan_revert(
             person=person,
             plan=plan,
@@ -1247,7 +1307,20 @@ def deactivate_special_cost_plan(
             as_of=plan_start_month,
             reason=clean_reason,
             actor=user,
-            expected_cost_label_version=None,
+            expected_cost_label_version=expected_cost_label_version,
+            metadata_extra={"revert_event": "DEACTIVATED_PENDING"},
+        )
+    else:
+        _apply_special_plan_revert(
+            person=person,
+            plan=plan,
+            before_label=before_label,
+            target_month=effective_month,
+            as_of=today,
+            reason=clean_reason,
+            actor=user,
+            expected_cost_label_version=expected_cost_label_version,
+            metadata_extra={"revert_event": "DEACTIVATED"},
         )
 
     record_business_operation(
@@ -1279,9 +1352,10 @@ def _apply_special_plan_revert(
     reason: str,
     actor,
     expected_cost_label_version: int | None,
+    metadata_extra: dict | None = None,
 ) -> str:
     """方案停用或到期时核查当前部门：在交付回退常规标准，已转职能写入显式 CANCELLED。"""
-    next_special = active_special_cost_plan(person.pk, as_of=as_of)
+    next_special = active_special_cost_plan_for_month(person.pk, target_month)
     assignment = _resolve_assignment_at(person, as_of)
     version = _resolve_effective_salary_version(person.pk, as_of)
     ev = evaluate_person_cost_grade(
@@ -1326,6 +1400,9 @@ def _apply_special_plan_revert(
         special_plan_id = None
         special_rate = None
 
+    log_meta = {"in_delivery_scope": ev.in_delivery_scope, "plan_id": plan.pk}
+    if metadata_extra:
+        log_meta.update(metadata_extra)
     PayrollCostGradeLog.objects.create(
         person=person,
         special_plan=plan,
@@ -1336,7 +1413,7 @@ def _apply_special_plan_revert(
         after_status=after_status,
         source_mode=source,
         effective_month=target_month,
-        metadata={"in_delivery_scope": ev.in_delivery_scope, "plan_id": plan.pk},
+        metadata=log_meta,
         reason=reason[:500],
         actor=actor if getattr(actor, "pk", None) else None,
     )
@@ -1362,12 +1439,20 @@ def sweep_expired_special_cost_plans(*, as_of: date | None = None) -> dict:
     仍在交付回退最新常规标准，已转职能直接写入显式 CANCELLED 行（AC13）。
     """
     today = as_of or _today_beijing()
+    swept_subquery = PayrollCostGradeLog.objects.filter(
+        person_id=OuterRef("person_id"),
+        special_plan_id=OuterRef("pk"),
+    ).filter(
+        Q(source_mode=PayrollCostGradeLog.SourceMode.SPECIAL_PLAN_EXPIRED)
+        | Q(metadata__revert_event="EXPIRED_SWEEP")
+    )
     expired_plans = list(
         PayrollSpecialCostPlan.objects.filter(
             is_active=True,
             effective_to__lt=today,
             effective_to__gte=DECEMBER,
         )
+        .filter(~Exists(swept_subquery))
         .select_related("person")
         .order_by("effective_to", "pk")
     )
@@ -1391,12 +1476,18 @@ def sweep_expired_special_cost_plans(*, as_of: date | None = None) -> dict:
             if locked is None:
                 skipped += 1
                 continue
-            already_logged = PayrollCostGradeLog.objects.filter(
-                person_id=locked.person_id,
-                special_plan=locked,
-                effective_month=revert_month,
-                source_mode=PayrollCostGradeLog.SourceMode.SPECIAL_PLAN_EXPIRED,
-            ).exists()
+            already_logged = (
+                PayrollCostGradeLog.objects.filter(
+                    person_id=locked.person_id,
+                    special_plan=locked,
+                    effective_month=revert_month,
+                )
+                .filter(
+                    Q(source_mode=PayrollCostGradeLog.SourceMode.SPECIAL_PLAN_EXPIRED)
+                    | Q(metadata__revert_event="EXPIRED_SWEEP")
+                )
+                .exists()
+            )
             if already_logged:
                 skipped += 1
                 continue
@@ -1409,6 +1500,7 @@ def sweep_expired_special_cost_plans(*, as_of: date | None = None) -> dict:
                 reason=f"特殊成本方案 {locked.plan_name} 到期自动巡检切换",
                 actor=None,
                 expected_cost_label_version=None,
+                metadata_extra={"revert_event": "EXPIRED_SWEEP"},
             )
             record_business_operation(
                 actor=None,

@@ -181,6 +181,7 @@ COST_GRADE_CENTER_WRITE_SPECS: tuple[OperationSpec, ...] = (
         domain="payroll",
         group="payroll",
         title_zh="高风险二次确认发布成本等级改版并批量重评",
+        confirmation_mode="session",
     ),
     write_spec(
         "payroll.cost-grade-center.recalculations.retry",

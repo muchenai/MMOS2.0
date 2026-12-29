@@ -319,12 +319,12 @@ def validate_mappings_draft_payload(
             if pos is None:
                 raise HttpError(422, f"映射岗位不存在或已删除（ID={pos_id}）")
             is_active = bool(entry.get("is_active", True))
-            if is_active:
-                if pos_id in seen_active_pos:
-                    raise HttpError(422, "该岗位在所选月份已存在启用映射，请先编辑或停用原规则")
-                seen_active_pos.add(pos_id)
-            elif pos_id in seen_any_pos:
+            if is_active and pos_id in seen_active_pos:
+                raise HttpError(422, "该岗位在所选月份已存在启用映射，请先编辑或停用原规则")
+            if pos_id in seen_any_pos:
                 raise HttpError(422, "该岗位在所选月份重复配置，请合并为单条规则")
+            if is_active:
+                seen_active_pos.add(pos_id)
             seen_any_pos.add(pos_id)
 
             path_type = (entry.get("path_type") or "").strip()

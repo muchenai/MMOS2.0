@@ -99,6 +99,11 @@ def _make_finance_actor(settings, suffix: str):
         "payroll.manage_special_cost_plans",
         "hr.view_people",
         "hr.maintain_monthly_cost_label",
+        "annotation.view_project",
+        "annotation.view_operating_reports",
+        "annotation.view_operating_finance",
+        "annotation.view_operating_cost",
+        "annotation.view_project_cost_details",
     ):
         grant_operation(person, code, scope="all")
     return actor, person, _sign_in(actor)
@@ -495,8 +500,6 @@ def test_ac01_seed_baseline_inheritance_decoupled_hrc_and_metadata_update(settin
 def test_ac02_finance_only_rate_edit_and_project_cost_boundaries(settings, monkeypatch):
     monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 4, 1, tzinfo=UTC))
     fin_user, _, fin_client = _make_finance_actor(settings, "ac02")
-    fin_user.is_superuser = True
-    fin_user.save(update_fields=["is_superuser"])
     _, _, hrc_client = _make_hr_comp_actor(settings, "ac02")
     org = _setup_org_and_mappings("ac02")
 
@@ -924,8 +927,6 @@ def test_ac07_continuous_decimal_band_boundaries(settings):
 def test_ac08_and_ac09_4a_vs_1a_effective_month_and_project_costs(settings, monkeypatch):
     monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 3, 1, tzinfo=UTC))
     fin_user, _, fin_client = _make_finance_actor(settings, "ac0809")
-    fin_user.is_superuser = True
-    fin_user.save(update_fields=["is_superuser"])
     org = _setup_org_and_mappings("ac0809")
 
     # AC08: 存量已有 L0，1月15日涨薪至 6500 -> 1月仍 L0(363.47)，2月变 L2(457.73)
@@ -1000,8 +1001,6 @@ def test_ac08_and_ac09_4a_vs_1a_effective_month_and_project_costs(settings, monk
 def test_ac10_and_ac11_cross_line_transfers_pending_and_explicit_cancel(settings, monkeypatch):
     monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 6, 1, tzinfo=UTC))
     fin_user, _, fin_client = _make_finance_actor(settings, "ac1011")
-    fin_user.is_superuser = True
-    fin_user.save(update_fields=["is_superuser"])
     org = _setup_org_and_mappings("ac1011")
 
     # AC10-A: 职能有薪资(7800)于 2027-03-12 调入交付 -> 1A 当月 2027-03=L3
@@ -1338,8 +1337,6 @@ def test_ac12_delivery_internal_transfers_guards_and_conflicts(settings):
 def test_ac13_special_cost_plan_daily_rate_and_daily_expiry_sweep(settings, monkeypatch):
     monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 2, 10, tzinfo=UTC))
     fin_user, _, fin_client = _make_finance_actor(settings, "ac13")
-    fin_user.is_superuser = True
-    fin_user.save(update_fields=["is_superuser"])
     org = _setup_org_and_mappings("ac13")
 
     s1, _ = _create_employee(
@@ -1667,8 +1664,6 @@ def test_ac14_rule_reevaluation_preview_digest_high_risk_and_protections(setting
 def test_ac15_cutover_calibration_preserves_2026_12_and_cleans_2027_01(settings, monkeypatch):
     monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 1, 20, tzinfo=UTC))
     fin_user, _, fin_client = _make_finance_actor(settings, "ac15")
-    fin_user.is_superuser = True
-    fin_user.save(update_fields=["is_superuser"])
     org = _setup_org_and_mappings("ac15")
 
     p_pmo, _ = _create_employee(
@@ -1984,8 +1979,6 @@ def test_ac17_project_personnel_cost_visibility_and_isolation(settings, monkeypa
 def test_ac18_recalculation_failure_preserves_cost_and_finance_only_retry(settings, monkeypatch):
     monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 2, 1, tzinfo=UTC))
     fin_user, _, fin_client = _make_finance_actor(settings, "ac18")
-    fin_user.is_superuser = True
-    fin_user.save(update_fields=["is_superuser"])
     _, _, hrc_client = _make_hr_comp_actor(settings, "ac18")
     _, _, pmo_client = _make_pmo_actor(settings, "ac18")
     org = _setup_org_and_mappings("ac18")
@@ -2072,3 +2065,489 @@ def test_ac18_recalculation_failure_preserves_cost_and_finance_only_retry(settin
         "/api/v1/payroll/cost-grade-center/recalculations", {"status": "SUCCEEDED"}
     )
     assert any(r["change_id"] == str(recalc.change_id) for r in lst_ok.json()["items"])
+
+
+# ===========================================================================
+# Wave 1 审计 P1-1 ~ P1-6 与 P2 专项回归测试
+# ===========================================================================
+
+
+def test_p1_1_reevaluation_salary_masking_and_publish_no_store(settings):
+    """P1-1: 无 payroll.view_salary_profiles 者在 preview/detail/publish 严格隐藏薪资与 M≠0，
+    且 publish 响应带 Cache-Control: private, no-store。
+    """
+    fin_user, _, fin_client = _make_finance_actor(settings, "p11")
+    org = _setup_org_and_mappings("p11")
+
+    # 构造仅持标准管理 + 发布权限、无 payroll.view_salary_profiles 的独立账号
+    no_sal_user, no_sal_person = create_ready_actor(settings, suffix="p11-nosal")
+    attach_company_fixture(no_sal_person)
+    for code in (
+        "payroll.view_cost_grade_standards",
+        "payroll.manage_cost_grade_standards",
+        "payroll.view_cost_grade_mappings",
+        "payroll.publish_cost_grade_reevaluation",
+    ):
+        grant_operation(no_sal_person, code, scope="all")
+    no_sal_client = _sign_in(no_sal_user)
+
+    emp, _ = _create_employee(
+        org,
+        "CG-P11-1",
+        "隔离测试专员",
+        dept=org["delivery_sub"],
+        position=org["positions"]["specialist"],
+        effective_from=date(2027, 1, 1),
+    )
+    _mk_profile(
+        fin_user,
+        org,
+        person_id=emp.pk,
+        effective_from=date(2027, 1, 1),
+        p_amount=Decimal("4850.00"),
+        m_amount=Decimal("200.00"),
+    )
+
+    prev_resp = no_sal_client.post(
+        "/api/v1/payroll/cost-grade-center/reevaluations/preview",
+        {
+            "target_month": "2027-02",
+            "mode": "RULE_CHANGE",
+            "draft_standards": [
+                {"label": "L0", "salary_upper": 5100},
+                {"label": "L1", "salary_lower": 5101},
+            ],
+        },
+        content_type="application/json",
+    )
+    assert prev_resp.status_code == 200
+    assert "no-store" in prev_resp["Cache-Control"]
+    prev_data = prev_resp.json()
+    emp_prev = next(i for i in prev_data["items"] if i["person_id"] == emp.pk)
+    assert emp_prev["salary_basis"] is None
+    assert emp_prev["specialist_m_nonzero"] is False
+
+    # 无薪资权限查 detail 同样脱敏；有薪资权限查 detail 可见明文与 M≠0
+    det_no_sal = no_sal_client.get(
+        f"/api/v1/payroll/cost-grade-center/reevaluations/{prev_data['id']}"
+    )
+    assert det_no_sal.status_code == 200
+    emp_det_no_sal = next(i for i in det_no_sal.json()["items"] if i["person_id"] == emp.pk)
+    assert emp_det_no_sal["salary_basis"] is None
+    assert emp_det_no_sal["specialist_m_nonzero"] is False
+
+    det_fin = fin_client.get(f"/api/v1/payroll/cost-grade-center/reevaluations/{prev_data['id']}")
+    assert det_fin.status_code == 200
+    emp_det_fin = next(i for i in det_fin.json()["items"] if i["person_id"] == emp.pk)
+    assert emp_det_fin["salary_basis"] == "5050.00"
+    assert emp_det_fin["specialist_m_nonzero"] is True
+
+    # publish 响应同样脱敏并强制带 private, no-store
+    pub_resp = no_sal_client.post(
+        f"/api/v1/payroll/cost-grade-center/reevaluations/{prev_data['id']}/publish",
+        {
+            "preview_digest": prev_data["preview_digest"],
+            "reason": "无薪资查看权限发布脱敏回归",
+            "confirm_high_risk": True,
+        },
+        content_type="application/json",
+    )
+    assert pub_resp.status_code == 200
+    assert "no-store" in pub_resp["Cache-Control"]
+    emp_pub = next(i for i in pub_resp.json()["items"] if i["person_id"] == emp.pk)
+    assert emp_pub["salary_basis"] is None
+    assert emp_pub["specialist_m_nonzero"] is False
+
+
+def test_p1_2_cli_publish_requires_session_confirmation():
+    """P1-2: 高风险发布 CLI 命令必须声明 confirmation_mode='session'。"""
+    pub_spec = next(
+        spec
+        for spec in payroll_services.cli_operations()
+        if spec.command_id == "payroll.cost-grade-center.reevaluations.publish"
+    )
+    assert pub_spec.confirmation_mode == "session"
+
+
+def test_p1_3_consecutive_special_plans_sweep_idempotent(settings):
+    """P1-3: Plan 1 到期紧接 Plan 2 生效时，每日巡检只切一次，次日及后续巡检零重复日志与审计。"""
+    fin_user, _, _ = _make_finance_actor(settings, "p13")
+    org = _setup_org_and_mappings("p13")
+
+    emp, _ = _create_employee(
+        org,
+        "CG-P13-1",
+        "连续方案员",
+        dept=org["delivery_sub"],
+        position=org["positions"]["specialist"],
+        effective_from=date(2026, 12, 1),
+    )
+    _mk_profile(
+        fin_user,
+        org,
+        person_id=emp.pk,
+        effective_from=date(2026, 12, 1),
+        p_amount=Decimal("4500.00"),
+    )
+    payroll_services.create_special_cost_plan(
+        fin_user,
+        emp.pk,
+        plan_name="连续特训一期",
+        label="特训-P13-1",
+        daily_rate=Decimal("210.00"),
+        effective_from=date(2027, 1, 1),
+        effective_to=date(2027, 1, 31),
+        note="第一期",
+    )
+    payroll_services.create_special_cost_plan(
+        fin_user,
+        emp.pk,
+        plan_name="连续特训二期",
+        label="特训-P13-2",
+        daily_rate=Decimal("230.00"),
+        effective_from=date(2027, 2, 1),
+        effective_to=date(2027, 2, 28),
+        note="第二期",
+    )
+
+    r1 = payroll_services.sweep_expired_special_cost_plans(as_of=date(2027, 2, 1))
+    assert r1["processed"] == 1
+    assert monthly_cost_labels([emp.pk], date(2027, 2, 1))[emp.pk]["label"] == "特训-P13-2"
+
+    logs_after_day1 = PayrollCostGradeLog.objects.filter(person=emp).count()
+    audits_after_day1 = BusinessOperation.objects.filter(
+        action="payroll_special_cost_plan.expired_reverted"
+    ).count()
+
+    # 次日及第三日重跑必须被 ~Exists 与幂等检查完全跳过，不再重复插日志或审计
+    r2 = payroll_services.sweep_expired_special_cost_plans(as_of=date(2027, 2, 2))
+    r3 = payroll_services.sweep_expired_special_cost_plans(as_of=date(2027, 2, 3))
+    assert r2["processed"] == 0 and r2["skipped"] == 0
+    assert r3["processed"] == 0 and r3["skipped"] == 0
+    assert PayrollCostGradeLog.objects.filter(person=emp).count() == logs_after_day1
+    assert (
+        BusinessOperation.objects.filter(
+            action="payroll_special_cost_plan.expired_reverted"
+        ).count()
+        == audits_after_day1
+    )
+
+
+def test_p1_4_deactivate_expired_or_inactive_409_and_pending_preserves_current_month(
+    settings, monkeypatch
+):
+    """P1-4: 已到期/已停用方案不可停用（409）；停用未来待生效方案仅清理目标月，不触碰当前月。"""
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 1, 15, tzinfo=UTC))
+    fin_user, _, fin_client = _make_finance_actor(settings, "p14")
+    org = _setup_org_and_mappings("p14")
+
+    emp, _ = _create_employee(
+        org,
+        "CG-P14-1",
+        "停用保护员",
+        dept=org["delivery_sub"],
+        position=org["positions"]["specialist"],
+        effective_from=date(2026, 12, 1),
+    )
+    _mk_profile(
+        fin_user,
+        org,
+        person_id=emp.pk,
+        effective_from=date(2026, 12, 1),
+        p_amount=Decimal("5500.00"),
+    )
+
+    # 1. 已到期方案（2026-12-01..2026-12-31，today=2027-01-15）调用停用返回 409
+    exp_plan = PayrollSpecialCostPlan.objects.create(
+        person=emp,
+        plan_name="历史已到期方案",
+        label="历史特训",
+        daily_rate=Decimal("200.00"),
+        effective_from=date(2026, 12, 1),
+        effective_to=date(2026, 12, 31),
+        is_active=True,
+        version=1,
+        created_by=fin_user,
+        updated_by=fin_user,
+    )
+    r_exp = fin_client.post(
+        f"/api/v1/payroll/profiles/{emp.pk}/special-cost-plans/{exp_plan.pk}/deactivate",
+        {"reason": "尝试停用已到期方案", "expected_version": 1},
+        content_type="application/json",
+    )
+    assert r_exp.status_code == 409
+
+    # 2. 创建当前生效方案（2027-01）+ 未来待生效方案（2027-02）
+    payroll_services.create_special_cost_plan(
+        fin_user,
+        emp.pk,
+        plan_name="一月生效方案",
+        label="一月特训",
+        daily_rate=Decimal("240.00"),
+        effective_from=date(2027, 1, 1),
+        effective_to=date(2027, 1, 31),
+        note="当月特训",
+    )
+    future_plan_dict = payroll_services.create_special_cost_plan(
+        fin_user,
+        emp.pk,
+        plan_name="二月待生效方案",
+        label="二月特训",
+        daily_rate=Decimal("260.00"),
+        effective_from=date(2027, 2, 1),
+        effective_to=date(2027, 2, 28),
+        note="未来待生效",
+    )
+    jan_before = monthly_cost_labels([emp.pk], date(2027, 1, 1))[emp.pk]
+    assert jan_before["label"] == "一月特训"
+
+    # 停用未来待生效方案 -> 2027-02 回退 L1，2027-01（当月）纹丝不动（版本与标签均未变）
+    r_fut = fin_client.post(
+        f"/api/v1/payroll/profiles/{emp.pk}/special-cost-plans/{future_plan_dict['id']}/deactivate",
+        {"reason": "取消二月待生效特训计划", "expected_version": future_plan_dict["version"]},
+        content_type="application/json",
+    )
+    assert r_fut.status_code == 200
+    jan_after = monthly_cost_labels([emp.pk], date(2027, 1, 1))[emp.pk]
+    assert jan_after["label"] == "一月特训"
+    assert jan_after["version"] == jan_before["version"]
+    assert monthly_cost_labels([emp.pk], date(2027, 2, 1))[emp.pk]["label"] == "L1"
+
+    # 3. 对已停用方案再次停用（即使传入最新 version）返回 409
+    r_again = fin_client.post(
+        f"/api/v1/payroll/profiles/{emp.pk}/special-cost-plans/{future_plan_dict['id']}/deactivate",
+        {"reason": "重复停用测试", "expected_version": r_fut.json()["version"]},
+        content_type="application/json",
+    )
+    assert r_again.status_code == 409
+
+
+def test_p1_5_mid_month_special_plan_protected_across_f03_f04_f05(settings):
+    """P1-5: 月中起效特殊方案（2027-02-10..2027-02-28）在 F03/F04/F05 中按月区间重叠受保护。"""
+    fin_user, _, fin_client = _make_finance_actor(settings, "p15")
+    org = _setup_org_and_mappings("p15")
+
+    emp, assign = _create_employee(
+        org,
+        "CG-P15-1",
+        "月中特训员",
+        dept=org["delivery_sub"],
+        position=org["positions"]["specialist"],
+        effective_from=date(2027, 1, 1),
+    )
+    prof = _mk_profile(
+        fin_user,
+        org,
+        person_id=emp.pk,
+        effective_from=date(2027, 1, 1),
+        p_amount=Decimal("5050.00"),
+    )
+    payroll_services.create_special_cost_plan(
+        fin_user,
+        emp.pk,
+        plan_name="月中起效特训",
+        label="月中特训-P15",
+        daily_rate=Decimal("250.00"),
+        effective_from=date(2027, 2, 10),
+        effective_to=date(2027, 2, 28),
+        note="月中起效",
+    )
+    assert monthly_cost_labels([emp.pk], date(2027, 2, 1))[emp.pk]["label"] == "月中特训-P15"
+
+    # 1. F03 规则重评（target_month=2027-02）识别并保护月中特训方案
+    prev = fin_client.post(
+        "/api/v1/payroll/cost-grade-center/reevaluations/preview",
+        {
+            "target_month": "2027-02",
+            "mode": "RULE_CHANGE",
+            "draft_standards": [
+                {"label": "L0", "salary_upper": 5100},
+                {"label": "L1", "salary_lower": 5101},
+            ],
+        },
+        content_type="application/json",
+    )
+    assert prev.status_code == 200
+    emp_row = next(i for i in prev.json()["items"] if i["person_id"] == emp.pk)
+    assert emp_row["special_plan_preserved"] is True
+    assert emp_row["after_label"] == "月中特训-P15"
+
+    # 2. F04 薪资变更在 2027-02-01 生效，不得覆写 2027-02 月中特训方案
+    payroll_services.create_payroll_profile_version(
+        fin_user,
+        emp.pk,
+        effective_from=date(2027, 2, 1),
+        change_type=PayrollProfileVersion.ChangeType.MANUAL_ADJUSTMENT,
+        expected_version=prof["version"],
+        p_amount=Decimal("7500.00"),
+        reason="二月调薪测试保护",
+    )
+    assert monthly_cost_labels([emp.pk], date(2027, 2, 1))[emp.pk]["label"] == "月中特训-P15"
+    # 到期次月（2027-03）后台回退已自动同步为最新 L3
+    assert monthly_cost_labels([emp.pk], date(2027, 3, 1))[emp.pk]["label"] == "L3"
+
+    # 3. F05 调岗在 2027-02-01 生效，同样不得覆写 2027-02 月中特训方案
+    replace_assignment(
+        actor=fin_user,
+        person=emp,
+        current=assign,
+        company=org["company"],
+        department=org["delivery_sub"],
+        position=org["positions"]["pa"],
+        manager=None,
+        date=date(2027, 2, 1),
+        reason="二月调岗PA测试保护",
+    )
+    assert monthly_cost_labels([emp.pk], date(2027, 2, 1))[emp.pk]["label"] == "月中特训-P15"
+    assert monthly_cost_labels([emp.pk], date(2027, 3, 1))[emp.pk]["label"] == "PA"
+
+
+def test_p1_6_and_p2_guards_conflict_sanitized_reason_manual_and_mapping_order(settings):
+    """P1-6 + P2 回归：地点冲突保留主档、F04 脱敏原因、同月 MANUAL 保护、
+    映射倒序去重与 plan_name 64 字限制。
+    """
+    fin_user, _, fin_client = _make_finance_actor(settings, "p16")
+    _, _, pmo_client = _make_pmo_actor(settings, "p16")
+    _, _, ohr_client = _make_ordinary_hr_actor(settings, "p16")
+    org = _setup_org_and_mappings("p16")
+
+    # 1. P1-6: 线下实习生切线上冲突后触发 F04 薪资版本变更，主档 current_cost_label 保留不清空
+    intern, _ = _create_employee(
+        org,
+        "CG-P16-INT",
+        "冲突保护实习生",
+        dept=org["delivery_sub"],
+        position=org["positions"]["intern_offline"],
+        effective_from=date(2027, 1, 1),
+        employment_type="INTERN",
+        work_location=org["loc_offline"],
+    )
+    d_int = _mk_profile(
+        fin_user,
+        org,
+        person_id=intern.pk,
+        effective_from=date(2027, 1, 1),
+        p_amount=Decimal("3000.00"),
+    )
+    assert d_int["cost_grade"]["standard_label"] == "线下实习生"
+    intern.work_location_ref = org["loc_online"]
+    intern.work_location = org["loc_online"].name
+    intern.save(update_fields=["work_location_ref", "work_location"])
+    # 同步主任职工作地点为线上制造冲突
+    EmploymentAssignment.objects.filter(person=intern, is_primary=True).update(
+        work_location=org["loc_online"], work_location_name_snapshot=org["loc_online"].name
+    )
+    d_int2 = payroll_services.create_payroll_profile_version(
+        fin_user,
+        intern.pk,
+        effective_from=date(2027, 2, 1),
+        change_type=PayrollProfileVersion.ChangeType.MANUAL_ADJUSTMENT,
+        expected_version=d_int["version"],
+        p_amount=Decimal("3200.00"),
+        reason="实习生津贴微调",
+    )
+    assert d_int2["cost_grade"]["standard_label"] == "线下实习生"
+
+    # 2. P2: F04 固定脱敏文案不透传 HR 薪资备注；且同月 MANUAL 人工值不被 F04 覆写
+    spec, _ = _create_employee(
+        org,
+        "CG-P16-SPEC",
+        "脱敏与人工保护员",
+        dept=org["delivery_sub"],
+        position=org["positions"]["specialist"],
+        effective_from=date(2027, 1, 1),
+    )
+    d_spec = _mk_profile(
+        fin_user,
+        org,
+        person_id=spec.pk,
+        effective_from=date(2027, 1, 1),
+        p_amount=Decimal("4500.00"),
+        reason="机密谈薪备注-老板特批底薪4500元",
+    )
+    tl_ohr = ohr_client.get(f"/api/v1/payroll/cost-grade-center/people/{spec.pk}/timeline")
+    assert tl_ohr.status_code == 200
+    tl_data = tl_ohr.json()
+    import json
+
+    tl_text = json.dumps(tl_data, ensure_ascii=False)
+    assert "机密谈薪备注" not in tl_text
+    assert "4500" not in tl_text
+    assert tl_data["items"][0]["reason"] == "薪资档案版本 v1 触发自动定级"
+
+    # PMO 人工覆盖 2027-02 = L4 -> 同月 2027-02-01 调薪不覆写，次月 2027-03-01 正常更新
+    feb_ver = monthly_cost_labels([spec.pk], date(2027, 2, 1))[spec.pk]["version"]
+    man = pmo_client.put(
+        f"/api/v1/hr/people/{spec.pk}/monthly-cost-label",
+        {
+            "month": "2027-02-01",
+            "label": "L4",
+            "expected_version": feb_ver,
+            "reason": "二月业务人工锁定L4档",
+        },
+        content_type="application/json",
+    )
+    assert man.status_code == 200
+    d_spec2 = payroll_services.create_payroll_profile_version(
+        fin_user,
+        spec.pk,
+        effective_from=date(2027, 2, 1),
+        change_type=PayrollProfileVersion.ChangeType.MANUAL_ADJUSTMENT,
+        expected_version=d_spec["version"],
+        p_amount=Decimal("5500.00"),
+        reason="二月常规调薪",
+    )
+    assert monthly_cost_labels([spec.pk], date(2027, 2, 1))[spec.pk]["label"] == "L4"
+
+    payroll_services.create_payroll_profile_version(
+        fin_user,
+        spec.pk,
+        effective_from=date(2027, 3, 1),
+        change_type=PayrollProfileVersion.ChangeType.MANUAL_ADJUSTMENT,
+        expected_version=d_spec2["version"],
+        p_amount=Decimal("6500.00"),
+        reason="三月常规调薪",
+    )
+    assert monthly_cost_labels([spec.pk], date(2027, 2, 1))[spec.pk]["label"] == "L4"
+    assert monthly_cost_labels([spec.pk], date(2027, 3, 1))[spec.pk]["label"] == "L2"
+
+    # 3. P2: 同岗位 [is_active=False, is_active=True] 倒序重复映射拦截（422）
+    dup_rev = fin_client.post(
+        "/api/v1/payroll/cost-grade-center/mappings/validate",
+        {
+            "month": "2027-02",
+            "mappings": [
+                {
+                    "position_id": org["positions"]["qc_eng"].pk,
+                    "path_type": "PROFESSIONAL_BAND",
+                    "target_label": "",
+                    "location_mode": "ANY",
+                    "is_active": False,
+                },
+                {
+                    "position_id": org["positions"]["qc_eng"].pk,
+                    "path_type": "PROFESSIONAL_BAND",
+                    "target_label": "",
+                    "location_mode": "ANY",
+                    "is_active": True,
+                },
+            ],
+        },
+        content_type="application/json",
+    )
+    assert dup_rev.status_code == 422
+
+    # 4. P2: plan_name 超过 64 字在 Schema 层直接返回 422
+    long_name = fin_client.post(
+        f"/api/v1/payroll/profiles/{spec.pk}/special-cost-plans",
+        {
+            "plan_name": "超" * 65,
+            "label": "特训-长名",
+            "daily_rate": "200.00",
+            "effective_from": "2027-04-01",
+            "effective_to": "2027-04-30",
+            "note": "超长名称测试",
+        },
+        content_type="application/json",
+    )
+    assert long_name.status_code == 422

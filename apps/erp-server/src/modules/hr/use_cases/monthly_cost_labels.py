@@ -301,13 +301,18 @@ def _snapshot(row):
     }
 
 
-def _save(row, before, changes):
+def _save(row, before, changes, *, max_versions: dict[int, int] | None = None):
     # A client may have read an inherited value. Revisions must distinguish
     # edits to every effective month for this person, including backdated edits.
-    latest = PersonMonthlyCostLabel.objects.filter(person_id=row.person_id).aggregate(
-        Max("version")
-    )
-    row.version = (latest["version__max"] or 0) + 1
+    if max_versions is not None:
+        next_ver = max_versions.get(row.person_id, 0) + 1
+        max_versions[row.person_id] = next_ver
+        row.version = next_ver
+    else:
+        latest = PersonMonthlyCostLabel.objects.filter(person_id=row.person_id).aggregate(
+            Max("version")
+        )
+        row.version = (latest["version__max"] or 0) + 1
     row.save()
     changes.append((row.pk, before, _snapshot(row)))
     return _projection(row)
@@ -556,22 +561,50 @@ def _prepare_payroll_row_change(
     special_daily_rate: Decimal | None,
     standard_labels,
     changes: list,
+    prefetched: dict | None = None,
 ) -> tuple[dict, bool]:
-    get_object_or_404(Person.objects.select_for_update(), pk=person_id)
-    row = PersonMonthlyCostLabel.objects.filter(person_id=person_id, month=effective_month).first()
-    if row is None:
-        inherited = monthly_cost_labels([person_id], effective_month).get(
-            person_id
-        ) or empty_monthly_cost_label(effective_month)
-        row = PersonMonthlyCostLabel(
-            person_id=person_id,
-            month=effective_month,
-            delivery_line=inherited["delivery_line"],
-            version=0,
-        )
-        before = {**_snapshot(row), **inherited}
+    if prefetched is None:
+        get_object_or_404(Person.objects.select_for_update(), pk=person_id)
+        row = PersonMonthlyCostLabel.objects.filter(
+            person_id=person_id, month=effective_month
+        ).first()
+        if row is None:
+            inherited = monthly_cost_labels([person_id], effective_month).get(
+                person_id
+            ) or empty_monthly_cost_label(effective_month)
+            row = PersonMonthlyCostLabel(
+                person_id=person_id,
+                month=effective_month,
+                delivery_line=inherited["delivery_line"],
+                version=0,
+            )
+            before = {**_snapshot(row), **inherited}
+        else:
+            before = _snapshot(row)
+        max_versions = None
     else:
-        before = _snapshot(row)
+        if person_id not in prefetched["person_ids"]:
+            raise HttpError(404, f"未找到人员（ID={person_id}）")
+        row = prefetched["exact_rows"].get(person_id)
+        if row is None:
+            inherited = prefetched["inherited"].get(person_id) or empty_monthly_cost_label(
+                effective_month,
+                in_delivery_scope=(
+                    prefetched["in_scope_map"].get(person_id, False)
+                    if prefetched["configured"]
+                    else None
+                ),
+            )
+            row = PersonMonthlyCostLabel(
+                person_id=person_id,
+                month=effective_month,
+                delivery_line=inherited["delivery_line"],
+                version=0,
+            )
+            before = {**_snapshot(row), **inherited}
+        else:
+            before = _snapshot(row)
+        max_versions = prefetched["max_versions"]
 
     target_status = status or (
         PersonMonthlyCostLabel.LabelStatus.SPECIAL_PLAN
@@ -619,7 +652,9 @@ def _prepare_payroll_row_change(
     row.reason = (reason or "")[:500]
     row.special_plan_id = target_plan_id
     row.special_daily_rate = target_rate
-    result = _save(row, before, changes)
+    result = _save(row, before, changes, max_versions=max_versions)
+    if prefetched is not None:
+        prefetched["exact_rows"][person_id] = row
     should_invalidate = bool(
         target_label in standard_labels
         or (before.get("label") or "") in standard_labels
@@ -707,12 +742,54 @@ def apply_payroll_monthly_cost_labels_batch(
         raise HttpError(422, "成本标签写入来源无效")
     effective_month = max(DECEMBER, month.replace(day=1))
     standard_labels = december_cost_labels()
+    if not entries:
+        return []
     lock_structure_mutation()
+    unique_pids = sorted({int(e["person_id"]) for e in entries})
+    locked_person_ids = set(
+        Person.objects.select_for_update()
+        .filter(pk__in=unique_pids)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    configured, in_scope_map = _people_in_delivery_scope_map(unique_pids, effective_month)
+    exact_rows = {
+        r.person_id: r
+        for r in PersonMonthlyCostLabel.objects.filter(
+            person_id__in=unique_pids, month=effective_month
+        )
+    }
+    inherited = {
+        r.person_id: _projection(
+            r,
+            effective_month,
+            in_delivery_scope=in_scope_map.get(r.person_id) if configured else None,
+        )
+        for r in PersonMonthlyCostLabel.objects.filter(
+            person_id__in=unique_pids, month__lte=effective_month
+        )
+        .order_by("person_id", "-month")
+        .distinct("person_id")
+    }
+    max_versions = {
+        row["person_id"]: row["max_v"] or 0
+        for row in PersonMonthlyCostLabel.objects.filter(person_id__in=unique_pids)
+        .values("person_id")
+        .annotate(max_v=Max("version"))
+    }
+    prefetched = {
+        "person_ids": locked_person_ids,
+        "configured": configured,
+        "in_scope_map": in_scope_map,
+        "exact_rows": exact_rows,
+        "inherited": inherited,
+        "max_versions": max_versions,
+    }
     changes: list = []
     any_invalidate = False
     for entry in entries:
         _, inv = _prepare_payroll_row_change(
-            person_id=entry["person_id"],
+            person_id=int(entry["person_id"]),
             effective_month=effective_month,
             label=entry.get("label") or "",
             status=entry.get("status"),
@@ -724,6 +801,7 @@ def apply_payroll_monthly_cost_labels_batch(
             special_daily_rate=entry.get("special_daily_rate"),
             standard_labels=standard_labels,
             changes=changes,
+            prefetched=prefetched,
         )
         any_invalidate = any_invalidate or inv
     if not changes:

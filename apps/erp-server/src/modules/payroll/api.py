@@ -1248,8 +1248,12 @@ def cost_grade_center_reevaluation_detail(
     response={200: CostGradeReevaluationBatchOut, **ERRORS},
 )
 def cost_grade_center_reevaluation_publish(
-    request, batch_id: PositiveId, payload: CostGradeReevaluationPublishIn
+    request,
+    response: HttpResponse,
+    batch_id: PositiveId,
+    payload: CostGradeReevaluationPublishIn,
 ):
+    response["Cache-Control"] = "private, no-store"
     return services.publish_cost_grade_reevaluation(request.auth, batch_id, **payload.model_dump())
 
 

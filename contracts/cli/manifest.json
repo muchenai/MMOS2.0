@@ -207819,7 +207819,7 @@
             "type": "integer"
           },
           "plan_name": {
-            "maxLength": 128,
+            "maxLength": 64,
             "minLength": 1,
             "title": "Plan Name",
             "type": "string"
@@ -230875,7 +230875,7 @@
         "publish"
       ],
       "command_id": "payroll.cost-grade-center.reevaluations.publish",
-      "confirmation_mode": "none",
+      "confirmation_mode": "session",
       "domain": "payroll",
       "domain_idempotency_key": null,
       "group": "payroll",
@@ -338585,20 +338585,6 @@
     {
       "availability": "available",
       "commands": [
-        "payroll.cost-grade-center.reevaluations.publish"
-      ],
-      "confirmation_mode": "none",
-      "domain": "payroll",
-      "domain_label": "职位成本与薪资",
-      "group": "payroll",
-      "group_label": "职位成本与薪资",
-      "label": "高风险确认发布成本等级改版并批量重评全员标签",
-      "risk": "write",
-      "scope": "payroll:cost-grade-center:publish"
-    },
-    {
-      "availability": "available",
-      "commands": [
         "payroll.cost-grade-center.recalculations.retry"
       ],
       "confirmation_mode": "none",
@@ -338977,6 +338963,20 @@
       "label": "确认个税豁免",
       "risk": "write",
       "scope": "payroll:closing:tax-waiver"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.cost-grade-center.reevaluations.publish"
+      ],
+      "confirmation_mode": "session",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "高风险确认发布成本等级改版并批量重评全员标签",
+      "risk": "write",
+      "scope": "payroll:cost-grade-center:publish"
     },
     {
       "availability": "available",
