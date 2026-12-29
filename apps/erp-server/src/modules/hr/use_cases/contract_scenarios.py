@@ -237,10 +237,16 @@ def list_person_contracts_for_scenarios(actor, person_id: int) -> dict[str, Any]
     items: list[dict[str, Any]] = []
     for c in rows:
         det = c.details if isinstance(c.details, dict) else {}
+        terms = det.get("terms") if isinstance(det.get("terms"), dict) else {}
         cid = det.get("company_id") if isinstance(det.get("company_id"), int) else None
         company_name = (
             (company_names.get(cid) if cid is not None else "")
-            or str(det.get("signing_company") or det.get("affiliation") or "")
+            or str(
+                det.get("signing_company")
+                or det.get("affiliation")
+                or terms.get("company_name")
+                or ""
+            )
         ).strip()
         ctype = str(det.get("contract_type") or "合同").strip()
         category = (
@@ -249,15 +255,17 @@ def list_person_contracts_for_scenarios(actor, person_id: int) -> dict[str, Any]
             .upper()
         )
         category_label = _CONTRACT_CATEGORY_LABELS.get(category, category)
-        starts_on = str(det.get("starts_on") or "").strip()
-        ends_on = str(det.get("ends_on") or "").strip()
+        starts_on = str(det.get("starts_on") or terms.get("starts_on") or "").strip()
+        ends_on = str(det.get("ends_on") or terms.get("ends_on") or "").strip()
+        term_type = str(det.get("term_type") or terms.get("term_type") or "").strip()
         state = str(det.get("state") or det.get("signing_status") or "").strip()
         state_label = _CONTRACT_STATE_LABELS.get(state, state or "有效")
-        date_span = (
-            f"{starts_on} ~ {ends_on}"
-            if starts_on and ends_on
-            else (starts_on or ends_on or "未填期限")
-        )
+        if starts_on and ends_on:
+            date_span = f"{starts_on} ~ {ends_on}"
+        elif starts_on and term_type == "open_ended":
+            date_span = f"{starts_on} ~ 无固定期限"
+        else:
+            date_span = starts_on or ends_on or "未填期限"
         label_parts = [
             p for p in (ctype, category_label, company_name, date_span, state_label) if p
         ]

@@ -2658,3 +2658,64 @@ def test_wp13_cross_company_resign_writes_company_name_fields(loop_c_env, client
     assert new_c.details["affiliation"] == loop_c_env["comp_b"].organization_name
     assert new_c.details["signing_company"] == loop_c_env["comp_b"].organization_name
     assert new_c.details["terms"]["company_name"] == loop_c_env["comp_b"].organization_name
+
+
+def test_deep_l01_person_contracts_reads_nested_terms_dates_and_open_ended(loop_c_env, client):
+    """DEEP-L01：跨公司换签原主合同下拉兼容读取 details['terms'] 的期限及公司名。"""
+    _login_client(client, loop_c_env["hr_user"], feishu_uid="hr_deep_l01")
+    p, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-DEEP-L01",
+        name="历史期限员工",
+        company=loop_c_env["comp_a"],
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    fixed_c = EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "state": "signed",
+            "person_id": p.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {
+                "term_type": "fixed",
+                "starts_on": "2026-01-01",
+                "ends_on": "2027-01-01",
+                "company_name": "重庆沐晨科技",
+            },
+        },
+    )
+    open_c = EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "state": "signed",
+            "person_id": p.pk,
+            "company_id": loop_c_env["comp_a"].pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {
+                "term_type": "open_ended",
+                "starts_on": "2027-01-02",
+                "ends_on": None,
+            },
+        },
+    )
+
+    resp = client.get(f"/api/v1/hr/contract-scenarios/people/{p.pk}/contracts")
+    assert resp.status_code == 200, resp.content
+    by_id = {row["id"]: row for row in resp.json()["items"]}
+
+    fixed_row = by_id[fixed_c.pk]
+    assert fixed_row["starts_on"] == "2026-01-01"
+    assert fixed_row["ends_on"] == "2027-01-01"
+    assert fixed_row["company_name"] == "重庆沐晨科技"
+    assert "2026-01-01 ~ 2027-01-01" in fixed_row["label"]
+    assert "未填期限" not in fixed_row["label"]
+
+    open_row = by_id[open_c.pk]
+    assert open_row["starts_on"] == "2027-01-02"
+    assert open_row["ends_on"] == ""
+    assert "2027-01-02 ~ 无固定期限" in open_row["label"]
+    assert "未填期限" not in open_row["label"]
