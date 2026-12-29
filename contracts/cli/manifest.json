@@ -56069,6 +56069,10 @@
             "title": "Can View Quotation",
             "type": "boolean"
           },
+          "evidence_restricted": {
+            "title": "Evidence Restricted",
+            "type": "boolean"
+          },
           "history": {
             "items": {
               "$ref": "#/$defs/ProjectSigningHistoryOut"
@@ -56160,6 +56164,7 @@
           "state",
           "version",
           "project_id",
+          "evidence_restricted",
           "updated_by_name",
           "updated_at",
           "can_manage",
@@ -68549,6 +68554,10 @@
             "title": "Can View Quotation",
             "type": "boolean"
           },
+          "evidence_restricted": {
+            "title": "Evidence Restricted",
+            "type": "boolean"
+          },
           "history": {
             "items": {
               "$ref": "#/$defs/ProjectSigningHistoryOut"
@@ -68640,6 +68649,7 @@
           "state",
           "version",
           "project_id",
+          "evidence_restricted",
           "updated_by_name",
           "updated_at",
           "can_manage",

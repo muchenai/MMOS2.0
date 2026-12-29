@@ -43056,6 +43056,8 @@ export interface components {
             can_manage: boolean;
             /** Can View Quotation */
             can_view_quotation: boolean;
+            /** Evidence Restricted */
+            evidence_restricted: boolean;
             /** History */
             history: components["schemas"]["ProjectSigningHistoryOut"][];
             /** Project Id */

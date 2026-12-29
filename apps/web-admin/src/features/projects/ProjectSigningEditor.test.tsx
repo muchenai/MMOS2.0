@@ -59,6 +59,14 @@ it("lets PM read signing without quotation access and has no edit control", asyn
   expect(screen.queryByRole("button", { name: /填写签单|修改签单/ })).not.toBeInTheDocument();
   expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}/signing"]);
 });
+it("hides restricted evidence even when project details are independently visible", async () => {
+  get.mockResolvedValue(ok({ ...confirmed, can_manage: false, evidence_restricted: true, signing_file_id: null, signing_file_name: "", signing_file_content_type: "" }));
+  mount();
+  expect(await screen.findByText("已签单")).toBeVisible();
+  expect(screen.queryByText("签单凭证")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "签单修改记录" })).not.toBeInTheDocument();
+  expect(screen.queryByText("暂无签单修改记录")).not.toBeInTheDocument();
+});
 it("does not load or render signing details for a project that does not require signing", async () => {
   render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectSigningDetails projectId={12} summary={notRequired} navigate={vi.fn()} onDenied={denied} onChanged={changed} /></AppProviders></ConfigProvider>);
   await Promise.resolve();

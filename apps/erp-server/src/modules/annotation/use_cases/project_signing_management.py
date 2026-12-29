@@ -216,6 +216,7 @@ def _result(actor, project, row, *, authorization=None, member_only=False):
     return {
         **snapshot,
         "project_id": project.pk,
+        "evidence_restricted": member_only,
         "updated_by_name": _name(row.updated_by) if row else "",
         "updated_at": row.updated_at if row else None,
         "can_manage": can_manage_project_signing(actor, project, authorization=auth),

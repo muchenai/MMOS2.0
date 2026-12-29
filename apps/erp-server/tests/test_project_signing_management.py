@@ -107,6 +107,7 @@ def test_member_signing_read_is_project_scoped_and_excludes_evidence(signing, se
         assert not projection["can_manage"] and not projection["can_view_quotation"]
         assert projection["signing_file_id"] is None and projection["signing_file_name"] == ""
     assert detail["history"] == []
+    assert detail["evidence_restricted"] is True
     with pytest.raises((PermissionDenied, Http404)):
         services.project_signing(actor, other.pk)
     with pytest.raises((PermissionDenied, Http404)):
@@ -115,17 +116,20 @@ def test_member_signing_read_is_project_scoped_and_excludes_evidence(signing, se
         )
     with pytest.raises((PermissionDenied, Http404)):
         services.update_project_signing(actor, ctx.project.pk, data)
+    grant_operation(person, "annotation.view_project", "all")
+    assert not services.project_detail(actor, ctx.project.pk).get("member_only_read")
+    restricted = services.project_signing(actor, ctx.project.pk)
+    assert restricted["evidence_restricted"] is True
+    assert restricted["signing_file_id"] is None and restricted["history"] == []
     assignment.permission_overrides = {"signing_read": False}
     assignment.save(update_fields=["permission_overrides"])
     assert services.project_detail(actor, ctx.project.pk)["signing_summary"] is None
     with pytest.raises((PermissionDenied, Http404)):
         services.project_signing(actor, ctx.project.pk)
-    grant_operation(person, "annotation.view_project", "all")
     grant_operation(person, "annotation.view_project_signing", "all")
-    assert (
-        services.project_signing(actor, ctx.project.pk)["signing_file_id"]
-        == data["signing_file_id"]
-    )
+    full = services.project_signing(actor, ctx.project.pk)
+    assert full["evidence_restricted"] is False
+    assert full["signing_file_id"] == data["signing_file_id"] and full["history"]
 
 
 def test_pmo_todos_created_once_and_closed_for_terminal_project(signing):

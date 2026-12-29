@@ -33,7 +33,7 @@ export function ProjectSigningDetails(props: Props) {
   if (!props.summary.required) return props.memberOnly ? <ProjectSigningStatus summary={props.summary} /> : null;
   return <SigningResource {...props} />;
 }
-function SigningResource({ projectId, navigate, onDenied, onChanged, canManage = true, memberOnly }: Props) {
+function SigningResource({ projectId, navigate, onDenied, onChanged, canManage = true }: Props) {
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     try { return await signingApi.detail(projectId, signal); }
     catch (error) {
@@ -42,7 +42,7 @@ function SigningResource({ projectId, navigate, onDenied, onChanged, canManage =
     }
   }, [projectId, onDenied]), { refreshOnPermissionsChanged: true });
   const deny = (error: Error) => { state.deny(error); onDenied(error); };
-  if (memberOnly && state.data) return <section className="pd-signing-panel" aria-label="签单资料">
+  if (state.data?.evidence_restricted) return <section className="pd-signing-panel" aria-label="签单资料">
     <ProjectSigningStatus summary={state.data} />
     <SigningFields signing={state.data} memberOnly />
   </section>;
