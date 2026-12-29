@@ -44,6 +44,32 @@ it("creates with create-only access without requesting the customer directory", 
   expect(get).not.toHaveBeenCalled();
 });
 
+it.each([
+  ["/customers", "view_project"],
+  ["/finance/customers", "view_customer_contacts"],
+])("keeps the summary and new customer action on %s with %s", async (path, readPermission) => {
+  const summary = { customer_id: customer.customer_id, customer_code: customer.customer_code, customer_name: customer.customer_name };
+  get.mockResolvedValue(ok({ count: 1, items: [summary] }));
+  post.mockResolvedValue(ok(customer));
+  page(path, ["create_customer", readPermission]);
+  expect(await screen.findByText(summary.customer_name)).toBeVisible();
+  expect(screen.queryByText(/未授权查看客户列表/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "新建客户" }));
+  fireEvent.change(screen.getByLabelText("客户名称"), { target: { value: "新增客户" } });
+  fireEvent.change(screen.getByLabelText("项目编号前缀"), { target: { value: "MC" } });
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...summary, customer_name: "新增客户" }] }));
+  fireEvent.click(screen.getByRole("button", { name: "保存客户" }));
+  expect(await screen.findByText("新增客户")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "详情" }));
+  expect(await screen.findByRole("tab", { name: "客户联系人" })).toBeInTheDocument();
+  expect(screen.queryByText(customer.taxpayer_id)).not.toBeInTheDocument();
+  expect(post).toHaveBeenCalledOnce();
+  expect(get.mock.calls.map(([url]) => url)).toEqual([
+    "/api/v1/annotation-projects/customers/summary-fields",
+    "/api/v1/annotation-projects/customers/summary-fields",
+  ]);
+});
+
 it("edits customer details without sending the independently unauthorized status", async () => {
   patch.mockResolvedValue(ok(customer));
   page("/finance/customers/7", ["view_customers", "edit_customer"]);
