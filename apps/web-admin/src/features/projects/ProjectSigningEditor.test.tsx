@@ -79,7 +79,7 @@ it("requires a reason when modifying a confirmed record and displays its history
   get.mockResolvedValue(ok({ ...confirmed, history: [{ id: 4, version: 2, action: "CONFIRMED", actor_name: "PMO甲", recorded_at: "2026-10-28T03:00:00Z", reason: "", source_quote_id: null, before: initial, after: confirmed }] }));
   mount(); fireEvent.click(await screen.findByRole("button", { name: "修改签单" }));
   fireEvent.click(screen.getByRole("button", { name: "保存签单" }));
-  expect(await screen.findByText("请填写修改原因")).toBeVisible();
+  await waitFor(() => expect(screen.getByText("请填写修改原因")).toBeVisible());
   expect(put).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("修改原因"), { target: { value: "更正客户编号" } });
   fireEvent.click(screen.getByRole("button", { name: "保存签单" }));
