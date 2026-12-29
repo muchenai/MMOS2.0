@@ -43,9 +43,11 @@ def test_phase1_registry_coverage_and_security_invariants():
     cmds = manifest["commands"]
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
-    # Exact Phase 1 adapter counts: 52 + 57 + 65 + 24 = 198 new commands (at least 262 total)
-    assert len(cli_project_extra.operations()) == 52
-    assert by_id["trial.failure-decision"]["scope"] == "trial:failure-decision"
+    # Phase 1 no longer exposes the retired external trial approval.
+    assert len(cli_project_extra.operations()) == 51
+    assert "trial.failure-decision" not in by_id
+    assert "trial:failure-decision" not in SCOPE_LABELS
+    assert "trial.result" in by_id and "trial.correction" in by_id
     assert len(cli_execution.operations()) == 57
     assert by_id["application.new-people-options"]["scope"] == "application:read"
     assert by_id["application.unified"]["scope"] == "application:unified"

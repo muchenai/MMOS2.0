@@ -16,6 +16,7 @@ from modules.iam.types import FinanceFieldAccessMap
 from .customer_contacts_schemas import CustomerContactOption
 from .pricing import PricingMethod
 from .project_status import ProjectStatus
+from .quotation_schemas import QuotedEfficiency
 
 Offset = Annotated[int, Field(ge=0)]
 Limit = Annotated[int, Field(ge=1, le=100)]
@@ -458,13 +459,6 @@ class TrialFailureFields(StrictSchema):
     evidence_url: str = Field(default="", max_length=2000)
 
 
-class TrialFailureDecision(StrictSchema):
-    version: PositiveId
-    decision: Literal["APPROVE", "RETURN", "WITHDRAW"]
-    reason: str = Field(default="", max_length=1000)
-    idempotency_key: NonEmpty = Field(max_length=128)
-
-
 class TrialResultInput(TrialFailureFields):
     version: PositiveId
     result: Literal["SUCCESS", "FAILURE"]
@@ -549,9 +543,6 @@ class MemberProgressPage(Schema):
 
 
 class TrialOut(TrialFailureOut):
-    can_confirm_failure: bool = False
-    can_withdraw_failure: bool = False
-    can_resubmit_failure: bool = False
     can_record_failure_review: bool = False
     output_binding_required: bool = False
     output_binding_valid: bool = False
@@ -649,6 +640,8 @@ class ProjectUpdate(StrictSchema):
     confidentiality_level: str | None = Field(default=None, pattern=r"^(L[1-4])?$")
     started_on: date | None = None
     ended_on: date | None = None
+    # 计件项目的当前报价人效；显式 null 表示清空。
+    quoted_efficiency: QuotedEfficiency | None = None
 
     @model_validator(mode="after")
     def disallow_explicit_null_strings(self):
@@ -658,6 +651,7 @@ class ProjectUpdate(StrictSchema):
             "deputy_pm_id",
             "mentor_pm_id",
             "risk_level",
+            "quoted_efficiency",
         }:
             if getattr(self, field) is None:
                 raise ValueError("非日期字段不可为空")
@@ -746,6 +740,9 @@ class ProjectOut(Schema):
     non_applicable_stages: list[str]
     signing_summary: ProjectSigningSummary | None = None
     quotation_summary: ProjectQuotationSummary | None = None
+    # 报价人效：能打开项目详情即可读，不受财务权限限制；仅当前生效报价为计件时显示。
+    quoted_efficiency: Decimal | None = None
+    quoted_efficiency_visible: bool = False
     execution_plan: str = ""
     terminal: str = ""
     project_tag: str = ""
@@ -877,8 +874,9 @@ class Options(Schema):
 class StatusEntry(Schema):
     changed_by_name: str = "姓名未维护"
     history_id: int
-    from_status: ProjectStatus | Literal[""]
-    to_status: ProjectStatus
+    # 仅不可变历史允许读取已下线的项目状态。
+    from_status: ProjectStatus | Literal["", "TRIAL_FAILURE_REVIEW"]
+    to_status: ProjectStatus | Literal["TRIAL_FAILURE_REVIEW"]
     changed_by_id: int | None
     changed_at: datetime
     reason: str

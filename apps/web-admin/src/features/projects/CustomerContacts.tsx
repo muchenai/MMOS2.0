@@ -308,17 +308,17 @@ function ContactEditor({
           { required: true, whitespace: true, message: "请填写联系人姓名" },
         ]}
       >
-        <Input />
+        <Input placeholder="请输入联系人姓名" />
       </Form.Item>
       {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
-      <Space>
-        <Button type="primary" htmlType="submit" loading={mutation.pending}>
-          保存联系人
-        </Button>
+      <div className="customer-modal-actions">
         <Button disabled={mutation.pending} onClick={onCancel}>
           取消
         </Button>
-      </Space>
+        <Button type="primary" htmlType="submit" loading={mutation.pending}>
+          保存联系人
+        </Button>
+      </div>
     </Form>
   );
 }

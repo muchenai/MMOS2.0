@@ -89,7 +89,7 @@ function CustomerEditor({ customer, deny, onSaved, onCancel }: { customer: Custo
     }
     void mutation.run(() => api.updateCustomer(customer.customer_id, { ...effective, version: customer.version }), onSaved);
   }}>
-    {canEditField(customer.field_access, "customer_name") && <Form.Item name="customer_name" label="客户名称" extra="用于客户列表和项目选择。" rules={[{ required: true, whitespace: true, message: "请填写客户名称" }, { max: 200 }]}><Input maxLength={200} /></Form.Item>}
+    {canEditField(customer.field_access, "customer_name") && <Form.Item name="customer_name" label="客户名称" extra="用于客户列表和项目选择。" rules={[{ required: true, whitespace: true, message: "请填写客户名称" }, { max: 200 }]}><Input maxLength={200} placeholder="请输入客户名称" /></Form.Item>}
     {canEditField(customer.field_access, "requires_quotation_signing") && <Form.Item name="requires_quotation_signing" valuePropName="checked"><Checkbox>是否需要签单</Checkbox></Form.Item>}
     {mutation.error && <Alert type="error" title={mutation.error.message} showIcon />}
     <Space><Button type="primary" htmlType="submit" loading={mutation.pending}>保存客户信息</Button><Button onClick={onCancel}>取消编辑</Button></Space>

@@ -12,6 +12,7 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { formatUnitPrice } from "../../shared/presentation/formatUnitPrice";
+import { PIECEWORK, QUOTED_EFFICIENCY_LABEL, quotedEfficiencyText } from "../../shared/presentation/quotedEfficiency";
 import { refreshTodos } from "../todos/api";
 import { quotationApi, type Quote } from "./api";
 import { QuotationForm } from "./QuotationForm";
@@ -50,6 +51,12 @@ function normalizeQuotationDetailState(
   return { activeTab, amendmentPage };
 }
 
+/** 当次提交的报价人效；修改报价改了计价方式时注明它来自提交时的计件报价。 */
+function quotedEfficiencyValue(quote: Quote) {
+  const text = quotedEfficiencyText(quote.quoted_efficiency);
+  return quote.pricing_method === PIECEWORK ? text : `${text}（提交时为计件报价）`;
+}
+
 const actionLabels: Record<string, string> = { CREATE: "创建报价", EDIT: "修改草稿", SUBMIT: "提交报价", APPROVE: "通过报价", RETURN: "退回报价", AMEND: "报价修改生效", SIGNING_CONFIRMED: "签单确认" };
 
 function QuotationEvents({ quote }: { quote: Quote }) {
@@ -68,6 +75,7 @@ export function QuotationReadOnly({ quote, compact = false }: { quote: Quote; co
       { key: "status", label: "报价状态", children: <EnumTag domain="quotation" value={quote.status} /> },
       { key: "price", label: quote.source_type === "SUBPROJECT" && quote.status === "SUCCEEDED" ? "当前生效单价（CNY）" : "单价（CNY）", children: formatUnitPrice(quote.unit_price) },
       { key: "pricing", label: "计价方式", children: quote.pricing_method || "—" },
+      ...(quote.quoted_efficiency_visible ? [{ key: "efficiency", label: QUOTED_EFFICIENCY_LABEL, children: quotedEfficiencyValue(quote) }] : []),
     ]} />}
     <section className="stage-detail-section">
       <h2>项目计划</h2><p className="stage-detail-prose">{quote.project_plan || "—"}</p>
@@ -145,6 +153,7 @@ function Content({ projectId, onChanged, navigate }: { projectId: number; onChan
       <dl className="stage-detail-facts">
         <div><dt>{quote?.source_type === "SUBPROJECT" && quote.status === "SUCCEEDED" ? "当前生效单价（CNY）" : "单价（CNY）"}</dt><dd>{formatUnitPrice(quote?.unit_price)}</dd></div>
         <div><dt>计价方式</dt><dd>{quote?.pricing_method || "—"}</dd></div>
+        {quote?.quoted_efficiency_visible && <div><dt>{QUOTED_EFFICIENCY_LABEL}</dt><dd>{quotedEfficiencyValue(quote)}</dd></div>}
         <div><dt>已提交报价</dt><dd>{quote?.submitted_round_count ?? 0} 次</dd></div>
       </dl>
       <div className="quotation-detail-reference"><span>报价版本：<span>{quote ? `第 ${quote.round} 轮 · V${quote.version}` : "提交后生成"}</span></span>{quote?.submitted_at && <span>提交时间：{formatDateTime(quote.submitted_at)}</span>}</div>

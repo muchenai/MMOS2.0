@@ -33,7 +33,7 @@ export function TrialActions({ trial, onChanged, mutation }: {
   const [form] = Form.useForm<ReviewFields>();
   const revision7 = trial.flow_revision === 7;
   const currentFlow = revision7 && (!trial.can_complete_retrospective || !!trial.failure_flow);
-  const missingOutput = trial.output_binding_required === true && !trial.output_binding_valid && (trial.status === "IN_PROGRESS" || trial.can_record_result || trial.can_record_failure || !!trial.can_resubmit_failure);
+  const missingOutput = trial.output_binding_required === true && !trial.output_binding_valid && (trial.status === "IN_PROGRESS" || trial.can_record_result || trial.can_record_failure);
   const command = useRef<{ content: string; key: string } | null>(null);
   const currentTrial = useRef(trial);
   useLayoutEffect(() => { currentTrial.current = trial; }, [trial]);

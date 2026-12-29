@@ -3,6 +3,7 @@ import { Alert, Button, Descriptions, Form, Modal, Space, Typography, type Butto
 import dayjs from "dayjs";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { spaLinkProps } from "../../shared/navigation/spaLink";
+import { formatUnitPrice } from "../../shared/presentation/formatUnitPrice";
 import type { Project } from "../projects/api";
 import { useMutation } from "../projects/useResource";
 import { initialTaxFields, syncTaxFormOnChange, taxValues } from "./validation";
@@ -112,7 +113,7 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
       {mutation.error && <Alert showIcon type="error" title={submitting ? "草稿已保存，提交失败" : mutation.error.message}
         description={submitting ? mutation.error.message : undefined} style={{ marginBottom: 12 }} />}
       {contextError && <Alert type="warning" showIcon title="项目计价信息加载失败" description={contextError.message} />}
-      {(projectSource || contextSource) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[{ key: "project", label: "项目", children: `${String(contextSource?.project_code ?? projectSource?.project_code ?? "") } · ${String(contextSource?.project_name ?? projectSource?.project_name ?? "")}` }, { key: "customer", label: "客户", children: String(contextSource?.customer_name ?? projectSource?.customer_name ?? "—") }, { key: "pm", label: "PM", children: String(contextSource?.pm_name ?? projectSource?.pm_name ?? "—") }, { key: "pricing", label: "计价方式", children: String(contextSource?.pricing_method || "暂无可用计价信息") }, { key: "unit-price", label: "报价单价", children: contextSource?.unit_price == null ? "暂无可用报价单价" : `${String(contextSource.unit_price)} ${String(contextSource.currency || "CNY")}` }]} />}
+      {(projectSource || contextSource) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[{ key: "project", label: "项目", children: `${String(contextSource?.project_code ?? projectSource?.project_code ?? "") } · ${String(contextSource?.project_name ?? projectSource?.project_name ?? "")}` }, { key: "customer", label: "客户", children: String(contextSource?.customer_name ?? projectSource?.customer_name ?? "—") }, { key: "pm", label: "PM", children: String(contextSource?.pm_name ?? projectSource?.pm_name ?? "—") }, { key: "pricing", label: "计价方式", children: String(contextSource?.pricing_method || "暂无可用计价信息") }, { key: "unit-price", label: "报价单价", children: contextSource?.unit_price == null || String(contextSource.unit_price).trim() === "" ? "暂无可用报价单价" : `${formatUnitPrice(contextSource.unit_price as string | number)} ${String(contextSource.currency || "CNY")}` }]} />}
       <Typography.Title level={5}>{submitAllowed ? "填写后提交" : "填写后保存草稿"}</Typography.Title>
       <Form form={form} layout="vertical" initialValues={editorValues(batch)} onValuesChange={(changed, all) => syncTaxFormOnChange(form, changed, all)} disabled={mutation.pending}>
         <AcceptanceFormFields projectId={projectId} pending={mutation.pending} requireSubmit={requireSubmit}

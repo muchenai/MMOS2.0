@@ -180,18 +180,19 @@ it("keeps external evidence separate from review and validates the other reason"
     }) })));
 });
 
-it("requires an opinion on return and only exposes granted decisions", async () => {
-  render(<Actions trial={{ ...activeTrial, flow_revision: 7, can_record_result: false, can_record_failure: false,
-    can_confirm_failure: true, status: "PENDING_PMO_CONFIRM" }} />);
-  expect(screen.queryByRole("button", { name: "撤回登记" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /驳\s*回/ }));
-  fireEvent.click(await screen.findByRole("button", { name: "驳回外因" }));
+it("still requires a review link to complete an internal failure", async () => {
+  render(<Actions trial={{ ...activeTrial, flow_revision: 7, failure_flow: "FULL",
+    can_record_result: false, can_record_failure: false, status: "RETROSPECTIVE",
+    failure_category: "INTERNAL_NEED_REVIEW", can_complete_retrospective: true }} />);
+  fireEvent.click(screen.getByRole("button", { name: "补交复盘" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "补交复盘" }));
+  fireEvent.click(dialog.getByRole("button", { name: "补交复盘" }));
   await screen.findByText("请填写此项");
   expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("处理意见"), { target: { value: "请补充沟通结果" } });
-  fireEvent.click(screen.getByRole("button", { name: "驳回外因" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/failure-decision"),
+  fireEvent.change(dialog.getByLabelText("复盘资料链接"), { target: { value: "https://example.com/review" } });
+  fireEvent.click(dialog.getByRole("button", { name: "补交复盘" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/retrospective/complete"),
     expect.objectContaining({ body: expect.objectContaining({
-      decision: "RETURN", reason: "请补充沟通结果", version: 1,
+      material_url: "https://example.com/review", version: 1,
     }) })));
 });

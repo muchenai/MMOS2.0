@@ -112,3 +112,39 @@ it("shows tax fields and tax correction inside the project acceptance detail mod
   expect(within(modal).getByText("原单金额（税额待确认）")).toBeInTheDocument();
   expect(within(modal).getByRole("button", { name: "补录验收税额" })).toBeInTheDocument();
 });
+
+it.each([
+  ["800.000000", "800.00 CNY"],
+  ["0.012500", "0.0125 CNY"],
+  ["12.5", "12.50 CNY"],
+])("formats acceptance modal quote unit_price %s as %s", async (rawUnitPrice, expectedText) => {
+  get.mockResolvedValue(
+    ok({
+      acceptance_source: {
+        project_code: "P3",
+        project_name: "报价精度项目",
+        customer_name: "客户甲",
+        pm_name: "张经理",
+        pricing_method: "包天",
+        unit_price: rawUnitPrice,
+        currency: "CNY",
+      },
+    }),
+  );
+  render(
+    <AppProviders>
+      <ProjectAcceptances
+        projectId={3}
+        projectSource={{ ...projectFixture, project_code: "P3", project_name: "报价精度项目", can_view_settlement_summary: true }}
+        capabilities={{ ...EMPTY_CAPABILITIES, operations: { "annotation.create_acceptance": true, "annotation.view_settlement_summary": true } }}
+        canView={false}
+        canCreate
+        navigate={vi.fn()}
+        onChanged={vi.fn()}
+      />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  expect(await screen.findByText(expectedText)).toBeInTheDocument();
+  expect(screen.queryByText(`${rawUnitPrice} CNY`)).not.toBeInTheDocument();
+});

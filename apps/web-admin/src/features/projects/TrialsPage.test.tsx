@@ -2,6 +2,7 @@ import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigation
 import { fillDateInput } from "../../test/dateInput";
 import { legacyCapabilities } from "../../test/fixtures";
 import { Suspense } from "react";
+import { ConfigProvider } from "antd";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppRoutes } from "../../app/AppRoutes";
@@ -115,6 +116,69 @@ it("omits the result column while retaining trial status and result actions", as
   expect(screen.queryByRole("columnheader", { name: "结果" })).not.toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "试标状态" })).toBeInTheDocument();
   expect(within(screen.getByRole("row", { name: /合成试标项目/ })).getByRole("button", { name: "试标通过" })).toBeInTheDocument();
+});
+
+it("clears retired trial and project filters from old sessions", async () => {
+  sessionStorage.setItem("trial-list-filters", JSON.stringify({
+    status: "PENDING_PMO_CONFIRM", filters: { project_status: "TRIAL_FAILURE_REVIEW,ENDED" },
+  }));
+  render(<TrialsList navigate={vi.fn()} />);
+  await screen.findByText("合成试标项目");
+  expect(screen.queryByRole("tab", { name: "外因待确认" })).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/trials",
+    expect.objectContaining({ params: { query: { offset: 0, limit: 20, project_status: "ENDED" } } }));
+});
+
+it("ends an external trial failure in one registration without a second decision", async () => {
+  const active = { ...trialItem, flow_revision: 7, revisions: [], can_record_failure_review: true };
+  const ended = {
+    ...active, status: "FAILED", result: "FAILURE", project_status: "ENDED", version: 2,
+    can_record_result: false, can_record_failure: false, can_record_failure_review: false,
+    failure_flow: "DIRECT", failure_category: "EXTERNAL_NO_REVIEW", failure_reason: "客户取消需求",
+    responsibility: "客户侧", confirmation_round: 0,
+  };
+  get.mockResolvedValueOnce(ok(active)).mockResolvedValue(ok(ended));
+  post.mockResolvedValue(ok(ended));
+  const navigate = vi.fn();
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    <TrialDetail id={12} navigate={navigate} canViewQuotation />
+  </ConfigProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "试标失败" }));
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "试标失败原因" }));
+  fireEvent.click(await screen.findByText("客户取消需求"));
+  await waitFor(() => expect(screen.getByLabelText("佐证说明")).toBeVisible());
+  expect(screen.queryByLabelText("复盘资料链接")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "登记失败" }));
+  expect(await screen.findByText("试标失败已结束")).toBeVisible();
+  expect(post).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/trials/{trial_id}/result",
+    expect.objectContaining({ params: { path: { trial_id: 8 } }, body: expect.objectContaining({
+      result: "FAILURE", failure_reason_code: "CLIENT_CANCELLED", responsibility_code: "CLIENT",
+      evidence_url: "", evidence_text: "", material_url: "",
+    }) }));
+  await waitFor(() => expect(screen.getByText("客户取消需求")).toBeVisible());
+  expect(screen.getByText("外部原因")).toBeVisible();
+  expect(screen.getByText("操作留痕")).toBeVisible();
+  for (const label of ["外因待确认", "审批进度", "历史审批", "确认外因", "补交复盘", "补证重提", "撤回登记", "招聘提报"])
+    expect(screen.queryByText(label)).not.toBeInTheDocument();
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it("keeps previous approval rounds accessible as read-only history", async () => {
+  get.mockResolvedValueOnce(ok({ ...trial, flow_revision: 7, confirmation_round: 1,
+    failure_flow: "FULL", failure_category: "EXTERNAL_NO_REVIEW", failure_reason: "客户取消需求",
+    revisions: [{ ...trial.revisions[1], action: "EXTERNAL_CLOSED" }],
+  })).mockResolvedValue(ok({ items: [] }));
+  render(<TrialDetail id={12} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByText("历史审批"));
+  await screen.findByText("暂无审批记录");
+  expect(get).toHaveBeenCalledWith("/api/v1/approvals/progress",
+    expect.objectContaining({ params: { query: { kind: "TRIAL_FAILURE_CONFIRM", object_id: 8 } } }));
+  fireEvent.click(screen.getByRole("tab", { name: /结果历史/ }));
+  expect(await screen.findByText("外因流程调整，试标结束")).toBeVisible();
+  for (const label of ["确认外因", "驳回外因", "撤回登记", "补证重提"])
+    expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 
 it("opens the returned project's quotation page after a successful result survives a filter change", async () => {

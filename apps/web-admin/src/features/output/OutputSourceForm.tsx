@@ -28,6 +28,7 @@ import { outputApi, sourceStatus, type OutputConfig } from "./api";
 import { outputError, outputSourceError } from "./presentation";
 import { OutputSourceMappingStep } from "./OutputSourceMappingStep";
 import { OutputSourceConfirmStep } from "./OutputSourceConfirmStep";
+import { computeOutputMappingMetrics } from "./outputMappingMetrics";
 import "./output-source-form.css";
 
 export type OutputSourceDraft = {
@@ -151,7 +152,7 @@ export function OutputSourceSummary({
             children:
               Object.entries(config.field_mapping || {})
                 .map(([target, actual]) => `${target} ← ${actual}`)
-                .join("；") || "使用标准原名列",
+                .join("；") || "使用系统标准列名",
           },
           {
             key: "missing",
@@ -633,6 +634,11 @@ export function OutputSourceForm({
         : selected ||
           String(watchedValues?.table_url || config.table_url || "").trim();
   const hasCustomMapping = Object.keys(mapping).length > 0;
+  const hasMissingRequired = Boolean(
+    preview &&
+      computeOutputMappingMetrics(preview, mapping, confirmed)
+        .remainingMissingRequired.length > 0,
+  );
   const savedMappingCount = Object.keys(savedConfig?.field_mapping || {}).length;
   const savedMissingCount = savedConfig?.missing_columns?.length || 0;
   const showError = Boolean(
@@ -900,7 +906,7 @@ export function OutputSourceForm({
                 {savedMappingCount > 0
                   ? `已保存映射 ${savedMappingCount} 项`
                   : savedConfig.status === "CONFIGURED"
-                    ? "当前使用标准原名列"
+                    ? "当前使用系统标准列名"
                     : "尚未保存有效来源"}
               </span>
               {savedMissingCount > 0 && (
@@ -1033,7 +1039,9 @@ export function OutputSourceForm({
                 <Button
                   type="primary"
                   loading={pending}
-                  disabled={pending || resolving || sourceLocked}
+                  disabled={
+                    pending || resolving || sourceLocked || hasMissingRequired
+                  }
                   onClick={() => void save()}
                 >
                   保存产出配置

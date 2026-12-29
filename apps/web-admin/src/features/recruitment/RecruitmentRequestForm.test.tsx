@@ -77,3 +77,42 @@ it("rejects excessive headcount and dotless localhost urls, and supports explici
   fireEvent.click(screen.getByRole("button", { name: /取\s*消/ }));
   expect(cancel).toHaveBeenCalledTimes(1);
 });
+
+it("renders project_overview as a single-line url input with link placeholder and populates placeholders across selects and inputs", async () => {
+  const submit = vi.fn();
+  const { container } = render(
+    <AppProviders>
+      <RecruitmentRequestForm options={options} onSubmit={submit} pending={false} />
+    </AppProviders>,
+  );
+
+  const overview = screen.getByLabelText("项目概览");
+  expect(overview.tagName).toBe("INPUT");
+  expect(overview).toHaveAttribute("placeholder", "请粘贴项目概览飞书文档链接（https://...）");
+
+  const writtenTest = screen.getByLabelText("招聘笔试题");
+  expect(writtenTest.tagName).toBe("INPUT");
+  expect(writtenTest).toHaveAttribute("placeholder", "请粘贴招聘笔试题链接（https://...）");
+
+  expect(screen.getByLabelText("人数")).toHaveAttribute("placeholder", "请输入招聘人数（1–9999 的正整数）");
+  expect(screen.getByLabelText("年龄")).toHaveAttribute("placeholder", "例如：20–35岁，或填写不限");
+  expect(screen.getByLabelText("是否需要人脸验证")).toHaveAttribute("placeholder", "例如：需要 / 不需要，或说明验证方式");
+
+  const placeholders = Array.from(container.querySelectorAll(".ant-select-placeholder")).map(el => el.textContent);
+  expect(placeholders).toEqual(
+    expect.arrayContaining([
+      "请选择工作地点",
+      "请选择岗位",
+      "请选择需求归属",
+      "请选择能力方向",
+      "请选择申请优先级",
+      "请选择用工类型",
+      "请选择职场密级要求",
+    ]),
+  );
+
+  fireEvent.change(overview, { target: { value: "这是一个中文项目说明而非链接" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交招聘提报" }));
+  expect(await screen.findByText("请输入有效的 HTTP(S) 链接")).toBeInTheDocument();
+  expect(submit).not.toHaveBeenCalled();
+});

@@ -21,6 +21,7 @@ from ..project_status import TERMINAL_PROJECT_STATUSES
 from .access import project_for_actor
 from .output_access import output_fact_project
 from .output_trial_scope import trial_output_filter
+from .output_work_types import WORK_TYPE_RENAMES, merged_work_types, retained_work_types
 
 BJ = ZoneInfo("Asia/Shanghai")
 
@@ -328,6 +329,9 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
         ):
             effective_dates.setdefault(person_id, effective_at)
     created, updated, unchanged = [], [], 0
+    retained = set()
+    if any(set(row.work_types).intersection(WORK_TYPE_RENAMES) for row in existing.values()):
+        retained = retained_work_types(ProjectOutputFact.objects.filter(project=project))
     for (identity_id, source), item in candidates.items():
         relation_review_state = _relation_review_state(
             effective_at=effective_dates.get(identity_id),
@@ -352,7 +356,7 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
         values = {
             "first_work_date": min(row.first_work_date, item["first"]),
             "last_work_date": max(row.last_work_date, item["last"]),
-            "work_types": sorted(set(row.work_types) | item["types"]),
+            "work_types": merged_work_types(row, item["types"], retained),
             "relation_review_state": _combine_review_states(
                 row.relation_review_state, relation_review_state
             ),

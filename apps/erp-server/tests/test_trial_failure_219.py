@@ -1,4 +1,4 @@
-"""2.19 验收 11–15、50、51。所有操作通过真实用户、应用接口及数据库。"""
+"""外因登记即结束，内部原因沿用 2.19 的复盘规则。"""
 
 from datetime import timedelta
 
@@ -7,11 +7,17 @@ from django.utils import timezone
 from tests.test_project_trials import _record_result
 from tests.test_rev7_trial_review import complete, trial_setup
 
-from modules.annotation.models import ProjectOutputConfiguration, ProjectWorkItem
+from modules.annotation.models import (
+    ProjectOutputConfiguration,
+    ProjectStatusHistory,
+    ProjectWorkItem,
+)
+from modules.annotation.models.settlement import SettlementInvoice, SettlementReceipt
 from modules.annotation.use_cases.operations.trial_costs import _windows
 from modules.approval.models import ApprovalTask
 from modules.audit.models import BusinessOperation
-from modules.hr.use_cases import recruitment_requests as hr
+from modules.hr.models import RecruitmentRequest
+from modules.organization.models import Organization, Position
 
 pytestmark = pytest.mark.django_db
 EXTERNAL = {
@@ -32,107 +38,162 @@ def configure(settings):
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
     settings.SESSION_COOKIE_SECURE = False
-    settings.TRIAL_FAILURE_FLOW = "FULL"
 
 
-def decide(actor, trial, action, key, reason=""):
-    return actor.post(
-        f"/api/v1/annotation-projects/trials/{trial.pk}/failure-decision",
-        {"version": trial.version, "decision": action, "idempotency_key": key, "reason": reason},
-        content_type="application/json",
+@pytest.mark.parametrize(
+    "code",
+    [
+        "CLIENT_INTERNAL_DECIDED",
+        "CLIENT_CANCELLED",
+        "CLIENT_TARGET_PRICE_LOW",
+        "CLIENT_RULE_SCOPE_CHANGE",
+        "OTHER_EXTERNAL",
+    ],
+)
+def test_external_failure_ends_trial_and_project_without_approval_or_review(code):
+    _, pm, project, trial = trial_setup()
+    payload = {**EXTERNAL, "failure_reason_code": code}
+    if code == "OTHER_EXTERNAL":
+        payload["failure_description"] = "客户侧试标环境关闭"
+    response = _record_result(pm, trial, **payload)
+    assert response.status_code == 200, response.content
+    result = response.json()
+    assert (result["result"], result["status"], result["project_status"]) == (
+        "FAILURE",
+        "FAILED",
+        "ENDED",
     )
-
-
-def test_external_confirmation_rounds_and_reversal(settings):
-    pmo, pm, project, trial = trial_setup()
-    trial.started_at = timezone.now() - timedelta(days=2)
-    trial.save(update_fields=["started_at"])
-    tasks = ApprovalTask.objects.filter(
+    assert result["failure_category"] == "EXTERNAL_NO_REVIEW"
+    assert result["failure_reason_code"] == code
+    assert not result["can_complete_retrospective"] and not result["can_correct_result"]
+    assert (
+        not {"can_confirm_failure", "can_withdraw_failure", "can_resubmit_failure"} & result.keys()
+    )
+    project.refresh_from_db()
+    trial.refresh_from_db()
+    assert (project.status, trial.status, trial.result) == ("ENDED", "FAILED", "FAILURE")
+    assert project.ended_on == timezone.localdate(trial.first_result_at)
+    assert trial.result_revisions.get().failure_reason_code == code
+    assert list(
+        ProjectStatusHistory.objects.filter(project=project, from_status="TRIAL").values_list(
+            "to_status", flat=True
+        )
+    ) == ["ENDED"]
+    assert not ApprovalTask.objects.filter(
         instance__approval_type="TRIAL_FAILURE_CONFIRM", instance__object_id=trial.pk
-    )
-    response = _record_result(pm, trial, **EXTERNAL)
-    assert response.status_code == 200, response.content
-    assert response.json()["status"] == "PENDING_PMO_CONFIRM"
-    assert response.json()["can_withdraw_failure"]
-    assert not response.json()["can_confirm_failure"]
-    trial.refresh_from_db()
-    assert trial.failure_reason == "客户目标价过低" and trial.responsibility == "商务 / 客户增长侧"
-    first = _windows([project.pk])[project.pk]
-    assert first.failure_revision == 1
-    assert tasks.get().status == "PENDING"
-    assert not hr.recruitment_trial_failed(trial_id=trial.pk, project_id=project.pk)
-    assert decide(pm, trial, "APPROVE", "own").status_code == 403
-    assert decide(pmo, trial, "RETURN", "blank").status_code == 422
-    assert decide(pmo, trial, "RETURN", "return", "请补证").status_code == 200
-    assert decide(pm, trial, "WITHDRAW", "stale").status_code == 409
-    trial.refresh_from_db()
-    assert trial.status == "RETROSPECTIVE"
-    assert not hr.recruitment_trial_failed(trial_id=trial.pk, project_id=project.pk)
-    assert _windows([project.pk])[project.pk] == first
-    assert complete(pm, trial, material_url="https://example.com/retro").status_code == 409
-    assert _record_result(pm, trial, **EXTERNAL).status_code == 422
-    settings.TRIAL_FAILURE_FLOW = "TRANSITION"
-    resubmitted = _record_result(pm, trial, evidence_text="客户书面确认目标价", **EXTERNAL)
-    assert resubmitted.status_code == 200, resubmitted.content
-    assert resubmitted.json()["status"] == "PENDING_PMO_CONFIRM"
-    assert tasks.filter(status="PENDING").get().round == 2
-    assert _windows([project.pk])[project.pk] == first
-    trial.refresh_from_db()
-    assert decide(pm, trial, "WITHDRAW", "withdraw").status_code == 200
-    assert decide(pm, trial, "WITHDRAW", "withdraw").status_code == 200
-    assert decide(pmo, trial, "APPROVE", "stale").status_code == 409
-    trial.refresh_from_db()
-    assert project.pk not in _windows([project.pk])
-    assert trial.status == "IN_PROGRESS" and not trial.result
-    assert trial.result_revisions.count() == 4
-    transfers = BusinessOperation.objects.filter(
-        object_type="project_trial", object_id=str(trial.pk), action__startswith="trial.cost_"
-    ).order_by("pk")
-    assert list(transfers.values_list("action", flat=True)) == [
-        "trial.cost_transferred",
-        "trial.cost_reversed",
-    ]
-    assert transfers[0].after["first_result_at"] == transfers[1].after["first_result_at"]
-    assert {event.after["failure_revision"] for event in transfers} == {1}
-    assert trial.result_revisions.get(action="WITHDRAWN").failure_revision == 1
-    assert not tasks.filter(status="PENDING").exists()
-    new = _record_result(pm, trial, **EXTERNAL)
-    assert new.status_code == 200, new.content
-    assert new.json()["project_status"] == "ENDED"
-    assert _windows([project.pk])[project.pk].failure_revision == 5
-    assert tasks.count() == 2
-    assert hr.recruitment_trial_failed(trial_id=trial.pk, project_id=project.pk)
-
-
-def test_external_approval_does_not_create_retrospective_or_repeat_decision():
-    pmo, pm, project, trial = trial_setup()
-    _record_result(pm, trial, **EXTERNAL)
-    trial.refresh_from_db()
-    response = decide(pmo, trial, "APPROVE", "ok")
-    assert response.status_code == 200, response.content
-    assert response.json()["project_status"] == "ENDED"
-    assert decide(pmo, trial, "APPROVE", "ok").status_code == 200
-    assert decide(pmo, trial, "RETURN", "ok", "重试").status_code == 409
-    assert trial.result_revisions.count() == 2
+    ).exists()
     assert not ProjectWorkItem.objects.filter(project=project, kind="TRIAL_REVIEW").exists()
 
 
-def test_returned_external_can_change_to_internal_and_finish_once():
+def test_external_failure_replay_preserves_cost_and_ends_recruitment_once():
+    _, pm, project, trial = trial_setup()
+    now = timezone.now()
+    trial.started_at = now - timedelta(days=2)
+    trial.save(update_fields=["started_at"])
+    department = Organization.objects.create(organization_code="TR", organization_name="试标组")
+    position = Position.objects.create(
+        position_code="TR", position_name="标注员", organization=department
+    )
+    request = RecruitmentRequest.objects.create(
+        applicant_id=pm.session["_auth_user_id"],
+        applicant_person=project.pm,
+        department=department,
+        position=position,
+        project=project,
+        trial=trial,
+        source="TRIAL",
+        ownership_type="PROJECT",
+        ownership_id=project.pk,
+        headcount=1,
+        deadline=timezone.localdate() + timedelta(days=5),
+        idempotency_key="trial-hiring",
+        submitted_at=now,
+        latest_submitted_at=now,
+    )
+    payload = {
+        **EXTERNAL,
+        "idempotency_key": "external-failure",
+        "evidence_text": "客户书面确认目标价",
+        "evidence_url": "https://example.com/reason",
+    }
+    response = _record_result(pm, trial, **payload)
+    assert response.status_code == 200, response.content
+    request.refresh_from_db()
+    assert (request.status, request.end_reason) == ("ENDED", "TRIAL_FAILED")
+    first = _windows([project.pk])[project.pk]
+    assert first.failure_revision == 1
+    replay = _record_result(pm, trial, **payload)
+    assert replay.status_code == 200 and replay.json()["status"] == "FAILED"
+    assert replay.json()["first_result_at"] == response.json()["first_result_at"]
+    assert _record_result(pm, trial, **{**payload, "evidence_text": "不同佐证"}).status_code == 409
+    trial.refresh_from_db()
+    assert trial.failure_reason == "客户目标价过低" and trial.responsibility == "商务 / 客户增长侧"
+    assert (
+        trial.evidence_text == payload["evidence_text"]
+        and trial.evidence_url == payload["evidence_url"]
+    )
+    assert _windows([project.pk])[project.pk] == first
+    transfers = BusinessOperation.objects.filter(
+        object_type="project_trial", object_id=str(trial.pk), action__startswith="trial.cost_"
+    )
+    assert transfers.get().action == "trial.cost_transferred"
+    assert trial.result_revisions.count() == 1
+    assert not ProjectWorkItem.objects.filter(project=project, kind="TRIAL_REVIEW").exists()
+
+
+def test_closed_external_failure_cannot_be_reopened_through_legacy_actions():
     pmo, pm, project, trial = trial_setup()
-    _record_result(pm, trial, **EXTERNAL)
+    assert _record_result(pm, trial, **EXTERNAL).status_code == 200
     trial.refresh_from_db()
-    assert decide(pmo, trial, "RETURN", "return", "请核对").status_code == 200
+    assert _record_result(pm, trial, **EXTERNAL).status_code == 409
+    assert complete(pm, trial, material_url="https://example.com/retro").status_code == 409
+    correction = pmo.post(
+        f"/api/v1/annotation-projects/trials/{trial.pk}/correction",
+        {"version": trial.version, "result": "SUCCESS", "reason": "更正试标"},
+        content_type="application/json",
+    )
+    assert correction.status_code == 403
+    for actor, action in ((pmo, "APPROVE"), (pmo, "RETURN"), (pm, "WITHDRAW")):
+        obsolete = actor.post(
+            f"/api/v1/annotation-projects/trials/{trial.pk}/failure-decision",
+            {"version": trial.version, "decision": action, "idempotency_key": action},
+            content_type="application/json",
+        )
+        assert obsolete.status_code == 404
+    project.refresh_from_db()
+    assert project.status == "ENDED" and trial.result_revisions.count() == 1
+
+
+@pytest.mark.parametrize("document", ["invoice", "receipt"])
+def test_external_failure_finance_block_rolls_back_result_and_cost(document):
+    _, pm, project, trial = trial_setup()
+    fields = {
+        "project": project,
+        "actor_id": pm.session["_auth_user_id"],
+        "amount": "1.00",
+        "evidence_url": "https://example.com/finance",
+        "idempotency_key": "blocked",
+        "request_hash": "seed",
+    }
+    if document == "invoice":
+        SettlementInvoice.objects.create(invoice_no="I-1", issued_on=timezone.localdate(), **fields)
+    else:
+        SettlementReceipt.objects.create(
+            reference="R-1", received_on=timezone.localdate(), **fields
+        )
+    response = _record_result(pm, trial, **EXTERNAL)
+    assert response.status_code == 409, response.content
+    project.refresh_from_db()
     trial.refresh_from_db()
-    changed = _record_result(pm, trial, material_url="https://example.com/retro", **INTERNAL)
-    assert changed.status_code == 200, changed.content
-    assert changed.json()["project_status"] == "ENDED"
-    assert changed.json()["failure_revision"] == 1
-    assert not ProjectWorkItem.objects.filter(
-        project=project, kind="TRIAL_REVIEW", status="OPEN"
+    assert project.status == "TRIAL" and project.ended_on is None
+    assert not trial.result and trial.status == "IN_PROGRESS"
+    assert not trial.result_revisions.exists() and project.pk not in _windows([project.pk])
+    assert not BusinessOperation.objects.filter(
+        action="trial.cost_transferred", object_type="project_trial", object_id=str(trial.pk)
     ).exists()
 
 
-def test_internal_requires_codes_and_only_others_require_description():
+def test_failure_requires_codes_and_only_others_require_description():
     _, pm, project, trial = trial_setup()
     for code in ("BAD_CODE", "OTHER_EXTERNAL", "OTHER_INTERNAL"):
         response = _record_result(pm, trial, **{**INTERNAL, "failure_reason_code": code})
@@ -143,6 +204,12 @@ def test_internal_requires_codes_and_only_others_require_description():
     )
     assert (
         _record_result(pm, trial, **{**INTERNAL, "responsibility_code": "BAD"}).status_code == 422
+    )
+    assert (
+        _record_result(pm, trial, evidence_url="ftp://example.com", **EXTERNAL).status_code == 422
+    )
+    assert (
+        _record_result(pm, trial, material_url="https://example.com", **EXTERNAL).status_code == 422
     )
     assert not trial.result_revisions.exists()
     payload = {
@@ -159,6 +226,15 @@ def test_internal_requires_codes_and_only_others_require_description():
     assert final.status_code == 200, final.content
     assert final.json()["status"] == "FAILED"
     assert ProjectWorkItem.objects.get(project=project, kind="TRIAL_REVIEW").status == "DONE"
+
+
+def test_internal_failure_with_review_link_can_still_end_immediately():
+    _, pm, project, trial = trial_setup()
+    response = _record_result(pm, trial, material_url="https://example.com/review", **INTERNAL)
+    assert response.status_code == 200, response.content
+    assert response.json()["status"] == "FAILED" and response.json()["project_status"] == "ENDED"
+    assert response.json()["failure_category"] == "INTERNAL_NEED_REVIEW"
+    assert not ProjectWorkItem.objects.filter(project=project, kind="TRIAL_REVIEW").exists()
 
 
 def test_both_failure_groups_and_success_require_output():
@@ -188,34 +264,22 @@ def test_cli_preview_and_execution_use_same_failure_rules():
     from modules.annotation import services
     from modules.iam.models import User
 
-    pmo, pm, project, trial = trial_setup()
+    _, pm, project, trial = trial_setup()
     owner = User.objects.get(pk=pm.session["_auth_user_id"])
-    reviewer = User.objects.get(pk=pmo.session["_auth_user_id"])
     params = {"trial_id": trial.pk, "version": trial.version, **EXTERNAL}
     preview = services.cli_sensitive_preview(owner, "trial.result", params)
-    assert preview.impact["to_status"] == "TRIAL_FAILURE_REVIEW"
+    assert preview.impact["to_status"] == "ENDED"
     assert preview.impact["company_borne"]
     assert not trial.result_revisions.exists()
     _, result = services.cli_sensitive_execute(
         owner, "trial.result", preview.canonical_params, key="register", prepared=None
     )
-    decision = {"trial_id": trial.pk, "version": result["version"], "decision": "APPROVE"}
-    confirmation = services.cli_sensitive_preview(reviewer, "trial.failure-decision", decision)
-    assert confirmation.impact["to_status"] == "ENDED"
-    assert confirmation.bindings["round"] == 1
-    _, final = services.cli_sensitive_execute(
-        reviewer,
-        "trial.failure-decision",
-        confirmation.canonical_params,
-        key="approve",
-        prepared=None,
-    )
-    assert final["project_status"] == "ENDED"
+    assert result["project_status"] == "ENDED"
     assert _windows([project.pk])[project.pk].failure_revision == 1
 
 
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_withdrawal_and_confirmation_only_apply_one_action():
+def test_concurrent_external_failure_commands_apply_once():
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
@@ -225,25 +289,17 @@ def test_concurrent_withdrawal_and_confirmation_only_apply_one_action():
     from modules.annotation import services
     from modules.iam.models import User
 
-    pmo, pm, project, trial = trial_setup()
-    response = _record_result(pm, trial, **EXTERNAL)
-    assert response.status_code == 200, response.content
-    trial.refresh_from_db()
+    _, pm, project, trial = trial_setup()
+    user_id = pm.session["_auth_user_id"]
     barrier = Barrier(2)
 
-    def submit(user_id, decision):
+    def submit(key):
         close_old_connections()
         try:
             user = User.objects.get(pk=user_id)
             barrier.wait(timeout=10)
-            return services.trial_failure_decision(
-                user,
-                trial.pk,
-                {
-                    "version": trial.version,
-                    "decision": decision,
-                    "idempotency_key": decision,
-                },
+            return services.record_trial_result(
+                user, trial.pk, {"version": trial.version, **EXTERNAL, "idempotency_key": key}
             )["project_status"]
         except HttpError as error:
             return error.status_code
@@ -251,13 +307,9 @@ def test_concurrent_withdrawal_and_confirmation_only_apply_one_action():
             connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        pending = [
-            pool.submit(submit, pm.session["_auth_user_id"], "WITHDRAW"),
-            pool.submit(submit, pmo.session["_auth_user_id"], "APPROVE"),
-        ]
-        results = [task.result(timeout=30) for task in pending]
+        pending = [pool.submit(submit, key) for key in ("first", "second")]
+        assert {task.result(timeout=30) for task in pending} == {"ENDED", 409}
     project.refresh_from_db()
-    assert 409 in results and project.status in results
-    assert project.status in {"TRIAL", "ENDED"}
-    assert trial.result_revisions.count() == 2
-    assert (project.pk in _windows([project.pk])) == (project.status == "ENDED")
+    assert project.status == "ENDED"
+    assert trial.result_revisions.count() == 1
+    assert _windows([project.pk])[project.pk].failure_revision == 1

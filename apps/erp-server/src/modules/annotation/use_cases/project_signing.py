@@ -1,7 +1,9 @@
 """Permission-filtered project signing projection, independent of quotation state."""
 
 from ..models import ProjectQuote, ProjectSigning
+from ..pricing import PricingMethod
 from .project_signing_management import can_manage_project_signing, signing_scope_owners
+from .quoted_efficiency import remember_piecework
 
 
 def project_quotation_summaries(actor, page, *, authorization):
@@ -23,13 +25,30 @@ def project_quotation_summaries(actor, page, *, authorization):
         .order_by("project_id", "-round", "-pk")
         .distinct("project_id")
     }
-    approved = {
+    # The effective quote is read for every visible project once: whether it is 计件 decides
+    # the 报价人效 display/edit for anyone who may open the project, while price and method
+    # below stay limited to quotation readers.
+    effective = {
         quote.project_id: quote
         for quote in ProjectQuote.objects.filter(
-            project_id__in=quote_projects, is_legacy=False, status="SUCCEEDED"
+            project_id__in=[project.pk for project in page if not project.is_legacy],
+            is_legacy=False,
+            status="SUCCEEDED",
         )
         .order_by("project_id", "-round", "-pk")
         .distinct("project_id")
+    }
+    remember_piecework(
+        page,
+        {
+            project_id
+            for project_id, quote in effective.items()
+            if quote.pricing_method == PricingMethod.PIECEWORK
+        },
+    )
+    readable = set(quote_projects)
+    approved = {
+        project_id: quote for project_id, quote in effective.items() if project_id in readable
     }
     deferred_ids = {p.pk for p in page if p.quotation_timing == "DEFERRED_BEFORE_ACCEPTANCE"}
     if deferred_ids:

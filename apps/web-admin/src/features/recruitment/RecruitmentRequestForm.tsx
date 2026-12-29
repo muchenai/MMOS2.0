@@ -49,9 +49,9 @@ export function RecruitmentRequestForm({ options, initial, projectId, lockProjec
     <Row gutter={24}>
       <Col xs={24} md={12}><Form.Item label="申请人"><Input value={options.applicant_name} disabled /></Form.Item></Col>
       <Col xs={24} md={12}><Form.Item label="申请部门"><Input value={normalizeDeptName(options.department_name)} disabled /></Form.Item></Col>
-      <Col xs={24} md={12}><Form.Item name="work_location_ids" label="工作地点" rules={[{ required: true, message: "请选择工作地点" }]}><Select mode="multiple" showSearch optionFilterProp="label" options={choices(options.work_locations)} /></Form.Item></Col>
-      <Col xs={24} md={12}><Form.Item name="position_id" label="岗位" rules={[{ required: true, message: "请选择岗位" }]}><Select showSearch optionFilterProp="label" options={choices(availablePositions)} /></Form.Item></Col>
-      <Col span={24}>{lockProject && projectId ? <Form.Item label="需求归属" htmlFor="recruitment-project"><Input id="recruitment-project" readOnly value={options.ownerships.find(item => item.type === "PROJECT" && item.id === projectId)?.name ?? initial?.ownership_id?.toString() ?? "当前项目"} /></Form.Item> : <Form.Item name="ownership" label="需求归属" rules={[{ required: true, message: "请选择需求归属" }]}><Select showSearch optionFilterProp="label" onChange={value => {
+      <Col xs={24} md={12}><Form.Item name="work_location_ids" label="工作地点" rules={[{ required: true, message: "请选择工作地点" }]}><Select mode="multiple" showSearch optionFilterProp="label" placeholder="请选择工作地点" options={choices(options.work_locations)} /></Form.Item></Col>
+      <Col xs={24} md={12}><Form.Item name="position_id" label="岗位" rules={[{ required: true, message: "请选择岗位" }]}><Select showSearch optionFilterProp="label" placeholder="请选择岗位" options={choices(availablePositions)} /></Form.Item></Col>
+      <Col span={24}>{lockProject && projectId ? <Form.Item label="需求归属" htmlFor="recruitment-project"><Input id="recruitment-project" readOnly value={options.ownerships.find(item => item.type === "PROJECT" && item.id === projectId)?.name ?? initial?.ownership_id?.toString() ?? "当前项目"} /></Form.Item> : <Form.Item name="ownership" label="需求归属" rules={[{ required: true, message: "请选择需求归属" }]}><Select showSearch optionFilterProp="label" placeholder="请选择需求归属" onChange={value => {
         setOwnershipError("");
         const currentPos = form.getFieldValue("position_id");
         if (typeof value === "string" && value.startsWith("DEPARTMENT:") && currentPos) {
@@ -62,12 +62,14 @@ export function RecruitmentRequestForm({ options, initial, projectId, lockProjec
           }
         }
       }} options={options.ownerships.map(item => ({ value: `${item.type}:${item.id}`, label: `${normalizeDeptName(item.name)}（${item.type === "PROJECT" ? "项目" : "职能部门"}）` }))} /></Form.Item>}</Col>
-      {formFields.filter(([name]) => !conditional.has(name) || options.conditional_fields.includes(name)).map(([name, label, kind]) => {
+      {formFields.filter(([name]) => !conditional.has(name) || options.conditional_fields.includes(name)).map(([name, label, kind, placeholder]) => {
         const required = !optional.has(name) || options.required_conditional_fields.includes(name);
-        const input = kind === "number" ? <InputNumber step={1} changeOnBlur={false} aria-valuemin={1} aria-valuemax={9999} style={{ width: "100%" }} />
-          : kind === "select" || kind === "multi" ? <Select allowClear={!required} showSearch optionFilterProp="label" mode={kind === "multi" ? "multiple" : undefined} options={[...new Set(options.fixed_options[name] ?? [])].map(value => ({ value, label: value }))} />
-          : kind === "people" ? <Select mode="multiple" showSearch optionFilterProp="label" options={choices(options.reviewers)} />
-          : kind === "date" ? <DateInput /> : <Input.TextArea autoSize={{ minRows: 1, maxRows: 5 }} maxLength={4000} />;
+        const input = kind === "number" ? <InputNumber step={1} changeOnBlur={false} aria-valuemin={1} aria-valuemax={9999} placeholder={placeholder} style={{ width: "100%" }} />
+          : kind === "select" || kind === "multi" ? <Select allowClear={!required} showSearch optionFilterProp="label" mode={kind === "multi" ? "multiple" : undefined} placeholder={placeholder} options={[...new Set(options.fixed_options[name] ?? [])].map(value => ({ value, label: value }))} />
+          : kind === "people" ? <Select mode="multiple" showSearch optionFilterProp="label" placeholder={placeholder} options={choices(options.reviewers)} />
+          : kind === "date" ? <DateInput placeholder={placeholder} />
+          : kind === "url" ? <Input maxLength={4000} placeholder={placeholder} />
+          : <Input.TextArea autoSize={{ minRows: 1, maxRows: 5 }} maxLength={4000} placeholder={placeholder} />;
         return <Col xs={24} md={12} key={name}><Form.Item name={name} label={label} dependencies={name === "deadline" ? ["earliest_entry_date"] : undefined}
           normalize={kind === "multi" ? exclusiveSelection : undefined}
           rules={[

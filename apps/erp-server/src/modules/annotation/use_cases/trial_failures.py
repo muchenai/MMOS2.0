@@ -1,35 +1,21 @@
-"""2.19 试标失败登记、补证、确认与冲回。调用方先锁项目再锁试标。"""
+"""试标失败登记与内部复盘。调用方先锁项目，再锁试标。"""
 
-import hashlib
-import json
-
-from django.conf import settings
-from django.contrib.auth import get_user_model
-from django.core.exceptions import ImproperlyConfigured, PermissionDenied
-from django.db import transaction
-from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from erp_server.business import validated
-from modules.approval import services as approval
 from modules.audit.services import record_business_operation
 from modules.hr import services as hr
-from modules.organization.services import lock_structure_mutation
 
-from ..models import ProjectTrial, ProjectTrialResultRevision, ProjectWorkItem
+from ..models import ProjectTrialResultRevision, ProjectWorkItem
 from ..models.notifications import ProjectNotification
-from ..models.project_flow import ProjectFlowCommand
-from ..schemas import TrialFailureDecision
-from .access import check_url, project_for_actor
+from .access import check_url
 from .output_binding import effective_output
-from .project_read_authorization import ProjectReadAuthorization
 from .quotation_timing import DEFERRED
-from .trial_output import binding_snapshot, ensure_trial_output_work
+from .trial_output import binding_snapshot
 
 EXTERNAL = "EXTERNAL_NO_REVIEW"
 INTERNAL = "INTERNAL_NEED_REVIEW"
-CONFIRM = "TRIAL_FAILURE_CONFIRM"
+DIRECT = "DIRECT"
 
 REASONS = {
     "CLIENT_INTERNAL_DECIDED": ("客户内定标", EXTERNAL, "CLIENT"),
@@ -65,43 +51,11 @@ FACTS = (
 )
 
 
-def current_failure_flow():
-    flow = settings.TRIAL_FAILURE_FLOW
-    if flow not in {"TRANSITION", "FULL"}:
-        raise ImproperlyConfigured("TRIAL_FAILURE_FLOW 必须为 TRANSITION 或 FULL")
-    return flow
-
-
 def failure_facts(row):
     return {field: getattr(row, field) for field in FACTS}
 
 
-def trial_failure_review_allowed(actor, project, *, authorization=None):
-    auth = authorization or ProjectReadAuthorization(actor)
-    codes = (
-        ("view_project", "view_trial", "approve_application")
-        if auth.granular
-        else (
-            "view_project",
-            "manage_all_projects",
-        )
-    )
-    return bool(
-        actor.is_active
-        and auth.reviewer_eligible
-        and auth.person_id != project.pm_id
-        and all(
-            auth.has_permission(actor, "annotation." + code, owner_person_id=project.pm_id)
-            for code in codes
-        )
-    )
-
-
-def is_returned(trial):
-    return trial.status == "RETROSPECTIVE" and trial.failure_category == EXTERNAL
-
-
-def validate_failure(trial, payload):
+def validate_failure(payload):
     code = payload["failure_reason_code"]
     if code not in REASONS or payload["responsibility_code"] not in RESPONSIBILITIES:
         raise HttpError(422, "请选择有效的失败原因和责任方")
@@ -123,15 +77,7 @@ def validate_failure(trial, payload):
         return "ENDED" if material else "RETROSPECTIVE"
     if material:
         raise HttpError(422, "外部原因请使用佐证链接")
-    if is_returned(trial) and (
-        not (url or evidence) or (evidence, url) == (trial.evidence_text, trial.evidence_url)
-    ):
-        raise HttpError(422, "外因驳回后请补充新的佐证说明或链接")
-    return (
-        "ENDED"
-        if (trial.failure_flow or current_failure_flow()) == "TRANSITION"
-        else "TRIAL_FAILURE_REVIEW"
-    )
+    return "ENDED"
 
 
 def success_target(project):
@@ -154,16 +100,9 @@ def _snapshot(trial):
 def _apply(actor, project, trial, *, before, target, action, reason, at, output):
     from .trials import _audit_trial, _transition_project, _trial_result
 
-    trial.status = {
-        "ENDED": "FAILED",
-        "TRIAL_FAILURE_REVIEW": "PENDING_PMO_CONFIRM",
-        "RETROSPECTIVE": "RETROSPECTIVE",
-        "TRIAL": "IN_PROGRESS",
-    }[target]
+    trial.status = {"ENDED": "FAILED", "RETROSPECTIVE": "RETROSPECTIVE"}[target]
     trial.version += 1
     trial.retrospective_completed_at = at if target == "ENDED" else None
-    if target == "TRIAL_FAILURE_REVIEW":
-        trial.confirmation_round += 1
     revision = ProjectTrialResultRevision.objects.create(
         trial=trial,
         revision=trial.result_revisions.count() + 1,
@@ -178,12 +117,6 @@ def _apply(actor, project, trial, *, before, target, action, reason, at, output)
         output_binding=output,
         **failure_facts(trial),
     )
-    if target == "TRIAL":
-        # 冲回保留在不可变修订中，仅清空当前有效事实。审批轮次不能重用。
-        for field in (*FACTS, "failure_reason", "responsibility", "material_url", "result"):
-            if field not in {"confirmation_round", "failure_revision"}:
-                setattr(trial, field, "")
-        trial.first_result_at = trial.failure_revision = None
     trial.save()
     if project.status != target:
         _transition_project(
@@ -193,39 +126,21 @@ def _apply(actor, project, trial, *, before, target, action, reason, at, output)
             reason=reason or "试标失败处理",
             action="project.trial_result_recorded",
             ended_at=trial.retrospective_completed_at,
+            retire_confirmation=action == "EXTERNAL_CLOSED",
         )
     trial.project = project
-    ProjectWorkItem.objects.filter(project=project, kind="TRIAL_REVIEW", status="OPEN").update(
-        status="DONE", completed_at=at
-    )
-    if target == "TRIAL_FAILURE_REVIEW":
-        approval.open_business_task(
-            approval_type=CONFIRM,
-            object_type="project_trial",
-            object_id=trial.pk,
-            initiator_id=actor.pk,
-            round=trial.confirmation_round,
-            snapshot={
-                "trial_id": trial.pk,
-                "project_id": project.pk,
-                "project_name": project.project_name,
-                "project_code": project.project_code,
-                "customer_name": project.customer.customer_name,
-                "pm_id": project.pm_id,
-                "pm_name": project.pm.name,
-                "version": trial.version,
-                "failure_reason": trial.failure_reason,
-                "responsibility": trial.responsibility,
-                "failure_revision": trial.failure_revision,
-            },
-        )
-    elif target == "RETROSPECTIVE":
+    work = ProjectWorkItem.objects.filter(project=project, kind="TRIAL_REVIEW", status="OPEN")
+    if action == "EXTERNAL_CLOSED":
+        work.filter(evidence__trial_id=trial.pk).update(status="RETIRED", completed_at=at)
+    else:
+        work.update(status="DONE", completed_at=at)
+    if target == "RETROSPECTIVE":
         ProjectWorkItem.objects.create(
             project=project,
             kind="TRIAL_REVIEW",
             source_key=f"trial-review:{trial.pk}:{revision.revision}",
             assignee_id=project.pm_id,
-            title="补充试标外因佐证" if trial.failure_category == EXTERNAL else "补全试标复盘链接",
+            title="补全试标复盘链接",
             evidence={
                 "trial_id": trial.pk,
                 "trial_version": trial.version,
@@ -244,26 +159,22 @@ def _apply(actor, project, trial, *, before, target, action, reason, at, output)
                     "reason": "内部原因试标失败，复盘已完成",
                 },
             )
-    elif target == "TRIAL":
-        ensure_trial_output_work(trial)
     _audit_trial(
         actor, trial, action=f"trial.failure_{action.lower()}", before=before, reason=reason
     )
-    if action in {"REGISTERED", "WITHDRAWN"}:
-        # 审计保存归属依据，金额用原始凭证逐日查算，迟到数据仍归原期间。
-        transfer = action == "REGISTERED"
+    if action == "REGISTERED":
         record_business_operation(
             actor=None,
-            action="trial.cost_transferred" if transfer else "trial.cost_reversed",
+            action="trial.cost_transferred",
             object_type="project_trial",
             object_id=trial.pk,
-            before={"status": "PROJECT" if transfer else "COMPANY"},
+            before={"status": "PROJECT"},
             after={
-                "status": "COMPANY" if transfer else "PROJECT",
+                "status": "COMPANY",
                 "project_id": project.pk,
                 "pm_id": project.pm_id,
                 "started_at": trial.started_at,
-                "first_result_at": at if transfer else before["first_result_at"],
+                "first_result_at": at,
                 "revision_id": revision.pk,
                 "failure_revision": revision.failure_revision,
                 "round": revision.confirmation_round,
@@ -297,15 +208,10 @@ def apply_failure(actor, project, trial, payload, *, completing):
         output = trial.result_revisions.get(revision=trial.failure_revision).output_binding
     else:
         target = validate_trial_result(project, trial, payload)
-        if is_returned(trial):
-            if ProjectReadAuthorization(actor).person_id != project.pm_id:
-                raise PermissionDenied
-            action, reason = "RESUBMITTED", "驳回后重新登记"
-        else:
-            action, reason = "REGISTERED", "登记试标失败"
-            trial.failure_flow = current_failure_flow()
-            trial.failure_revision = trial.result_revisions.count() + 1
-            trial.first_result_at = at
+        action, reason = "REGISTERED", "登记试标失败"
+        trial.failure_flow = DIRECT
+        trial.failure_revision = trial.result_revisions.count() + 1
+        trial.first_result_at = at
         trial.result = "FAILURE"
         trial.failure_reason_code = payload["failure_reason_code"]
         trial.responsibility_code = payload["responsibility_code"]
@@ -337,94 +243,4 @@ def apply_failure(actor, project, trial, payload, *, completing):
         reason=reason,
         at=at,
         output=output,
-    )
-
-
-@transaction.atomic
-def trial_failure_decision(actor, trial_id, data):
-    from .trials import _check_trial_version, _trial_result, require_trial_view, trial_operation
-
-    lock_structure_mutation()
-    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
-    if not actor:
-        raise PermissionDenied
-    payload = validated(TrialFailureDecision, data)
-    decision, reason = payload["decision"], payload["reason"].strip()
-    project_id = get_object_or_404(ProjectTrial.objects.only("project_id"), pk=trial_id).project_id
-    project = project_for_actor(actor, project_id, lock=True)
-    trial = get_object_or_404(
-        ProjectTrial.objects.select_for_update(), pk=trial_id, project=project
-    )
-    trial.project = project
-    auth = ProjectReadAuthorization(actor)
-    require_trial_view(actor, project, authorization=auth)
-    if decision == "WITHDRAW":
-        if auth.person_id != project.pm_id or not trial_operation(
-            actor, project, "record_trial_failure", authorization=auth
-        ):
-            raise PermissionDenied
-        target, action = "TRIAL", "WITHDRAWN"
-    else:
-        if not trial_failure_review_allowed(actor, project, authorization=auth):
-            raise PermissionDenied
-        if decision == "RETURN" and not reason:
-            raise HttpError(422, "驳回必须填写原因")
-        target, action = (
-            ("ENDED", "APPROVED") if decision == "APPROVE" else ("RETROSPECTIVE", "RETURNED")
-        )
-    digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-    command, created = ProjectFlowCommand.objects.get_or_create(
-        project=project,
-        actor=actor,
-        operation=CONFIRM,
-        key=payload["idempotency_key"],
-        defaults={"payload_hash": digest},
-    )
-    if not created:
-        if command.payload_hash != digest:
-            raise HttpError(409, "请求标识已用于其他试标决定")
-        return _trial_result(trial, actor)
-    _check_trial_version(trial, payload["version"])
-    task = approval.current_business_task(approval_type=CONFIRM, object_id=trial.pk, lock=True)
-    if (
-        trial.status != "PENDING_PMO_CONFIRM"
-        or project.status != "TRIAL_FAILURE_REVIEW"
-        or not task
-        or task.status != "PENDING"
-        or task.round != trial.confirmation_round
-        or task.details["snapshot"]["version"] != trial.version
-    ):
-        raise HttpError(409, "外因审批已变更，请刷新")
-    if decision != "WITHDRAW" and actor.pk == task.initiator_id:
-        raise PermissionDenied
-    at = timezone.now()
-    approval.record_business_review(
-        approval_type=CONFIRM,
-        object_type="project_trial",
-        object_id=trial.pk,
-        actor_id=actor.pk,
-        decision=decision,
-        reason=reason,
-        version=trial.version,
-        round=trial.confirmation_round,
-        decided_at=at,
-    )
-    approval.finish_business_task(
-        approval_type=CONFIRM,
-        object_id=trial.pk,
-        actor_id=actor.pk,
-        status=action,
-        at=at,
-        round=trial.confirmation_round,
-    )
-    return _apply(
-        actor,
-        project,
-        trial,
-        before=_snapshot(trial),
-        target=target,
-        action=action,
-        reason=reason,
-        at=at,
-        output=trial.result_revisions.order_by("-revision").first().output_binding,
     )

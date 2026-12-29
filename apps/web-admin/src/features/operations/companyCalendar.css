@@ -106,7 +106,7 @@
 
 .cal-selection-count {
   font-size: 13px;
-  color: var(--mmos-action);
+  color: var(--mmos-accent, #2268e8);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -172,7 +172,7 @@
 .cal-cell:focus-visible {
   outline: none;
   border-color: var(--mmos-brand);
-  box-shadow: var(--mmos-shadow-focus);
+  box-shadow: var(--mmos-focus-ring, 0 0 0 3px rgba(53, 121, 246, 0.16));
 }
 
 .cal-cell:disabled {
@@ -205,15 +205,19 @@
   border: 1px dashed #f3c492;
 }
 
+.cal-cell--today {
+  border-color: var(--mmos-accent, #2268e8);
+}
+
 .cal-cell--selected {
   border-style: solid;
-  border-color: var(--mmos-action);
-  box-shadow: inset 0 0 0 1px var(--mmos-action), 0 4px 12px rgba(34, 104, 232, 0.12);
+  border-color: var(--mmos-accent, #2268e8);
+  box-shadow: inset 0 0 0 1px var(--mmos-accent, #2268e8), 0 4px 12px rgba(34, 104, 232, 0.12);
 }
 
 .cal-cell--selected:hover:not(:disabled) {
-  border-color: var(--mmos-action-hover);
-  box-shadow: inset 0 0 0 1px var(--mmos-action-hover), 0 4px 12px rgba(34, 104, 232, 0.16);
+  border-color: var(--mmos-accent-hover, #1b57c7);
+  box-shadow: inset 0 0 0 1px var(--mmos-accent-hover, #1b57c7), 0 4px 12px rgba(34, 104, 232, 0.16);
 }
 
 .cal-cell__head {
@@ -239,8 +243,9 @@
 }
 
 .cal-cell--today .cal-cell__num {
-  background: var(--mmos-action);
+  background: var(--mmos-accent, #2268e8);
   color: #ffffff;
+  font-weight: 700;
 }
 
 .cal-cell__check {
@@ -266,8 +271,8 @@
 }
 
 .cal-cell--selected .cal-cell__check {
-  border-color: var(--mmos-action);
-  background: var(--mmos-action);
+  border-color: var(--mmos-accent, #2268e8);
+  background: var(--mmos-accent, #2268e8);
   color: #ffffff;
 }
 

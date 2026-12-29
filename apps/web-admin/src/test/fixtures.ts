@@ -16,6 +16,7 @@ export const projectFixture: Project = {
   project_group_state: null, project_group_chat_id: "",
   project_type: "ORDINARY", non_applicable_stages: [],
   signing_summary: null, quotation_summary: null,
+  quoted_efficiency: null, quoted_efficiency_visible: false,
   terminal: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
   can_create_acceptance: false, can_request_execution_recruitment: false, can_retry_execution_recruitment: false,
   execution_plan: "",
@@ -52,7 +53,6 @@ export const applicationFixture: Schema["InitiationApplicationOut"] = {
 export const trialFixture: Schema["TrialOut"] = {
   failure_flow: "", failure_reason_code: "", responsibility_code: "", failure_description: "",
   evidence_text: "", evidence_url: "", confirmation_round: 0, failure_category: "",
-  can_confirm_failure: false, can_withdraw_failure: false, can_resubmit_failure: false,
   can_record_failure_review: false,
   output_binding_required: false, output_binding_valid: false, can_configure_output: false,
   flow_revision: 1, responsibility: "", can_retry_work: false, work_update_status: "COMPLETE",

@@ -229,6 +229,16 @@ def apply_amendment(actor, project, quote, row):
     quote.version += 1
     quote.updated_by = actor
     quote.save()
+    # The quote keeps its submitted 报价人效; only the project's current value follows the
+    # effective pricing method and is cleared when it leaves 计件.
+    from .quoted_efficiency import release_quoted_efficiency
+
+    release_quoted_efficiency(
+        actor,
+        project,
+        previous_method=before["pricing_method"],
+        current_method=quote.pricing_method,
+    )
     for impact in row.history:
         batch = AcceptanceBatch.objects.select_for_update().get(
             pk=impact["batch_id"], project=project

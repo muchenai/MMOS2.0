@@ -1027,3 +1027,32 @@ def test_returned_quotation_only_review_records_review_edited_intervention(case)
     assert set(edited.deliveries.values_list("channel", flat=True)) == {"IN_APP"}
     decided = BusinessOperation.objects.get(action="application.returned", object_id=row["id"])
     assert decided.acting_mode == "SHARED_POOL_CLAIM"
+
+
+def test_application_detail_projects_business_customer_code_in_requirement_input(case):
+    from tests.test_pmo_project_initiation import BASE
+
+    from modules.annotation.models import Customer
+
+    f = case
+    f.requirement.customer.customer_code = "KH000039"
+    f.requirement.customer.save(update_fields=["customer_code"])
+    row = ok(send(f, create(f)))
+    detail = ok(f.pm.client.get(BASE + f"applications/{row['id']}"))
+    assert detail["requirement_input"]["customer_code"] == "KH000039"
+
+    # Also verify legacy applications without customer_code stored in details still resolve it,
+    # even when the requirement customer differs from the project snapshot customer.
+    other_customer = Customer.objects.create(
+        customer_code="KH009999",
+        customer_name="历史来源客户",
+        project_prefix="HIS",
+    )
+    app = ProjectInitiationRequest.objects.get(pk=row["id"])
+    app.details["source_snapshot"].pop("customer_code", None)
+    app.details["requirement_input"].pop("customer_code", None)
+    app.details["requirement_input"]["customer_id"] = other_customer.pk
+    app.save(update_fields=["details"])
+
+    legacy_detail = ok(f.pm.client.get(BASE + f"applications/{row['id']}"))
+    assert legacy_detail["requirement_input"]["customer_code"] == "KH009999"

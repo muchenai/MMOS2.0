@@ -303,4 +303,53 @@ describe("inherited management links awaiting startup submission", () => {
     expect(screen.queryByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "保存资料" })).toBeDisabled();
   });
+
+  it("uses 管理文档 consistently instead of 管理表 when MANAGEMENT condition is pending", async () => {
+    get.mockImplementation(async (path: string) => ({
+      data: path.endsWith("/output-config")
+        ? config
+        : { ...detail, missing_conditions: ["MANAGEMENT"] },
+      response: new Response(),
+    }));
+    render(<AppProviders><ProjectDocuments projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+    expect(await screen.findByText("待完成：管理文档")).toBeInTheDocument();
+    expect(screen.queryByText("待完成：管理表")).not.toBeInTheDocument();
+  });
+
+  it("isolates openManagementRequest by projectId and notifies parent upon consumption", async () => {
+    const consumed = vi.fn();
+    const view = render(
+      <AppProviders>
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <ProjectDocuments
+            projectId={7}
+            openManagementRequest={{ projectId: 7, seq: 1 }}
+            onManagementOpenConsumed={consumed}
+            onChanged={vi.fn()}
+            onDenied={vi.fn()}
+          />
+        </ConfigProvider>
+      </AppProviders>,
+    );
+    expect(await screen.findByRole("dialog", { name: "维护文档" })).toBeInTheDocument();
+    expect(consumed).toHaveBeenCalledWith({ projectId: 7, seq: 1 });
+
+    // Switching to another project with a stale request from project 7 closes and does not reopen the modal.
+    consumed.mockClear();
+    view.rerender(
+      <AppProviders>
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <ProjectDocuments
+            projectId={8}
+            openManagementRequest={{ projectId: 7, seq: 1 }}
+            onManagementOpenConsumed={consumed}
+            onChanged={vi.fn()}
+            onDenied={vi.fn()}
+          />
+        </ConfigProvider>
+      </AppProviders>,
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument());
+    expect(consumed).not.toHaveBeenCalled();
+  });
 });

@@ -21,6 +21,7 @@ from .quotation_decisions import (
     quotation_write_decision,
 )
 from .quotation_timing import DEFERRED_QUERY, deferred_completion, needs_trial
+from .quoted_efficiency import quote_efficiency_projection
 
 
 def quotation_projects(actor, permission="annotation.view_quotation", *, authorization=None):
@@ -350,6 +351,9 @@ def quotation_result(
     project = project or quote.project
     # Default callers include write responses: establish a fresh projection after mutation.
     authorization = authorization if authorization is not None else quotation_authorization(actor)
+    events = attach_user_names(
+        quote.events.values("id", "action", "actor_id", "recorded_at", "reason", "before", "after")
+    )
     return quote_list_item(
         actor, project, quote, authorization=authorization, capabilities=capabilities
     ) | {
@@ -382,11 +386,8 @@ def quotation_result(
         "submitted_at": quote.submitted_at,
         "created_at": quote.created_at,
         "source": quote.details.get("source", {}),
-        "events": attach_user_names(
-            quote.events.values(
-                "id", "action", "actor_id", "recorded_at", "reason", "before", "after"
-            )
-        ),
+        **quote_efficiency_projection(quote, events),
+        "events": events,
         "history": history if history is not None else quote_history(project),
     }
 

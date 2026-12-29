@@ -213,8 +213,9 @@ describe('月薪核对与归档页（无人工锁账/反锁按钮）', () => {
     }));
 
     // Waiver modal: default active=true & person search select (#31)
-    fireEvent.click(screen.getByRole('button', { name: '登记免扣个税' }));
-    const waiveModal = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '同步补贴与培训数据' })).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: '登记免扣个税' }));
+    const waiveModal = within(await screen.findByRole('dialog', { name: '登记免扣个税' }));
     expect(waiveModal.getByRole('radio', { name: '设为免扣个税' })).toBeChecked();
   });
 

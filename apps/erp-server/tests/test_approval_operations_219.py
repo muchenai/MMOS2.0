@@ -5,9 +5,11 @@ from django.utils import timezone
 from tests.granular_helpers import create_ready_actor, grant_operation
 from tests.test_project_approval_routing import publish
 from tests.test_project_approval_routing import routing_case as _routing_case
+from tests.trial_history_helpers import legacy_trial_task
 
 from modules.annotation.models import ProjectRoleAssignment, ProjectWorkItem
 from modules.approval import services as approval
+from modules.approval.models import ApprovalTask
 from modules.audit import services as audit
 from modules.audit.api import OperationFilters
 from modules.audit.models import BusinessOperation, OperationDelivery
@@ -222,7 +224,6 @@ def test_web_trial_submission_links_pm_card_and_cost_by_request_id(settings):
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
     settings.SESSION_COOKIE_SECURE = False
-    settings.TRIAL_FAILURE_FLOW = "FULL"
     admin, pm, project, trial = trial_setup()
     pa = member(admin, project)
     delegate(pm, project, "trial_fail")
@@ -238,6 +239,16 @@ def test_web_trial_submission_links_pm_card_and_cost_by_request_id(settings):
     assert set(recorded.deliveries.values_list("channel", flat=True)) == {"IN_APP", "FEISHU"}
     from modules.audit.models import AuditEvent
 
+    assert not ApprovalTask.objects.filter(
+        instance__approval_type="TRIAL_FAILURE_CONFIRM", instance__object_id=trial.pk
+    ).exists()
+    legacy_trial_task(
+        trial,
+        initiator_id=int(pa.session["_auth_user_id"]),
+        status="CANCELLED",
+        handled_by_id=int(admin.session["_auth_user_id"]),
+        progress={"submitted_by_name": "MEMBER-PA", "represented_pm_id": project.pm_id},
+    )
     denied = pm.get(
         "/api/v1/approvals/progress", {"kind": "TRIAL_FAILURE_CONFIRM", "object_id": trial.pk}
     )
@@ -253,6 +264,7 @@ def test_web_trial_submission_links_pm_card_and_cost_by_request_id(settings):
     assert response.status_code == 200, response.content
     (task,) = response.json()["items"]
     assert task["round"] == 1 and task["can_review"] is False
+    assert task["status"] == "CANCELLED" and task["history_only"]
     assert task["submitted_by_name"] == "MEMBER-PA"
     page = pa.get(
         "/api/v1/audit/operations",
@@ -326,8 +338,6 @@ def test_cli_preserves_acting_person_and_groups_only_ordinary_batch_messages(rou
 
 
 def test_history_reconciliation_only_uses_frozen_evidence_without_side_effects(routing_case):
-    from modules.approval.models import ApprovalTask
-
     c = routing_case
     publish(
         c,

@@ -1,4 +1,5 @@
 import { Alert, Collapse, Descriptions, Divider, Table, Typography } from "antd";
+import { ValueTag } from "@mmos/ui";
 import type { Schema } from "./api";
 import { FieldDetails } from "./Fields";
 import {
@@ -13,6 +14,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { personName } from "../../shared/presentation/personName";
 import { rolePeople } from "./applicationFieldDefinitions";
 import { HistoricalImportEvidence } from "./HistoricalImportEvidence";
+import { QUOTED_EFFICIENCY_LABEL, formatQuotedEfficiency } from "../../shared/presentation/quotedEfficiency";
 
 const labels: Record<string, string> = {
   pa_ids: "PA", qa_lead_ids: "QA 负责人", deputy_pm_id: "代理 PM", mentor_pm_id: "带教 PM",
@@ -31,7 +33,10 @@ const labels: Record<string, string> = {
   remarks: "备注",
   key_progress: "关键进展",
   management_document_url: "管理文档",
+  quoted_efficiency: QUOTED_EFFICIENCY_LABEL,
 };
+// Six stored decimals are shown like the pages; a cleared value is an explicit 空.
+const efficiencyChange = (value: unknown) => formatQuotedEfficiency(value as string | null) ?? "空";
 const actions: Record<string, string> = {
   "project.created": "创建项目",
   "project.created_from_application": "立项生效",
@@ -64,6 +69,12 @@ const actions: Record<string, string> = {
   "settlement.record_reversed": "冲销单据",
   "settlement.allocation_reversed": "冲销回款分配",
 };
+export function ProjectHistoryStatus({ value }: { value: string }) {
+  return value === "TRIAL_FAILURE_REVIEW"
+    ? <ValueTag label="外因确认（历史）" />
+    : <EnumTag domain="project" value={value} />;
+}
+
 const roleKeys = new Set(["pa_ids", "qa_lead_ids", "deputy_pm_id", "mentor_pm_id"]);
 function roleChange(values: Record<string, unknown>, key: string) {
   if (key === "pa_ids" || key === "qa_lead_ids") {
@@ -94,15 +105,17 @@ function Changes({
         <div key={key}>
           {labels[key]}：
           {key === "status"
-            ? <EnumTag domain="project" value={String(before[key] ?? "")} />
+            ? <ProjectHistoryStatus value={String(before[key] ?? "")} />
             : roleKeys.has(key) ? roleChange(before, key)
             : key === "pm_id" ? personName(before.pm_name)
+            : key === "quoted_efficiency" ? efficiencyChange(before[key])
             : display(before[key])}{" "}
           →{" "}
           {key === "status"
-            ? <EnumTag domain="project" value={String(after[key] ?? "")} />
+            ? <ProjectHistoryStatus value={String(after[key] ?? "")} />
             : roleKeys.has(key) ? roleChange(after, key)
             : key === "pm_id" ? personName(after.pm_name)
+            : key === "quoted_efficiency" ? efficiencyChange(after[key])
             : display(after[key])}
         </div>
       ))}
@@ -186,8 +199,8 @@ export function ProjectHistory({
             dataIndex: "changed_at",
             render: formatDateTime,
           },
-          { title: "原状态", dataIndex: "from_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
-          { title: "新状态", dataIndex: "to_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
+          { title: "原状态", dataIndex: "from_status", render: (value: string) => <ProjectHistoryStatus value={value} /> },
+          { title: "新状态", dataIndex: "to_status", render: (value: string) => <ProjectHistoryStatus value={value} /> },
           { title: "操作人", dataIndex: "changed_by_name", render: personName },
           { title: "原因", dataIndex: "reason" },
         ]}

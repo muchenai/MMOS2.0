@@ -41,6 +41,8 @@ class ProjectQuote(models.Model):
         max_length=200, choices=[(value.value, value.value) for value in PricingMethod], blank=True
     )
     unit_price = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    # 当次提交的报价人效（件/人/小时）；修改报价不改它，项目当前值见 Project.quoted_efficiency。
+    quoted_efficiency = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
     currency = models.CharField(max_length=3, default="CNY")
     project_plan = models.TextField(blank=True)
     theoretical_output = models.TextField(blank=True)
@@ -153,6 +155,11 @@ class ProjectQuote(models.Model):
                 | models.Q(unit_price__isnull=True)
                 | models.Q(unit_price__gte=0),
                 name="quote_new_price_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quoted_efficiency__isnull=True)
+                | models.Q(quoted_efficiency__gt=0),
+                name="quote_quoted_efficiency_positive",
             ),
             models.CheckConstraint(
                 condition=models.Q(is_legacy=True)

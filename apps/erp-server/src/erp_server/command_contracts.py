@@ -89,7 +89,6 @@ SCOPE_LABELS: dict[str, str] = {
     "project:company:change": "变更项目开票客户主体",
     "project:signing:write": "维护项目签单状态",
     "application:force-withdraw": "强制撤回立项申请",
-    "trial:failure-decision": "确认、驳回或撤回试标外因",
     "trial:correction": "更正试标结果",
     "quotation:signing:confirm": "确认报价签单",
     "quotation:amendment:submit": "提交或直接生效报价变更",

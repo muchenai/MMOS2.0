@@ -25,7 +25,7 @@ import { useProjectTableDrag } from "./useProjectTableDrag";
 // Typed against the query contract so a future server enum change fails type checking here.
 type ProjectStatusFilter = NonNullable<ProjectQuery["status"]>;
 const filterStatuses: ProjectStatusFilter[] = [
-  "TRIAL", "TRIAL_FAILURE_REVIEW", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING", "WAITING_START",
+  "TRIAL", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING", "WAITING_START",
   "OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED", "CLOSED",
 ];
 const statusOptions = filterStatuses.map((value) => ({ value, label: enumLabel("project", value) }));
@@ -111,7 +111,8 @@ function normalizeProjectListState(raw: unknown, fallback: PersistedProjectListS
         typeof rawDates[1] === "string" ? rawDates[1] : null,
       ]
     : null;
-  return { page, filters, filterOptions, dates };
+  const status = Array.isArray(filters.status) ? filters.status.filter(value => filterStatuses.includes(value)) : undefined;
+  return { page, filters: { ...filters, status: status?.length ? status : undefined }, filterOptions, dates };
 }
 
 const masterStickyLayers = [

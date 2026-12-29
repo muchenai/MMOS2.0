@@ -291,7 +291,7 @@ export function OutputJobDetail({
             {attempt.read_mode === "CALCULATED" && <p className="output-job-note">计算结果读取 · 缺失记录保留</p>}
             <div className="output-job-schema">
               <div><h4>实际表头</h4><div className="output-job-columns">{attempt.actual_columns?.length ? attempt.actual_columns.map((column, index) => <Tag key={`${index}-${column}`}>{column}</Tag>) : <Typography.Text type="secondary">尚未读取到有效表头</Typography.Text>}</div></div>
-              <div><h4>字段映射</h4>{Object.keys(attempt.field_mapping).length ? <Table size="small" pagination={false} rowKey="target" dataSource={Object.entries(attempt.field_mapping).map(([target, source]) => ({ target, source }))} columns={[{ title: "系统字段", dataIndex: "target" }, { title: "源表字段", dataIndex: "source" }]} /> : <Typography.Text type="secondary">使用标准原名列</Typography.Text>}</div>
+              <div><h4>字段映射</h4>{Object.keys(attempt.field_mapping).length ? <Table size="small" pagination={false} rowKey="target" dataSource={Object.entries(attempt.field_mapping).map(([target, source]) => ({ target, source }))} columns={[{ title: "系统字段", dataIndex: "target" }, { title: "源表字段", dataIndex: "source" }]} /> : <Typography.Text type="secondary">使用系统标准列名</Typography.Text>}</div>
             </div>
             {Boolean(attempt.missing_columns?.length) && <p className="output-job-note">缺失列：{attempt.missing_columns?.join("、")}</p>}
           </section>)}

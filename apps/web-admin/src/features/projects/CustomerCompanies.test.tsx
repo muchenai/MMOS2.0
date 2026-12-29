@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { fullFinanceAccess } from "../../test/financeFixtures";
@@ -101,4 +101,17 @@ it("rejects invalid taxpayer IDs and payment terms over 3650 while accepting ove
   fireEvent.click(screen.getByRole("button", { name: "保存主体" }));
   await waitFor(() => expect(post).toHaveBeenCalledOnce());
   expect(post.mock.calls[0][1].body).toMatchObject({ taxpayer_id: "US-91-1234567", payment_terms_days: 3650 });
+});
+
+it("shows placeholders on all company modal inputs and places modal actions at bottom-right", async () => {
+  render(<AppProviders><CustomerCompanies customerId={7} capabilities={capabilities} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新增公司主体" }));
+  const dialog = screen.getByRole("dialog", { name: "新增公司主体" });
+  for (const label of ["主体简称", "公司全称", "纳税人识别号", "项目名称（开票）", "产品和服务编码", "账期（天）"]) {
+    expect(within(dialog).getByLabelText(label).getAttribute("placeholder")).toBeTruthy();
+  }
+  const footer = dialog.querySelector(".customer-modal-actions");
+  expect(footer).not.toBeNull();
+  const buttons = Array.from(footer!.querySelectorAll("button")).map(btn => btn.textContent?.replace(/\s+/g, ""));
+  expect(buttons).toEqual(["取消", "保存主体"]);
 });

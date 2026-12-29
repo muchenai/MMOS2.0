@@ -970,3 +970,29 @@ it('renders pure dash without unit suffixes for empty quantities and ignores whi
     vi.useRealTimers();
   }
 });
+
+it('displays 待上游补齐 instead of 待补齐 · 缺0项 when derived profit and margin metrics are incomplete with zero missing items', async () => {
+  const upstreamPendingReport = {
+    ...report,
+    output_value: null,
+    total_cost: null,
+    profit: null,
+    profit_margin: null,
+    calculation_detail: {
+      ...partialCalculation,
+      status: 'UNAVAILABLE',
+      metrics: [
+        { key: 'automatic_quantity', label: '自动参考量', unit: '小时', value: null, subtotal: null, complete: false, known_count: 0, missing_count: 1, issues: [{ code: 'missing:source', message: '未配置产出来源' }] },
+        { key: 'value', label: '产值', unit: '元', value: null, subtotal: null, complete: false, known_count: 0, missing_count: 1, issues: [{ code: 'missing:source', message: '未配置产出来源' }] },
+        { key: 'cost', label: '成本', unit: '元', value: null, subtotal: null, complete: false, known_count: 0, missing_count: 1, issues: [{ code: 'missing:cost', message: '成本待补齐' }] },
+        { key: 'profit', label: '利润', unit: '元', value: null, subtotal: null, complete: false, known_count: 0, missing_count: 0, issues: [] },
+        { key: 'margin', label: '利润率', unit: '%', value: null, subtotal: null, complete: false, known_count: 0, missing_count: 0, issues: [] },
+      ],
+    },
+  };
+  mocks.list.mockResolvedValue({ items: [upstreamPendingReport], total: 1 });
+  render(<AppProviders><WeeklyReportList navigate={vi.fn()} /></AppProviders>);
+  const row = (await screen.findByText('甲项目')).closest('tr')!;
+  expect(within(row).getAllByText('待上游补齐')).toHaveLength(2);
+  expect(row.textContent).not.toContain('缺0项');
+});

@@ -522,6 +522,10 @@ def update_project(actor, project_id, data):
 
     check_version(project, version)
     allowed = editable_project_fields(actor, project, ProjectReadAuthorization(actor))
+    if "quoted_efficiency" in data and "quoted_efficiency" not in allowed:
+        from .quoted_efficiency import efficiency_write_error
+
+        raise efficiency_write_error(project, allowed)
     if data.keys() - set(allowed):
         raise PermissionDenied
     current = {**project.__dict__, **assignment_people(project)}

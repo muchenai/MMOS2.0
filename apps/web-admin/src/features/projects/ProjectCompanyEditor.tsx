@@ -20,9 +20,9 @@ export function ProjectCompanyEditor({ projectId, customerId, onSaved, onCancel,
     <Form.Item name="company_id" label="目标公司主体"><CompanySelect customerId={customerId} projectId={projectId} initialLabel={companyLabel(state.data.company_snapshot)} /></Form.Item>
     <Form.Item name="reason" label="更正依据" rules={[{ required: true, whitespace: true, message: "请填写核对依据" }, { max: 2000 }]}><Input.TextArea rows={3} maxLength={2000} placeholder="填写合同、业务记录或核实结果" /></Form.Item>
     {mutation.error && <Alert type="error" title={mutation.error.message} showIcon style={{ marginBottom: 16 }} />}
-    <Space>
-      <Button type="primary" htmlType="submit" loading={mutation.pending}>保存公司主体</Button>
+    <div className="customer-modal-actions">
       {onCancel && <Button disabled={mutation.pending} onClick={onCancel}>取消</Button>}
-    </Space>
+      <Button type="primary" htmlType="submit" loading={mutation.pending}>保存公司主体</Button>
+    </div>
   </Form>;
 }

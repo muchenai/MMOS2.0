@@ -3,6 +3,7 @@ import { Alert, Button, Collapse, DatePicker, Descriptions, Empty, InputNumber, 
 import { erpApi } from "../../shared/api/client";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { QUOTED_EFFICIENCY_LABEL, formatQuotedEfficiency } from "../../shared/presentation/quotedEfficiency";
 import { result, type Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -20,9 +21,12 @@ const labels: Record<string,string> = {
   version:"版本", status:"状态", decision:"决定", round:"轮次", key_progress:"关键进展", remarks:"备注", management_document_url:"管理文档", started_on:"开始日期", ended_on:"结束日期",
   failure_reason_code:"失败原因", responsibility_code:"责任方", failure_category:"失败分组", price_changed:"改价", result:"结果", permission:"授权项", assignment_id:"委派编号", permission_revision:"权限版本", project_id:"项目编号", task_id:"任务编号", assignment_version:"分派版本", object_type:"对象类型", object_id:"对象编号", action:"操作", audience:"办理范围", work_item_id:"工作项编号",
   starts_on:"生效日期", ends_on:"截止日期", rest_mode:"调休类型", return_mode:"归还方式", resolution_kind:"结束方式", actual_returned_on:"实际归还日期", restored_on:"实际恢复日期", decision_reason:"确认意见", represented_pm_id:"代表 PM", arrangement_id:"调配安排", person_id:"人员",
+  quoted_efficiency: QUOTED_EFFICIENCY_LABEL,
 };
 const options = (dict: Record<string,string>) => Object.entries(dict).map(([value,label])=>({value,label}));
 const value = (entry: unknown) => entry == null ? "—" : Array.isArray(entry) ? entry.join("、") : typeof entry === "boolean" ? (entry ? "是" : "否") : String(entry);
+// 报价人效 is stored with six decimals; show it like the pages do and keep an explicit 空 for cleared values.
+const changeValue = (field: string, entry: unknown) => field === "quoted_efficiency" ? formatQuotedEfficiency(entry as string | null) ?? "空" : value(entry);
 const fallbackObjectTypeLabels: Record<string, string> = {
   project_initiation_request: "立项申请",
   project: "项目",
@@ -116,8 +120,8 @@ function AuditDetail({row}:{row:Entry}) {
     <Descriptions size="small" column={{xs:1,md:2}} items={fields.filter(([,item]) => item).map(([label,item],i)=>({key:String(i),label,children:<Typography.Text copyable>{value(item)}</Typography.Text>}))}/>
     {row.changes.length > 0 && <Table size="small" pagination={false} rowKey="field" dataSource={row.changes} columns={[
       { title:"字段",dataIndex:"field",render:(key:string)=>labels[key] ?? key },
-      { title:"原值",dataIndex:"before",render:value },
-      { title:"新值",dataIndex:"after",render:value },
+      { title:"原值",dataIndex:"before",render:(entry: unknown, change: { field: string })=>changeValue(change.field, entry) },
+      { title:"新值",dataIndex:"after",render:(entry: unknown, change: { field: string })=>changeValue(change.field, entry) },
     ]}/>}
     {row.deliveries.map((d,i)=><Space key={i} wrap><Tag>{d.channel === "FEISHU" ? "飞书" : "站内"}</Tag>
       {statuses[d.status] ?? d.status}{d.sent_at && formatDateTime(d.sent_at)}{d.read_at && "已读"}{d.error_code}{d.receipt}

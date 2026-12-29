@@ -971,3 +971,54 @@ it("sanitizes inverted hire_from > hire_to persisted in sessionStorage so /peopl
   expect(peopleCall?.[1]?.params?.query?.hire_from).toBeUndefined();
   expect(peopleCall?.[1]?.params?.query?.hire_to).toBeUndefined();
 });
+
+it("renders customer search and create button in one toolbar row and aligns customer modal actions bottom-right with placeholders", async () => {
+  get.mockResolvedValue({
+    data: {
+      count: 1,
+      items: [{
+        customer_id: 7,
+        customer_code: "KH000007",
+        customer_name: "星辰科技",
+        project_prefix: "XC",
+        status: "ACTIVE",
+        version: 1,
+      }],
+    },
+    response: new Response(),
+  });
+  const { container } = render(
+    <AppProviders>
+      <MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} />
+    </AppProviders>,
+  );
+  await screen.findByText("星辰科技");
+  expect(container.querySelector(".erp-scroll-list-toolbar")).toBeNull();
+  const toolbar = screen.getByRole("search", { name: "客户管理筛选" });
+  expect(toolbar).toHaveClass("commercial-toolbar", "customer-list-toolbar");
+  expect(within(toolbar).getByRole("searchbox", { name: "搜索客户" })).toHaveAttribute(
+    "placeholder",
+    "搜索客户编号、名称、全称或税号",
+  );
+  const createBtn = within(toolbar).getByRole("button", { name: "新建客户" });
+  expect(createBtn).toHaveClass("commercial-toolbar-action");
+
+  fireEvent.click(createBtn);
+  const createDialog = screen.getByRole("dialog", { name: "新建客户" });
+  expect(within(createDialog).getByLabelText("客户名称")).toHaveAttribute("placeholder", "请输入客户名称");
+  expect(within(createDialog).getByLabelText("项目编号前缀")).toHaveAttribute("placeholder", "例如 MC");
+  const createFooter = createDialog.querySelector(".customer-modal-actions");
+  expect(createFooter).not.toBeNull();
+  const createButtons = Array.from(createFooter!.querySelectorAll("button")).map(btn => btn.textContent?.replace(/\s+/g, ""));
+  expect(createButtons).toEqual(["取消", "保存客户"]);
+  fireEvent.click(within(createDialog).getByRole("button", { name: /取\s*消/ }));
+
+  fireEvent.click(screen.getByRole("button", { name: "管理客户" }));
+  const editDialog = await screen.findByRole("dialog", { name: "管理客户" });
+  expect(within(editDialog).getByLabelText("客户名称")).toHaveAttribute("placeholder", "请输入客户名称");
+  const editFooter = editDialog.querySelector(".customer-modal-actions");
+  expect(editFooter).not.toBeNull();
+  expect(editFooter!.querySelector(".customer-modal-danger")).toHaveTextContent("删除客户");
+  const editButtons = Array.from(editFooter!.querySelectorAll("button")).map(btn => btn.textContent?.replace(/\s+/g, ""));
+  expect(editButtons).toEqual(["删除客户", "取消", "保存客户"]);
+});
