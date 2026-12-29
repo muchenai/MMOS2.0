@@ -38,7 +38,7 @@ from .quotation_queries import (
     quotation_result,
     source_for_project,
 )
-from .quoted_efficiency import draft_efficiency
+from .quoted_efficiency import PIECEWORK, draft_efficiency
 
 
 def fingerprint(data):
@@ -59,6 +59,18 @@ def quotation_fingerprint(payload):
             if key not in UPGRADE_OPTIONAL_FIELDS or value is not None
         }
     )
+
+
+def _create_fingerprint(payload, data, previous):
+    # On a returned round an omitted value inherits the prior efficiency, but null clears it.
+    # Empty pre-upgrade quotes still use the original fingerprint.
+    if (
+        previous
+        and "quoted_efficiency" not in data
+        and data.get("pricing_method", previous.pricing_method) == PIECEWORK
+    ):
+        payload = payload | {"quoted_efficiency": previous.quoted_efficiency}
+    return quotation_fingerprint(payload)
 
 
 def serializable(data):
@@ -264,11 +276,11 @@ def quotation_create(actor, data):
     if project.project_type == "SUBPROJECT" and project.flow_revision < 7:
         raise HttpError(409, "子项目报价只能通过子项目立项审核确认")
     lock_idempotency(actor, payload["idempotency_key"], "create")
-    request_hash = quotation_fingerprint(payload)
     previous_request = ProjectQuote.objects.filter(
         created_by=actor, is_legacy=False, idempotency_key=payload["idempotency_key"]
     ).first()
     if previous_request:
+        request_hash = _create_fingerprint(payload, data, previous_request.previous_quote)
         if previous_request.request_hash != request_hash:
             raise HttpError(409, "幂等键已用于不同报价")
         return replay_response(previous_request, "create_response")
@@ -324,7 +336,7 @@ def quotation_create(actor, data):
         created_by=actor,
         updated_by=actor,
         idempotency_key=payload["idempotency_key"],
-        request_hash=request_hash,
+        request_hash=_create_fingerprint(payload, data, previous),
         is_legacy=False,
         details={"source": serializable(source)},
         **fields,

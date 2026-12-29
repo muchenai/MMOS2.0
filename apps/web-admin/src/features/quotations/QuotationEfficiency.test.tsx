@@ -79,6 +79,29 @@ it("REQ-0039 F01: other pricing methods hide 报价人效 and clear a typed valu
   expect(await screen.findByLabelText("报价人效")).toHaveValue("");
 });
 
+it.each(["DRAFT", "RETURNED"] as const)("REQ-0039 F01: switching away and back does not restore the %s efficiency", async (status) => {
+  const capabilities = { ...caps, can_create: false, can_edit: status === "DRAFT", can_requote: status === "RETURNED" };
+  const previous = { ...saved, status, stage: status, capabilities };
+  get.mockImplementation(async (path: string) => path.endsWith("quotation-context")
+    ? ok({ ...context, latest_quote: previous, capabilities }) : ok({ status: "WAITING_QUOTE" }));
+  mount();
+  if (status === "RETURNED") {
+    await screen.findByText("当前报价");
+    submit();
+  }
+  const input = await screen.findByLabelText("报价人效");
+  expect(input).toHaveValue("15.5");
+  if (status === "DRAFT") fireEvent.change(input, { target: { value: "" } });
+  choose("包天");
+  await waitFor(() => expect(screen.queryByLabelText("报价人效")).not.toBeInTheDocument());
+  choose("计件");
+  expect(await screen.findByLabelText("报价人效")).toHaveValue("");
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  const mutation = status === "DRAFT" ? patch : post;
+  await waitFor(() => expect(mutation).toHaveBeenCalled());
+  expect(mutation.mock.calls[0][1].body).toMatchObject({ pricing_method: "计件", quoted_efficiency: null });
+});
+
 it("REQ-0039 F02: quote details show the submitted value, 未填写, or nothing for non-piecework rounds", () => {
   const { unmount } = render(<AppProviders><QuotationReadOnly quote={saved} /></AppProviders>);
   expect(screen.getByText("报价人效")).toBeInTheDocument();

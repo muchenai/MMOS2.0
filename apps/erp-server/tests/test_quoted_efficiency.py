@@ -364,6 +364,36 @@ def test_create_replay_with_efficiency_is_idempotent(pmo):
 
 
 @granular_case
+@pytest.mark.parametrize("clear_first", [False, True])
+def test_returned_quote_replay_distinguishes_clearing_from_inheriting(case, clear_first):
+    f = case
+    prepare(f, kind="ORDINARY_QUOTATION")
+    original = ordinary_quote(f) | {"quoted_efficiency": "15"}
+    first = services.quotation_create(f.pmo.user, original)
+    services.quotation_review(
+        f.other.user,
+        first["quote_id"],
+        {"version": first["version"], "decision": "RETURN", "reason": "单价需复核"},
+    )
+    inherit = {
+        "project_id": f.parent.pk,
+        "pricing_method": "计件",
+        "unit_price": "3",
+        "submit": True,
+        "idempotency_key": str(uuid4()),
+    }
+    clear = inherit | {"quoted_efficiency": None}
+    request, changed = (clear, inherit) if clear_first else (inherit, clear)
+    second = services.quotation_create(f.pmo.user, request)
+    assert amount(second["quoted_efficiency"]) == (None if clear_first else Decimal("15"))
+    assert services.quotation_create(f.pmo.user, request) == second
+    with pytest.raises(HttpError) as error:
+        services.quotation_create(f.pmo.user, changed)
+    assert error.value.status_code == 409
+    assert ProjectQuote.objects.filter(project=f.parent).count() == 2
+
+
+@granular_case
 def test_review_flow_writes_project_only_after_approval(case):
     """Old-flow projects keep review: pending and returned rounds never reach the project."""
     f = case

@@ -71,13 +71,17 @@ export function QuotationForm({ context, onChanged, onDenied, onCancel }: { cont
     <QuotationPolicyNotice policy={context.capabilities.submission_policy} />
     {mutation.error && <Alert showIcon type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
     <div className="quotation-form-grid">
-      <Form.Item name="pricing_method" label="计价方式" required rules={[{ validator: (_, value: unknown) => !requirePricing.current || value ? Promise.resolve() : Promise.reject(new Error("请选择计价方式")) }]}><Select placeholder="必填" options={pricingMethods.map(value => ({ value, label: value }))} /></Form.Item>
+      <Form.Item name="pricing_method" label="计价方式" required rules={[{ validator: (_, value: unknown) => !requirePricing.current || value ? Promise.resolve() : Promise.reject(new Error("请选择计价方式")) }]}>
+        <Select placeholder="必填" options={pricingMethods.map(value => ({ value, label: value }))} onChange={value => {
+          // preserve={false} would restore the draft's initial value when the field unmounts.
+          if (value !== PIECEWORK) form.setFieldValue("quoted_efficiency", "");
+        }} />
+      </Form.Item>
       <Form.Item name="unit_price" label="单价" required extra="CNY" rules={[{ validator: (_, value: unknown) => {
         if (value == null || value === "") return requirePricing.current ? Promise.reject(new Error("请填写单价")) : Promise.resolve();
         return /^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(String(value)) && /[1-9]/.test(String(value)) ? Promise.resolve() : Promise.reject(new Error(priceError));
       } }]}><InputNumber stringMode controls={false} placeholder="必填" style={{ width: "100%" }} /></Form.Item>
-      {/* Only 计件 quotes carry 报价人效; leaving 计件 drops the typed value (preserve=false). */}
-      {pricing === PIECEWORK && <Form.Item name="quoted_efficiency" label={QUOTED_EFFICIENCY_LABEL} extra={QUOTED_EFFICIENCY_UNIT} preserve={false} rules={[{ validator: (_, value: unknown) => isValidQuotedEfficiency(value) ? Promise.resolve() : Promise.reject(new Error(QUOTED_EFFICIENCY_ERROR)) }]}><Input inputMode="decimal" maxLength={20} placeholder={QUOTED_EFFICIENCY_PLACEHOLDER} /></Form.Item>}
+      {pricing === PIECEWORK && <Form.Item name="quoted_efficiency" label={QUOTED_EFFICIENCY_LABEL} extra={QUOTED_EFFICIENCY_UNIT} rules={[{ validator: (_, value: unknown) => isValidQuotedEfficiency(value) ? Promise.resolve() : Promise.reject(new Error(QUOTED_EFFICIENCY_ERROR)) }]}><Input inputMode="decimal" maxLength={20} placeholder={QUOTED_EFFICIENCY_PLACEHOLDER} /></Form.Item>}
       <Form.Item className="quotation-form-wide" name="project_plan" label="项目计划"><Input.TextArea autoSize={{ minRows: 3, maxRows: 12 }} maxLength={20000} placeholder={revision7 ? "选填，填写项目执行计划" : "选填。有内容时，报价成功后需要手动开始执行"} /></Form.Item>
       <Form.Item name="theoretical_output" label="理论产值"><Input.TextArea autoSize={{ minRows: 1, maxRows: 8 }} maxLength={20000} placeholder="选填，填写描述" /></Form.Item>
       <Form.Item name="profit_url" label="理论利润测算表" rules={[{ validator: (_, value: string | undefined) => !value?.trim() || safeLink(value.trim()) ? Promise.resolve() : Promise.reject(new Error("请填写有效的 HTTP(S) 链接")) }]}><Input maxLength={2000} placeholder="选填，粘贴资料链接" onChange={(event) => { if (event.target.value.trim()) setProfitFileId(null); }} /></Form.Item>
