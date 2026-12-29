@@ -13,7 +13,16 @@ from urllib.parse import parse_qs
 
 from django.conf import settings
 
+from ..adapters.fadada import fasc_signature
+
 MAX_BODY = 262144
+FASC_HEADERS = (
+    "X-FASC-App-Id",
+    "X-FASC-Sign-Type",
+    "X-FASC-Timestamp",
+    "X-FASC-Nonce",
+    "X-FASC-Event",
+)
 TASK_EVENTS = frozenset(
     {
         "sign-task-created",
@@ -64,7 +73,7 @@ def _decode(raw: bytes, content_type: str) -> dict:
 def _nested(value):
     if isinstance(value, str):
         try:
-            return json.loads(value)
+            value = json.loads(value)
         except ValueError:
             return None
     return value if isinstance(value, dict) else None
@@ -78,13 +87,38 @@ def _biz(body: dict) -> dict:
     return body
 
 
-def _authorize(body: dict, headers) -> None:
-    expected = str(getattr(settings, "FADADA_CALLBACK_TOKEN", "") or "")
-    if not expected:
-        return
-    supplied = headers.get("X-FADADA-Callback-Token") or body.get("token") or ""
-    if not hmac.compare_digest(expected, str(supplied)):
-        raise CallbackRejected("invalid_callback_token", 401)
+def _authenticated_event(body: dict, headers) -> tuple[str, dict]:
+    fields = {name: headers.get(name, "") for name in FASC_HEADERS}
+    signature = headers.get("X-FASC-Sign", "")
+    if signature or any(fields.values()):
+        content = body.get("bizContent")
+        if (
+            not settings.FADADA_APP_SECRET
+            or not all(fields.values())
+            or fields["X-FASC-App-Id"] != settings.FADADA_APP_ID
+            or fields["X-FASC-Sign-Type"] != "HMAC-SHA256"
+            or not isinstance(content, str)
+            or not signature.isascii()
+            or not hmac.compare_digest(
+                signature,
+                fasc_signature(fields | {"bizContent": content}, settings.FADADA_APP_SECRET),
+            )
+        ):
+            raise CallbackRejected("invalid_callback_signature", 401)
+        # Only these values are covered by the provider signature.
+        biz = _nested(content)
+        if biz is None:
+            raise CallbackRejected("invalid_callback", 400)
+        return fields["X-FASC-Event"], biz
+
+    expected = settings.FADADA_CALLBACK_TOKEN
+    if expected:
+        supplied = headers.get("X-FADADA-Callback-Token") or body.get("token") or ""
+        if not hmac.compare_digest(expected.encode(), str(supplied).encode()):
+            raise CallbackRejected("invalid_callback_token", 401)
+    elif settings.FADADA_APP_SECRET:
+        raise CallbackRejected("invalid_callback_signature", 401)
+    return str(body.get("event") or body.get("eventType") or ""), _biz(body)
 
 
 def _task_id(biz: dict) -> str:
@@ -99,10 +133,12 @@ def receive_callback(raw: bytes, content_type: str, headers) -> CallbackEvent:
     if len(raw) > MAX_BODY:
         raise CallbackRejected("callback_too_large", 413)
     body = _decode(raw, content_type)
-    _authorize(body, headers)
-    biz = _biz(body)
-    event = str(body.get("event") or body.get("eventType") or "")
+    event, biz = _authenticated_event(body, headers)
     task_id = _task_id(biz)
+    if headers.get("X-FASC-Event") == "notifyUrlVerify":
+        if task_id or biz.get("code") != "10000":
+            raise CallbackRejected("invalid_url_verification", 400)
+        return CallbackEvent(event=event, ignored="url_verification")
     if not task_id:
         raise CallbackRejected("callback_without_task", 400)
 

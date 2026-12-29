@@ -22,6 +22,13 @@ _DEFAULT_DOWNLOAD_MAX_BYTES = 50 * 1024 * 1024
 _DEFAULT_UPLOAD_MAX_BYTES = 50 * 1024 * 1024
 
 
+def fasc_signature(fields: dict[str, str], app_secret: str) -> str:
+    """Sign the original field values, including the exact bizContent string."""
+    parameters = "&".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    key = hmac.digest(app_secret.encode(), fields["X-FASC-Timestamp"].encode(), "sha256")
+    return hmac.digest(key, sha256(parameters.encode()).hexdigest().encode(), "sha256").hex()
+
+
 class FadadaError(RuntimeError):
     """The provider request failed or returned an unexpected response."""
 
@@ -114,6 +121,13 @@ class FadadaClient:
         # This is the current v5.1 endpoint. ``/sign-task/app/get-detail`` is the
         # legacy SDK path and is not used by the real provider.
         return self._post("/sign-task/get-detail", token, payload)
+
+    def list_task_actors(self, token: str, task_id: str) -> list[dict]:
+        result = self._post("/sign-task/actor/list", token, {"signTaskId": task_id})
+        actors = result.get("items")
+        if not isinstance(actors, list) or not all(isinstance(a, dict) for a in actors):
+            raise FadadaError("Invalid Fadada task actor list")
+        return actors
 
     def get_download_url(self, token: str, payload: dict) -> dict:
         return self._post("/sign-task/owner/get-download-url", token, payload)
@@ -276,11 +290,7 @@ class FadadaClient:
 
         # Sign the exact JSON string sent as the bizContent form field.
         fields = {} if payload is None else {"bizContent": json.dumps(payload, allow_nan=False)}
-        parameters = "&".join(f"{key}={value}" for key, value in sorted((headers | fields).items()))
-        key = hmac.digest(self._app_secret.encode(), timestamp.encode(), "sha256")
-        headers["X-FASC-Sign"] = hmac.digest(
-            key, sha256(parameters.encode()).hexdigest().encode(), "sha256"
-        ).hex()
+        headers["X-FASC-Sign"] = fasc_signature(headers | fields, self._app_secret)
 
         try:
             response = self._request_post(self._service_url + path, headers=headers, data=fields)
@@ -321,7 +331,10 @@ class FadadaClient:
         data = envelope.get("data")
         if data is None and path == "/sign-task/start":
             return {}
-        if isinstance(data, list) and path == "/file/get-keyword-positions":
+        if isinstance(data, list) and path in {
+            "/file/get-keyword-positions",
+            "/sign-task/actor/list",
+        }:
             return {"items": data}
         if not isinstance(data, dict):
             raise FadadaError("Invalid Fadada response data", request_id=request_id)

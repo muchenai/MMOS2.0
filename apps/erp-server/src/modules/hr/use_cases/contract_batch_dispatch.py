@@ -3335,6 +3335,9 @@ def _mark_item_needs_review(
 # ---------------------------------------------------------------------------
 
 
+SIGNED_TASK_STATUSES = frozenset({"task_finished", "sign_completed", "finished"})
+
+
 def _extract_task_status(detail: dict[str, Any]) -> str:
     return (
         str(detail.get("signTaskStatus") or detail.get("taskStatus") or detail.get("status") or "")
@@ -3849,7 +3852,7 @@ def process_word_pdf_contract_followup(
     )
     contract_number = str(detail.get("businessId") or detail.get("contractNo") or "").strip()
 
-    if provider_status in {"sign_completed", "finished"}:
+    if provider_status in SIGNED_TASK_STATUSES:
         owner_corp_open_id = ""
         cfg_id = details.get("signing_entity_config_id")
         if isinstance(cfg_id, int):
@@ -4379,7 +4382,9 @@ def claim_external_fadada_contract(
 
     # Query authoritative Fadada task detail
     try:
-        detail = integration_services.fadada_get_task_detail(sign_task_id, client=fadada_client)
+        detail = integration_services.fadada_get_task_detail(
+            sign_task_id, include_actors=True, client=fadada_client
+        )
     except integration_services.FadadaWordPdfError as exc:
         raise HttpError(502, exc.message) from None
 
@@ -4431,7 +4436,7 @@ def claim_external_fadada_contract(
     employee_actor_id = matched_entry[2] or "employee"
 
     provider_status = _extract_task_status(detail)
-    is_signed = provider_status in {"sign_completed", "finished"}
+    is_signed = provider_status in SIGNED_TASK_STATUSES
     signed_at_iso = str(
         detail.get("finishTime") or detail.get("signedAt") or timezone.now().isoformat()
     )

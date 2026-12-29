@@ -1163,23 +1163,22 @@ def test_tc08_stage_b_timeout_needs_review_and_external_claim(loop_b_env, client
     )
     assert r_bad_mobile.status_code == 422
 
-    # Valid already-signed claim -> archives immediately
-    monkeypatch.setattr(
-        "modules.integration.services.fadada_get_task_detail",
-        lambda tid, **kw: {
-            "ownerId": {"openId": "corp_mc_001"},
-            "signTaskStatus": "sign_completed",
+    # FASC v5.1 keeps signer identity in the separate actor list.
+    def completed_detail(task_id, *, include_actors, client):
+        assert include_actors
+        return {
+            "initiator": {"openId": "corp_mc_001"},
+            "signTaskStatus": "task_finished",
             "actors": [
                 {
-                    "actor": {
-                        "actorType": "person",
-                        "actorName": "周八",
-                        "accountName": "13900139008",
-                    }
+                    "actorType": "person",
+                    "actorName": "周八",
+                    "notification": {"notifyAddress": "13900139008"},
                 }
             ],
-        },
-    )
+        }
+
+    monkeypatch.setattr("modules.integration.services.fadada_get_task_detail", completed_detail)
     monkeypatch.setattr(
         "modules.integration.services.fadada_download_signed_pdf",
         lambda **kw: _make_pdf_bytes(2),
