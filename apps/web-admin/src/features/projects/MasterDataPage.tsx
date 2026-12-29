@@ -8,13 +8,14 @@ import { ledgerSlot, type ScrollListSlots } from "../../shared/finance/ledgerSlo
 import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { api, type Capabilities, type PeopleQuery, type Schema } from "./api";
-import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT, canEditCustomerProfile, hasBusinessAccess } from "./permissions";
+import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT, canEditCustomerProfile, canViewCustomerSummary, hasBusinessAccess } from "./permissions";
 import { FieldInputs } from "./Fields";
 import { type Field } from "./fieldDefinitions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { ResourceState } from "./ResourceState";
+import { CustomerSummaryPage } from "./CustomerSummaryPage";
 import { useMutation } from "./useResource";
 import { AssignmentButton } from "./AssignmentButton";
 import { OnboardingContractStatus, PersonnelStage } from "../hr/PersonnelStatus";
@@ -767,6 +768,34 @@ function LoadedMasterDataPage({
       </Button>
     </Space>
   ) : undefined;
+  const renderEditor = (reload: () => void) => edit !== undefined && editorAllowed && (
+    <MasterForm
+      key={edit?.id ?? "new"}
+      kind={kind}
+      fieldAccess={edit?.fieldAccess ?? capabilities.finance_fields?.customer}
+      row={edit}
+      category={category}
+      canSetStatus={kind === "customers" ? customerCan("set_customer_status") : can("set_person_status")}
+      canDelete={kind === "customers" && category !== "status" && customerCan("delete_customer")}
+      onSaved={() => {
+        setEdit(undefined);
+        reload();
+      }}
+      onDeleted={() => {
+        setEdit(undefined);
+        if (page > 1 && state.data.items.length === 1) onPageChange(page - 1);
+        else state.reload();
+      }}
+      onDenied={(error) => {
+        setEdit(undefined);
+        state.deny(error);
+      }}
+      onCancel={() => setEdit(undefined)}
+    />
+  );
+  if (kind === "customers" && !customerRead && canViewCustomerSummary(capabilities)) {
+    return <CustomerSummaryPage renderActions={reload => <>{actions}{renderEditor(reload)}</>} />;
+  }
   const advancedFilterCount = countAdvancedPeopleFilters(peopleFilters);
   const Shell = framedCustomers ? FrameContent : EntityListPage;
   const renderRowName = (value: string, row: Row) => {
@@ -933,31 +962,7 @@ function LoadedMasterDataPage({
       )}
       {identityMode && <><Alert type="info" title="仅显示同时具备人员、集成读取权限的人员。" />{canPreviewLinks(capabilities) && <Space wrap><span>仅选择当前页人员，每批最多 100 人</span><Button type="primary" disabled={!selected.length || selected.length > 100} onClick={() => setPreview(true)}>预检已选人员（{selected.length}/100）</Button><Button disabled={!selected.length} onClick={() => setSelected([])}>清空选择</Button></Space>}</>}
       {identityMode && preview && <PersonLinkPreview personIds={selected} people={state.data.items.flatMap(row => row.identity && selected.includes(row.id) ? [row.identity] : [])} capabilities={capabilities} onClose={() => setPreview(false)} onApplied={state.reload} />}
-      {edit !== undefined && editorAllowed && (
-        <MasterForm
-          key={edit?.id ?? "new"}
-          kind={kind}
-          fieldAccess={edit?.fieldAccess ?? capabilities.finance_fields?.customer}
-          row={edit}
-          category={category}
-          canSetStatus={kind === "customers" ? customerCan("set_customer_status") : can("set_person_status")}
-          canDelete={kind === "customers" && category !== "status" && customerCan("delete_customer")}
-          onSaved={() => {
-            setEdit(undefined);
-            state.reload();
-          }}
-          onDeleted={() => {
-            setEdit(undefined);
-            if (page > 1 && state.data.items.length === 1) onPageChange(page - 1);
-            else state.reload();
-          }}
-          onDenied={(error) => {
-            setEdit(undefined);
-            state.deny(error);
-          }}
-          onCancel={() => setEdit(undefined)}
-        />
-      )}
+      {renderEditor(state.reload)}
       {kind === "customers" && !customerRead ? <Alert type="info" title="可新增客户，当前未授权查看客户列表。" /> : <>
       {ledgerSlot(slots?.filters, standardPeople ? (
         <section className="erp-filter-panel master-people-filter-panel" aria-label="筛选条件">
