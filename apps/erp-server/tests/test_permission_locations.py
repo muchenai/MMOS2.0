@@ -83,6 +83,24 @@ def test_project_people_menu_accepts_either_directory_or_scheduling_access():
     assert "project_people" in items_by_code()["annotation.view_project"]["also_on_pages"]
 
 
+def test_company_tab_is_an_entry_to_organization_maintenance():
+    items = items_by_code()
+    assert ("organization.view_companies",) in PAGES["organization"].entry
+    assert items["organization.view_companies"]["kind"] == "entry"
+    assert items["organization.view_companies"]["page_area"] == "公司"
+    for code in ("organization.edit_company", "organization.set_company_status"):
+        assert items[code]["page_key"] == "organization"
+        assert items[code]["kind"] == "operation"
+
+
+def test_person_link_permission_does_not_claim_a_removed_page_button():
+    item = items_by_code()["iam.manage_person_links"]
+    assert item["page_key"] == "people"
+    assert item["page_area"].startswith("无页面按钮")
+    for name in ("查看同步批次", "生成同步预览", "维护飞书映射", "编辑人员资料"):
+        assert name in item["description"]
+
+
 def test_kinds_separate_fields_gates_delegations_and_scope_extensions():
     items = items_by_code()
     kinds = Counter(item["kind"] for item in items.values())

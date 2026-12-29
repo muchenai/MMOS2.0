@@ -391,6 +391,7 @@ MENU_PAGES = (
         ("组织管理", "组织与职位维护"),
         "/organization",
         entry=(
+            ("organization.view_companies",),
             ("organization.view_departments",),
             ("organization.view_positions",),
             ("organization.view_work_locations",),
@@ -478,7 +479,8 @@ OBJECT_PLACEMENTS = {
     "part_time_settlement": Placement("finance_approvals", "项目付款"),
     "person": Placement("people"),
     "person_dashboard": Placement("workbench", "人事看板页签"),
-    "person_link": Placement("people", "人员详情 · 账号关联"),
+    # 独立的身份关联页已于 5b74d55e 下线；页面上的关联走「身份与登录」，由同步权限控制。
+    "person_link": Placement("people", "无页面按钮 · 仅接口或 CLI 关联账号"),
     "personnel_schedule": Placement("project_people", also=("intern_pool",)),
     "position": Placement("organization", "职位"),
     "position_cost": Placement("position_costs"),

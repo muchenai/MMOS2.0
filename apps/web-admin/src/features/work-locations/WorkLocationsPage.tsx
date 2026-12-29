@@ -311,7 +311,9 @@ function DeleteLocationDialog({ row, blocked, onClose, onSaved, onDenied }: {
         params: { path: { location_id: row.id } }, body: { expected_version: row.version },
       })), onSaved);
     }}>
-    <p>确认删除“{row.name}”？已引用地点不能删除，可改为弃用或永久停用。</p>
+    <p>即将删除工作地点“{row.name}”。</p>
+    {/* 删除是软删除且没有恢复入口，确认前必须讲清后果。 */}
+    <p>删除后将从工作地点列表中移除，且不能恢复。已被引用的地点不能删除，可改为弃用或永久停用。</p>
     {deletion.error && <Alert type="error" title={deletion.error.message} description="请取消并刷新列表，核对最新资料后再操作。" />}
   </Modal>;
 }

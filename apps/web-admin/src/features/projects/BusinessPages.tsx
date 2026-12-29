@@ -131,7 +131,7 @@ function BusinessRoute({
     const change = /^\/personnel-changes\/(\d+)$/.exec(path);
     if (change) return <PersonnelChangeDetailPage key={path} id={Number(change[1])} capabilities={capabilities} navigate={navigate} />;
   }
-  if (path === "/organization" && (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations"))) return <OrganizationPage capabilities={capabilities} />;
+  if (path === "/organization" && (can("organization.view_companies") || can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations"))) return <OrganizationPage capabilities={capabilities} />;
   if (path === "/finance/customers" || path === "/customers") {
     if (canOpenCustomerManagement(capabilities)) return <MasterDataPage key="customers" kind="customers" capabilities={capabilities} navigate={navigate} />;
     if (canViewCustomerSummary(capabilities)) return <CustomerSummaryPage />;
