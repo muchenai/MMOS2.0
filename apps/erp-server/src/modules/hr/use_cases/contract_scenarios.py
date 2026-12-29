@@ -15,7 +15,7 @@ import hashlib
 import json
 import logging
 from contextlib import suppress
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 from uuid import uuid4
@@ -67,6 +67,8 @@ from .contract_company_resolution import (
     EVENT_CROSS_COMPANY_RESIGN,
     EVENT_FIRST_SIGN,
     EVENT_IN_SERVICE,
+    _load_person_signed_main_contracts,
+    _period_covers_date,
     resolve_contract_company_for_event,
     validate_template_fixed_company_consistency,
 )
@@ -199,6 +201,72 @@ _CONTRACT_STATE_LABELS: dict[str, str] = {
 }
 
 
+def _dedupe_person_ids(raw_ids: list[int], *, max_count: int = 100) -> list[int]:
+    seen: set[int] = set()
+    ordered: list[int] = []
+    for raw in raw_ids:
+        pid = int(raw)
+        if pid <= 0:
+            raise HttpError(422, "员工 ID 必须为正整数")
+        if pid not in seen:
+            seen.add(pid)
+            ordered.append(pid)
+    if not ordered:
+        raise HttpError(422, "请至少选择 1 名员工")
+    if len(ordered) > max_count:
+        raise HttpError(422, f"单次批量操作最多支持 {max_count} 人")
+    return ordered
+
+
+def _serialize_scenario_contract_item(
+    c: EmploymentContract,
+    *,
+    company_names: dict[int, str],
+) -> dict[str, Any]:
+    det = c.details if isinstance(c.details, dict) else {}
+    terms = det.get("terms") if isinstance(det.get("terms"), dict) else {}
+    cid = det.get("company_id") if isinstance(det.get("company_id"), int) else None
+    company_name = (
+        (company_names.get(cid) if cid is not None else "")
+        or str(
+            det.get("signing_company") or det.get("affiliation") or terms.get("company_name") or ""
+        )
+    ).strip()
+    ctype = str(det.get("contract_type") or "合同").strip()
+    category = (
+        str(det.get("contract_category") or ("MAIN" if is_main_contract(det) else "AUXILIARY"))
+        .strip()
+        .upper()
+    )
+    category_label = _CONTRACT_CATEGORY_LABELS.get(category, category)
+    starts_on = str(det.get("starts_on") or terms.get("starts_on") or "").strip()
+    ends_on = str(det.get("ends_on") or terms.get("ends_on") or "").strip()
+    term_type = str(det.get("term_type") or terms.get("term_type") or "").strip()
+    state = str(det.get("state") or det.get("signing_status") or "").strip()
+    state_label = _CONTRACT_STATE_LABELS.get(state, state or "有效")
+    if starts_on and ends_on:
+        date_span = f"{starts_on} ~ {ends_on}"
+    elif starts_on and term_type == "open_ended":
+        date_span = f"{starts_on} ~ 无固定期限"
+    else:
+        date_span = starts_on or ends_on or "未填期限"
+    label_parts = [p for p in (ctype, category_label, company_name, date_span, state_label) if p]
+    return {
+        "id": c.pk,
+        "contract_type": ctype,
+        "contract_category": category,
+        "contract_category_label": category_label,
+        "company_id": cid,
+        "company_name": company_name,
+        "starts_on": starts_on,
+        "ends_on": ends_on,
+        "state": state,
+        "state_label": state_label,
+        "is_main": bool(is_main_contract(det)),
+        "label": "｜".join(label_parts),
+    }
+
+
 def list_person_contracts_for_scenarios(actor, person_id: int) -> dict[str, Any]:
     """按人员返回其名下有效合同下拉选项（杜绝前端手填主键 ID）。"""
 
@@ -234,57 +302,7 @@ def list_person_contracts_for_scenarios(actor, person_id: int) -> dict[str, Any]
         else {}
     )
 
-    items: list[dict[str, Any]] = []
-    for c in rows:
-        det = c.details if isinstance(c.details, dict) else {}
-        terms = det.get("terms") if isinstance(det.get("terms"), dict) else {}
-        cid = det.get("company_id") if isinstance(det.get("company_id"), int) else None
-        company_name = (
-            (company_names.get(cid) if cid is not None else "")
-            or str(
-                det.get("signing_company")
-                or det.get("affiliation")
-                or terms.get("company_name")
-                or ""
-            )
-        ).strip()
-        ctype = str(det.get("contract_type") or "合同").strip()
-        category = (
-            str(det.get("contract_category") or ("MAIN" if is_main_contract(det) else "AUXILIARY"))
-            .strip()
-            .upper()
-        )
-        category_label = _CONTRACT_CATEGORY_LABELS.get(category, category)
-        starts_on = str(det.get("starts_on") or terms.get("starts_on") or "").strip()
-        ends_on = str(det.get("ends_on") or terms.get("ends_on") or "").strip()
-        term_type = str(det.get("term_type") or terms.get("term_type") or "").strip()
-        state = str(det.get("state") or det.get("signing_status") or "").strip()
-        state_label = _CONTRACT_STATE_LABELS.get(state, state or "有效")
-        if starts_on and ends_on:
-            date_span = f"{starts_on} ~ {ends_on}"
-        elif starts_on and term_type == "open_ended":
-            date_span = f"{starts_on} ~ 无固定期限"
-        else:
-            date_span = starts_on or ends_on or "未填期限"
-        label_parts = [
-            p for p in (ctype, category_label, company_name, date_span, state_label) if p
-        ]
-        items.append(
-            {
-                "id": c.pk,
-                "contract_type": ctype,
-                "contract_category": category,
-                "contract_category_label": category_label,
-                "company_id": cid,
-                "company_name": company_name,
-                "starts_on": starts_on,
-                "ends_on": ends_on,
-                "state": state,
-                "state_label": state_label,
-                "is_main": bool(is_main_contract(det)),
-                "label": "｜".join(label_parts),
-            }
-        )
+    items = [_serialize_scenario_contract_item(c, company_names=company_names) for c in rows]
 
     return {
         "person_id": person_id,
@@ -2467,4 +2485,513 @@ def list_social_security_confirmations(
             )
             for c in rows
         ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# 6. 跨公司换签双文书（批量）与社保专项确认书（批量）
+# ---------------------------------------------------------------------------
+
+
+def _derive_batch_sub_idempotency_key(batch_key: str, person_id: int) -> str:
+    candidate = f"{batch_key}:p:{person_id}"
+    if len(candidate) <= 128:
+        return candidate
+    digest = hashlib.sha256(candidate.encode("utf-8")).hexdigest()[:48]
+    return f"ccb:{digest}"
+
+
+def _active_main_contracts_for_cross_company(
+    person_id: int,
+    *,
+    new_starts_on: date,
+) -> list[dict[str, Any]]:
+    """Return signed active main contracts covering the day before new_starts_on (or today)."""
+    main_rows = _load_person_signed_main_contracts(person_id)
+    if not main_rows:
+        return []
+    prev_day = new_starts_on - timedelta(days=1)
+    covering_prev = [
+        r for r in main_rows if _period_covers_date(r["starts_on"], r["effective_end"], prev_day)
+    ]
+    if covering_prev:
+        return covering_prev
+    today = timezone.localdate(timezone=BJ)
+    return [r for r in main_rows if _period_covers_date(r["starts_on"], r["effective_end"], today)]
+
+
+@sensitive_variables()
+def preflight_cross_company_resign_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
+    """跨公司换签双文书批量预检（自动反查每人有效原主合同并复用 TC-16 独立印章硬校验）。"""
+    _require_dispatch(actor)
+    _require_word_pdf_creation_enabled()
+    visible_people_qs, _ = _visible_people_scope_and_qs(actor)
+
+    person_ids = _dedupe_person_ids(list(payload.get("person_ids") or []), max_count=100)
+    for pid in person_ids:
+        _assert_person_visible(visible_people_qs, pid)
+
+    people_map = visible_people_qs.select_related(
+        "company", "organization", "position", "work_location_ref"
+    ).in_bulk(person_ids)
+
+    source_company_id = payload.get("source_company_id")
+    source_company_obj = (
+        Organization.objects.filter(pk=source_company_id).first()
+        if isinstance(source_company_id, int)
+        else None
+    )
+    new_company_id = int(payload["new_company_id"])
+    new_company = Organization.objects.filter(pk=new_company_id).first()
+    new_cfg = (
+        ContractSigningEntityConfig.objects.filter(company_id=new_company_id).first()
+        if new_company
+        else None
+    )
+    new_starts_on: date = payload["new_starts_on"]
+    term_tpl = (
+        ContractTemplate.objects.select_related("current_version")
+        .filter(pk=payload["termination_template_id"])
+        .first()
+    )
+    new_tpl = (
+        ContractTemplate.objects.select_related("current_version")
+        .filter(pk=payload["new_contract_template_id"])
+        .first()
+    )
+    shared_term_overrides = dict(payload.get("shared_termination_overrides") or {})
+    shared_new_overrides = dict(payload.get("shared_new_contract_overrides") or {})
+    raw_per_person = payload.get("per_person_overrides") or {}
+
+    all_company_names = dict(
+        Organization.objects.values_list("organization_id", "organization_name")
+    )
+    entity_cfg_by_id = {c.pk: c for c in ContractSigningEntityConfig.objects.all()}
+
+    items: list[dict[str, Any]] = []
+    sendable_count = 0
+    blocked_count = 0
+
+    for pid in person_ids:
+        person = people_map.get(pid)
+        if person is None:
+            blocked_count += 1
+            items.append(
+                {
+                    "person_id": pid,
+                    "person_name": "",
+                    "employee_no": "",
+                    "ok": False,
+                    "original_contract_id": None,
+                    "original_contract_label": "",
+                    "available_main_contracts": [],
+                    "termination_company_id": None,
+                    "termination_company_name": "",
+                    "new_company_id": new_company.pk if new_company else new_company_id,
+                    "new_company_name": new_company.organization_name if new_company else "",
+                    "blockers": ["目标员工不存在"],
+                    "termination_document": None,
+                    "new_contract_document": None,
+                }
+            )
+            continue
+
+        person_ov_raw = raw_per_person.get(str(pid)) or raw_per_person.get(pid) or {}
+        person_ov = person_ov_raw if isinstance(person_ov_raw, dict) else {}
+        explicit_orig_id = person_ov.get("original_contract_id")
+        if explicit_orig_id is not None:
+            explicit_orig_id = int(explicit_orig_id)
+
+        effective_rows = _active_main_contracts_for_cross_company(pid, new_starts_on=new_starts_on)
+        available_contracts = [
+            _serialize_scenario_contract_item(r["contract"], company_names=all_company_names)
+            for r in effective_rows
+        ]
+        avail_by_id = {c["id"]: c for c in available_contracts}
+
+        chosen_orig_id: int | None = None
+        chosen_orig_label = ""
+        pre_blockers: list[str] = []
+
+        if explicit_orig_id is not None:
+            orig_contract = EmploymentContract.objects.filter(
+                pk=explicit_orig_id, status="ACTIVE"
+            ).first()
+            if orig_contract is None:
+                pre_blockers.append("指定的原主合同不存在")
+            else:
+                orig_det = orig_contract.details if isinstance(orig_contract.details, dict) else {}
+                orig_pid = orig_det.get("person_id", orig_det.get("personId"))
+                if orig_pid != person.pk and str(orig_pid) != str(person.pk):
+                    pre_blockers.append("指定的原主合同与目标员工不匹配")
+                elif is_main_contract(orig_det) is not True:
+                    pre_blockers.append(
+                        "仅允许对有效主合同发起跨公司换签，附属协议不可作为换签原主合同"
+                    )
+                else:
+                    chosen_orig_id = orig_contract.pk
+                    serialized_chosen = avail_by_id.get(
+                        orig_contract.pk
+                    ) or _serialize_scenario_contract_item(
+                        orig_contract, company_names=all_company_names
+                    )
+                    chosen_orig_label = serialized_chosen["label"]
+                    if orig_contract.pk not in avail_by_id:
+                        available_contracts = [serialized_chosen, *available_contracts]
+        elif len(effective_rows) == 0:
+            pre_blockers.append("未找到有效原主合同")
+        elif len(effective_rows) > 1:
+            pre_blockers.append("存在多份有效主合同，请在行内指定原主合同")
+        else:
+            only_row = effective_rows[0]
+            chosen_orig_id = only_row["contract_id"]
+            chosen_orig_label = avail_by_id[chosen_orig_id]["label"]
+
+        if pre_blockers or chosen_orig_id is None:
+            blocked_count += 1
+            items.append(
+                {
+                    "person_id": person.pk,
+                    "person_name": person.name,
+                    "employee_no": person.employee_no or "",
+                    "ok": False,
+                    "original_contract_id": chosen_orig_id,
+                    "original_contract_label": chosen_orig_label,
+                    "available_main_contracts": available_contracts,
+                    "termination_company_id": None,
+                    "termination_company_name": "",
+                    "new_company_id": new_company.pk if new_company else new_company_id,
+                    "new_company_name": new_company.organization_name if new_company else "",
+                    "blockers": pre_blockers,
+                    "termination_document": None,
+                    "new_contract_document": None,
+                }
+            )
+            continue
+
+        comp_res = resolve_contract_company_for_event(
+            person.pk,
+            event_type=EVENT_CROSS_COMPANY_RESIGN,
+            as_of_date=new_starts_on,
+            explicit_company_id=new_company_id,
+            source_contract_id=chosen_orig_id,
+            require_signing_entity=True,
+        )
+        top_blockers: list[str] = []
+        if not comp_res["ok"]:
+            top_blockers.append(comp_res["error_message"])
+
+        term_company_id = comp_res.get("termination_company_id")
+        term_company_name = comp_res.get("termination_company_name") or ""
+        if isinstance(source_company_id, int):
+            if source_company_obj is None:
+                top_blockers.append("指定的原签约公司不存在")
+            elif term_company_id != source_company_id:
+                actual_label = term_company_name or (
+                    all_company_names.get(term_company_id, "未知主体")
+                    if term_company_id is not None
+                    else "未知主体"
+                )
+                top_blockers.append(
+                    f"原主合同甲方「{actual_label}」与所选原签约公司"
+                    f"「{source_company_obj.organization_name}」不一致，已拦截"
+                )
+
+        if EmploymentContract.objects.filter(
+            status="ACTIVE",
+            details__terminates_contract_id=chosen_orig_id,
+            details__state__in=list(IN_FLIGHT_CONTRACT_STATES),
+        ).exists():
+            top_blockers.append("该原主合同已存在在途的跨公司解除协议，禁止重复发起")
+
+        term_company = (
+            Organization.objects.filter(pk=term_company_id).first()
+            if isinstance(term_company_id, int)
+            else None
+        )
+        term_cfg_id = comp_res.get("termination_entity_config_id")
+        term_cfg = entity_cfg_by_id.get(term_cfg_id) if isinstance(term_cfg_id, int) else None
+
+        contact = _resolve_person_contact_identity(person=person, onboarding=None)
+        term_overrides = {
+            **shared_term_overrides,
+            **dict(person_ov.get("termination_field_overrides") or {}),
+        }
+        new_overrides = {
+            **shared_new_overrides,
+            **dict(person_ov.get("new_contract_field_overrides") or {}),
+        }
+        term_doc = _build_cross_company_doc_plan(
+            doc_role="TERMINATION",
+            contract_category="TERMINATION",
+            person=person,
+            company=term_company,
+            entity_cfg=term_cfg,
+            template=term_tpl,
+            new_starts_on=new_starts_on,
+            contact=contact,
+            overrides=term_overrides,
+        )
+        new_doc = _build_cross_company_doc_plan(
+            doc_role="NEW_CONTRACT",
+            contract_category="MAIN",
+            person=person,
+            company=new_company,
+            entity_cfg=new_cfg,
+            template=new_tpl,
+            new_starts_on=new_starts_on,
+            contact=contact,
+            overrides=new_overrides,
+        )
+
+        row_blockers = list(
+            dict.fromkeys(top_blockers + term_doc["blockers"] + new_doc["blockers"])
+        )
+        row_ok = len(row_blockers) == 0
+        if row_ok:
+            sendable_count += 1
+        else:
+            blocked_count += 1
+
+        items.append(
+            {
+                "person_id": person.pk,
+                "person_name": person.name,
+                "employee_no": person.employee_no or "",
+                "ok": row_ok,
+                "original_contract_id": chosen_orig_id,
+                "original_contract_label": chosen_orig_label,
+                "available_main_contracts": available_contracts,
+                "termination_company_id": term_doc["company_id"],
+                "termination_company_name": term_doc["company_name"],
+                "new_company_id": new_doc["company_id"],
+                "new_company_name": new_doc["company_name"],
+                "blockers": row_blockers,
+                "termination_document": term_doc,
+                "new_contract_document": new_doc,
+            }
+        )
+
+    return {
+        "total_count": len(items),
+        "sendable_count": sendable_count,
+        "blocked_count": blocked_count,
+        "items": items,
+    }
+
+
+@sensitive_variables()
+def dispatch_cross_company_resign_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
+    """跨公司换签双文书批量发起（派生确定性子幂等键逐人复用单人分体换签，天然幂等重放）。"""
+    _require_dispatch(actor)
+    _require_word_pdf_creation_enabled()
+    visible_people_qs, _ = _visible_people_scope_and_qs(actor)
+
+    idempotency_key = str(payload.get("idempotency_key") or "").strip()
+    if not idempotency_key:
+        raise HttpError(422, "缺少幂等键 idempotency_key")
+
+    person_ids = _dedupe_person_ids(list(payload.get("person_ids") or []), max_count=100)
+    for pid in person_ids:
+        _assert_person_visible(visible_people_qs, pid)
+
+    skip_blocked = bool(payload.get("skip_blocked", False))
+    people_map = visible_people_qs.in_bulk(person_ids)
+
+    # 先识别已落库可重放的子幂等键，避免整批重试时被首次发起产生的在途解除协议误拦
+    sub_keys = {pid: _derive_batch_sub_idempotency_key(idempotency_key, pid) for pid in person_ids}
+    existing_batches = {
+        b.idempotency_key: b
+        for b in ContractDispatchBatch.objects.filter(idempotency_key__in=list(sub_keys.values()))
+    }
+    replay_pids = [pid for pid in person_ids if sub_keys[pid] in existing_batches]
+    fresh_pids = [pid for pid in person_ids if sub_keys[pid] not in existing_batches]
+
+    preflight_by_pid: dict[int, dict[str, Any]] = {}
+    if fresh_pids:
+        pf = preflight_cross_company_resign_batch(
+            actor,
+            {**payload, "person_ids": fresh_pids},
+        )
+        for row in pf["items"]:
+            preflight_by_pid[int(row["person_id"])] = row
+        blocked_fresh = [row for row in pf["items"] if not row["ok"]]
+        if not skip_blocked and blocked_fresh:
+            first_err = "；".join(blocked_fresh[0]["blockers"])
+            first_name = blocked_fresh[0]["person_name"]
+            raise HttpError(
+                422,
+                f"批量预检存在 {len(blocked_fresh)} 人暂不可发起"
+                f"（如 {first_name}：{first_err}），请修正后重试或勾选跳过异常人员",
+            )
+        if pf["sendable_count"] == 0 and not replay_pids:
+            raise HttpError(422, "无可发起的跨公司换签人员，请核对预检阻断原因")
+    elif not replay_pids:
+        raise HttpError(422, "请至少选择 1 名员工")
+
+    shared_term_overrides = dict(payload.get("shared_termination_overrides") or {})
+    shared_new_overrides = dict(payload.get("shared_new_contract_overrides") or {})
+    raw_per_person = payload.get("per_person_overrides") or {}
+
+    results: list[dict[str, Any]] = []
+    skipped_items: list[dict[str, Any]] = []
+    failed_count = 0
+
+    for pid in person_ids:
+        person = people_map.get(pid)
+        p_name = person.name if person else ""
+        p_emp_no = (person.employee_no or "") if person else ""
+        sub_key = sub_keys[pid]
+
+        if sub_key in existing_batches:
+            res = dispatch_cross_company_resign(
+                actor,
+                {
+                    "idempotency_key": sub_key,
+                    "person_id": pid,
+                    "original_contract_id": 1,
+                    "new_company_id": int(payload["new_company_id"]),
+                    "new_starts_on": payload["new_starts_on"],
+                    "termination_template_id": int(payload["termination_template_id"]),
+                    "new_contract_template_id": int(payload["new_contract_template_id"]),
+                },
+            )
+            results.append(
+                {
+                    "person_id": pid,
+                    "person_name": p_name,
+                    "employee_no": p_emp_no,
+                    "cross_company_resign_group_id": res["cross_company_resign_group_id"],
+                    "batch_id": res["batch_id"],
+                    "termination_contract_id": res["termination_contract_id"],
+                    "new_contract_id": res["new_contract_id"],
+                    "replayed": bool(res.get("replayed", True)),
+                }
+            )
+            continue
+
+        row = preflight_by_pid[pid]
+        if not row["ok"]:
+            skipped_items.append(
+                {
+                    "person_id": pid,
+                    "person_name": row["person_name"] or p_name,
+                    "employee_no": row["employee_no"] or p_emp_no,
+                    "reason": "；".join(row["blockers"]) or "预检未通过",
+                }
+            )
+            continue
+
+        person_ov_raw = raw_per_person.get(str(pid)) or raw_per_person.get(pid) or {}
+        person_ov = person_ov_raw if isinstance(person_ov_raw, dict) else {}
+        term_ov = {
+            **shared_term_overrides,
+            **dict(person_ov.get("termination_field_overrides") or {}),
+        }
+        new_ov = {
+            **shared_new_overrides,
+            **dict(person_ov.get("new_contract_field_overrides") or {}),
+        }
+        try:
+            res = dispatch_cross_company_resign(
+                actor,
+                {
+                    "idempotency_key": sub_key,
+                    "person_id": pid,
+                    "original_contract_id": int(row["original_contract_id"]),
+                    "new_company_id": int(payload["new_company_id"]),
+                    "new_starts_on": payload["new_starts_on"],
+                    "termination_template_id": int(payload["termination_template_id"]),
+                    "new_contract_template_id": int(payload["new_contract_template_id"]),
+                    "termination_field_overrides": term_ov,
+                    "new_contract_field_overrides": new_ov,
+                },
+            )
+        except HttpError as exc:
+            failed_count += 1
+            skipped_items.append(
+                {
+                    "person_id": pid,
+                    "person_name": row["person_name"] or p_name,
+                    "employee_no": row["employee_no"] or p_emp_no,
+                    "reason": str(exc.message),
+                }
+            )
+            continue
+
+        results.append(
+            {
+                "person_id": pid,
+                "person_name": row["person_name"] or p_name,
+                "employee_no": row["employee_no"] or p_emp_no,
+                "cross_company_resign_group_id": res["cross_company_resign_group_id"],
+                "batch_id": res["batch_id"],
+                "termination_contract_id": res["termination_contract_id"],
+                "new_contract_id": res["new_contract_id"],
+                "replayed": bool(res.get("replayed", False)),
+            }
+        )
+
+    return {
+        "total_count": len(person_ids),
+        "dispatched_count": len(results),
+        "skipped_count": len(skipped_items) - failed_count,
+        "failed_count": failed_count,
+        "results": results,
+        "skipped_items": skipped_items,
+    }
+
+
+@sensitive_variables()
+def batch_create_social_security_confirmations(actor, payload: dict[str, Any]) -> dict[str, Any]:
+    """批量登记留档社保专项确认书（逐人独立校验与落库，互不阻断）。"""
+    _require_dispatch(actor)
+    visible_people_qs, _ = _visible_people_scope_and_qs(actor)
+
+    person_ids = _dedupe_person_ids(list(payload.get("person_ids") or []), max_count=100)
+    for pid in person_ids:
+        _assert_person_visible(visible_people_qs, pid)
+
+    reason_code = str(payload["reason_code"]).strip().upper()
+    other_detail = str(payload.get("other_reason_detail") or "").strip()
+    if reason_code == "OTHER" and not other_detail:
+        raise HttpError(422, "选择「其他原因」时必须填写具体原因说明")
+
+    people_map = visible_people_qs.in_bulk(person_ids)
+    succeeded_items: list[dict[str, Any]] = []
+    failed_items: list[dict[str, Any]] = []
+
+    for pid in person_ids:
+        person = people_map.get(pid)
+        try:
+            created = create_social_security_confirmation(
+                actor,
+                {
+                    "person_id": pid,
+                    "company_id": payload.get("company_id"),
+                    "labor_relation_stage": payload["labor_relation_stage"],
+                    "reason_code": reason_code,
+                    "other_reason_detail": other_detail,
+                    "material_deadline": payload["material_deadline"],
+                    "template_id": payload.get("template_id"),
+                    "note": payload.get("note") or "",
+                },
+            )
+            succeeded_items.append(created)
+        except HttpError as exc:
+            failed_items.append(
+                {
+                    "person_id": pid,
+                    "person_name": person.name if person else "",
+                    "employee_no": (person.employee_no or "") if person else "",
+                    "error_message": str(exc.message),
+                }
+            )
+
+    return {
+        "total_count": len(person_ids),
+        "succeeded_count": len(succeeded_items),
+        "failed_count": len(failed_items),
+        "succeeded_items": succeeded_items,
+        "failed_items": failed_items,
     }
