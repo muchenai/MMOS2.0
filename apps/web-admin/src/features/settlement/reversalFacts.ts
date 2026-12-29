@@ -8,7 +8,7 @@ export type ReversalFact = { label: string; value: ReactNode };
 export function reversalFact(resource: FinanceResource, access: FieldAccessMap | null | undefined, key: string, label: string, value: ReactNode): ReversalFact {
   const field = financeFieldKey(resource, key);
   if (field && !canReadField(access ?? undefined, field)) return { label, value: "无权限" };
-  return { label, value: value === null || value === undefined || value === "" ? "—" : value };
+  return { label, value: value === null || value === undefined || (typeof value === "string" && !value.trim()) ? "—" : value };
 }
 
 export function invoiceReversalFacts(invoice: Pick<Invoice, "field_access" | "invoice_no" | "issued_on" | "amount" | "project_name">): ReversalFact[] {
