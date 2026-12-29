@@ -2821,3 +2821,381 @@ def test_onboarding_preflight_hr_preparation_and_candidate_fallback_when_person_
     row_intake = preflight_intake["items"][0]
     assert row_intake["person_name"] == "入职资料姓名备选"
     assert row_intake["system_fields"]["员工姓名"] == "入职资料姓名备选"
+
+
+@pytest.mark.django_db
+def test_auto_dispatch_word_pdf_contracts_scheduler_full_lifecycle(
+    loop_b_env, monkeypatch, settings, django_capture_on_commit_callbacks
+):
+    """Auto-dispatch scheduler supports FULL_TIME & FORMER_INTERN onboarding and RENEWAL,
+    enforces fail-closed gates (mode, trigger_mode, activation, required fields), guarantees
+    strict idempotency & anti-loop protection for FAILED/NEEDS_REVIEW items, writes real
+    actor=None audit logs, and integrates with queue_direct_contract_followups.
+    """
+    from modules.audit.models import BusinessOperation
+    from modules.hr import services as hr_services
+    from modules.hr.use_cases import contract_batch_dispatch
+    from modules.hr.use_cases.contract_batch_dispatch import (
+        queue_auto_dispatch_word_pdf_contracts,
+    )
+
+    company = loop_b_env["company"]
+    template = loop_b_env["template"]
+    version = loop_b_env["version"]
+    rule_ft = loop_b_env["rule"]
+
+    enqueued_items: list[int] = []
+    monkeypatch.setattr(
+        contract_batch_dispatch,
+        "_enqueue_dispatch_items",
+        lambda ids: enqueued_items.extend(ids),
+    )
+
+    # Create full-time activated onboarding with complete fields + Offer snapshot
+    p_ft, onb_ft, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-AUTO-FT1",
+        name="全职自动发甲",
+        recruitment_number="RN-AUTO-FT1",
+    )
+    OfferCompensationSnapshot.objects.create(
+        recruitment_number="RN-AUTO-FT1",
+        approval_status="通过",
+        inferred_pay_unit="MONTHLY",
+        regular_p=Decimal("9000"),
+        regular_a=Decimal("500"),
+        regular_m=Decimal("0"),
+        regular_base_salary=Decimal("9500"),
+        probation_p=Decimal("7600"),
+        probation_a=Decimal("0"),
+        probation_m=Decimal("0"),
+        probation_base_salary=Decimal("7600"),
+    )
+
+    # 1) Legacy mode -> fast exit 0
+    settings.CONTRACT_SIGNING_MODE = "legacy_template"
+    assert queue_auto_dispatch_word_pdf_contracts() == 0
+    assert ContractDispatchBatch.objects.count() == 0
+
+    # 2) Hybrid mode, but rule is still MANUAL_CONFIRM -> fast exit 0
+    settings.CONTRACT_SIGNING_MODE = "hybrid"
+    assert rule_ft.trigger_mode == ContractDispatchRule.TriggerMode.MANUAL_CONFIRM
+    assert queue_auto_dispatch_word_pdf_contracts() == 0
+    assert ContractDispatchBatch.objects.count() == 0
+
+    # 3) Enable AUTO_DISPATCH for FULL_TIME + add FORMER_INTERN AUTO_DISPATCH rule
+    rule_ft.trigger_mode = ContractDispatchRule.TriggerMode.AUTO_DISPATCH
+    rule_ft.save(update_fields=["trigger_mode"])
+
+    rule_former = ContractDispatchRule.objects.create(
+        name="往届实习生入职自动发规则",
+        scene=ContractDispatchRule.Scene.ONBOARDING,
+        trigger_mode=ContractDispatchRule.TriggerMode.AUTO_DISPATCH,
+        priority=15,
+        is_enabled=True,
+        template=template,
+        company_ids=[company.pk],
+        employment_types=["FORMER_INTERN"],
+        condition_fingerprint="fp-former-auto",
+    )
+
+    # Former intern activated onboarding with complete fields
+    p_fi, onb_fi, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-AUTO-FI1",
+        name="往届实习自动发乙",
+        recruitment_number="RN-AUTO-FI1",
+    )
+    p_fi.employment_type = "FORMER_INTERN"
+    p_fi.save(update_fields=["employment_type"])
+    OfferCompensationSnapshot.objects.create(
+        recruitment_number="RN-AUTO-FI1",
+        approval_status="通过",
+        inferred_pay_unit="MONTHLY",
+        regular_p=Decimal("6000"),
+        regular_a=Decimal("0"),
+        regular_m=Decimal("0"),
+        regular_base_salary=Decimal("6000"),
+        probation_p=Decimal("5000"),
+        probation_a=Decimal("0"),
+        probation_m=Decimal("0"),
+        probation_base_salary=Decimal("5000"),
+    )
+
+    # Unactivated full-time onboarding -> MUST be skipped
+    _, onb_unact, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-AUTO-UNACT",
+        name="未激活跳过丙",
+        recruitment_number="RN-AUTO-UNACT",
+    )
+    onb_unact.details["account_activated"] = False
+    onb_unact.details["feishu_account"] = {"activation_status": "waiting"}
+    onb_unact.save(update_fields=["details"])
+    OfferCompensationSnapshot.objects.create(
+        recruitment_number="RN-AUTO-UNACT",
+        approval_status="通过",
+        inferred_pay_unit="MONTHLY",
+        regular_base_salary=Decimal("8000"),
+        probation_base_salary=Decimal("7000"),
+    )
+
+    # Activated full-time onboarding missing Offer salary (missing required fields) -> skipped
+    _, onb_missing, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-AUTO-MISS",
+        name="缺薪资跳过丁",
+        recruitment_number="RN-AUTO-MISS",
+    )
+
+    # Historical FAILED & NEEDS_REVIEW items -> MUST NEVER loop or create new batches
+    p_fail, onb_fail, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-AUTO-FAIL",
+        name="历史失败不死循环戊",
+        recruitment_number="RN-AUTO-FAIL",
+    )
+    OfferCompensationSnapshot.objects.create(
+        recruitment_number="RN-AUTO-FAIL",
+        approval_status="通过",
+        inferred_pay_unit="MONTHLY",
+        regular_base_salary=Decimal("8000"),
+        probation_base_salary=Decimal("7000"),
+    )
+    prior_fail_batch = ContractDispatchBatch.objects.create(
+        idempotency_key="prior-fail-batch-1",
+        entry_source=ContractDispatchBatch.EntrySource.ONBOARDING_LIST,
+        selection_mode=ContractDispatchBatch.SelectionMode.RULE_MATCHED,
+        total_count=1,
+        failed_count=1,
+    )
+    ContractDispatchBatchItem.objects.create(
+        batch=prior_fail_batch,
+        person=p_fail,
+        onboarding_id=onb_fail.pk,
+        scene=ContractDispatchRule.Scene.ONBOARDING,
+        company=company,
+        template_version=version,
+        item_status=ContractDispatchBatchItem.ItemStatus.FAILED,
+        error_code="FADADA_REJECTED",
+    )
+
+    p_nr, onb_nr, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-AUTO-NR",
+        name="历史待核对不死循环己",
+        recruitment_number="RN-AUTO-NR",
+    )
+    OfferCompensationSnapshot.objects.create(
+        recruitment_number="RN-AUTO-NR",
+        approval_status="通过",
+        inferred_pay_unit="MONTHLY",
+        regular_base_salary=Decimal("8000"),
+        probation_base_salary=Decimal("7000"),
+    )
+    prior_nr_batch = ContractDispatchBatch.objects.create(
+        idempotency_key="prior-nr-batch-1",
+        entry_source=ContractDispatchBatch.EntrySource.ONBOARDING_LIST,
+        selection_mode=ContractDispatchBatch.SelectionMode.RULE_MATCHED,
+        total_count=1,
+        needs_review_count=1,
+    )
+    ContractDispatchBatchItem.objects.create(
+        batch=prior_nr_batch,
+        person=p_nr,
+        onboarding_id=onb_nr.pk,
+        scene=ContractDispatchRule.Scene.ONBOARDING,
+        company=company,
+        template_version=version,
+        item_status=ContractDispatchBatchItem.ItemStatus.NEEDS_REVIEW,
+        error_code="TIMEOUT",
+    )
+
+    # Run scheduler -> ONLY p_ft & p_fi dispatched (2 total)
+    with django_capture_on_commit_callbacks(execute=True):
+        queued_first = queue_auto_dispatch_word_pdf_contracts()
+    assert queued_first == 2
+
+    auto_items = list(
+        ContractDispatchBatchItem.objects.filter(
+            onboarding_id__in=[onb_ft.pk, onb_fi.pk]
+        ).select_related("batch", "contract")
+    )
+    assert len(auto_items) == 2
+    assert set(enqueued_items) == {it.pk for it in auto_items}
+    by_ob = {it.onboarding_id: it for it in auto_items}
+    assert by_ob[onb_ft.pk].item_status == ContractDispatchBatchItem.ItemStatus.QUEUED
+    assert by_ob[onb_ft.pk].matched_rule_id == rule_ft.pk
+    assert by_ob[onb_ft.pk].batch.created_by is None
+    assert by_ob[onb_ft.pk].batch.selection_mode == ContractDispatchBatch.SelectionMode.RULE_MATCHED
+    assert by_ob[onb_fi.pk].item_status == ContractDispatchBatchItem.ItemStatus.QUEUED
+    assert by_ob[onb_fi.pk].matched_rule_id == rule_former.pk
+
+    # Unactivated, missing-fields, FAILED, and NEEDS_REVIEW candidates have ZERO new items
+    assert not ContractDispatchBatchItem.objects.filter(
+        onboarding_id__in=[onb_unact.pk, onb_missing.pk]
+    ).exists()
+    assert ContractDispatchBatchItem.objects.filter(onboarding_id=onb_fail.pk).count() == 1
+    assert ContractDispatchBatchItem.objects.filter(onboarding_id=onb_nr.pk).count() == 1
+
+    # Real actor=None BusinessOperation audit records exist for both auto-dispatched batches
+    for it in auto_items:
+        assert BusinessOperation.objects.filter(
+            actor__isnull=True,
+            action="contract_batch.auto_dispatched",
+            object_type="contract_dispatch_batch",
+            object_id=str(it.batch_id),
+        ).exists()
+
+    # Calling scheduler a second time is strictly idempotent (returns 0)
+    assert queue_auto_dispatch_word_pdf_contracts() == 0
+
+    # 4) Renewal AUTO_DISPATCH + integration through queue_direct_contract_followups()
+    rn_docx = _make_docx_bytes(
+        [
+            "甲方：{{公司名称}}，法定代表人：{{法定代表人}}，地址：{{公司注册地址}}",
+            "乙方：{{员工姓名}}（{{员工编号}}），手机：{{手机号}}，身份证：{{身份证号}}，地址：{{通讯地址}}",
+            "岗位：{{岗位名称}}，部门：{{所属部门}}，地点：{{工作地点}}",
+            "期限：{{合同年限}}年，自{{合同开始日期}}至{{合同结束日期}}",
+            "转正基本工资：{{转正基本工资}}元（大写：{{转正基本工资大写}}）",
+            "甲方（公章）：",
+            "甲方签署日期：",
+            "乙方（签字）：",
+            "乙方签署日期：",
+        ]
+    )
+    rn_path = default_storage.save("hr/contract-templates/test/rn_v1.docx", ContentFile(rn_docx))
+    tpl_rn = ContractTemplate.objects.create(
+        code="labor_ft_renewal_auto",
+        name="全职续签劳动合同",
+        contract_type="劳动合同",
+        status=ContractTemplate.Status.PUBLISHED,
+        enable_cross_page_seal=True,
+        cross_page_seal_config={"position_y_ratio": 0.5, "page_range": "all"},
+        default_term_config={"term_type": "fixed", "contract_years": 3, "probation_months": 0},
+    )
+    ver_rn = ContractTemplateVersion.objects.create(
+        template=tpl_rn,
+        version_no=1,
+        source_file_path=rn_path,
+        file_name="labor_rn_v1.docx",
+        file_sha256="b" * 64,
+        declared_variables=[
+            "公司名称",
+            "法定代表人",
+            "公司注册地址",
+            "员工姓名",
+            "员工编号",
+            "手机号",
+            "身份证号",
+            "通讯地址",
+            "岗位名称",
+            "所属部门",
+            "工作地点",
+            "合同年限",
+            "合同开始日期",
+            "合同结束日期",
+            "转正基本工资",
+            "转正基本工资大写",
+        ],
+        detected_anchors={"corp_seal": 1, "person_sign": 1, "corp_date": 1, "person_date": 1},
+        enable_cross_page_seal_snapshot=True,
+        cross_page_seal_config_snapshot={"position_y_ratio": 0.5, "page_range": "all"},
+        default_term_config_snapshot={
+            "term_type": "fixed",
+            "contract_years": 3,
+            "probation_months": 0,
+        },
+        inspection_ok=True,
+    )
+    tpl_rn.current_version = ver_rn
+    tpl_rn.save(update_fields=["current_version"])
+
+    rule_rn = ContractDispatchRule.objects.create(
+        name="全职续签自动发规则",
+        scene=ContractDispatchRule.Scene.RENEWAL,
+        trigger_mode=ContractDispatchRule.TriggerMode.AUTO_DISPATCH,
+        priority=20,
+        is_enabled=True,
+        template=tpl_rn,
+        company_ids=[company.pk],
+        employment_types=["FULL_TIME"],
+        condition_fingerprint="fp-rn-ft-auto",
+    )
+    p_rn, onb_rn, _ = _create_person_with_onboarding(
+        loop_b_env,
+        emp_no="MCE-AUTO-RN1",
+        name="全职续签自动发庚",
+        recruitment_number="RN-AUTO-RN1",
+    )
+    # Already EMPLOYED person with an active historical PendingOnboarding must NOT be
+    # re-dispatched for ONBOARDING, and SHOULD be auto-dispatched for RENEWAL.
+    p_rn.employment_status = Person.EmploymentStatus.EMPLOYED
+    p_rn.save(update_fields=["employment_status"])
+    OfferCompensationSnapshot.objects.create(
+        recruitment_number="RN-AUTO-RN1",
+        approval_status="通过",
+        inferred_pay_unit="MONTHLY",
+        regular_p=Decimal("10000"),
+        regular_a=Decimal("0"),
+        regular_m=Decimal("0"),
+        regular_base_salary=Decimal("10000"),
+        probation_p=Decimal("10000"),
+        probation_a=Decimal("0"),
+        probation_m=Decimal("0"),
+        probation_base_salary=Decimal("10000"),
+    )
+    old_main = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        details={
+            "person_id": p_rn.pk,
+            "company_id": company.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "state": "archived",
+            "terms": {"starts_on": "2024-01-01", "ends_on": "2026-12-31"},
+        },
+    )
+    rn = ContractRenewal.objects.create(
+        status="ACTIVE",
+        details={
+            "person_id": p_rn.pk,
+            "company_id": company.pk,
+            "stage": "待发放合同",
+            "round_no": 1,
+            "record_version": 1,
+            "employee_decision": "同意续签",
+            "pm_decision": "同意续签",
+            "renewal_starts_on": "2027-01-01",
+            "original_contract": {"id": old_main.pk, "ends_on": "2026-12-31"},
+            "salary_snapshot": {
+                "unit": "月薪",
+                "regular_base_salary": "10000",
+                "probation_base_salary": "10000",
+            },
+        },
+    )
+
+    settings.FADADA_ONBOARDING_PROVIDER_FACTORY = ""
+    monkeypatch.setattr(hr_services, "queue_word_pdf_contract_followups", lambda: 0)
+    with django_capture_on_commit_callbacks(execute=True):
+        queued_via_followup = hr_services.queue_direct_contract_followups()
+    assert queued_via_followup == 1
+    assert not ContractDispatchBatchItem.objects.filter(onboarding_id=onb_rn.pk).exists()
+    rn_item = ContractDispatchBatchItem.objects.filter(renewal_id=rn.pk).first()
+    assert rn_item is not None
+    assert rn_item.pk in enqueued_items
+    assert rn_item.matched_rule_id == rule_rn.pk
+    assert rn_item.item_status == ContractDispatchBatchItem.ItemStatus.QUEUED
+    rn.refresh_from_db()
+    assert rn.details["stage"] == "签署中"
+    assert BusinessOperation.objects.filter(
+        actor__isnull=True,
+        action="contract_batch.auto_dispatched",
+        object_type="contract_dispatch_batch",
+        object_id=str(rn_item.batch_id),
+    ).exists()
+
+    # Second call through queue_direct_contract_followups -> 0
+    assert hr_services.queue_direct_contract_followups() == 0

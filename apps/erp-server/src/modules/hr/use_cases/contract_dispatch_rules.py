@@ -19,9 +19,12 @@ from ..models import ContractDispatchRule, ContractTemplate, Person
 from .employment_types import (
     employment_type_display,
     normalize_onboarding_employment_type,
-    scheduling_employment_category,
 )
 from .onboarding_access import permits_contract_template_action
+
+AUTO_DISPATCH_ALLOWED_EMPLOYMENT_TYPES: frozenset[str] = frozenset(
+    {"FULL_TIME", "STUDENT_INTERN", "FORMER_INTERN"}
+)
 
 EMPLOYMENT_TYPE_OPTIONS: tuple[dict[str, str], ...] = (
     {"value": "FULL_TIME", "label": "全职"},
@@ -113,7 +116,7 @@ def _validate_rule_business_constraints(
     if salary_min is not None and salary_max is not None and salary_min > salary_max:
         raise HttpError(422, "薪资区间下限不能大于上限")
 
-    # 3.3 节核心红线：AUTO_DISPATCH 仅允许用于实习生入职和续签
+    # AUTO_DISPATCH 允许用于入职/续签，且用工类型必须明确限定为全职、在校实习生或往届实习生
     if trigger_mode == ContractDispatchRule.TriggerMode.AUTO_DISPATCH:
         if scene not in {
             ContractDispatchRule.Scene.ONBOARDING,
@@ -121,20 +124,22 @@ def _validate_rule_business_constraints(
         }:
             raise HttpError(
                 422,
-                "自动发送（AUTO_DISPATCH）仅允许用于实习生入职与续签场景，实习留任等场景必须人工确认发送",
+                "自动发送（AUTO_DISPATCH）仅允许用于入职与续签场景，实习留任等场景必须人工确认发送",
             )
         if not employment_types:
             raise HttpError(
                 422,
-                "启用自动发送（AUTO_DISPATCH）必须明确限定为实习生用工类型，禁止不限人群自动发送",
+                "启用自动发送（AUTO_DISPATCH）必须明确限定为全职、在校实习生或往届实习生，禁止不限人群自动发送",
             )
-        non_intern = [
-            et for et in employment_types if scheduling_employment_category(et) != "INTERN"
+        disallowed = [
+            et
+            for et in employment_types
+            if _canonical_employment_type(et) not in AUTO_DISPATCH_ALLOWED_EMPLOYMENT_TYPES
         ]
-        if non_intern:
+        if disallowed:
             raise HttpError(
                 422,
-                f"自动发送（AUTO_DISPATCH）仅允许实习生类型，包含非实习生类型（{'、'.join(non_intern)}），请改用人工预览确认发送",
+                f"自动发送（AUTO_DISPATCH）仅允许全职、在校实习生或往届实习生，包含不支持的类型（{'、'.join(disallowed)}），请改用人工预览确认发送",
             )
 
     if is_enabled and (

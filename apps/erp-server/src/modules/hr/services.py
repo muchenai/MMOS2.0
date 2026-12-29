@@ -1932,6 +1932,9 @@ from .use_cases.contract_batch_dispatch import (  # noqa: E402
     process_word_pdf_contract_followup as process_word_pdf_contract_followup,
 )
 from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    queue_auto_dispatch_word_pdf_contracts as queue_auto_dispatch_word_pdf_contracts,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
     queue_word_pdf_contract_followups as queue_word_pdf_contract_followups,
 )
 from .use_cases.contract_batch_dispatch import (  # noqa: E402
@@ -2081,6 +2084,7 @@ __all__ += [
     "process_word_pdf_contract_followup",
     "request_word_pdf_contract_followup",
     "queue_word_pdf_contract_followups",
+    "queue_auto_dispatch_word_pdf_contracts",
     "PersonManagerSyncError",
     "cli_download_command",
     "cli_operations",

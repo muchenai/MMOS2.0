@@ -158,9 +158,13 @@ def _queue_pending_direct_launches(now):
 
 @transaction.atomic
 def queue_direct_contract_followups():
-    from ..services import queue_word_pdf_contract_followups, request_direct_onboarding_contract
+    from ..services import (
+        queue_auto_dispatch_word_pdf_contracts,
+        queue_word_pdf_contract_followups,
+        request_direct_onboarding_contract,
+    )
 
-    word_pdf_queued = queue_word_pdf_contract_followups()
+    word_pdf_queued = queue_word_pdf_contract_followups() + queue_auto_dispatch_word_pdf_contracts()
     if not settings.FADADA_ONBOARDING_PROVIDER_FACTORY:
         return word_pdf_queued
     # The flag is advisory: a broken factory path must not take the polling task

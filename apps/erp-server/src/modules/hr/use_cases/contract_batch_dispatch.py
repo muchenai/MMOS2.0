@@ -18,7 +18,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import IntegrityError, transaction
-from django.db.models import F, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
@@ -590,6 +590,23 @@ def preflight_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
     _require_word_pdf_creation_enabled()
     visible_people_qs, people_scope = _visible_people_scope_and_qs(actor)
     is_global_scope = _is_global_people_scope(people_scope)
+    return _preflight_contract_batch_core(
+        visible_people_qs=visible_people_qs,
+        people_scope=people_scope,
+        is_global_scope=is_global_scope,
+        payload=payload,
+    )
+
+
+@sensitive_variables()
+def _preflight_contract_batch_core(
+    *,
+    visible_people_qs,
+    people_scope,
+    is_global_scope: bool,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """Internal preflight engine shared by human RBAC endpoints and system auto-dispatcher."""
 
     entry_source = str(payload.get("entry_source") or "").strip().upper()
     if entry_source not in ContractDispatchBatch.EntrySource.values:
@@ -1728,6 +1745,111 @@ def _verify_idempotent_replay(
         )
 
 
+def _create_contract_and_batch_item(
+    *,
+    batch: ContractDispatchBatch,
+    row: dict[str, Any],
+    linked_renewal: ContractRenewal | None,
+    actor,
+) -> tuple[EmploymentContract, ContractDispatchBatchItem]:
+    starts_on = _parse_date_flexible(row["resolved_fields"].get("合同开始日期"))
+    ends_on = _parse_date_flexible(row["resolved_fields"].get("合同结束日期"))
+    is_main = is_main_contract({"contract_type": row["contract_type"]})
+    resolved_category = (
+        "RESIGNATION_CONFIRMATION"
+        if "离职确认" in str(row["contract_type"] or "")
+        else ("MAIN" if is_main is not False else "AUXILIARY")
+    )
+    company_name = str(row.get("company_name") or "").strip()
+    contract_terms: dict[str, Any] = {
+        "term_type": "fixed" if ends_on else "open_ended",
+        "starts_on": starts_on.isoformat() if starts_on else None,
+        "ends_on": ends_on.isoformat() if ends_on else None,
+    }
+    if company_name:
+        contract_terms["company_name"] = company_name
+    contract_details: dict[str, Any] = {
+        "source": WORD_PDF_SOURCE,
+        "state": "launch_pending",
+        "person_id": row["person_id"],
+        "onboarding_id": row["onboarding_id"],
+        "renewal_id": row["renewal_id"],
+        "intern_retention_draft_id": row.get("intern_retention_draft_id"),
+        "part_time_exception_request_id": row.get("part_time_exception_request_id"),
+        "external_subject_id": row.get("external_subject_id"),
+        "external_signer_identifier": row.get("external_signer_identifier") or None,
+        "replaces_contract_id": row.get("replaces_contract_id"),
+        "scene": row["scene"],
+        "company_id": row["company_id"],
+        "signing_entity_config_id": row["signing_entity_config_id"],
+        "contract_category": resolved_category,
+        "contract_type": row["contract_type"],
+        "employment_type_snapshot": row.get("employment_type") or "",
+        "template_code": row["template_code"],
+        "template_version_no": row["template_version_no"],
+        "rendered_fields": row["resolved_fields"],
+        "manual_override_keys": sorted(row["field_overrides"].keys()),
+        "template_switch_reason": row["template_switch_reason"],
+        "terms": contract_terms,
+    }
+    if company_name:
+        contract_details["affiliation"] = company_name
+        contract_details["signing_company"] = company_name
+    if linked_renewal is not None:
+        contract_details["renewal_round_no"] = renewal_round(linked_renewal.details or {})
+    contract = EmploymentContract.objects.create(
+        status="ACTIVE",
+        render_mode="word_pdf",
+        template_version_id=row["template_version_id"],
+        dispatch_rule_id=row["matched_rule_id"],
+        dispatch_batch=batch,
+        details=contract_details,
+    )
+    if linked_renewal is not None:
+        _advance_renewal_to_signing(
+            linked_renewal,
+            contract,
+            signing_task_status="launch_pending",
+            expected_round_no=contract_details.get("renewal_round_no"),
+        )
+    item = ContractDispatchBatchItem.objects.create(
+        batch=batch,
+        person_id=row["person_id"],
+        onboarding_id=row["onboarding_id"],
+        renewal_id=row["renewal_id"],
+        part_time_exception_request_id=row.get("part_time_exception_request_id"),
+        external_subject_id=row.get("external_subject_id"),
+        scene=row["scene"],
+        company_id=row["company_id"],
+        signing_entity_config_id=row["signing_entity_config_id"],
+        template_version_id=row["template_version_id"],
+        matched_rule_id=row["matched_rule_id"],
+        contract=contract,
+        system_fields=row["system_fields"],
+        field_overrides=row["field_overrides"],
+        resolved_fields=row["resolved_fields"],
+        template_switch_reason=row["template_switch_reason"],
+        item_status=ContractDispatchBatchItem.ItemStatus.QUEUED,
+    )
+    if row.get("intern_retention_draft_id"):
+        InternRetentionContractDraft.objects.filter(pk=row["intern_retention_draft_id"]).update(
+            status=InternRetentionContractDraft.Status.DISPATCHED,
+            dispatch_batch=batch,
+            dispatched_contract=contract,
+            updated_by=actor,
+            updated_at=timezone.now(),
+        )
+    if row.get("part_time_exception_request_id"):
+        PartTimeContractExceptionRequest.objects.filter(
+            pk=row["part_time_exception_request_id"]
+        ).update(
+            status=PartTimeContractExceptionRequest.Status.DISPATCHED,
+            dispatched_contract=contract,
+            updated_at=timezone.now(),
+        )
+    return contract, item
+
+
 @sensitive_variables()
 def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
     """Confirm and persist a batch dispatch atomically, then enqueue isolated Celery tasks."""
@@ -1939,108 +2061,15 @@ def dispatch_contract_batch(actor, payload: dict[str, Any]) -> dict[str, Any]:
                     )
                     continue
 
-                starts_on = _parse_date_flexible(row["resolved_fields"].get("合同开始日期"))
-                ends_on = _parse_date_flexible(row["resolved_fields"].get("合同结束日期"))
-                is_main = is_main_contract({"contract_type": row["contract_type"]})
-                resolved_category = (
-                    "RESIGNATION_CONFIRMATION"
-                    if "离职确认" in str(row["contract_type"] or "")
-                    else ("MAIN" if is_main is not False else "AUXILIARY")
-                )
-                company_name = str(row.get("company_name") or "").strip()
-                contract_terms: dict[str, Any] = {
-                    "term_type": "fixed" if ends_on else "open_ended",
-                    "starts_on": starts_on.isoformat() if starts_on else None,
-                    "ends_on": ends_on.isoformat() if ends_on else None,
-                }
-                if company_name:
-                    contract_terms["company_name"] = company_name
                 linked_renewal = (
                     locked_renewals.get(row["renewal_id"]) if row.get("renewal_id") else None
                 )
-                contract_details: dict[str, Any] = {
-                    "source": WORD_PDF_SOURCE,
-                    "state": "launch_pending",
-                    "person_id": row["person_id"],
-                    "onboarding_id": row["onboarding_id"],
-                    "renewal_id": row["renewal_id"],
-                    "intern_retention_draft_id": row.get("intern_retention_draft_id"),
-                    "part_time_exception_request_id": row.get("part_time_exception_request_id"),
-                    "external_subject_id": row.get("external_subject_id"),
-                    "external_signer_identifier": row.get("external_signer_identifier") or None,
-                    "replaces_contract_id": row.get("replaces_contract_id"),
-                    "scene": row["scene"],
-                    "company_id": row["company_id"],
-                    "signing_entity_config_id": row["signing_entity_config_id"],
-                    "contract_category": resolved_category,
-                    "contract_type": row["contract_type"],
-                    "employment_type_snapshot": row.get("employment_type") or "",
-                    "template_code": row["template_code"],
-                    "template_version_no": row["template_version_no"],
-                    "rendered_fields": row["resolved_fields"],
-                    "manual_override_keys": sorted(row["field_overrides"].keys()),
-                    "template_switch_reason": row["template_switch_reason"],
-                    "terms": contract_terms,
-                }
-                if company_name:
-                    contract_details["affiliation"] = company_name
-                    contract_details["signing_company"] = company_name
-                if linked_renewal is not None:
-                    contract_details["renewal_round_no"] = renewal_round(
-                        linked_renewal.details or {}
-                    )
-                contract = EmploymentContract.objects.create(
-                    status="ACTIVE",
-                    render_mode="word_pdf",
-                    template_version_id=row["template_version_id"],
-                    dispatch_rule_id=row["matched_rule_id"],
-                    dispatch_batch=batch,
-                    details=contract_details,
-                )
-                if linked_renewal is not None:
-                    _advance_renewal_to_signing(
-                        linked_renewal,
-                        contract,
-                        signing_task_status="launch_pending",
-                        expected_round_no=contract_details.get("renewal_round_no"),
-                    )
-                item = ContractDispatchBatchItem.objects.create(
+                _, item = _create_contract_and_batch_item(
                     batch=batch,
-                    person_id=row["person_id"],
-                    onboarding_id=row["onboarding_id"],
-                    renewal_id=row["renewal_id"],
-                    part_time_exception_request_id=row.get("part_time_exception_request_id"),
-                    external_subject_id=row.get("external_subject_id"),
-                    scene=row["scene"],
-                    company_id=row["company_id"],
-                    signing_entity_config_id=row["signing_entity_config_id"],
-                    template_version_id=row["template_version_id"],
-                    matched_rule_id=row["matched_rule_id"],
-                    contract=contract,
-                    system_fields=row["system_fields"],
-                    field_overrides=row["field_overrides"],
-                    resolved_fields=row["resolved_fields"],
-                    template_switch_reason=row["template_switch_reason"],
-                    item_status=ContractDispatchBatchItem.ItemStatus.QUEUED,
+                    row=row,
+                    linked_renewal=linked_renewal,
+                    actor=actor,
                 )
-                if row.get("intern_retention_draft_id"):
-                    InternRetentionContractDraft.objects.filter(
-                        pk=row["intern_retention_draft_id"]
-                    ).update(
-                        status=InternRetentionContractDraft.Status.DISPATCHED,
-                        dispatch_batch=batch,
-                        dispatched_contract=contract,
-                        updated_by=actor,
-                        updated_at=timezone.now(),
-                    )
-                if row.get("part_time_exception_request_id"):
-                    PartTimeContractExceptionRequest.objects.filter(
-                        pk=row["part_time_exception_request_id"]
-                    ).update(
-                        status=PartTimeContractExceptionRequest.Status.DISPATCHED,
-                        dispatched_contract=contract,
-                        updated_at=timezone.now(),
-                    )
                 queued_item_ids.append(item.pk)
 
             # Audit without any PII or salary values
@@ -3905,6 +3934,361 @@ def queue_word_pdf_contract_followups() -> int:
     EmploymentContract.objects.filter(pk__in=ids).update(next_followup_at=now + FOLLOWUP_INTERVAL)
     transaction.on_commit(lambda: [request_word_pdf_contract_followup(cid) for cid in ids])
     return len(ids)
+
+
+def _onboarding_is_auto_dispatch_eligible(ob: PendingOnboarding) -> bool:
+    if ob.status != "ACTIVE":
+        return False
+    det = ob.details if isinstance(ob.details, dict) else {}
+    if det.get("local_exit") or det.get("training_terminated_at"):
+        return False
+    local_acc = det.get("local_account")
+    if isinstance(local_acc, dict) and local_acc.get("abandoned_at"):
+        return False
+    feishu_acc = det.get("feishu_account")
+    if isinstance(feishu_acc, dict) and (
+        feishu_acc.get("activation_timeout") == "abandoned"
+        or feishu_acc.get("abandonment_evidence")
+    ):
+        return False
+    hr_prep = det.get("hr_preparation")
+    if isinstance(hr_prep, dict) and hr_prep.get("hiring_intent") == "DECLINED":
+        return False
+    activated = (
+        (isinstance(feishu_acc, dict) and feishu_acc.get("activation_status") == "activated")
+        or (isinstance(local_acc, dict) and local_acc.get("status") == "activated")
+        or det.get("account_activated") is True
+    )
+    if not activated:
+        return False
+    if ob.person_id is not None:
+        person = (
+            ob.person
+            if "person" in ob._state.fields_cache
+            else Person.objects.filter(pk=ob.person_id).only("status", "employment_status").first()
+        )
+        if (
+            person is None
+            or person.status != "ACTIVE"
+            or person.employment_status != Person.EmploymentStatus.PENDING_ONBOARDING
+        ):
+            return False
+    return True
+
+
+_RENEWAL_AGREE_VALUES = ("同意续签", "同意", "renew", "approve")
+_RENEWAL_NON_DISPATCH_STAGES = frozenset({"已完成", "已终止", "不续签", "已离职", "签署中"})
+
+
+def _renewal_is_auto_dispatch_eligible(rn: ContractRenewal) -> bool:
+    if rn.status != "ACTIVE":
+        return False
+    det = rn.details if isinstance(rn.details, dict) else {}
+    if str(det.get("stage") or "").strip() in _RENEWAL_NON_DISPATCH_STAGES:
+        return False
+    emp_dec = str(det.get("employee_decision") or det.get("employee_opinion") or "").strip()
+    pm_dec = str(det.get("pm_decision") or det.get("manager_decision") or "").strip()
+    if emp_dec not in _RENEWAL_AGREE_VALUES or pm_dec not in _RENEWAL_AGREE_VALUES:
+        return False
+    rn_pid = record_person_id(det)
+    if isinstance(rn_pid, int):
+        person = Person.objects.filter(pk=rn_pid).only("status", "employment_status").first()
+        if person is None or (
+            person.status != "ACTIVE"
+            or person.employment_status
+            in {Person.EmploymentStatus.LEFT, Person.EmploymentStatus.LEAVING}
+        ):
+            return False
+    return True
+
+
+@sensitive_variables()
+def _try_auto_dispatch_candidate(
+    *,
+    entry_source: str,
+    auto_rule_ids: set[int],
+    onboarding_id: int | None = None,
+    renewal_id: int | None = None,
+    hint_person_id: int | None = None,
+) -> bool:
+    """Atomically lock one candidate and enqueue if all 4 auto-dispatch gates pass."""
+    try:
+        with transaction.atomic():
+            if hint_person_id is not None:
+                locked_hint_person = (
+                    Person.objects.select_for_update(skip_locked=True)
+                    .filter(pk=hint_person_id)
+                    .first()
+                )
+                if locked_hint_person is None:
+                    return False
+
+            locked_ob: PendingOnboarding | None = None
+            locked_rn: ContractRenewal | None = None
+
+            if onboarding_id is not None:
+                locked_ob = (
+                    PendingOnboarding.objects.select_for_update(skip_locked=True)
+                    .filter(pk=onboarding_id, status="ACTIVE")
+                    .first()
+                )
+                if locked_ob is None or not _onboarding_is_auto_dispatch_eligible(locked_ob):
+                    return False
+                if (
+                    locked_ob.person_id is not None
+                    and locked_ob.person_id != hint_person_id
+                    and Person.objects.select_for_update(skip_locked=True)
+                    .filter(pk=locked_ob.person_id)
+                    .first()
+                    is None
+                ):
+                    return False
+                if (
+                    ContractDispatchBatchItem.objects.filter(onboarding_id=locked_ob.pk)
+                    .exclude(item_status=ContractDispatchBatchItem.ItemStatus.SKIPPED)
+                    .exists()
+                ):
+                    return False
+                item_spec: dict[str, Any] = {
+                    "item_key": f"auto-ob-{locked_ob.pk}",
+                    "onboarding_id": locked_ob.pk,
+                    "scene": ContractDispatchRule.Scene.ONBOARDING,
+                }
+                idem_key = f"auto-dispatch:onboarding:{locked_ob.pk}"
+            elif renewal_id is not None:
+                locked_rn = (
+                    ContractRenewal.objects.select_for_update(skip_locked=True)
+                    .filter(pk=renewal_id, status="ACTIVE")
+                    .first()
+                )
+                if locked_rn is None or not _renewal_is_auto_dispatch_eligible(locked_rn):
+                    return False
+                rn_pid = record_person_id(locked_rn.details or {})
+                if (
+                    isinstance(rn_pid, int)
+                    and rn_pid != hint_person_id
+                    and Person.objects.select_for_update(skip_locked=True).filter(pk=rn_pid).first()
+                    is None
+                ):
+                    return False
+                if (
+                    ContractDispatchBatchItem.objects.filter(renewal_id=locked_rn.pk)
+                    .exclude(item_status=ContractDispatchBatchItem.ItemStatus.SKIPPED)
+                    .exists()
+                ):
+                    return False
+                item_spec = {
+                    "item_key": f"auto-rn-{locked_rn.pk}",
+                    "renewal_id": locked_rn.pk,
+                    "scene": ContractDispatchRule.Scene.RENEWAL,
+                }
+                rn_round = renewal_round(locked_rn.details or {})
+                idem_key = f"auto-dispatch:renewal:{locked_rn.pk}:r{rn_round}"
+            else:
+                return False
+
+            if ContractDispatchBatch.objects.filter(idempotency_key=idem_key).exists():
+                return False
+
+            preflight = _preflight_contract_batch_core(
+                visible_people_qs=Person.objects.select_related(
+                    "company", "organization", "position", "work_location_ref"
+                ),
+                people_scope=None,
+                is_global_scope=True,
+                payload={
+                    "entry_source": entry_source,
+                    "selection_mode": ContractDispatchBatch.SelectionMode.RULE_MATCHED,
+                    "items": [item_spec],
+                },
+            )
+            if not preflight["items"]:
+                return False
+            row = preflight["items"][0]
+
+            # 4 strict auto-dispatch release gates (fail-closed)
+            if (
+                row["matched_rule_id"] not in auto_rule_ids
+                or row["blocked"]
+                or row["blockers"]
+                or row["missing_fields"]
+                or not row["template_version_id"]
+                or not row["signing_entity_config_id"]
+                or not row["company_id"]
+            ):
+                return False
+
+            dup_err = _has_in_flight_or_signed_duplicate(
+                entry_source=entry_source,
+                person_id=row["person_id"],
+                onboarding_id=row["onboarding_id"],
+                renewal_id=row["renewal_id"],
+                contract_type=row["contract_type"],
+            )
+            if dup_err:
+                return False
+
+            batch = ContractDispatchBatch.objects.create(
+                idempotency_key=idem_key,
+                entry_source=entry_source,
+                selection_mode=ContractDispatchBatch.SelectionMode.RULE_MATCHED,
+                default_template_id=None,
+                sample_person_id=row["person_id"],
+                preview_fingerprint=preflight["preflight_fingerprint"],
+                confirmed_scope_summary={
+                    "auto_dispatched": True,
+                    "matched_rule_id": row["matched_rule_id"],
+                    "sample_person_id": row["person_id"],
+                    "sendable_count": 1,
+                    "skipped_count": 0,
+                    "skipped_items": [],
+                },
+                total_count=1,
+                queued_count=1,
+                skipped_count=0,
+                created_by=None,
+            )
+            _, item = _create_contract_and_batch_item(
+                batch=batch,
+                row=row,
+                linked_renewal=locked_rn,
+                actor=None,
+            )
+            audit_services.record_business_operation(
+                actor=None,
+                action="contract_batch.auto_dispatched",
+                object_type="contract_dispatch_batch",
+                object_id=str(batch.pk),
+                after={
+                    "entry_source": batch.entry_source,
+                    "selection_mode": batch.selection_mode,
+                    "total_count": batch.total_count,
+                    "queued_count": batch.queued_count,
+                    "skipped_count": batch.skipped_count,
+                    "preview_fingerprint": batch.preview_fingerprint,
+                },
+            )
+            item_pk = item.pk
+            transaction.on_commit(lambda item_id=item_pk: _enqueue_dispatch_items([item_id]))
+            return True
+    except IntegrityError:
+        return False
+    except Exception:
+        logger.exception(
+            "auto_dispatch_word_pdf_candidate_failed onboarding_id=%s renewal_id=%s",
+            onboarding_id,
+            renewal_id,
+        )
+        return False
+
+
+def queue_auto_dispatch_word_pdf_contracts() -> int:
+    """5-minute scheduler for AUTO_DISPATCH word_pdf onboarding & renewal contracts.
+
+    Fail-closed & strictly idempotent:
+    - Runs only in hybrid/word_pdf mode when at least one enabled AUTO_DISPATCH rule exists.
+    - Never re-dispatches an onboarding/renewal that already has any non-SKIPPED batch item
+      (including FAILED / NEEDS_REVIEW), preventing infinite 5-minute retry loops.
+    - Requires enabled AUTO_DISPATCH rule match, zero blockers, zero missing required fields,
+      and valid template version + signing entity config before creating a batch.
+    """
+    if getattr(settings, "CONTRACT_SIGNING_MODE", "hybrid") not in {"hybrid", "word_pdf"}:
+        return 0
+
+    auto_rules = list(
+        ContractDispatchRule.objects.filter(
+            is_enabled=True,
+            trigger_mode=ContractDispatchRule.TriggerMode.AUTO_DISPATCH,
+            scene__in=[
+                ContractDispatchRule.Scene.ONBOARDING,
+                ContractDispatchRule.Scene.RENEWAL,
+            ],
+            template__status=ContractTemplate.Status.PUBLISHED,
+            template__current_version__isnull=False,
+        ).values_list("id", "scene")
+    )
+    if not auto_rules:
+        return 0
+
+    auto_rule_ids = {rid for rid, _ in auto_rules}
+    has_onboarding_auto = any(sc == ContractDispatchRule.Scene.ONBOARDING for _, sc in auto_rules)
+    has_renewal_auto = any(sc == ContractDispatchRule.Scene.RENEWAL for _, sc in auto_rules)
+
+    queued = 0
+
+    if has_onboarding_auto and queued < FOLLOWUP_BATCH_SIZE:
+        prior_ob_items = ContractDispatchBatchItem.objects.filter(
+            onboarding_id=OuterRef("pk"),
+        ).exclude(item_status=ContractDispatchBatchItem.ItemStatus.SKIPPED)
+        # Note: Avoid negative JSONB `.exclude(details__nested=...)` predicates here because
+        # PostgreSQL 3-valued logic evaluates `NOT (NULL = ...)` to UNKNOWN and silently drops
+        # valid rows missing optional JSON keys. Filter positive predicates in SQL and enforce
+        # all negative JSON guards in Python via `_onboarding_is_auto_dispatch_eligible`.
+        ob_qs = (
+            PendingOnboarding.objects.filter(status="ACTIVE")
+            .filter(
+                Q(details__feishu_account__activation_status="activated")
+                | Q(details__local_account__status="activated")
+                | Q(details__account_activated=True)
+            )
+            .filter(
+                Q(person__isnull=True)
+                | Q(
+                    person__status="ACTIVE",
+                    person__employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
+                )
+            )
+            .filter(~Exists(prior_ob_items))
+            .select_related("person")
+            .order_by("pk")
+        )
+        for ob in ob_qs.iterator(chunk_size=100):
+            if queued >= FOLLOWUP_BATCH_SIZE:
+                break
+            if not _onboarding_is_auto_dispatch_eligible(ob):
+                continue
+            if _try_auto_dispatch_candidate(
+                entry_source=ContractDispatchBatch.EntrySource.ONBOARDING_LIST,
+                auto_rule_ids=auto_rule_ids,
+                onboarding_id=ob.pk,
+                hint_person_id=ob.person_id,
+            ):
+                queued += 1
+
+    if has_renewal_auto and queued < FOLLOWUP_BATCH_SIZE:
+        prior_rn_items = ContractDispatchBatchItem.objects.filter(
+            renewal_id=OuterRef("pk"),
+        ).exclude(item_status=ContractDispatchBatchItem.ItemStatus.SKIPPED)
+        rn_qs = (
+            ContractRenewal.objects.filter(status="ACTIVE")
+            .filter(
+                (
+                    Q(details__employee_decision__in=_RENEWAL_AGREE_VALUES)
+                    | Q(details__employee_opinion__in=_RENEWAL_AGREE_VALUES)
+                )
+                & (
+                    Q(details__pm_decision__in=_RENEWAL_AGREE_VALUES)
+                    | Q(details__manager_decision__in=_RENEWAL_AGREE_VALUES)
+                )
+            )
+            .filter(~Exists(prior_rn_items))
+            .order_by("pk")
+        )
+        for rn in rn_qs.iterator(chunk_size=100):
+            if queued >= FOLLOWUP_BATCH_SIZE:
+                break
+            if not _renewal_is_auto_dispatch_eligible(rn):
+                continue
+            hint_pid = record_person_id(rn.details or {})
+            if _try_auto_dispatch_candidate(
+                entry_source=ContractDispatchBatch.EntrySource.RENEWAL_LIST,
+                auto_rule_ids=auto_rule_ids,
+                renewal_id=rn.pk,
+                hint_person_id=hint_pid if isinstance(hint_pid, int) else None,
+            ):
+                queued += 1
+
+    return queued
 
 
 # ---------------------------------------------------------------------------

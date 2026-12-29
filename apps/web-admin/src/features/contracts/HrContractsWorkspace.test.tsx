@@ -114,6 +114,8 @@ const RULES_LIST = {
   employment_type_options: [
     { value: 'FULL_TIME', label: '全职' },
     { value: 'STUDENT_INTERN', label: '在校实习生' },
+    { value: 'FORMER_INTERN', label: '往届实习生' },
+    { value: 'PART_TIME_LABOR', label: '兼职劳务' },
   ],
 };
 
@@ -471,7 +473,7 @@ it('displays 409 conflict alert inside template detail drawer when disabling fai
   ).toBeInTheDocument();
 });
 
-it('disables AUTO_DISPATCH in rule modal for non-intern configurations', async () => {
+it('enables AUTO_DISPATCH for full-time/intern onboarding & renewal while disabling unrestricted, part-time, and conversion', async () => {
   render(
     <AppProviders>
       <HrContractsWorkspace
@@ -489,15 +491,74 @@ it('disables AUTO_DISPATCH in rule modal for non-intern configurations', async (
   fireEvent.click(screen.getByRole('button', { name: '新建发送规则' }));
   const dialog = await screen.findByRole('dialog');
 
-  // 默认用工类型为空（不限）-> 提示仅实习生入职/续签可用，AUTO_DISPATCH 选项为禁用状态
+  // 1) 默认用工类型为空（不限）-> 禁用 AUTO_DISPATCH
   expect(
-    within(dialog).getByText(/仅当场景为「入职\/续签」且用工类型全部限定为实习生时才可选自动发送/),
+    within(dialog).getByText(
+      /仅当场景为「入职\/续签」且用工类型限定为全职、在校实习生或往届实习生时才可选自动发送/,
+    ),
   ).toBeInTheDocument();
   fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: '触发方式' }));
-  const autoOpt = await screen.findByText('自动发送（仅允许实习生入职/续签）', {
+  const autoOptDisabled = await screen.findByText('自动发送（入职/续签）', {
     selector: '.ant-select-item-option-content',
   });
-  expect(autoOpt.closest('.ant-select-item-option')).toHaveClass('ant-select-item-option-disabled');
+  expect(autoOptDisabled.closest('.ant-select-item-option')).toHaveClass(
+    'ant-select-item-option-disabled',
+  );
+
+  // 2) 选择「全职」-> 入职场景下 AUTO_DISPATCH 可选
+  fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: '用工类型（留空不限）' }));
+  fireEvent.click(
+    await screen.findByText('全职', { selector: '.ant-select-item-option-content' }),
+  );
+  await waitFor(() =>
+    expect(
+      within(dialog).getByText(/当前为全职\/实习生入职或续签规则，可选择自动发送或人工预览确认/),
+    ).toBeInTheDocument(),
+  );
+  fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: '触发方式' }));
+  const autoOptsAfterFt = await screen.findAllByText('自动发送（入职/续签）', {
+    selector: '.ant-select-item-option-content',
+  });
+  const enabledOpt = autoOptsAfterFt.at(-1)!;
+  expect(enabledOpt.closest('.ant-select-item-option')).not.toHaveClass(
+    'ant-select-item-option-disabled',
+  );
+  fireEvent.click(enabledOpt);
+
+  // 3) 切换场景为「实习留任」-> AUTO_DISPATCH 自动禁用并回退人工预览确认
+  fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: '适用场景' }));
+  fireEvent.click(
+    await screen.findByText('实习留任', { selector: '.ant-select-item-option-content' }),
+  );
+  await waitFor(() =>
+    expect(
+      within(dialog).getByText(
+        /仅当场景为「入职\/续签」且用工类型限定为全职、在校实习生或往届实习生时才可选自动发送/,
+      ),
+    ).toBeInTheDocument(),
+  );
+
+  // 4) 切回「续签」-> 全职续签可选 AUTO_DISPATCH；再叠加「兼职劳务」-> 再次禁用
+  fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: '适用场景' }));
+  fireEvent.click(
+    await screen.findByText('续签', { selector: '.ant-select-item-option-content' }),
+  );
+  await waitFor(() =>
+    expect(
+      within(dialog).getByText(/当前为全职\/实习生入职或续签规则，可选择自动发送或人工预览确认/),
+    ).toBeInTheDocument(),
+  );
+  fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: '用工类型（留空不限）' }));
+  fireEvent.click(
+    await screen.findByText('兼职劳务', { selector: '.ant-select-item-option-content' }),
+  );
+  await waitFor(() =>
+    expect(
+      within(dialog).getByText(
+        /仅当场景为「入职\/续签」且用工类型限定为全职、在校实习生或往届实习生时才可选自动发送/,
+      ),
+    ).toBeInTheDocument(),
+  );
 });
 
 it('allows dispatch-only role into batches tab without falling into HistoricalContractsDrawer', async () => {
