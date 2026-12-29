@@ -13,12 +13,14 @@ def execution_recruitment_demands(actor, project_id):
     project = project_for_actor(
         actor, project_id, authorization=authorization, include_members=True
     )
-    direct_project_read = authorization.has_permission(
+    if authorization.has_permission(
         actor, "annotation.view_project", owner_person_id=project.pm_id
-    )
-    if not direct_project_read and not (
-        {"recruitment_read", "recruitment"}
-        & member_permissions_for_project(authorization, actor, project.pk)
     ):
+        return hr_services.execution_recruitment_demands(project.pk)
+    if "recruitment_read" not in member_permissions_for_project(authorization, actor, project.pk):
         raise PermissionDenied
-    return hr_services.execution_recruitment_demands(project.pk)
+    # Keep the legacy shape without exposing request text or diagnostics.
+    return [
+        {**item, "requirement_text": "", "error_code": ""}
+        for item in hr_services.execution_recruitment_demands(project.pk)
+    ]

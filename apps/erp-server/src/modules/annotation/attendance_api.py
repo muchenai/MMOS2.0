@@ -1,6 +1,6 @@
 from ninja import Router
 
-from erp_server.business import ERRORS
+from erp_server.business import ERRORS, PositiveId
 
 from . import services
 from .attendance_clock_schemas import (
@@ -8,7 +8,7 @@ from .attendance_clock_schemas import (
     AttendanceTestClockResetInput,
     AttendanceTestClockStatus,
 )
-from .attendance_schemas import AttendanceEffectivePage
+from .attendance_schemas import AttendanceEffectivePage, ProjectMemberAttendancePage
 from .metric_people import PersonScope
 
 router = Router(tags=["monthly-attendance"])
@@ -27,6 +27,18 @@ def set_attendance_test_clock(request, payload: AttendanceTestClockInput):
 @router.post("/attendance/test-clock/reset", response={200: AttendanceTestClockStatus, **ERRORS})
 def reset_attendance_test_clock(request, payload: AttendanceTestClockResetInput):
     return services.reset_attendance_test_clock(request.auth, payload.model_dump())
+
+
+@router.get(
+    "/projects/{project_id}/member-attendance",
+    response={200: ProjectMemberAttendancePage, **ERRORS},
+)
+def project_member_attendance(
+    request, project_id: PositiveId, month: str, offset: int = 0, limit: int = 20
+):
+    return services.project_member_attendance(
+        request.auth, project_id, month, offset=offset, limit=limit
+    )
 
 
 @router.get(

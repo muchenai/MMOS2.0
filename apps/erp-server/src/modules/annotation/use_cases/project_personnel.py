@@ -593,14 +593,13 @@ def _current_roster_fields(actor, project, entries):
     if not current:
         return
     auth = authorization(actor)
-    person_id = auth["routing_subject"]["person_id"]
-    roles = [r for r in project.role_assignments.all() if r.person_id == person_id]
     denied = any(
         _denied(auth, code, project.pm_id)
         for code in ("view_project", "view_project_cost_details", "view_operating_cost")
-    ) or any(r.permission_overrides.get("cost") is False for r in roles)
+    )
     can_read_cost = not denied and (
-        bool(roles) or cost_visibility_decision(actor, project, auth=auth).details.allowed
+        "cost" in auth["member_permissions"].get(project.pk, ())
+        or cost_visibility_decision(actor, project, auth=auth).details.allowed
     )
     people = Person.objects.filter(pk__in=[r.get("person_id") for r in current])
     locations = people.filter(

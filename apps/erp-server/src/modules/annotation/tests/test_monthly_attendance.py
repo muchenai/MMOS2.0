@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from django.urls import resolve
 from ninja.testing import TestClient
 from tests.granular_helpers import (
@@ -138,6 +139,53 @@ def test_project_effective_read_intersects_project_attendance_and_owner_scope(mo
     grant_operation(person, "annotation.view_project", "all", effect="deny")
     with pytest.raises(PermissionDenied):
         read()
+
+
+@pytest.mark.parametrize("role", ("PA", "QA"))
+def test_member_attendance_is_effective_project_month_only(month_case, settings, role):
+    from modules.annotation.attendance_api import router
+    from modules.annotation.use_cases.attendance_month_changes import attendance_month_change_detail
+
+    f = month_case
+    reporting_project(f)
+    preview = f.submit()
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="member-" + role)
+    assignment = f.project.role_assignments.create(role=role, person=person)
+    client = TestClient(router)
+    url = f"/projects/{f.project.pk}/member-attendance?month=2026-10"
+    assert client.get(url, auth=actor).json()["items"] == []
+    change = f.confirm(preview)
+    row = models.AttendanceMonthEffective.objects.get()
+    other = models.Project.objects.create(
+        project_code="OTHER",
+        project_name="其他项目",
+        customer=f.project.customer,
+        pm=f.owner,
+        is_legacy=False,
+        project_origin="HISTORICAL_IMPORT",
+    )
+    row.pk = None
+    row.project = other
+    row.values = {"attendance_days": "31"}
+    row.save()
+    data = client.get(url, auth=actor).json()
+    assert data["count"] == 1 and data["total_days"] == "5"
+    assert data["items"][0]["attendance_days"] == "5"
+    assert set(data["items"][0]) == {"id", "name", "role", "attendance_days", "effective_at"}
+    assert client.get(url.replace("2026-10", "2026-11"), auth=actor).json()["count"] == 0
+    assert client.get(url + "&offset=1", auth=actor).json()["total_days"] == "5"
+    assert not services.attendance_month_capabilities(actor)["can_submit"]
+    with pytest.raises(PermissionDenied):
+        attendance_month_change_detail(actor, change["id"])
+    with pytest.raises(Http404):
+        services.project_member_attendance(actor, other.pk, "2026-10")
+    models.AttendanceMonthEffective.objects.filter(project=f.project).update(is_removed=True)
+    assert client.get(url, auth=actor).json()["count"] == 0
+    assignment.permission_overrides = {"monthly_attendance_read": False}
+    assignment.save(update_fields=["permission_overrides"])
+    with pytest.raises(PermissionDenied):
+        services.project_member_attendance(actor, f.project.pk, "2026-10")
 
 
 def test_legacy_iam_grants_are_still_independent_without_project_reporting(db, settings):

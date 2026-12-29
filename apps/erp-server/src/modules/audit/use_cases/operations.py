@@ -10,15 +10,13 @@ from .labels import ACTION_LABELS, action_label_zh, object_type_label_zh
 
 DELEGATED = {
     "project.output_configured": "output_config",
-    "trial.failure_registered": "trial_fail",
     "trial.failure_reviewed": "trial_review",
-    "trial.result_recorded": "trial_pass",
     "trial.retrospective_completed": "trial_review",
     "hr.recruitment_request.submitted": "recruitment",
     "hr.recruitment_request.resubmitted": "recruitment",
     "project_training.assessed": "training_assess",
     "output_sync.request": "output_operator",
-    "project.startup_link": "output_config",
+    "project.startup_link": "management_link",
 }
 WITHDRAWALS = {"application.withdrawn", "requirement.withdrawn", "subproject.withdrawn"}
 REVIEW = {"application.approved", "application.returned"}
@@ -175,11 +173,16 @@ def _assignment(actor, actor_id, action, kind, pk, before, after, basis):
         }:
             delegated = "acceptance"
         if delegated and project_id:
-            assignment = ProjectRoleAssignment.objects.filter(
-                project_id=project_id, role="PA", person_id=actor_id
-            ).first()
+            from modules.annotation.services import member_delegation_assignment
+
+            if delegated == "output_operator":
+                assignment = ProjectRoleAssignment.objects.filter(
+                    project_id=project_id, role="PA", person_id=actor_id
+                ).first()
+            else:
+                assignment = member_delegation_assignment(actor, project_id, actor_id, delegated)
             if assignment:
-                mode = "PA_DELEGATED"
+                mode = f"{assignment.role}_DELEGATED"
                 basis.update(
                     permission=delegated,
                     assignment_id=assignment.pk,
@@ -285,7 +288,7 @@ def append_operation(*, actor, action, object_type, object_id, before, after, re
         summary_text=f"{actor_name} · {action_label}"[:512],
     )
     fields_to_write.update(trusted)
-    if mode not in {"PMO_INTERVENTION", "PA_DELEGATED"} and action not in REVIEW:
+    if mode not in {"PMO_INTERVENTION", "PA_DELEGATED", "QA_DELEGATED"} and action not in REVIEW:
         return BusinessOperation.objects.create(**fields_to_write)
     with transaction.atomic():
         if mode == "PMO_INTERVENTION" and action in REVIEW:
@@ -319,8 +322,8 @@ def append_operation(*, actor, action, object_type, object_id, before, after, re
             {"unit_price", "price", "quotation", "pricing_method"} & set(fields)
         )
         sensitive = (
-            mode == "PA_DELEGATED"
-            and action in {"trial.failure_registered", "acceptance.submit"}
+            mode in {"PA_DELEGATED", "QA_DELEGATED"}
+            and action == "acceptance.submit"
             or mode == "PMO_INTERVENTION"
             and (action in WITHDRAWALS or changed_price)
         )

@@ -94,12 +94,16 @@ function CreateForSelectedProject({ projectId, capabilities, onCancel, onReselec
     </Modal>;
   }
   if (!state.data) return <ResourceState reload={state.reload} />;
-  if (!(granular ? capabilities?.operations?.["annotation.create_acceptance"] && state.data.project.can_create_acceptance : state.data.summary?.can_create_acceptance)) {
+  const delegated = state.data.project.member_actions?.includes("acceptance") === true;
+  const canCreate = granular
+    ? (delegated || capabilities?.operations?.["annotation.create_acceptance"]) && state.data.project.can_create_acceptance
+    : state.data.summary?.can_create_acceptance;
+  if (!canCreate) {
     return <Modal open title="无法发起验收" onCancel={onCancel} destroyOnHidden footer={<Space><Button onClick={onCancel}>关闭</Button><Button type="primary" onClick={onReselect}>重新选择项目</Button></Space>}>
       <Alert type="warning" showIcon title="该项目当前不可发起验收，请重新选择项目。" />
     </Modal>;
   }
-  return <AcceptanceV2Editor autoOpen onCancel={onCancel} canViewSummary={canUseObjectAction(capabilities, "annotation.view_settlement_summary", state.data.project.can_view_settlement_summary === true)} canSubmit={!granular || capabilities?.operations?.["annotation.submit_acceptance"] === true} projectId={projectId} projectSource={state.data.project} acceptanceSource={state.data.summary?.acceptance_source} onChanged={onChanged} onDenied={onDenied} />;
+  return <AcceptanceV2Editor autoOpen onCancel={onCancel} canViewSummary={canUseObjectAction(capabilities, "annotation.view_settlement_summary", state.data.project.can_view_settlement_summary === true)} canSubmit={!granular || delegated || capabilities?.operations?.["annotation.submit_acceptance"] === true} projectId={projectId} projectSource={state.data.project} acceptanceSource={state.data.summary?.acceptance_source} onChanged={onChanged} onDenied={onDenied} />;
 }
 function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = true }: { capabilities?: Capabilities; canView?: boolean; navigate: (path: string) => void; canCreate: boolean }) {
   const [filters, setFilters] = usePilotFilters("acceptances");

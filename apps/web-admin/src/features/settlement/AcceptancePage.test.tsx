@@ -227,6 +227,19 @@ it("exposes tax details and tax correction inside the detail modal in GRANULAR m
   expect(within(modal).queryByText("— 至 —")).not.toBeInTheDocument();
 });
 
+it("uses the selected project's delegation for acceptance creation and submission", async () => {
+  const caps = { ...EMPTY_CAPABILITIES, can_initiate_member_acceptance: true, operations: { "annotation.view_project": true } };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/projects/{project_id}")
+    ? { ...projectFixture, project_id: 7, project_name: "授权项目", can_create_acceptance: true, member_actions: ["acceptance"] }
+    : path.endsWith("/project-options") ? { count: 1, items: [{ id: 7, label: "P7 · 授权项目" }] }
+    : { count: 0, items: [] }));
+  render(<AppProviders><AcceptancePage capabilities={caps} canCreate canView={false} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "发起验收" }));
+  fireEvent.mouseDown(within(await screen.findByRole("dialog")).getByRole("combobox", { name: "项目" }));
+  fireEvent.click(await screen.findByText("P7 · 授权项目"));
+  expect(await screen.findByRole("button", { name: "提交验收" })).toBeInTheDocument();
+});
+
 it("shows a modal with reselect action when the selected project cannot create an acceptance", async () => {
   const caps = { ...EMPTY_CAPABILITIES, operations: { "annotation.create_acceptance": true } };
   get.mockImplementation(async (path: string) => ok(path.endsWith("/projects/{project_id}")

@@ -78,7 +78,7 @@ function PermissionForm({ policy, projectId, pmId, onClose, reload }: { policy: 
     title: role, key: role, width: 82,
     render: (_: unknown, action: Action) => <Checkbox aria-label={role + " " + action.label}
       checked={draft.defaults[role].includes(action.key)}
-      disabled={action.key === "project_read" || (!eligible(action, [role]) && !draft.defaults[role].includes(action.key)) || (role === "QA" && action.kind !== "read")}
+      disabled={action.key === "project_read" || (!eligible(action, [role]) && !draft.defaults[role].includes(action.key))}
       onChange={event => toggleDefault(role, action.key, event.target.checked)} />,
   });
   const memberColumn = {

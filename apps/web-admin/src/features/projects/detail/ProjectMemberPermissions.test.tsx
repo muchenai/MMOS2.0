@@ -17,7 +17,7 @@ const policy: Schema["ProjectMemberPermissionsOut"] = {
     { key: "weekly_read", label: "查看周报", kind: "read", delegable: true, pa_allowed: true, qa_allowed: true },
     { key: "quote", label: "报价", kind: "amount", delegable: true, pa_allowed: true, qa_allowed: true },
     { key: "cost", label: "成本", kind: "amount", delegable: false, pa_allowed: true, qa_allowed: true },
-    { key: "acceptance", label: "发起验收", kind: "write", delegable: true, pa_allowed: true, qa_allowed: false },
+    { key: "acceptance", label: "发起验收", kind: "write", delegable: true, pa_allowed: true, qa_allowed: true },
   ], members: [{ person_id: 48, name: "小林", roles: ["QA"], overrides: {}, effective: ["project_read", "weekly_read"], independent: [], blocked: [] }],
 };
 beforeEach(() => { vi.clearAllMocks(); load.mockResolvedValue(policy); save.mockResolvedValue({ ...policy, version: 4 }); });
@@ -26,11 +26,11 @@ it("can narrow QA reads and explicitly grant only one project amount to one memb
   render(<App><ProjectMemberPermissions projectId={19} pmId={4} /></App>);
   fireEvent.click(screen.getByRole("button", { name: "权限设置" }));
   const dialog = within(await screen.findByRole("dialog"));
-  expect(await dialog.findByRole("checkbox", { name: "QA 报价" })).toBeDisabled();
+  expect(await dialog.findByRole("checkbox", { name: "QA 报价" })).toBeEnabled();
   expect(dialog.getByRole("checkbox", { name: "PA 成本" })).toBeDisabled();
   fireEvent.click(dialog.getByRole("checkbox", { name: "QA 查看周报" }));
   fireEvent.click(dialog.getByText("成员权限"));
-  expect(dialog.getByRole("combobox", { name: "小林 发起验收" })).toBeDisabled();
+  expect(dialog.getByRole("combobox", { name: "小林 发起验收" })).toBeEnabled();
   expect(dialog.getByRole("row", { name: /发起验收/ })).toHaveTextContent("项目未授权");
   fireEvent.mouseDown(dialog.getByRole("combobox", { name: "小林 报价" }));
   fireEvent.click(await screen.findByText("单独开启", { selector: ".ant-select-item-option-content" }));

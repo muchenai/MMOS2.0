@@ -95,10 +95,14 @@ def test_delegated_card_claim_and_replay_are_independent_of_inbox(routing_case, 
 
     c = routing_case
     project = c.application.parent
+    project.is_legacy = False
+    project.project_origin = "HISTORICAL_IMPORT"
+    project.save(update_fields=["is_legacy", "project_origin"])
+    grant_operation(c.owner, "annotation.delegate_project_member_trial_review", "self")
     ProjectRoleAssignment.objects.create(person=c.person, project=project, role="PA")
     event = audit.record_business_operation(
         actor=c.reviewer,
-        action="trial.failure_registered",
+        action="trial.failure_reviewed",
         object_type="project_trial",
         object_id=9,
         after={
@@ -108,7 +112,7 @@ def test_delegated_card_claim_and_replay_are_independent_of_inbox(routing_case, 
         },
     )
     assert event.acting_mode == "PA_DELEGATED" and event.on_behalf_of_person_id == c.owner.pk
-    assert event.delegation_basis["permission"] == "trial_fail"
+    assert event.delegation_basis["permission"] == "trial_review"
     queue_notices(event, [c.owner.pk], sensitive=True)
     assert event.deliveries.count() == 2
     sent = []
@@ -214,8 +218,8 @@ def test_completed_quotation_work_has_a_distinct_readonly_history(routing_case):
     assert not approval.todos(c.reviewer, tab="TEAM_HANDLED")["items"]
 
 
-def test_web_trial_submission_links_pm_card_and_cost_by_request_id(settings):
-    from tests.test_project_member_actions import delegate, member
+def test_web_trial_submission_links_actual_pmo_and_cost_by_request_id(settings):
+    from tests.test_project_member_actions import member
     from tests.test_project_trials import _record_result
     from tests.test_rev7_trial_review import trial_setup
     from tests.test_trial_failure_219 import EXTERNAL
@@ -226,17 +230,16 @@ def test_web_trial_submission_links_pm_card_and_cost_by_request_id(settings):
     settings.SESSION_COOKIE_SECURE = False
     admin, pm, project, trial = trial_setup()
     pa = member(admin, project)
-    delegate(pm, project, "trial_fail")
-    response = _record_result(pa, trial, **EXTERNAL)
+    assert _record_result(pa, trial, **EXTERNAL).status_code == 403
+    response = _record_result(admin, trial, **EXTERNAL)
     assert response.status_code == 200, response.content
     operations = BusinessOperation.objects.filter(
         request_id=response["X-Request-ID"], object_type="project_trial"
     )
     recorded = operations.get(action="trial.failure_registered")
-    assert recorded.acting_mode == "PA_DELEGATED"
-    assert recorded.on_behalf_of_person_id == project.pm_id
+    assert recorded.actor_id == int(admin.session["_auth_user_id"])
+    assert recorded.acting_mode not in {"PA_DELEGATED", "QA_DELEGATED"}
     assert operations.get(action="trial.cost_transferred").acting_mode == "SYSTEM_AUTOMATION"
-    assert set(recorded.deliveries.values_list("channel", flat=True)) == {"IN_APP", "FEISHU"}
     from modules.audit.models import AuditEvent
 
     assert not ApprovalTask.objects.filter(

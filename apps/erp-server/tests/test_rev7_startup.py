@@ -1,4 +1,4 @@
-"""Revision7 startup depends on submitted links, not output reads or old START actions."""
+"""Revision7 startup requires validated output and the applicable quote."""
 
 from unittest.mock import patch
 
@@ -90,8 +90,14 @@ def submit(user, project, kind, *, key=None):
 def test_both_links_start_once_in_either_order(order):
     user, _, project = waiting_project()
     first = submit(user, project, order[0])
-    assert first["project_status"] == "WAITING_START"
-    assert first["first_started_at"] is None
+    if order[0] == "MANAGEMENT":
+        assert first["project_status"] == "WAITING_START"
+        assert first["missing_conditions"] == ["OUTPUT"]
+        assert first["first_started_at"] is None
+    else:
+        assert first["project_status"] == "OPERATING"
+        assert first["missing_conditions"] == []
+        assert first["first_started_at"] is not None
     last = submit(user, project, order[1])
     assert last["project_status"] == "OPERATING"
     assert last["first_started_at"] is not None
@@ -306,7 +312,6 @@ def test_startup_and_business_work_are_available_through_session_api():
     assert response.status_code == 200, response.content
     page = client.get("/api/v1/annotation-projects/project-work-items").json()
     assert {item["kind"]: item["status"] for item in page["items"]} == {
-        "STARTUP_MANAGEMENT": "DONE",
         "OUTPUT_REPAIR": "OPEN",
     }
 
@@ -429,15 +434,17 @@ def test_management_document_can_be_updated_after_start(status, entry):
         if entry == "link"
         else {"management_url": "https://example.com/updated"}
     )
-    result = save(
-        user,
-        project.pk,
-        {
-            **fields,
-            "version": project.version,
-            "idempotency_key": "update-document",
-        },
-    )
+    with patch("modules.annotation.use_cases.project_startup.evaluate_project_startup") as advance:
+        result = save(
+            user,
+            project.pk,
+            {
+                **fields,
+                "version": project.version,
+                "idempotency_key": "update-document",
+            },
+        )
+        advance.assert_not_called()
     assert result["links"]["MANAGEMENT"]["url"] == "https://example.com/updated"
     assert result["project_status"] == status
     assert result["first_started_at"] == first_started

@@ -48,17 +48,32 @@ async function chooseReason(label: string) {
   fireEvent.click(await screen.findByText(label));
 }
 
-it("lets a failure-only delegate select the responsible party without granting retrospective rights", async () => {
-  render(<Actions trial={{ ...activeTrial, flow_revision: 7, can_record_result: false, can_record_failure_review: false }} />);
+it("separates delegated review from both registration actions", () => {
+  const trial = {
+    ...activeTrial, flow_revision: 7, can_record_result: false, can_record_failure: false,
+    can_record_failure_review: false, can_complete_retrospective: false,
+  };
+  const { rerender } = render(<Actions trial={trial} />);
   expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "试标失败" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "补交复盘" })).not.toBeInTheDocument();
+  rerender(<Actions trial={{ ...trial, failure_flow: "DIRECT", failure_category: "INTERNAL_NEED_REVIEW", can_complete_retrospective: true }} />);
+  expect(screen.getByRole("button", { name: "补交复盘" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "试标失败" })).not.toBeInTheDocument();
+});
+
+it("lets PMO supply an optional review link on initial registration without follow-up review access", async () => {
+  render(<Actions trial={{ ...activeTrial, flow_revision: 7, can_complete_retrospective: false }} />);
+  expect(screen.getByRole("button", { name: "试标通过" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "试标失败" }));
   await chooseReason("人员能力不匹配");
   expect(screen.getByLabelText("责任方")).toBeInTheDocument();
-  expect(screen.queryByLabelText("复盘资料链接")).not.toBeInTheDocument();
+  fireEvent.change(await screen.findByLabelText("复盘资料链接"), { target: { value: "https://example.com/review" } });
   fireEvent.click(screen.getByRole("button", { name: "登记失败" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/trials/{trial_id}/result",
-    expect.objectContaining({ body: expect.objectContaining({ result: "FAILURE", failure_reason_code: "SELF_PERSONNEL_MISMATCH", responsibility_code: "HR_RECRUITMENT" }) }),
+    expect.objectContaining({ body: expect.objectContaining({ result: "FAILURE", failure_reason_code: "SELF_PERSONNEL_MISMATCH", responsibility_code: "HR_RECRUITMENT", material_url: "https://example.com/review" }) }),
   ));
 });
 

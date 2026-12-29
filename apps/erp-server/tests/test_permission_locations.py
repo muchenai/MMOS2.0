@@ -74,8 +74,10 @@ def test_kinds_separate_fields_gates_delegations_and_scope_extensions():
     items = items_by_code()
     kinds = Counter(item["kind"] for item in items.values())
     assert kinds["field"] == len(FINANCE_PERMISSION_FIELDS)
-    # 2.14.0 adds the PM-delegable project training assessment (training_assess).
-    assert kinds["delegation"] == 13
+    assert kinds["delegation"] == 12
+    assert items["annotation.delegate_project_member_management_link"]["kind"] == "delegation"
+    assert "annotation.delegate_project_member_trial_pass" not in items
+    assert "annotation.delegate_project_member_trial_fail" not in items
     assert items["annotation.delegate_project_member_training_assess"]["kind"] == "delegation"
     assert [c for c, i in items.items() if i["kind"] == "module_gate"] == ["iam.access_finance"]
     assert {c for c, i in items.items() if i["kind"] == "scope_extension"} == {

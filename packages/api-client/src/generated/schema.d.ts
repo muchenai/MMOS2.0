@@ -3999,6 +3999,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/member-attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Member Attendance */
+        get: operations["modules_annotation_attendance_api_project_member_attendance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/member-financial-summary": {
         parameters: {
             query?: never;
@@ -21726,6 +21743,8 @@ export interface components {
             can_direct_create_project: boolean;
             /** Can Edit Projects */
             can_edit_projects: boolean;
+            /** Can Initiate Member Acceptance */
+            can_initiate_member_acceptance?: boolean | null;
             /**
              * Can Manage Project Signing
              * @default false
@@ -42037,6 +42056,33 @@ export interface components {
             pa_allowed: boolean;
             /** Qa Allowed */
             qa_allowed: boolean;
+        };
+        /** ProjectMemberAttendancePage */
+        ProjectMemberAttendancePage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ProjectMemberAttendanceRow"][];
+            /** Missing Count */
+            missing_count: number;
+            /** Total Days */
+            total_days: string | null;
+        };
+        /** ProjectMemberAttendanceRow */
+        ProjectMemberAttendanceRow: {
+            /** Attendance Days */
+            attendance_days: string | null;
+            /**
+             * Effective At
+             * Format: date-time
+             */
+            effective_at: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
         };
         /** ProjectMemberDefaults */
         ProjectMemberDefaults: {
@@ -70955,6 +71001,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectMaintenanceHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_api_project_member_attendance: {
+        parameters: {
+            query: {
+                month: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemberAttendancePage"];
                 };
             };
             /** @description Unauthorized */

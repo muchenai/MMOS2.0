@@ -15,6 +15,15 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it("shows trial management for a current project member without global trial access", () => {
+  const entries = (granted: boolean) => JSON.stringify(buildNavigation({
+    capabilities: { ...base, permissions_mode: "GRANULAR", operations: {}, can_view_member_trials: granted },
+    canReadAudit: false,
+  }));
+  expect(entries(true)).toContain('"/trials"');
+  expect(entries(false)).not.toContain('"/trials"');
+});
+
 it("orders the finance menu as funds, billing and collection, approvals and payments, contracts and position costs", () => {
   const operations = { "annotation.view_customers": true, "annotation.view_project": true, "annotation.view_settlement_invoice": true, "annotation.view_settlement_receipt": true, "annotation.view_cash_journal": true, "annotation.view_bank_accounts": true, "integration.view_finance_approval": true };
   const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", finance_access: true, operations, contracts: { view: true }, position_costs: { view_position_costs: true } }, canReadAudit: false });
@@ -46,6 +55,16 @@ it.each(["LEGACY", "GRANULAR"] as const)("gives PMO billing arrangers their own 
   expect(findNavigationLabel(items, "/billing-applications")).toBe("开票安排");
   expect(findNavigationLabel(items, "/billing-applications/9")).toBe("开票安排");
   expect(JSON.stringify(buildNavigation({ capabilities: { ...base, permissions_mode, operations: { "annotation.view_project": true, "annotation.view_acceptance": true } }, canReadAudit: false }))).not.toContain("/billing-applications");
+});
+
+it("opens acceptance management for project delegates without company billing access", () => {
+  const capabilities: Capabilities = { ...base, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true } };
+  const items = (granted: boolean) => JSON.stringify(buildNavigation({
+    capabilities: { ...capabilities, can_initiate_member_acceptance: granted }, canReadAudit: false,
+  }));
+  expect(items(false)).not.toContain("/acceptances");
+  expect(items(true)).toContain("/acceptances");
+  expect(items(true)).not.toContain("/billing-applications");
 });
 
 it("exposes banking only to explicit banking readers with finance access", () => {

@@ -22,7 +22,7 @@ import { costCategories, costComposition } from './costComposition';
 import './project-cost-profit.css';
 
 type Range = { date_from: string; date_to: string };
-type Props = { projectId: number; navigate: (path: string) => void };
+type Props = { projectId: number; navigate: (path: string) => void; memberActions?: string[] };
 type Metric = Schema['ProjectCostMetric'];
 type OutputReadiness = Schema['ProjectOutputReadinessOut'];
 const CostCompositionChart = lazy(() => import('./CostCompositionChart').then(module => ({ default: module.CostCompositionChart })));
@@ -130,7 +130,7 @@ export function ProjectCostProfit(props: Props) {
   return <CostFilters key={props.projectId} {...props} />;
 }
 
-function CostFilters({ projectId, navigate }: Props) {
+function CostFilters({ projectId, navigate, memberActions }: Props) {
   const today = dayjs(formatDateTime(new Date().toISOString()).slice(0, 10));
   const [mode, setMode] = useState('all');
   const [range, setRange] = useState<Range>();
@@ -148,11 +148,11 @@ function CostFilters({ projectId, navigate }: Props) {
         {mode === 'custom' && <><DatePicker.RangePicker aria-label="成本起止日期" value={draft ? [dayjs(draft.date_from), dayjs(draft.date_to)] : null} disabledDate={day => day.isAfter(today, 'day')} onChange={days => setDraft(days?.[0] && days[1] ? { date_from: days[0].format('YYYY-MM-DD'), date_to: days[1].format('YYYY-MM-DD') } : undefined)} /><Button disabled={!draft} onClick={() => apply(draft)}>查询</Button></>}
       </Space>
       <div className="project-cost-actions" role="group" aria-label="经营操作">
-        <div ref={setReportSlot} className="project-cost-report-slot" />
-        <Button icon={<SettingOutlined aria-hidden />} onClick={() => navigate(`/projects/${projectId}/pricing`)}>维护经营参数</Button>
+        {(!memberActions || memberActions.includes("weekly_read")) && <div ref={setReportSlot} className="project-cost-report-slot" />}
+        {!memberActions && <Button icon={<SettingOutlined aria-hidden />} onClick={() => navigate(`/projects/${projectId}/pricing`)}>维护经营参数</Button>}
       </div>
     </div>
-    <CostResults key={`${projectId}:${JSON.stringify(query)}`} projectId={projectId} query={query} navigate={navigate} detailTab={detailTab} onDetailTabChange={setDetailTab} reportSlot={reportSlot} />
+    <CostResults key={`${projectId}:${JSON.stringify(query)}`} projectId={projectId} query={query} navigate={navigate} memberActions={memberActions} detailTab={detailTab} onDetailTabChange={setDetailTab} reportSlot={reportSlot} />
   </section>;
 }
 
@@ -163,7 +163,7 @@ type CostResultsProps = Props & {
   onDetailTabChange: (key: string) => void;
 };
 
-function CostResults({ projectId, query, navigate, detailTab, onDetailTabChange, reportSlot }: CostResultsProps) {
+function CostResults({ projectId, query, navigate, memberActions, detailTab, onDetailTabChange, reportSlot }: CostResultsProps) {
   const [syncOpen, setSyncOpen] = useState(false);
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/projects/{project_id}/cost-profit', { params: { path: { project_id: projectId }, query }, signal })), [projectId, query]), { refreshOnPermissionsChanged: true });
   const data = state.data;
@@ -198,7 +198,9 @@ function CostResults({ projectId, query, navigate, detailTab, onDetailTabChange,
   const visibleIssues = suppressQuality ? data.issues.filter(issue => issue.code !== 'no_records') : data.issues;
   const partialLabelCost = !data.totals.cost?.complete && data.totals.cost?.value != null &&
     visibleIssues.some(issue => issue.code === 'missing:monthly_cost_label' || issue.code === 'missing:monthly_cost_rate');
-  const reportsPath = data.date_from && data.date_to ? reportLink({}, { start: data.date_from, end: data.date_to }, projectId) : null;
+  const reportsPath = data.date_from && data.date_to
+    ? reportLink({}, { start: data.date_from, end: data.date_to }, projectId)
+    : memberActions?.includes("weekly_read") ? `/workbench?tab=reports&project=${projectId}` : null;
   const longPeriod = Boolean(data.date_from && data.date_to && dayjs(data.date_to).diff(dayjs(data.date_from), 'day') > 366);
   const tabs: NonNullable<TabsProps['items']> = [];
   const settlement = data.approved_settlement;
@@ -241,7 +243,7 @@ function CostResults({ projectId, query, navigate, detailTab, onDetailTabChange,
       </section>,
     });
   }
-  if (syncDates && amountAllowed(data, 'value') && metricPermitted(data.totals.value)) {
+  if (!memberActions && syncDates && amountAllowed(data, 'value') && metricPermitted(data.totals.value)) {
     tabs.push({
       key: 'person-value',
       label: '人员产值明细',
@@ -278,7 +280,9 @@ function CostResults({ projectId, query, navigate, detailTab, onDetailTabChange,
         </section>
       <div className="project-cost-totals">{Object.entries(labels).map(([key, label]) => {
         const metric = data.totals[key];
-        const permitted = metricPermitted(metric) && (key !== 'value' || amountAllowed(data, 'value')) && (key !== 'margin' || marginAllowed(data));
+        const permitted = metricPermitted(metric) && (key === 'margin' ? marginAllowed(data)
+          : key === 'cost' ? amountAllowed(data, 'cost')
+          : key === 'profit' ? amountAllowed(data, 'profit') : amountAllowed(data, 'value'));
         const isProfit = key === 'profit' || key === 'margin';
         const formatted = key === 'margin' ? percent(metric?.value) : operatingAmount(metric?.value);
         const deferred = key !== 'cost' && !metric?.complete && metric?.issues.includes('missing:deferred_quote');

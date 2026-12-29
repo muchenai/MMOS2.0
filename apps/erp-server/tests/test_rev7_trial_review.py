@@ -152,10 +152,10 @@ def test_historical_title_repair_defaults_to_preview_and_only_changes_title():
     assert services.reconcile_trial_review_titles(apply=True) == []
 
 
-def test_pmo_cannot_report_another_pms_trial_failure():
-    pmo, _, project, trial = trial_setup()
+def test_pm_cannot_report_trial_failure():
+    _, pm, project, trial = trial_setup()
     response = _record_result(
-        pmo,
+        pm,
         trial,
         result="FAILURE",
         failure_reason_code="CLIENT_CANCELLED",
@@ -167,8 +167,8 @@ def test_pmo_cannot_report_another_pms_trial_failure():
 
 
 def test_failure_reason_is_required_and_save_does_not_clear_previous_material():
-    _, pm, project, trial = trial_setup()
-    response = _record_result(pm, trial, result="FAILURE", failure_reason="  ")
+    pmo, pm, project, trial = trial_setup()
+    response = _record_result(pmo, trial, result="FAILURE", failure_reason="  ")
     assert response.status_code == 422
     trial.refresh_from_db()
     assert trial.result == ""

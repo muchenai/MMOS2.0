@@ -2,7 +2,8 @@
 
 from contextlib import suppress
 
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import URLValidator
 from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
 from django.utils import timezone
@@ -13,6 +14,61 @@ from ..models.project_flow import ProjectStartupLink, ProjectWorkItem
 from .access import visible_projects
 from .settlement_access import operation_rows
 
+MANAGEMENT_PENDING_STATES = {"OPERATING", "PAUSED", "STAGE_DELIVERED"}
+_validate_management_url = URLValidator(schemes=["http", "https"])
+
+
+def valid_management_url(url):
+    if not url:
+        return False
+    try:
+        _validate_management_url(url)
+    except ValidationError:
+        return False
+    return True
+
+
+def management_document(project, link):
+    # Imported projects may already have a valid link without a submission record.
+    if valid_management_url(project.management_document_url):
+        return project.management_document_url
+    if link and valid_management_url(link.url):
+        return link.url
+    return ""
+
+
+def sync_management_work(project):
+    """The caller holds the project lock. Never create a synthetic completion."""
+    if project.flow_revision != 7:
+        return
+    key = f"startup:{project.pk}:MANAGEMENT"
+    link = ProjectStartupLink.objects.filter(project=project, kind="MANAGEMENT").first()
+    url = management_document(project, link)
+    if url:
+        evidence = {"link_id": link.pk} if link and link.url == url else {"source": "project"}
+        ProjectWorkItem.objects.filter(source_key=key, status="OPEN").update(
+            status="DONE", completed_at=timezone.now(), evidence=evidence
+        )
+    elif project.status in MANAGEMENT_PENDING_STATES and project.pm_id:
+        title = "补齐项目管理表"
+        item, created = ProjectWorkItem.objects.get_or_create(
+            source_key=key,
+            defaults={
+                "project": project,
+                "kind": "STARTUP_MANAGEMENT",
+                "assignee_id": project.pm_id,
+                "title": title,
+            },
+        )
+        if (
+            not created
+            and item.status == "OPEN"
+            and (item.assignee_id != project.pm_id or item.title != title)
+        ):
+            item.assignee_id = project.pm_id
+            item.title = title
+            item.save(update_fields=["assignee", "title"])
+
 
 def reconcile_startup_work_items(*, apply=False):
     """Explicit maintenance only: never change project state or submit links."""
@@ -20,25 +76,47 @@ def reconcile_startup_work_items(*, apply=False):
 
     from ..models import Project
 
-    report = {"projects": 0, "missing": 0, "applied": apply}
+    report = {
+        "projects": 0,
+        "missing": 0,
+        "applied": apply,
+        "waiting_open": 0,
+        "started_missing_link": 0,
+        "linked_open": 0,
+        "link_mismatch": 0,
+    }
     with transaction.atomic():
         if apply:
             lock_structure_mutation()
         projects = Project.objects.filter(
-            is_legacy=False, flow_revision=7, status="WAITING_START", pm_id__isnull=False
-        )
+            is_legacy=False,
+            flow_revision=7,
+            status__in=MANAGEMENT_PENDING_STATES | {"WAITING_START"},
+            pm_id__isnull=False,
+        ).order_by("pk")
         if apply:
             projects = projects.select_for_update()
         for project in projects:
             report["projects"] += 1
-            report["missing"] += sum(
-                not ProjectWorkItem.objects.filter(
-                    source_key=f"startup:{project.pk}:{kind}"
-                ).exists()
-                for kind in ("MANAGEMENT",)
+            current = (
+                ProjectWorkItem.objects.filter(source_key=f"startup:{project.pk}:MANAGEMENT")
+                .values_list("status", flat=True)
+                .first()
             )
+            link = ProjectStartupLink.objects.filter(project=project, kind="MANAGEMENT").first()
+            if link and project.management_document_url != link.url:
+                report["link_mismatch"] += 1
+            if current == "OPEN" and project.status == "WAITING_START":
+                report["waiting_open"] += 1
+            if management_document(project, link):
+                report["linked_open"] += current == "OPEN"
+            elif project.status in MANAGEMENT_PENDING_STATES:
+                report["started_missing_link"] += 1
+                report["missing"] += current is None
             if apply:
-                ensure_startup_work_items(project)
+                if project.status == "WAITING_START":
+                    ensure_startup_work_items(project)
+                sync_management_work(project)
     return report
 
 
@@ -62,27 +140,6 @@ def ensure_startup_work_items(project):
             item.completed_at = item.completed_at or now
             item.evidence = evidence
             item.save(update_fields=["assignee", "status", "completed_at", "evidence"])
-    for kind, label in [("MANAGEMENT", "项目管理表")]:
-        link = ProjectStartupLink.objects.filter(project=project, kind=kind).first()
-        complete = bool(link)
-        item, _ = ProjectWorkItem.objects.get_or_create(
-            source_key=f"startup:{project.pk}:{kind}",
-            defaults={
-                "project": project,
-                "kind": f"STARTUP_{kind}",
-                "assignee_id": project.pm_id,
-                "title": "配置产出表" if kind == "OUTPUT" else f"提交{label}链接",
-            },
-        )
-        if complete:
-            if item.status != "DONE" or item.completed_at is None:
-                item.completed_at = timezone.now()
-            item.status = "DONE"
-            item.evidence = {"link_id": link.pk}
-            item.save(update_fields=["status", "completed_at", "evidence"])
-        elif item.status == "OPEN" and item.assignee_id != project.pm_id:
-            item.assignee_id = project.pm_id
-            item.save(update_fields=["assignee"])
 
 
 def pending_startup_rows(actor, *, authorization=None):
@@ -106,17 +163,28 @@ def pending_startup_rows(actor, *, authorization=None):
         audience="PM",
         status="OPEN",
     ).filter(
-        Q(project__status="WAITING_START", kind__in=["STARTUP_MANAGEMENT", "OUTPUT_REPAIR"])
+        Q(project__status="WAITING_START", kind="OUTPUT_REPAIR")
+        | Q(project__status__in=MANAGEMENT_PENDING_STATES, kind="STARTUP_MANAGEMENT")
         | Q(project__status="TRIAL", kind="TRIAL_OUTPUT")
     )
     # Per-project lifecycle and current scope matter when trial/startup work coexist.
     permitted_ids = []
-    for item in rows.select_related("project").prefetch_related("project__role_assignments"):
-        allowed = (
-            _can_submit(actor, item.project, authorization=authorization)
-            if item.kind == "STARTUP_MANAGEMENT"
-            else output_allowed(actor, item.project, write=True, authorization=authorization)
+    rows = rows.annotate(
+        management_url=Subquery(
+            ProjectStartupLink.objects.filter(
+                project_id=OuterRef("project_id"), kind="MANAGEMENT"
+            ).values("url")[:1]
         )
+    )
+    for item in rows.select_related("project").prefetch_related("project__role_assignments"):
+        if item.kind == "STARTUP_MANAGEMENT":
+            if valid_management_url(item.project.management_document_url) or valid_management_url(
+                item.management_url
+            ):
+                continue
+            allowed = _can_submit(actor, item.project, authorization=authorization)
+        else:
+            allowed = output_allowed(actor, item.project, write=True, authorization=authorization)
         if allowed:
             permitted_ids.append(item.pk)
     rows = rows.filter(pk__in=permitted_ids)
@@ -124,9 +192,6 @@ def pending_startup_rows(actor, *, authorization=None):
     from .output_binding import validated_output_configurations
 
     rows = rows.exclude(
-        kind="STARTUP_MANAGEMENT",
-        project_id__in=ProjectStartupLink.objects.filter(kind="MANAGEMENT").values("project_id"),
-    ).exclude(
         kind__in=["OUTPUT_REPAIR", "TRIAL_OUTPUT"],
         project_id__in=validated_output_configurations().values("project_id"),
     )
@@ -327,6 +392,7 @@ def project_work_items(
         ProjectWorkItem.objects.filter(project__in=projects)
         .filter(allowed)
         .exclude(kind__in=["PROJECT_SIGNING", "PROJECT_QUOTATION"])
+        .exclude(kind="STARTUP_MANAGEMENT", status="OPEN", project__status="WAITING_START")
         .select_related("project")
         .annotate(
             handoff_error=Subquery(

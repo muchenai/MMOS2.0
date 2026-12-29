@@ -36,6 +36,7 @@ RoleIds = Annotated[
 class Capabilities(Schema):
     unified_initiation_enabled: bool | None = None
     can_view_member_trials: bool | None = None
+    can_initiate_member_acceptance: bool | None = None
     finance_access: bool = False
     can_view_bank_accounts: bool = False
     finance_fields: dict[str, FinanceFieldAccessMap] = Field(default_factory=dict)
