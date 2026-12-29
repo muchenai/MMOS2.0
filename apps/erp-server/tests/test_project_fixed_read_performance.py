@@ -108,6 +108,8 @@ def fixed_read(settings, request):
 def test_fixed_reads_have_one_authorization_budget(fixed_read, path, request):
     actor, project, quote, _ = fixed_read
     mode = request.node.callspec.params["fixed_read"]
+    if path == "people" and mode == "GRANULAR":
+        progress = grant_operation(project.pm, "annotation.update_project_progress", "self")
     calls = {
         "quote": lambda: services.quotation_detail(actor, quote.pk),
         "context": lambda: services.quotation_context(actor, project.pk),
@@ -169,8 +171,19 @@ def test_fixed_reads_have_one_authorization_budget(fixed_read, path, request):
         assert result["application"]["id"] == project.initiation.pk
     elif path == "people":
         assert result["count"] > 0
+        if mode == "GRANULAR":
+            progress.delete()
+            with pytest.raises(PermissionDenied):
+                project_people_options(actor, project.pk)
     else:
         assert result["project_id"] == project.pk
+
+
+@pytest.mark.parametrize("fixed_read", ["GRANULAR"], indirect=True)
+def test_people_options_deny_owner_with_only_self_basics(fixed_read):
+    actor, project, _, _ = fixed_read
+    with pytest.raises(PermissionDenied):
+        project_people_options(actor, project.pk)
 
 
 @pytest.mark.parametrize("fixed_read", ["GRANULAR"], indirect=True)

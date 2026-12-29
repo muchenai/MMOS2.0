@@ -222,9 +222,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: scratch/test-results/backend-timings.json
-          key: backend-timings-v1-restore-none
+          key: backend-timings-v2-restore-none
           restore-keys: |
-            backend-timings-v1-
+            backend-timings-v2-
 
       - name: Stage restored backend timing history
         if: ${{ !cancelled() && steps.django.outcome == 'success' }}
@@ -238,13 +238,14 @@ jobs:
       # Each worker gets its own test_mmos_*_gwN database cloned from the already-migrated
       # enterprise_erp template (avoiding 16 full Django migration passes across two rounds),
       # its own Redis database and media directory (settings/test.py allows at most 8).
-      # --timings-file orders slowest files first so --dist loadfile avoids long-tail stragglers.
+      # Only the transactional round preserves timing order instead of xdist's test-count sort.
       # Pin the backend config so a restored timings file outside this directory cannot
       # change pytest's root and drop the src and tests import paths.
       # Transactional tests flush data-migration rows, so they run in a second invocation against
       # freshly re-cloned worker databases. Both rounds run once Django checks pass, and either
       # failing fails the job. -rfE prints every failure and error in the summary.
       - name: Run non-transactional backend tests
+        id: non_transactional
         if: ${{ !cancelled() && steps.django.outcome == 'success' }}
         working-directory: apps/erp-server
         run: |
@@ -252,34 +253,44 @@ jobs:
           uv run pytest -c pyproject.toml -n 8 --dist loadfile --reuse-db --db-tests non-transactional --timings-file ../../scratch/test-results/backend-timings-prev.json -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25
 
       - name: Run transactional backend tests
+        id: transactional
         if: ${{ !cancelled() && steps.django.outcome == 'success' }}
         working-directory: apps/erp-server
         run: |
           uv run python ../../scripts/test-backend.py clone-template --workers 8
-          uv run pytest -c pyproject.toml -n 8 --dist loadfile --reuse-db --db-tests transactional --timings-file ../../scratch/test-results/backend-timings-prev.json -rfE --junitxml=../../scratch/test-results/backend-transactional.xml --durations=25
+          uv run pytest -c pyproject.toml -n 8 --dist loadfile --no-loadscope-reorder --reuse-db --db-tests transactional --timings-file ../../scratch/test-results/backend-timings-prev.json -rfE --junitxml=../../scratch/test-results/backend-transactional.xml --durations=25
 
       - name: Summarize backend test timings
+        id: timings
         if: ${{ !cancelled() && steps.django.outcome == 'success' }}
         # Totals and the slowest files and tests go to the step summary, which needs no artifact
         # storage. A summary problem never changes the test results above.
         continue-on-error: true
+        shell: bash
+        env:
+          ROUNDS_PASSED: ${{ steps.non_transactional.outcome == 'success' && steps.transactional.outcome == 'success' }}
         run: |
+          history=()
+          if [[ "$ROUNDS_PASSED" == true ]]; then
+            history=(--json-output scratch/test-results/backend-timings.json --github-output "$GITHUB_OUTPUT")
+          else
+            echo "::warning::Backend tests did not complete successfully. Timing history unchanged."
+          fi
           uv run --no-project python scripts/test-gate.py ci-timings \
             --backend apps/erp-server \
             --report non-transactional=scratch/test-results/backend.xml \
             --report transactional=scratch/test-results/backend-transactional.xml \
-            --json-output scratch/test-results/backend-timings.json \
+            "${history[@]}" \
             --summary-output "$GITHUB_STEP_SUMMARY"
 
       - name: Save backend timing history
-        # Full runs on main keep per-file seconds for later scheduling; readers restore the newest
-        # entry by the backend-timings-v1- key prefix. The file exists only when both rounds parsed.
-        if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && hashFiles('scratch/test-results/backend-timings.json') != '' }}
+        # Staging moved the restored file aside. Publish only a fresh, validated pair on main.
+        if: ${{ success() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.timings.outcome == 'success' && steps.timings.outputs.trusted == 'true' }}
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: scratch/test-results/backend-timings.json
-          key: backend-timings-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: backend-timings-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload backend test timings
         id: backend_timings

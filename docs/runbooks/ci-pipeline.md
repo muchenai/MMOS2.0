@@ -58,9 +58,9 @@ Docker 范围涵盖部署配置、Dockerfile、`.dockerignore`、相关依赖清
 
 ## 查看后端耗时与失败原因
 
-1. 在运行首页的 **Summary → Backend test timings** 查看非事务轮和事务轮的用例数、失败数、错误数、跳过数及墙钟时间。展开各轮榜单可见最慢的 20 个文件和 20 个用例。
-2. 点开 `backend` 的 `Run non-transactional backend tests` 或 `Run transactional backend tests` 查看断言。Django 检查和模板库迁移成功后，两轮分别通过 `scripts/test-backend.py clone-template --workers 8` 从已迁移模板库克隆 8 份独立 worker 测试库，并结合缓存的耗时历史执行 `pytest -n 8 --dist loadfile --reuse-db --timings-file ...`（慢文件优先调度）。第一轮断言失败时，第二轮仍重新克隆干净模板库并收集结果。
+1. 在运行首页的 **Summary → Backend test timings** 查看两轮的用例数、失败数、错误数、收集错误数、跳过数及墙钟时间。文件映射率按本轮已识别的文件数除以该数与未知来源数之和计算。秒数映射率按已归属文件的耗时除以本轮全部用例耗时计算。展开各轮榜单可见最慢的 20 个文件和 20 个用例。
+2. 点开 `backend` 的 `Run non-transactional backend tests` 或 `Run transactional backend tests` 查看断言。Django 检查和模板库迁移成功后，两轮分别通过 `scripts/test-backend.py clone-template --workers 8` 从已迁移模板库克隆 8 份独立 worker 测试库，执行 `pytest -n 8 --dist loadfile --reuse-db --timings-file ...`。非事务轮保留 xdist 按用例数重排的默认行为。仅事务轮用 `--no-loadscope-reorder` 保留耗时顺序，无可用历史时优先调度 `test_permission_conversion.py` 和 `test_person_link_acceptance.py`。第一轮断言失败时，第二轮仍重新克隆干净模板库并收集结果。
 3. JUnit 的用例秒数包含 setup、call 和 teardown。并行 worker 的秒数可以相加用于分配工作量，整次 CI 的耗时按起止时间计算。
-4. 两轮报告均可解析时，生成 `scratch/test-results/backend-timings.json`。main 上的非 PR 运行通过 Actions cache 保存每轮的文件耗时，后续运行在测试前恢复该文件用于慢文件优先排序。JUnit XML 仅在失败时作为 `backend-test-timings` artifact 保存 3 天，避免占满仓库存储配额；每次运行的完整耗时榜单均保留在步骤摘要中。
+4. 两轮 pytest 均成功、报告完整且用例无重叠、文件全部映射并有有效权重时，才生成 `scratch/test-results/backend-timings.json`。旧 `apps.erp-server.` 前缀可用于诊断，但会触发根目录漂移告警并阻止更新。仅 main 的非 PR 运行在确认新文件写入成功后发布 `backend-timings-v2-` 缓存，异常时保留上次有效历史。首次切换缓存前缀时冷启动。JUnit XML 仅在失败时作为 `backend-test-timings` artifact 保存 3 天，每次运行的耗时榜单保留在步骤摘要中。
 
 完整工作流见 [baseline.yml](../../.github/workflows/baseline.yml)，本地隔离运行与分片规划见[后端测试耗时规划](test-gate.md)。
