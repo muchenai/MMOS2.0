@@ -960,6 +960,30 @@ def test_ac08_and_ac09_4a_vs_1a_effective_month_and_project_costs(settings, monk
     assert monthly_cost_labels([p_old.pk], date(2027, 1, 1))[p_old.pk]["label"] == "L0"
     assert monthly_cost_labels([p_old.pk], date(2027, 2, 1))[p_old.pk]["label"] == "L2"
 
+    # 档案的薪资标准已变，生效档位、日价、人员摘要和列表筛选仍按当月计价。
+    with monkeypatch.context() as clock:
+        clock.setattr(timezone, "now", lambda: datetime(2027, 1, 20, tzinfo=UTC))
+        jan_grade = payroll_services.payroll_profile_detail(fin_user, p_old.pk)["cost_grade"]
+        assert jan_grade["standard_label"] == "L2"
+        assert jan_grade["effective_label"] == "L0"
+        assert jan_grade["daily_rate"] == "363.47"
+        summary = payroll_services.payroll_person_profile_summary(fin_user, p_old.pk)["summary"]
+        assert summary["effective_cost_label"] == "L0"
+        matches = payroll_services.list_payroll_profiles(
+            fin_user, search=p_old.employee_no, cost_label="L0"
+        )
+        assert matches["total"] == 1
+        assert matches["items"][0]["effective_cost_label"] == "L0"
+        future = payroll_services.list_payroll_profiles(
+            fin_user, search=p_old.employee_no, cost_label="L2"
+        )
+        assert future["total"] == 0
+    feb_grade = payroll_services.payroll_profile_detail(fin_user, p_old.pk, as_of=date(2027, 2, 1))[
+        "cost_grade"
+    ]
+    assert feb_grade["effective_label"] == "L2"
+    assert feb_grade["daily_rate"] == "457.73"
+
     proj_jan, _ = _make_weekly_report(
         fin_user, org["company"], p_old, code="AC08-JAN", work_date=date(2027, 1, 20), hours=8
     )
@@ -1177,6 +1201,9 @@ def test_ac10_and_ac11_cross_line_transfers_pending_and_explicit_cancel(settings
     assert d2_may["label"] == ""
     assert d2_may["status"] == PersonMonthlyCostLabel.LabelStatus.CANCELLED
     assert d2_may["pending"] is False
+    for day, label in ((date(2027, 4, 20), "L2"), (date(2027, 5, 1), "")):
+        grade = payroll_services.payroll_profile_detail(fin_user, p_d2.pk, as_of=day)["cost_grade"]
+        assert grade["effective_label"] == label
     pend_may = fin_client.get(
         "/api/v1/hr/people", {"cost_label_pending": "true", "cost_month": "2027-05-01"}
     ).json()
@@ -1743,6 +1770,11 @@ def test_ac15_cutover_calibration_preserves_2026_12_and_cleans_2027_01(settings,
         month=date(2026, 12, 1),
         defaults={"source_label": "QA", "manual_label": "", "label_status": "AUTO_STANDARD"},
     )
+    november = payroll_services.payroll_profile_detail(fin_user, p_qc.pk, as_of=date(2026, 11, 30))[
+        "cost_grade"
+    ]
+    assert november["effective_label"] == november["standard_label"]
+    assert november["effective_label"] != "QA"
     dec_proj, _ = _make_weekly_report(
         fin_user, org["company"], p_qc, code="AC15-DEC", work_date=date(2026, 12, 10), hours=8
     )
@@ -1892,6 +1924,13 @@ def test_ac16_manual_override_reason_functional_confirm_and_next_month_auto(
         content_type="application/json",
     )
     assert ok_del.status_code == 200
+    corrected = payroll_services.payroll_profile_detail(
+        fin_user, p_del.pk, as_of=date(2027, 1, 20)
+    )["cost_grade"]
+    assert corrected["standard_label"] == "L0"
+    assert corrected["effective_label"] == "L1"
+    assert corrected["source_mode"] == "MANUAL_OVERRIDE"
+    assert corrected["daily_rate"] == "407.15"
     assert monthly_cost_labels([p_del.pk], date(2027, 1, 1))[p_del.pk]["label"] == "L1"
 
     payroll_services.create_payroll_profile_version(
@@ -2384,7 +2423,7 @@ def test_p1_4_deactivate_expired_or_inactive_409_and_pending_preserves_current_m
     assert r_again.status_code == 409
 
 
-def test_p1_5_mid_month_special_plan_protected_across_f03_f04_f05(settings):
+def test_p1_5_mid_month_special_plan_protected_across_f03_f04_f05(settings, monkeypatch):
     """P1-5: 月中起效特殊方案（2027-02-10..2027-02-28）在 F03/F04/F05 中按月区间重叠受保护。"""
     fin_user, _, fin_client = _make_finance_actor(settings, "p15")
     org = _setup_org_and_mappings("p15")
@@ -2415,6 +2454,17 @@ def test_p1_5_mid_month_special_plan_protected_across_f03_f04_f05(settings):
         note="月中起效",
     )
     assert monthly_cost_labels([emp.pk], date(2027, 2, 1))[emp.pk]["label"] == "月中特训-P15"
+
+    # 按整月计价，2 月 5 日查询也应与 2 月项目一致。
+    with monkeypatch.context() as clock:
+        clock.setattr(timezone, "now", lambda: datetime(2027, 2, 5, tzinfo=UTC))
+        grade = payroll_services.payroll_profile_detail(fin_user, emp.pk)["cost_grade"]
+        assert grade["effective_label"] == "月中特训-P15"
+        assert grade["daily_rate"] == "250.00"
+        assert grade["source_mode"] == "SPECIAL_PLAN"
+        special = payroll_services.list_payroll_profiles(fin_user, cost_label="月中特训-P15")
+        assert special["items"][0]["person_id"] == emp.pk
+        assert special["items"][0]["cost_source_mode"] == "SPECIAL_PLAN"
 
     # 1. F03 规则重评（target_month=2027-02）识别并保护月中特训方案
     prev = fin_client.post(
@@ -2462,6 +2512,30 @@ def test_p1_5_mid_month_special_plan_protected_across_f03_f04_f05(settings):
     )
     assert monthly_cost_labels([emp.pk], date(2027, 2, 1))[emp.pk]["label"] == "月中特训-P15"
     assert monthly_cost_labels([emp.pk], date(2027, 3, 1))[emp.pk]["label"] == "PA"
+
+    # 人工纠错已替换月记录，原特殊方案不能再覆盖档案查询结果。
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 2, 15, tzinfo=UTC))
+    _, _, pmo_client = _make_pmo_actor(settings, "p15correct")
+    current = monthly_cost_labels([emp.pk], date(2027, 2, 1))[emp.pk]
+    correction = pmo_client.put(
+        f"/api/v1/hr/people/{emp.pk}/monthly-cost-label",
+        {
+            "month": "2027-02-01",
+            "label": "L1",
+            "expected_version": current["version"],
+            "reason": "核对后按常规档位计价",
+        },
+        content_type="application/json",
+    )
+    assert correction.status_code == 200
+    corrected = payroll_services.payroll_profile_detail(fin_user, emp.pk)["cost_grade"]
+    assert corrected["effective_label"] == "L1"
+    assert corrected["source_mode"] == "MANUAL_OVERRIDE"
+    assert corrected["special_plan_id"] is None
+    assert corrected["daily_rate"] == "407.15"
+    assert payroll_services.list_payroll_profiles(fin_user, cost_label="月中特训-P15")["total"] == 0
+    matching = payroll_services.list_payroll_profiles(fin_user, cost_label="L1")
+    assert matching["items"][0]["cost_source_mode"] == "MANUAL_OVERRIDE"
 
 
 def test_p1_6_and_p2_guards_conflict_sanitized_reason_manual_and_mapping_order(settings):

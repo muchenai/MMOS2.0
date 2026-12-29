@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Case, CharField, Exists, F, OuterRef, Q, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -180,20 +180,19 @@ def _month_end(month: date) -> date:
     return first.replace(day=calendar.monthrange(first.year, first.month)[1])
 
 
+def active_special_cost_plans_on(person_id: int | OuterRef, day: date):
+    return PayrollSpecialCostPlan.objects.filter(
+        person_id=person_id,
+        is_active=True,
+        effective_from__lte=day,
+        effective_to__gte=day,
+    ).order_by("-effective_from", "-pk")
+
+
 def active_special_cost_plan(
     person_id: int, *, as_of: date | None = None
 ) -> PayrollSpecialCostPlan | None:
-    day = as_of or _today_beijing()
-    return (
-        PayrollSpecialCostPlan.objects.filter(
-            person_id=person_id,
-            is_active=True,
-            effective_from__lte=day,
-            effective_to__gte=day,
-        )
-        .order_by("-effective_from", "-pk")
-        .first()
-    )
+    return active_special_cost_plans_on(person_id, as_of or _today_beijing()).first()
 
 
 def active_special_cost_plan_for_month(
@@ -431,6 +430,36 @@ def resolve_standard_cost_label(person: Person, version: PayrollProfileVersion) 
     return ev.standard_label
 
 
+def profile_monthly_cost_grades(person_id: int | OuterRef, day: date):
+    """档案详情和列表按项目计价月取最近一条记录，取消行显式截断继承。"""
+    status = PersonMonthlyCostLabel.LabelStatus
+    return (
+        PersonMonthlyCostLabel.objects.filter(person_id=person_id, month__lte=day.replace(day=1))
+        .order_by("-month")
+        .annotate(
+            applied_label=Case(
+                When(label_status=status.CANCELLED, then=Value("")),
+                When(manual_label="", then=F("source_label")),
+                default=F("manual_label"),
+                output_field=CharField(),
+            ),
+            grade_source=Case(
+                When(label_status="", then=Value(None)),
+                When(
+                    label_status=status.SPECIAL_PLAN,
+                    then=Value(PayrollCostGradeLog.SourceMode.SPECIAL_PLAN),
+                ),
+                When(
+                    label_status=status.MANUAL,
+                    then=Value(PayrollCostGradeLog.SourceMode.MANUAL_OVERRIDE),
+                ),
+                default=Value(PayrollCostGradeLog.SourceMode.AUTO_STANDARD),
+                output_field=CharField(),
+            ),
+        )
+    )
+
+
 def effective_cost_grade_for_person(
     person_id: int, *, as_of: date | None = None, profile: PayrollPersonProfile | None = None
 ) -> dict:
@@ -445,7 +474,20 @@ def effective_cost_grade_for_person(
     if profile is None:
         profile = PayrollPersonProfile.objects.filter(person_id=person_id).first()
 
-    special = active_special_cost_plan(person_id, as_of=day)
+    # F06 按月生效。0086 以前没有状态和方案快照，旧标签与当日方案一致才补取日价。
+    monthly = profile_monthly_cost_grades(person_id, day).first()
+    special = None
+    if monthly is None or not monthly.label_status:
+        special = active_special_cost_plan(person_id, as_of=day)
+        if monthly and special and monthly.applied_label != special.label:
+            special = None
+    elif (
+        monthly.special_plan_id
+        and monthly.grade_source == PayrollCostGradeLog.SourceMode.SPECIAL_PLAN
+    ):
+        special = PayrollSpecialCostPlan.objects.filter(
+            pk=monthly.special_plan_id, person_id=person_id
+        ).first()
     if person is not None:
         assignment = _resolve_assignment_at(person, day)
         version = _resolve_effective_salary_version(person_id, day)
@@ -459,9 +501,8 @@ def effective_cost_grade_for_person(
         )
         if ev.location_conflict:
             standard_label = profile.current_cost_label if profile else ""
-            if not standard_label:
-                prior = monthly_cost_labels([person_id], month).get(person_id)
-                standard_label = prior["label"] if prior else ""
+            if not standard_label and monthly is not None:
+                standard_label = monthly.applied_label
         else:
             standard_label = ev.standard_label
         in_delivery = ev.in_delivery_scope
@@ -471,34 +512,31 @@ def effective_cost_grade_for_person(
         in_delivery = True
         specialist_m = False
 
-    if special is not None:
-        rate_str = (
-            format(special.daily_rate, ".2f")
-            if special.daily_rate is not None
-            else _lookup_standard_rate_str(month, special.label)
-        )
-        return {
-            "effective_label": special.label,
-            "standard_label": standard_label,
-            "source_mode": PayrollCostGradeLog.SourceMode.SPECIAL_PLAN,
-            "special_plan_id": special.pk,
-            "special_plan_name": special.plan_name,
-            "special_effective_from": special.effective_from.isoformat(),
-            "special_effective_to": special.effective_to.isoformat(),
-            "daily_rate": rate_str,
-            "in_delivery_scope": in_delivery,
-            "specialist_m_nonzero": specialist_m,
-        }
-
+    if monthly is not None and monthly.grade_source is not None:
+        effective_label = monthly.applied_label
+        source_mode = monthly.grade_source
+        daily_rate = monthly.special_daily_rate
+    elif special is not None:
+        effective_label = special.label
+        source_mode = PayrollCostGradeLog.SourceMode.SPECIAL_PLAN
+        daily_rate = special.daily_rate
+    else:
+        effective_label = monthly.applied_label if monthly else standard_label
+        source_mode = PayrollCostGradeLog.SourceMode.AUTO_STANDARD
+        daily_rate = None
     return {
-        "effective_label": standard_label,
+        "effective_label": effective_label,
         "standard_label": standard_label,
-        "source_mode": PayrollCostGradeLog.SourceMode.AUTO_STANDARD,
-        "special_plan_id": None,
-        "special_plan_name": None,
-        "special_effective_from": None,
-        "special_effective_to": None,
-        "daily_rate": _lookup_standard_rate_str(month, standard_label),
+        "source_mode": source_mode,
+        "special_plan_id": special.pk if special else None,
+        "special_plan_name": special.plan_name if special else None,
+        "special_effective_from": special.effective_from.isoformat() if special else None,
+        "special_effective_to": special.effective_to.isoformat() if special else None,
+        "daily_rate": (
+            format(daily_rate, ".2f")
+            if daily_rate is not None
+            else _lookup_standard_rate_str(month, effective_label)
+        ),
         "in_delivery_scope": in_delivery,
         "specialist_m_nonzero": specialist_m,
     }
