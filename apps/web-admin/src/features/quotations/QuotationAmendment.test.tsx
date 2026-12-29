@@ -187,3 +187,38 @@ it("history target changes invalidate preview without losing selection on server
   await impact();
   expect(post).toHaveBeenLastCalledWith(expect.stringContaining("preview"), expect.objectContaining({ body: expect.objectContaining({ history: [{ batch_id: 1, target_amount: "70" }] }) }));
 });
+it.each([
+  ["800.000000", "800.00", "800", "900.000000", "900.00"],
+  ["0.012500", "0.0125", "0.0125", "12.500000", "12.50"],
+  ["12.5", "12.50", "12.5", "3.123456", "3.123456"],
+])("formats amendment header, initial input, and preview comparison unit_price (%s -> %s)", async (rawUnitPrice, expectedPrice, expectedInput, rawNextPrice, expectedNextPrice) => {
+  context = { ...context, quotation: { ...quote, unit_price: rawUnitPrice } };
+  post.mockImplementation(async (path: string) => ok(path.endsWith("preview")
+    ? { fingerprint: "fresh-facts", before: { unit_price: rawUnitPrice }, after: { unit_price: rawNextPrice }, history: [] }
+    : { id: 8, status: "SUBMITTED" }));
+  mount();
+  expect(await screen.findByText(`TEST-012 · 单价 ${expectedPrice} CNY`)).toBeVisible();
+  if (rawUnitPrice !== expectedPrice) {
+    expect(screen.queryByText(`TEST-012 · 单价 ${rawUnitPrice} CNY`)).not.toBeInTheDocument();
+  }
+  expect(screen.getByLabelText("拟修改单价")).toHaveValue(expectedInput);
+  fireEvent.change(screen.getByLabelText("修改原因"), { target: { value: "调整单价精度核对" } });
+  await impact();
+  const table = screen.getByRole("table", { name: "报价修改前后对比" });
+  const priceRow = table.querySelectorAll('[role="row"]')[2];
+  const cells = priceRow.querySelectorAll('[role="cell"]');
+  expect(cells[0]).toHaveTextContent(`修改前${expectedPrice}`);
+  expect(cells[1]).toHaveTextContent(`拟修改后${expectedNextPrice}`);
+  expect(cells[0].textContent).toBe(`修改前${expectedPrice}`);
+  expect(cells[1].textContent).toBe(`拟修改后${expectedNextPrice}`);
+});
+it("formats unit_price without trailing zeros on the amendment record review page", async () => {
+  const row = { id: 8, project_id: 12, quote_id: 21, version: 1, base_version: 7, actor_id: 2, reviewer_id: null, created_at: "2026-10-15T00:00:00Z", decided_at: null, status: "APPLIED", before: { unit_price: "800.000000" }, after: { unit_price: "850.500000" }, history: [], reason: "单价调优", review_reason: "", capabilities: caps };
+  get.mockResolvedValue(ok(row));
+  render(<AppProviders><QuotationPage path="/quotations/12/amendments/8" navigate={navigate} /></AppProviders>);
+  const table = await screen.findByRole("table", { name: "报价修改前后对比" });
+  expect(table).toHaveTextContent("800.00");
+  expect(table).toHaveTextContent("850.50");
+  expect(table).not.toHaveTextContent("800.000000");
+  expect(table).not.toHaveTextContent("850.500000");
+});
