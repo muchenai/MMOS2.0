@@ -158,7 +158,10 @@ def _queue_pending_direct_launches(now):
 
 @transaction.atomic
 def queue_direct_contract_followups():
-    from ..services import queue_word_pdf_contract_followups, request_direct_onboarding_contract
+    from ..services import (
+        queue_word_pdf_contract_followups,
+        request_direct_onboarding_contract,
+    )
 
     word_pdf_queued = queue_word_pdf_contract_followups()
     if not settings.FADADA_ONBOARDING_PROVIDER_FACTORY:

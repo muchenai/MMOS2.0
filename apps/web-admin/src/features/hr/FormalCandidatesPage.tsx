@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyOutlined } from "@ant-design/icons";
 import { EntityListPage } from "@mmos/ui";
-import { Alert, Button, Collapse, DatePicker, Descriptions, Empty, Form, Input, message, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, Badge, Button, Collapse, DatePicker, Descriptions, Empty, Form, Input, message, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ResourceState } from "../projects/ResourceState";
@@ -12,6 +12,7 @@ import { CandidateTrainingPanel } from "./LocalCandidateTraining";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 import { TrainingScopeDialog } from "./TrainingScopeDialog";
 import { hrApi, type CandidateQuery } from "./api";
+import { projectTrainingApi } from "./projectTrainingApi";
 import {
   candidateIssue,
   candidateTrainingPhase,
@@ -226,6 +227,36 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
   const [detailId, setDetailId] = useState<number>();
   const [detailOpen, setDetailOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [pendingCheckoutCount, setPendingCheckoutCount] = useState(0);
+  const pendingCheckoutAbortRef = useRef<AbortController | null>(null);
+
+  const refreshPendingCheckouts = useCallback(() => {
+    pendingCheckoutAbortRef.current?.abort();
+    const controller = new AbortController();
+    pendingCheckoutAbortRef.current = controller;
+    void projectTrainingApi
+      .checkouts({ match_state: "pending", page: 1, page_size: 1 }, controller.signal, false)
+      .then((data) => {
+        if (!controller.signal.aborted && typeof data?.total === "number") {
+          setPendingCheckoutCount(data.total);
+        }
+      })
+      .catch(() => {
+        // 无权限或请求失败静默忽略，绝不阻塞页面
+      });
+  }, []);
+
+  useEffect(() => {
+    refreshPendingCheckouts();
+    return () => {
+      pendingCheckoutAbortRef.current?.abort();
+    };
+  }, [refreshPendingCheckouts]);
+
+  const openCheckoutsFromDialog = useCallback(() => {
+    setDetailOpen(false);
+    setPageState(prev => ({ ...prev, tab: "checkouts" }));
+  }, [setPageState]);
   const load = useCallback((signal: AbortSignal) => hrApi.candidatePage(query, signal), [query]);
   const records = useResource(load, {
     refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true,
@@ -305,8 +336,20 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
         {canUseSync && <Button onClick={() => setSyncOpen(true)}>从飞书同步</Button>}
       </Space>}
       items={[
-        { key: "candidates", label: "候选人" }, { key: "arrivals", label: "应到名单" },
-        { key: "unsigned", label: "未签退跟进" }, { key: "checkouts", label: "已签退人员" },
+        { key: "candidates", label: "候选人" },
+        { key: "arrivals", label: "应到名单" },
+        { key: "unsigned", label: "未签退跟进" },
+        {
+          key: "checkouts",
+          label: (
+            <Space size={6} align="center">
+              <span>签退记录与核对</span>
+              {pendingCheckoutCount > 0 && (
+                <Badge count={pendingCheckoutCount} size="small" color="#fa8c16" />
+              )}
+            </Space>
+          ),
+        },
       ]}
     />
     {tab === "candidates" && <>
@@ -425,17 +468,25 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       <CandidateCheckouts
         page={checkoutsPage}
         onPageChange={nextPage => setPageState(prev => ({ ...prev, checkoutsPage: nextPage }))}
+        onResolved={refreshPendingCheckouts}
         navigate={navigate}
       />
     )}
     {detailId !== undefined && <CandidateDialog key={detailId} id={detailId} open={detailOpen}
-      onClose={() => setDetailOpen(false)} afterClose={returnToRow} refresh={records.reload} navigate={navigate} />}
+      onClose={() => setDetailOpen(false)} afterClose={returnToRow} refresh={records.reload}
+      onOpenCheckouts={openCheckoutsFromDialog} navigate={navigate} />}
     {syncOpen && canUseSync && <CandidateSyncDialog permissions={syncPermissions} close={() => setSyncOpen(false)} refreshCandidates={records.reload} />}
   </EntityListPage>;
 }
 
-function CandidateDialog({ id, open, onClose, afterClose, refresh, navigate }: {
-  id: number; open: boolean; onClose: () => void; afterClose: () => void; refresh: () => void; navigate?: (path: string) => void;
+function CandidateDialog({ id, open, onClose, afterClose, refresh, onOpenCheckouts, navigate }: {
+  id: number;
+  open: boolean;
+  onClose: () => void;
+  afterClose: () => void;
+  refresh: () => void;
+  onOpenCheckouts?: () => void;
+  navigate?: (path: string) => void;
 }) {
   const [trainingBusy, setTrainingBusy] = useState(false);
   const [assignScope, setAssignScope] = useState(false);
@@ -533,7 +584,7 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh, navigate }: {
         />
       )}
       <CandidateTrainingPanel row={candidate} busy={trainingBusy} setBusy={setTrainingBusy}
-        loading={mutation.pending} saved={saved} navigate={navigate} />
+        loading={mutation.pending} saved={saved} onOpenCheckouts={onOpenCheckouts} navigate={navigate} />
       <Descriptions size="small" column={2} items={[
         { key: "employee", label: "当前员工编号", children: candidate.employee_no ?? "待核验或发号" },
         { key: "effective", label: "当前第一天状态", children: candidate.first_day_status || "待确定" },

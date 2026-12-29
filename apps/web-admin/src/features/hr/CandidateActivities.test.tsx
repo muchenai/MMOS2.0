@@ -145,7 +145,11 @@ it("distinguishes same-name candidates by recruitment number and submits the sel
     ],
     total: 3,
   });
-  renderWithProviders(<CandidateCheckouts navigate={vi.fn()} />);
+  const onResolved = vi.fn();
+  renderWithProviders(<CandidateCheckouts onResolved={onResolved} navigate={vi.fn()} />);
+  expect(
+    screen.getByText(/新人到岗当天扫码且姓名、手机号与招聘登记一致会自动关联/),
+  ).toBeVisible();
   const buttons = await screen.findAllByRole("button", { name: /^核\s*对$/ });
   fireEvent.click(buttons[0]);
   const dialog = within(await screen.findByRole("dialog"));
@@ -161,6 +165,7 @@ it("distinguishes same-name candidates by recruitment number and submits the sel
   await waitFor(() => expect(api.resolve).toHaveBeenCalledExactlyOnceWith("chk-2", {
     candidate_id: 12, reason: "已核对 REC-012", expected_version: 1,
   }));
+  await waitFor(() => expect(onResolved).toHaveBeenCalledOnce());
 });
 
 it("resets page to 1 when filtering CandidateCheckouts and supports reset", async () => {
