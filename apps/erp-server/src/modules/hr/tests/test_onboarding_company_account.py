@@ -283,12 +283,10 @@ def test_api_permissions_and_worker_recheck(account_case, settings, client):
     session["iam_auth_version"] = actor.auth_version
     session.save()
     url = f"/api/v1/hr/onboarding-cases/{row.pk}/company-account"
-    grant_operation(operator, "hr.view_onboarding_cases")
     grant_operation(operator, "hr.manage_onboarding_cases")
-    assert client.post(url).status_code == 403
     grant_operation(operator, "hr.provision_onboarding_accounts")
-    assert client.post(url).status_code == 404
-    grant_operation(operator, "hr.manage_onboarding_candidate_scope")
+    assert client.post(url).status_code == 403
+    grant_operation(operator, "hr.view_onboarding_cases")
     job.state = "review"
     job.save()
     result = client.post(url)

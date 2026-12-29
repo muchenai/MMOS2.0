@@ -369,3 +369,21 @@ it("protects dirty form on cancel/close and disables currently assigned HR when 
   const currentOpt = await screen.findByText("招聘HR（当前对接）", { selector: ".ant-select-item-option-content" });
   expect(currentOpt.closest(".ant-select-item-option")).toHaveClass("ant-select-item-option-disabled");
 });
+
+it("renders company-wide recruitment rows read-only when all write capabilities are false", async () => {
+  const readonlyCaps = { can_submit: false, can_review: false, can_assign: false, can_reassign: false, can_resubmit: false, can_retry: false };
+  list.mockResolvedValue({
+    items: [
+      { ...record, id: 101, applicant_name: "李经理", department_name: "交付部", ownership_name: "项目一", capabilities: readonlyCaps },
+      { ...record, id: 102, applicant_name: "王主管", department_name: "研发部", ownership_name: "项目二", capabilities: readonlyCaps },
+    ],
+    total: 2,
+  });
+  options.mockResolvedValue({ hr_people: [], capabilities: readonlyCaps });
+  render(<AppProviders><RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("项目一")).toBeInTheDocument();
+  expect(screen.getByText("项目二")).toBeInTheDocument();
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "招聘提报" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /批量分配HR/ })).not.toBeInTheDocument();
+});

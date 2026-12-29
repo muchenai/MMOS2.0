@@ -892,3 +892,32 @@ it("renders flat material filter options without group headers and still filters
     expect.any(AbortSignal),
   ));
 });
+
+it("lists all pending onboarding rows read-only when an HR specialist only has view permission", async () => {
+  const rows: LocalOnboardingRow[] = [
+    {
+      id: 201, recruitment_number: "HR005-1", person_name: "项目待入职", employee_no: "MCE00000201",
+      project: "跨项目甲", training_passed_date: "2026-11-12", hiring_confirmed: false, registration_completed: false,
+      account: { status: "pending" }, contract_status: "unsigned",
+      contract_launch: { status: "pending", task_id: null, missing: [] }, registration_blockers: [],
+      recruitment_link_verified: true, training_account_followup_required: false,
+      can_manage: false, can_prepare: false, can_simulate: false, can_request_account: false, can_request_exit: false,
+    },
+    {
+      id: 202, recruitment_number: "HR005-2", person_name: "部门待入职", employee_no: "MCE00000202",
+      project: null, department: "交付一部", training_passed_date: "2026-11-13", hiring_confirmed: true, registration_completed: false,
+      account: { status: "pending" }, contract_status: "unsigned",
+      contract_launch: { status: "pending", task_id: null, missing: [] }, registration_blockers: [],
+      recruitment_link_verified: true, training_account_followup_required: false,
+      can_manage: false, can_prepare: false, can_simulate: false, can_request_account: false, can_request_exit: false,
+    },
+  ];
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf(rows));
+  render(<AppProviders><LocalOnboardingPage /></AppProviders>);
+  const table = within(await screen.findByRole("region", { name: "入职清单表格区" }));
+  expect(await table.findByText("项目待入职")).toBeInTheDocument();
+  expect(table.getByText("部门待入职")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /新增候选人/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /修改培训归属/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /办理企业/ })).not.toBeInTheDocument();
+});

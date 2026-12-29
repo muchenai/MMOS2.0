@@ -1285,3 +1285,245 @@ def test_recruitment_search_supports_hash_id_and_pending_waiting_delivery_filter
         assert waiting_req["id"] in ids
         assert pending_req["id"] in ids
         assert done_req["id"] not in ids
+
+
+@pytest.mark.django_db
+def test_perm_hrd_008_all_scope_viewer_reads_all_requests_without_manager_position(settings):
+    from django.test import Client
+
+    from granular_helpers import (
+        activate_granular_permissions,
+        attach_company_fixture,
+        create_ready_actor,
+        grant_operation,
+    )
+    from modules.hr.use_cases import recruitment_requests as domain
+    from modules.iam.models import FeishuIdentity
+    from modules.organization.models import Organization, Position
+
+    activate_granular_permissions()
+    hr_director, hr_director_person = create_ready_actor(settings, suffix="hrd008-director")
+    applicant_a, person_a = create_ready_actor(settings, suffix="hrd008-a")
+    applicant_b, person_b = create_ready_actor(settings, suffix="hrd008-b")
+    for index, (_, person) in enumerate(
+        (
+            (hr_director, hr_director_person),
+            (applicant_a, person_a),
+            (applicant_b, person_b),
+        )
+    ):
+        Organization.objects.filter(pk=person.organization_id).update(
+            organization_name=f"提报部门{index}"
+        )
+        attach_company_fixture(person)
+        person.employment_status = "EMPLOYED"
+        person.save(update_fields=["employment_status"])
+        Position.objects.filter(pk=person.position_id).update(
+            department_id=person.organization_id, validity_mode="ALWAYS_ENABLED"
+        )
+
+    # HR Director explicitly does NOT hold the recruitment manager position.
+    settings.RECRUITMENT_MANAGER_POSITION_ID = person_b.position_id
+    settings.RECRUITMENT_WORK_LOCATIONS = [{"id": 1, "name": "线上"}]
+    assert not domain.recruitment_manager_eligible(hr_director)
+
+    grant_operation(hr_director_person, "hr.view_recruitment_requests", "all")
+    grant_operation(person_a, "hr.view_recruitment_requests", "self")
+
+    created_rows = []
+    for index, (user, person) in enumerate(((applicant_a, person_a), (applicant_b, person_b))):
+        form = RecruitmentForm(
+            **{
+                **form_values(),
+                "department_id": person.organization_id,
+                "ownership_id": person.organization_id,
+                "position_id": person.position_id,
+                "deadline": timezone.localdate() + timedelta(days=7),
+            }
+        ).model_dump(mode="json")
+        created_rows.append(
+            RecruitmentRequest.objects.create(
+                applicant=user,
+                applicant_person=person,
+                department_id=person.organization_id,
+                position_id=person.position_id,
+                ownership_type="DEPARTMENT",
+                ownership_id=person.organization_id,
+                headcount=2,
+                deadline=form["deadline"],
+                idempotency_key=f"hrd008-{index}",
+                request_hash=domain._hash({"source": "RECRUITMENT", "form": form}),
+                snapshot={"form": form, "position": {"name": f"岗位{index}"}},
+                submitted_at=timezone.now(),
+                latest_submitted_at=timezone.now(),
+            )
+        )
+    req_a, req_b = created_rows
+    RecruitmentDelivery.objects.create(
+        request=req_a, version=1, assignment_version=0, operation="CREATE", status="FAILED"
+    )
+
+    client = Client()
+
+    def authenticate(actor):
+        client.force_login(actor)
+        session = client.session
+        session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
+        session["iam_auth_version"] = actor.auth_version
+        session.save()
+
+    # 1. HR Director with all-scope read (no manager position) reads all company requests read-only.
+    authenticate(hr_director)
+    caps = client.get("/api/v1/annotation-projects/capabilities")
+    assert caps.status_code == 200, caps.content
+    ops = caps.json()["operations"]
+    assert ops["hr.view_recruitment_requests"] is True
+    assert ops["hr.submit_recruitment_request"] is False
+    assert ops["hr.review_recruitment_request"] is False
+    assert ops["hr.assign_recruitment_request"] is False
+    assert ops["hr.retry_recruitment_request"] is False
+
+    base = "/api/v1/hr/recruitment-requests"
+    page = client.get(base)
+    assert page.status_code == 200, page.content
+    assert page.json()["total"] == 2
+    assert {item["id"] for item in page.json()["items"]} == {req_a.pk, req_b.pk}
+    for item in page.json()["items"]:
+        assert item["capabilities"] == {
+            "can_submit": False,
+            "can_review": False,
+            "can_assign": False,
+            "can_reassign": False,
+            "can_resubmit": False,
+            "can_retry": False,
+        }
+
+    for row in created_rows:
+        detail = client.get(f"{base}/{row.pk}")
+        assert detail.status_code == 200, detail.content
+        assert detail.json()["id"] == row.pk
+        assert all(not allowed for allowed in detail.json()["capabilities"].values())
+
+    options = client.get(f"{base}/options")
+    assert options.status_code == 200, options.content
+    assert options.json()["hr_people"] == []
+    assert all(not allowed for allowed in options.json()["capabilities"].values())
+
+    # Write endpoints remain strictly forbidden for read-only HR Director.
+    submit_form = RecruitmentForm(
+        **{
+            **form_values(),
+            "department_id": hr_director_person.organization_id,
+            "ownership_id": hr_director_person.organization_id,
+            "position_id": hr_director_person.position_id,
+            "deadline": timezone.localdate() + timedelta(days=7),
+        }
+    ).model_dump(mode="json")
+    assert (
+        client.post(
+            base,
+            {"idempotency_key": "hrd008-readonly-submit", "form": submit_form},
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"{base}/{req_a.pk}/review",
+            {"version": 1, "decision": "APPROVED", "idempotency_key": "hrd008-review"},
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"{base}/assign",
+            {
+                "idempotency_key": "hrd008-assign",
+                "hr_person_id": person_b.pk,
+                "items": [{"id": req_a.pk, "version": 1}],
+            },
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"{base}/{req_a.pk}/reassign",
+            {
+                "version": 1,
+                "assignment_version": 0,
+                "hr_person_id": person_b.pk,
+                "idempotency_key": "hrd008-reassign",
+            },
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"{base}/{req_a.pk}/resubmit",
+            {
+                "version": 1,
+                "idempotency_key": "hrd008-resubmit",
+                "form": submit_form,
+            },
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert client.post(f"{base}/{req_a.pk}/retry").status_code == 403
+
+    # 2. Even if granted review/assign operations without manager position, manager-only
+    # writes and PENDING approval queue remain strictly blocked.
+    for op in (
+        "hr.review_recruitment_request",
+        "hr.assign_recruitment_request",
+    ):
+        grant_operation(hr_director_person, op, "all")
+    assert (
+        client.post(
+            f"{base}/{req_a.pk}/review",
+            {"version": 1, "decision": "APPROVED", "idempotency_key": "hrd008-review-2"},
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"{base}/assign",
+            {
+                "idempotency_key": "hrd008-assign-2",
+                "hr_person_id": person_b.pk,
+                "items": [{"id": req_a.pk, "version": 1}],
+            },
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"{base}/{req_a.pk}/reassign",
+            {
+                "version": 1,
+                "assignment_version": 0,
+                "hr_person_id": person_b.pk,
+                "idempotency_key": "hrd008-reassign-2",
+            },
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert list(domain.recruitment_task_scope(hr_director, tab="PENDING")) == []
+    assert set(
+        domain.recruitment_task_scope(hr_director, tab="ALL").values_list("pk", flat=True)
+    ) == {req_a.pk, req_b.pk}
+
+    # 3. Non-all (self) viewer still sees only their own request and gets 404 for others.
+    authenticate(applicant_a)
+    self_page = client.get(base)
+    assert self_page.status_code == 200, self_page.content
+    assert self_page.json()["total"] == 1
+    assert [item["id"] for item in self_page.json()["items"]] == [req_a.pk]
+    assert client.get(f"{base}/{req_a.pk}").status_code == 200
+    assert client.get(f"{base}/{req_b.pk}").status_code == 404

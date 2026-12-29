@@ -381,10 +381,9 @@ def test_granular_hr_can_open_original_person_and_unprivileged_requests_are_reje
     for code in (
         "hr.view_people",
         "hr.view_onboarding_cases",
-        "hr.manage_onboarding_candidate_scope",
     ):
         grant_operation(operator, code)
-    for code in ("hr.view_people", "hr.view_onboarding_cases", "hr.create_person"):
+    for code in ("hr.view_people", "hr.create_person"):
         grant_operation(outsider_person, code)
 
     def use_actor(user):
@@ -400,7 +399,7 @@ def test_granular_hr_can_open_original_person_and_unprivileged_requests_are_reje
     body = {"expected_version": row.updated_at.isoformat()}
     assert client.post(url, body, content_type="application/json").status_code == 401
     use_actor(outsider)
-    assert client.post(url, body, content_type="application/json").status_code == 404
+    assert client.post(url, body, content_type="application/json").status_code == 403
     use_actor(hr)
     assert client.post(url, body, content_type="application/json").status_code == 403
     grant_operation(operator, "hr.create_person")

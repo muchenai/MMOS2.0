@@ -8,7 +8,7 @@ from modules.iam import services as iam
 from modules.payroll import services as payroll
 
 from ..models import PendingOnboarding
-from .onboarding_access import permits_onboarding_action
+from .onboarding_access import has_global_onboarding_case_scope, permits_onboarding_action
 
 
 def subsidy_fact(details):
@@ -165,7 +165,7 @@ def subsidy_projections(actor, candidates):
             else None,
             "can_retry": status in {"failed", "not_generated"}
             and (
-                permits_onboarding_action(actor, "hr.manage_candidate_training_scope")
+                has_global_onboarding_case_scope(actor)
                 and permits_onboarding_action(actor, "hr.change_pendingonboarding")
                 and permits_onboarding_action(actor, "hr.view_pendingonboarding")
                 if basis == "confirmed_exit"

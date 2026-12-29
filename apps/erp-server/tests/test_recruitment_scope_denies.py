@@ -100,11 +100,11 @@ def test_read_scope_http_and_task_projection_agree(context, settings, manager, s
     grant_operation(person, "hr.review_recruitment_request", "all")
     expected = (
         {r.pk for r in rows}
-        if scope == "all" and manager
+        if scope == "all"
         else {rows[0].pk}
-        if scope in {"self", "all"}
+        if scope == "self"
         else {rows[1].pk}
-        if scope == "all_except_self" and manager
+        if scope == "all_except_self"
         else set()
     )
     if scope == "all_except_self":

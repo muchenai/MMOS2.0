@@ -569,21 +569,32 @@ def test_formal_preparation_checks_permission_valid_options_and_current_version(
         session.save()
 
     authenticate(reviewer)
+    observer_rows = client.get("/api/v1/hr/onboarding-samples")
+    assert observer_rows.status_code == 200, observer_rows.content
+    assert [item["id"] for item in observer_rows.json()] == [case.pk]
+    assert observer_rows.json()[0]["can_prepare"] is False
     assert client.get(url).status_code == 403
     assert client.get(f"{url}/options", {"kind": "departments"}).status_code == 403
     grant_operation(observer, "hr.manage_onboarding_cases")
-    assert client.get(url).status_code == 404
+    assert client.get(url).status_code == 200
+    assert client.get(f"{url}/options", {"kind": "departments"}).status_code == 200
     assert (
         client.put(
             url,
             {
                 "expected_version": case.updated_at.isoformat(),
                 "hiring_intent": "PENDING",
-                "reason": "Scoped reviewer",
+                "reason": " ",
             },
             content_type="application/json",
         ).status_code
-        == 404
+        == 422
+    )
+    assert (
+        client.get(
+            "/api/v1/hr/candidate-samples/training/scope-options", {"kind": "department"}
+        ).status_code
+        == 403
     )
 
     authenticate(hr)
