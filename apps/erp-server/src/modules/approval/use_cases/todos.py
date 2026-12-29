@@ -1197,6 +1197,19 @@ def _get_todo_task(task_id):
     )
 
 
+def _can_read_trial_history(actor, task, auth):
+    """Apply the same current grants to a retired task and its progress entry."""
+    if task.initiator_id == actor.pk or (
+        auth["person_id"] and task.progress.get("represented_pm_id") == auth["person_id"]
+    ):
+        tab = "INITIATED"
+    elif task.handled_by_id == actor.pk:
+        tab = "HANDLED"
+    else:
+        return progress.team_history(actor, auth, task_id=task.pk).exists()
+    return progress.trial_history(actor, tab, auth).filter(pk=task.pk).exists()
+
+
 def todo_detail(actor, task_id, *, for_cli=False):
     from django.core.exceptions import PermissionDenied
 
@@ -1204,6 +1217,10 @@ def todo_detail(actor, task_id, *, for_cli=False):
 
     task = _get_todo_task(task_id)
     authorization = _read_authorization(actor)
+    if task.instance.approval_type == "TRIAL_FAILURE_CONFIRM":
+        if not _can_read_trial_history(actor, task, authorization):
+            raise PermissionDenied
+        return _readonly_progress(actor, task, authorization)
     if (
         authorization["person_id"]
         and task.progress.get("represented_pm_id") == authorization["person_id"]
@@ -1227,13 +1244,6 @@ def todo_detail(actor, task_id, *, for_cli=False):
                 )
             if history:
                 return _readonly_progress(actor, task, authorization)
-    if task.instance.approval_type == "TRIAL_FAILURE_CONFIRM":
-        if not any(
-            progress.trial_history(actor, tab, authorization).filter(pk=task_id).exists()
-            for tab in ("HANDLED", "INITIATED")
-        ):
-            raise PermissionDenied
-        return _readonly_progress(actor, task, authorization)
     if task.instance.approval_type == "HR_ONBOARDING_FOLLOWUP":
         from modules.hr import services as hr_services
 
@@ -1572,16 +1582,21 @@ def approval_progress(actor, *, kind, object_id):
     if kind == "TRIAL_FAILURE_CONFIRM":
         project_id = get_object_or_404(ProjectTrial, pk=object_id).project_id
         projects.trial_detail(actor, project_id)
-    else:
-        checks = {
-            "PROJECT_INITIATION": projects.application_detail,
-            "PROJECT_QUOTATION": projects.quotation_detail,
-            "PROJECT_ACCEPTANCE": projects.acceptance_detail,
-            "PM_MONTH_ATTENDANCE": projects.attendance_month_change_detail,
-        }
-        if kind not in checks:
-            raise PermissionDenied
-        checks[kind](actor, object_id)
+        items = [
+            _readonly_progress(actor, task, auth)
+            for task in rows
+            if _can_read_trial_history(actor, task, auth)
+        ]
+        return {"count": len(items), "items": items}
+    checks = {
+        "PROJECT_INITIATION": projects.application_detail,
+        "PROJECT_QUOTATION": projects.quotation_detail,
+        "PROJECT_ACCEPTANCE": projects.acceptance_detail,
+        "PM_MONTH_ATTENDANCE": projects.attendance_month_change_detail,
+    }
+    if kind not in checks:
+        raise PermissionDenied
+    checks[kind](actor, object_id)
     items = []
     for task in rows:
         if (

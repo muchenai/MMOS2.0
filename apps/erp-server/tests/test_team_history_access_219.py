@@ -127,16 +127,21 @@ def test_handled_trial_history_requires_current_reviewer_access_and_non_owner(
     (row,) = approval.todos(actor, tab="HANDLED", task_type="TRIAL_FAILURE_CONFIRM")["items"]
     assert row["id"] == task.pk and row["history_only"] and not row["can_review"]
     assert approval.todo_detail(actor, task.pk)["history_only"]
+    progress = {"kind": "TRIAL_FAILURE_CONFIRM", "object_id": trial.pk}
+    (entry,) = approval.approval_progress(actor, **progress)["items"]
+    assert entry["id"] == task.pk and entry["history_only"] and not entry["can_review"]
     permission.delete()
     assert not approval.todos(actor, tab="HANDLED", task_type="TRIAL_FAILURE_CONFIRM")["items"]
     with pytest.raises(PermissionDenied):
         approval.todo_detail(actor, task.pk)
+    assert approval.approval_progress(actor, **progress) == {"count": 0, "items": []}
     grant_operation(person, "annotation.approve_application")
     project.pm = person
     project.save(update_fields=["pm"])
     assert not approval.todos(actor, tab="HANDLED", task_type="TRIAL_FAILURE_CONFIRM")["items"]
     with pytest.raises(PermissionDenied):
         approval.todo_detail(actor, task.pk)
+    assert approval.approval_progress(actor, **progress) == {"count": 0, "items": []}
 
 
 def test_pa_and_represented_pm_need_current_trial_access_for_initiated_tasks(settings):
@@ -166,6 +171,10 @@ def test_pa_and_represented_pm_need_current_trial_access_for_initiated_tasks(set
         assert row["id"] == task.pk and row["submitted_by_name"] == "MEMBER-PA"
         detail = client.get(f"{path}/{task.pk}").json()
         assert detail["history_only"] and not detail["can_review"]
+        progress = client.get(
+            "/api/v1/approvals/progress", {"kind": "TRIAL_FAILURE_CONFIRM", "object_id": trial.pk}
+        )
+        assert [item["id"] for item in progress.json()["items"]] == [task.pk]
     ProjectRoleAssignment.objects.filter(project=project, role="PA").delete()
     assert not pa.get(path, query).json()["items"]
     assert pa.get(f"{path}/{task.pk}").status_code == 403
@@ -241,6 +250,9 @@ def test_team_history_requires_read_scope_and_never_grants_review(
     detail = approval.todo_detail(actor, task.pk)
     assert detail["history_only"] and not detail["can_review"]
     assert detail["submitted_snapshot"] == {} and not approval.todos(actor, tab="HANDLED")["items"]
+    if kind == "TRIAL_FAILURE_CONFIRM":
+        (entry,) = approval.approval_progress(actor, kind=kind, object_id=record.pk)["items"]
+        assert entry["id"] == task.pk and entry["history_only"] and not entry["can_review"]
     with pytest.raises(PermissionDenied):
         approval.review_todo(
             actor,
