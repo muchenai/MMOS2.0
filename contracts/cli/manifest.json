@@ -231199,7 +231199,6 @@
             "type": "integer"
           },
           "confirm_high_risk": {
-            "default": true,
             "title": "Confirm High Risk",
             "type": "boolean"
           },
@@ -231219,7 +231218,8 @@
         "required": [
           "batch_id",
           "preview_digest",
-          "reason"
+          "reason",
+          "confirm_high_risk"
         ],
         "title": "CliCostGradeReevaluationPublishInput",
         "type": "object"
@@ -276955,6 +276955,18 @@
                 "default": null,
                 "title": "Reason"
               },
+              "requires_functional_confirmation": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Requires Functional Confirmation"
+              },
               "source": {
                 "enum": [
                   "FEISHU",
@@ -277586,6 +277598,18 @@
                 ],
                 "default": null,
                 "title": "Reason"
+              },
+              "requires_functional_confirmation": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Requires Functional Confirmation"
               },
               "source": {
                 "enum": [
@@ -281711,6 +281735,18 @@
             ],
             "default": null,
             "title": "Reason"
+          },
+          "requires_functional_confirmation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requires Functional Confirmation"
           },
           "source": {
             "enum": [
@@ -286346,24 +286382,18 @@
             "type": "integer"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Reason"
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
           }
         },
         "required": [
           "person_id",
           "month",
           "label",
-          "expected_version"
+          "expected_version",
+          "reason"
         ],
         "title": "CliMonthlyCostLabelSaveInput",
         "type": "object"
@@ -286401,6 +286431,18 @@
             ],
             "default": null,
             "title": "Reason"
+          },
+          "requires_functional_confirmation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requires Functional Confirmation"
           },
           "source": {
             "enum": [
@@ -318998,6 +319040,18 @@
                 "default": null,
                 "title": "Reason"
               },
+              "requires_functional_confirmation": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Requires Functional Confirmation"
+              },
               "source": {
                 "enum": [
                   "FEISHU",
@@ -319758,6 +319812,18 @@
                 ],
                 "default": null,
                 "title": "Reason"
+              },
+              "requires_functional_confirmation": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Requires Functional Confirmation"
               },
               "source": {
                 "enum": [

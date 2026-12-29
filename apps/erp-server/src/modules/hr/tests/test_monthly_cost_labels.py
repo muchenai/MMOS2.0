@@ -52,7 +52,7 @@ def test_grade_carries_forward_until_next_confirmation_and_rejects_stale_edits(e
     january = {"month": "2027-01-01"}
     inherited = client.get(url, january)
     assert inherited.status_code == 200
-    assert inherited.json() == {**december, **january}
+    assert inherited.json() == {**december, **january, "requires_functional_confirmation": False}
     february = {
         "month": "2027-02-01",
         "label": "PM",

@@ -177,37 +177,23 @@ def _load_target_month_evaluation_context(
 
     grade_bands = effective_grade_bands(target_month, draft_standards=draft_standards)
 
-    # 全公司在职内部人员（以目标生效月 1 日为切点）
-    people = list(
-        Person.objects.filter(status="ACTIVE", person_type="INTERNAL")
-        .exclude(employment_status=Person.EmploymentStatus.LEFT)
-        .select_related("organization", "position", "work_location_ref")
-        .order_by("person_id")
-    )
-    person_ids = [p.pk for p in people]
-
-    # 目标月 1 日有效主任职（无则回退当前 ACTIVE 任职）
+    # 只重评月初已有主任职的人员。月中新入职的当月首档由 F04 写入，不能按月初缺薪资覆盖。
     assignments_by_person: dict[int, EmploymentAssignment] = {
         a.person_id: a
         for a in EmploymentAssignment.objects.filter(
-            person_id__in=person_ids,
+            person__status="ACTIVE",
+            person__person_type="INTERNAL",
             is_primary=True,
             effective_from__lte=target_month,
         )
+        .exclude(person__employment_status=Person.EmploymentStatus.LEFT)
         .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=target_month))
-        .select_related("organization", "position", "work_location")
+        .select_related("organization", "position", "work_location", "person__work_location_ref")
         .order_by("person_id", "-effective_from", "-assignment_id")
         .distinct("person_id")
     }
-    missing_assign_ids = [pid for pid in person_ids if pid not in assignments_by_person]
-    if missing_assign_ids:
-        for a in (
-            EmploymentAssignment.objects.filter(person_id__in=missing_assign_ids, status="ACTIVE")
-            .select_related("organization", "position", "work_location")
-            .order_by("person_id", "-effective_from", "-assignment_id")
-            .distinct("person_id")
-        ):
-            assignments_by_person[a.person_id] = a
+    people = [assignment.person for assignment in assignments_by_person.values()]
+    person_ids = list(assignments_by_person)
 
     profiles_by_person = {
         p.person_id: p for p in PayrollPersonProfile.objects.filter(person_id__in=person_ids)
@@ -225,18 +211,6 @@ def _load_target_month_evaluation_context(
         .order_by("profile_id", "-effective_from", "-sort_order", "-pk")
         .distinct("profile_id")
     }
-    missing_prof_ids = [pid for pid in profile_ids if pid not in versions_by_profile]
-    if missing_prof_ids:
-        for v in (
-            PayrollProfileVersion.objects.filter(
-                profile_id__in=missing_prof_ids,
-                status=PayrollProfileVersion.Status.EFFECTIVE,
-                effective_from__lte=target_month,
-            )
-            .order_by("profile_id", "-effective_from", "-sort_order", "-pk")
-            .distinct("profile_id")
-        ):
-            versions_by_profile[v.profile_id] = v
 
     target_month_end = target_month.replace(
         day=calendar.monthrange(target_month.year, target_month.month)[1]
@@ -307,7 +281,7 @@ def _load_target_month_evaluation_context(
             (
                 p.pk,
                 p.assignment_version,
-                assignments_by_person[p.pk].pk if p.pk in assignments_by_person else None,
+                assignments_by_person[p.pk].pk,
                 versions_by_profile[profiles_by_person[p.pk].pk].pk
                 if p.pk in profiles_by_person and profiles_by_person[p.pk].pk in versions_by_profile
                 else None,
@@ -429,7 +403,7 @@ def _classify_label_change(
 def _simulate_rows(context: dict, *, target_month: date, overwrite_manual: bool) -> list[dict]:
     rows: list[dict] = []
     for person in context["people"]:
-        assignment = context["assignments_by_person"].get(person.pk)
+        assignment = context["assignments_by_person"][person.pk]
         profile = context["profiles_by_person"].get(person.pk)
         version = context["versions_by_profile"].get(profile.pk) if profile else None
         special_plan = context["special_plans_by_person"].get(person.pk)
@@ -483,13 +457,13 @@ def _simulate_rows(context: dict, *, target_month: date, overwrite_manual: bool)
 
         dept_name = (
             assignment.organization.organization_name
-            if assignment and assignment.organization_id
-            else (person.organization.organization_name if person.organization_id else "")
+            if assignment.organization_id
+            else assignment.department_name_snapshot or ""
         )
         pos_name = (
             assignment.position.position_name
-            if assignment and assignment.position_id
-            else (person.position.position_name if person.position_id else "")
+            if assignment.position_id
+            else assignment.position_name_snapshot or ""
         )
         rows.append(
             {
@@ -760,7 +734,7 @@ def publish_cost_grade_reevaluation(
     *,
     preview_digest: str,
     reason: str,
-    confirm_high_risk: bool = True,
+    confirm_high_risk: bool,
 ) -> dict:
     """F03：高风险二次确认发布规则/映射改版并批量重评目标生效月全员标签（指纹防漂移 + 并发锁）。"""
     user = _require_reeval_publish_actor(actor)

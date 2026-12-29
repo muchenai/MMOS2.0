@@ -142,7 +142,7 @@ class CostGradeReevaluationPreviewIn(StrictSchema):
 class CostGradeReevaluationPublishIn(StrictSchema):
     preview_digest: NonEmpty = Field(max_length=64)
     reason: NonEmpty = Field(min_length=5, max_length=200)
-    confirm_high_risk: StrictBool = True
+    confirm_high_risk: StrictBool
 
 
 class CostGradeReevaluationItemOut(Schema):

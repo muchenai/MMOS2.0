@@ -146,18 +146,18 @@ def _people_in_delivery_scope_map(person_ids, month: date) -> tuple[bool, dict[i
     return True, result
 
 
-def monthly_cost_labels(person_ids, month):
-    configured, in_scope_map = _people_in_delivery_scope_map(person_ids, month)
+def _project_monthly_cost_labels(person_ids, month, in_scope_map):
     return {
-        row.person_id: _projection(
-            row,
-            month,
-            in_delivery_scope=in_scope_map.get(row.person_id) if configured else None,
-        )
+        row.person_id: _projection(row, month, in_delivery_scope=in_scope_map.get(row.person_id))
         for row in PersonMonthlyCostLabel.objects.filter(person_id__in=person_ids, month__lte=month)
         .order_by("person_id", "-month")
         .distinct("person_id")
     }
+
+
+def monthly_cost_labels(person_ids, month):
+    _, in_scope_map = _people_in_delivery_scope_map(person_ids, month)
+    return _project_monthly_cost_labels(person_ids, month, in_scope_map)
 
 
 def effective_monthly_cost_labels_for_pricing(person_ids, month):
@@ -165,19 +165,9 @@ def effective_monthly_cost_labels_for_pricing(person_ids, month):
     if not person_ids:
         return {}
     configured, in_scope_map = _people_in_delivery_scope_map(person_ids, month)
-    existing = {
-        row.person_id: _projection(
-            row,
-            month,
-            in_delivery_scope=in_scope_map.get(row.person_id) if configured else None,
-        )
-        for row in PersonMonthlyCostLabel.objects.filter(person_id__in=person_ids, month__lte=month)
-        .order_by("person_id", "-month")
-        .distinct("person_id")
-    }
+    result = _project_monthly_cost_labels(person_ids, month, in_scope_map)
     if not configured:
-        return existing
-    result = dict(existing)
+        return result
     for pid in person_ids:
         if pid not in result:
             result[pid] = empty_monthly_cost_label(
@@ -191,17 +181,14 @@ def current_monthly_cost_labels(person_ids, *, month=None):
         return {}
     target_month = month or current_label_month()
     configured, in_scope_map = _people_in_delivery_scope_map(person_ids, target_month)
-    labels = monthly_cost_labels(person_ids, target_month)
-    return {
-        person_id: labels.get(
-            person_id,
-            empty_monthly_cost_label(
-                target_month,
-                in_delivery_scope=in_scope_map.get(person_id, False) if configured else None,
-            ),
-        )
-        for person_id in person_ids
-    }
+    labels = _project_monthly_cost_labels(person_ids, target_month, in_scope_map)
+    # 二次确认仅用于编辑提示，不进入计价数据或变更审计快照。
+    for person_id in person_ids:
+        in_scope = in_scope_map.get(person_id, False) if configured else None
+        if person_id not in labels:
+            labels[person_id] = empty_monthly_cost_label(target_month, in_delivery_scope=in_scope)
+        labels[person_id]["requires_functional_confirmation"] = in_scope is False
+    return labels
 
 
 def pending_label_people(rows, month):
@@ -269,11 +256,7 @@ def person_monthly_cost_label(actor, person_id, *, month):
         raise HttpError(422, "请选择有效的成本月份")
     scope = business_read_scope(actor, "hr.view_people")
     get_object_or_404(Person.objects.only("pk").filter(scope.people_filter()), pk=person_id)
-    configured, in_scope_map = _people_in_delivery_scope_map([person_id], month)
-    return monthly_cost_labels([person_id], month).get(person_id) or empty_monthly_cost_label(
-        month,
-        in_delivery_scope=in_scope_map.get(person_id, False) if configured else None,
-    )
+    return current_monthly_cost_labels([person_id], month=month)[person_id]
 
 
 def _label_edit_queryset(actor):
@@ -498,7 +481,7 @@ def save_person_monthly_cost_label(
 
     row = PersonMonthlyCostLabel.objects.filter(person_id=person_id, month=month).first()
     if row is None:
-        inherited = monthly_cost_labels([person_id], month).get(
+        inherited = _project_monthly_cost_labels([person_id], month, in_scope_map).get(
             person_id
         ) or empty_monthly_cost_label(
             month, in_delivery_scope=in_scope_map.get(person_id) if configured else None
@@ -513,9 +496,7 @@ def save_person_monthly_cost_label(
             and row.label_status == PersonMonthlyCostLabel.LabelStatus.MANUAL
             and row.reason == clean_reason
         ):
-            return _projection(
-                row, in_delivery_scope=in_scope_map.get(person_id) if configured else None
-            )
+            return {**_projection(row), "requires_functional_confirmation": is_functional_override}
         before = _snapshot(row)
     if expected_version != before["version"]:
         raise HttpError(409, "人员成本标签已更新，请刷新后重试")
@@ -544,7 +525,7 @@ def save_person_monthly_cost_label(
         actor=actor,
         functional_override=is_functional_override,
     )
-    return result
+    return {**result, "requires_functional_confirmation": is_functional_override}
 
 
 def _prepare_payroll_row_change(
@@ -759,18 +740,7 @@ def apply_payroll_monthly_cost_labels_batch(
             person_id__in=unique_pids, month=effective_month
         )
     }
-    inherited = {
-        r.person_id: _projection(
-            r,
-            effective_month,
-            in_delivery_scope=in_scope_map.get(r.person_id) if configured else None,
-        )
-        for r in PersonMonthlyCostLabel.objects.filter(
-            person_id__in=unique_pids, month__lte=effective_month
-        )
-        .order_by("person_id", "-month")
-        .distinct("person_id")
-    }
+    inherited = _project_monthly_cost_labels(unique_pids, effective_month, in_scope_map)
     max_versions = {
         row["person_id"]: row["max_v"] or 0
         for row in PersonMonthlyCostLabel.objects.filter(person_id__in=unique_pids)

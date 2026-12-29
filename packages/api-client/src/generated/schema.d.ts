@@ -28111,10 +28111,7 @@ export interface components {
         };
         /** CostGradeReevaluationPublishIn */
         CostGradeReevaluationPublishIn: {
-            /**
-             * Confirm High Risk
-             * @default true
-             */
+            /** Confirm High Risk */
             confirm_high_risk: boolean;
             /** Preview Digest */
             preview_digest: string;
@@ -34646,6 +34643,8 @@ export interface components {
             pending: boolean;
             /** Reason */
             reason?: string | null;
+            /** Requires Functional Confirmation */
+            requires_functional_confirmation?: boolean | null;
             /**
              * Source
              * @enum {string}
@@ -34674,7 +34673,7 @@ export interface components {
              */
             month: string;
             /** Reason */
-            reason?: string | null;
+            reason: string;
         };
         /** MonthlySalaryTrialOut */
         MonthlySalaryTrialOut: {

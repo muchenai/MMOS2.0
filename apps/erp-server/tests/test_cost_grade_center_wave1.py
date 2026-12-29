@@ -33,6 +33,7 @@ from modules.annotation.services import recalculate_operating_report
 from modules.audit.models import BusinessOperation
 from modules.hr.models import EmploymentAssignment, Person, PersonMonthlyCostLabel
 from modules.hr.services import (
+    current_monthly_cost_labels,
     import_monthly_cost_label,
     monthly_cost_labels,
 )
@@ -992,6 +993,28 @@ def test_ac08_and_ac09_4a_vs_1a_effective_month_and_project_costs(settings, monk
     )
     assert _project_cost_total(fin_client, proj_new.pk) == Decimal("407.15")
 
+    # 二月重评仅覆盖月初在职人员，不能把月中入职的 L1 按月初缺薪资改成待补。
+    url = "/api/v1/payroll/cost-grade-center/reevaluations"
+    preview = fin_client.post(
+        f"{url}/preview", {"target_month": "2027-02"}, content_type="application/json"
+    )
+    assert preview.status_code == 200
+    batch = CostGradeReevaluationBatch.objects.get(pk=preview.json()["id"])
+    assert batch.items.filter(person=p_old).exists()
+    assert not batch.items.filter(person=p_new).exists()
+    published = fin_client.post(
+        f"{url}/{batch.pk}/publish",
+        {
+            "preview_digest": batch.preview_digest,
+            "reason": "二月规则调整重评",
+            "confirm_high_risk": True,
+        },
+        content_type="application/json",
+    )
+    assert published.status_code == 200
+    assert monthly_cost_labels([p_new.pk], date(2027, 2, 1))[p_new.pk] == feb_label
+    assert _project_cost_total(fin_client, proj_new.pk) == Decimal("407.15")
+
 
 # ===========================================================================
 # AC10 & AC11: F05 跨线调岗（职能->交付 1A+待补清单 / 交付->职能 4A+显式取消）
@@ -1612,6 +1635,19 @@ def test_ac14_rule_reevaluation_preview_digest_high_risk_and_protections(setting
     assert busy.status_code == 409
     running_blocker.delete()
 
+    for confirmation in ({}, {"confirm_high_risk": False}):
+        unconfirmed = hrc_client.post(
+            f"/api/v1/payroll/cost-grade-center/reevaluations/{prev2['id']}/publish",
+            {
+                "preview_digest": prev2["preview_digest"],
+                "reason": "未勾选高风险确认",
+                **confirmation,
+            },
+            content_type="application/json",
+        )
+        assert unconfirmed.status_code == 422
+    assert CostGradeReevaluationBatch.objects.get(pk=prev2["id"]).status == "PREVIEW"
+
     # 7. 正常发布 -> COMPLETED：前 3 人 2027-02=L0（2027-01 不变），特训与人工均受保护
     pub = hrc_client.post(
         f"/api/v1/payroll/cost-grade-center/reevaluations/{prev2['id']}/publish",
@@ -1748,7 +1784,9 @@ def test_ac15_cutover_calibration_preserves_2026_12_and_cleans_2027_01(settings,
 # ===========================================================================
 
 
-def test_ac16_manual_override_reason_functional_confirm_and_next_month_auto(settings):
+def test_ac16_manual_override_reason_functional_confirm_and_next_month_auto(
+    settings, django_assert_max_num_queries
+):
     fin_user, _, _ = _make_finance_actor(settings, "ac16")
     _, _, pmo_client = _make_pmo_actor(settings, "ac16")
     _, _, ohr_client = _make_ordinary_hr_actor(settings, "ac16")
@@ -1802,6 +1840,16 @@ def test_ac16_manual_override_reason_functional_confirm_and_next_month_auto(sett
     assert short_reason.status_code == 422
 
     # 3. 职能人员手填未传 confirm_functional_override=True 返回 409；传入 True 后 200 并写审计
+    # 人员列表批量读取只查一次范围（版本、根部门、子树）、人员、任职和月度标签。
+    with django_assert_max_num_queries(6):
+        labels = current_monthly_cost_labels([p_func.pk, p_del.pk], month=date(2027, 1, 1))
+    for employee, requires_confirmation in ((p_func, True), (p_del, False)):
+        assert labels[employee.pk]["requires_functional_confirmation"] is requires_confirmation
+        lookup = pmo_client.get(
+            f"/api/v1/hr/people/{employee.pk}/monthly-cost-label", {"month": "2027-01-01"}
+        )
+        assert lookup.status_code == 200
+        assert lookup.json()["requires_functional_confirmation"] is requires_confirmation
     need_confirm = pmo_client.put(
         f"/api/v1/hr/people/{p_func.pk}/monthly-cost-label",
         {
@@ -1825,6 +1873,7 @@ def test_ac16_manual_override_reason_functional_confirm_and_next_month_auto(sett
         content_type="application/json",
     )
     assert ok_func.status_code == 200
+    assert ok_func.json()["requires_functional_confirmation"] is True
     assert BusinessOperation.objects.filter(
         action="person.monthly_cost_label_corrected",
         object_type="person_monthly_cost_label",
@@ -1951,10 +2000,17 @@ def test_ac17_project_personnel_cost_visibility_and_isolation(settings, monkeypa
         joined_at=datetime(2027, 1, 1, tzinfo=UTC),
     )
 
-    # 本项目 PM / PA / QA 均可见标准与特训日单价，且不含 P/A/M 薪资明文
+    # 项目成员身份本身不给成本权限，PM 获得成本转授权后 PA / QA 才能读取日单价。
+    url = f"/api/v1/annotation-projects/projects/{project.pk}/personnel"
+    for user in (pa_user, qa_user):
+        response = _sign_in(user).get(url)
+        assert response.status_code == 200
+        assert all(row["roster_cost"] is None for row in response.json())
+
+    delegation = grant_operation(pm_person, "annotation.delegate_project_member_cost", scope="self")
     for u in (pm_user, pa_user, qa_user):
         cli = _sign_in(u)
-        resp = cli.get(f"/api/v1/annotation-projects/projects/{project.pk}/personnel")
+        resp = cli.get(url)
         assert resp.status_code == 200
         raw_text = resp.content.decode("utf-8")
         assert "5500" not in raw_text
@@ -1965,9 +2021,15 @@ def test_ac17_project_personnel_cost_visibility_and_isolation(settings, monkeypa
         assert by_pid[w_spc.pk]["monthly_cost_label"]["label"] == "特训-AC17"
         assert by_pid[w_spc.pk]["roster_cost"]["daily_rate"] == "220.00"
 
+    delegation.delete()
+    for user in (pa_user, qa_user):
+        response = _sign_in(user).get(url)
+        assert response.status_code == 200
+        assert all(row["roster_cost"] is None for row in response.json())
+
     # 非本项目 PM 返回 403/404
     ext_cli = _sign_in(other_pm_user)
-    ext_resp = ext_cli.get(f"/api/v1/annotation-projects/projects/{project.pk}/personnel")
+    ext_resp = ext_cli.get(url)
     assert ext_resp.status_code in (403, 404)
 
 

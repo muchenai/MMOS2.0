@@ -37979,7 +37979,6 @@
         "additionalProperties": false,
         "properties": {
           "confirm_high_risk": {
-            "default": true,
             "title": "Confirm High Risk",
             "type": "boolean"
           },
@@ -37998,7 +37997,8 @@
         },
         "required": [
           "preview_digest",
-          "reason"
+          "reason",
+          "confirm_high_risk"
         ],
         "title": "CostGradeReevaluationPublishIn",
         "type": "object"
@@ -57113,6 +57113,17 @@
             ],
             "title": "Reason"
           },
+          "requires_functional_confirmation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Functional Confirmation"
+          },
           "source": {
             "enum": [
               "FEISHU",
@@ -57202,22 +57213,17 @@
             "type": "string"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
           }
         },
         "required": [
           "month",
           "label",
-          "expected_version"
+          "expected_version",
+          "reason"
         ],
         "title": "MonthlyCostLabelInput",
         "type": "object"
