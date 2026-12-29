@@ -44,8 +44,12 @@ for (const width of [1440, 900, 390]) {
     const people = await page.getByRole("combobox", { name: "指定人员" }).boundingBox();
     const departments = await page.getByRole("combobox", { name: "指定部门" }).boundingBox();
     expect(people).not.toBeNull(); expect(departments).not.toBeNull();
-    // The editor stacks its inputs below the approval-settings container breakpoint.
-    const inlineSize = await page.locator(".routing-settings").evaluate(element => element.clientWidth);
+    // Container queries measure the content box. clientWidth includes the panel padding.
+    const inlineSize = await page.locator(".routing-settings").evaluate(element => {
+      const style = getComputedStyle(element);
+      return element.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+    });
     if (width > 600 && inlineSize > 560) expect(Math.abs(people!.y - departments!.y)).toBeLessThan(2);
     else expect(departments!.y).toBeGreaterThan(people!.y + people!.height);
     await page.getByLabel("变更原因", { exact: true }).fill("调整审批人员");
