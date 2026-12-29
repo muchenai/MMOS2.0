@@ -69,7 +69,7 @@ const changeKinds: Record<string, string> = {
 };
 export const monthChangeKind = (value: string) => changeKinds[value] ?? "—";
 
-export const monthStatus = (value: string) =>
+export const monthStatus = (value: string, errorCount = 0) =>
   (
     ({
       QUEUED: "等待读取",
@@ -79,7 +79,7 @@ export const monthStatus = (value: string) =>
       APPLIED: "已生效",
       APPROVED: "已批准",
       REJECTED: "已驳回",
-      FAILED: "读取失败",
+      FAILED: errorCount > 0 ? "校验未通过" : "读取失败",
       CANCELLED: "已取消",
       RESTRICTED: "部分范围受限",
     }) as Record<string, string>
@@ -91,7 +91,8 @@ const reasons: Record<string, string> = {
   project_name_mismatch: "项目编号与项目名称不一致，请修改源表",
   project_unavailable: "项目编号无效或不在当前可提报范围，不会按部门处理",
   invalid_project_code: "项目编号格式无效，请修改源表",
-  duplicate_employee: "同一对象同一员工重复，本组全部记录作为异常保留",
+  duplicate_employee: "同一归集对象内工号重复",
+  unknown_employee_no: "员工编号在人员主库中不存在或不唯一",
   unidentified_person: "员工编号无法在对象人员名单中唯一识别",
   person_ineligible: "此人员不符合当前提报条件",
   ambiguous_external_employment: "外部人员性质未明确",
@@ -104,6 +105,12 @@ const reasons: Record<string, string> = {
   amount_requires_remarks: "额外金额须填写备注",
   no_valid_rows: "本次没有有效行，原有效数据保持不变，请修正后重新提报",
   missing_columns: "固定 10 列表头缺失，请核对第三行模板",
+  missing_attendance_columns: "固定 10 列表头缺失，请核对第三行模板",
+  invalid_attendance_headers: "第三行表头不符合固定 10 列模板",
+  attendance_headers_not_found: "未找到第三行表头",
+  incomplete_source: "出勤表读取不完整，请重新读取",
+  source_too_large: "出勤表超出读取上限",
+  invalid_source_rows: "出勤表行号异常，请核对源表",
   source_read_failed: "在线来源读取失败，请检查表格链接和读取授权",
   authorization_revoked: "当前出勤授权已撤销，请重新确认范围",
   retry_exhausted: "读取重试已用尽，请修正后重新提交",
@@ -127,6 +134,7 @@ export function monthReason(value: string) {
   const [kind, field] = value.split(":");
   const prefix: Record<string, string> = {
     required: "必填",
+    formula_error: "公式计算失败",
     invalid_number: "数字无效",
     invalid_text: "文本无效",
   };

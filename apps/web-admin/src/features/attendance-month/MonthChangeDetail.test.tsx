@@ -71,6 +71,53 @@ beforeEach(() => {
     can_confirm: false,
   });
 });
+it("blocks duplicate imports and groups original sheet rows by target and employee", async () => {
+  const rows = [4, 6, 12, 16, 24, 29].map((ordinal) => ({
+    ...change.rows[0], id: ordinal, ordinal,
+    target_id: [6, 12, 29].includes(ordinal) ? 13 : 12,
+    errors: ordinal === 24 ? ["unknown_employee_no"] : ["duplicate_employee"],
+  }));
+  api.change.mockResolvedValue({
+    ...change, status: "FAILED", error_code: "duplicate_employee", can_confirm: false,
+    can_retry: true, valid_count: 0, error_count: rows.length, rows,
+  });
+  const navigate = vi.fn();
+  render(<AppProviders><MonthChangeDetail id={1} writable navigate={navigate} /></AppProviders>);
+  expect(await screen.findByText("出勤重复，整表未提交")).toBeVisible();
+  expect(screen.getByText("校验未通过")).toBeVisible();
+  expect(screen.getByText(/第 4、16 行/)).toBeVisible();
+  expect(screen.getByText(/第 6、12、29 行/)).toBeVisible();
+  expect(screen.getByText("员工编号在人员主库中不存在或不唯一")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "确认覆盖" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "重试读取" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "返回出勤提报" }));
+  expect(navigate).toHaveBeenCalledWith("/attendance");
+  expect(api.confirm).not.toHaveBeenCalled();
+});
+it("does not offer a stale duplicate preview for confirmation or skipping", async () => {
+  api.change.mockResolvedValue({
+    ...change, can_cancel: true, error_count: 2,
+    rows: [4, 7].map((ordinal) => ({
+      ...change.rows[0], id: ordinal, ordinal, errors: ["duplicate_employee"],
+    })),
+  });
+  render(<AppProviders><MonthChangeDetail id={1} writable navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText(/第 4、7 行/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "取消本次提报" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "确认覆盖" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "刷新差异预览" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+});
+it("identifies formula errors by source row and field in a failed import", async () => {
+  api.change.mockResolvedValue({
+    ...change, status: "FAILED", error_code: "no_valid_rows", can_confirm: false,
+    valid_count: 0, rows: [{ ...change.rows[0], ordinal: 21, errors: ["formula_error:employee_no"] }],
+  });
+  render(<AppProviders><MonthChangeDetail id={1} writable navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("公式计算失败：员工编号")).toBeVisible();
+  expect(screen.getByText("21")).toBeVisible();
+});
 it("refreshes time-dependent confirmation permission on focus", async () => {
   render(<AppProviders><MonthChangeDetail id={1} writable navigate={() => {}} /></AppProviders>);
   expect(await screen.findByRole("button", { name: "确认覆盖" })).toBeVisible();

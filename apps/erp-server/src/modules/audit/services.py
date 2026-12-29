@@ -1870,6 +1870,7 @@ BUSINESS_ACTIONS.update(
         "attendance.month_submitted",
         "attendance.month_confirmed",
         "attendance.month_reviewed",
+        "attendance.month_read_requested",
         "attendance.month_read",
     }
 )
