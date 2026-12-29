@@ -75,10 +75,10 @@ def _decode(raw: bytes, content_type: str) -> dict:
     return {key: values[-1] for key, values in parsed.items()}
 
 
-def _nested(value):
+def _nested(value) -> dict | None:
     if isinstance(value, str):
         try:
-            return json.loads(value)
+            value = json.loads(value)
         except ValueError:
             return None
     return value if isinstance(value, dict) else None
@@ -177,7 +177,9 @@ def receive_callback(raw: bytes, content_type: str, headers) -> CallbackEvent:
         event = signed_event
         if event == NOTIFY_URL_VERIFY_EVENT:
             return CallbackEvent(event=event, ignored="notify_url_verify")
-        biz = _nested(body.get("bizContent")) or {}
+        biz = _nested(body.get("bizContent"))
+        if biz is None:
+            raise CallbackRejected("invalid_callback", 400)
     else:
         biz = _biz(body)
         event = str(body.get("event") or body.get("eventType") or "")

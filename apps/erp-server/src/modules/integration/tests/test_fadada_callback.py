@@ -499,6 +499,20 @@ def test_signed_business_event_without_task_id_still_returns_400(settings, contr
     assert queued == []
 
 
+@pytest.mark.parametrize("content", ["[1]", '"value"', "42", "true", "null", "[]"])
+def test_signed_event_rejects_non_object_content(settings, content):
+    settings.FADADA_APP_ID = "fadada-app-1"
+    settings.FADADA_APP_SECRET = "fixture-only"
+    settings.FADADA_CALLBACK_TOKEN = ""
+    headers = fasc_signed_headers(
+        event="sign-task-finished", biz_content=content, app_secret=settings.FADADA_APP_SECRET
+    )
+    request = callback(urlencode({"bizContent": content}).encode(), headers=headers)
+    response = api.fadada_sign_task_event(request)
+    assert response.status_code == 400
+    assert json.loads(response.content)["code"] == "invalid_callback"
+
+
 def test_fasc_v51_callback_signature_matches_official_sdk_golden_vectors(settings):
     """Pin callback signature verification to independent official FASC v5.1 SDK golden vectors.
 
