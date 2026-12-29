@@ -536,11 +536,11 @@ class CliApplicationInheritance(CliSparseProjection):
 class CliInitiationApplicationOut(Schema):
     attachments: list[RequirementAttachment] = Field(default_factory=list)
     attachment_round: int | None = None
-    initiation_source: str = ""
+    initiation_source: str | None = None
     source_requirement_id: int | None = None
     source_requirement_version: int | None = None
     review_editable_fields: list[str] = Field(default_factory=list)
-    group_decision: str = ""
+    group_decision: str | None = None
     routing_mode: str = "LEGACY"
     quotation_policy_kind: str | None = None
     quotation_policy_mode: str | None = None

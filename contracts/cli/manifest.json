@@ -4272,9 +4272,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -4318,9 +4325,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -7310,9 +7324,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -7356,9 +7377,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -10147,9 +10175,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -10193,9 +10228,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -12991,9 +13033,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -13037,9 +13086,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -27107,9 +27163,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -27153,9 +27216,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -36996,9 +37066,16 @@
                 "type": "integer"
               },
               "group_decision": {
-                "default": "",
-                "title": "Group Decision",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Group Decision"
               },
               "id": {
                 "title": "Id",
@@ -37042,9 +37119,16 @@
                 "title": "Initiation Method"
               },
               "initiation_source": {
-                "default": "",
-                "title": "Initiation Source",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Initiation Source"
               },
               "initiator_id": {
                 "anyOf": [
@@ -40665,9 +40749,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -40711,9 +40802,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -182670,9 +182768,16 @@
                 "type": "integer"
               },
               "group_decision": {
-                "default": "",
-                "title": "Group Decision",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Group Decision"
               },
               "id": {
                 "title": "Id",
@@ -182716,9 +182821,16 @@
                 "title": "Initiation Method"
               },
               "initiation_source": {
-                "default": "",
-                "title": "Initiation Source",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Initiation Source"
               },
               "initiator_id": {
                 "anyOf": [
