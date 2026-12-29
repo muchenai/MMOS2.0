@@ -134,7 +134,7 @@ describe('月薪试算', () => {
     expect(form.getByLabelText('扣款金额')).toHaveAttribute('placeholder', expect.stringContaining('负数'));
     expect(form.queryByLabelText('补发计算过程')).not.toBeInTheDocument();
     fireEvent.change(form.getByLabelText('补发金额'), { target: { value: '20.50' } });
-    expect(await form.findByLabelText('补发计算过程')).toBeVisible();
+    await waitFor(() => expect(form.getByLabelText('补发计算过程')).toBeVisible());
     fireEvent.change(form.getByLabelText('扣款金额'), { target: { value: '3.25' } });
     fireEvent.click(form.getByRole('button', { name: '保存并刷新' }));
     await waitFor(() => {
