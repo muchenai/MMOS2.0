@@ -1269,6 +1269,143 @@ def test_external_claim_requires_one_verified_signer(loop_b_env, client, monkeyp
     assert contract.details["employee_actor_id"] == "signer"
 
 
+def test_external_claim_requires_onboarding_bound_to_same_person(loop_b_env, client, monkeypatch):
+    from modules.hr.use_cases.contract_batch_dispatch import (
+        _advance_linked_business_state_on_signed,
+        _matching_external_signer,
+    )
+
+    employee = Person.objects.create(
+        employee_no="CLAIM-03",
+        name="同名员工",
+        company=loop_b_env["company"],
+        organization=loop_b_env["dept"],
+        employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
+    )
+    case = PendingOnboarding.objects.create(
+        details={"name": employee.name, "mobile": "13800138001"}
+    )
+    signer = {
+        "actorType": "person",
+        "actorId": "bound",
+        "actorName": employee.name,
+        "permissions": ["sign"],
+        "accountName": "13800138001",
+        "signStatus": "signed",
+    }
+    detail = {
+        "ownerId": {"openId": "corp_mc_001"},
+        "signTaskStatus": "task_finished",
+        "actors": [signer],
+    }
+    assert _matching_external_signer(detail, employee, None) is None
+    assert _matching_external_signer(detail, employee, case) is None
+    legacy = EmploymentContract.objects.create(
+        render_mode="external_claimed",
+        details={"person_id": employee.pk, "onboarding_id": case.pk, "contract_category": "MAIN"},
+    )
+    _advance_linked_business_state_on_signed(legacy)
+    _login_client(client, loop_b_env["hr_user"], feishu_uid="claim-onboarding")
+    monkeypatch.setattr(
+        "modules.integration.services.fadada_get_task_detail", lambda *args, **kwargs: detail
+    )
+    download = MagicMock(return_value=_make_pdf_bytes(1))
+    monkeypatch.setattr("modules.integration.services.fadada_download_signed_pdf", download)
+
+    def claim():
+        return client.post(
+            "/api/v1/hr/contracts/claim-external-fadada",
+            data=json.dumps(
+                {
+                    "person_id": employee.pk,
+                    "onboarding_id": case.pk,
+                    "sign_task_id": "EXT-ONBOARDING",
+                    "reason": "核对入职记录",
+                }
+            ),
+            content_type="application/json",
+        )
+
+    assert claim().status_code == 422
+    assert not EmploymentContract.objects.filter(details__task_id="EXT-ONBOARDING").exists()
+    download.assert_not_called()
+    case.refresh_from_db()
+    employee.refresh_from_db()
+    assert not case.details.get("direct_contract_status")
+    assert employee.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING
+
+    case.person = employee
+    case.save(update_fields=["person"])
+    assert _matching_external_signer(detail, employee, case) == "bound"
+    result = claim()
+    assert result.status_code == 200 and result.json()["archived"]
+    case.refresh_from_db()
+    employee.refresh_from_db()
+    assert case.details["direct_contract_status"] == "signed"
+    assert employee.employment_status == Person.EmploymentStatus.EMPLOYED
+
+
+@pytest.mark.parametrize("unlink_during_download", [False, True])
+def test_external_followup_requires_same_onboarding_at_archive(
+    loop_b_env, client, monkeypatch, unlink_during_download
+):
+    employee, case, _ = _create_person_with_onboarding(
+        loop_b_env, emp_no="CLAIM-04", name="关联核验", recruitment_number="RN-CLAIM-04"
+    )
+    _login_client(client, loop_b_env["hr_user"], feishu_uid="claim-relink")
+    signer = {
+        "actorType": "person",
+        "actorId": "bound",
+        "actorName": employee.name,
+        "permissions": ["sign"],
+        "accountName": "13800138001",
+    }
+    detail = {
+        "ownerId": {"openId": "corp_mc_001"},
+        "signTaskStatus": "sign_progress",
+        "actors": [signer],
+    }
+    monkeypatch.setattr(
+        "modules.integration.services.fadada_get_task_detail", lambda *args, **kwargs: detail
+    )
+    payload = {
+        "person_id": employee.pk,
+        "sign_task_id": "EXT-RELINK",
+        "onboarding_id": case.pk,
+        "reason": "核实关联",
+    }
+    result = client.post(
+        "/api/v1/hr/contracts/claim-external-fadada", data=payload, content_type="application/json"
+    )
+    assert result.status_code == 200 and not result.json()["archived"]
+    contract = EmploymentContract.objects.get(pk=result.json()["contract_id"])
+    detail["signTaskStatus"] = "task_finished"
+    signer["signStatus"] = "signed"
+
+    def download(**kwargs):
+        assert unlink_during_download, "An unlinked case must block the download"
+        PendingOnboarding.objects.filter(pk=case.pk).update(person=None)
+        return _make_pdf_bytes(1)
+
+    monkeypatch.setattr("modules.integration.services.fadada_download_signed_pdf", download)
+    if not unlink_during_download:
+        PendingOnboarding.objects.filter(pk=case.pk).update(person=None)
+    assert process_word_pdf_contract_followup(contract.pk)["status"] == "needs_review"
+    # Omitting the old onboarding ID must not detach it to allow this review.
+    payload.pop("onboarding_id")
+    retry = client.post(
+        "/api/v1/hr/contracts/claim-external-fadada", data=payload, content_type="application/json"
+    )
+    assert retry.status_code == 422
+    contract.refresh_from_db()
+    case.refresh_from_db()
+    employee.refresh_from_db()
+    assert contract.details["state"] == "needs_review" and not contract.details.get("pdf_path")
+    assert contract.details["onboarding_id"] == case.pk
+    assert not case.details.get("direct_contract_status")
+    assert employee.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING
+
+
 def test_external_followup_rechecks_bound_signer_before_download(loop_b_env, client, monkeypatch):
     employee, _, _ = _create_person_with_onboarding(
         loop_b_env, emp_no="CLAIM-02", name="回查核验", recruitment_number="RN-FOLLOW"
@@ -1325,6 +1462,74 @@ def test_external_followup_rechecks_bound_signer_before_download(loop_b_env, cli
     assert process_word_pdf_contract_followup(stable.pk)["status"] == "archived"
     assert process_word_pdf_contract_followup(stable.pk)["status"] == "already_archived"
     download.assert_called_once()
+
+    # Only the authorized, explicit claim operation can resolve the original binding.
+    def review(**overrides):
+        return client.post(
+            "/api/v1/hr/contracts/claim-external-fadada",
+            data=json.dumps(
+                {
+                    "person_id": employee.pk,
+                    "sign_task_id": "EXT-CHANGED",
+                    "reason": "已人工核实原签署人",
+                    **overrides,
+                }
+            ),
+            content_type="application/json",
+        )
+
+    other_user = User.objects.create_user(username="non_dispatcher")
+    _login_client(client, other_user, feishu_uid="claim-no-permission")
+    assert review().status_code == 403
+    _login_client(client, loop_b_env["hr_user"], feishu_uid="claim-follow")
+    assert review(onboarding_id=999).status_code == 409
+    assert review(company_id=loop_b_env["company"].pk + 1).status_code == 409
+    detail["signTaskStatus"] = "sign_progress"
+    assert review().status_code == 422
+    detail["signTaskStatus"] = "task_finished"
+    detail["actors"] = [dict(signer, actorId="different", signStatus="signed")]
+    assert review().status_code == 422
+    download.assert_called_once()
+    detail["actors"] = [dict(signer, signStatus="signed")]
+    download.side_effect = FadadaWordPdfError("FADADA_DOWNLOAD_FAILED", "下载失败")
+    assert review().status_code == 502
+    changed.refresh_from_db()
+    assert changed.details["state"] == "needs_review" and not changed.details.get("pdf_path")
+
+    def change_binding_during_review(**kwargs):
+        EmploymentContract.objects.filter(pk=changed.pk).update(
+            details={**changed.details, "employee_actor_id": "reassigned"}
+        )
+        return _make_pdf_bytes(1)
+
+    download.side_effect = change_binding_during_review
+    assert review().status_code == 409
+    stale = EmploymentContract.objects.get(pk=changed.pk)
+    assert stale.details["state"] == "needs_review" and not stale.details.get("pdf_path")
+    assert stale.details["employee_actor_id"] == "reassigned"
+    EmploymentContract.objects.filter(pk=changed.pk).update(details=changed.details)
+    download.side_effect = None
+    result = review()
+    assert result.status_code == 200 and result.json()["archived"]
+    assert result.json()["contract_id"] == changed.pk
+    changed.refresh_from_db()
+    assert changed.details["state"] == "archived" and changed.details["pdf_path"]
+    assert "error_code" not in changed.details
+    assert changed.details["employee_actor_id"] == "bound"
+    assert changed.details["claim_reason"] == "核对签署人"
+    assert review().status_code == 409
+    assert EmploymentContract.objects.filter(details__task_id="EXT-CHANGED").count() == 1
+    assert (
+        BusinessOperation.objects.filter(
+            actor=loop_b_env["hr_user"],
+            action="employment_contract.external_fadada_claimed",
+            object_id=changed.pk,
+            reason="已人工核实原签署人",
+            before__status="needs_review",
+            after__status="archived",
+        ).count()
+        == 1
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2427,23 +2632,20 @@ def test_wp18_audit_r1_cross_person_renewal_auxiliary_and_terminal_conflict_guar
         details={"person_id": p_b.pk, "stage": "待发放合同", "round_no": 1, "record_version": 1},
     )
 
+    signer = {
+        "actorId": "emp_a",
+        "permissions": ["sign"],
+        "actorType": "person",
+        "actorName": "员工甲",
+        "accountName": "13800099001",
+    }
+    task = {
+        "ownerId": {"openId": "corp_mc_001"},
+        "signTaskStatus": "sign_progress",
+        "actors": [{"actor": signer}],
+    }
     monkeypatch.setattr(
-        "modules.integration.services.fadada_get_task_detail",
-        lambda tid, **kw: {
-            "ownerId": {"openId": "corp_mc_001"},
-            "signTaskStatus": "sign_progress",
-            "actors": [
-                {
-                    "actor": {
-                        "actorId": "emp_a",
-                        "permissions": ["sign"],
-                        "actorType": "person",
-                        "actorName": "员工甲",
-                        "accountName": "13800099001",
-                    }
-                }
-            ],
-        },
+        "modules.integration.services.fadada_get_task_detail", lambda tid, **kw: task
     )
 
     # 1) P1: claim_external_fadada_contract blocks cross-person renewal_id with 422
@@ -2504,13 +2706,12 @@ def test_wp18_audit_r1_cross_person_renewal_auxiliary_and_terminal_conflict_guar
     rn_a.refresh_from_db()
     assert rn_a.details["stage"] == "待发放合同"
 
-    archived_aux = _archive_signed_pdf_idempotent(
-        aux_cid,
-        pdf_bytes=_make_pdf_bytes(1),
-        provider_status="sign_completed",
-        signed_at_iso="2026-12-22T14:00:00+08:00",
+    task.update(signTaskStatus="sign_completed", finishTime="2026-12-22T14:00:00+08:00")
+    signer["signStatus"] = "signed"
+    monkeypatch.setattr(
+        "modules.integration.services.fadada_download_signed_pdf", lambda **kw: _make_pdf_bytes(1)
     )
-    assert archived_aux is True
+    assert process_word_pdf_contract_followup(aux_cid)["status"] == "archived"
     rn_a.refresh_from_db()
     assert rn_a.details["stage"] == "待发放合同"
 

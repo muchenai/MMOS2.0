@@ -7,6 +7,7 @@ import json
 import logging
 import re
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -25,6 +26,7 @@ from ninja.errors import HttpError
 
 from modules.audit import services as audit_services
 from modules.iam import services as iam
+from modules.iam.models import User
 from modules.integration import services as integration_services
 from modules.organization.models import Organization, Position
 
@@ -3547,6 +3549,10 @@ def _advance_linked_business_state_on_signed(contract: EmploymentContract) -> No
             .filter(pk=onboarding_id, status="ACTIVE")
             .first()
         )
+        if contract.render_mode == "external_claimed" and (
+            case is None or person is None or case.person_id != person.pk
+        ):
+            return
         if case is not None:
             c_det = dict(case.details or {})
             is_main = is_main_contract(details) is not False
@@ -3732,6 +3738,55 @@ def _advance_linked_business_state_on_signed(contract: EmploymentContract) -> No
         transaction.on_commit(_safe_eval_resign_cert)
 
 
+@dataclass(frozen=True, repr=False)
+class _ExternalClaimVerification:
+    contract: EmploymentContract
+    task: dict[str, Any]
+    reviewer: User | None = None
+    reason: str = ""
+
+    @sensitive_variables()
+    def matches(self, *, lock: bool) -> bool:
+        """Recheck the saved binding before download and under lock before archiving."""
+        details = self.contract.details
+        owner_id = _extract_corp_open_id_from_detail(self.task)
+        if not owner_id or _extract_task_status(self.task) not in SIGNED_TASK_STATUSES:
+            return False
+        if self.reviewer is not None:
+            # The employee can leave the reviewer's scope during the vendor round-trip.
+            try:
+                _require_dispatch(self.reviewer)
+                people = _visible_people_queryset(self.reviewer)
+            except PermissionDenied:
+                return False
+        else:
+            people = Person.objects.filter(status="ACTIVE")
+        cases = PendingOnboarding.objects.filter(pk=details.get("onboarding_id"))
+        configs = ContractSigningEntityConfig.objects.filter(
+            pk=details.get("signing_entity_config_id"),
+            company_id=details.get("company_id"),
+            fadada_corp_open_id=owner_id,
+            is_enabled=True,
+        )
+        if lock:
+            people = people.select_for_update(of=("self",))
+            cases = cases.select_for_update()
+            configs = configs.select_for_update()
+        person = people.filter(pk=details["person_id"]).first()
+        onboarding = None
+        if details.get("onboarding_id") is not None:
+            onboarding = cases.first()
+            if onboarding is None:
+                return False
+        return bool(
+            person
+            and configs.exists()
+            and details.get("employee_actor_id")
+            and _matching_external_signer(self.task, person, onboarding)
+            == details["employee_actor_id"]
+        )
+
+
 def _archive_signed_pdf_idempotent(
     contract_id: int,
     *,
@@ -3739,6 +3794,7 @@ def _archive_signed_pdf_idempotent(
     provider_status: str,
     signed_at_iso: str,
     contract_number: str = "",
+    verification: _ExternalClaimVerification | None = None,
 ) -> bool:
     """Persist signed PDF to TOS & update contract/batch/business state idempotently."""
 
@@ -3768,9 +3824,12 @@ def _archive_signed_pdf_idempotent(
     orphan_path = ""
 
     with transaction.atomic():
+        # Lock the person and linked case before the contract, after external I/O.
+        verified = verification is not None and verification.matches(lock=True)
         locked = EmploymentContract.objects.select_for_update(of=("self",)).get(pk=contract_id)
         details = dict(locked.details or {})
-        if details.get("error_code") == CLAIM_IDENTITY_MISMATCH:
+        reviewing = verification is not None and verification.reviewer is not None
+        if details.get("error_code") == CLAIM_IDENTITY_MISMATCH and not reviewing:
             # Another follow-up may have suspended this claim during the download.
             orphan_path = saved_path
         elif details.get("state") == "archived" and details.get("pdf_path"):
@@ -3783,7 +3842,30 @@ def _archive_signed_pdf_idempotent(
                 contract_number=contract_number,
             )
             orphan_path = saved_path
+        elif verification is not None and (
+            locked.render_mode != "external_claimed" or locked.status != "ACTIVE"
+        ):
+            orphan_path = saved_path
+        elif locked.render_mode == "external_claimed" and (
+            verification is None
+            or not verified
+            or verification.contract.pk != locked.pk
+            or verification.contract.details != details
+        ):
+            _flag_external_claim_for_review(locked.pk)
+            orphan_path = saved_path
         else:
+            if verification is not None and verification.reviewer is not None:
+                details.pop("error_code")
+                audit_services.record_business_operation(
+                    actor=verification.reviewer,
+                    action="employment_contract.external_fadada_claimed",
+                    object_type="employment_contract",
+                    object_id=locked.pk,
+                    before={"status": "needs_review", "error_code": CLAIM_IDENTITY_MISMATCH},
+                    after={"status": "archived", "person_id": details["person_id"]},
+                    reason=verification.reason,
+                )
             details.update(
                 state="archived",
                 signing_status="signed",
@@ -3864,29 +3946,19 @@ def process_word_pdf_contract_followup(
     if provider_status in SIGNED_TASK_STATUSES:
         owner_corp_open_id = ""
         cfg_id = details.get("signing_entity_config_id")
-        if isinstance(cfg_id, int):
+        verification = None
+        if external:
+            verification = _ExternalClaimVerification(contract, detail)
+            if not verification.matches(lock=False):
+                return _flag_external_claim_for_review(contract.pk)
+            owner_corp_open_id = _extract_corp_open_id_from_detail(detail)
+        elif isinstance(cfg_id, int):
             owner_corp_open_id = (
                 ContractSigningEntityConfig.objects.filter(pk=cfg_id)
                 .values_list("fadada_corp_open_id", flat=True)
                 .first()
                 or ""
             )
-        if external:
-            person = Person.objects.filter(pk=details["person_id"]).first()
-            onboarding = None
-            if details.get("onboarding_id"):
-                onboarding = PendingOnboarding.objects.filter(pk=details["onboarding_id"]).first()
-                if onboarding is None or onboarding.person_id not in (None, details["person_id"]):
-                    return _flag_external_claim_for_review(contract.pk)
-            if (
-                not person
-                or not details.get("employee_actor_id")
-                or _matching_external_signer(detail, person, onboarding)
-                != details["employee_actor_id"]
-                or not owner_corp_open_id
-                or _extract_corp_open_id_from_detail(detail) != owner_corp_open_id
-            ):
-                return _flag_external_claim_for_review(contract.pk)
         pdf_bytes = integration_services.fadada_download_signed_pdf(
             sign_task_id=task_id,
             owner_corp_open_id=owner_corp_open_id,
@@ -3898,6 +3970,7 @@ def process_word_pdf_contract_followup(
             provider_status=provider_status,
             signed_at_iso=signed_at_iso,
             contract_number=contract_number,
+            verification=verification,
         )
         if external and not archived_now:
             contract.refresh_from_db(fields=["details"])
@@ -4358,6 +4431,10 @@ def _matching_external_signer(
     detail: dict[str, Any], person: Person, onboarding: PendingOnboarding | None
 ) -> str | None:
     """Match one signing participant, never a fill-only recipient or a guessed actor."""
+    if onboarding is not None and (
+        onboarding.status != "ACTIVE" or onboarding.person_id != person.pk
+    ):
+        return None
     expected_mobile = _resolve_person_contact_identity(person=person, onboarding=onboarding)[
         "mobile"
     ]
@@ -4451,8 +4528,23 @@ def claim_external_fadada_contract(
             raise PermissionDenied
         raise HttpError(404, "目标员工不存在")
 
-    # Check #2 (early): global uniqueness of sign_task_id (409)
-    if EmploymentContract.objects.filter(details__task_id=sign_task_id).exists():
+    # Only an explicit review may resume a suspended claim. Never change its binding.
+    matches = list(EmploymentContract.objects.filter(details__task_id=sign_task_id)[:2])
+    review = matches[0] if matches else None
+    links = review.details if review is not None else payload
+    if review is not None and (
+        len(matches) != 1
+        or review.status != "ACTIVE"
+        or review.render_mode != "external_claimed"
+        or links.get("state") != "needs_review"
+        or links.get("error_code") != CLAIM_IDENTITY_MISMATCH
+        or _is_terminal_unsigned_contract(links)
+        or links.get("person_id") != person.pk
+        or any(
+            payload.get(key) is not None and payload[key] != links.get(key)
+            for key in ("company_id", "onboarding_id", "renewal_id")
+        )
+    ):
         raise HttpError(409, "该法大大任务编号已绑定系统合同，禁止重复认领")
 
     # Query authoritative Fadada task detail
@@ -4472,6 +4564,10 @@ def claim_external_fadada_contract(
     requested_company_id = payload.get("company_id")
     if requested_company_id is not None:
         cfg_qs = cfg_qs.filter(company_id=requested_company_id)
+    if review is not None:
+        cfg_qs = cfg_qs.filter(
+            pk=links.get("signing_entity_config_id"), company_id=links.get("company_id")
+        )
     entity_cfg = cfg_qs.first() if corp_open_id else None
     if entity_cfg is None:
         raise HttpError(
@@ -4480,16 +4576,13 @@ def claim_external_fadada_contract(
         )
 
     # Check #3: signer name & mobile match target Person
-    onboarding = (
-        PendingOnboarding.objects.filter(pk=payload["onboarding_id"]).first()
-        if payload.get("onboarding_id")
-        else None
-    )
-    if payload.get("onboarding_id") and (
-        onboarding is None or onboarding.person_id not in (None, person.pk)
-    ):
-        raise HttpError(422, "入职记录与目标员工不匹配")
-    claimed_renewal_id = payload.get("renewal_id")
+    onboarding_id = links.get("onboarding_id")
+    onboarding = None
+    if onboarding_id is not None:
+        onboarding = PendingOnboarding.objects.filter(pk=onboarding_id).first()
+        if onboarding is None:
+            raise HttpError(422, "入职记录与目标员工不匹配")
+    claimed_renewal_id = links.get("renewal_id")
     if claimed_renewal_id is not None:
         early_renewal = ContractRenewal.objects.filter(pk=claimed_renewal_id).first()
         if early_renewal is None or record_person_id(early_renewal.details or {}) != person.pk:
@@ -4503,6 +4596,10 @@ def claim_external_fadada_contract(
 
     provider_status = _extract_task_status(detail)
     is_signed = provider_status in SIGNED_TASK_STATUSES
+    if review is not None and (
+        not is_signed or employee_actor_id != review.details.get("employee_actor_id")
+    ):
+        raise HttpError(422, "无法核实原签署人已完成签署，请继续核对")
     signed_at_iso = str(
         detail.get("finishTime") or detail.get("signedAt") or timezone.now().isoformat()
     )
@@ -4519,6 +4616,27 @@ def claim_external_fadada_contract(
         except integration_services.FadadaWordPdfError as exc:
             raise HttpError(502, exc.message) from None
 
+        if review is not None:
+            archived = _archive_signed_pdf_idempotent(
+                review.pk,
+                pdf_bytes=pdf_bytes,
+                provider_status=provider_status,
+                signed_at_iso=signed_at_iso,
+                contract_number=contract_number,
+                verification=_ExternalClaimVerification(review, detail, actor, reason),
+            )
+            if not archived:
+                raise HttpError(409, "合同状态或签署信息已变化，请重新核对")
+            return {
+                "contract_id": review.pk,
+                "person_id": person.pk,
+                "sign_task_id": sign_task_id,
+                "company_id": entity_cfg.company_id,
+                "state": "archived",
+                "archived": True,
+                "render_mode": review.render_mode,
+            }
+
     starts_on = payload.get("starts_on")
     ends_on = payload.get("ends_on")
     contract_type = str(payload.get("contract_type") or "劳动合同").strip()
@@ -4534,6 +4652,13 @@ def claim_external_fadada_contract(
         claimed_terms["company_name"] = claimed_company_name
 
     with transaction.atomic():
+        if (
+            onboarding_id is not None
+            and not PendingOnboarding.objects.select_for_update()
+            .filter(pk=onboarding_id, person_id=person.pk, status="ACTIVE")
+            .exists()
+        ):
+            raise HttpError(422, "入职记录与目标员工不匹配")
         if (
             EmploymentContract.objects.select_for_update()
             .filter(details__task_id=sign_task_id)
@@ -4561,7 +4686,7 @@ def claim_external_fadada_contract(
             "person_id": person.pk,
             "company_id": entity_cfg.company_id,
             "signing_entity_config_id": entity_cfg.pk,
-            "onboarding_id": payload.get("onboarding_id"),
+            "onboarding_id": onboarding_id,
             "renewal_id": claimed_renewal_id,
             "contract_category": (
                 "RESIGNATION_CONFIRMATION"
@@ -4621,6 +4746,7 @@ def claim_external_fadada_contract(
             provider_status=provider_status,
             signed_at_iso=signed_at_iso,
             contract_number=contract_number,
+            verification=_ExternalClaimVerification(contract, detail),
         )
 
     contract.refresh_from_db()
