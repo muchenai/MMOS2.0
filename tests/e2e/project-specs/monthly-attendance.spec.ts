@@ -59,7 +59,9 @@ async function write(context: BrowserContext, path: string, data: unknown) {
 test.beforeAll(() => { loadOwnedFixture(); });
 const facts = (context: BrowserContext, id: number) => get<Facts>(context, `${api}/months/${id}/effective`);
 // Project only safe projections in failures; do not print source snapshots or session material.
-const rowVersions = (page: Facts) => page.items.map(({ id, row_id, version }) => [id, row_id, version]);
+const rowVersions = (page: Facts) => page.items
+  .map(({ id, row_id, version }) => [id, row_id, version])
+  .sort((a, b) => a[1] - b[1]);
 async function action<T>(page: Page, path: string, click: () => Promise<unknown>): Promise<T> {
   const [response] = await Promise.all([
     page.waitForResponse((res) => res.request().method() === "POST" && new URL(res.url()).pathname === path), click(),
@@ -134,6 +136,8 @@ test("PM previews a frozen mixed sheet, then HR decides one overdue full replace
     expect(applied.status).toBe("APPLIED");
     const before = await facts(pm, applied.month_id);
     expect(before.total).toBe(3);
+    expect(before.items).toHaveLength(3);
+    expect(new Set(before.items.map((row) => row.row_id)).size).toBe(3);
     expect(before.items.find((r) => r.target_type === "PROJECT" && r.person_id === fixture.member.id)?.values.attendance_days).toBe("12");
 
     freeze("2026-10-04T00:00:00+08:00");
@@ -149,11 +153,20 @@ test("PM previews a frozen mixed sheet, then HR decides one overdue full replace
     await review(hr, pending, "APPROVE");
     const after = await facts(pm, pending.month_id);
     expect(after.total).toBe(2);
+    expect(after.items).toHaveLength(2);
+    expect(new Set(after.items.map((row) => row.row_id)).size).toBe(2);
     expect(after.items.find((r) => r.target_type === "PROJECT")?.values.attendance_days).toBe("14");
     expect(after.items.find((r) => r.target_type === "DEPARTMENT")?.values.attendance_days).toBe("5");
     expect(after.items.some((r) => r.person_id === identities.output_pa.person_id)).toBe(false);
     const history = await get<Schema["AttendanceMonthChangePage"]>(pm, `${api}/months/${pending.month_id}/changes`);
     expect(history.items.map((r) => [r.id, r.is_replaced])).toEqual([[pending.id, false], [applied.id, true]]);
+
+    // October belongs to the PA scenario. A new PM month must leave September intact.
+    freeze("2026-11-01T12:00:00+08:00");
+    const november = await confirm(page, await readSheet(page, "2026-11"));
+    expect(november.status).toBe("APPLIED");
+    expect(november.month_id).not.toBe(applied.month_id);
+    expect(rowVersions(await facts(pm, applied.month_id))).toEqual(rowVersions(after));
   } finally {
     writeFileSync(protocol, original, "utf8");
     writeFileSync(clock, originalClock, "utf8");
@@ -201,6 +214,7 @@ test("PA selects the PM and manually fills only an authorized project; a late re
     freeze("2026-11-04T00:00:00+08:00");
     const pending = await manual("7", 1);
     expect(pending.status).toBe("PENDING_REVIEW");
+    expect(rowVersions(await facts(pm, applied.month_id))).toEqual(rowVersions(before));
     await review(hr, pending, "RETURN");
     expect(rowVersions(await facts(pm, applied.month_id))).toEqual(rowVersions(before));
   } finally {

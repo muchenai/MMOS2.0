@@ -1,7 +1,7 @@
 """Current responsibilities and observed participation, merged by person identity."""
 
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Q
@@ -84,12 +84,14 @@ def _merge_review_state(current, incoming):
 
 
 def _candidate_date(value):
+    if isinstance(value, datetime):
+        return value.date()
     if isinstance(value, date):
         return value
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str):
         return None
     try:
-        return date.fromisoformat(value[:10])
+        return date.fromisoformat(value.strip()[:10])
     except ValueError:
         return None
 

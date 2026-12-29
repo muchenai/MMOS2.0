@@ -78,7 +78,7 @@ def require_company_business_permission(actor, permission_code, *, owner_person_
     if user.is_superuser:
         return
     now = timezone.now()
-    context = _context(now)
+    context = evaluation_context(now)
     link = UserPersonLink.objects.filter(user=user).first()
     person = context["people"].get(link.person_id) if link else None
     info = _operations(person, context, now)
@@ -98,10 +98,6 @@ def require_company_business_permission(actor, permission_code, *, owner_person_
     )
     if not info["login_ready"] or not allowed:
         raise PermissionDenied
-
-
-def _context(now):
-    return evaluation_context(now)
 
 
 def _operations(person, context, now):
@@ -287,7 +283,7 @@ def assignment_authorization_impact(
     )
     user = User.objects.get(pk=actor.pk, is_active=True)
     now = timezone.now()
-    context = _context(now)
+    context = evaluation_context(now)
     original = context["people"][person_id]
     person = copy(original)
     person.company_id, person.organization_id = company_id, department_id

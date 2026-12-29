@@ -11,7 +11,7 @@ from tests.test_controlled_files import PNG
 
 from granular_helpers import grant_operation
 from modules.annotation import services
-from modules.annotation.models import ProjectQuote
+from modules.annotation.models import ProjectFlowEvent, ProjectQuote
 from modules.integration import services as files
 
 pytestmark = pytest.mark.django_db
@@ -202,6 +202,67 @@ def test_retry_is_idempotent_and_changes_need_reason_and_current_version(signing
     )
     assert updated["version"] == 3 and len(updated["history"]) == 2
     assert updated["history"][-1]["reason"] == "客户更正"
+
+
+@pytest.mark.parametrize("during_probe", [False, True], ids=["existing", "after-probe"])
+def test_signing_replay_preserves_failed_startup_budget(signing, monkeypatch, during_probe):
+    from modules.annotation.use_cases import project_signing_management, project_startup
+
+    ctx = signing
+    project = ctx.project
+    project.flow_revision = 7
+    project.status = "WAITING_START"
+    project.save(update_fields=["flow_revision", "status"])
+    data = payload(ctx)
+    event = ProjectFlowEvent.objects.create(
+        project=project,
+        kind="STARTUP",
+        source_key=f"startup:{project.pk}",
+        status="FAILED",
+        attempts=3,
+        error_code="STARTUP_DISPATCH_FAILED",
+        processed_at=timezone.now(),
+    )
+    queued = []
+    monkeypatch.setattr(project_startup, "enqueue_project_startup", queued.append)
+
+    def save_once(prepared=None):
+        services.update_project_signing(ctx.other, project.pk, data, prepared=prepared)
+        event.refresh_from_db()
+        assert (event.status, event.attempts, event.error_code, event.processed_at) == (
+            "PENDING",
+            0,
+            "",
+            None,
+        )
+        assert queued == [project.pk]
+        event.status = "FAILED"
+        event.attempts = 3
+        event.error_code = "STARTUP_PROGRESSION_FAILED"
+        event.save(update_fields=["status", "attempts", "error_code"])
+
+    if during_probe:
+        # Another request commits the same command between the two locked reads.
+        prepare = project_signing_management.prepare_file_reference
+
+        def probe(*args, **kwargs):
+            prepared = prepare(*args, **kwargs)
+            save_once(prepared)
+            return prepared
+
+        monkeypatch.setattr(project_signing_management, "prepare_file_reference", probe)
+    else:
+        save_once()
+
+    replay = services.update_project_signing(ctx.other, project.pk, data)
+    assert replay["version"] == 2 and len(replay["history"]) == 1
+    event.refresh_from_db()
+    assert (event.status, event.attempts, event.error_code) == (
+        "FAILED",
+        3,
+        "STARTUP_PROGRESSION_FAILED",
+    )
+    assert queued == [project.pk]
 
 
 @pytest.mark.parametrize("change", ["none", "file", "revoke"])

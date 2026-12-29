@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -47,6 +47,28 @@ def _actor(settings, suffix="renewal", view_scope="all"):
     grant_operation(person, "hr.view_people", view_scope)
     grant_operation(person, "hr.view_employmentcontract")
     return actor, person
+
+
+@pytest.mark.parametrize(
+    "ends_on", [datetime(2026, 11, 30, 18), " 2026-11-30T18:00:00 "], ids=["datetime", "spaces"]
+)
+def test_renewal_list_and_reminder_use_calendar_dates(ends_on):
+    from modules.hr.use_cases.contract_renewals import _row
+    from modules.hr.use_cases.renewal_reminders import _reminder_fact
+
+    record = ContractRenewal(
+        details={
+            "original_ends_on": ends_on,
+            "initial_reminder_at": datetime(2026, 11, 25, 9),
+            "stage": "待员工确认",
+        }
+    )
+    today = date(2026, 11, 25)
+    row = _row(record, {}, today)
+    assert row["original_ends_on"] == date(2026, 11, 30)
+    assert row["expiry_delta_days"] == 5
+    assert _reminder_fact(record, today)["due_days"] == 5
+    assert _reminder_fact(record, today - timedelta(days=5)) is None
 
 
 def test_contract_renewals_projects_confirmed_fields_and_filters(settings):

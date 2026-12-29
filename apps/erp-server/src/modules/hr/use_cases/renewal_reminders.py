@@ -1,6 +1,5 @@
 """Expiry facts and per-recipient notification scheduling."""
 
-from datetime import date
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
@@ -9,34 +8,30 @@ from django.utils import timezone
 from modules.audit.services import record_business_operation
 
 from ..models import ContractRenewal, Person
-from .renewal_policy import confirmation_source_ready, lock_renewal_updates, record_person_id
+from .renewal_policy import (
+    confirmation_source_ready,
+    lock_renewal_updates,
+    parse_iso_date,
+    record_person_id,
+)
 
 EXPIRY_REMINDER_DAYS = frozenset({30, 25, 20, 15, 10, 5, 4, 3, 2, 1, 0})
 TERMINAL_STAGES = frozenset({"已完成", "不续签"})
-
-
-def _date_value(value):
-    if isinstance(value, date):
-        return value
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        return date.fromisoformat(value[:10])
-    except ValueError:
-        return None
 
 
 def _reminder_fact(record, today):
     details = record.details if isinstance(record.details, dict) else {}
     original = details.get("original_contract")
     original = original if isinstance(original, dict) else {}
-    ends_on = _date_value(details.get("original_ends_on")) or _date_value(original.get("ends_on"))
+    ends_on = parse_iso_date(details.get("original_ends_on")) or parse_iso_date(
+        original.get("ends_on")
+    )
     stage = details.get("stage") or details.get("renewal_status") or details.get("process_status")
     if not ends_on or stage in TERMINAL_STAGES:
         return None
     if not confirmation_source_ready(record):
         return None
-    initial_on = _date_value(details.get("initial_reminder_at"))
+    initial_on = parse_iso_date(details.get("initial_reminder_at"))
     if initial_on and today < initial_on:
         return None
     first = bool(

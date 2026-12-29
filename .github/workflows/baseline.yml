@@ -73,6 +73,9 @@ jobs:
           cat "$RUNNER_TEMP/ci-scopes"
           cat "$RUNNER_TEMP/ci-scopes" >> "$GITHUB_OUTPUT"
 
+      - name: Check lockfiles and AGENTS.md pointers
+        run: uv run --no-project python scripts/static_checks.py --repo-hygiene-only
+
   frontend-static:
     needs: changes
     if: needs.changes.outputs.any == 'true'

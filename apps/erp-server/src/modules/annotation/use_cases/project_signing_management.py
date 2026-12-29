@@ -245,20 +245,9 @@ def project_signing(actor, project_id):
 def _reevaluate_startup(actor, project):
     if project.flow_revision != 7 or project.status != "WAITING_START":
         return
-    from ..models.project_flow import ProjectFlowEvent
-    from .project_startup import enqueue_project_startup
+    from .project_startup import enqueue_project_startup, reset_project_startup_event
 
-    ProjectFlowEvent.objects.update_or_create(
-        source_key=f"startup:{project.pk}",
-        defaults={
-            "project": project,
-            "actor": actor,
-            "kind": "STARTUP",
-            "status": "PENDING",
-            "attempts": 0,
-            "error_code": "",
-        },
-    )
+    reset_project_startup_event(project, actor)
     enqueue_project_startup(project.pk)
 
 
@@ -295,7 +284,6 @@ def update_project_signing(actor, project_id, data, *, prepared=None):
         if receipt:
             if receipt.payload_hash != digest:
                 raise HttpError(409, "请求标识已用于其他签单资料")
-            _reevaluate_startup(actor, project)
             return _result(actor, project, existing)
     if prepared is None:
         prepared = prepare_file_reference(
@@ -315,7 +303,6 @@ def update_project_signing(actor, project_id, data, *, prepared=None):
         if receipt:
             if receipt.payload_hash != digest:
                 raise HttpError(409, "请求标识已用于其他签单资料")
-            _reevaluate_startup(actor, project)
             return _result(actor, project, row)
         validate_signing_change(row.state, row.version, payload)
         file = validate_file_reference(

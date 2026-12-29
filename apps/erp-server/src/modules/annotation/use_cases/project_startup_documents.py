@@ -11,7 +11,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 
-from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent
+from ..models.project_flow import ProjectFlowCommand
 from ..startup_schemas import StartupDocumentsInput
 from .access import check_version, project_for_actor
 from .output_sources import output_allowed, save_output_source
@@ -21,6 +21,7 @@ from .project_startup import (
     _projection,
     enqueue_project_startup,
     persist_management_link,
+    reset_project_startup_event,
 )
 from .project_work_items import valid_management_url
 
@@ -109,16 +110,7 @@ def submit_project_startup_documents(actor, project_id, data):
         if output is None:
             persist(project)
             if project.flow_revision == 7 and project.status == "WAITING_START":
-                ProjectFlowEvent.objects.update_or_create(
-                    source_key=f"startup:{project.pk}",
-                    defaults={
-                        "project": project,
-                        "actor": actor,
-                        "kind": "STARTUP",
-                        "status": "PENDING",
-                        "attempts": 0,
-                    },
-                )
+                reset_project_startup_event(project, actor)
                 enqueue_project_startup(project.pk)
     if output is not None:
         # The source service reserves a lease, performs IO without locks and invokes
