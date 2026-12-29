@@ -106,7 +106,7 @@ def test_hxfp177_cross_day_transfer_closes_previous_day_and_same_day_preserves_d
     loc_old.name = "改名后的原地点"
     loc_old.save(update_fields=["name"])
 
-    monkeypatch.setattr(timezone, "localdate", lambda value=None: date(2026, 11, 20))
+    monkeypatch.setattr(timezone, "localdate", lambda value=None, timezone=None: date(2026, 11, 20))
     cmd = AssignmentCommand(
         company.pk,
         dept_new.pk,

@@ -86,7 +86,7 @@ def test_noncontributor_decision_cannot_override_payment_or_wrong_fee_month(
     settings.PAYROLL_CLOSE_CONFIG["periods"][MONTH]["fund_not_applicable"] = rule
     item = services.monthly_salary_trial(actor, month=MONTH)["items"][0]
     assert "AZ" in item["missing_columns"] and item["columns"]["BB"] is None
-    with pytest.raises(HttpError, match="缺项"):
+    with pytest.raises(HttpError, match="算薪资料不完整.*缺少公积金"):
         prep(actor)
     rule["fee_month"] = "2026-11"
     with pytest.raises(HttpError, match="非缴存"):

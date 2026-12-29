@@ -63,6 +63,7 @@ def fixed_read(settings, request):
             "change_quotation",
             "view_application",
             "edit_project_basics",
+            "update_project_progress",
             "manage_project_output_configuration",
             "view_project_output_configuration",
             "view_project_notifications",
@@ -185,6 +186,9 @@ def test_fixed_reads_recheck_revocation_and_application_redaction(fixed_read):
     grants["view_quotation"].delete()
     with pytest.raises(PermissionDenied):
         services.quotation_detail(actor, quote.pk)
+    grants["update_project_progress"].delete()
+    with pytest.raises(PermissionDenied):
+        project_people_options(actor, project.pk)
     grants["view_project"].delete()
     assert output_configuration(actor, project.pk)["can_edit"] is False
     grants["view_project_output_configuration"].delete()
