@@ -226,7 +226,7 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
     {can("delete_position") && <Button size="small" type="link" danger onClick={() => setDeleting({ kind: 'position', id: row.position_id, name: row.position_name, version: row.version })}>删除职位</Button>}
   </Space>;
   const tabItems = [
-    ...(can("view_companies") ? [{ key: "company", label: "公司", children: <CompanyPanel canCreate={can("create_company")} canEdit={can("edit_company")} canSetStatus={can("set_company_status")} /> }] : []),
+    ...(can("view_companies") ? [{ key: "company", label: "公司", children: <CompanyPanel canCreate={can("create_company")} canEdit={can("edit_company")} canSetStatus={can("set_company_status")} onChanged={state.reload} /> }] : []),
     ...(viewDepartments ? [{ key: "departments", label: "部门", children: <div className="org-departments-split">
       <aside className="org-tree-panel" aria-label="部门结构树">
         <Input allowClear aria-label="搜索部门" placeholder="搜索部门名称或编号" value={departmentSearch} onChange={event => {

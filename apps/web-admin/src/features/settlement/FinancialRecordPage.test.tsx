@@ -132,6 +132,13 @@ it.each(["BANK_RECEIPT", "INTERNAL_TRANSFER"])("reverses only the selected %s al
   };
   render(<AppProviders><ReceiptRecordPage id={3} capabilities={canRelease} navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "冲 销" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "冲销回款核销" }));
+  if (source === "INTERNAL_TRANSFER") {
+    expect(dialog.getByText(/仅释放本次核销金额.*原银行收入和转预收关系保留/)).toBeInTheDocument();
+    expect(dialog.queryByText(/日记账里的这笔业务关联同步解除/)).not.toBeInTheDocument();
+  } else {
+    expect(dialog.getByText(/日记账里的这笔业务关联同步解除/)).toBeInTheDocument();
+  }
   fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "报价调减" } });
   fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reversal" } });
   fireEvent.click(screen.getByText("确认冲销"));

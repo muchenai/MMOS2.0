@@ -10,12 +10,12 @@ type Company = Schema['CompanyOut'];
 type Dialog = { kind: 'create' } | { kind: 'edit'; row: Company } | { kind: 'status'; row: Company };
 
 // 系统只允许一家公司；每个动作由后端按各自权限再校验一次。
-export function CompanyPanel({ canCreate, canEdit, canSetStatus }: { canCreate: boolean; canEdit: boolean; canSetStatus: boolean }) {
+export function CompanyPanel({ canCreate, canEdit, canSetStatus, onChanged }: { canCreate: boolean; canEdit: boolean; canSetStatus: boolean; onChanged: () => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.companies(signal), []), { refreshOnPermissionsChanged: true });
   const [dialog, setDialog] = useState<Dialog>();
   if (dialog && !(dialog.kind === 'create' ? canCreate : dialog.kind === 'edit' ? canEdit : canSetStatus)) setDialog(undefined);
   const close = () => setDialog(undefined);
-  const saved = () => { setDialog(undefined); state.reload(); };
+  const saved = () => { setDialog(undefined); state.reload(); onChanged(); };
   const denied = (error: Error) => { setDialog(undefined); state.deny(error); };
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const actions = (_: unknown, row: Company) => <Space size={4} wrap>
@@ -24,7 +24,7 @@ export function CompanyPanel({ canCreate, canEdit, canSetStatus }: { canCreate: 
   </Space>;
   return <>
     {state.data.length === 0
-      ? <Alert type="info" title="尚未初始化公司" description="系统只支持一家公司。初始化后，部门、职位和人员都归属这家公司。"
+      ? <Alert type="info" title="尚未初始化公司"
         action={canCreate ? <Button type="primary" onClick={() => setDialog({ kind: 'create' })}>初始化公司</Button> : undefined} />
       : <Table rowKey="id" dataSource={state.data} pagination={false} columns={[
         { title: '公司编码', dataIndex: 'code', render: (value: string) => <CodeValue value={value} /> },

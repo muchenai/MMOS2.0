@@ -29,6 +29,34 @@ it("lets a company editor rename the company with the displayed version", async 
   await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/organization/companies/{company_id}", { params: { path: { company_id: 1 } }, body: { name: "新公司名", expected_version: 3 } }));
 });
 
+it("refreshes company names in both departments and positions after a rename", async () => {
+  let name = "旧公司名";
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/companies")) return ok([{ ...company, name }]);
+    if (path.endsWith("/departments")) return ok([{ organization_id: 7, organization_name: "研发部", organization_code: "D1", company_name: name, company_id: 1, parent_id: 1, status: "ACTIVE" }]);
+    if (path.endsWith("/positions")) return ok([{ position_id: 8, position_name: "工程师", position_code: "P1", company_name: name, department_id: 7, status: "ACTIVE" }]);
+    return ok([]);
+  });
+  patch.mockImplementation(async () => {
+    name = "新公司名";
+    return ok({ ...company, name, version: 4 });
+  });
+  render(<AppProviders><OrganizationPage capabilities={companyCaps({
+    "organization.edit_company": true, "organization.view_departments": true, "organization.view_positions": true,
+  })} /></AppProviders>);
+  expect(await screen.findByText("旧公司名")).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "公司" }));
+  fireEvent.click(await screen.findByRole("button", { name: "编辑公司资料" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "编辑公司资料" }));
+  fireEvent.change(dialog.getByLabelText("公司名称"), { target: { value: "新公司名" } });
+  fireEvent.click(dialog.getByRole("button", { name: /^保\s*存$/ }));
+  await screen.findByText("新公司名");
+  for (const tab of ["部门", "职位"]) {
+    fireEvent.click(screen.getByRole("tab", { name: tab }));
+    expect(await screen.findByRole("tabpanel", { name: tab })).toHaveTextContent("新公司名");
+  }
+});
+
 it("explains the stop preconditions before sending a company status change", async () => {
   serveCompanies([company]);
   patch.mockResolvedValue(ok({ ...company, status: "INACTIVE", version: 4 }));
@@ -46,6 +74,7 @@ it("offers company initialization only to a creator when no company exists", asy
   post.mockResolvedValue(ok(company));
   const view = render(<AppProviders><OrganizationPage capabilities={companyCaps({})} /></AppProviders>);
   expect(await screen.findByText("尚未初始化公司")).toBeInTheDocument();
+  expect(screen.queryByText(/部门、职位和人员都归属/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "初始化公司" })).not.toBeInTheDocument();
   view.unmount();
   render(<AppProviders><OrganizationPage capabilities={companyCaps({ "organization.create_company": true })} /></AppProviders>);
