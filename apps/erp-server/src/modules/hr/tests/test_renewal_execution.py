@@ -262,11 +262,37 @@ def test_renewal_detail_and_pdf_enforce_independent_sensitive_permissions(execut
     actor, person, record, provider = execution
     provider.completed = True
     services.process_renewal_signing(record.pk, provider=provider)
+    materials = {
+        "identity_type": "测试证件",
+        "identity_number": "test-id",
+        "phone": "test-phone",
+        "address": "测试地址",
+        "bank": "测试银行",
+        "bank_account": "6200 0000 0000 7349",
+        "bank_branch": "测试分行",
+    }
+    source = {
+        "人员（证照）类别": "来源证件",
+        "身份证号": "source-id",
+        "联系电话": "source-phone",
+        "联系地址": "来源地址",
+    }
+    attempt = record.signing_attempts.get()
+    attempt.snapshot["context"].update(materials=materials, source=source)
+    attempt.save(update_fields=["snapshot"])
+    protected = {**materials, **{f"source.{key}": value for key, value in source.items()}}
+
     other, other_person = _actor(settings, suffix="renewal-reader")
     grant_operation(other_person, "hr.view_employmentcontract_original")
     detail = services.contract_renewal_detail(other, record.pk)
     assert detail["salary_amount"] is None
-    assert all(field["value"] is None for field in detail["signing_fields"] if field["redacted"])
+    fields = detail["signing_fields"]
+    assert {field["key"] for field in fields} >= protected.keys()
+    for field in fields:
+        if field["key"] in protected:
+            assert field["redacted"] is True
+        if field["redacted"]:
+            assert field["value"] is None
     with pytest.raises(PermissionDenied):
         services.renewal_pdf(other, record.pk)
     for code in (
@@ -275,6 +301,11 @@ def test_renewal_detail_and_pdf_enforce_independent_sensitive_permissions(execut
         "hr.view_person_salary",
     ):
         grant_operation(person, code)
+    authorized = services.contract_renewal_detail(actor, record.pk)
+    visible = {field["key"]: field for field in authorized["signing_fields"]}
+    for key, value in protected.items():
+        assert visible[key]["redacted"] is False
+        assert visible[key]["value"] == value
     response = services.renewal_pdf(actor, record.pk)
     assert response.status_code == 200
     response.close()

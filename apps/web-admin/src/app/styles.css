@@ -145,8 +145,6 @@
   top: var(--mmos-sticky-table-top, 0px) !important;
 }
 .project-list-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
-.project-stage-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; color: var(--mmos-muted); }
-.project-stage-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 767px) {
   .project-master-table.ant-table-wrapper .ant-table-cell.ant-table-cell-fix { position: static; }
   .project-master-table .ant-table-cell-fix::after { display: none; }

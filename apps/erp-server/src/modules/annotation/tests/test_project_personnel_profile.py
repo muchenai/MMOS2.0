@@ -1,6 +1,6 @@
 import hashlib
 import json
-from datetime import date
+from datetime import date, datetime
 from uuid import uuid4
 
 import pytest
@@ -30,6 +30,17 @@ from modules.iam.models import FeishuIdentity
 from modules.integration import services as integration_services
 from modules.integration.models import FeishuPersonnelSourceSnapshot, PersonnelAttachmentArchive
 from modules.organization.models import Organization, Position, WorkLocation
+
+
+@pytest.mark.parametrize(
+    "arrival", [datetime(2026, 11, 30, 18), " 2026-11-30T18:00:00 "], ids=["datetime", "spaces"]
+)
+def test_training_candidate_arrival_is_a_calendar_date(arrival):
+    from modules.annotation.use_cases.project_personnel import _training_candidate_row
+
+    candidate = Candidate(details={"arrival_date": arrival})
+    row = _training_candidate_row(candidate, project_is_current=True)
+    assert row["first_work_date"] == date(2026, 11, 30)
 
 
 def _login_client(actor) -> Client:

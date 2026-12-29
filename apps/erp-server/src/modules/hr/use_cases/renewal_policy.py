@@ -1,7 +1,7 @@
 """Shared renewal write lock, confirmed employee categories and calendar-month dates."""
 
 from calendar import monthrange
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from django.db import connection
 
@@ -32,6 +32,19 @@ ISSUE_LABELS = {
     "contract_source_changed": "原合同或用工条件已变化，需要重新确认或转人事办理",
     "person_ineligible": "当前人员状态不满足自动续签条件",
 }
+
+
+def parse_iso_date(value):
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value.strip()[:10])
+    except ValueError:
+        return None
 
 
 def issue_labels(details):

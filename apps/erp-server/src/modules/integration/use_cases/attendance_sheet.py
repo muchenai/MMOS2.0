@@ -9,10 +9,6 @@ from ..feishu.table_client import FeishuTableClient, segment
 from .project_tables import _column, _id, _sheets, _validate_values, fail
 
 
-def _parse(values):
-    return parse_attendance_values(values)
-
-
 def _revision(value):
     if isinstance(value, bool) or not isinstance(value, (str, int)) or str(value).strip() == "":
         fail("source_revision_changed")
@@ -83,7 +79,7 @@ def read_attendance_sheet_source(locator):
         after = _sheet_metadata(client, locator)
     if after.get("grid_properties") != grid:
         fail("source_revision_changed")
-    headers, rows = _parse(values)
+    headers, rows = parse_attendance_values(values)
     # Hash the raw selected grid, including instruction rows and positional blanks.
     # Serialization is local only; never log the underlying attendance contents.
     content = json.dumps(values, ensure_ascii=False, separators=(",", ":"), default=str)
