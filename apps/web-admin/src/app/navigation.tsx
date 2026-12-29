@@ -4,7 +4,7 @@ import { financeAllowed } from "../shared/finance/fieldAccess";
 import type { NavigationItem } from "@mmos/ui";
 import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, DollarOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, GiftOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
 import type { Capabilities } from "../features/projects/api";
-import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
+import { canOpenCustomerManagement, canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
 import { canAccessRecruitment } from "../features/recruitment/access";
 import { canOpenRenewalManagement, canReadApprovals } from '../features/hr/permissions';
@@ -50,7 +50,7 @@ export function buildNavigation({
 
   const finance = financeAllowed(capabilities);
   const can = (code: string) => hasBusinessAccess(capabilities, code);
-  const customerItem: NavigationItem | undefined = finance && (can("annotation.view_customers") || can("annotation.create_customer"))
+  const customerItem: NavigationItem | undefined = canOpenCustomerManagement(capabilities)
     ? { key: "/finance/customers", label: "客户管理" }
     : canViewCustomerSummary(capabilities) ? { key: "/finance/customers", label: "客户台账" } : undefined;
   if (finance && capabilities.operations?.["annotation.view_cash_journal"] === true) fundItems.push({ key: "/workbench/cash", label: "日记账" });

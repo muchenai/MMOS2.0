@@ -59,6 +59,33 @@ def manifest(actor, row, target, *, action="attribute", company=None):
     return {"batch_key": "synthetic-batch", "items": [item]}
 
 
+def test_importing_historical_billing_facts_still_requires_finance_for_both_users(settings):
+    from granular_helpers import activate_granular_permissions, grant_operation
+
+    activate_granular_permissions()
+    actor, operator = create_ready_actor(settings, suffix="history-operator")
+    reviewer, checker = create_ready_actor(settings, suffix="history-reviewer")
+    for person in (operator, checker):
+        for code in ("reconcile_customer_companies", "view_customers", "edit_customer"):
+            grant_operation(person, f"annotation.{code}")
+        for field in (
+            "customer_full_name",
+            "taxpayer_id",
+            "invoice_project_name",
+            "tax_classification_code",
+            "payment_terms_days",
+        ):
+            grant_operation(person, f"iam.fin_customer_{field}_view")
+    row = source()
+    data = manifest(actor, row, row, action="create_subject_from_source")
+    data["items"][0]["reviewer_id"] = reviewer.pk
+    for person in (operator, checker):
+        preview = services.reconcile_customer_companies(actor, data)
+        assert preview["items"][0]["reason"] == "NOT_AUTHORIZED"
+        grant_operation(person, "iam.access_finance")
+    assert services.reconcile_customer_companies(actor, data)["items"][0]["status"] == "READY"
+
+
 def test_create_subject_preserves_source_identity_and_replays(actor):
     row = source()
     data = manifest(actor, row, row, action="create_subject_from_source")

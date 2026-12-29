@@ -1,10 +1,10 @@
 import { financeItems } from "../../shared/finance/financeItems";
-import { canEditField, editablePayload, financeAllowed } from "../../shared/finance/fieldAccess";
+import { canEditField, editablePayload } from "../../shared/finance/fieldAccess";
 import { useCallback, useState } from "react";
 import { Alert, App, Button, Checkbox, Descriptions, Form, Input, Space, Tabs } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
 import { api, type Capabilities, type Schema } from "./api";
-import { hasBusinessAccess } from "./permissions";
+import { canEditCustomerProfile, canOpenCustomerManagement } from "./permissions";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { CodeValue } from "../../shared/presentation/DataValue";
@@ -17,18 +17,10 @@ import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
 
 type Customer = Schema["CustomerOut"];
 
-function customerBackLabel(capabilities: Capabilities): string {
-  const isManagement =
-    financeAllowed(capabilities) &&
-    (hasBusinessAccess(capabilities, "annotation.view_customers") ||
-      hasBusinessAccess(capabilities, "annotation.create_customer"));
-  return isManagement ? "返回客户管理" : "返回客户台账";
-}
-
 export function CustomerDetail({ id, capabilities, navigate }: { id: number; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.customer(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const onBack = () => navigate(financeReturnTo("/finance/customers"));
-  const backLabel = customerBackLabel(capabilities);
+  const backLabel = canOpenCustomerManagement(capabilities) ? "返回客户管理" : "返回客户台账";
   if (!state.data) return <ObjectDetailPage title="客户详情" back={{ label: backLabel, onClick: onBack }}><ResourceState error={state.error} reload={state.reload} /></ObjectDetailPage>;
   return <LoadedCustomer key={id} customer={state.data} capabilities={capabilities} backLabel={backLabel} onBack={onBack} reload={state.reload} deny={state.deny} />;
 }
@@ -45,7 +37,7 @@ function LoadedCustomer({ customer, capabilities, backLabel, onBack, reload, den
       normalize: (raw, fallback) => (typeof raw === "string" && CUSTOMER_DETAIL_TABS.has(raw) ? raw : fallback),
     },
   );
-  const canEdit = hasBusinessAccess(capabilities, "annotation.edit_customer") && ["customer_name", "requires_quotation_signing"].some(key => canEditField(customer.field_access, key));
+  const canEdit = canEditCustomerProfile(capabilities, customer.field_access);
   if (editing && !canEdit) setEditing(false);
   return <ObjectDetailPage title={customer.customer_name ?? "客户详情"} back={{ label: backLabel, onClick: onBack }} actions={<Space wrap>
     {!editing && canEdit && <Button type="primary" onClick={() => { setActiveTab("details"); setEditing(true); }}>编辑客户信息</Button>}

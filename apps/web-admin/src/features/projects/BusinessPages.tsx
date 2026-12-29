@@ -5,7 +5,7 @@ import { ObjectDetailPage, PageState } from "@mmos/ui";
 import { Alert, Button, Space } from "antd";
 import type { Capabilities } from "./api";
 import { financeReturnPathname, financeReturnTo } from "../../shared/navigation/financeNavigation";
-import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "./permissions";
+import { canOpenCustomerManagement, canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "./permissions";
 import { projectStages } from "./projectStages";
 import { RequirementsListLoading } from "./RequirementListLoading";
 import { requirementSection } from "./requirementSections";
@@ -132,9 +132,10 @@ function BusinessRoute({
     if (change) return <PersonnelChangeDetailPage key={path} id={Number(change[1])} capabilities={capabilities} navigate={navigate} />;
   }
   if (path === "/organization" && (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations"))) return <OrganizationPage capabilities={capabilities} />;
-  if ((path === "/finance/customers" || path === "/customers") && finance && (can("annotation.view_customers") || can("annotation.create_customer")))
-    return <MasterDataPage key="customers" kind="customers" capabilities={capabilities} navigate={navigate} />;
-  if ((path === "/customers" || path === "/finance/customers") && canViewCustomerSummary(capabilities)) return <CustomerSummaryPage />;
+  if (path === "/finance/customers" || path === "/customers") {
+    if (canOpenCustomerManagement(capabilities)) return <MasterDataPage key="customers" kind="customers" capabilities={capabilities} navigate={navigate} />;
+    if (canViewCustomerSummary(capabilities)) return <CustomerSummaryPage />;
+  }
   const projectFinanceRecord = /^\/projects\/([1-9]\d*)\/finance\/(invoices|receipts|requests|groups|applications)\/([1-9]\d*)$/.exec(path);
   if (projectFinanceRecord && can("annotation.view_project")) {
     const projectId = Number(projectFinanceRecord[1]);
@@ -147,7 +148,7 @@ function BusinessRoute({
     return <ProjectFinancialRead><ObjectDetailPage title="项目合并开票申请" back={{ label: "返回项目财务", onClick: () => navigate(financeReturnTo(`/projects/${projectId}/finance?finance_tab=requests`, [`/projects/${projectId}/finance`])) }}><AcceptanceGroupDetail groupId={id} projectId={projectId} finance /></ObjectDetailPage></ProjectFinancialRead>;
   }
   const customer = /^\/finance\/customers\/(\d+)$/.exec(path);
-  if (customer && finance && can("annotation.view_customers")) return <CustomerDetail key={path} id={Number(customer[1])} capabilities={capabilities} navigate={navigate} />;
+  if (customer && can("annotation.view_customers")) return <CustomerDetail key={path} id={Number(customer[1])} capabilities={capabilities} navigate={navigate} />;
   const section = requirementSection(path);
   if (section && canViewRequirements(capabilities)
     && (section.status !== "OFFLINE" || can("annotation.view_all_requirements"))

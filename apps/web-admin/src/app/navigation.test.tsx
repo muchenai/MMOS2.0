@@ -55,12 +55,19 @@ it("exposes banking only to explicit banking readers with finance access", () =>
   expect(JSON.stringify(buildNavigation({ capabilities: { ...capabilities, operations: { "annotation.manage_bank_accounts": true } }, canReadAudit: false }))).not.toContain('/finance/banking');
 });
 
-it("denies finance entry while keeping the project and thin customer navigation", () => {
+it("keeps customer management and project navigation when finance access is denied", () => {
   const capabilities: Capabilities = { ...base, permissions_mode: "GRANULAR", finance_access: false, operations: { "annotation.view_project": true, "annotation.view_customers": true, "annotation.view_settlement_invoice": true, "annotation.view_cash_journal": true } };
   const items = buildNavigation({ capabilities, canReadAudit: false });
   expect(items.some(item => item.key === "finance-management")).toBe(false);
   expect(JSON.stringify(items)).toContain("/projects");
-  expect(JSON.stringify(items)).toContain("客户台账");
+  expect(findNavigationLabel(items, "/finance/customers")).toBe("客户管理");
+});
+
+it.each(["annotation.view_customers", "annotation.create_customer"])("opens customer management with only %s", code => {
+  const capabilities: Capabilities = { ...base, permissions_mode: "GRANULAR", finance_access: false, operations: { [code]: true } };
+  const items = buildNavigation({ capabilities, canReadAudit: false });
+  expect(findNavigationLabel(items, "/finance/customers")).toBe("客户管理");
+  expect(items.some(item => item.key === "finance-management")).toBe(false);
 });
 
 it.each(['integration.manage_project_incentive_sync', 'integration.retry_project_incentive_sync', 'annotation.link_project_incentive_plans'])('opens project settings for incentive operation %s alone', code => {

@@ -60,6 +60,19 @@ def test_menu_entry_conditions_reference_grantable_permissions():
                 assert definition.integration_status == "integrated", (page.key, code)
 
 
+def test_customer_entry_and_field_dependencies_are_independent_of_finance():
+    items = items_by_code()
+    assert ("annotation.view_customers",) in PAGES["customers"].entry
+    assert ("annotation.create_customer",) in PAGES["customers"].entry
+    assert items["iam.fin_customer_customer_name_edit"]["dependencies"] == [
+        "iam.fin_customer_customer_name_view"
+    ]
+    for code, (field, _) in FINANCE_PERMISSION_FIELDS.items():
+        assert ("iam.access_finance" in items[code]["dependencies"]) == (
+            field.resource != "customer"
+        )
+
+
 def test_project_people_menu_accepts_either_directory_or_scheduling_access():
     page = PAGES["project_people"]
     assert set(page.entry) == {

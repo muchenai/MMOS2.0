@@ -24,7 +24,7 @@ def finance_grants(ctx, *resources):
                 grant_operation(ctx.person, field.code(action))
 
 
-@pytest.mark.parametrize("entry", ["customers", "cash_entries", "settlement_invoices"])
+@pytest.mark.parametrize("entry", ["cash_entries", "settlement_invoices"])
 def test_old_finance_read_does_not_grant_workspace(settings, entry):
     ctx = create_settlement_context(settings)
     grant(ctx, "view_customers", "view_cash_journal", "view_settlement_invoice")
