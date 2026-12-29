@@ -669,6 +669,61 @@ def test_startup_work_items_retire_stale_output_and_isolate_operating_from_proje
     assert "STARTUP_MANAGEMENT" not in project_cat_kinds
 
 
+@pytest.mark.parametrize("fail_first", [False, True])
+def test_recovery_starts_old_deferred_trial_without_startup_event_once(settings, fail_first):
+    from modules.annotation.models import ProjectFlowEvent, ProjectStatusHistory
+
+    pm, owner, pmo, manager, project, trial = _rev7_trial_project(settings, suffix="oldwait")
+    activate_granular_permissions()
+    _grant_granular_pm(owner)
+    _grant_trial_registrar(manager)
+    project.requires_trial = True
+    project.quotation_timing = "DEFERRED_BEFORE_ACCEPTANCE"
+    project.save()
+    _bind_output(pm, project)
+    # Previously the trial evaluated startup directly, with only a management task left.
+    with patch(
+        "modules.annotation.use_cases.project_startup._missing", return_value=["MANAGEMENT"]
+    ):
+        services.record_trial_result(pmo, trial.pk, {"version": trial.version, "result": "SUCCESS"})
+    project.refresh_from_db()
+    assert project.status == "WAITING_START" and project.first_started_at is None
+    events = ProjectFlowEvent.objects.filter(source_key=f"startup:{project.pk}")
+    assert not events.exists()
+    assert services.recover_project_flow_events() == 0
+    task = ProjectWorkItem.objects.create(
+        project=project,
+        kind="STARTUP_MANAGEMENT",
+        source_key=f"startup:{project.pk}:MANAGEMENT",
+        assignee=owner,
+        title="提交项目管理表链接",
+    )
+    if fail_first:
+        with patch(
+            "modules.annotation.use_cases.delivery._transition",
+            side_effect=RuntimeError("injected transition failure"),
+        ):
+            assert services.recover_project_flow_events() == 1
+        failed = events.get()
+        assert failed.status == "FAILED" and failed.attempts == 1
+        settings.PROJECT_FLOW_RETRY_ATTEMPTS = 1
+        assert services.recover_project_flow_events() == 0
+        settings.PROJECT_FLOW_RETRY_ATTEMPTS = 2
+    assert services.recover_project_flow_events() == 1
+    assert services.recover_project_flow_events() == 0
+    project.refresh_from_db()
+    task.refresh_from_db()
+    assert project.status == "OPERATING" and project.first_started_at is not None
+    assert events.get().status == "COMPLETE"
+    assert task.status == "OPEN" and task.title == "补齐项目管理表"
+    assert (
+        ProjectStatusHistory.objects.filter(
+            project=project, from_status="WAITING_START", to_status="OPERATING"
+        ).count()
+        == 1
+    )
+
+
 @pytest.mark.parametrize(
     "phase", ["WAITING_START", "OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED"]
 )

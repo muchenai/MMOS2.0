@@ -1235,6 +1235,8 @@ def submit_application(actor, application_id, data):
 def withdraw_application(actor, application_id, data):
     lock_structure_mutation()
     application = _application_for_actor(actor, application_id, lock=True, allow_subproject=True)
+    if application.project_type == "SUBPROJECT" and not application.initiation_source:
+        raise HttpError(409, "请通过子项目申请撤回")
     require_application_operation(actor, application, "withdraw_application")
     if application.actor_id != actor.pk:
         raise PermissionDenied

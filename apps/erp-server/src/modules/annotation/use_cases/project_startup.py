@@ -286,6 +286,7 @@ def recover_project_flow_events():
     from django.conf import settings
 
     max_attempts = getattr(settings, "PROJECT_FLOW_RETRY_ATTEMPTS", 3)
+    batch_size = 100
     # Older workers completed the evaluation while leaving a management-link task
     # open. Only revisit those waits once the remaining prerequisites are satisfied.
     management_waits = ProjectWorkItem.objects.filter(
@@ -300,6 +301,23 @@ def recover_project_flow_events():
         project__pm_id__isnull=False,
         project_id__in=validated_output_configurations().values("project_id"),
     )
+    # Deferred trials used to evaluate startup inline without recording an event.
+    # Persist the missing event first so failures share the normal retry budget.
+    with transaction.atomic():
+        missing = (
+            Project.objects.select_for_update(skip_locked=True)
+            .filter(pk__in=management_waits.values("project_id"))
+            .exclude(projectflowevent__kind="STARTUP")
+            .order_by("pk")
+            .values_list("pk", flat=True)[:batch_size]
+        )
+        ProjectFlowEvent.objects.bulk_create(
+            [
+                ProjectFlowEvent(project_id=pk, kind="STARTUP", source_key=f"startup:{pk}")
+                for pk in missing
+            ],
+            ignore_conflicts=True,
+        )
     events = list(
         ProjectFlowEvent.objects.filter(
             Q(status__in=["PENDING", "FAILED"])
@@ -312,7 +330,7 @@ def recover_project_flow_events():
             attempts__lt=max_attempts,
         )
         .order_by("id")
-        .values("project_id", "kind", "payload", "status")[:100]
+        .values("project_id", "kind", "payload", "status")[:batch_size]
     )
     for event in events:
         if event["kind"] == "STARTUP":
