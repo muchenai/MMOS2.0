@@ -56,9 +56,7 @@ export function HandlerSummary({task}:{task:Task}) {
   const names = task.pending_candidates ?? [];
   return <Space orientation="vertical" size={0}>
     {task.pending_departments?.join("、") || modes[task.assignee_scope_mode ?? ""] || "历史未记录"}
-    {task.type === "TRIAL_FAILURE_CONFIRM" && task.assignee_scope_mode === "ROLE_POOL" && names.length === 0
-      ? <span role="status">提交时无候选人，请核对审批权限</span>
-      : <span>{(expanded ? names : names.slice(0,3)).join("、")}</span>}
+    <span>{(expanded ? names : names.slice(0,3)).join("、")}</span>
     {names.length > 3 && <Button size="small" type="link" onClick={e=>{e.stopPropagation();setExpanded(!expanded);}}>{expanded ? "收起" : `展开全部 ${names.length} 人`}</Button>}
   </Space>;
 }
@@ -100,7 +98,7 @@ function ApprovalRounds({objectType,objectId}: ProgressProps) {
 
 export function ApprovalHistory(props:ProgressProps){
   return <Space orientation="vertical" style={{width:"100%"}}>
-    <Collapse items={[{key:"progress",label:"审批进度",children:<ApprovalRounds {...props}/>}]} destroyOnHidden/>
+    <Collapse items={[{key:"progress",label:props.objectType === "project_trial" ? "历史审批" : "审批进度",children:<ApprovalRounds {...props}/>}]} destroyOnHidden/>
     <OperationTimeline {...props}/>
   </Space>;
 }

@@ -645,10 +645,8 @@ def with_effective_actions(kind, result):
         if get("can_create_acceptance") and not get("pending_deferred_price"):
             candidates.append("acceptance.create")
     elif kind == "trial":
-        if get("can_record_result") or get("can_record_failure") or get("can_resubmit_failure"):
+        if get("can_record_result") or get("can_record_failure"):
             candidates.append("trial.result")
-        if get("can_confirm_failure") or get("can_withdraw_failure"):
-            candidates.append("trial.failure-decision")
         if get("can_complete_retrospective"):
             candidates.append("trial.retrospective.complete")
     elif kind == "settlement" and get("can_complete_zero") and get("batch_id"):

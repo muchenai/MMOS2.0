@@ -4,6 +4,17 @@ import { AppProviders } from "../../app/AppProviders";
 import { ProjectHistory } from "./ProjectHistory";
 import { HistoricalImportEvidence } from "./HistoricalImportEvidence";
 
+it("keeps retired external reviews readable in status history only", () => {
+  render(<AppProviders><ProjectHistory history={{
+    project_origin: "NATIVE", application: null, operations: [],
+    statuses: [{ history_id: 1, from_status: "TRIAL_FAILURE_REVIEW", to_status: "ENDED",
+      changed_by_id: null, changed_by_name: "系统", changed_at: "2026-12-28T00:00:00Z", reason: "外因流程调整" }],
+  }} /></AppProviders>);
+  expect(screen.getByText("外因确认（历史）")).toBeVisible();
+  expect(screen.getByText("试标失败已结束")).toBeVisible();
+  expect(screen.queryByText("未知状态")).not.toBeInTheDocument();
+});
+
 it("shows only supplied import fields in the related records tab", () => {
   const { rerender } = render(<HistoricalImportEvidence compact metadata={undefined} />);
   expect(screen.queryByText("导入批次")).not.toBeInTheDocument();

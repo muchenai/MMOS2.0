@@ -1,4 +1,5 @@
 import { Alert, Collapse, Descriptions, Divider, Table, Typography } from "antd";
+import { ValueTag } from "@mmos/ui";
 import type { Schema } from "./api";
 import { FieldDetails } from "./Fields";
 import {
@@ -64,6 +65,12 @@ const actions: Record<string, string> = {
   "settlement.record_reversed": "冲销单据",
   "settlement.allocation_reversed": "冲销回款分配",
 };
+export function ProjectHistoryStatus({ value }: { value: string }) {
+  return value === "TRIAL_FAILURE_REVIEW"
+    ? <ValueTag label="外因确认（历史）" />
+    : <EnumTag domain="project" value={value} />;
+}
+
 const roleKeys = new Set(["pa_ids", "qa_lead_ids", "deputy_pm_id", "mentor_pm_id"]);
 function roleChange(values: Record<string, unknown>, key: string) {
   if (key === "pa_ids" || key === "qa_lead_ids") {
@@ -94,13 +101,13 @@ function Changes({
         <div key={key}>
           {labels[key]}：
           {key === "status"
-            ? <EnumTag domain="project" value={String(before[key] ?? "")} />
+            ? <ProjectHistoryStatus value={String(before[key] ?? "")} />
             : roleKeys.has(key) ? roleChange(before, key)
             : key === "pm_id" ? personName(before.pm_name)
             : display(before[key])}{" "}
           →{" "}
           {key === "status"
-            ? <EnumTag domain="project" value={String(after[key] ?? "")} />
+            ? <ProjectHistoryStatus value={String(after[key] ?? "")} />
             : roleKeys.has(key) ? roleChange(after, key)
             : key === "pm_id" ? personName(after.pm_name)
             : display(after[key])}
@@ -186,8 +193,8 @@ export function ProjectHistory({
             dataIndex: "changed_at",
             render: formatDateTime,
           },
-          { title: "原状态", dataIndex: "from_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
-          { title: "新状态", dataIndex: "to_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
+          { title: "原状态", dataIndex: "from_status", render: (value: string) => <ProjectHistoryStatus value={value} /> },
+          { title: "新状态", dataIndex: "to_status", render: (value: string) => <ProjectHistoryStatus value={value} /> },
           { title: "操作人", dataIndex: "changed_by_name", render: personName },
           { title: "原因", dataIndex: "reason" },
         ]}

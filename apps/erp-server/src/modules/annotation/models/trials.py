@@ -5,7 +5,6 @@ from django.db import models
 
 class TrialStatus(models.TextChoices):
     IN_PROGRESS = "IN_PROGRESS", "试标中"
-    PENDING_PMO_CONFIRM = "PENDING_PMO_CONFIRM", "外因待确认"
     RETROSPECTIVE = "RETROSPECTIVE", "复盘中"
     SUCCEEDED = "SUCCEEDED", "试标成功"
     FAILED = "FAILED", "试标失败"
@@ -25,7 +24,7 @@ class ImmutableTrialResultRevisions(models.QuerySet):
 
 
 class FailureFacts(models.Model):
-    # 旧记录为空。以首次失败登记时的规则为准，后续开关切换不改变在途决定。
+    # 无分组的历史记录为空。保留旧规则快照，新登记固定使用 DIRECT。
     failure_flow = models.CharField(max_length=16, blank=True)
     failure_reason_code = models.CharField(max_length=48, blank=True)
     responsibility_code = models.CharField(max_length=32, blank=True)

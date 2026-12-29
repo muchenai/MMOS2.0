@@ -223,25 +223,44 @@ test("PM child has no quotation fields, PMO child may omit price and assign PM",
   } finally { await otherPm.close(); await a.close(); }
 });
 
-test("failed trial saves sparse responsibility then review link without closing project", async ({ browser }, info) => {
-  const a = await actors(browser);
-  try {
-    const item = await candidate(a, `R7失败复盘-${Date.now()}`);
-    const page = await a.pm.newPage(); await page.goto(`/trials/${item.id}`);
-    await page.getByRole("button", { name: "试标失败", exact: true }).click();
-    await page.getByLabel("试标失败原因", { exact: true }).fill("合成质量未达标");
-    const failed = await clickPost(page, `trials/${item.trial.trial_id}/result`, "保存复盘信息"); expect(failed.status).toBe("RETROSPECTIVE");
-    await page.getByRole("button", { name: "提交失败复盘", exact: true }).click();
-    await page.getByLabel("责任方", { exact: true }).fill("项目交付组");
-    const partial = await clickPost(page, `trials/${item.trial.trial_id}/retrospective/complete`, "保存复盘信息"); expect(partial.status).toBe("RETROSPECTIVE");
-    await page.getByRole("button", { name: "提交失败复盘", exact: true }).click();
-    await expect(page.getByLabel("责任方", { exact: true })).toHaveValue("项目交付组");
-    await page.getByLabel("复盘资料链接", { exact: true }).fill("https://example.com/synthetic-retrospective");
-    const done = await clickPost(page, `trials/${item.trial.trial_id}/retrospective/complete`, "保存复盘信息"); expect(done.status).toBe("FAILED");
-    const project = await read(a.pm, `projects/${item.id}`); expect(project.status).toBe("TRIAL_FAILED"); expect(project.ended_on).toBeNull();
-    await page.screenshot({ path: info.outputPath("sparse-trial-review.png"), fullPage: true, animations: "disabled" });
-  } finally { await a.close(); }
-});
+for (const external of [true, false]) {
+  test(external ? "external trial failure ends immediately" : "internal trial failure waits for the review link", async ({ browser }) => {
+    const a = await actors(browser);
+    try {
+      const item = await candidate(a, `R7失败复盘-${Date.now()}`);
+      await write(a.pm, `projects/${item.id}/output-config`, {
+        version: 0,
+        table_url: identities.output_collection_project.table_url,
+      }, 200, "PUT");
+      const page = await a.pm.newPage();
+      await page.goto(`/trials/${item.id}`);
+      await page.getByRole("button", { name: "试标失败", exact: true }).click();
+      await page.getByRole("combobox", { name: "试标失败原因" }).click();
+      await page.locator(".ant-select-dropdown:visible").getByText(
+        external ? "客户取消需求" : "质量未达标", { exact: true },
+      ).click();
+      const failed = await clickPost(page, `trials/${item.trial.trial_id}/result`, "登记失败");
+      if (external) {
+        expect(failed.status).toBe("FAILED");
+        expect(failed.project_status).toBe("ENDED");
+        await expect(page.getByText("试标失败已结束", { exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: /确认外因|补证重提|撤回登记|补交复盘/ })).toHaveCount(0);
+      } else {
+        expect(failed.status).toBe("RETROSPECTIVE");
+        await page.getByRole("button", { name: "补交复盘", exact: true }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByLabel("复盘资料链接").fill("https://example.com/synthetic-retrospective");
+        const response = page.waitForResponse(r => r.request().method() === "POST"
+          && new URL(r.url()).pathname === `${base}trials/${item.trial.trial_id}/retrospective/complete`);
+        await dialog.getByRole("button", { name: "补交复盘", exact: true }).click();
+        expect((await response).status()).toBe(200);
+      }
+      const project = await read(a.pm, `projects/${item.id}`);
+      expect(project.status).toBe("ENDED");
+      expect(project.ended_on).toBeTruthy();
+    } finally { await a.close(); }
+  });
+}
 
 test("PMO groups two projects; final closes immediately and finance posts one exact invoice", async ({ browser }, info) => {
   const a = await actors(browser); let finance: BrowserContext | undefined;

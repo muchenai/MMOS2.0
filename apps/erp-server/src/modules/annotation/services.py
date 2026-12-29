@@ -253,7 +253,6 @@ from .use_cases.trial_external_results import (
     apply_external_recommendation_result,
     apply_external_secondment_result,
 )
-from .use_cases.trial_failures import trial_failure_decision, trial_failure_review_allowed
 from .use_cases.trial_recommendations import (
     apply_recommendation_result,
     create_recommendation_request,
@@ -466,8 +465,6 @@ __all__ = [
     "trial_readable_project_ids",
     "trial_task_scope",
     "trials",
-    "trial_failure_decision",
-    "trial_failure_review_allowed",
     "record_trial_result",
     "start_trial_retrospective",
     "complete_trial_retrospective",
@@ -1654,6 +1651,12 @@ __all__ += [
 ]
 
 
+def close_external_trial_failures(*, actor, apply=False):
+    from .use_cases.retire_trial_confirmations import close_external_trial_failures as execute
+
+    return execute(actor=actor, apply=apply)
+
+
 def correct_output_work_types(actor, project_id, **options):
     from .use_cases.output_work_type_corrections import correct_output_work_types as execute
 
@@ -1686,6 +1689,7 @@ def confirm_output_person_type_reclassification(actor, preview_id, **data):
 
 __all__ += [
     "correct_output_work_types",
+    "close_external_trial_failures",
     "output_person_type_reclassification_projects",
     "preview_output_person_type_reclassification",
     "confirm_output_person_type_reclassification",

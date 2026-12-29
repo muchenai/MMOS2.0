@@ -12,14 +12,14 @@ from django.utils import timezone
 from tests.granular_helpers import create_ready_actor, grant_operation
 from tests.test_project_trials import _record_result
 from tests.test_rev7_trial_review import trial_setup
-from tests.test_trial_failure_219 import EXTERNAL, decide
+from tests.test_trial_failure_219 import EXTERNAL
+from tests.trial_history_helpers import legacy_trial_task
 
 from modules.annotation.models import ProjectMember, ProjectWorkItem
 from modules.annotation.project_status import ProjectStatus as PS
 from modules.annotation.use_cases import delivery, project_personnel, projects
 from modules.annotation.use_cases.project_work_items import record_shared_completion
 from modules.approval import services as approval
-from modules.approval.models import ApprovalTask
 from modules.audit.api import OperationFilters
 from modules.audit.models import BusinessOperation
 from modules.audit.services import BUSINESS_ACTIONS, BUSINESS_FIELDS
@@ -366,7 +366,6 @@ def test_trial_failure_and_delivery_prevent_inverted_end_date(settings):
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
     settings.SESSION_COOKIE_SECURE = False
-    settings.TRIAL_FAILURE_FLOW = "FULL"
 
     pmo, pm, project, trial = trial_setup()
     future_start = timezone.localdate() + timedelta(days=20)
@@ -374,10 +373,9 @@ def test_trial_failure_and_delivery_prevent_inverted_end_date(settings):
     project.ended_on = None
     project.save(update_fields=["started_on", "ended_on"])
 
-    assert _record_result(pm, trial, **EXTERNAL).status_code == 200
-    trial.refresh_from_db()
-    response = decide(pmo, trial, "APPROVE", str(uuid4()))
+    response = _record_result(pm, trial, **EXTERNAL)
     assert response.status_code == 200, response.content
+    assert response.json()["project_status"] == PS.ENDED
 
     project.refresh_from_db()
     assert project.ended_on is not None
@@ -405,26 +403,20 @@ def test_trial_failure_and_delivery_prevent_inverted_end_date(settings):
     assert "结束日期不能早于开始日期" in str(exc_info.value)
 
 
-def test_trial_failure_task_uses_past_participle_and_system_work_item_initiator(settings):
-    """PRJ-01: external failure decision writes past-participle status and system initiator."""
+def test_historical_trial_filter_and_system_work_item_initiator(settings):
+    """PRJ-01: result filters still recognize legacy verb statuses in task history."""
     BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
     settings.SESSION_COOKIE_SECURE = False
-    settings.TRIAL_FAILURE_FLOW = "FULL"
-
     pmo, pm, project, trial = trial_setup()
-    assert _record_result(pm, trial, **EXTERNAL).status_code == 200
-    trial.refresh_from_db()
-    assert decide(pmo, trial, "APPROVE", str(uuid4())).status_code == 200
-    task = ApprovalTask.objects.get(
-        instance__approval_type="TRIAL_FAILURE_CONFIRM", instance__object_id=trial.pk
+    task = legacy_trial_task(
+        trial,
+        initiator_id=int(pm.session["_auth_user_id"]),
+        status="APPROVE",
+        handled_by_id=int(pmo.session["_auth_user_id"]),
     )
-    assert task.status == "APPROVED"
-
-    # Simulate legacy verb status row ("APPROVE") and ensure result="APPROVED" filter matches it
-    ApprovalTask.objects.filter(pk=task.pk).update(status="APPROVE")
     BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
     reader, reader_person = create_ready_actor(settings, suffix="prj01-reader")
     reviewer_user = User.objects.create(username="prj01-reviewer", is_superuser=True)

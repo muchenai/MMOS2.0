@@ -286,12 +286,8 @@ def domain_preview(actor, command_id, params, *, lock=False):
         trial = rows.get(pk=pointer.pk)
         data = validated(TrialResultInput, {k: v for k, v in params.items() if k != "id"})
         trials.authorize_result_material(actor, project, data)
-        from modules.iam.services import active_person_id
+        from .trial_failures import DIRECT, success_target
 
-        from .trial_failures import current_failure_flow, is_returned, success_target
-
-        if is_returned(trial) and active_person_id(actor) != project.pm_id:
-            raise PermissionDenied
         target = trials.validate_trial_result(project, trial, data)
         bindings.update(
             project=_project_facts(project),
@@ -329,7 +325,7 @@ def domain_preview(actor, command_id, params, *, lock=False):
         elif project.flow_revision < 7:
             target = "ENDED"
         else:
-            bindings["failure_flow"] = trial.failure_flow or current_failure_flow()
+            bindings["failure_flow"] = DIRECT
             impact.update(
                 failure_reason_code=data["failure_reason_code"],
                 responsibility_code=data["responsibility_code"],

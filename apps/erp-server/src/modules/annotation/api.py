@@ -92,7 +92,6 @@ from .schemas import (
     RequirementUpdate,
     StagedRequirementFile,
     TrialCorrection,
-    TrialFailureDecision,
     TrialOut,
     TrialPage,
     TrialResultInput,
@@ -506,11 +505,6 @@ def start_trial_retrospective(request, trial_id: int, payload: TrialRetrospectiv
 )
 def complete_trial_retrospective(request, trial_id: int, payload: TrialRetrospectiveComplete):
     return services.complete_trial_retrospective(request.auth, trial_id, payload.model_dump())
-
-
-@router.post("trials/{trial_id}/failure-decision", response={200: TrialOut, **ERRORS})
-def trial_failure_decision(request, trial_id: PositiveId, payload: TrialFailureDecision):
-    return services.trial_failure_decision(request.auth, trial_id, payload.model_dump())
 
 
 @router.post("trials/{trial_id}/correction", response={200: TrialOut, **ERRORS})

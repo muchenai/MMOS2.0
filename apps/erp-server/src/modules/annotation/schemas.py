@@ -458,13 +458,6 @@ class TrialFailureFields(StrictSchema):
     evidence_url: str = Field(default="", max_length=2000)
 
 
-class TrialFailureDecision(StrictSchema):
-    version: PositiveId
-    decision: Literal["APPROVE", "RETURN", "WITHDRAW"]
-    reason: str = Field(default="", max_length=1000)
-    idempotency_key: NonEmpty = Field(max_length=128)
-
-
 class TrialResultInput(TrialFailureFields):
     version: PositiveId
     result: Literal["SUCCESS", "FAILURE"]
@@ -549,9 +542,6 @@ class MemberProgressPage(Schema):
 
 
 class TrialOut(TrialFailureOut):
-    can_confirm_failure: bool = False
-    can_withdraw_failure: bool = False
-    can_resubmit_failure: bool = False
     can_record_failure_review: bool = False
     output_binding_required: bool = False
     output_binding_valid: bool = False
@@ -877,8 +867,9 @@ class Options(Schema):
 class StatusEntry(Schema):
     changed_by_name: str = "姓名未维护"
     history_id: int
-    from_status: ProjectStatus | Literal[""]
-    to_status: ProjectStatus
+    # 仅不可变历史允许读取已下线的项目状态。
+    from_status: ProjectStatus | Literal["", "TRIAL_FAILURE_REVIEW"]
+    to_status: ProjectStatus | Literal["TRIAL_FAILURE_REVIEW"]
     changed_by_id: int | None
     changed_at: datetime
     reason: str

@@ -11,6 +11,7 @@ const material = (url: string) => url && safeLink(url)
 const actionLabels: Record<string, string> = {
   REGISTERED: "失败登记", APPROVED: "确认外因", RETURNED: "驳回外因",
   RESUBMITTED: "补证重提", WITHDRAWN: "撤回登记", REVIEWED: "补交复盘",
+  EXTERNAL_CLOSED: "外因流程调整，试标结束",
 };
 
 function failureItems(row: Schema["TrialOut"] | Schema["TrialResultRevisionOut"]) {
@@ -26,6 +27,8 @@ function failureItems(row: Schema["TrialOut"] | Schema["TrialResultRevisionOut"]
 }
 
 export function TrialOverview({ trial }: { trial: Schema["TrialOut"] }) {
+  const external = trial.failure_category === "EXTERNAL_NO_REVIEW";
+  const completedLabel = external ? "试标结束时间" : "复盘完成时间";
   return <>
     <section className="stage-detail-summary" aria-label="试标概况">
       <Space wrap><span>项目状态</span><EnumTag domain="project" value={trial.project_status} /></Space>
@@ -42,7 +45,7 @@ export function TrialOverview({ trial }: { trial: Schema["TrialOut"] }) {
           <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2, lg: 3 }} items={[
             { key: "project_code", label: "项目编号", children: trial.project_code || "—" },
             { key: "project_name", label: "项目名称", children: trial.project_name || "—" },
-            { key: "completed", label: "复盘完成时间", children: <DateTimeValue value={trial.retrospective_completed_at} /> },
+            { key: "completed", label: completedLabel, children: <DateTimeValue value={trial.retrospective_completed_at} /> },
           ]} />
         </section> },
         { key: "review", label: "失败复盘", children: <section className="stage-detail-section">
@@ -54,8 +57,8 @@ export function TrialOverview({ trial }: { trial: Schema["TrialOut"] }) {
               <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2 }} items={[
                 ...(trial.flow_revision === 7 ? [{ key: "responsibility", label: "责任方", children: trial.responsibility || "待补充" }] : []),
                 ...failureItems(trial),
-                ...(trial.failure_category === "EXTERNAL_NO_REVIEW" ? [] : [{ key: "material", label: "复盘资料", children: material(trial.material_url) }]),
-                { key: "completed", label: "复盘完成时间", children: <DateTimeValue value={trial.retrospective_completed_at} /> },
+                ...(external ? [] : [{ key: "material", label: "复盘资料", children: material(trial.material_url) }]),
+                { key: "completed", label: completedLabel, children: <DateTimeValue value={trial.retrospective_completed_at} /> },
               ]} />
             </>}
           {(trial.lessons_learned || trial.improvement_actions) && <Collapse ghost items={[{

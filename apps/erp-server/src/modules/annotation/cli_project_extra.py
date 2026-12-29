@@ -87,7 +87,6 @@ from .schemas import (
     RequirementOut,
     RequirementSubmit,
     TrialCorrection,
-    TrialFailureDecision,
     TrialOut,
     TrialRetrospectiveComplete,
     TrialRetrospectiveStart,
@@ -253,12 +252,6 @@ ApplicationForceWithdrawCliInput = strict_input_from(
     "CliApplicationForceWithdrawInput",
     ApplicationWithdraw,
     extra_fields={"id": (PositiveId, ...)},
-)
-TrialDecisionCliInput = strict_input_from(
-    "CliTrialDecisionInput",
-    TrialFailureDecision,
-    extra_fields={"trial_id": (PositiveId, ...)},
-    exclude=("idempotency_key",),
 )
 TrialCorrectionCliInput = strict_input_from(
     "CliTrialCorrectionInput",
@@ -713,18 +706,6 @@ SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         confirmation_mode="session",
     ),
     write_spec(
-        "trial.failure-decision",
-        "trial:failure-decision",
-        TrialDecisionCliInput,
-        TrialOut,
-        f"POST {_PREFIX}trials/{{trial_id}}/failure-decision",
-        group="project",
-        title_zh="确认、驳回或撤回试标外因",
-        confirmation_mode="session",
-        domain_idempotency_parameter="idempotency_key",
-        domain_idempotency_mapping="sha256(command_id + ':' + outer_key)",
-    ),
-    write_spec(
         "trial.correction",
         "trial:correction",
         TrialCorrectionCliInput,
@@ -1172,7 +1153,7 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         }
         return SensitivePreview(canonical, bindings, impact)
 
-    if command_id in {"trial.correction", "trial.failure-decision"}:
+    if command_id == "trial.correction":
         trial_id = params["trial_id"]
         trial = get_object_or_404(ProjectTrial, pk=trial_id)
         detail = services.trial_detail(actor, trial.project_id)
@@ -1190,32 +1171,6 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             "status": detail["status"],
             "result": detail["result"],
         }
-        if command_id == "trial.failure-decision":
-            decision = params["decision"]
-            flag = "can_withdraw_failure" if decision == "WITHDRAW" else "can_confirm_failure"
-            if not detail.get(flag):
-                raise PermissionDenied
-            if decision == "RETURN" and not params.get("reason", "").strip():
-                raise HttpError(422, "驳回必须填写原因")
-            bindings["round"] = detail["confirmation_round"]
-            return SensitivePreview(
-                canonical,
-                bindings,
-                {
-                    "action": command_id,
-                    "trial_id": trial_id,
-                    "project_id": trial.project_id,
-                    "decision": decision,
-                    "reason": params.get("reason", ""),
-                    "from_status": detail["project_status"],
-                    "to_status": {
-                        "WITHDRAW": "TRIAL",
-                        "APPROVE": "ENDED",
-                        "RETURN": "RETROSPECTIVE",
-                    }[decision],
-                    "reverses_failure_cost": decision == "WITHDRAW",
-                },
-            )
         impact = {
             "action": command_id,
             "trial_id": trial_id,
@@ -1375,15 +1330,10 @@ def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepare
         app_id = data.pop("id")
         result = services.force_withdraw_application(actor, app_id, data)
         return {"id": app_id}, result
-    if command_id in {"trial.correction", "trial.failure-decision"}:
+    if command_id == "trial.correction":
         trial_id = data.pop("trial_id")
         data["idempotency_key"] = _derived_key(command_id, key)
-        submit = (
-            services.trial_failure_decision
-            if command_id == "trial.failure-decision"
-            else services.correct_trial_result
-        )
-        result = submit(actor, trial_id, data)
+        result = services.correct_trial_result(actor, trial_id, data)
         return {"project_id": result["project_id"], "trial_id": trial_id}, result
     if command_id == "quotation.signing.confirm":
         quote_id = data.pop("id")
@@ -1425,7 +1375,7 @@ def sensitive_result(actor, command_id: str, reference: dict):
         return services.project_signing(actor, reference["project_id"])
     if command_id == "application.force-withdraw":
         return services.application_detail(actor, reference["id"])
-    if command_id in {"trial.correction", "trial.failure-decision"}:
+    if command_id == "trial.correction":
         return services.trial_detail(actor, reference["project_id"])
     if command_id == "quotation.signing.confirm":
         return services.quotation_detail(actor, reference["id"])

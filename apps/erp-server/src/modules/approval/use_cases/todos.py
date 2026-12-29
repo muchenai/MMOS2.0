@@ -452,8 +452,8 @@ def _todo_query(
                 instance__object_id__in=hr_services.onboarding_followup_scope(actor, history=True)
             )
     trials = ApprovalTask.objects.none()
-    if task_types is None or "TRIAL_FAILURE_CONFIRM" in task_types:
-        trials = progress.trial_tasks(actor, tab, authorization)
+    if tab in {"INITIATED", "HANDLED"}:
+        trials = progress.trial_history(actor, tab, authorization)
     if task_id is not None:
         renewals = renewals.filter(pk=task_id)
     return ApprovalTask.objects.filter(
@@ -735,6 +735,7 @@ def _todo_result(actor, task, *, can_review, authorization, onboarding_meta=None
         "initiator_id": task.initiator_id,
         "created_at": task.created_at,
         "handled_at": task.handled_at,
+        "history_only": task.instance.approval_type == "TRIAL_FAILURE_CONFIRM",
         "can_review": task.status == "PENDING"
         and not is_onboarding
         and (task.instance.approval_type == "RECRUITMENT_REQUEST" or task.initiator_id != actor.pk)
@@ -913,9 +914,7 @@ def pending_inbox(actor, *, offset=0, limit=50, search="", task_type=""):
                     "kind": "APPROVAL",
                     "title": approval["title"],
                     "created_at": approval["created_at"],
-                    "target_url": f"/trials/{approval['project_id']}"
-                    if approval["type"] == "TRIAL_FAILURE_CONFIRM"
-                    else f"/todos/{pk}",
+                    "target_url": f"/todos/{pk}",
                     "approval": approval,
                     "project_name": "",
                     "person_name": "",
@@ -1192,9 +1191,23 @@ def _readonly_progress(actor, task, authorization):
 def _get_todo_task(task_id):
     return get_object_or_404(
         ApprovalTask.objects.select_related("instance"),
+        Q(instance__approval_type__in=FIXED_BUSINESS_OBJECTS)
+        | (Q(instance__approval_type="TRIAL_FAILURE_CONFIRM") & ~Q(status="PENDING")),
         pk=task_id,
-        instance__approval_type__in=FIXED_BUSINESS_OBJECTS,
     )
+
+
+def _can_read_trial_history(actor, task, auth):
+    """Apply the same current grants to a retired task and its progress entry."""
+    if task.initiator_id == actor.pk or (
+        auth["person_id"] and task.progress.get("represented_pm_id") == auth["person_id"]
+    ):
+        tab = "INITIATED"
+    elif task.handled_by_id == actor.pk:
+        tab = "HANDLED"
+    else:
+        return progress.team_history(actor, auth, task_id=task.pk).exists()
+    return progress.trial_history(actor, tab, auth).filter(pk=task.pk).exists()
 
 
 def todo_detail(actor, task_id, *, for_cli=False):
@@ -1204,6 +1217,10 @@ def todo_detail(actor, task_id, *, for_cli=False):
 
     task = _get_todo_task(task_id)
     authorization = _read_authorization(actor)
+    if task.instance.approval_type == "TRIAL_FAILURE_CONFIRM":
+        if not _can_read_trial_history(actor, task, authorization):
+            raise PermissionDenied
+        return _readonly_progress(actor, task, authorization)
     if (
         authorization["person_id"]
         and task.progress.get("represented_pm_id") == authorization["person_id"]
@@ -1227,13 +1244,6 @@ def todo_detail(actor, task_id, *, for_cli=False):
                 )
             if history:
                 return _readonly_progress(actor, task, authorization)
-    if task.instance.approval_type == "TRIAL_FAILURE_CONFIRM":
-        if not any(
-            progress.trial_tasks(actor, tab, authorization).filter(pk=task_id).exists()
-            for tab in ("PENDING", "HANDLED", "INITIATED")
-        ):
-            raise PermissionDenied
-        return _readonly_progress(actor, task, authorization)
     if task.instance.approval_type == "HR_ONBOARDING_FOLLOWUP":
         from modules.hr import services as hr_services
 
@@ -1565,21 +1575,28 @@ def approval_progress(actor, *, kind, object_id):
         .select_related("instance", "quotation_policy_version__policy")
         .order_by("-round")
     )
+    if kind == "TRIAL_FAILURE_CONFIRM":
+        rows = rows.exclude(status="PENDING")
     if not rows.exists():
         return {"count": 0, "items": []}
     if kind == "TRIAL_FAILURE_CONFIRM":
         project_id = get_object_or_404(ProjectTrial, pk=object_id).project_id
         projects.trial_detail(actor, project_id)
-    else:
-        checks = {
-            "PROJECT_INITIATION": projects.application_detail,
-            "PROJECT_QUOTATION": projects.quotation_detail,
-            "PROJECT_ACCEPTANCE": projects.acceptance_detail,
-            "PM_MONTH_ATTENDANCE": projects.attendance_month_change_detail,
-        }
-        if kind not in checks:
-            raise PermissionDenied
-        checks[kind](actor, object_id)
+        items = [
+            _readonly_progress(actor, task, auth)
+            for task in rows
+            if _can_read_trial_history(actor, task, auth)
+        ]
+        return {"count": len(items), "items": items}
+    checks = {
+        "PROJECT_INITIATION": projects.application_detail,
+        "PROJECT_QUOTATION": projects.quotation_detail,
+        "PROJECT_ACCEPTANCE": projects.acceptance_detail,
+        "PM_MONTH_ATTENDANCE": projects.attendance_month_change_detail,
+    }
+    if kind not in checks:
+        raise PermissionDenied
+    checks[kind](actor, object_id)
     items = []
     for task in rows:
         if (
@@ -1592,11 +1609,7 @@ def approval_progress(actor, *, kind, object_id):
             )
         ):
             if task.status == "PENDING":
-                permitted = (
-                    progress.trial_tasks(actor, "PENDING", auth)
-                    if kind == "TRIAL_FAILURE_CONFIRM"
-                    else _todo_query(actor, "PENDING", auth, task_id=task.pk)
-                )
+                permitted = _todo_query(actor, "PENDING", auth, task_id=task.pk)
                 if not permitted.filter(pk=task.pk).exists():
                     continue
             elif not progress.team_history(actor, auth, task_id=task.pk).exists():
