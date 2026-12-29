@@ -335,6 +335,7 @@ export function ContractSpecialScenariosTab({
 
   // --- 2. 社保专项确认书 ---
   const [ssForm] = Form.useForm<SocialSecurityFormValues>();
+  const [ssFormKey, setSsFormKey] = useState(0);
   const ssReasonCode = Form.useWatch('reason_code', ssForm);
   const ssCreateMut = useMutation();
   const [ssPage, setSsPage] = useState(1);
@@ -367,6 +368,17 @@ export function ContractSpecialScenariosTab({
       () => {
         message.success('社保专项确认书已登记留档');
         ssForm.resetFields();
+        ssForm.setFields([
+          { name: 'person_id', value: undefined, errors: [] },
+          { name: 'company_id', value: undefined, errors: [] },
+          { name: 'labor_relation_stage', value: 'ESTABLISHED', errors: [] },
+          { name: 'reason_code', value: 'PRIOR_EMPLOYER_NOT_STOPPED', errors: [] },
+          { name: 'other_reason_detail', value: '', errors: [] },
+          { name: 'material_deadline', value: undefined, errors: [] },
+          { name: 'template_id', value: undefined, errors: [] },
+          { name: 'note', value: '', errors: [] },
+        ]);
+        setSsFormKey(k => k + 1);
         ssListState.reload();
       },
     );
@@ -889,12 +901,19 @@ export function ContractSpecialScenariosTab({
                     />
                   )}
                   <Form
+                    key={ssFormKey}
                     form={ssForm}
                     layout="vertical"
                     disabled={!canDispatch || ssCreateMut.pending}
                     initialValues={{
+                      person_id: undefined,
+                      company_id: undefined,
                       labor_relation_stage: 'ESTABLISHED',
                       reason_code: 'PRIOR_EMPLOYER_NOT_STOPPED',
+                      other_reason_detail: '',
+                      material_deadline: undefined,
+                      template_id: undefined,
+                      note: '',
                     }}
                     onFinish={handleSsSubmit}
                   >

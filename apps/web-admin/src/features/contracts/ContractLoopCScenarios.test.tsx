@@ -991,4 +991,81 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
       ),
     );
   });
+
+  it('DEEP-L02: resets social security confirmation form cleanly after submit without flashing required errors or retaining note', async () => {
+    get.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-scenarios/options') {
+        return Promise.resolve(
+          ok({
+            companies: [{ id: 1, name: '重庆沐晨人工智能科技有限公司', code: 'A' }],
+            templates: [],
+          }),
+        );
+      }
+      return Promise.resolve(ok({ total: 0, offset: 0, limit: 20, items: [] }));
+    });
+    post.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-batches/resolve-people') {
+        return Promise.resolve(
+          ok({
+            total: 1,
+            page: 1,
+            limit: 50,
+            matched: [{ person_id: 88, name: '社保测试员', employee_no: 'MCE-SS88' }],
+            unmatched: [],
+          }),
+        );
+      }
+      if (url === '/api/v1/hr/contract-scenarios/social-security-confirmations') {
+        return Promise.resolve(ok({ contract_id: 501, state: 'archived' }));
+      }
+      return Promise.resolve(ok({}));
+    });
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <ContractSpecialScenariosTab canDispatch />
+      </ConfigProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('tab', { name: '社保专项确认书' }));
+    const personCombo = await screen.findByRole('combobox', { name: '社保确认书选择员工' });
+    fireEvent.mouseDown(personCombo);
+    fireEvent.change(personCombo, { target: { value: '社保测试员' } });
+    fireEvent.click(
+      await screen.findByText('社保测试员（MCE-SS88）', {
+        selector: '.ant-select-item-option-content',
+      }),
+    );
+
+    const deadlineInput = screen.getByLabelText('资料提交期限');
+    fireEvent.mouseDown(deadlineInput);
+    fireEvent.change(deadlineInput, { target: { value: '2027-01-15' } });
+    fireEvent.keyDown(deadlineInput, { key: 'Enter', code: 'Enter' });
+
+    const noteInput = screen.getByPlaceholderText('补充沟通进展或资料补齐约定');
+    fireEvent.change(noteInput, { target: { value: '上一条残留备注说明' } });
+    expect(noteInput).toHaveValue('上一条残留备注说明');
+
+    fireEvent.click(screen.getByRole('button', { name: '登记留档确认书' }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/v1/hr/contract-scenarios/social-security-confirmations',
+        expect.objectContaining({
+          body: expect.objectContaining({
+            person_id: 88,
+            material_deadline: '2027-01-15',
+            note: '上一条残留备注说明',
+          }),
+        }),
+      ),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('补充沟通进展或资料补齐约定')).toHaveValue(''),
+    );
+    expect(screen.queryByText('请搜索并选择员工')).not.toBeInTheDocument();
+    expect(screen.queryByText('请选择资料提交期限')).not.toBeInTheDocument();
+  });
 });
