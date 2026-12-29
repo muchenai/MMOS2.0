@@ -42,7 +42,7 @@ def group_invoice_rows(
 ):
     projects = operation_rows(
         actor,
-        settlement_projects(actor),
+        settlement_projects(actor, authorization=authorization),
         permission_code,
         "pm_id",
         authorization=authorization,

@@ -20,7 +20,7 @@ def _project(actor, project_id, action, offset, limit):
     authorization = ProjectReadAuthorization(actor)
     rows = operation_rows(
         actor,
-        settlement_projects(actor),
+        settlement_projects(actor, authorization=authorization),
         "annotation." + action,
         "pm_id",
         authorization=authorization,

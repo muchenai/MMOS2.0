@@ -41,10 +41,12 @@ from .access import project_for_actor
 from .billing_closure import financial_status_allowed
 from .operations import cash_business_links, cash_commands, cash_queries, invoice_receipts
 from .settlement_access import require_operation
+from .settlement_scope import project_scoped_settlements
 
 ZERO = Decimal("0.00")
 
 
+@project_scoped_settlements()
 def authorize_plan(actor, command_id, params, impact):
     """Authorize saved and current associations without first-write eligibility checks."""
     from django.core.exceptions import PermissionDenied
@@ -265,6 +267,7 @@ def _facts(project_ids, *, group_id=None, entry_id=None, invoice_ids=()):
     ).hexdigest()
 
 
+@project_scoped_settlements()
 def preview(actor, command_id, params, *, lock=False):
     from ..cash_schemas import CashAllocationAppend, CashEntryCreate
     from ..cli_finance import INPUTS, RETIRED

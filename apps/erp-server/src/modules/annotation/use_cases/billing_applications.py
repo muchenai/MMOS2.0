@@ -195,7 +195,7 @@ def require_application_access(actor, members, *, finance=False, operation=None,
     authorization = ProjectReadAuthorization(actor)
     projects = {member.batch.project_id: member.batch.project for member in members}
     base = (
-        settlement_projects(actor)
+        settlement_projects(actor, authorization=authorization)
         if ledger
         else visible_projects(actor, authorization=authorization)
     )

@@ -371,11 +371,9 @@ def _receivable_out(row):
 
 
 def _list_rows(actor, model, search, project_id, permission_code, *, authorization=None):
-    # GRANULAR ledgers follow their own settlement scope and no longer require 查看项目;
-    # project pages keep checking project reads before they reach these rows.
     projects = operation_rows(
         actor,
-        settlement_projects(actor),
+        settlement_projects(actor, authorization=authorization),
         permission_code,
         "pm_id",
         authorization=authorization,

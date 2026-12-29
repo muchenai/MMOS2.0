@@ -4,13 +4,20 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import Http404
 from django.utils import timezone
+from tests.billing_application_helpers import INVOICE_URL, arranged_invoice_payload
+from tests.finance_test_helpers import grant_finance
+from tests.granular_helpers import grant_operation
+from tests.granular_settlement_helpers import create_settlement_context
 from tests.legacy_invoice_helpers import seed_client_invoice
 from tests.test_acceptance_v2 import setup_v2
 from tests.test_controlled_files import PNG
 from tests.test_quotations import post
 
+from modules.annotation import services
 from modules.annotation.models import AcceptanceBatch, AcceptanceBillingRequest, Project
 from modules.annotation.models.acceptance import AcceptanceEvent
 from modules.annotation.models.acceptance_groups import (
@@ -20,6 +27,7 @@ from modules.annotation.models.acceptance_groups import (
 )
 from modules.annotation.models.project_flow import ProjectWorkItem
 from modules.annotation.models.settlement import SettlementInvoice, SettlementReceivable
+from modules.iam.models import PermissionScope
 
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/annotation-projects/settlement/invoices/from-group"
@@ -167,6 +175,38 @@ def approved_group(*, second_amount="50.00", reviewed_by_pm=False):
         ],
     )
     return pmo, pm, first, second, group, batches, body
+
+
+@pytest.mark.parametrize("source", ["group", "application"])
+def test_project_invoice_requires_every_member_project(settings, source):
+    pmo, _, first, second, _, _, body = approved_group()
+    if source == "group":
+        invoice = seed_client_invoice(pmo, body)
+    else:
+        response = post(pmo, INVOICE_URL, arranged_invoice_payload(pmo, body))
+        assert response.status_code == 200, response.content
+        invoice = response.json()
+    ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "invoice")
+    grant_operation(ctx.person, "annotation.view_settlement_invoice")
+    first.pm = ctx.person
+    first.save(update_fields=["pm"])
+    detail = services.project_settlement_invoice_detail(ctx.actor, first.pk, invoice["id"])
+    assert {line["project_id"] for line in detail["allocations"]} == {first.pk, second.pk}
+    assert services.project_settlement_invoices(ctx.actor, first.pk)["count"] == 1
+    file_args = {"purpose": "INVOICE", "file_id": body["invoice_file_id"]}
+    services.project_file_access(ctx.actor, first.pk, **file_args)
+
+    PermissionScope.objects.filter(person=ctx.person, permission__codename="view_project").update(
+        scope="self"
+    )
+    assert services.project_settlement_invoices(ctx.actor, first.pk)["count"] == 0
+    with pytest.raises(Http404):
+        services.project_settlement_invoice_detail(ctx.actor, first.pk, invoice["id"])
+    with pytest.raises(PermissionDenied):
+        services.project_file_access(ctx.actor, first.pk, **file_args)
+    assert services.cli_read(ctx.actor, "settlement.invoices", {})["count"] == 0
+    assert services.settlement_invoices(ctx.actor, project_id=first.pk)["count"] == 1
 
 
 def test_one_invoice_multiple_projects_allocates_exactly_once_and_reverses_without_reopening():

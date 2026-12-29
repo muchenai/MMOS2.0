@@ -16,7 +16,8 @@ from modules.iam.services import (
 )
 
 from ..models import Project
-from .access import manages_projects, scoped_rows
+from .access import manages_projects, scoped_rows, visible_projects
+from .settlement_scope import require_project_read
 
 _LEGACY_READS = {
     "view_project_notifications": ("view_project", "manage_all_projects"),
@@ -180,13 +181,10 @@ def require_operation(actor, project, permission_code: str) -> None:
         raise PermissionDenied
 
 
-def settlement_projects(actor) -> QuerySet:
-    """Projects the 开票/回款 ledgers start from; ``operation_rows`` applies their scope.
-
-    The invoice, receipt, receivable and allocation permissions no longer depend on 查看项目
-    (2026-12-28 product decision), so the ledgers do not intersect project reads. LEGACY
-    settlement codes still carry 查看项目 in ``_legacy_codes``, so that mode is unchanged.
-    """
+def settlement_projects(actor, *, authorization=None) -> QuerySet:
+    """The finance ledgers alone can work without 查看项目. Always apply operation_rows too."""
+    if require_project_read.get():
+        return visible_projects(actor, authorization=authorization)
     if not actor.is_active:
         raise PermissionDenied
     return Project.objects.filter(is_legacy=False)
@@ -201,7 +199,11 @@ def settlement_project(actor, project_id, permission_code, *, authorization=None
         # Write-side authorization must be evaluated after acquiring the lock.
         authorization = None
     rows = operation_rows(
-        actor, settlement_projects(actor), permission_code, "pm_id", authorization=authorization
+        actor,
+        settlement_projects(actor, authorization=authorization),
+        permission_code,
+        "pm_id",
+        authorization=authorization,
     )
     if lock:
         rows = rows.select_for_update()
