@@ -184,6 +184,9 @@ function CostGradeReevaluationModalBody({
       });
       setBatch(published);
       setPublishedReceipt(published);
+      setPage(1);
+      setCategoryFilter(undefined);
+      setIncludeUnchanged(false);
       onPublished?.(published);
     } catch (err) {
       const status = err instanceof ApiError ? err.status : undefined;
@@ -462,9 +465,11 @@ function CostGradeReevaluationModalBody({
                     checked={includeUnchanged}
                     onChange={e => {
                       const next = e.target.checked;
+                      const nextCategory = !next && categoryFilter === 'UNCHANGED' ? undefined : categoryFilter;
                       setIncludeUnchanged(next);
+                      setCategoryFilter(nextCategory);
                       setPage(1);
-                      void loadBatchPage(batch.id, 1, categoryFilter, next);
+                      void loadBatchPage(batch.id, 1, nextCategory, next);
                     }}
                   >
                     显示无变化人员（{batch.unchanged_count} 人）
@@ -490,7 +495,7 @@ function CostGradeReevaluationModalBody({
                 size="small"
                 loading={loading}
                 dataSource={rows}
-                scroll={{ x: showSalaryCol ? 1360 : 1200 }}
+                scroll={{ x: showSalaryCol ? 1560 : 1400 }}
                 locale={{ emptyText: '当前筛选条件下无变动人员' }}
                 columns={columns}
                 pagination={{

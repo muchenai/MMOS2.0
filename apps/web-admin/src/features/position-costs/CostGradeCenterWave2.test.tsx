@@ -20,7 +20,13 @@ import PositionCostsPage from './PositionCostsPage';
 import { CostGradeReevaluationModal } from './CostGradeReevaluationModal';
 import { CostGradeRecalculationsTab } from './CostGradeRecalculationsTab';
 import { SpecialistMNonzeroTab } from './SpecialistMNonzeroTab';
-import { validateGradeBandsContinuity } from './costGradeCenterApi';
+import { CostGradeMappingsTab } from './CostGradeMappingsTab';
+import {
+  formatLabelWithStatus,
+  MONTHLY_LABEL_STATUS_LABELS,
+  REEVAL_CHANGE_CATEGORY_META,
+  validateGradeBandsContinuity,
+} from './costGradeCenterApi';
 
 const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PUT: put } }));
@@ -214,9 +220,9 @@ const samplePreviewBatch = {
       position_name: 'AI训练与评测专员',
       salary_basis: '7800.00',
       before_label: 'L2',
-      before_status: 'AUTO_ACTIVE',
+      before_status: 'AUTO_STANDARD',
       after_label: 'L3',
-      after_status: 'AUTO_ACTIVE',
+      after_status: 'AUTO_STANDARD',
       change_category: 'UPGRADED',
       special_plan_preserved: false,
       has_manual_override: false,
@@ -613,5 +619,115 @@ describe('Cost Grade Center Wave 2 — IAM High-Risk Badges, Decoupling, F01/F02
     expect(screen.getByRole('tab', { name: '岗位映射配置' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '改版与重算记录' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '专员岗 M≠0 复核' })).toBeInTheDocument();
+  });
+
+  it('aligns MONTHLY_LABEL_STATUS_LABELS and REEVAL_CHANGE_CATEGORY_META with backend enums (P1-1 & P1-3)', () => {
+    expect(Object.keys(MONTHLY_LABEL_STATUS_LABELS).sort()).toEqual([
+      'AUTO_STANDARD',
+      'CANCELLED',
+      'EXEMPT',
+      'MANUAL',
+      'PENDING',
+      'SPECIAL_PLAN',
+    ]);
+    expect(formatLabelWithStatus('', 'EXEMPT')).toBe('无（职能豁免）');
+    expect(formatLabelWithStatus('', 'CANCELLED')).toBe('已取消（转出至职能）');
+    expect(formatLabelWithStatus('', 'PENDING')).toBe('待补标签');
+    expect(REEVAL_CHANGE_CATEGORY_META.MANUAL_PRESERVED.label).toBe('保留本月人工纠错');
+    expect(REEVAL_CHANGE_CATEGORY_META.MANUAL_OVERWRITTEN.label).toBe('覆盖本月人工纠错');
+  });
+
+  it('prevents silent removal of saved F02 mappings and submits is_active=false via toggle (P1-2)', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/payroll/cost-grade-center/mappings') {
+        return { data: { ...sampleMappings, can_edit: true }, response: new Response() };
+      }
+      if (url === '/api/v1/organization/departments') {
+        return { data: [{ organization_id: 10, organization_name: 'AI数据交付中心', organization_code: 'D10', organization_type: 'DEPARTMENT', company_id: 1, parent_id: null, remarks: '', sort_order: 1, status: 'ACTIVE', version: 1 }], response: new Response() };
+      }
+      if (url === '/api/v1/organization/positions') {
+        return { data: [{ position_id: 101, position_name: '项目经理', position_code: 'PM-01', department_id: 10, department_name: 'AI数据交付中心', organization_id: 10, status: 'ACTIVE' }], response: new Response() };
+      }
+      return { data: [], response: new Response() };
+    });
+    post.mockResolvedValue({ data: { valid: true, month: '2027-01', expanded_department_ids: [10, 11] }, response: new Response() });
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <CostGradeMappingsTab month="2027-01" onMonthChange={vi.fn()} canViewSalary canPublishReevaluation />
+      </ConfigProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '编辑映射配置' }));
+    // Saved rows must NOT show silent '移除' button
+    expect(screen.queryByRole('button', { name: '移除' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('用开关停用').length).toBeGreaterThanOrEqual(2);
+
+    // Toggle saved PM row switch to disabled and submit validation
+    const pmSwitch = screen.getByRole('switch', { name: '项目经理启用状态' });
+    fireEvent.click(pmSwitch);
+    fireEvent.click(screen.getByRole('button', { name: '试算影响并发布' }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/v1/payroll/cost-grade-center/mappings/validate',
+        expect.objectContaining({
+          body: expect.objectContaining({
+            month: '2027-01',
+            mappings: expect.arrayContaining([
+              expect.objectContaining({ position_id: 101, is_active: false }),
+            ]),
+          }),
+        }),
+      ),
+    );
+  });
+
+  it('hides mappings/recalculations tabs for summary-only finance and skips /reevaluations for legacy view_position_costs (P1-4)', async () => {
+    get.mockResolvedValue({ data: sampleStandards, response: new Response() });
+    const summaryCaps: Capabilities = {
+      ...baseCaps,
+      finance_access: true,
+      position_costs: { view_current_position_cost_summary: true },
+    };
+    const summaryView = render(
+      <AppProviders>
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <PositionCostsPage capabilities={summaryCaps} />
+        </ConfigProvider>
+      </AppProviders>,
+    );
+    expect(await screen.findByRole('tab', { name: '成本级别' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: '岗位映射配置' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: '改版与重算记录' })).not.toBeInTheDocument();
+    summaryView.unmount();
+
+    // Legacy view_position_costs without payroll.view_cost_grade_standards: recalculations tab must NOT call /reevaluations
+    get.mockReset();
+    get.mockImplementation(async (url: string) => ({
+      data: url.includes('/recalculations')
+        ? { can_retry: true, total: 0, page: 1, limit: 10, items: [] }
+        : sampleStandards,
+      response: new Response(),
+    }));
+    const legacyFinCaps: Capabilities = {
+      ...baseCaps,
+      finance_access: true,
+      position_costs: { view_position_costs: true },
+    };
+    render(
+      <AppProviders>
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <PositionCostsPage capabilities={legacyFinCaps} />
+        </ConfigProvider>
+      </AppProviders>,
+    );
+    const recalcTab = await screen.findByRole('tab', { name: '改版与重算记录' });
+    fireEvent.click(recalcTab);
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith('/api/v1/payroll/cost-grade-center/recalculations', expect.anything()),
+    );
+    expect(get.mock.calls.some(([url]) => url === '/api/v1/payroll/cost-grade-center/reevaluations')).toBe(false);
+    expect(screen.queryByText('规则改版与存量校准批次历史')).not.toBeInTheDocument();
   });
 });

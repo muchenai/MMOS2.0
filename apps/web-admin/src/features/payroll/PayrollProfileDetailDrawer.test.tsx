@@ -4,14 +4,18 @@ import dayjs from 'dayjs';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PayrollProfileDetailDrawer } from './PayrollProfileDetailDrawer';
 
-const api = vi.hoisted(() => ({
-  profileDetail: vi.fn(),
-  sensitiveAuditLogs: vi.fn(),
-  createProfileVersion: vi.fn(),
-  createSpecialCostPlan: vi.fn(),
-  deactivateSpecialCostPlan: vi.fn(),
+const { api, erpGet } = vi.hoisted(() => ({
+  api: {
+    profileDetail: vi.fn(),
+    sensitiveAuditLogs: vi.fn(),
+    createProfileVersion: vi.fn(),
+    createSpecialCostPlan: vi.fn(),
+    deactivateSpecialCostPlan: vi.fn(),
+  },
+  erpGet: vi.fn(),
 }));
 vi.mock('./api', () => ({ payrollApi: api }));
+vi.mock('../../shared/api/client', () => ({ erpApi: { GET: erpGet } }));
 
 const today = dayjs();
 const current = {
@@ -40,6 +44,10 @@ beforeEach(async () => {
   api.profileDetail.mockResolvedValue(detail);
   api.sensitiveAuditLogs.mockResolvedValue({ items: [] });
   api.createProfileVersion.mockResolvedValue(detail);
+  erpGet.mockResolvedValue({
+    data: { person_id: 101, person_name: '合成人员', employee_no: 'MCE101', total: 0, page: 1, limit: 20, items: [] },
+    response: new Response(),
+  });
   render(
     <ConfigProvider theme={{ token: { motion: false } }}>
       <PayrollProfileDetailDrawer
@@ -143,15 +151,45 @@ it('displays functional exemption text instead of 未定级 and requires deactiv
         effective_month: '2027-01',
         before_label: 'L2',
         after_label: '',
-        source_mode: 'TRANSFER_OUT_FUNCTIONAL',
+        source_mode: 'RULE_REEVALUATION',
         actor_name: null,
-        reason: '调岗至职能部门',
+        reason: '上线存量校准清理职能标签',
         created_at: '2027-01-02T01:00:00Z',
       },
     ],
   };
   api.profileDetail.mockResolvedValue(functionalDetail);
   api.deactivateSpecialCostPlan.mockResolvedValue({ ok: true });
+  erpGet.mockResolvedValue({
+    data: {
+      person_id: 202,
+      person_name: '合成人员',
+      employee_no: 'MCE202',
+      total: 1,
+      page: 1,
+      limit: 20,
+      items: [
+        {
+          id: 1,
+          effective_month: '2027-01',
+          before_label: 'L2',
+          before_status: 'AUTO_STANDARD',
+          after_label: '',
+          after_status: 'CANCELLED',
+          source_mode: 'RULE_REEVALUATION',
+          source_mode_label: '规则改版批量重评',
+          trigger_ref: '重评批次 #501',
+          reason: '上线存量校准清理职能标签',
+          actor_name: '',
+          is_system: true,
+          specialist_m_nonzero: false,
+          location_conflict: false,
+          created_at: '2027-01-02T01:00:00Z',
+        },
+      ],
+    },
+    response: new Response(),
+  });
 
   const view = render(
     <ConfigProvider theme={{ token: { motion: false } }}>
@@ -169,8 +207,10 @@ it('displays functional exemption text instead of 未定级 and requires deactiv
 
   const costTabs = screen.getAllByRole('tab', { name: '16项成本定级与特殊方案' });
   fireEvent.click(costTabs[costTabs.length - 1]);
-  expect(await screen.findByText('转出职能取消')).toBeVisible();
+  expect(await screen.findByText('规则改版批量重评')).toBeVisible();
+  expect(screen.getByText('重评批次 #501')).toBeVisible();
   expect(screen.getByText('已取消（转出至职能）')).toBeVisible();
+  expect(screen.getByText('系统自动执行')).toBeVisible();
 
   // Only ACTIVE plan shows 停用 button; EXPIRED plan is read-only
   const deactivateBtns = screen.getAllByRole('button', { name: /停\s*用/ });
@@ -186,5 +226,34 @@ it('displays functional exemption text instead of 未定级 and requires deactiv
       expected_version: 3,
     }),
   );
+  view.unmount();
+});
+
+it('prioritizes active SPECIAL_PLAN badge in drawer header even when in_delivery_scope is false (P2-4)', async () => {
+  api.profileDetail.mockResolvedValue({
+    ...detail,
+    person_id: 303,
+    cost_grade: {
+      source_mode: 'SPECIAL_PLAN',
+      effective_label: '魔鬼训练营-M1',
+      standard_label: '',
+      in_delivery_scope: false,
+      specialist_m_nonzero: false,
+    },
+    special_cost_plans: [],
+    cost_grade_logs: [],
+  });
+  const view = render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <PayrollProfileDetailDrawer
+        personId={303}
+        entities={[{ ...entity, id: 1, name: '本月主体甲', code: 'A' }]}
+        onClose={vi.fn()}
+        onChanged={vi.fn()}
+      />
+    </ConfigProvider>,
+  );
+  expect(await screen.findByText('魔鬼训练营-M1')).toBeVisible();
+  expect(screen.getByText('特殊方案启用')).toBeVisible();
   view.unmount();
 });

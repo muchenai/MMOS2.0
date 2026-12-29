@@ -138,7 +138,7 @@ export function SpecialistMNonzeroTab({
           size="small"
           loading={state.loading}
           dataSource={state.data.items}
-          scroll={{ x: 1460 }}
+          scroll={{ x: 1580 }}
           locale={{ emptyText: '当前无专员岗 M≠0 待复核人员' }}
           columns={columns}
           pagination={{

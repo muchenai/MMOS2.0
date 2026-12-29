@@ -48,6 +48,7 @@ interface MappingDraft {
   target_label: string;
   location_mode: 'ANY' | 'ONLINE' | 'OFFLINE';
   is_active: boolean;
+  isSaved: boolean;
 }
 
 interface TreeNode {
@@ -216,6 +217,7 @@ export function CostGradeMappingsTab({
             ? m.location_mode
             : 'ANY') as 'ANY' | 'ONLINE' | 'OFFLINE',
           is_active: m.is_active,
+          isSaved: true,
         })),
     );
     setEditing(true);
@@ -258,6 +260,7 @@ export function CostGradeMappingsTab({
       target_label: addTargetLabel,
       location_mode: addModal === 'DELIVERY_INTERN' ? addLocationMode : 'ANY',
       is_active: true,
+      isSaved: false,
     };
     setMappingDrafts(prev => [...prev, nextRow]);
     setAddModal(null);
@@ -405,12 +408,18 @@ export function CostGradeMappingsTab({
           {
             title: '操作',
             key: 'actions',
-            width: 90,
+            width: 110,
             render: (_: unknown, row: CostGradePositionMappingOut | MappingDraft) =>
               'key' in row ? (
-                <Button type="link" size="small" danger onClick={() => removeDraftMapping(row.key)}>
-                  移除
-                </Button>
+                row.isSaved ? (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    用开关停用
+                  </Typography.Text>
+                ) : (
+                  <Button type="link" size="small" danger onClick={() => removeDraftMapping(row.key)}>
+                    移除
+                  </Button>
+                )
               ) : null,
           },
         ]

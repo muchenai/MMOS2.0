@@ -20,7 +20,6 @@ import {
   clearApprovalReturnPath,
   hasApprovalCategoryPage,
   HR_APPROVAL_ROOT,
-  lastApprovalReturnPath,
   rememberApprovalReturnPath,
   setActiveApprovalDetailContext,
 } from './approvalSections';
@@ -268,7 +267,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
   const effectiveLabel = row ? EFFECTIVE_DATE_LABELS[row.approval_type] : undefined;
   const returnTarget = row
     ? (hasApprovalCategoryPage(row.approval_type) ? approvalCategoryPath(row.approval_type) : HR_APPROVAL_ROOT)
-    : (lastApprovalReturnPath() ?? HR_APPROVAL_ROOT);
+    : HR_APPROVAL_ROOT;
   const encodedOrigin = useReturnOrigin(`hr-approval:${encodeURIComponent(instanceCode)}`);
   const rawOrigin = useReturnOrigin(`hr-approval:${instanceCode}`);
   const origin = encodedOrigin ?? rawOrigin;

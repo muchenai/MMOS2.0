@@ -12,6 +12,7 @@ import {
   type TableColumnsType,
 } from 'antd';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { ApiError } from '../projects/api';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import {
@@ -27,8 +28,10 @@ import { CostGradeReevaluationModal } from './CostGradeReevaluationModal';
 
 export function CostGradeRecalculationsTab({
   canViewSalary,
+  canViewReevaluations = true,
 }: {
   canViewSalary: boolean;
+  canViewReevaluations?: boolean;
 }) {
   const [recalcPage, setRecalcPage] = useState(1);
   const [recalcStatus, setRecalcStatus] = useState<'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | undefined>(undefined);
@@ -52,8 +55,11 @@ export function CostGradeRecalculationsTab({
 
   const batchesState = useResource(
     useCallback(
-      (signal: AbortSignal) => costGradeCenterApi.listReevaluations({ page: batchPage, limit: 10 }, signal),
-      [batchPage],
+      (signal: AbortSignal) =>
+        canViewReevaluations
+          ? costGradeCenterApi.listReevaluations({ page: batchPage, limit: 10 }, signal)
+          : Promise.resolve(undefined),
+      [canViewReevaluations, batchPage],
     ),
     { refreshOnPermissionsChanged: true },
   );
@@ -65,8 +71,13 @@ export function CostGradeRecalculationsTab({
       await costGradeCenterApi.retryRecalculation(changeId);
       message.success('已重新发起项目成本异步重算任务');
       recalcState.reload();
+      if (canViewReevaluations) batchesState.reload();
     } catch (err) {
-      setRetryError(err instanceof Error ? err.message : '发起重算重试失败，请稍后重试');
+      if (err instanceof ApiError && [401, 403].includes(err.status)) {
+        recalcState.deny(err);
+      } else {
+        setRetryError(err instanceof Error ? err.message : '发起重算重试失败，请稍后重试');
+      }
     } finally {
       setRetryingId(null);
     }
@@ -279,34 +290,36 @@ export function CostGradeRecalculationsTab({
         )}
       </Card>
 
-      <Card
-        size="small"
-        title="规则改版与存量校准批次历史"
-        extra={<Button onClick={batchesState.reload}>刷新</Button>}
-      >
-        {!batchesState.data ? (
-          <ResourceState error={batchesState.error} reload={batchesState.reload} />
-        ) : (
-          <Table<CostGradeReevaluationBatchOut>
-            rowKey="id"
-            bordered
-            size="small"
-            loading={batchesState.loading}
-            dataSource={batchesState.data.items}
-            scroll={{ x: 1120 }}
-            locale={{ emptyText: '暂无规则改版或存量校准批次记录' }}
-            columns={batchColumns}
-            pagination={{
-              current: batchPage,
-              pageSize: 10,
-              total: batchesState.data.total,
-              showSizeChanger: false,
-              showTotal: total => `共 ${total} 个批次`,
-              onChange: setBatchPage,
-            }}
-          />
-        )}
-      </Card>
+      {canViewReevaluations && (
+        <Card
+          size="small"
+          title="规则改版与存量校准批次历史"
+          extra={<Button onClick={batchesState.reload}>刷新</Button>}
+        >
+          {!batchesState.data ? (
+            <ResourceState error={batchesState.error} reload={batchesState.reload} />
+          ) : (
+            <Table<CostGradeReevaluationBatchOut>
+              rowKey="id"
+              bordered
+              size="small"
+              loading={batchesState.loading}
+              dataSource={batchesState.data.items}
+              scroll={{ x: 1120 }}
+              locale={{ emptyText: '暂无规则改版或存量校准批次记录' }}
+              columns={batchColumns}
+              pagination={{
+                current: batchPage,
+                pageSize: 10,
+                total: batchesState.data.total,
+                showSizeChanger: false,
+                showTotal: total => `共 ${total} 个批次`,
+                onChange: setBatchPage,
+              }}
+            />
+          )}
+        </Card>
+      )}
 
       <CostGradeReevaluationModal
         open={viewingBatchId !== null}

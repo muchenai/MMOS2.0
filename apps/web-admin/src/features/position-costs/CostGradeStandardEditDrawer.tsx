@@ -265,10 +265,10 @@ function CostGradeStandardEditDrawerBody({
                   <Space size={16} wrap align="start">
                     <Form.Item name="median_value" label="中位值（成本取值，选填）">
                       <InputNumber
-                        min={0}
+                        min={0.01}
                         precision={2}
                         style={{ width: 200 }}
-                        placeholder="请输入中位值（最多两位小数）"
+                        placeholder="请输入大于 0 的中位值（最多两位小数）"
                       />
                     </Form.Item>
                     <Form.Item name="median_unit" label="中位值单位">

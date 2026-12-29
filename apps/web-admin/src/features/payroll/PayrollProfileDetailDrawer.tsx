@@ -23,8 +23,12 @@ import {
 import dayjs from 'dayjs';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ApiError } from '../projects/api';
-import { CostGradeTimelineDrawer } from '../hr/CostGradeTimelineDrawer';
-import { COST_GRADE_LABELS_ORDER } from '../position-costs/costGradeCenterApi';
+import { CostGradeTimelineDrawer, CostGradeTimelineTable } from '../hr/CostGradeTimelineDrawer';
+import {
+  COST_GRADE_LABELS_ORDER,
+  costGradeCenterApi,
+  type CostGradeTimelineItemOut,
+} from '../position-costs/costGradeCenterApi';
 import {
   payrollApi,
   type PayrollEntityOptionRow,
@@ -104,8 +108,13 @@ export function PayrollProfileDetailDrawer({
   const [deactivateSubmitting, setDeactivateSubmitting] = useState(false);
   const [deactivateError, setDeactivateError] = useState<{ status?: number; message: string } | null>(null);
 
-  // Cost grade timeline drawer
+  // Cost grade timeline drawer & embedded timeline rows
   const [timelineOpen, setTimelineOpen] = useState(false);
+  const [timelineRowsState, setTimelineRowsState] = useState<{
+    personId: number;
+    items: CostGradeTimelineItemOut[];
+  } | null>(null);
+  const [timelineLoading, setTimelineLoading] = useState(false);
 
   // Retention subsidy modal
   const [retentionModalOpen, setRetentionModalOpen] = useState(false);
@@ -172,6 +181,21 @@ export function PayrollProfileDetailDrawer({
     }
   }, []);
 
+  const loadCostGradeTimeline = useCallback(async (pid: number, signal?: AbortSignal) => {
+    setTimelineLoading(true);
+    try {
+      const res = await costGradeCenterApi.personTimeline(pid, 1, 20, signal);
+      if (signal?.aborted || activePersonIdRef.current !== pid) return;
+      setTimelineRowsState({ personId: pid, items: res.items });
+    } catch {
+      if (!signal?.aborted && activePersonIdRef.current === pid) {
+        setTimelineRowsState(null);
+      }
+    } finally {
+      if (!signal?.aborted && activePersonIdRef.current === pid) setTimelineLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     activePersonIdRef.current = personId;
     revealReqSeqRef.current += 1;
@@ -185,9 +209,10 @@ export function PayrollProfileDetailDrawer({
       setRetentionError(null);
       loadDetail(personId, asOf, controller.signal);
       loadAuditLogs(personId, controller.signal);
+      loadCostGradeTimeline(personId, controller.signal);
     });
     return () => controller.abort();
-  }, [personId, asOf, loadDetail, loadAuditLogs]);
+  }, [personId, asOf, loadDetail, loadAuditLogs, loadCostGradeTimeline]);
 
   const conflictCandidates = useMemo(() => {
     if (!detail || !conflictDate) return [];
@@ -313,6 +338,7 @@ export function PayrollProfileDetailDrawer({
       }
       onChanged();
       loadAuditLogs(detail.person_id);
+      loadCostGradeTimeline(detail.person_id);
     } catch (err) {
       if (err && typeof err === 'object' && 'errorFields' in err) return;
       message.error(err instanceof Error ? err.message : '录入薪资版本失败');
@@ -356,8 +382,12 @@ export function PayrollProfileDetailDrawer({
       setDetail(updated);
       setConflictDate(null);
       message.success('同日冲突已按人工排序确认生效');
+      if (updated.cost_grade?.specialist_m_nonzero) {
+        message.warning('专员岗位管理补贴 M 非 0，已按 P+A+M 定级并纳入复核提示');
+      }
       onChanged();
       loadAuditLogs(detail.person_id);
+      loadCostGradeTimeline(detail.person_id);
     } catch (err) {
       message.error(err instanceof Error ? err.message : '确认同日冲突排序失败');
     } finally {
@@ -427,6 +457,7 @@ export function PayrollProfileDetailDrawer({
       message.success('特殊成本方案已保存，有效期内优先于常规自动定级');
       setSpecialModalOpen(false);
       loadDetail(detail.person_id, asOf);
+      loadCostGradeTimeline(detail.person_id);
       onChanged();
     } catch (err) {
       if (err && typeof err === 'object' && 'errorFields' in err) return;
@@ -454,6 +485,7 @@ export function PayrollProfileDetailDrawer({
       setDeactivateTarget(null);
       setDeactivateReason('');
       loadDetail(detail.person_id, asOf);
+      loadCostGradeTimeline(detail.person_id);
       onChanged();
     } catch (err) {
       const status = err instanceof ApiError ? err.status : undefined;
@@ -527,6 +559,7 @@ export function PayrollProfileDetailDrawer({
                 onClick={() => {
                   setRevealedState(null);
                   loadDetail(detail.person_id, asOf);
+                  loadCostGradeTimeline(detail.person_id);
                 }}
                 loading={loading}
               >
@@ -611,13 +644,18 @@ export function PayrollProfileDetailDrawer({
               </Descriptions.Item>
               <Descriptions.Item label="生效成本标签">
                 <Space size={6} wrap>
-                  {detail.cost_grade.in_delivery_scope === false ? (
+                  {detail.cost_grade.source_mode === 'SPECIAL_PLAN' && detail.cost_grade.effective_label ? (
+                    <>
+                      <Tag color="purple">{detail.cost_grade.effective_label}</Tag>
+                      <Typography.Text type="secondary">
+                        {COST_SOURCE_LABELS.SPECIAL_PLAN}
+                      </Typography.Text>
+                    </>
+                  ) : detail.cost_grade.in_delivery_scope === false ? (
                     <Tag>职能岗位不参与成本分级</Tag>
                   ) : detail.cost_grade.effective_label ? (
                     <>
-                      <Tag color={detail.cost_grade.source_mode === 'SPECIAL_PLAN' ? 'purple' : 'cyan'}>
-                        {detail.cost_grade.effective_label}
-                      </Tag>
+                      <Tag color="cyan">{detail.cost_grade.effective_label}</Tag>
                       <Typography.Text type="secondary">
                         {COST_SOURCE_LABELS[detail.cost_grade.source_mode] ?? '自动定级'}
                       </Typography.Text>
@@ -950,50 +988,43 @@ export function PayrollProfileDetailDrawer({
                       />
 
                       <Typography.Text strong>成本定级变更记录</Typography.Text>
-                      <Table
-                        rowKey="id"
-                        bordered
-                        size="small"
-                        pagination={false}
-                        dataSource={detail.cost_grade_logs}
-                        scroll={{ x: 860 }}
-                        columns={[
-                          { title: '生效月', dataIndex: 'effective_month', width: 90 },
-                          {
-                            title: '变更前',
-                            dataIndex: 'before_label',
-                            width: 130,
-                            render: (v: string, row) =>
-                              v || (row.source_mode === 'TRANSFER_INTO_DELIVERY' ? '无（职能豁免）' : '待补标签'),
-                          },
-                          {
-                            title: '变更后',
-                            dataIndex: 'after_label',
-                            width: 145,
-                            render: (v: string, row) =>
-                              v ? (
-                                <Tag color="cyan">{v}</Tag>
-                              ) : row.source_mode === 'TRANSFER_OUT_FUNCTIONAL' ? (
-                                <Tag>已取消（转出至职能）</Tag>
-                              ) : (
-                                <Tag color="warning">待补标签</Tag>
-                              ),
-                          },
-                          {
-                            title: '变更来源',
-                            dataIndex: 'source_mode',
-                            width: 160,
-                            render: (v: string) => COST_SOURCE_LABELS[v] ?? '自动更新',
-                          },
-                          {
-                            title: '操作人 / 触发源',
-                            dataIndex: 'actor_name',
-                            width: 110,
-                            render: (v: string | null) => v || '系统',
-                          },
-                          { title: '原因', dataIndex: 'reason', render: (v: string) => <ClampedCellText text={v} emptyText="—" /> },
-                          { title: '时间', dataIndex: 'created_at', width: 150, render: formatDateTime },
-                        ]}
+                      <CostGradeTimelineTable
+                        loading={timelineLoading}
+                        items={
+                          personId !== null && timelineRowsState?.personId === personId
+                            ? timelineRowsState.items
+                            : (detail.cost_grade_logs ?? []).map(log => ({
+                                id: log.id,
+                                effective_month: log.effective_month,
+                                before_label: log.before_label,
+                                before_status: log.before_label
+                                  ? null
+                                  : log.source_mode === 'TRANSFER_INTO_DELIVERY'
+                                    ? 'EXEMPT'
+                                    : 'PENDING',
+                                after_label: log.after_label,
+                                after_status: log.after_label
+                                  ? null
+                                  : ['TRANSFER_OUT_FUNCTIONAL', 'RULE_REEVALUATION', 'SPECIAL_PLAN_EXPIRED'].includes(
+                                        log.source_mode,
+                                      )
+                                    ? 'CANCELLED'
+                                    : 'PENDING',
+                                source_mode: log.source_mode,
+                                source_mode_label: COST_SOURCE_LABELS[log.source_mode] ?? '自动更新',
+                                trigger_ref: log.trigger_version_id
+                                  ? `薪资档案版本 #${log.trigger_version_id}`
+                                  : log.special_plan_id
+                                    ? `特殊成本方案 #${log.special_plan_id}`
+                                    : '',
+                                reason: log.reason,
+                                actor_name: log.actor_name ?? '',
+                                is_system: !log.actor_name,
+                                specialist_m_nonzero: false,
+                                location_conflict: false,
+                                created_at: log.created_at,
+                              }))
+                        }
                       />
                     </Space>
                   ),
@@ -1330,7 +1361,10 @@ export function PayrollProfileDetailDrawer({
               value={specialLabelMode}
               onChange={val => {
                 setSpecialLabelMode(val as 'standard' | 'custom');
-                specialForm.setFieldsValue({ label: undefined });
+                specialForm.setFields([
+                  { name: 'label', value: undefined, errors: [] },
+                  { name: 'daily_rate', errors: [] },
+                ]);
               }}
               options={[
                 { label: '选用 16 项标准标签', value: 'standard' },

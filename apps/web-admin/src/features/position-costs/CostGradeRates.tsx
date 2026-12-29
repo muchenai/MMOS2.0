@@ -338,7 +338,7 @@ export function CostGradeRates({
           dataSource={page.items}
           columns={columns}
           pagination={false}
-          scroll={{ x: 1440 }}
+          scroll={{ x: 1520 }}
           locale={{ emptyText: '暂无标准' }}
           expandable={{
             rowExpandable: row => Boolean(row.persona || row.positioning),

@@ -100,6 +100,8 @@ export const REEVAL_CHANGE_CATEGORY_META: Record<string, { label: string; color:
   ADDED: { label: '新增标签', color: 'blue' },
   CANCELLED: { label: '取消标签', color: 'red' },
   SPECIAL_PRESERVED: { label: '特殊方案保留', color: 'purple' },
+  MANUAL_PRESERVED: { label: '保留本月人工纠错', color: 'volcano' },
+  MANUAL_OVERWRITTEN: { label: '覆盖本月人工纠错', color: 'magenta' },
   PENDING_SALARY: { label: '缺薪资待补', color: 'gold' },
   UNCHANGED: { label: '无变化', color: 'default' },
 };
@@ -132,12 +134,12 @@ export const RECALC_ERROR_LABELS: Record<string, string> = {
 };
 
 export const MONTHLY_LABEL_STATUS_LABELS: Record<string, string> = {
-  EXEMPT_FUNCTIONAL: '无（职能豁免）',
-  CANCELLED_FUNCTIONAL: '已取消（转出至职能）',
-  PENDING_SALARY: '待补标签',
-  AUTO_ACTIVE: '常规自动生效',
-  SPECIAL_OVERRIDE: '特殊方案覆盖',
-  MANUAL_OVERRIDE: '人工纠错覆盖',
+  EXEMPT: '无（职能豁免）',
+  CANCELLED: '已取消（转出至职能）',
+  PENDING: '待补标签',
+  AUTO_STANDARD: '常规自动生效',
+  SPECIAL_PLAN: '特殊方案覆盖',
+  MANUAL: '人工纠错覆盖',
 };
 
 export function formatRecalcError(code: string | null | undefined): string {

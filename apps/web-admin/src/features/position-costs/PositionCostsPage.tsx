@@ -62,20 +62,22 @@ export default function PositionCostsPage({
     return <HistoricalPositionCosts capabilities={capabilities} onBack={() => setHistory(false)} />;
   }
 
-  const canViewStandards = canViewCostGradeStandards(capabilities) || canViewLegacyPositionCosts(capabilities);
-  const canViewMappings = canViewCostGradeMappings(capabilities) || canViewStandards;
+  const canViewCostStandardsPerm = canViewCostGradeStandards(capabilities);
+  const canViewStandards = canViewCostStandardsPerm || canViewLegacyPositionCosts(capabilities);
+  const canViewMappings = canViewCostGradeMappings(capabilities) || canViewCostStandardsPerm || canOpenHistory;
+  const canViewRecalculations = canViewCostStandardsPerm || canOpenHistory;
   const canViewSalary = canViewSalaryProfiles(capabilities);
   const canPublish = canPublishCostGradeReevaluation(capabilities);
   const fields = capabilities.finance_fields?.position_cost;
   const allowMonthSelection =
-    canViewCostGradeStandards(capabilities) ||
+    canViewCostStandardsPerm ||
     (costs?.view_position_costs === true && fields?.effective_month?.read === 'full');
 
   const tabs: { key: CostCenterTab; label: string }[] = [];
   if (canViewStandards) tabs.push({ key: 'standards', label: '成本级别' });
   if (canViewMappings) tabs.push({ key: 'mappings', label: '岗位映射配置' });
-  if (canViewStandards) tabs.push({ key: 'recalculations', label: '改版与重算记录' });
-  if (canViewStandards && canViewSalary) tabs.push({ key: 'specialist-m', label: '专员岗 M≠0 复核' });
+  if (canViewRecalculations) tabs.push({ key: 'recalculations', label: '改版与重算记录' });
+  if (canViewRecalculations && canViewSalary) tabs.push({ key: 'specialist-m', label: '专员岗 M≠0 复核' });
 
   const resolvedTab: CostCenterTab = tabs.some(tab => tab.key === activeTab) ? activeTab : (tabs[0]?.key ?? 'standards');
 
@@ -106,10 +108,13 @@ export default function PositionCostsPage({
             canPublishReevaluation={canPublish}
           />
         )}
-        {resolvedTab === 'recalculations' && canViewStandards && (
-          <CostGradeRecalculationsTab canViewSalary={canViewSalary} />
+        {resolvedTab === 'recalculations' && canViewRecalculations && (
+          <CostGradeRecalculationsTab
+            canViewSalary={canViewSalary}
+            canViewReevaluations={canViewCostStandardsPerm}
+          />
         )}
-        {resolvedTab === 'specialist-m' && canViewStandards && canViewSalary && (
+        {resolvedTab === 'specialist-m' && canViewRecalculations && canViewSalary && (
           <SpecialistMNonzeroTab navigate={navigate} />
         )}
       </ScrollableListPage>

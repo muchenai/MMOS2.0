@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigProvider } from 'antd';
 import { buildBreadcrumbs } from '../../app/breadcrumbs';
@@ -46,20 +46,23 @@ describe('HR Approval Cache Flicker Prevention', () => {
 
     let resolveDetail!: (value: unknown) => void;
     get.mockImplementationOnce(() => new Promise(resolve => { resolveDetail = resolve; }));
+    const navigate = vi.fn();
 
     render(
       <ConfigProvider theme={{ token: { motion: false } }}>
         <ApprovalDetailPage
           instanceCode="INST-LEAVE-1"
           capabilities={legacyCapabilities}
-          navigate={vi.fn()}
+          navigate={navigate}
         />
       </ConfigProvider>,
     );
 
-    // While loading, title is neutral '人事审批详情', NOT '离职详情'
+    // While loading, title is neutral '人事审批详情', NOT '离职详情', and back button goes to HR_APPROVAL_ROOT
     expect(screen.getByText('人事审批详情')).toBeInTheDocument();
     expect(screen.queryByText('离职详情')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /返回审批列表/ }));
+    expect(navigate).toHaveBeenCalledWith(HR_APPROVAL_ROOT);
 
     await act(async () => {
       resolveDetail({
