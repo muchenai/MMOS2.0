@@ -560,8 +560,23 @@ SETTLEMENT_DEFINITIONS = (
 )
 
 
+# 2026-12-28 产品口径：财务「开票」「回款」台账与登记、冲销、分配独立于「查看项目」；
+# 验收、项目财务汇总和开票申请仍以项目可见为前提。
+PROJECT_INDEPENDENT_SETTLEMENT_OBJECTS = frozenset(
+    {"settlement_invoice", "settlement_receipt", "settlement_receivable", "settlement_allocation"}
+)
+
+
+def settlement_ledger_operation(permission_code: str) -> bool:
+    """Whether a code acts on the 开票/回款 ledgers, which no longer require 查看项目."""
+    definition = BUSINESS_CATALOG.get(permission_code)
+    return definition is not None and definition.object in PROJECT_INDEPENDENT_SETTLEMENT_OBJECTS
+
+
 def settlement_dependencies(key, object_name):
-    reads = ["annotation.view_project"]
+    reads = (
+        [] if object_name in PROJECT_INDEPENDENT_SETTLEMENT_OBJECTS else ["annotation.view_project"]
+    )
     if object_name == "acceptance" and key not in {"view_acceptance", "create_acceptance"}:
         reads.append("annotation.view_acceptance")
     if key in {"create_settlement_invoice", "reverse_settlement_invoice"}:

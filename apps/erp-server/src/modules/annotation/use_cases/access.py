@@ -17,6 +17,7 @@ from modules.iam.services import (
     project_authorization_summary,
     project_has_permission,
     project_permission_scope,
+    settlement_ledger_operation,
 )
 
 from ..models import Project
@@ -242,7 +243,14 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
                 code: bool(allowed)
                 for code, allowed in operation_capability_scopes(
                     actor,
-                    [code for code in catalog if business_permission_dependencies(code)],
+                    # Ledger reads lost their 查看项目 dependency (FIN-019) but keep their
+                    # legacy settlement mapping, so they stay in this adapter-owned list.
+                    [
+                        code
+                        for code in catalog
+                        if business_permission_dependencies(code)
+                        or settlement_ledger_operation(code)
+                    ],
                     authorization=authorization,
                 ).items()
             }

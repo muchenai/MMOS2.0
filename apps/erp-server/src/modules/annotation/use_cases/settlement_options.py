@@ -7,11 +7,10 @@ from ninja.errors import HttpError
 
 from ..models.acceptance import AcceptanceBatch
 from ..models.settlement import InvoiceAllocation, ReceiptAllocation, SettlementReceivable
-from .access import visible_projects
 from .billing_closure import financial_status_filter
 from .finance_projection import FinanceProjection, require_search
 from .project_read_authorization import ProjectReadAuthorization
-from .settlement_access import operation_rows
+from .settlement_access import operation_rows, settlement_projects
 from .settlements import ZERO, _actor
 
 
@@ -21,7 +20,7 @@ def _project(actor, project_id, action, offset, limit):
     authorization = ProjectReadAuthorization(actor)
     rows = operation_rows(
         actor,
-        visible_projects(actor, authorization=authorization),
+        settlement_projects(actor),
         "annotation." + action,
         "pm_id",
         authorization=authorization,

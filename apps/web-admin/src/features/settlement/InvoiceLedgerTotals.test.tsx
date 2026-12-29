@@ -12,8 +12,9 @@ vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
 const SUMMARY = '/api/v1/annotation-projects/settlement/invoices/summary';
 const MATTERS = '/api/v1/annotation-projects/finance/invoice-matters';
 const masked = { read: 'masked' as const, editable: false, exportable: false };
-const capabilities = (invoice: FieldAccessMap = fullFinanceAccess('invoice')) =>
-  ({ ...EMPTY_CAPABILITIES, finance_access: true, finance_fields: { invoice } });
+// 开票申请与待开票入口仍以查看项目为前提（FIN-019 只解绑发票、回款台账）。
+const capabilities = (invoice: FieldAccessMap = fullFinanceAccess('invoice'), operations: Record<string, boolean> = { 'annotation.view_project': true }) =>
+  ({ ...EMPTY_CAPABILITIES, finance_access: true, finance_fields: { invoice }, operations });
 const totals = { pending_amount: '1200.00', month_issued_amount: '880.5', month_reversed_amount: '0.00', partial: false, as_of: '2026-11-29' };
 /** Serves the totals and an empty 45-row page for every list. */
 function serve(summary: object | Response = totals) {
@@ -46,6 +47,16 @@ it('shows the invoice totals between the tabs and the filters and keeps them acr
   await screen.findByRole('columnheader', { name: '发票号码' });
   expect(screen.getByLabelText('本月已开票')).toHaveTextContent('880.50元');
   expect(get.mock.calls.filter(([path]) => path === SUMMARY)).toHaveLength(1);
+});
+
+it('opens on the invoice ledger and withholds billing applications without project viewing permission', async () => {
+  serve({ ...totals, pending_amount: null });
+  render(<AppProviders><InvoiceLedger canManage={false} capabilities={capabilities(undefined, {})} /></AppProviders>);
+  await screen.findByRole('columnheader', { name: '发票号码' });
+  expect(screen.queryByRole('tab', { name: '开票申请' })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByLabelText('本月已开票')).toHaveTextContent('880.50元'));
+  expect(screen.queryByRole('button', { name: /^待开票金额/ })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path === MATTERS)).toBe(false);
 });
 
 it.each([

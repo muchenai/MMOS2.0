@@ -2,6 +2,7 @@
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import QuerySet
+from django.shortcuts import get_object_or_404
 
 from modules.iam.services import (
     active_person_id,
@@ -14,6 +15,7 @@ from modules.iam.services import (
     project_reviewer_eligible,
 )
 
+from ..models import Project
 from .access import manages_projects, scoped_rows
 
 _LEGACY_READS = {
@@ -176,6 +178,34 @@ def operation_allowed(actor, project, permission_code: str, *, authorization=Non
 def require_operation(actor, project, permission_code: str) -> None:
     if not operation_allowed(actor, project, permission_code):
         raise PermissionDenied
+
+
+def settlement_projects(actor) -> QuerySet:
+    """Projects the 开票/回款 ledgers start from; ``operation_rows`` applies their scope.
+
+    The invoice, receipt, receivable and allocation permissions no longer depend on 查看项目
+    (2026-12-28 product decision), so the ledgers do not intersect project reads. LEGACY
+    settlement codes still carry 查看项目 in ``_legacy_codes``, so that mode is unchanged.
+    """
+    if not actor.is_active:
+        raise PermissionDenied
+    return Project.objects.filter(is_legacy=False)
+
+
+def settlement_project(actor, project_id, permission_code, *, authorization=None, lock=False):
+    """One project for a ledger filter or a ledger write; hidden and absent IDs answer alike."""
+    if lock:
+        from modules.organization.services import lock_structure_mutation
+
+        lock_structure_mutation()
+        # Write-side authorization must be evaluated after acquiring the lock.
+        authorization = None
+    rows = operation_rows(
+        actor, settlement_projects(actor), permission_code, "pm_id", authorization=authorization
+    )
+    if lock:
+        rows = rows.select_for_update()
+    return get_object_or_404(rows, pk=project_id)
 
 
 def operation_rows(

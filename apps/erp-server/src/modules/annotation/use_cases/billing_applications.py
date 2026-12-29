@@ -44,7 +44,12 @@ from .company_history import resolved_attribution
 from .finance_projection import FinanceProjection, require_payload, require_search
 from .project_read_authorization import ProjectReadAuthorization
 from .quotations import fingerprint, lock_idempotency
-from .settlement_access import operation_allowed, operation_rows
+from .settlement_access import (
+    operation_allowed,
+    operation_rows,
+    settlement_project,
+    settlement_projects,
+)
 
 MANAGE = "annotation.manage_billing_applications"
 BUYER_FIELDS = (
@@ -183,16 +188,18 @@ def member_company_records(members):
     return records
 
 
-def require_application_access(actor, members, *, finance=False, operation=None):
+def require_application_access(actor, members, *, finance=False, operation=None, ledger=False):
+    """``ledger`` marks an invoice-ledger action, which no longer requires 查看项目."""
     if finance:
         require_finance_workspace(actor)
     authorization = ProjectReadAuthorization(actor)
     projects = {member.batch.project_id: member.batch.project for member in members}
-    permitted = set(
-        visible_projects(actor, authorization=authorization)
-        .filter(pk__in=projects)
-        .values_list("pk", flat=True)
+    base = (
+        settlement_projects(actor)
+        if ledger
+        else visible_projects(actor, authorization=authorization)
     )
+    permitted = set(base.filter(pk__in=projects).values_list("pk", flat=True))
     operation = operation or ("annotation.view_settlement_invoice" if finance else MANAGE)
     if (
         not projects
@@ -227,12 +234,23 @@ def scoped_application_rows(actor, *, finance=False, authorization=None):
     )
 
 
-def lock_application(actor, application_id, *, operation="annotation.create_settlement_invoice"):
-    """Caller owns transaction; project -> batch -> application -> buyer -> request locks."""
+def lock_application(
+    actor, application_id, *, operation="annotation.create_settlement_invoice", ledger=False
+):
+    """Caller owns transaction; project -> batch -> application -> buyer -> request locks.
+
+    ``ledger`` marks an invoice-ledger action (reversal), which no longer requires 查看项目;
+    composing and invoicing an application still does.
+    """
     lock_structure_mutation()
     pointer = get_object_or_404(BillingApplication, pk=application_id)
     project_ids = sorted(set(pointer.members.values_list("batch__project_id", flat=True)))
-    projects = {pk: project_for_actor(actor, pk, lock=True) for pk in project_ids}
+    projects = {
+        pk: settlement_project(actor, pk, "annotation.view_settlement_invoice", lock=True)
+        if ledger
+        else project_for_actor(actor, pk, lock=True)
+        for pk in project_ids
+    }
     list(
         AcceptanceBatch.objects.select_for_update()
         .filter(billing_application_members__application=pointer)
@@ -242,7 +260,7 @@ def lock_application(actor, application_id, *, operation="annotation.create_sett
     members = application_members(application)
     for member in members:
         member.batch.project = projects[member.batch.project_id]
-    require_application_access(actor, members, operation=operation)
+    require_application_access(actor, members, operation=operation, ledger=ledger)
     # Customer finance synchronization locks buyer first, then pending requests.
     # Follow that order to avoid a cycle when a buyer edit races an invoice.
     application.customer = Customer.objects.select_for_update().get(pk=application.customer_id)

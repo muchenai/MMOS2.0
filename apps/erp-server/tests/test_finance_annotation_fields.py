@@ -491,7 +491,9 @@ def test_group_totals_intersect_all_field_owners_but_project_amounts_are_retaine
     assert services.project_finance_group_detail(ctx.actor, ctx.project.pk, group.pk)[
         "total_amount"
     ] == Decimal("180.00")
-    grant_operation(ctx.person, "annotation.view_project", "self", effect="deny")
+    # A merged invoice needs every member inside the invoice ledger scope; since FIN-019 that
+    # scope no longer comes from 查看项目, which only opens the project page itself.
+    grant_operation(ctx.person, "annotation.view_settlement_invoice", "self", effect="deny")
     with pytest.raises(Http404):
         services.project_settlement_invoice_detail(ctx.actor, other.pk, invoice.pk)
     assert (

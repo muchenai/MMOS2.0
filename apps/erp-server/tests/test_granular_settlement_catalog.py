@@ -440,21 +440,16 @@ DEPENDENCIES = {
     "return_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
     "view_acceptance_history": ("annotation.view_project", "annotation.view_acceptance"),
     "view_settlement_summary": ("annotation.view_project",),
-    "view_settlement_invoice": ("annotation.view_project",),
-    "view_settlement_receipt": ("annotation.view_project",),
-    "view_settlement_receivable": ("annotation.view_project",),
-    "create_settlement_invoice": ("annotation.view_project", "annotation.view_settlement_invoice"),
-    "reverse_settlement_invoice": ("annotation.view_project", "annotation.view_settlement_invoice"),
-    "create_settlement_receipt": ("annotation.view_project", "annotation.view_settlement_receipt"),
-    "allocate_settlement_receipt": (
-        "annotation.view_project",
-        "annotation.view_settlement_receipt",
-    ),
-    "reverse_settlement_receipt": ("annotation.view_project", "annotation.view_settlement_receipt"),
-    "reverse_settlement_allocation": (
-        "annotation.view_project",
-        "annotation.view_settlement_receipt",
-    ),
+    # 开票、回款台账与查看项目解绑（FIN-019，2026-12-28 产品口径）。
+    "view_settlement_invoice": (),
+    "view_settlement_receipt": (),
+    "view_settlement_receivable": (),
+    "create_settlement_invoice": ("annotation.view_settlement_invoice",),
+    "reverse_settlement_invoice": ("annotation.view_settlement_invoice",),
+    "create_settlement_receipt": ("annotation.view_settlement_receipt",),
+    "allocate_settlement_receipt": ("annotation.view_settlement_receipt",),
+    "reverse_settlement_receipt": ("annotation.view_settlement_receipt",),
+    "reverse_settlement_allocation": ("annotation.view_settlement_receipt",),
 }
 
 

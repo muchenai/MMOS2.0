@@ -58,11 +58,10 @@ export function buildNavigation({
   if (canViewRequirements(capabilities)) {
     projectItems.push({ key: "/requirements", label: "需求列表" });
   }
-  if (can("annotation.view_project")) {
-    projectItems.push({ key: "/projects", label: "项目主库" });
-    if (finance && can("annotation.view_settlement_invoice")) billingItems.push({ key: "/invoices", label: "开票" });
-    if (finance && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) billingItems.push({ key: "/receipts", label: "回款" });
-  }
+  if (can("annotation.view_project")) projectItems.push({ key: "/projects", label: "项目主库" });
+  // 开票、回款按各自的结算权限显示，不再要求查看项目（2026-12-28 产品口径）。
+  if (finance && can("annotation.view_settlement_invoice")) billingItems.push({ key: "/invoices", label: "开票" });
+  if (finance && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) billingItems.push({ key: "/receipts", label: "回款" });
   const outputAttendance = outputAttendanceAccess(capabilities);
   const canReadPersonnelSchedule = can("annotation.read_personnel_schedule");
   const arrangesBilling = capabilities.operations?.["annotation.manage_billing_applications"] === true;
