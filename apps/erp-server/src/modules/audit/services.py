@@ -253,6 +253,13 @@ BUSINESS_FIELDS = {
         "version",
         "registry_version",
     },
+    "output_work_types": {
+        "batch",
+        "applied_groups",
+        "restored_rows",
+        "conflict_groups",
+        "failed_groups",
+    },
     "output_type_reclassification": {
         "reclassification_id",
         "project_id",
@@ -737,6 +744,8 @@ BUSINESS_ACTIONS = {
     "output_person_type.saved",
     "output_person_type_reclassification.previewed",
     "output_person_type_reclassification.applied",
+    "output_work_types.apply",
+    "output_work_types.rollback",
     "project.output_source_validation_failed",
     "operating_report.failed",
     "operating_report.created",

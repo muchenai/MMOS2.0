@@ -238,6 +238,10 @@ def _headcount(rows, work_types):
     )
 
 
+def quality_headcount(rows):
+    return _headcount(rows, {"质检", "有产值质检", "项目助理"})
+
+
 def calculate_week(
     rows,
     *,
@@ -342,7 +346,7 @@ def calculate_week(
     metrics["profit"] = profit(value.value, cost.value)
     metrics["margin"] = profit_margin(metrics["profit"].value, value.value)
     metrics["operator_count"] = _headcount(rows, {"标注"})
-    metrics["quality_count"] = _headcount(rows, {"质检", "有产值质检", "项目助理"})
+    metrics["quality_count"] = quality_headcount(rows)
     # Keep rejected rows in drill-down evidence, but never in arithmetic operands.
     costs.update(
         {

@@ -96,6 +96,68 @@ def test_detail_row_requires_document_work_type(sync_fixture):
     assert models.ProjectOutputError.objects.get().code == "invalid_work_type"
 
 
+def test_sync_accepts_all_standard_work_types(sync_fixture):
+    f = sync_fixture
+    standard = {
+        "标注",
+        "质检",
+        "试标",
+        "培训",
+        "返修",
+        "项目经理",
+        "项目助理",
+        "有产值质检",
+        "检查",
+        "管理",
+        "爬坡",
+        "内部质检",
+    }
+    job = f.sync([f.row(工作类型=work) for work in sorted(standard)])
+    assert job.status == "SUCCEEDED"
+    assert set(models.ProjectOutputFact.objects.values_list("work_type", flat=True)) == standard
+
+
+def test_sync_rejects_short_work_types_and_suggests_the_full_names(sync_fixture):
+    f = sync_fixture
+    job = f.sync(
+        [
+            f.row(工作类型="项目经理"),
+            f.row(工作类型="项目助理"),
+            f.row(工作类型="经理"),
+            f.row(工作类型="助理"),
+        ]
+    )
+    assert job.status == "PARTIAL"
+    assert job.error_count == job.updated_count == 2
+    assert set(models.ProjectOutputFact.objects.values_list("work_type", flat=True)) == {
+        "项目经理",
+        "项目助理",
+    }
+    detail = services.output_job_detail(f.actor, job.pk, {"field": "工作类型"})
+    issues = [issue for error in detail["errors"] for issue in error["issues"]]
+    assert {issue["source_value"]: issue["expected"] for issue in issues} == {
+        "经理": "项目经理",
+        "助理": "项目助理",
+    }
+    for issue in issues:
+        assert issue["code"] == "invalid_work_type"
+        assert issue["expected"] in issue["advice"]
+
+
+def test_sync_accepts_corrected_work_types_after_rejection(sync_fixture):
+    f = sync_fixture
+    job = f.sync([f.row(工作类型=["助理"]), f.row(工作类型=[{"text": " 经理 "}])])
+    assert job.status == "FAILED"
+    assert not models.ProjectOutputFact.objects.exists()
+    assert {error.diagnostic_detail["issues"][0]["expected"] for error in job.row_errors.all()} == {
+        "项目助理",
+        "项目经理",
+    }
+    corrected = f.sync([f.row(工作类型=["项目助理"]), f.row(工作类型=[{"text": "项目经理"}])])
+    assert corrected.status == "SUCCEEDED"
+    assert models.ProjectOutputFact.objects.count() == 2
+
+
 def test_sheet_serial_and_iso_dates_share_duplicate_business_identity(sync_fixture):
     f = sync_fixture
     job = f.sync([f.row(日期=46305), f.row(日期="2026-10-10")])

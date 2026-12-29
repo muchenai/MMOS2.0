@@ -365,6 +365,27 @@ def test_unknown_classification_blocks_both_source_subtotals():
     assert result.metrics["external_hours"].value is None
 
 
+@pytest.mark.parametrize(
+    "work_types,expected",
+    [
+        (["助理"], 0),
+        (["项目助理"], 1),
+        (["项目助理", "质检"], 1),
+        (["项目经理"], 0),
+    ],
+)
+def test_weekly_quality_headcount_for_same_person(work_types, expected):
+    result = engine.calculate_week(
+        [row(source_id=i, person_key="p1", work_type=work) for i, work in enumerate(work_types, 1)],
+        pricing_method=P.HOURLY,
+        unit_price=D("10"),
+        checked_quantity=None,
+        subsidy=None,
+        extra_cost=None,
+    )
+    assert result.metrics["quality_count"].value == expected
+
+
 def test_billable_quality_counts_as_quality_and_keeps_piecework_output():
     result = engine.calculate_week(
         [row(work_type="有产值质检")],
