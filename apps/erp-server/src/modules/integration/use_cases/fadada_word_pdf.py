@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from django.conf import settings
@@ -30,9 +31,6 @@ def _validate_pdf_bytes(data: bytes) -> bool:
 
 
 logger = logging.getLogger("modules.integration.fadada_word_pdf")
-
-SIGNED_TASK_STATUSES = frozenset({"sign_completed", "finished"})
-TERMINAL_UNSIGNED_STATUSES = frozenset({"task_terminated", "expired", "revoked", "abolished"})
 
 
 class FadadaWordPdfError(RuntimeError):
@@ -283,6 +281,7 @@ def fadada_create_word_pdf_sign_task(
 def fadada_get_task_detail(
     sign_task_id: str,
     *,
+    include_actors: bool = False,
     client: FadadaClient | None = None,
 ) -> dict[str, Any]:
     """Read authoritative sign task detail from Fadada /sign-task/get-detail."""
@@ -290,7 +289,20 @@ def fadada_get_task_detail(
     fadada = client or _build_fadada_client()
     try:
         token = fadada.get_access_token()
-        return fadada.get_task_detail(token, {"signTaskId": sign_task_id})
+        detail = fadada.get_task_detail(token, {"signTaskId": sign_task_id})
+        if str(detail.get("signTaskId")) != sign_task_id:
+            raise FadadaError("Fadada task detail does not match the requested task")
+        if detail.get("signTaskStatus") == "task_finished":
+            if detail.get("cancelStatus") or detail.get("faultStatus"):
+                raise FadadaWordPdfError("FADADA_TASK_CONFLICT", "签署任务状态异常，请核对")
+            finished = str(detail.get("finishTime") or "")
+            if len(finished) != 13 or not finished.isascii() or not finished.isdigit():
+                raise FadadaWordPdfError("FADADA_FINISH_TIME_INVALID", "签署完成时间异常，请核对")
+            detail["finishTime"] = datetime.fromtimestamp(int(finished) / 1000, UTC).isoformat()
+        # FASC v5.1 returns actors separately. Only an external claim needs signer identity.
+        if include_actors and not detail.get("actors"):
+            detail["actors"] = fadada.list_task_actors(token, sign_task_id)
+        return detail
     except FadadaError as exc:
         raise FadadaWordPdfError(
             "FADADA_DETAIL_FAILED",
@@ -350,7 +362,8 @@ def fadada_download_signed_pdf(
     )
     payload: dict[str, Any] = {
         "signTaskId": sign_task_id,
-        "idType": "doc",
+        "compression": False,
+        "downloadMode": "download",
     }
     if owner_id:
         payload["ownerId"] = {"idType": "corp", "openId": owner_id}
