@@ -123,6 +123,8 @@ def invalidate_costs(start_month, until_month, *, person_ids=None, grade=None):
             labels, rates = prices[fact.work_date.replace(day=1)]
             label = labels.get(fact.person_id, {})
             name = label.get("label") or None
+            special_rate = label.get("special_daily_rate")
+            effective_rate = special_rate if special_rate is not None else rates.get(name)
             operands.append(
                 (
                     fact.pk,
@@ -131,7 +133,7 @@ def invalidate_costs(start_month, until_month, *, person_ids=None, grade=None):
                     fact.updated_at,
                     name,
                     bool(label.get("pending")),
-                    rates.get(name),
+                    effective_rate,
                 )
             )
         key = f"{project_id}/{week}"

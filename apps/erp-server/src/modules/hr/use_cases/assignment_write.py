@@ -40,4 +40,21 @@ def replace_assignment(
     person.save(
         update_fields=["organization", "position", "manager", "assignment_version", "updated_at"]
     )
+    from modules.payroll import services as payroll_services
+
+    payroll_services.recalculate_cost_grade_for_assignment(
+        person=person,
+        assignment=assignment,
+        effective_date=date,
+        before_department_id=current.organization_id if current else None,
+        before_position_id=current.position_id if current else None,
+        before_location_name=(
+            current.work_location.name
+            if current and current.work_location_id
+            else ((current.work_location_name_snapshot or "") if current else "")
+        ),
+        trigger_ref=f"任职变更 #{assignment.pk}（生效日 {date.isoformat()}）",
+        reason=reason,
+        actor=actor,
+    )
     return assignment

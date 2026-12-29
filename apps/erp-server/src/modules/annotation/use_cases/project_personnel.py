@@ -625,6 +625,12 @@ def _current_roster_fields(actor, project, entries):
             ],
         ).values_list("external_subject_id", flat=True)
     )
+    if can_read_cost:
+        cost_labels_map = hr.current_monthly_cost_labels(
+            {r["person_id"] for r in current if r.get("person_id")}
+        )
+    else:
+        cost_labels_map = {}
     rates = None
     for row in current:
         pk = row.get("person_id")
@@ -636,9 +642,16 @@ def _current_roster_fields(actor, project, entries):
             row["roster_is_part_time"] = row.get("external_subject_id") in part_time
         label = row.get("monthly_cost_label")
         if can_read_cost and label and label["label"]:
-            if rates is None:
-                rates = monthly_cost_rates(label["month"])
-            rate = rates.get(label["label"])
+            full_label = cost_labels_map.get(pk, {}) if pk else {}
+            special_rate_raw = full_label.get("special_daily_rate")
+            if special_rate_raw is not None:
+                from decimal import Decimal
+
+                rate = Decimal(str(special_rate_raw))
+            else:
+                if rates is None:
+                    rates = monthly_cost_rates(label["month"])
+                rate = rates.get(label["label"])
             row["roster_cost"] = {
                 "month": label["month"],
                 "daily_rate": f"{rate:.2f}" if rate is not None else None,

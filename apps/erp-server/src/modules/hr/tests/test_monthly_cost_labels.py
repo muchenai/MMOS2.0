@@ -53,18 +53,33 @@ def test_grade_carries_forward_until_next_confirmation_and_rejects_stale_edits(e
     inherited = client.get(url, january)
     assert inherited.status_code == 200
     assert inherited.json() == {**december, **january}
-    february = {"month": "2027-02-01", "label": "PM", "expected_version": december["version"]}
+    february = {
+        "month": "2027-02-01",
+        "label": "PM",
+        "expected_version": december["version"],
+        "reason": "二月项目经理标签纠错",
+    }
     assert client.put(url, february, content_type="application/json").status_code == 200
     corrected = client.put(
         url,
-        {**january, "label": "QA", "expected_version": december["version"]},
+        {
+            **january,
+            "label": "QA",
+            "expected_version": december["version"],
+            "reason": "一月质检组长标签纠错",
+        },
         content_type="application/json",
     )
     assert corrected.status_code == 200
     assert (
         client.put(
             url,
-            {**january, "label": "L4", "expected_version": december["version"]},
+            {
+                **january,
+                "label": "L4",
+                "expected_version": december["version"],
+                "reason": "一月过期版本重复提交",
+            },
             content_type="application/json",
         ).status_code
         == 409
@@ -85,7 +100,12 @@ def test_source_and_manual_precedence(editor, client):
     imported = services.import_monthly_cost_label(**source, label=first)
     assert imported["source"] == "FEISHU"
     url = f"/api/v1/hr/people/{person.pk}/monthly-cost-label"
-    body = {"month": str(MONTH), "expected_version": imported["version"], "label": second}
+    body = {
+        "month": str(MONTH),
+        "expected_version": imported["version"],
+        "label": second,
+        "reason": "手工纠错覆盖飞书导入",
+    }
     response = client.put(url, body, content_type="application/json")
     assert response.status_code == 200, response.content
     saved = response.json()
@@ -123,6 +143,7 @@ def test_pending_filter_and_object_authority(editor, client):
             "month": str(MONTH),
             "expected_version": 1,
             "label": list(payroll.december_cost_labels())[0],
+            "reason": "测试越权修改他人标签",
         },
         content_type="application/json",
     )
@@ -164,7 +185,7 @@ def test_role_write_intersects_existing_people_scope(client, settings, role_name
         permission = Permission.objects.get(content_type__app_label="hr", codename=code)
         role.permissions.add(permission)
         PermissionScope.objects.create(binding=binding, permission=permission, scope=scope)
-    body = dict(month=str(MONTH), label="QA", expected_version=0)
+    body = dict(month=str(MONTH), label="QA", expected_version=0, reason="测试授权范围人工纠错")
     url = f"/api/v1/hr/people/{employee.pk}/monthly-cost-label"
     assert client.get(f"/api/v1/hr/people/{employee.pk}").json()["can_edit_monthly_cost_label"]
     assert client.put(url, body, content_type="application/json").status_code == 200
@@ -250,7 +271,12 @@ def test_payroll_write_rejects_stale_version_after_hr_correction(editor):
     )
     seen_by_payroll = imported["version"]
     corrected = services.save_person_monthly_cost_label(
-        actor, person.pk, month=MONTH, label="L4", expected_version=seen_by_payroll
+        actor,
+        person.pk,
+        month=MONTH,
+        label="L4",
+        expected_version=seen_by_payroll,
+        reason="人事人工修正成本级别",
     )
     with pytest.raises(HttpError) as error:
         services.apply_payroll_monthly_cost_label(

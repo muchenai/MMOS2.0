@@ -126,6 +126,7 @@ try {
     'payroll:subsidies:read',
     'payroll:commissions:read',
     'payroll:social-security:read',
+    'payroll:cost-grade-center:sensitive:read',
   ]);
   for (const preset of parsedManifest.scope_presets) {
     for (const scope of preset.scopes ?? []) {

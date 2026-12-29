@@ -1354,6 +1354,7 @@ def test_wp17_cost_label_write_source_expected_version_and_auto_fallback(setting
                 emp.pk,
                 plan_name="过期版本方案",
                 label="过期版本方案",
+                daily_rate=Decimal("260.00"),
                 effective_from=date(2026, 12, 10),
                 effective_to=date(2026, 12, 20),
                 expected_cost_label_version=dec_ver_after - 1,

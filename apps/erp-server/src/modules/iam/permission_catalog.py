@@ -30,6 +30,7 @@ class PermissionDefinition:
     supported_scopes: tuple[str, ...]
     integration_status: str = "pending"
     deprecated: bool = False
+    high_risk: bool = False
     finance_resource: str | None = None
     finance_field: str | None = None
     finance_action: str | None = None
@@ -774,6 +775,10 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         return ("hr.view_people",)
     if permission_code == "payroll.maintain_cost_grade_rates":
         return ("payroll.view_position_costs",)
+    if permission_code == "payroll.manage_cost_grade_standards":
+        return ("payroll.view_cost_grade_standards",)
+    if permission_code == "payroll.publish_cost_grade_reevaluation":
+        return ("payroll.view_cost_grade_standards", "payroll.manage_cost_grade_standards")
     if permission_code == "payroll.manage_payroll_entities":
         return ("payroll.view_payroll_entities",)
     if permission_code in {
@@ -1040,6 +1045,24 @@ PAYROLL_FOUNDATION_DEFINITIONS = (
         "social_security",
         "manage",
     ),
+    (
+        "view_cost_grade_standards",
+        "查看成本等级标准、区间与画像",
+        "cost_grade_config",
+        "view_standards",
+    ),
+    (
+        "manage_cost_grade_standards",
+        "维护成本等级标准、区间、画像与岗位映射",
+        "cost_grade_config",
+        "manage_standards",
+    ),
+    (
+        "view_cost_grade_mappings",
+        "查看交付范围与岗位成本映射",
+        "cost_grade_config",
+        "view_mappings",
+    ),
 )
 BUSINESS_CATALOG.update(
     {
@@ -1055,6 +1078,14 @@ BUSINESS_CATALOG.update(
             *(r[:4] for r in PAYROLL_COMPLETION),
         )
     }
+)
+BUSINESS_CATALOG["payroll.publish_cost_grade_reevaluation"] = PermissionDefinition(
+    "发布成本等级改版并触发全员批量重评",
+    "cost_grade_config",
+    "publish_reevaluation",
+    ("all",),
+    "integrated",
+    high_risk=True,
 )
 
 
@@ -1256,6 +1287,7 @@ def catalog_items():
             object=item.object,
             action=item.action,
             deprecated=item.deprecated,
+            high_risk=item.high_risk,
             supported_scopes=list(item.supported_scopes),
             integration_status=item.integration_status,
             finance_resource=item.finance_resource,

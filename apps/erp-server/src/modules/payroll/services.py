@@ -175,6 +175,24 @@ def read_training_subsidies(candidate_ids, *, include_amount):
     return read(candidate_ids, include_amount=include_amount)
 
 
+from .use_cases.cost_grade_mappings import (  # noqa: E402
+    effective_delivery_scope,
+    get_cost_grade_mappings,
+    seed_default_cost_grade_mappings_for_month,
+    validate_cost_grade_mapping_draft,
+)
+from .use_cases.cost_grade_reevaluation import (  # noqa: E402
+    get_cost_grade_reevaluation_batch,
+    list_cost_grade_recalculations,
+    list_cost_grade_reevaluation_batches,
+    preview_cost_grade_reevaluation,
+    publish_cost_grade_reevaluation,
+    retry_cost_grade_recalculation,
+)
+from .use_cases.cost_grade_standards import (  # noqa: E402
+    list_cost_grade_standards,
+    update_cost_grade_standard_metadata,
+)
 from .use_cases.december_cost_rates import (  # noqa: E402
     december_cost_labels,
     december_cost_rates,
@@ -196,7 +214,20 @@ from .use_cases.payroll_cost_grading import (  # noqa: E402
     effective_cost_grade_for_person,
     get_special_cost_plan,
     list_special_cost_plans,
+    list_specialist_m_nonzero_review,
+    person_cost_grade_timeline,
+    recalculate_cost_grade_for_assignment,
+    record_manual_cost_label_change,
+    sweep_expired_special_cost_plans,
 )
+
+
+def effective_delivery_department_scope_for_month(month):
+    """跨模块只读公开入口：返回 (是否已配置 F02 范围, 展开交付部门 ID 集合)。"""
+    scope_ver, _, expanded = effective_delivery_scope(month)
+    return (scope_ver is not None), expanded
+
+
 from .use_cases.payroll_entities import (  # noqa: E402
     create_payroll_entity,
     get_payroll_entity,
@@ -284,6 +315,23 @@ __all__ += [
     "get_special_cost_plan",
     "create_special_cost_plan",
     "deactivate_special_cost_plan",
+    "effective_delivery_department_scope_for_month",
+    "list_cost_grade_standards",
+    "update_cost_grade_standard_metadata",
+    "get_cost_grade_mappings",
+    "validate_cost_grade_mapping_draft",
+    "seed_default_cost_grade_mappings_for_month",
+    "preview_cost_grade_reevaluation",
+    "publish_cost_grade_reevaluation",
+    "get_cost_grade_reevaluation_batch",
+    "list_cost_grade_reevaluation_batches",
+    "recalculate_cost_grade_for_assignment",
+    "record_manual_cost_label_change",
+    "sweep_expired_special_cost_plans",
+    "person_cost_grade_timeline",
+    "list_specialist_m_nonzero_review",
+    "list_cost_grade_recalculations",
+    "retry_cost_grade_recalculation",
     "probation_due_profiles_internal",
     "pm_guaranteed_performance_internal",
     "version_as_of_date",

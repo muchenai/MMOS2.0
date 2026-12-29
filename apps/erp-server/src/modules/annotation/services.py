@@ -1568,6 +1568,8 @@ __all__ += [
     "invalidate_position_cost_mapping",
     "invalidate_legacy_position_cost_snapshots",
     "retry_position_cost_identity_job",
+    "list_monthly_label_recalculations",
+    "retry_monthly_label_recalculation",
 ]
 
 
@@ -1577,6 +1579,22 @@ def retry_position_cost_identity_job(*, kind, identity):
     )
 
     return execute(kind=kind, identity=identity)
+
+
+def list_monthly_label_recalculations(*, status=None, page=1, limit=20):
+    from .use_cases.operations.position_cost_impact import (
+        list_monthly_label_recalculations as execute,
+    )
+
+    return execute(status=status, page=page, limit=limit)
+
+
+def retry_monthly_label_recalculation(*, change_id):
+    from .use_cases.operations.position_cost_impact import (
+        retry_monthly_label_recalculation as execute,
+    )
+
+    return execute(change_id=change_id)
 
 
 def apply_contract_sync_row(*args, **kwargs):
