@@ -1,4 +1,4 @@
-"""MMOS 2.18.0 闭环 C CLI 适配器（14 条命令）。"""
+"""MMOS 2.18.0 闭环 C CLI 适配器（18 条命令）。"""
 
 from __future__ import annotations
 
@@ -12,6 +12,10 @@ from erp_server.command_contracts import OperationSpec
 
 from .contract_scenarios_schemas import (
     ContractScenarioOptionsOut,
+    CrossCompanyResignBatchDispatchIn,
+    CrossCompanyResignBatchDispatchOut,
+    CrossCompanyResignBatchPreflightIn,
+    CrossCompanyResignBatchPreflightOut,
     CrossCompanyResignDispatchIn,
     CrossCompanyResignDispatchOut,
     CrossCompanyResignPreflightIn,
@@ -31,6 +35,8 @@ from .contract_scenarios_schemas import (
     PersonScenarioContractListOut,
     ResolveContractCompanyIn,
     ResolveContractCompanyOut,
+    SocialSecurityConfirmationBatchCreateIn,
+    SocialSecurityConfirmationBatchCreateOut,
     SocialSecurityConfirmationCreateIn,
     SocialSecurityConfirmationListOut,
     SocialSecurityConfirmationOut,
@@ -112,6 +118,18 @@ CrossCompanyResignDispatchCliInput = strict_input_from(
     "CrossCompanyResignDispatchCliInput",
     CrossCompanyResignDispatchIn,
 )
+CrossCompanyResignBatchPreflightCliInput = strict_input_from(
+    "CrossCompanyResignBatchPreflightCliInput",
+    CrossCompanyResignBatchPreflightIn,
+)
+CrossCompanyResignBatchDispatchCliInput = strict_input_from(
+    "CrossCompanyResignBatchDispatchCliInput",
+    CrossCompanyResignBatchDispatchIn,
+)
+SocialSecurityConfirmationBatchCreateCliInput = strict_input_from(
+    "SocialSecurityConfirmationBatchCreateCliInput",
+    SocialSecurityConfirmationBatchCreateIn,
+)
 InternRetentionDraftCreateCliInput = strict_input_from(
     "InternRetentionDraftCreateCliInput",
     InternRetentionDraftCreateIn,
@@ -182,6 +200,26 @@ SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="发起跨公司换签双文书（分体独立用章异步发单）",
+    ),
+    read_spec(
+        "hr.contract-scenarios.cross-company-resign.batch-preflight",
+        "hr:contract-scenario:read",
+        CrossCompanyResignBatchPreflightCliInput,
+        CrossCompanyResignBatchPreflightOut,
+        f"POST {_PREFIX}contract-scenarios/cross-company-resign/batch-preflight",
+        domain="hr",
+        group="hr",
+        title_zh="批量预检跨公司换签双文书（自动匹配每人原主合同与独立用章）",
+    ),
+    write_spec(
+        "hr.contract-scenarios.cross-company-resign.batch-dispatch",
+        "hr:contract-scenario:write",
+        CrossCompanyResignBatchDispatchCliInput,
+        CrossCompanyResignBatchDispatchOut,
+        f"POST {_PREFIX}contract-scenarios/cross-company-resign/batch-dispatch",
+        domain="hr",
+        group="hr",
+        title_zh="批量发起跨公司换签双文书（逐人独立换签组与独立用章）",
     ),
     read_spec(
         "hr.contract-scenarios.intern-retentions.list",
@@ -287,6 +325,16 @@ SPECS: tuple[OperationSpec, ...] = (
         group="hr",
         title_zh="人事手动发起社保专项确认书",
     ),
+    write_spec(
+        "hr.contract-scenarios.social-security-confirmations.batch-create",
+        "hr:contract-scenario:write",
+        SocialSecurityConfirmationBatchCreateCliInput,
+        SocialSecurityConfirmationBatchCreateOut,
+        f"POST {_PREFIX}contract-scenarios/social-security-confirmations/batch-create",
+        domain="hr",
+        group="hr",
+        title_zh="批量登记留档社保专项确认书",
+    ),
 )
 
 COMMAND_IDS = frozenset(spec.command_id for spec in SPECS)
@@ -301,6 +349,8 @@ def handle_read(actor, command_id: str, params: dict):
         return services.resolve_contract_company_api(actor, params)
     if command_id == "hr.contract-scenarios.cross-company-resign.preflight":
         return services.preflight_cross_company_resign(actor, params)
+    if command_id == "hr.contract-scenarios.cross-company-resign.batch-preflight":
+        return services.preflight_cross_company_resign_batch(actor, params)
     if command_id == "hr.contract-scenarios.intern-retentions.list":
         return services.list_intern_retention_drafts(
             actor,
@@ -342,6 +392,17 @@ def handle_write(actor, command_id: str, params: dict):
     if command_id == "hr.contract-scenarios.cross-company-resign.dispatch":
         res = services.dispatch_cross_company_resign(actor, params)
         return {"batch_id": res["batch_id"]}, res
+    if command_id == "hr.contract-scenarios.cross-company-resign.batch-dispatch":
+        res = services.dispatch_cross_company_resign_batch(actor, params)
+        ref = {
+            "total_count": res["total_count"],
+            "dispatched_count": res["dispatched_count"],
+            "skipped_count": res["skipped_count"],
+            "failed_count": res["failed_count"],
+            "batch_ids": [r["batch_id"] for r in res["results"]],
+            "skipped_items": res["skipped_items"],
+        }
+        return ref, res
     if command_id == "hr.contract-scenarios.intern-retentions.create":
         res = services.create_intern_retention_draft(actor, params)
         return {"draft_id": res["id"]}, res
@@ -380,6 +441,16 @@ def handle_write(actor, command_id: str, params: dict):
     if command_id == "hr.contract-scenarios.social-security-confirmations.create":
         res = services.create_social_security_confirmation(actor, params)
         return {"contract_id": res["contract_id"]}, res
+    if command_id == "hr.contract-scenarios.social-security-confirmations.batch-create":
+        res = services.batch_create_social_security_confirmations(actor, params)
+        ref = {
+            "total_count": res["total_count"],
+            "succeeded_count": res["succeeded_count"],
+            "failed_count": res["failed_count"],
+            "contract_ids": [item["contract_id"] for item in res["succeeded_items"]],
+            "failed_items": res["failed_items"],
+        }
+        return ref, res
     raise ValueError(f"Unknown hr contract-scenarios write command: {command_id}")
 
 
@@ -510,4 +581,77 @@ def handle_write_result(actor, command_id: str, reference: dict):
             people_map={person.pk: person} if person else {},
             company_map={cid: cname} if cid else {},
         )
+    if command_id == "hr.contract-scenarios.cross-company-resign.batch-dispatch":
+        _require_dispatch(actor)
+        visible_people_qs, _ = _visible_people_scope_and_qs(actor)
+        batch_ids = [int(bid) for bid in (reference.get("batch_ids") or [])]
+        batches = list(ContractDispatchBatch.objects.filter(pk__in=batch_ids).order_by("pk"))
+        pids = [
+            int((b.confirmed_scope_summary or {}).get("person_id"))
+            for b in batches
+            if isinstance((b.confirmed_scope_summary or {}).get("person_id"), int)
+        ]
+        for pid in pids:
+            _assert_person_visible(visible_people_qs, pid)
+        people_map = visible_people_qs.in_bulk(pids)
+        replayed_results = []
+        for batch in batches:
+            summary = batch.confirmed_scope_summary or {}
+            pid = int(summary["person_id"])
+            person = people_map.get(pid)
+            replayed_results.append(
+                {
+                    "person_id": pid,
+                    "person_name": person.name if person else "",
+                    "employee_no": (person.employee_no or "") if person else "",
+                    "cross_company_resign_group_id": str(summary["cross_company_resign_group_id"]),
+                    "batch_id": batch.pk,
+                    "termination_contract_id": int(summary["termination_contract_id"]),
+                    "new_contract_id": int(summary["new_contract_id"]),
+                    "replayed": True,
+                }
+            )
+        return {
+            "total_count": int(reference.get("total_count", len(replayed_results))),
+            "dispatched_count": int(reference.get("dispatched_count", len(replayed_results))),
+            "skipped_count": int(reference.get("skipped_count", 0)),
+            "failed_count": int(reference.get("failed_count", 0)),
+            "results": replayed_results,
+            "skipped_items": list(reference.get("skipped_items") or []),
+        }
+    if command_id == "hr.contract-scenarios.social-security-confirmations.batch-create":
+        _require_dispatch(actor)
+        visible_people_qs, _ = _visible_people_scope_and_qs(actor)
+        cids_ref = [int(cid) for cid in (reference.get("contract_ids") or [])]
+        contracts = list(EmploymentContract.objects.filter(pk__in=cids_ref).order_by("pk"))
+        pids = [
+            int(c.details["person_id"])
+            for c in contracts
+            if isinstance(c.details, dict) and isinstance(c.details.get("person_id"), int)
+        ]
+        for pid in pids:
+            _assert_person_visible(visible_people_qs, pid)
+        people_map = visible_people_qs.in_bulk(pids)
+        comp_ids = {
+            int(c.details["company_id"])
+            for c in contracts
+            if isinstance(c.details, dict) and isinstance(c.details.get("company_id"), int)
+        }
+        company_map = dict(
+            Organization.objects.filter(pk__in=comp_ids).values_list(
+                "organization_id", "organization_name"
+            )
+        )
+        return {
+            "total_count": int(reference.get("total_count", len(contracts))),
+            "succeeded_count": int(reference.get("succeeded_count", len(contracts))),
+            "failed_count": int(reference.get("failed_count", 0)),
+            "succeeded_items": [
+                _serialize_social_security_confirmation(
+                    c, people_map=people_map, company_map=company_map
+                )
+                for c in contracts
+            ],
+            "failed_items": list(reference.get("failed_items") or []),
+        }
     raise ValueError(f"Unknown hr contract-scenarios write result: {command_id}")

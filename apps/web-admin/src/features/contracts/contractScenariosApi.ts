@@ -10,6 +10,14 @@ export type CrossCompanyResignPreflightBody = Schema['CrossCompanyResignPrefligh
 export type CrossCompanyResignPreflightOut = Schema['CrossCompanyResignPreflightOut'];
 export type CrossCompanyResignDispatchBody = Schema['CrossCompanyResignDispatchIn'];
 export type CrossCompanyResignDispatchOut = Schema['CrossCompanyResignDispatchOut'];
+export type CrossCompanyResignPersonOverrideBody = Schema['CrossCompanyResignPersonOverrideIn'];
+export type CrossCompanyResignBatchPreflightBody = Schema['CrossCompanyResignBatchPreflightIn'];
+export type CrossCompanyResignBatchPreflightItem = Schema['CrossCompanyResignBatchPreflightItemOut'];
+export type CrossCompanyResignBatchPreflightOut = Schema['CrossCompanyResignBatchPreflightOut'];
+export type CrossCompanyResignBatchDispatchBody = Schema['CrossCompanyResignBatchDispatchIn'];
+export type CrossCompanyResignBatchDispatchOut = Schema['CrossCompanyResignBatchDispatchOut'];
+export type CrossCompanyResignBatchResultItem = Schema['CrossCompanyResignBatchResultOut'];
+export type CrossCompanyResignBatchSkippedItem = Schema['CrossCompanyResignBatchSkippedOut'];
 export type InternRetentionDraft = Schema['InternRetentionDraftOut'];
 export type InternRetentionDraftList = Schema['InternRetentionDraftListOut'];
 export type InternRetentionDraftCreateBody = Schema['InternRetentionDraftCreateIn'];
@@ -26,6 +34,12 @@ export type MissingMainContractList = Schema['MissingMainContractListOut'];
 export type SocialSecurityConfirmation = Schema['SocialSecurityConfirmationOut'];
 export type SocialSecurityConfirmationList = Schema['SocialSecurityConfirmationListOut'];
 export type SocialSecurityConfirmationCreateBody = Schema['SocialSecurityConfirmationCreateIn'];
+export type SocialSecurityConfirmationBatchCreateBody =
+  Schema['SocialSecurityConfirmationBatchCreateIn'];
+export type SocialSecurityConfirmationBatchCreateOut =
+  Schema['SocialSecurityConfirmationBatchCreateOut'];
+export type SocialSecurityConfirmationBatchFailedItem =
+  Schema['SocialSecurityConfirmationBatchFailedItemOut'];
 
 export const contractScenariosApi = {
   options: (signal?: AbortSignal) =>
@@ -53,6 +67,28 @@ export const contractScenariosApi = {
   dispatchCrossCompanyResign: (body: CrossCompanyResignDispatchBody, signal?: AbortSignal) =>
     result(
       erpApi.POST('/api/v1/hr/contract-scenarios/cross-company-resign/dispatch', {
+        body,
+        signal,
+      }),
+    ),
+
+  preflightCrossCompanyResignBatch: (
+    body: CrossCompanyResignBatchPreflightBody,
+    signal?: AbortSignal,
+  ) =>
+    result(
+      erpApi.POST('/api/v1/hr/contract-scenarios/cross-company-resign/batch-preflight', {
+        body,
+        signal,
+      }),
+    ),
+
+  dispatchCrossCompanyResignBatch: (
+    body: CrossCompanyResignBatchDispatchBody,
+    signal?: AbortSignal,
+  ) =>
+    result(
+      erpApi.POST('/api/v1/hr/contract-scenarios/cross-company-resign/batch-dispatch', {
         body,
         signal,
       }),
@@ -145,6 +181,17 @@ export const contractScenariosApi = {
   ) =>
     result(
       erpApi.POST('/api/v1/hr/contract-scenarios/social-security-confirmations', {
+        body,
+        signal,
+      }),
+    ),
+
+  batchCreateSocialSecurityConfirmations: (
+    body: SocialSecurityConfirmationBatchCreateBody,
+    signal?: AbortSignal,
+  ) =>
+    result(
+      erpApi.POST('/api/v1/hr/contract-scenarios/social-security-confirmations/batch-create', {
         body,
         signal,
       }),

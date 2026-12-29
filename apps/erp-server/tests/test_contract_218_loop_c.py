@@ -2719,3 +2719,377 @@ def test_deep_l01_person_contracts_reads_nested_terms_dates_and_open_ended(loop_
     assert open_row["ends_on"] == ""
     assert "2027-01-02 ~ 无固定期限" in open_row["label"]
     assert "未填期限" not in open_row["label"]
+
+
+def test_batch_cross_company_resign_preflight_dispatch_skip_and_idempotency(
+    loop_c_env, client, monkeypatch
+):
+    """跨公司换签双文书批量预检与批量发起：自动匹配原主合同、多份冲突、限定公司A、跳过异常、独立用章与幂等重放。"""
+    monkeypatch.setattr(
+        "modules.hr.use_cases.contract_scenarios._enqueue_dispatch_items",
+        lambda ids: None,
+    )
+    _login_client(client, loop_c_env["hr_user"], feishu_uid="hr_batch_cc")
+
+    comp_a = loop_c_env["comp_a"]
+    comp_b = loop_c_env["comp_b"]
+    tpl_term = loop_c_env["tpl_term"]
+    tpl_std = loop_c_env["tpl_std"]
+
+    # 1) p_ok1 & p_ok2: 唯一有效主合同在公司 A（仅存 nested terms）
+    p_ok1, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-BCC-1",
+        name="换签正常甲",
+        company=comp_a,
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    orig_ok1 = EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "state": "signed",
+            "person_id": p_ok1.pk,
+            "company_id": comp_a.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2028-12-31"},
+        },
+    )
+
+    p_ok2, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-BCC-2",
+        name="换签正常乙",
+        company=comp_a,
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "state": "signed",
+            "person_id": p_ok2.pk,
+            "company_id": comp_a.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {"term_type": "fixed", "starts_on": "2026-02-01", "ends_on": "2028-12-31"},
+        },
+    )
+
+    # 2) p_multi: 同时存在 2 份有效主合同 -> 未指定时标红提示多份冲突，指定后可过
+    p_multi, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-BCC-3",
+        name="换签多合同丙",
+        company=comp_a,
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    multi_c1 = EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "state": "signed",
+            "person_id": p_multi.pk,
+            "company_id": comp_a.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2028-12-31"},
+        },
+    )
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "state": "signed",
+            "person_id": p_multi.pk,
+            "company_id": comp_a.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {"term_type": "fixed", "starts_on": "2026-06-01", "ends_on": "2028-12-31"},
+        },
+    )
+
+    # 3) p_none: 无任何有效主合同 -> 标红「未找到有效原主合同」
+    p_none, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-BCC-4",
+        name="换签无合同丁",
+        company=comp_a,
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+
+    # 4) p_wrong_co: 唯一主合同在公司 B，当限定 source_company_id=comp_a 时被拦截
+    p_wrong_co, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-BCC-5",
+        name="换签错公司戊",
+        company=comp_b,
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "state": "signed",
+            "person_id": p_wrong_co.pk,
+            "company_id": comp_b.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2028-12-31"},
+        },
+    )
+
+    base_payload = {
+        "person_ids": [p_ok1.pk, p_ok2.pk, p_multi.pk, p_none.pk, p_wrong_co.pk, p_ok1.pk],
+        "source_company_id": comp_a.pk,
+        "new_company_id": comp_b.pk,
+        "new_starts_on": "2027-01-01",
+        "termination_template_id": tpl_term.pk,
+        "new_contract_template_id": tpl_std.pk,
+        "shared_new_contract_overrides": {
+            "转正基本工资": "8000",
+            "合同结束日期": "2029-12-31",
+            "M管理责任补贴": "/",
+        },
+    }
+
+    from modules.hr.models import ContractDispatchBatch
+
+    # A) Batch preflight: deduplicates person_ids (5 unique), auto-matches p_ok1/p_ok2
+    pf_resp = client.post(
+        "/api/v1/hr/contract-scenarios/cross-company-resign/batch-preflight",
+        data=json.dumps(base_payload),
+        content_type="application/json",
+    )
+    assert pf_resp.status_code == 200, pf_resp.content
+    pf = pf_resp.json()
+    assert pf["total_count"] == 5
+    assert pf["sendable_count"] == 2
+    assert pf["blocked_count"] == 3
+    by_pid = {row["person_id"]: row for row in pf["items"]}
+
+    assert by_pid[p_ok1.pk]["ok"] is True
+    assert by_pid[p_ok1.pk]["original_contract_id"] == orig_ok1.pk
+    assert "2026-01-01 ~ 2028-12-31" in by_pid[p_ok1.pk]["original_contract_label"]
+    assert "未填期限" not in by_pid[p_ok1.pk]["original_contract_label"]
+    assert by_pid[p_ok1.pk]["termination_company_id"] == comp_a.pk
+    assert by_pid[p_ok1.pk]["new_company_id"] == comp_b.pk
+
+    assert by_pid[p_multi.pk]["ok"] is False
+    assert any("存在多份有效主合同" in b for b in by_pid[p_multi.pk]["blockers"])
+    assert len(by_pid[p_multi.pk]["available_main_contracts"]) == 2
+
+    assert by_pid[p_none.pk]["ok"] is False
+    assert any("未找到有效原主合同" in b for b in by_pid[p_none.pk]["blockers"])
+
+    assert by_pid[p_wrong_co.pk]["ok"] is False
+    assert any("与所选原签约公司" in b for b in by_pid[p_wrong_co.pk]["blockers"])
+
+    # B) Specifying original_contract_id for p_multi resolves the multi-contract conflict
+    pf_resolved_resp = client.post(
+        "/api/v1/hr/contract-scenarios/cross-company-resign/batch-preflight",
+        data=json.dumps(
+            {
+                **base_payload,
+                "per_person_overrides": {str(p_multi.pk): {"original_contract_id": multi_c1.pk}},
+            }
+        ),
+        content_type="application/json",
+    )
+    assert pf_resolved_resp.status_code == 200, pf_resolved_resp.content
+    pf_resolved = pf_resolved_resp.json()
+    assert pf_resolved["sendable_count"] == 3
+    assert pf_resolved["blocked_count"] == 2
+
+    # C) Batch dispatch with skip_blocked=False rejects with 422 when any person is blocked
+    disp_reject = client.post(
+        "/api/v1/hr/contract-scenarios/cross-company-resign/batch-dispatch",
+        data=json.dumps(
+            {
+                **base_payload,
+                "idempotency_key": "batch-cc-key-reject",
+                "skip_blocked": False,
+            }
+        ),
+        content_type="application/json",
+    )
+    assert disp_reject.status_code == 422
+
+    # D) Batch dispatch with skip_blocked=True dispatches 3 ok people & skips 2 blocked people
+    dispatch_payload = {
+        **base_payload,
+        "per_person_overrides": {str(p_multi.pk): {"original_contract_id": multi_c1.pk}},
+        "idempotency_key": "batch-cc-key-ok-1",
+        "skip_blocked": True,
+    }
+    disp_resp = client.post(
+        "/api/v1/hr/contract-scenarios/cross-company-resign/batch-dispatch",
+        data=json.dumps(dispatch_payload),
+        content_type="application/json",
+    )
+    assert disp_resp.status_code == 200, disp_resp.content
+    disp = disp_resp.json()
+    assert disp["total_count"] == 5
+    assert disp["dispatched_count"] == 3
+    assert disp["skipped_count"] == 2
+    assert disp["failed_count"] == 0
+    assert {r["person_id"] for r in disp["results"]} == {p_ok1.pk, p_ok2.pk, p_multi.pk}
+    assert {s["person_id"] for s in disp["skipped_items"]} == {p_none.pk, p_wrong_co.pk}
+    assert all(r["replayed"] is False for r in disp["results"])
+
+    # Verify strict A/B company & seal isolation on generated contracts
+    for row in disp["results"]:
+        term_c = EmploymentContract.objects.get(pk=row["termination_contract_id"])
+        new_c = EmploymentContract.objects.get(pk=row["new_contract_id"])
+        assert term_c.details["company_id"] == comp_a.pk
+        assert term_c.details["signing_entity_config_id"] == loop_c_env["cfg_a"].pk
+        assert new_c.details["company_id"] == comp_b.pk
+        assert new_c.details["signing_entity_config_id"] == loop_c_env["cfg_b"].pk
+        assert term_c.details["company_id"] != new_c.details["company_id"]
+
+    # E) Idempotent replay with the same idempotency_key does NOT duplicate contracts/batches
+    batch_count_before = ContractDispatchBatch.objects.count()
+    contract_count_before = EmploymentContract.objects.count()
+    replay_resp = client.post(
+        "/api/v1/hr/contract-scenarios/cross-company-resign/batch-dispatch",
+        data=json.dumps(dispatch_payload),
+        content_type="application/json",
+    )
+    assert replay_resp.status_code == 200, replay_resp.content
+    replay = replay_resp.json()
+    assert replay["dispatched_count"] == 3
+    assert replay["skipped_count"] == 2
+    assert all(r["replayed"] is True for r in replay["results"])
+    assert {r["batch_id"] for r in replay["results"]} == {r["batch_id"] for r in disp["results"]}
+    assert ContractDispatchBatch.objects.count() == batch_count_before
+    assert EmploymentContract.objects.count() == contract_count_before
+
+
+def test_batch_social_security_confirmations_full_partial_and_other_validation(loop_c_env, client):
+    """社保专项确认书批量登记：全成功、部分主体冲突部分成功、OTHER 缺说明拦截。"""
+    _login_client(client, loop_c_env["hr_user"], feishu_uid="hr_batch_ss")
+
+    comp_a = loop_c_env["comp_a"]
+    comp_b = loop_c_env["comp_b"]
+
+    p1, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-BSS-1",
+        name="社保甲",
+        company=comp_a,
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "state": "signed",
+            "person_id": p1.pk,
+            "company_id": comp_a.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2028-12-31"},
+        },
+    )
+
+    p2, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-BSS-2",
+        name="社保乙",
+        company=comp_a,
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "state": "signed",
+            "person_id": p2.pk,
+            "company_id": comp_a.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2028-12-31"},
+        },
+    )
+
+    p_b, _ = _make_person(
+        loop_c_env,
+        emp_no="MCE-BSS-3",
+        name="社保丙B公司",
+        company=comp_b,
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "hr_historical_material",
+            "state": "signed",
+            "person_id": p_b.pk,
+            "company_id": comp_b.pk,
+            "contract_category": "MAIN",
+            "contract_type": "劳动合同",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2028-12-31"},
+        },
+    )
+
+    # 1) OTHER without detail -> immediate 422 before creating any record
+    bad_other = client.post(
+        "/api/v1/hr/contract-scenarios/social-security-confirmations/batch-create",
+        data=json.dumps(
+            {
+                "person_ids": [p1.pk, p2.pk],
+                "labor_relation_stage": "ESTABLISHED",
+                "reason_code": "OTHER",
+                "other_reason_detail": "   ",
+                "material_deadline": "2027-01-31",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert bad_other.status_code == 422
+
+    # 2) All succeeded (with deduplication of p1)
+    ok_resp = client.post(
+        "/api/v1/hr/contract-scenarios/social-security-confirmations/batch-create",
+        data=json.dumps(
+            {
+                "person_ids": [p1.pk, p2.pk, p1.pk],
+                "labor_relation_stage": "ESTABLISHED",
+                "reason_code": "PRIOR_EMPLOYER_NOT_STOPPED",
+                "material_deadline": "2027-01-31",
+                "note": "批量登记测试",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert ok_resp.status_code == 200, ok_resp.content
+    ok_body = ok_resp.json()
+    assert ok_body["total_count"] == 2
+    assert ok_body["succeeded_count"] == 2
+    assert ok_body["failed_count"] == 0
+    assert {it["person_id"] for it in ok_body["succeeded_items"]} == {p1.pk, p2.pk}
+
+    # 3) Partial failure: company_id=comp_a succeeds for p1, fails for p_b (comp_b main contract)
+    partial_resp = client.post(
+        "/api/v1/hr/contract-scenarios/social-security-confirmations/batch-create",
+        data=json.dumps(
+            {
+                "person_ids": [p1.pk, p_b.pk],
+                "company_id": comp_a.pk,
+                "labor_relation_stage": "ESTABLISHED",
+                "reason_code": "CROSS_REGION_TRANSFER",
+                "material_deadline": "2027-02-28",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert partial_resp.status_code == 200, partial_resp.content
+    partial = partial_resp.json()
+    assert partial["total_count"] == 2
+    assert partial["succeeded_count"] == 1
+    assert partial["failed_count"] == 1
+    assert partial["succeeded_items"][0]["person_id"] == p1.pk
+    assert partial["failed_items"][0]["person_id"] == p_b.pk
+    assert partial["failed_items"][0]["person_name"] == "社保丙B公司"
+    assert "不一致" in partial["failed_items"][0]["error_message"]

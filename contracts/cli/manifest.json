@@ -292648,6 +292648,768 @@
       "cli_path": [
         "hr",
         "contract-scenarios",
+        "cross-company-resign",
+        "batch-preflight"
+      ],
+      "command_id": "hr.contract-scenarios.cross-company-resign.batch-preflight",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "POST /api/v1/hr/contract-scenarios/cross-company-resign/batch-preflight",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "$defs": {
+          "CrossCompanyResignPersonOverrideIn": {
+            "properties": {
+              "new_contract_field_overrides": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "title": "New Contract Field Overrides",
+                "type": "object"
+              },
+              "original_contract_id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Original Contract Id"
+              },
+              "termination_field_overrides": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "title": "Termination Field Overrides",
+                "type": "object"
+              }
+            },
+            "title": "CrossCompanyResignPersonOverrideIn",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "new_company_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Company Id",
+            "type": "integer"
+          },
+          "new_contract_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Contract Template Id",
+            "type": "integer"
+          },
+          "new_starts_on": {
+            "format": "date",
+            "title": "New Starts On",
+            "type": "string"
+          },
+          "per_person_overrides": {
+            "additionalProperties": {
+              "$ref": "#/$defs/CrossCompanyResignPersonOverrideIn"
+            },
+            "title": "Per Person Overrides",
+            "type": "object"
+          },
+          "person_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "shared_new_contract_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Shared New Contract Overrides",
+            "type": "object"
+          },
+          "shared_termination_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Shared Termination Overrides",
+            "type": "object"
+          },
+          "source_company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Company Id"
+          },
+          "termination_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "Termination Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_ids",
+          "new_company_id",
+          "new_starts_on",
+          "termination_template_id",
+          "new_contract_template_id"
+        ],
+        "title": "CrossCompanyResignBatchPreflightCliInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CrossCompanyResignBatchPreflightItemOut": {
+            "properties": {
+              "available_main_contracts": {
+                "items": {
+                  "$ref": "#/$defs/PersonScenarioContractItemOut"
+                },
+                "title": "Available Main Contracts",
+                "type": "array"
+              },
+              "blockers": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Blockers",
+                "type": "array"
+              },
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
+              "new_company_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "New Company Id"
+              },
+              "new_company_name": {
+                "default": "",
+                "title": "New Company Name",
+                "type": "string"
+              },
+              "new_contract_document": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CrossCompanyResignDocumentPlanOut"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "ok": {
+                "title": "Ok",
+                "type": "boolean"
+              },
+              "original_contract_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Original Contract Id"
+              },
+              "original_contract_label": {
+                "default": "",
+                "title": "Original Contract Label",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
+              },
+              "termination_company_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Termination Company Id"
+              },
+              "termination_company_name": {
+                "default": "",
+                "title": "Termination Company Name",
+                "type": "string"
+              },
+              "termination_document": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CrossCompanyResignDocumentPlanOut"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "person_id",
+              "ok"
+            ],
+            "title": "CrossCompanyResignBatchPreflightItemOut",
+            "type": "object"
+          },
+          "CrossCompanyResignDocumentPlanOut": {
+            "properties": {
+              "blocked": {
+                "default": false,
+                "title": "Blocked",
+                "type": "boolean"
+              },
+              "blockers": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Blockers",
+                "type": "array"
+              },
+              "company_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Id"
+              },
+              "company_name": {
+                "default": "",
+                "title": "Company Name",
+                "type": "string"
+              },
+              "contract_category": {
+                "title": "Contract Category",
+                "type": "string"
+              },
+              "contract_type": {
+                "default": "",
+                "title": "Contract Type",
+                "type": "string"
+              },
+              "doc_role": {
+                "enum": [
+                  "TERMINATION",
+                  "NEW_CONTRACT"
+                ],
+                "title": "Doc Role",
+                "type": "string"
+              },
+              "missing_fields": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Missing Fields",
+                "type": "array"
+              },
+              "resolved_fields": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "title": "Resolved Fields",
+                "type": "object"
+              },
+              "signing_entity_config_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Signing Entity Config Id"
+              },
+              "template_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Template Id"
+              },
+              "template_name": {
+                "default": "",
+                "title": "Template Name",
+                "type": "string"
+              },
+              "template_version_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Template Version Id"
+              },
+              "template_version_no": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Template Version No"
+              }
+            },
+            "required": [
+              "doc_role",
+              "contract_category"
+            ],
+            "title": "CrossCompanyResignDocumentPlanOut",
+            "type": "object"
+          },
+          "PersonScenarioContractItemOut": {
+            "properties": {
+              "company_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Id"
+              },
+              "company_name": {
+                "default": "",
+                "title": "Company Name",
+                "type": "string"
+              },
+              "contract_category": {
+                "default": "MAIN",
+                "title": "Contract Category",
+                "type": "string"
+              },
+              "contract_category_label": {
+                "default": "",
+                "title": "Contract Category Label",
+                "type": "string"
+              },
+              "contract_type": {
+                "default": "",
+                "title": "Contract Type",
+                "type": "string"
+              },
+              "ends_on": {
+                "default": "",
+                "title": "Ends On",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "is_main": {
+                "default": true,
+                "title": "Is Main",
+                "type": "boolean"
+              },
+              "label": {
+                "default": "",
+                "title": "Label",
+                "type": "string"
+              },
+              "starts_on": {
+                "default": "",
+                "title": "Starts On",
+                "type": "string"
+              },
+              "state": {
+                "default": "",
+                "title": "State",
+                "type": "string"
+              },
+              "state_label": {
+                "default": "",
+                "title": "State Label",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "title": "PersonScenarioContractItemOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "blocked_count": {
+            "title": "Blocked Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CrossCompanyResignBatchPreflightItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "sendable_count": {
+            "title": "Sendable Count",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_count",
+          "sendable_count",
+          "blocked_count"
+        ],
+        "title": "CrossCompanyResignBatchPreflightOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "hr:contract-scenario:read",
+      "title_zh": "批量预检跨公司换签双文书（自动匹配每人原主合同与独立用章）"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "hr",
+        "contract-scenarios",
+        "cross-company-resign",
+        "batch-dispatch"
+      ],
+      "command_id": "hr.contract-scenarios.cross-company-resign.batch-dispatch",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": {
+        "mapping": "identity",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "group": "hr",
+      "http_reference": "POST /api/v1/hr/contract-scenarios/cross-company-resign/batch-dispatch",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "CrossCompanyResignPersonOverrideIn": {
+            "properties": {
+              "new_contract_field_overrides": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "title": "New Contract Field Overrides",
+                "type": "object"
+              },
+              "original_contract_id": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Original Contract Id"
+              },
+              "termination_field_overrides": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "title": "Termination Field Overrides",
+                "type": "object"
+              }
+            },
+            "title": "CrossCompanyResignPersonOverrideIn",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "new_company_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Company Id",
+            "type": "integer"
+          },
+          "new_contract_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Contract Template Id",
+            "type": "integer"
+          },
+          "new_starts_on": {
+            "format": "date",
+            "title": "New Starts On",
+            "type": "string"
+          },
+          "per_person_overrides": {
+            "additionalProperties": {
+              "$ref": "#/$defs/CrossCompanyResignPersonOverrideIn"
+            },
+            "title": "Per Person Overrides",
+            "type": "object"
+          },
+          "person_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "shared_new_contract_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Shared New Contract Overrides",
+            "type": "object"
+          },
+          "shared_termination_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Shared Termination Overrides",
+            "type": "object"
+          },
+          "skip_blocked": {
+            "default": false,
+            "title": "Skip Blocked",
+            "type": "boolean"
+          },
+          "source_company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Company Id"
+          },
+          "termination_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "Termination Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_ids",
+          "new_company_id",
+          "new_starts_on",
+          "termination_template_id",
+          "new_contract_template_id",
+          "idempotency_key"
+        ],
+        "title": "CrossCompanyResignBatchDispatchCliInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CrossCompanyResignBatchResultOut": {
+            "properties": {
+              "batch_id": {
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "cross_company_resign_group_id": {
+                "title": "Cross Company Resign Group Id",
+                "type": "string"
+              },
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
+              "new_contract_id": {
+                "title": "New Contract Id",
+                "type": "integer"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
+              },
+              "replayed": {
+                "default": false,
+                "title": "Replayed",
+                "type": "boolean"
+              },
+              "termination_contract_id": {
+                "title": "Termination Contract Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "person_id",
+              "cross_company_resign_group_id",
+              "batch_id",
+              "termination_contract_id",
+              "new_contract_id"
+            ],
+            "title": "CrossCompanyResignBatchResultOut",
+            "type": "object"
+          },
+          "CrossCompanyResignBatchSkippedOut": {
+            "properties": {
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
+              },
+              "reason": {
+                "default": "",
+                "title": "Reason",
+                "type": "string"
+              }
+            },
+            "required": [
+              "person_id"
+            ],
+            "title": "CrossCompanyResignBatchSkippedOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "dispatched_count": {
+            "title": "Dispatched Count",
+            "type": "integer"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/$defs/CrossCompanyResignBatchResultOut"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          },
+          "skipped_items": {
+            "items": {
+              "$ref": "#/$defs/CrossCompanyResignBatchSkippedOut"
+            },
+            "title": "Skipped Items",
+            "type": "array"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_count",
+          "dispatched_count",
+          "skipped_count",
+          "failed_count"
+        ],
+        "title": "CrossCompanyResignBatchDispatchOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "hr:contract-scenario:write",
+      "title_zh": "批量发起跨公司换签双文书（逐人独立换签组与独立用章）"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "hr",
+        "contract-scenarios",
         "intern-retentions",
         "list"
       ],
@@ -295653,6 +296415,277 @@
       "risk": "write",
       "scope": "hr:contract-scenario:write",
       "title_zh": "人事手动发起社保专项确认书"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "hr",
+        "contract-scenarios",
+        "social-security-confirmations",
+        "batch-create"
+      ],
+      "command_id": "hr.contract-scenarios.social-security-confirmations.batch-create",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "POST /api/v1/hr/contract-scenarios/social-security-confirmations/batch-create",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Id"
+          },
+          "labor_relation_stage": {
+            "enum": [
+              "PLANNED",
+              "ESTABLISHED"
+            ],
+            "title": "Labor Relation Stage",
+            "type": "string"
+          },
+          "material_deadline": {
+            "format": "date",
+            "title": "Material Deadline",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "other_reason_detail": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Other Reason Detail",
+            "type": "string"
+          },
+          "person_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "reason_code": {
+            "enum": [
+              "PRIOR_EMPLOYER_NOT_STOPPED",
+              "FLEXIBLE_EMPLOYMENT_TRANSITION",
+              "CROSS_REGION_TRANSFER",
+              "OTHER"
+            ],
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Template Id"
+          }
+        },
+        "required": [
+          "person_ids",
+          "labor_relation_stage",
+          "reason_code",
+          "material_deadline"
+        ],
+        "title": "SocialSecurityConfirmationBatchCreateCliInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "SocialSecurityConfirmationBatchFailedItemOut": {
+            "properties": {
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
+              "error_message": {
+                "default": "",
+                "title": "Error Message",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "person_id"
+            ],
+            "title": "SocialSecurityConfirmationBatchFailedItemOut",
+            "type": "object"
+          },
+          "SocialSecurityConfirmationOut": {
+            "properties": {
+              "company_id": {
+                "title": "Company Id",
+                "type": "integer"
+              },
+              "company_name": {
+                "default": "",
+                "title": "Company Name",
+                "type": "string"
+              },
+              "contract_category": {
+                "default": "SPECIAL_CONFIRMATION",
+                "title": "Contract Category",
+                "type": "string"
+              },
+              "contract_id": {
+                "title": "Contract Id",
+                "type": "integer"
+              },
+              "contract_type": {
+                "default": "社保专项确认书",
+                "title": "Contract Type",
+                "type": "string"
+              },
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "employee_no": {
+                "default": "",
+                "title": "Employee No",
+                "type": "string"
+              },
+              "labor_relation_stage": {
+                "title": "Labor Relation Stage",
+                "type": "string"
+              },
+              "material_deadline": {
+                "format": "date",
+                "title": "Material Deadline",
+                "type": "string"
+              },
+              "other_reason_detail": {
+                "default": "",
+                "title": "Other Reason Detail",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "default": "",
+                "title": "Person Name",
+                "type": "string"
+              },
+              "reason_code": {
+                "title": "Reason Code",
+                "type": "string"
+              },
+              "reason_label": {
+                "title": "Reason Label",
+                "type": "string"
+              },
+              "template_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Template Id"
+              }
+            },
+            "required": [
+              "contract_id",
+              "person_id",
+              "company_id",
+              "labor_relation_stage",
+              "reason_code",
+              "reason_label",
+              "material_deadline",
+              "created_at"
+            ],
+            "title": "SocialSecurityConfirmationOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "failed_items": {
+            "items": {
+              "$ref": "#/$defs/SocialSecurityConfirmationBatchFailedItemOut"
+            },
+            "title": "Failed Items",
+            "type": "array"
+          },
+          "succeeded_count": {
+            "title": "Succeeded Count",
+            "type": "integer"
+          },
+          "succeeded_items": {
+            "items": {
+              "$ref": "#/$defs/SocialSecurityConfirmationOut"
+            },
+            "title": "Succeeded Items",
+            "type": "array"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_count",
+          "succeeded_count",
+          "failed_count"
+        ],
+        "title": "SocialSecurityConfirmationBatchCreateOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "hr:contract-scenario:write",
+      "title_zh": "批量登记留档社保专项确认书"
     },
     {
       "audit_action": "cli_command",
@@ -330340,8 +331373,8 @@
       "order": 40
     },
     {
-      "available_count": 202,
-      "command_count": 207,
+      "available_count": 205,
+      "command_count": 210,
       "domain": "hr",
       "label": "人事管理",
       "not_enabled_count": 5,
@@ -334226,6 +335259,7 @@
     {
       "availability": "available",
       "commands": [
+        "hr.contract-scenarios.cross-company-resign.batch-preflight",
         "hr.contract-scenarios.cross-company-resign.preflight",
         "hr.contract-scenarios.intern-retentions.list",
         "hr.contract-scenarios.missing-main-contracts",
@@ -334557,12 +335591,14 @@
     {
       "availability": "available",
       "commands": [
+        "hr.contract-scenarios.cross-company-resign.batch-dispatch",
         "hr.contract-scenarios.cross-company-resign.dispatch",
         "hr.contract-scenarios.historical-backfill",
         "hr.contract-scenarios.intern-retentions.create",
         "hr.contract-scenarios.intern-retentions.update",
         "hr.contract-scenarios.part-time-exceptions.review",
         "hr.contract-scenarios.part-time-exceptions.submit",
+        "hr.contract-scenarios.social-security-confirmations.batch-create",
         "hr.contract-scenarios.social-security-confirmations.create"
       ],
       "confirmation_mode": "none",

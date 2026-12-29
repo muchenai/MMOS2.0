@@ -64,16 +64,16 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
     # Exact full-system domain counts across all 8 MMOS runtime business domains
     by_domain = {d["domain"]: d["command_count"] for d in manifest["domains"]}
     assert by_domain == {
-        "annotation": 370,
+        "annotation": 369,
         "approval": 37,
         "organization": 32,
         "payroll": 194,
-        "hr": 207,
+        "hr": 210,
         "integration": 96,
         "iam": 17,
         "audit": 3,
     }
-    assert len(cmds) == 956
+    assert len(cmds) == 958
     assert by_id["requirement.attachment.ocr-extract"]["scope"] == "requirement:ocr"
     approval_link = by_id["payroll.closing.approval-link"]
     assert approval_link["http_reference"] == "POST /api/v1/payroll/closing/approval-link"
