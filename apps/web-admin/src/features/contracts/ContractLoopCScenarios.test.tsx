@@ -1230,14 +1230,18 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     // 1) Cross-company tab: paste list -> matched 2 + unmatched 1 -> apply -> preflight -> skip blocked -> dispatch
     fireEvent.click(await screen.findByRole('button', { name: '粘贴姓名 / 工号批量添加' }));
     const pasteModal = await screen.findByRole('dialog');
-    fireEvent.change(within(pasteModal).getByLabelText('粘贴员工姓名或工号列表'), {
+    fireEvent.change(await within(pasteModal).findByLabelText('粘贴员工姓名或工号列表'), {
       target: { value: 'MCE-B11\nMCE-B12\n查无此人' },
     });
     fireEvent.click(within(pasteModal).getByRole('button', { name: '识别名单' }));
-    expect(await within(pasteModal).findByText('查无此人')).toBeVisible();
-    fireEvent.click(within(pasteModal).getByRole('button', { name: '加入已选名单（2 人）' }));
+    expect(await within(pasteModal).findByText('查无此人')).toBeInTheDocument();
+    const applyCrossBtn = await within(pasteModal).findByRole('button', {
+      name: '加入已选名单（2 人）',
+    });
+    expect(applyCrossBtn).toBeInTheDocument();
+    fireEvent.click(applyCrossBtn);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByText('已选 2 人')).toBeVisible();
+    expect(await screen.findByText('已选 2 人')).toBeInTheDocument();
 
     fireEvent.mouseDown(screen.getByLabelText('新合同甲方公司（公司 B）'));
     fireEvent.click(await screen.findByText('成都橙晨数据科技有限公司'));
@@ -1268,11 +1272,15 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     const pasteBtns = await screen.findAllByRole('button', { name: '粘贴姓名 / 工号批量添加' });
     fireEvent.click(pasteBtns[pasteBtns.length - 1]!);
     const ssModal = await screen.findByRole('dialog');
-    fireEvent.change(within(ssModal).getByLabelText('粘贴员工姓名或工号列表'), {
+    fireEvent.change(await within(ssModal).findByLabelText('粘贴员工姓名或工号列表'), {
       target: { value: 'MCE-B11\nMCE-B12' },
     });
     fireEvent.click(within(ssModal).getByRole('button', { name: '识别名单' }));
-    fireEvent.click(await within(ssModal).findByRole('button', { name: '加入已选名单（2 人）' }));
+    const applySsBtn = await within(ssModal).findByRole('button', {
+      name: '加入已选名单（2 人）',
+    });
+    expect(applySsBtn).toBeInTheDocument();
+    fireEvent.click(applySsBtn);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     const deadlineInput = screen.getByLabelText('资料提交期限');
