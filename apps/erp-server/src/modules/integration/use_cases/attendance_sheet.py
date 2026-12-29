@@ -6,7 +6,7 @@ import json
 from ..attendance_headers import parse_attendance_values
 from ..dto.project_tables import ProjectTableSnapshot, ProjectTableSourceError
 from ..feishu.table_client import FeishuTableClient, segment
-from .project_tables import _column, _id, _sheets, _validate_values, fail
+from .project_tables import _column, _id, _sheet_range, _sheets, fail
 
 
 def _parse(values):
@@ -56,21 +56,15 @@ def read_attendance_sheet_source(locator):
         def read_range(start, stop):
             nonlocal revision
             span = f"{locator.table_id}!A{start}:{_column(columns)}{stop}"
-            data = client.get(
-                f"sheets/v2/spreadsheets/{segment(locator.document_id)}/values/{segment(span)}",
-                {"valueRenderOption": "ToString"},
-            )
-            value_range = data.get("valueRange")
-            if not isinstance(value_range, dict):
-                fail("upstream_invalid")
+            # ToString can return FILTER expressions instead of computed employee numbers.
+            value_range = _sheet_range(client, locator, span, "UnformattedValue")
             if value_range.get("range") != span:
                 fail("incomplete_source")
             current_revision = _revision(value_range.get("revision"))
             if revision is not None and revision != current_revision:
                 fail("source_revision_changed")
             revision = current_revision
-            block = value_range.get("values")
-            _validate_values(block)
+            block = value_range["values"]
             if len(block) > stop - start + 1 or any(len(row) > columns for row in block):
                 fail("upstream_invalid")
             # Sheets may omit trailing blank rows. Preserve their absolute positions.
@@ -84,7 +78,7 @@ def read_attendance_sheet_source(locator):
     if after.get("grid_properties") != grid:
         fail("source_revision_changed")
     headers, rows = _parse(values)
-    # Hash the raw selected grid, including instruction rows and positional blanks.
+    # Hash the computed grid, including instruction rows and positional blanks.
     # Serialization is local only; never log the underlying attendance contents.
     content = json.dumps(values, ensure_ascii=False, separators=(",", ":"), default=str)
     return ProjectTableSnapshot(

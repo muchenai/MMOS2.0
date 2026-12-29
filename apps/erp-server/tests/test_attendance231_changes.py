@@ -205,7 +205,170 @@ def test_name_mismatch_is_not_confirmable(month_case):
     assert not models.AttendanceMonthEffective.objects.exists()
 
 
-def test_same_target_duplicates_fail_but_other_targets_can_apply(month_case):
+def test_project_import_matches_directory_without_membership_and_allows_later_edit(month_case):
+    f = month_case
+    other = Person.objects.create(employee_no="000037", name="主库员工")
+    f.raw[0].update(employee_no=" 000037 ", name="源表称呼")
+    f.raw[0].pop("wage_days")
+    preview = f.submit()
+    assert preview["can_confirm"] and preview["rows"][0]["person_id"] == other.pk
+    assert preview["rows"][0]["name"] == other.name
+    result = f.confirm(preview)
+    assert result["status"] == "APPLIED"
+    effective = models.AttendanceMonthEffective.objects.get(person=other)
+    assert effective.project_id == f.project.pk and effective.row.role == ""
+    assert not models.ProjectMember.objects.filter(person=other).exists()
+    edit = changes.edit_attendance_month_effective(
+        f.actor,
+        effective.pk,
+        {
+            "version": effective.version,
+            "values": {"wage_days": "2", "attendance_days": "7"},
+            "idempotency_key": str(uuid4()),
+        },
+    )
+    assert edit["status"] == "APPLIED"
+    effective.refresh_from_db()
+    assert effective.values["attendance_days"] == "7"
+    assert effective.person_id == other.pk
+
+
+def test_duplicate_with_valid_row_stops_entire_sheet_before_confirmation(month_case):
+    from modules.annotation.cli_output_attendance import sensitive_preview
+    from modules.approval.models import ApprovalTask
+    from modules.audit.models import BusinessOperation
+
+    f = month_case
+    f.confirm(f.submit())
+    f.clock[0] = datetime(2026, 11, 4, tzinfo=f.clock[0].tzinfo)
+    other = Person.objects.create(employee_no="000037", name="主库员工")
+    f.raw[0]["attendance_days"] = "9"
+    f.raw.insert(0, dict(f.raw[0], employee_no=other.employee_no, name=other.name))
+    f.raw.append(dict(f.raw[0], employee_no=" 000037 "))
+    result = f.submit()
+    assert result["status"] == "FAILED" and result["error_code"] == "duplicate_employee"
+    assert not result["can_confirm"] and not result["can_retry"]
+    assert not result["preview_token"] and not result["missing_records"]
+    assert [r["ordinal"] for r in result["rows"] if "duplicate_employee" in r["errors"]] == [2, 4]
+    assert result["valid_count"] == 1
+    with pytest.raises(HttpError) as blocked:
+        f.confirm(result, preview_token="stale", exclude_errors=True)
+    assert blocked.value.status_code == 409
+    with pytest.raises(HttpError, match="出勤重复"):
+        sensitive_preview(
+            f.actor,
+            "attendance.month-change.confirm",
+            {"change_id": result["id"], "version": result["version"], "preview_token": "stale"},
+        )
+    with pytest.raises(HttpError, match="不可重试"):
+        changes.retry_attendance_month_change(
+            f.actor, result["id"], {"version": result["version"], "idempotency_key": str(uuid4())}
+        )
+    assert not models.AttendanceMonthChange.objects.get(pk=result["id"]).confirmed_at
+    actions = BusinessOperation.objects.filter(
+        object_type="attendance_month_change", object_id=str(result["id"])
+    ).values_list("action", flat=True)
+    assert set(actions) == {"attendance.month_read_requested", "attendance.month_read"}
+    assert not ApprovalTask.objects.exists()
+    assert models.AttendanceMonthEffective.objects.get().values["attendance_days"] == "5"
+    f.raw.pop()
+    assert f.submit()["can_confirm"]
+
+
+def test_revoked_target_does_not_expose_employee_directory_details(month_case, settings):
+    from tests.granular_helpers import activate_granular_permissions, grant_operation
+
+    f = month_case
+    activate_granular_permissions()
+    f.actor.is_superuser = False
+    f.actor.save(update_fields=["is_superuser"])
+    grant_operation(f.owner, "annotation.submit_monthly_attendance", "self")
+    models.Project.objects.create(
+        project_code="ATT231-P2", project_name="项目二", pm=f.owner, customer=f.project.customer
+    )
+    other = Person.objects.create(employee_no="ATT231-OTHER", name="主库姓名")
+    f.raw[0].update(employee_no=other.employee_no, name="原表姓名")
+    f.raw.append(dict(f.raw[0]))
+    result = f.submit()
+    assert result["rows"][0]["person_id"] == other.pk
+    _, new_owner = create_ready_actor(settings, suffix="new-pm")
+    models.Project.objects.filter(pk=f.project.pk).update(pm=new_owner)
+    detail = changes.attendance_month_change_detail(f.actor, result["id"])
+    assert all(row["person_id"] is None and row["name"] == "原表姓名" for row in detail["rows"])
+
+
+def test_same_employee_across_projects_is_not_a_duplicate(month_case):
+    f = month_case
+    other = models.Project.objects.create(
+        project_code="ATT231-P2", project_name="项目二", pm=f.owner, customer=f.project.customer
+    )
+    f.raw.append(dict(f.raw[0], project_code=other.project_code, project_name=other.project_name))
+    result = f.confirm(f.submit())
+    assert result["status"] == "APPLIED"
+    effective = models.AttendanceMonthEffective.objects.filter(person=f.person)
+    assert effective.get(project=f.project).row.role == "ANNOTATOR"
+    assert effective.get(project=other).row.role == ""
+
+
+def test_duplicate_unknown_number_is_reported_without_name_fallback(month_case):
+    f = month_case
+    f.raw[0]["employee_no"] = "UNKNOWN"
+    f.raw.append(dict(f.raw[0]))
+    result = f.submit()
+    assert result["error_code"] == "duplicate_employee"
+    for row in result["rows"]:
+        assert row["person_id"] is None
+        assert set(row["errors"]) == {"unknown_employee_no", "duplicate_employee"}
+
+
+def test_formula_failures_are_reported_per_field_and_cannot_be_imported(month_case):
+    f = month_case
+    f.raw[0].update(
+        employee_no="FILTER(A:A,B:B=B4)", attendance_days="#DIV/0!", remarks="#REF!", wage_days=-1
+    )
+    result = f.submit()
+    assert result["status"] == "FAILED"
+    assert result["rows"][0]["person_id"] is None
+    assert set(result["rows"][0]["errors"]) == {
+        "formula_error:employee_no",
+        "formula_error:attendance_days",
+        "formula_error:remarks",
+        "invalid_number:wage_days",
+    }
+
+
+@pytest.mark.parametrize("number", ["000037", None])
+def test_manual_duplicate_cannot_partially_publish_valid_rows(month_case, number):
+    f = month_case
+    done = f.confirm(f.submit())
+    other = Person.objects.create(employee_no=number, name="手工测试")
+    models.ProjectMember.objects.create(
+        project=f.project,
+        person=other,
+        member_type="INTERNAL",
+        project_role="ANNOTATOR",
+        work_type="ANNOTATION",
+        status="ACTIVE",
+        joined_at=datetime(2026, 9, 1, tzinfo=f.clock[0].tzinfo),
+    )
+    row = dict(person_id=other.pk, employee_type="线上", wage_days="1", attendance_days="8")
+    with pytest.raises(HttpError) as error:
+        changes.fill_attendance_month(
+            f.actor,
+            done["month_id"],
+            {
+                "target_kind": "PROJECT",
+                "target_id": f.project.pk,
+                "rows": [row, dict(row, person_id=f.person.pk), row],
+                "idempotency_key": str(uuid4()),
+            },
+        )
+    assert error.value.status_code == 422 and "1、3" in error.value.message
+    assert models.AttendanceMonthChange.objects.count() == 1
+    assert models.AttendanceMonthEffective.objects.get().values["attendance_days"] == "5"
+
+
+def test_same_target_duplicates_fail(month_case):
     f = month_case
     f.raw.append(dict(f.raw[0]))
     result = f.submit()

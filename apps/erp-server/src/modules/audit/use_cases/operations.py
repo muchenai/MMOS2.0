@@ -190,6 +190,7 @@ def _assignment(actor, actor_id, action, kind, pk, before, after, basis):
             kind == "attendance_month_change"
             and action
             in {
+                "attendance.month_read_requested",
                 "attendance.month_submitted",
                 "attendance.month_confirmed",
                 "attendance.month_cancelled",

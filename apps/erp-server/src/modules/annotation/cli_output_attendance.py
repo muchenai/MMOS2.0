@@ -1457,6 +1457,10 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             detail = services.attendance_month_change_detail(actor, change_id)
         if detail["version"] != params["version"]:
             raise HttpError(409, "出勤变更版本已过期")
+        if command_id == "attendance.month-change.confirm" and any(
+            "duplicate_employee" in row["errors"] for row in detail["rows"]
+        ):
+            raise HttpError(422, "出勤重复，修正源表后请重新提报")
         bindings = {
             "result_reference": {"change_id": change_id},
             "change_id": change_id,

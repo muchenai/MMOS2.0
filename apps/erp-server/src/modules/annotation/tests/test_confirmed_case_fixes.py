@@ -39,11 +39,12 @@ def test_invalid_month_source_never_replaces_effective_attendance(month_case, ki
     else:
         f.raw.append(dict(f.raw[0]))
     failed = f.submit()
-    assert (failed["status"], failed["error_code"]) == ("FAILED", "no_valid_rows")
+    error = "duplicate_employee" if kind == "duplicate" else "no_valid_rows"
+    assert (failed["status"], failed["error_code"]) == ("FAILED", error)
     assert models.AttendanceMonthEffective.objects.get().values["attendance_days"] == "5"
     if kind == "unknown":
         row = failed["rows"][0]
-        assert row["person_id"] is None and "unidentified_person" in row["errors"]
+        assert row["person_id"] is None and "unknown_employee_no" in row["errors"]
         assert row["raw_values"]["name"] == "源表人员"
 
 

@@ -195,6 +195,8 @@ ACTION_LABELS: dict[str, str] = {
     "quotation.edit": "编辑报价",
     "quotation.submit": "提交报价",
     "attendance.month_submitted": "提报月度出勤",
+    "attendance.month_read_requested": "请求读取月度出勤表",
+    "attendance.month_read": "读取月度出勤表",
     "attendance.month_confirmed": "确认月度出勤",
     "attendance.month_cancelled": "撤回月度出勤",
     "attendance.month_reviewed": "审核月度出勤",
