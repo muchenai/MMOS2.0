@@ -1004,3 +1004,92 @@ it('applies erp-sticky-list and supports single-sided signed date filter on onbo
   ));
   expect(get.mock.calls.at(-1)?.[1]?.params?.query?.signed_to).toBeUndefined();
 });
+
+it('uses AntD DatePicker for signed_at in HistoricalContractsDrawer and preserves, updates, or clears Beijing time', async () => {
+  const row = {
+    id: 21,
+    person_name: '历史人员甲',
+    employee_no: 'MCE-H-021',
+    contract_type: '劳动合同',
+    contract_number: 'HT-HIST-21',
+    contract_form: '纸质',
+    affiliation: '重庆沐晨',
+    signed_at: '2025-05-01T02:30:45Z',
+    revision: 3,
+    has_original: false,
+    can_edit: true,
+    can_replace_original: false,
+    provider_managed: false,
+    execution: { state: 'in_effect', term_type: 'fixed', starts_on: '2025-05-01', ends_on: '2028-04-30' },
+  };
+  get.mockImplementation((path: string) =>
+    Promise.resolve({
+      data: path === '/api/v1/hr/historical-contracts'
+        ? { count: 1, can_add: true, items: [row] }
+        : path === '/api/v1/hr/contract-scenarios/options'
+          ? { companies: [] }
+          : [],
+      response: new Response(),
+    }),
+  );
+  post.mockResolvedValue({ data: { id: 21 }, response: new Response() });
+
+  render(<AppProviders><OnboardingContracts navigate={vi.fn()} canReadHistory /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '历史合同' }));
+
+  const openEditModal = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: '补齐或更正' }));
+    await screen.findByText('补齐或更正历史合同', { selector: '.ant-modal-title' });
+  };
+
+  // 1) Unchanged signed_at preserves original ISO string (including seconds) and renders no native datetime-local input
+  await openEditModal();
+  expect(document.querySelector('input[type="datetime-local"]')).toBeNull();
+  const signedInput = screen.getByPlaceholderText('选择实际签署时间');
+  expect(signedInput).toHaveValue('2025-05-01 10:30');
+  const reasonBox = screen.getByLabelText('更正依据');
+  fireEvent.change(reasonBox, { target: { value: '核对签署时间原值不变' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存更正' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    '/api/v1/hr/historical-contracts/{contract_id}/update',
+    expect.objectContaining({
+      params: { path: { contract_id: 21 } },
+      body: expect.objectContaining({ signed_at: '2025-05-01T02:30:45Z' }),
+    }),
+  ));
+
+  // 2) Modified signed_at submits YYYY-MM-DDTHH:mm:00+08:00
+  post.mockClear();
+  await openEditModal();
+  const signedInput2 = screen.getByPlaceholderText('选择实际签署时间');
+  fireEvent.mouseDown(signedInput2);
+  fireEvent.change(signedInput2, { target: { value: '2025-06-15 14:20' } });
+  fireEvent.keyDown(signedInput2, { key: 'Enter', code: 'Enter' });
+  fireEvent.blur(signedInput2);
+  fireEvent.change(screen.getByLabelText('更正依据'), { target: { value: '更正为新的北京时间' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存更正' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    '/api/v1/hr/historical-contracts/{contract_id}/update',
+    expect.objectContaining({
+      body: expect.objectContaining({ signed_at: '2025-06-15T14:20:00+08:00' }),
+    }),
+  ));
+
+  // 3) Cleared signed_at submits null
+  post.mockClear();
+  await openEditModal();
+  const signedInput3 = screen.getByPlaceholderText('选择实际签署时间');
+  const clearBtn = signedInput3.closest('.ant-picker')?.querySelector('.ant-picker-clear');
+  expect(clearBtn).not.toBeNull();
+  fireEvent.mouseDown(clearBtn!);
+  fireEvent.mouseUp(clearBtn!);
+  fireEvent.click(clearBtn!);
+  fireEvent.change(screen.getByLabelText('更正依据'), { target: { value: '清空签署时间' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存更正' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    '/api/v1/hr/historical-contracts/{contract_id}/update',
+    expect.objectContaining({
+      body: expect.objectContaining({ signed_at: null }),
+    }),
+  ));
+});

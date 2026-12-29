@@ -260,16 +260,16 @@ function LocationEditor({ row, onClose, onSaved, onDenied }: {
       }, onSaved);
     }}>
       {row && <Alert type="info" title={`来源编号：${row.source_code || '无'}；变更后工作地点：${row.source_changed_location || '无'}`} description="来源字段仅供核对，不会自动搬迁人员或修改历史。" />}
-      <Form.Item name="name" label="工作地点名称" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} disabled={busy} /></Form.Item>
-      <Form.Item name="address" label="地址"><Input.TextArea maxLength={1000} disabled={busy} /></Form.Item>
-      <Form.Item name="status" label="状态" rules={[{ required: true, message: '请选择状态' }]}><Select aria-label="状态" options={statuses} disabled={busy} /></Form.Item>
-      <Form.Item name="validity_mode" label="有效性模式" rules={[{ required: true, message: '请选择有效性模式' }]}><Select aria-label="有效性模式" options={modes} disabled={busy} /></Form.Item>
+      <Form.Item name="name" label="工作地点名称" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} placeholder="请输入工作地点名称" disabled={busy} /></Form.Item>
+      <Form.Item name="address" label="地址"><Input.TextArea maxLength={1000} placeholder="选填，请输入详细地址" disabled={busy} /></Form.Item>
+      <Form.Item name="status" label="状态" rules={[{ required: true, message: '请选择状态' }]}><Select aria-label="状态" placeholder="请选择状态" options={statuses} disabled={busy} /></Form.Item>
+      <Form.Item name="validity_mode" label="有效性模式" rules={[{ required: true, message: '请选择有效性模式' }]}><Select aria-label="有效性模式" placeholder="请选择有效性模式" options={modes} disabled={busy} /></Form.Item>
       {mode === 'DATE_RANGE' && <>
-        <Form.Item name="valid_from" label="启用时间" rules={[{ required: true, message: '请选择启用时间' }]}><DatePicker disabled={busy} /></Form.Item>
+        <Form.Item name="valid_from" label="启用时间" rules={[{ required: true, message: '请选择启用时间' }]}><DatePicker style={{ width: '100%' }} placeholder="请选择启用时间" disabled={busy} /></Form.Item>
         <Form.Item name="valid_until" label="截止日期" dependencies={['valid_from']} rules={[
           { required: true, message: '请选择截止日期' },
           { validator: (_, value: Dayjs | undefined) => !value || !form.getFieldValue('valid_from') || !value.isBefore(form.getFieldValue('valid_from'), 'day') ? Promise.resolve() : Promise.reject(new Error('截止日期不能早于启用时间')) },
-        ]}><DatePicker disabled={busy} /></Form.Item>
+        ]}><DatePicker style={{ width: '100%' }} placeholder="请选择截止日期" disabled={busy} /></Form.Item>
       </>}
       {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
       {conflict && <Space orientation="vertical" style={{ width: '100%' }}>
@@ -286,10 +286,10 @@ function LocationEditor({ row, onClose, onSaved, onDenied }: {
           <Checkbox checked={reviewed} onChange={event => setReviewed(event.target.checked)}>我已核对最新资料，确认保存当前表单</Checkbox>
         </>}
       </Space>}
-      <Space style={{ marginTop: 16 }}>
-        <Button aria-label="保存" type="primary" htmlType="submit" loading={mutation.pending} disabled={recovery.pending || recoveryRequired}>保存</Button>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
         <Button disabled={busy} onClick={onClose}>取消</Button>
-      </Space>
+        <Button aria-label="保存" type="primary" htmlType="submit" loading={mutation.pending} disabled={recovery.pending || recoveryRequired}>保存</Button>
+      </div>
     </Form>
   </Modal>;
 }

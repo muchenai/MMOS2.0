@@ -132,7 +132,7 @@ export function TrainingCheckoutPage() {
               label="姓名"
               rules={[{ required: true, whitespace: true, message: "请填写姓名" }]}
             >
-              <Input maxLength={128} />
+              <Input maxLength={128} placeholder="请输入真实姓名" />
             </Form.Item>
             <Form.Item
               name="phone"
@@ -140,14 +140,17 @@ export function TrainingCheckoutPage() {
               extra="须与招聘面试登记一致"
               rules={[{ required: true, message: "请填写电话号码" }]}
             >
-              <Input type="tel" maxLength={64} />
+              <Input type="tel" maxLength={64} placeholder="请输入 11 位手机号" />
             </Form.Item>
             <Form.Item
               name="training_location"
               label="培训地点"
               rules={[{ required: true, message: "请选择实际培训场地" }]}
             >
-              <Select options={data.locations.map((value) => ({ value, label: value }))} />
+              <Select
+                placeholder="请选择培训地点"
+                options={data.locations.map((value) => ({ value, label: value }))}
+              />
             </Form.Item>
             <Form.Item
               name="intention"
@@ -167,12 +170,13 @@ export function TrainingCheckoutPage() {
                 label="放弃原因"
                 rules={[{ required: true, whitespace: true, message: "请填写放弃原因" }]}
               >
-                <Input.TextArea maxLength={2000} rows={3} />
+                <Input.TextArea maxLength={2000} rows={3} placeholder="请说明放弃本次培训的原因" />
               </Form.Item>
             )}
             <Form.Item name="language" label="对应语言">
               <Select
                 allowClear
+                placeholder="选填，请选择对应语言"
                 options={data.languages.map((value) => ({ value, label: value }))}
               />
             </Form.Item>

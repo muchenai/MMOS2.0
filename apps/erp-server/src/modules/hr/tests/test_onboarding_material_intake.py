@@ -703,3 +703,59 @@ def test_unbound_material_keeps_identity_mask_and_nonbank_files_and_avoids_nativ
         ).status_code
         == 403
     )
+
+
+@pytest.mark.django_db
+def test_material_intake_public_page_labels_required_marks_and_custom_file_controls(settings):
+    """REG-L04: public intake HTML uses v=5 assets, strips colons from labels, renders red
+    required-mark spans (hidden for conditional fields, absent for optional), and wraps all
+    3 file inputs in accessible custom upload controls without display:none.
+    """
+    import re
+
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    activate_granular_permissions()
+    hr, hr_person = create_ready_actor(settings, suffix="intake-reg-l04-hr")
+    grant_operation(hr_person, "hr.issue_onboarding_material_links", "all")
+    link = services.issue_manual_material_link(hr)
+    path, _, token = link["path"].partition("#")
+
+    browser = Client()
+    browser.get(path)
+    csrf = browser.cookies[settings.CSRF_COOKIE_NAME].value
+    browser.post(path, {"intent": "exchange", "token": token}, HTTP_X_CSRFTOKEN=csrf)
+    html = browser.get(path).content.decode("utf-8")
+
+    assert "material_intake.css?v=5" in html
+    assert "material_intake.js?v=5" in html
+
+    labels = re.findall(r"<label[^>]*>(.*?)</label>", html, flags=re.S)
+    assert len(labels) >= 20
+    for raw_label in labels:
+        plain = re.sub(r"<[^>]+>", "", raw_label).strip()
+        assert not plain.endswith(":"), f"Unexpected English colon in label: {plain}"
+        assert not plain.endswith("："), f"Unexpected Chinese colon in label: {plain}"
+
+    # Required field shows required-mark; optional field does not; conditional field starts hidden
+    name_label = next(lbl for lbl in labels if "姓名" in lbl and "曾用名" not in lbl)
+    assert '<span class="required-mark" aria-hidden="true">*</span>' in name_label
+    political_label = next(lbl for lbl in labels if "政治面貌" in lbl)
+    assert "required-mark" not in political_label
+    prev_name_label = next(lbl for lbl in labels if "曾用名" in lbl and "是否有" not in lbl)
+    assert '<span class="required-mark" aria-hidden="true" hidden>*</span>' in prev_name_label
+
+    # All 3 file inputs wrapped in custom file-upload-control + visually-hidden .file-input-sr
+    for field_name in ("identity_file", "education_file", "bank_file"):
+        assert f'data-file-field="{field_name}"' in html
+        assert f'data-file-trigger="{field_name}"' in html
+        assert f'data-file-name="{field_name}"' in html
+        assert f'data-file-clear="{field_name}"' in html
+        assert f'name="{field_name}"' in html
+    assert 'class="file-input-sr"' in html
+    assert 'style="display:none"' not in html.replace(" ", "").lower()
