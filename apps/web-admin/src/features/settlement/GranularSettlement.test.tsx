@@ -436,7 +436,7 @@ it.each([true, false])("updates invoice rows and both monthly totals only after 
     await waitFor(() => checkTotals("30.00元", "15.00元"));
     expect(onChanged).toHaveBeenCalledTimes(1);
   } else {
-    const dialog = within(screen.getByRole("dialog", { name: "冲销记录" }));
+    const dialog = within(screen.getByRole("dialog", { name: "冲销发票" }));
     await waitFor(() => expect(dialog.getByText("冲销凭证无效")).toBeVisible());
     expect(screen.getByText("已开票")).toBeInTheDocument();
     checkTotals("40.00元", "5.00元");

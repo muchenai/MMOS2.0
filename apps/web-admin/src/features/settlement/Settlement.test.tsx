@@ -4,7 +4,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AcceptancePage, AcceptanceTable } from "./AcceptancePage";
 import { InvoiceLedger } from "./FinanceLedgers";
 import { ReverseButton } from "./ReverseButton";
-import type { Acceptance } from "./api";
+import { allocationReversalFacts, invoiceReversalFacts } from "./reversalFacts";
+import type { Acceptance, Receipt } from "./api";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
@@ -87,4 +88,27 @@ it("requires reversal reason and sends version with evidence", async () => {
   fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "号码录入错误" } });
   fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reversal" } });
   fireEvent.click(screen.getByText("确认冲销")); await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+});
+const full = { read: "full" as const, editable: false, exportable: false };
+const hidden = { read: "hidden" as const, editable: false, exportable: false };
+it("names the invoice, its effect and hidden fields before an invoice reversal is confirmed", async () => {
+  const facts = invoiceReversalFacts({ field_access: { invoice_no: full, issued_on: full, amount: hidden, project_name: full }, invoice_no: "INV-9", issued_on: "2026-12-01", amount: null, project_name: "演练项目" });
+  render(<ReverseButton kind="invoice" id={9} version={3} facts={facts} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "冲 销" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "冲销发票" }));
+  expect(dialog.getByText(/改为「已冲销」.*冲销不能撤销/)).toBeInTheDocument();
+  expect(dialog.getByText("INV-9")).toBeInTheDocument();
+  expect(dialog.getByText("演练项目")).toBeInTheDocument();
+  expect(dialog.getByText("无权限")).toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "确认冲销" })).toHaveClass("ant-btn-dangerous");
+  expect(post).not.toHaveBeenCalled();
+});
+it("names the receipt line and its release effect before an allocation reversal is confirmed", async () => {
+  const line = { id: 4, receivable_id: 5, invoice_no: "INV5", batch_title: "首批", amount: "10.00", status: "POSTED", version: 1, reason: "", evidence_url: "", can_reverse: true, field_access: { invoice_no: full, batch_title: full, amount: full } } as Receipt["allocations"][number];
+  render(<ReverseButton kind="allocation" allowed id={4} version={1} facts={allocationReversalFacts(line, { field_access: { reference: full }, reference: "BANK-001" })} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "冲 销" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "冲销回款核销" }));
+  expect(dialog.getByText(/回款恢复为未分配.*冲销不能撤销/)).toBeInTheDocument();
+  for (const value of ["BANK-001", "INV5", "首批", "10.00"]) expect(dialog.getByText(value)).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
