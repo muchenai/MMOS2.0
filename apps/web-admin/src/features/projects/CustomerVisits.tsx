@@ -28,10 +28,10 @@ import "./customer-visits.css";
 
 type Visit = Schema["CustomerVisitOut"];
 const visitFields = [
-  { name: "content", label: "拜访内容", required: true },
-  { name: "next_visit_ddl", label: "下次拜访计划", required: false },
-  { name: "open_issues", label: "待闭环问题", required: false },
-  { name: "remarks", label: "拜访备注", required: false },
+  { name: "content", label: "拜访内容", required: true, placeholder: "请填写本次拜访沟通内容" },
+  { name: "next_visit_ddl", label: "下次拜访计划", required: false, placeholder: "选填，记录下次拜访计划或时间" },
+  { name: "open_issues", label: "待闭环问题", required: false, placeholder: "选填，记录待跟进闭环的问题" },
+  { name: "remarks", label: "拜访备注", required: false, placeholder: "选填，其他拜访备注" },
 ] as const;
 function VisitSummary({ value }: { value: Record<string, unknown> }) {
   return (
@@ -260,7 +260,7 @@ function VisitEditor({
       >
         <DateInput disabledDate={(current) => Boolean(current && current.isAfter(dayjs(), "day"))} />
       </Form.Item>
-      {visitFields.map(({ name, label, required }) => (
+      {visitFields.map(({ name, label, required, placeholder }) => (
         <Form.Item
           key={name}
           name={name}
@@ -269,18 +269,18 @@ function VisitEditor({
             { required, whitespace: required, message: `请填写${label}` },
           ]}
         >
-          <Input.TextArea rows={name === "content" ? 4 : 2} />
+          <Input.TextArea rows={name === "content" ? 4 : 2} placeholder={placeholder} />
         </Form.Item>
       ))}
       {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
-      <Space>
-        <Button type="primary" htmlType="submit" loading={mutation.pending}>
-          保存拜访
-        </Button>
+      <div className="customer-modal-actions">
         <Button disabled={mutation.pending} onClick={onCancel}>
           取消
         </Button>
-      </Space>
+        <Button type="primary" htmlType="submit" loading={mutation.pending}>
+          保存拜访
+        </Button>
+      </div>
     </Form>
   );
 }

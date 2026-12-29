@@ -306,3 +306,18 @@
 @media (max-width: 1100px) {
   .requirement-create-page .requirement-source-panel textarea { min-height: 180px; }
 }
+
+.customer-list-toolbar .ant-input-search {
+  width: min(360px, 100%);
+}
+.customer-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.customer-modal-actions > .customer-modal-danger {
+  margin-inline-end: auto;
+}

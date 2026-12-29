@@ -192,3 +192,56 @@ it("switches process preset back to 自定义 when trial or quotation switches d
   expect(customRadio).toBeChecked();
   expect(quickRadio).not.toBeChecked();
 });
+
+it("displays business customer_code instead of database customer_id in original requirement summary", () => {
+  const readonlyApp = {
+    ...application,
+    status: "SUBMITTED" as const,
+    can_edit: false,
+    snapshot: { ...application.snapshot, customer_id: 46, customer_code: "KH000039", customer_name: "客户甲" },
+    requirement_input: {
+      requirement_code: "REQ-00000341",
+      customer_id: 46,
+      customer_code: "KH000039",
+      name: "主流程需求",
+      business_type: "标注",
+    },
+  };
+  render(<UnifiedApplication navigate={vi.fn()} application={readonlyApp} />);
+  const label = screen.getByText("需求客户编号");
+  const valueCell = label.closest("th")!.nextElementSibling!;
+  expect(valueCell).toHaveTextContent("KH000039");
+  expect(valueCell).not.toHaveTextContent("46");
+});
+
+it("falls back to matching snapshot customer_code and never exposes raw database customer_id", () => {
+  const { rerender } = render(
+    <UnifiedApplication
+      navigate={vi.fn()}
+      application={{
+        ...application,
+        status: "SUBMITTED",
+        can_edit: false,
+        snapshot: { ...application.snapshot, customer_id: 46, customer_code: "KH000039" },
+        requirement_input: { requirement_code: "REQ-1", customer_id: 46, name: "需求A" },
+      }}
+    />,
+  );
+  expect(screen.getByText("需求客户编号").closest("th")!.nextElementSibling).toHaveTextContent("KH000039");
+
+  rerender(
+    <UnifiedApplication
+      navigate={vi.fn()}
+      application={{
+        ...application,
+        status: "SUBMITTED",
+        can_edit: false,
+        snapshot: { ...application.snapshot, customer_id: 99, customer_code: "KH000099" },
+        requirement_input: { requirement_code: "REQ-2", customer_id: 46, name: "需求B" },
+      }}
+    />,
+  );
+  const fallbackCell = screen.getByText("需求客户编号").closest("th")!.nextElementSibling!;
+  expect(fallbackCell).toHaveTextContent("—");
+  expect(fallbackCell).not.toHaveTextContent("46");
+});

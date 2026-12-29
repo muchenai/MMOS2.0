@@ -44,7 +44,7 @@ it("guides through 3 steps, toggles saved summary, and resets step progress when
   fireEvent.click(dialog.getByRole("button", { name: "收起已保存配置" }));
 
   fireEvent.click(dialog.getByRole("button", { name: "下一步：确认配置" }));
-  expect(dialog.getByText("已匹配字段均使用系统标准原名列，无需手动确认表头映射")).toBeInTheDocument();
+  expect(dialog.getByText("已匹配字段均使用系统标准列名，无需手动确认表头映射")).toBeInTheDocument();
   expect(dialog.getByRole("button", { name: "保存产出配置" })).toBeInTheDocument();
 
   fireEvent.click(dialog.getByRole("button", { name: "上一步：调整映射" }));

@@ -12,7 +12,7 @@ import { refreshTodos } from "../todos/api";
 import { ApiError, type Schema } from "./api";
 import "./project-documents.css";
 import { ProjectIncentivePlans } from "../project-incentives/ProjectIncentivePlans";
-const conditions: Record<string, string> = { MANAGEMENT: "管理表", OUTPUT: "产出表", QUOTATION: "报价" };
+const conditions: Record<string, string> = { MANAGEMENT: "管理文档", OUTPUT: "产出表", QUOTATION: "报价" };
 
 function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { detail: Schema["ProjectStartupOut"]; onSaved: (detail: Schema["ProjectStartupOut"]) => void; onDenied: (error: Error) => void; onCancel: () => void; cancelRef: Ref<{ cancel: () => void }> }) {
   const [form] = Form.useForm<{ url: string }>();
@@ -77,15 +77,58 @@ function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { d
   </>;
 }
 
-export function ProjectDocuments({ projectId, projectCode, projectName, onChanged, onDenied, focusKind, onAutoOpenConsumed }: { projectId: number; projectCode?: string; projectName?: string; onChanged: () => void; onDenied: (error: Error) => void; focusKind?: "MANAGEMENT" | "OUTPUT"; onAutoOpenConsumed?: () => void }) {
+export function ProjectDocuments({
+  projectId,
+  projectCode,
+  projectName,
+  onChanged,
+  onDenied,
+  focusKind,
+  openManagementRequest,
+  onAutoOpenConsumed,
+  onManagementOpenConsumed,
+}: {
+  projectId: number;
+  projectCode?: string;
+  projectName?: string;
+  onChanged: () => void;
+  onDenied: (error: Error) => void;
+  focusKind?: "MANAGEMENT" | "OUTPUT";
+  openManagementRequest?: { projectId: number; seq: number } | null;
+  onAutoOpenConsumed?: () => void;
+  onManagementOpenConsumed?: (request: { projectId: number; seq: number }) => void;
+}) {
   const state = useResource(useCallback((signal: AbortSignal) => startupApi.detail(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const repair = useMutation(error => { state.deny(error); onDenied(error); });
-  const [open, setOpen] = useState(focusKind === "MANAGEMENT");
+  const matchingManagementRequest =
+    openManagementRequest &&
+    openManagementRequest.projectId === projectId &&
+    openManagementRequest.seq > 0
+      ? openManagementRequest
+      : null;
+  const [trackedProjectId, setTrackedProjectId] = useState(projectId);
+  const [handledManagementSeq, setHandledManagementSeq] = useState(
+    matchingManagementRequest ? matchingManagementRequest.seq : 0,
+  );
+  const [open, setOpen] = useState(focusKind === "MANAGEMENT" || Boolean(matchingManagementRequest));
   const [outputOpen, setOutputOpen] = useState(focusKind === "OUTPUT");
   const [saved, setSaved] = useState<Schema["ProjectStartupOut"]>();
   const refreshAfterClose = useRef(false);
   const editor = useRef<{ cancel: () => void }>(null);
+  if (trackedProjectId !== projectId) {
+    setTrackedProjectId(projectId);
+    setHandledManagementSeq(matchingManagementRequest ? matchingManagementRequest.seq : 0);
+    setOpen(focusKind === "MANAGEMENT" || Boolean(matchingManagementRequest));
+    setOutputOpen(focusKind === "OUTPUT");
+    setSaved(undefined);
+  } else if (matchingManagementRequest && matchingManagementRequest.seq !== handledManagementSeq) {
+    setHandledManagementSeq(matchingManagementRequest.seq);
+    if (!repair.pending) setOpen(true);
+  }
   useEffect(() => { if (focusKind) onAutoOpenConsumed?.(); }, [focusKind, onAutoOpenConsumed]);
+  useEffect(() => {
+    if (matchingManagementRequest) onManagementOpenConsumed?.(matchingManagementRequest);
+  }, [matchingManagementRequest, onManagementOpenConsumed]);
   useEffect(() => { const close = () => { setOpen(false); setOutputOpen(false); setSaved(undefined); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, []);
   const denied = (error: Error) => { setOpen(false); setOutputOpen(false); setSaved(undefined); state.deny(error); onDenied(error); };
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;

@@ -143,10 +143,14 @@ def _read_source(actor, pk, version, *, lock=True):
 def _source_snapshot(source):
     from .requirement_attachments import requirement_files
 
+    customer_code = source.customer.customer_code if source.customer_id and source.customer else ""
+    customer_name = source.customer.customer_name if source.customer_id and source.customer else ""
     return json.loads(
         json.dumps(
             {
                 **{key: getattr(source, key) for key in RequirementInput.model_fields},
+                "customer_code": customer_code,
+                "customer_name": customer_name,
                 "attachment_file_ids": [file["file_id"] for file in requirement_files(source.pk)],
                 "version": source.version,
                 "id": source.pk,
@@ -636,13 +640,33 @@ def initiation_projection(row, actor, *, reviewable, quote_read, listing):
     current_originals_ok = source_readable(row.requirement_id or row.source_requirement_id)
     if source:
         source = dict(source)
+        source_snapshot = row.details.get("source_snapshot") or {}
+        same_customer = source.get("customer_id") in (None, source_snapshot.get("customer_id"))
+        snapshot_keys = (
+            ("requirement_code", "version", "id", "customer_code", "customer_name")
+            if same_customer
+            else ("requirement_code", "version", "id")
+        )
         source.update(
             {
-                key: row.details["source_snapshot"][key]
-                for key in ("requirement_code", "version", "id")
-                if key in row.details.get("source_snapshot", {})
+                key: source_snapshot[key]
+                for key in snapshot_keys
+                if key in source_snapshot and source_snapshot[key] not in (None, "")
             }
         )
+        if not source.get("customer_code") and source.get("customer_id"):
+            if row.snapshot.get("customer_id") == source.get("customer_id") and row.snapshot.get(
+                "customer_code"
+            ):
+                source["customer_code"] = row.snapshot["customer_code"]
+            else:
+                customer_code = (
+                    Customer.objects.filter(pk=source["customer_id"])
+                    .values_list("customer_code", flat=True)
+                    .first()
+                )
+                if customer_code:
+                    source["customer_code"] = customer_code
         if not current_originals_ok:
             source.pop("source_text", None)
             source.pop("attachment_file_ids", None)
