@@ -113,14 +113,7 @@ def project_startup(actor, project_id):
     return _projection(actor, project_for_actor(actor, project_id))
 
 
-def mark_project_waiting_start(actor, project, quote, reason):
-    """Persist the quote first; transition and dispatch failures remain recoverable."""
-    from .delivery import _transition
-
-    if project.flow_revision != 7 or quote.project_id != project.pk or quote.status != "SUCCEEDED":
-        raise HttpError(409, "报价完成事实与项目不一致")
-    if project.status not in {"WAITING_QUOTE", "QUOTING", "WAITING_START"}:
-        raise HttpError(409, "当前项目不能进入待启动")
+def reset_project_startup_event(project, actor):
     ProjectFlowEvent.objects.update_or_create(
         source_key=f"startup:{project.pk}",
         defaults={
@@ -129,8 +122,21 @@ def mark_project_waiting_start(actor, project, quote, reason):
             "kind": "STARTUP",
             "status": "PENDING",
             "attempts": 0,
+            "error_code": "",
+            "processed_at": None,
         },
     )
+
+
+def mark_project_waiting_start(actor, project, quote, reason):
+    """Persist the quote first; transition and dispatch failures remain recoverable."""
+    from .delivery import _transition
+
+    if project.flow_revision != 7 or quote.project_id != project.pk or quote.status != "SUCCEEDED":
+        raise HttpError(409, "报价完成事实与项目不一致")
+    if project.status not in {"WAITING_QUOTE", "QUOTING", "WAITING_START"}:
+        raise HttpError(409, "当前项目不能进入待启动")
+    reset_project_startup_event(project, actor)
     try:
         with transaction.atomic():
             if project.status != "WAITING_START":
@@ -328,16 +334,7 @@ def submit_project_startup_link(actor, project_id, data):
                 project=project, actor=actor, operation="STARTUP_LINK", key=key, payload_hash=digest
             )
         if not command and project.flow_revision == 7:
-            ProjectFlowEvent.objects.update_or_create(
-                source_key=f"startup:{project.pk}",
-                defaults={
-                    "project": project,
-                    "actor": actor,
-                    "kind": "STARTUP",
-                    "status": "PENDING",
-                    "attempts": 0,
-                },
-            )
+            reset_project_startup_event(project, actor)
             enqueue_project_startup(project.pk)
     # Separate transaction: a failure here must not roll back a successful link submission.
     _advance(project.pk)
