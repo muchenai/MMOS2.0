@@ -1,17 +1,23 @@
+import hmac
 import json
+from hashlib import sha256
+from urllib.parse import urlencode
 
 import pytest
-from django.test import RequestFactory
+from django.test import Client, RequestFactory
 
 from modules.hr.models import EmploymentContract, PendingOnboarding, Person
 from modules.integration import api
 from modules.integration.use_cases.fadada_callback import (
+    TASK_EVENTS,
     CallbackEvent,
     CallbackRejected,
     receive_callback,
 )
 
 URL = "/api/v1/integrations/fadada/sign-task-events"
+VERIFY_BIZ_CONTENT = '{"code":"10000","msg":"回调地址测试"}'
+FORM_UTF8_CONTENT_TYPE = "application/x-www-form-urlencoded; charset=UTF-8"
 
 
 def form(**values) -> bytes:
@@ -20,6 +26,40 @@ def form(**values) -> bytes:
 
 def callback(body: bytes, content_type="application/x-www-form-urlencoded", **headers):
     return RequestFactory().post(URL, data=body, content_type=content_type, **headers)
+
+
+def fasc_signed_headers(
+    *,
+    event: str,
+    biz_content: str,
+    app_id: str = "fadada-app-1",
+    app_secret: str = "fadada-secret-1",
+    nonce: str = "nonce-123456",
+    timestamp: str = "1735445660000",
+    sign_type: str = "HMAC-SHA256",
+) -> dict[str, str]:
+    params = {
+        "X-FASC-App-Id": app_id,
+        "X-FASC-Event": event,
+        "X-FASC-Nonce": nonce,
+        "X-FASC-Sign-Type": sign_type,
+        "X-FASC-Timestamp": timestamp,
+    }
+    if biz_content:
+        params["bizContent"] = biz_content
+    sorted_params = "&".join(f"{key}={value}" for key, value in sorted(params.items()))
+    key = hmac.digest(app_secret.encode("utf-8"), timestamp.encode("utf-8"), "sha256")
+    sign = hmac.digest(
+        key, sha256(sorted_params.encode("utf-8")).hexdigest().encode("utf-8"), "sha256"
+    ).hex()
+    return {
+        "X-FASC-App-Id": app_id,
+        "X-FASC-Event": event,
+        "X-FASC-Nonce": nonce,
+        "X-FASC-Sign-Type": sign_type,
+        "X-FASC-Timestamp": timestamp,
+        "X-FASC-Sign": sign,
+    }
 
 
 @pytest.fixture
@@ -159,3 +199,300 @@ def test_api_maps_rejection_to_status(monkeypatch):
     response = api.fadada_sign_task_event(callback(b""))
     assert response.status_code == 401
     assert json.loads(response.content)["code"] == "invalid_callback_token"
+
+
+@pytest.mark.django_db
+def test_notify_url_verify_returns_200_success_without_side_effects(
+    settings, contract, monkeypatch, django_assert_num_queries
+):
+    settings.FADADA_APP_ID = "fadada-app-1"
+    settings.FADADA_APP_SECRET = "fadada-secret-1"
+    settings.FADADA_CALLBACK_TOKEN = ""
+
+    queued = []
+    monkeypatch.setattr(
+        "modules.hr.services.request_direct_onboarding_contract",
+        lambda *args, **kwargs: queued.append(("direct", args, kwargs)),
+    )
+    monkeypatch.setattr(
+        "modules.hr.services.request_renewal_contract_followup",
+        lambda *args, **kwargs: queued.append(("renewal", args, kwargs)),
+    )
+    monkeypatch.setattr(
+        "modules.hr.services.request_word_pdf_contract_followup",
+        lambda *args, **kwargs: queued.append(("word_pdf", args, kwargs)),
+    )
+
+    contracts_before = EmploymentContract.objects.count()
+    onboardings_before = PendingOnboarding.objects.count()
+    persons_before = Person.objects.count()
+    details_before = dict(contract.details)
+
+    headers = fasc_signed_headers(
+        event="notifyUrlVerify",
+        biz_content=VERIFY_BIZ_CONTENT,
+    )
+    payload = urlencode({"bizContent": VERIFY_BIZ_CONTENT}).encode("utf-8")
+
+    client = Client(enforce_csrf_checks=True)
+    with django_assert_num_queries(0):
+        response = client.post(
+            URL,
+            data=payload,
+            content_type=FORM_UTF8_CONTENT_TYPE,
+            headers=headers,
+        )
+
+    assert response.status_code == 200
+    assert json.loads(response.content) == {"code": "100000", "msg": "success"}
+    assert "success" in response.content.decode("utf-8")
+    assert queued == []
+    assert EmploymentContract.objects.count() == contracts_before
+    assert PendingOnboarding.objects.count() == onboardings_before
+    assert Person.objects.count() == persons_before
+    contract.refresh_from_db()
+    assert contract.details == details_before
+
+
+def test_notify_url_verify_accepts_raw_form_body_and_ignores_sign_task_id(settings, monkeypatch):
+    settings.FADADA_APP_ID = "fadada-app-1"
+    settings.FADADA_APP_SECRET = "fadada-secret-1"
+    settings.FADADA_CALLBACK_TOKEN = ""
+
+    queued = []
+    monkeypatch.setattr(
+        "modules.hr.services.request_direct_onboarding_contract",
+        lambda *args, **kwargs: queued.append(args),
+    )
+
+    headers = fasc_signed_headers(
+        event="notifyUrlVerify",
+        biz_content=VERIFY_BIZ_CONTENT,
+    )
+    event = receive_callback(
+        f"bizContent={VERIFY_BIZ_CONTENT}".encode(),
+        FORM_UTF8_CONTENT_TYPE,
+        headers,
+    )
+    assert event == CallbackEvent(
+        event="notifyUrlVerify",
+        task_id="",
+        onboarding_id=None,
+        queued=False,
+        ignored="notify_url_verify",
+    )
+
+    biz_with_task = json.dumps({"signTaskId": "task-42", "code": "10000"})
+    headers_with_task = fasc_signed_headers(
+        event="notifyUrlVerify",
+        biz_content=biz_with_task,
+    )
+    event_with_task = receive_callback(
+        urlencode({"bizContent": biz_with_task}).encode("utf-8"),
+        FORM_UTF8_CONTENT_TYPE,
+        headers_with_task,
+    )
+    assert event_with_task.queued is False
+    assert event_with_task.ignored == "notify_url_verify"
+    assert queued == []
+
+
+@pytest.mark.parametrize(
+    "missing_header",
+    [
+        "X-FASC-App-Id",
+        "X-FASC-Nonce",
+        "X-FASC-Sign-Type",
+        "X-FASC-Timestamp",
+        "X-FASC-Sign",
+    ],
+)
+def test_notify_url_verify_rejects_missing_auth_header(settings, missing_header):
+    settings.FADADA_APP_ID = "fadada-app-1"
+    settings.FADADA_APP_SECRET = "fadada-secret-1"
+    settings.FADADA_CALLBACK_TOKEN = ""
+
+    headers = fasc_signed_headers(
+        event="notifyUrlVerify",
+        biz_content=VERIFY_BIZ_CONTENT,
+    )
+    headers.pop(missing_header)
+    payload = urlencode({"bizContent": VERIFY_BIZ_CONTENT}).encode("utf-8")
+
+    response = Client().post(
+        URL,
+        data=payload,
+        content_type=FORM_UTF8_CONTENT_TYPE,
+        headers=headers,
+    )
+    assert response.status_code == 401
+    body = json.loads(response.content)
+    assert body["code"] == "missing_callback_signature_headers"
+    assert "success" not in response.content.decode("utf-8")
+
+
+def test_notify_url_verify_rejects_invalid_signature_tampering_and_unconfigured_secret(settings):
+    settings.FADADA_APP_ID = "fadada-app-1"
+    settings.FADADA_APP_SECRET = "fadada-secret-1"
+    settings.FADADA_CALLBACK_TOKEN = ""
+
+    payload = urlencode({"bizContent": VERIFY_BIZ_CONTENT}).encode("utf-8")
+    client = Client()
+
+    # 1. Invalid signature digest
+    bad_sign_headers = fasc_signed_headers(
+        event="notifyUrlVerify",
+        biz_content=VERIFY_BIZ_CONTENT,
+        app_secret="wrong-secret",
+    )
+    resp = client.post(
+        URL, data=payload, content_type=FORM_UTF8_CONTENT_TYPE, headers=bad_sign_headers
+    )
+    assert resp.status_code == 401
+    assert json.loads(resp.content)["code"] == "invalid_callback_signature"
+    assert "success" not in resp.content.decode("utf-8")
+
+    # 2. Tampered bizContent after signing
+    valid_headers = fasc_signed_headers(
+        event="notifyUrlVerify",
+        biz_content=VERIFY_BIZ_CONTENT,
+    )
+    tampered_payload = urlencode({"bizContent": '{"code":"10000","msg":"tampered"}'}).encode(
+        "utf-8"
+    )
+    resp = client.post(
+        URL, data=tampered_payload, content_type=FORM_UTF8_CONTENT_TYPE, headers=valid_headers
+    )
+    assert resp.status_code == 401
+    assert json.loads(resp.content)["code"] == "invalid_callback_signature"
+
+    # 3. Wrong X-FASC-App-Id even with valid secret
+    wrong_app_headers = fasc_signed_headers(
+        event="notifyUrlVerify",
+        biz_content=VERIFY_BIZ_CONTENT,
+        app_id="other-app",
+    )
+    resp = client.post(
+        URL, data=payload, content_type=FORM_UTF8_CONTENT_TYPE, headers=wrong_app_headers
+    )
+    assert resp.status_code == 401
+    assert json.loads(resp.content)["code"] == "invalid_callback_app_id"
+
+    # 4. Unsupported X-FASC-Sign-Type
+    bad_type_headers = fasc_signed_headers(
+        event="notifyUrlVerify",
+        biz_content=VERIFY_BIZ_CONTENT,
+        sign_type="SHA256",
+    )
+    resp = client.post(
+        URL, data=payload, content_type=FORM_UTF8_CONTENT_TYPE, headers=bad_type_headers
+    )
+    assert resp.status_code == 401
+    assert json.loads(resp.content)["code"] == "invalid_callback_signature"
+
+    # 5. Body-only notifyUrlVerify without X-FASC-* headers
+    body_only = urlencode({"event": "notifyUrlVerify", "bizContent": VERIFY_BIZ_CONTENT}).encode(
+        "utf-8"
+    )
+    resp = client.post(URL, data=body_only, content_type=FORM_UTF8_CONTENT_TYPE)
+    assert resp.status_code == 401
+    assert "success" not in resp.content.decode("utf-8")
+
+    # 6. Configured callback token is still enforced alongside FASC signature
+    settings.FADADA_CALLBACK_TOKEN = "shared-secret"
+    resp = client.post(
+        URL, data=payload, content_type=FORM_UTF8_CONTENT_TYPE, headers=valid_headers
+    )
+    assert resp.status_code == 401
+    assert json.loads(resp.content)["code"] == "invalid_callback_token"
+    resp = client.post(
+        URL,
+        data=payload,
+        content_type=FORM_UTF8_CONTENT_TYPE,
+        headers={**valid_headers, "X-FADADA-Callback-Token": "shared-secret"},
+    )
+    assert resp.status_code == 200
+    assert json.loads(resp.content) == {"code": "100000", "msg": "success"}
+
+    # 7. Unconfigured app secret fails closed for notifyUrlVerify
+    settings.FADADA_CALLBACK_TOKEN = ""
+    settings.FADADA_APP_SECRET = ""
+    resp = client.post(
+        URL, data=payload, content_type=FORM_UTF8_CONTENT_TYPE, headers=valid_headers
+    )
+    assert resp.status_code == 401
+    assert json.loads(resp.content)["code"] == "callback_signature_not_configured"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("event_name", sorted(TASK_EVENTS))
+def test_signed_fasc_task_events_still_queue_followup(settings, contract, monkeypatch, event_name):
+    settings.FADADA_APP_ID = "fadada-app-1"
+    settings.FADADA_APP_SECRET = "fadada-secret-1"
+    settings.FADADA_CALLBACK_TOKEN = ""
+
+    queued = []
+    monkeypatch.setattr(
+        "modules.hr.services.request_direct_onboarding_contract",
+        lambda onboarding_id, **kwargs: queued.append((onboarding_id, kwargs)),
+    )
+
+    biz_content = json.dumps({"signTaskId": "task-42", "event": event_name})
+    headers = fasc_signed_headers(event=event_name, biz_content=biz_content)
+    payload = urlencode({"bizContent": biz_content}).encode("utf-8")
+
+    response = Client().post(
+        URL,
+        data=payload,
+        content_type=FORM_UTF8_CONTENT_TYPE,
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert json.loads(response.content) == {"code": "100000", "msg": "success"}
+    assert queued == [(contract.details["onboarding_id"], {"followup_only": True})]
+
+
+@pytest.mark.django_db
+def test_signed_business_event_without_task_id_still_returns_400(settings, contract, monkeypatch):
+    settings.FADADA_APP_ID = "fadada-app-1"
+    settings.FADADA_APP_SECRET = "fadada-secret-1"
+    settings.FADADA_CALLBACK_TOKEN = ""
+
+    queued = []
+    monkeypatch.setattr(
+        "modules.hr.services.request_direct_onboarding_contract",
+        lambda onboarding_id, **kwargs: queued.append(onboarding_id),
+    )
+
+    biz_content = '{"code":"10000","msg":"no task id"}'
+    headers = fasc_signed_headers(event="sign-task-signed", biz_content=biz_content)
+    payload = urlencode({"bizContent": biz_content}).encode("utf-8")
+
+    client = Client()
+    response = client.post(URL, data=payload, content_type=FORM_UTF8_CONTENT_TYPE, headers=headers)
+    assert response.status_code == 400
+    assert json.loads(response.content)["code"] == "callback_without_task"
+    assert queued == []
+
+    # Unsigned extra form field cannot smuggle signTaskId past signed empty bizContent
+    empty_biz = "{}"
+    headers_empty = fasc_signed_headers(event="sign-task-finished", biz_content=empty_biz)
+    smuggled_payload = urlencode({"bizContent": empty_biz, "signTaskId": "task-42"}).encode("utf-8")
+    response = client.post(
+        URL,
+        data=smuggled_payload,
+        content_type=FORM_UTF8_CONTENT_TYPE,
+        headers=headers_empty,
+    )
+    assert response.status_code == 400
+    assert json.loads(response.content)["code"] == "callback_without_task"
+    assert queued == []
+
+    # Unsigned business callback is rejected when FADADA_APP_SECRET is configured
+    response = client.post(
+        URL,
+        data=urlencode({"bizContent": json.dumps({"signTaskId": "task-42"})}).encode("utf-8"),
+        content_type=FORM_UTF8_CONTENT_TYPE,
+    )
+    assert response.status_code == 401
+    assert queued == []

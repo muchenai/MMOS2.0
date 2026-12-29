@@ -8,12 +8,25 @@ therefore cause a redundant read, but it can never move a contract to a new stat
 
 import hmac
 import json
+import re
 from dataclasses import dataclass, field
+from hashlib import sha256
 from urllib.parse import parse_qs
 
 from django.conf import settings
+from django.views.decorators.debug import sensitive_variables
 
 MAX_BODY = 262144
+NOTIFY_URL_VERIFY_EVENT = "notifyUrlVerify"
+FASC_SIGN_TYPE = "HMAC-SHA256"
+FASC_SIGN_HEADERS = (
+    "X-FASC-App-Id",
+    "X-FASC-Event",
+    "X-FASC-Nonce",
+    "X-FASC-Sign-Type",
+    "X-FASC-Timestamp",
+)
+_HEX_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 TASK_EVENTS = frozenset(
     {
         "sign-task-created",
@@ -51,7 +64,7 @@ def _decode(raw: bytes, content_type: str) -> dict:
     text = raw.decode("utf-8", "replace").strip()
     if not text:
         return {}
-    if "json" in content_type or text.startswith("{"):
+    if "json" in content_type.lower() or text.startswith("{"):
         try:
             body = json.loads(text)
         except ValueError:
@@ -78,13 +91,80 @@ def _biz(body: dict) -> dict:
     return body
 
 
-def _authorize(body: dict, headers) -> None:
+def _normalize_headers(headers) -> dict[str, str]:
+    if not headers:
+        return {}
+    return {str(key).lower(): str(value) for key, value in headers.items() if value is not None}
+
+
+@sensitive_variables("app_secret")
+def _compute_fasc_sign(params: dict[str, str], *, timestamp: str, app_secret: str) -> str:
+    parameters = "&".join(f"{key}={value}" for key, value in sorted(params.items()))
+    key = hmac.digest(app_secret.encode("utf-8"), timestamp.encode("utf-8"), "sha256")
+    return hmac.digest(
+        key, sha256(parameters.encode("utf-8")).hexdigest().encode("utf-8"), "sha256"
+    ).hex()
+
+
+@sensitive_variables()
+def _verify_fasc_signature(body: dict, lowered_headers: dict[str, str]) -> str:
+    """Verify FASC v5.1 HMAC-SHA256 callback headers and return the signed event name."""
+    app_secret = str(getattr(settings, "FADADA_APP_SECRET", "") or "").strip()
+    if not app_secret:
+        raise CallbackRejected("callback_signature_not_configured", 401)
+
+    sign_params: dict[str, str] = {}
+    for header_name in FASC_SIGN_HEADERS:
+        value = lowered_headers.get(header_name.lower(), "").strip()
+        if not value:
+            raise CallbackRejected("missing_callback_signature_headers", 401)
+        sign_params[header_name] = value
+
+    supplied_sign = lowered_headers.get("x-fasc-sign", "").strip()
+    if not supplied_sign:
+        raise CallbackRejected("missing_callback_signature_headers", 401)
+    if not _HEX_SHA256_RE.fullmatch(supplied_sign):
+        raise CallbackRejected("invalid_callback_signature", 401)
+
+    if sign_params["X-FASC-Sign-Type"] != FASC_SIGN_TYPE:
+        raise CallbackRejected("invalid_callback_signature", 401)
+
+    configured_app_id = str(getattr(settings, "FADADA_APP_ID", "") or "").strip()
+    if configured_app_id and not hmac.compare_digest(
+        configured_app_id, sign_params["X-FASC-App-Id"]
+    ):
+        raise CallbackRejected("invalid_callback_app_id", 401)
+
+    raw_biz_content = body.get("bizContent")
+    if raw_biz_content is not None and not isinstance(raw_biz_content, str):
+        raise CallbackRejected("invalid_callback_signature", 401)
+    if isinstance(raw_biz_content, str) and raw_biz_content:
+        sign_params["bizContent"] = raw_biz_content
+
+    expected_sign = _compute_fasc_sign(
+        sign_params,
+        timestamp=sign_params["X-FASC-Timestamp"],
+        app_secret=app_secret,
+    )
+    if not hmac.compare_digest(expected_sign, supplied_sign.lower()):
+        raise CallbackRejected("invalid_callback_signature", 401)
+    return sign_params["X-FASC-Event"]
+
+
+@sensitive_variables()
+def _authorize(body: dict, lowered_headers: dict[str, str]) -> str | None:
     expected = str(getattr(settings, "FADADA_CALLBACK_TOKEN", "") or "")
-    if not expected:
-        return
-    supplied = headers.get("X-FADADA-Callback-Token") or body.get("token") or ""
-    if not hmac.compare_digest(expected, str(supplied)):
-        raise CallbackRejected("invalid_callback_token", 401)
+    if expected:
+        supplied = lowered_headers.get("x-fadada-callback-token") or body.get("token") or ""
+        if not hmac.compare_digest(expected, str(supplied)):
+            raise CallbackRejected("invalid_callback_token", 401)
+
+    app_secret = str(getattr(settings, "FADADA_APP_SECRET", "") or "").strip()
+    has_fasc_headers = any(key.startswith("x-fasc-") for key in lowered_headers)
+    body_event = str(body.get("event") or body.get("eventType") or "").strip()
+    if app_secret or has_fasc_headers or body_event == NOTIFY_URL_VERIFY_EVENT:
+        return _verify_fasc_signature(body, lowered_headers)
+    return None
 
 
 def _task_id(biz: dict) -> str:
@@ -99,9 +179,16 @@ def receive_callback(raw: bytes, content_type: str, headers) -> CallbackEvent:
     if len(raw) > MAX_BODY:
         raise CallbackRejected("callback_too_large", 413)
     body = _decode(raw, content_type)
-    _authorize(body, headers)
-    biz = _biz(body)
-    event = str(body.get("event") or body.get("eventType") or "")
+    lowered_headers = _normalize_headers(headers)
+    signed_event = _authorize(body, lowered_headers)
+    if signed_event is not None:
+        event = signed_event
+        if event == NOTIFY_URL_VERIFY_EVENT:
+            return CallbackEvent(event=event, ignored="notify_url_verify")
+        biz = _nested(body.get("bizContent")) or {}
+    else:
+        biz = _biz(body)
+        event = str(body.get("event") or body.get("eventType") or "")
     task_id = _task_id(biz)
     if not task_id:
         raise CallbackRejected("callback_without_task", 400)
