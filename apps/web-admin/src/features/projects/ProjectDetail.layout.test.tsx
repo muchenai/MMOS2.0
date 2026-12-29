@@ -599,13 +599,45 @@ it("shows a first-screen startup guidance banner for WAITING_START projects and 
   render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={vi.fn()} /></ConfigProvider>);
   expect(await screen.findByText("当前项目处于待启动状态，还需确认管理文档")).toBeInTheDocument();
   expect(screen.getByText(/已填写管理文档链接，请前往「文档与附件 → 维护文档」勾选确认并保存/)).toBeInTheDocument();
-  expect(get.mock.calls.some(([path]) => path.endsWith("/startup"))).toBe(false);
+  expect(get.mock.calls.filter(([path]) => path.endsWith("/startup"))).toHaveLength(1);
 
   fireEvent.click(screen.getByRole("button", { name: "去维护文档" }));
   expect(screen.getByRole("tab", { name: "文档与附件" })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByRole("dialog", { name: "维护文档" })).toBeInTheDocument();
   expect(await screen.findByText("待完成：管理文档")).toBeInTheDocument();
   expect(screen.queryByText("待完成：管理表")).not.toBeInTheDocument();
+});
+
+it("offers only output configuration when the startup document has already been submitted", async () => {
+  const navigate = vi.fn();
+  get.mockImplementation(async (path: string) => ({
+    data: path.endsWith("/startup")
+      ? { project_id: 42, project_status: "WAITING_START", missing_conditions: ["OUTPUT"], links: {}, can_submit_management: true, can_view_output: true, can_manage_output: true }
+      : { ...project, status: "WAITING_START", flow_revision: 7, can_view_history: false },
+    response: new Response(),
+  }));
+  render(<ProjectDetail id={42} manageAll={false} navigate={navigate} />);
+  fireEvent.click(await screen.findByRole("button", { name: "去配置产出表" }));
+  expect(navigate).toHaveBeenCalledWith("/projects/42/startup/OUTPUT");
+  expect(screen.queryByRole("button", { name: "去维护文档" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/勾选确认并保存/)).not.toBeInTheDocument();
+});
+
+it.each([
+  { missing: ["MANAGEMENT", "OUTPUT"], canEdit: false },
+  { missing: [], canEdit: true },
+])("hides non-actionable startup guidance for $missing with canEdit=$canEdit", async ({ missing, canEdit }) => {
+  get.mockImplementation(async (path: string) => ({
+    data: path.endsWith("/startup")
+      ? { project_id: 42, project_status: "WAITING_START", missing_conditions: missing, links: {}, can_submit_management: canEdit, can_view_output: true, can_manage_output: canEdit }
+      : { ...project, status: "WAITING_START", flow_revision: 7, can_view_history: false },
+    response: new Response(),
+  }));
+  render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith("/startup"))).toBe(true));
+  expect(screen.queryByRole("button", { name: "去维护文档" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "去配置产出表" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/勾选确认并保存/)).not.toBeInTheDocument();
 });
 
 it("does not show the startup guidance banner once a project is operating", async () => {
@@ -618,6 +650,7 @@ it("does not show the startup guidance banner once a project is operating", asyn
   render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={vi.fn()} /></ConfigProvider>);
   await screen.findByRole("heading", { name: project.project_name });
   expect(screen.queryByText("当前项目处于待启动状态，还需确认管理文档")).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.endsWith("/startup"))).toBe(false);
   expect(screen.queryByRole("button", { name: "去维护文档" })).not.toBeInTheDocument();
 });
 
@@ -696,7 +729,7 @@ it("consumes startup guide document auto-open once across tab switches, sub-view
 
   // 5. Clicking "去维护文档" again still opens the modal cleanly
   fireEvent.click(screen.getByRole("tab", { name: "基本信息" }));
-  fireEvent.click(screen.getByRole("button", { name: "去维护文档" }));
+  fireEvent.click(await screen.findByRole("button", { name: "去维护文档" }));
   expect(screen.getByRole("tab", { name: "文档与附件" })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByRole("dialog", { name: "维护文档" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "取消" }));

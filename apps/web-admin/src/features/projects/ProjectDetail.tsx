@@ -11,6 +11,7 @@ import { CodeValue } from "../../shared/presentation/DataValue";
 import { ProjectAction, ProjectEdit } from "./ProjectForms";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
+import { startupApi } from "./startupApi";
 import { type ProjectStageKey } from "./projectStages";
 import { ProjectDetailMoreActions } from "./ProjectDetailMoreActions";
 import { ProjectAcceptanceFinance } from "./ProjectAcceptanceFinance";
@@ -59,6 +60,35 @@ export function ProjectDetail(props: {
   id: number; manageAll: boolean; navigate: (path: string) => void; section?: ProjectSection; stageKey?: ProjectStageKey; startupKind?: "MANAGEMENT" | "OUTPUT"; capabilities?: Capabilities;
 }) {
   return <ProjectDetailContent key={props.id} {...props} />;
+}
+
+function StartupGuide({ id, onManage, navigate }: {
+  id: number; onManage: () => void; navigate: (path: string) => void;
+}) {
+  const { data: startup } = useResource(
+    useCallback((signal: AbortSignal) => startupApi.detail(id, signal), [id]),
+    { refreshOnPermissionsChanged: true },
+  );
+  if (startup?.project_status !== "WAITING_START") return null;
+  const management = startup.can_submit_management && startup.missing_conditions.includes("MANAGEMENT");
+  const output = startup.can_view_output && startup.can_manage_output && startup.missing_conditions.includes("OUTPUT");
+  if (!management && !output) return null;
+  const hasDocument = (startup.management_document_url || startup.links.MANAGEMENT?.url)?.trim();
+  return <div className="pd-startup-guide">
+    <Alert
+      type="warning"
+      showIcon
+      title={management ? "当前项目处于待启动状态，还需确认管理文档" : "待启动，还需配置产出表"}
+      description={management && (hasDocument
+        ? "已填写管理文档链接，请前往「文档与附件 → 维护文档」勾选确认并保存；启动条件全部满足后项目将自动启动。"
+        : "请前往「文档与附件 → 维护文档」填写并提交管理文档链接；启动条件全部满足后项目将自动启动。")}
+      action={
+        <Button type="primary" size="small" onClick={management ? onManage : () => navigate(`/projects/${id}/startup/OUTPUT`)}>
+          {management ? "去维护文档" : "去配置产出表"}
+        </Button>
+      }
+    />
+  </div>;
 }
 
 function ProjectDetailContent({ id, manageAll, navigate, section = "overview", stageKey, startupKind, capabilities }: {
@@ -220,24 +250,9 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
           {activeSection === "overview" && <ProjectCompactStages project={project} navigate={navigate} onDenied={state.deny} />}
         </div>
       </div>
-      {project.status === "WAITING_START" && !project.member_only_read && (
-        <div className="pd-startup-guide">
-          <Alert
-            type="warning"
-            showIcon
-            title="当前项目处于待启动状态，还需确认管理文档"
-            description={
-              project.management_document_url?.trim()
-                ? "已填写管理文档链接，请前往「文档与附件 → 维护文档」勾选确认并保存；启动条件全部满足后项目将自动启动。"
-                : "请前往「文档与附件 → 维护文档」填写并提交管理文档链接；启动条件全部满足后项目将自动启动。"
-            }
-            action={
-              <Button type="primary" size="small" onClick={openManagementDocuments}>
-                去维护文档
-              </Button>
-            }
-          />
-        </div>
+      {project.status === "WAITING_START" && project.flow_revision === 7 && !project.member_only_read &&
+        !(activeSection === "overview" && activeCategory === "文档与附件") && (
+        <StartupGuide id={id} onManage={openManagementDocuments} navigate={navigate} />
       )}
     </section>
     <div className={`pd-page-content${activeSection !== "overview" ? " pd-page-content--nested" : ""}`}>

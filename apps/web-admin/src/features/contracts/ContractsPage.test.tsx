@@ -397,6 +397,41 @@ it('tells the user when type options are cut off or cannot be read', async () =>
   expect(await screen.findByText('选项读取失败，请稍后重试')).toBeInTheDocument();
 });
 
+it('formats contract amounts with thousand separators and two decimals, labels header with unit, and constrains search wrapper width', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const css = readFileSync(resolve(import.meta.dirname, 'contracts.css'), 'utf8');
+  expect(css).toMatch(/\.contracts\s+\.commercial-toolbar\s*>\s*\.ant-input-affix-wrapper\s*\{[^}]*width:/);
+
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path.endsWith('/summary')
+      ? { active_count: 6, expiring_count: 0, expiring_days: 90, as_of: '2026-12-28' }
+      : {
+          items: [
+            { field_access: fullFinanceAccess('contract'), id: 1, name: '合同甲', number: 'C1', contract_type: '销售', status: '生效', amount: '8751.9', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 },
+            { field_access: fullFinanceAccess('contract'), id: 2, name: '合同乙', number: 'C2', contract_type: '销售', status: '生效', amount: '0', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 },
+            { field_access: fullFinanceAccess('contract'), id: 3, name: '合同丙', number: 'C3', contract_type: '销售', status: '生效', amount: '209443', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 },
+            { field_access: fullFinanceAccess('contract'), id: 5, name: '合同戊', number: 'C5', contract_type: '销售', status: '生效', amount: '100000000000000.01', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 },
+            { field_access: fullFinanceAccess('contract'), id: 6, name: '合同己', number: 'C6', contract_type: '销售', status: '生效', amount: '999999999999999999999999.995', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 },
+            { field_access: fullFinanceAccess('contract'), id: 4, name: '合同丁', number: 'C4', contract_type: '销售', status: '生效', amount: null, party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 },
+          ],
+          count: 6,
+          offset: 0,
+          limit: 20,
+        },
+    response: new Response(),
+  }));
+
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess('contract') }, contracts: { view: true, sync: true } }} /></AppProviders>);
+  expect(await screen.findByRole('columnheader', { name: '合同金额（元）' })).toBeInTheDocument();
+  expect(screen.getByText('8,751.90')).toBeInTheDocument();
+  expect(screen.getByText('0.00')).toBeInTheDocument();
+  expect(screen.getByText('209,443.00')).toBeInTheDocument();
+  expect(screen.getByText('100,000,000,000,000.01')).toBeInTheDocument();
+  expect(screen.getByText('1,000,000,000,000,000,000,000,000.00')).toBeInTheDocument();
+  expect(screen.getByText('未提供')).toBeInTheDocument();
+});
+
 it('shows the read-only ledger without contract write controls', async () => {
   get.mockResolvedValue({ data: { items: [{ field_access: fullFinanceAccess("contract"), id: 1, name: '合成合同', number: 'C1', contract_type: '未知类型', status: '新状态', amount: '0', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 }], count: 1, offset: 0, limit: 20 }, response: new Response() });
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);
@@ -968,35 +1003,4 @@ it('applies erp-sticky-list and supports single-sided signed date filter on onbo
     }),
   ));
   expect(get.mock.calls.at(-1)?.[1]?.params?.query?.signed_to).toBeUndefined();
-});
-
-it('formats contract amounts with thousand separators and two decimals, labels header with unit, and constrains search wrapper width', async () => {
-  const { readFileSync } = await import('node:fs');
-  const { resolve } = await import('node:path');
-  const css = readFileSync(resolve(import.meta.dirname, 'contracts.css'), 'utf8');
-  expect(css).toMatch(/\.contracts\s+\.commercial-toolbar\s*>\s*\.ant-input-affix-wrapper\s*\{[^}]*width:/);
-
-  get.mockImplementation((path: string) => Promise.resolve({
-    data: path.endsWith('/summary')
-      ? { active_count: 3, expiring_count: 0, expiring_days: 90, as_of: '2026-12-28' }
-      : {
-          items: [
-            { field_access: fullFinanceAccess('contract'), id: 1, name: '合同甲', number: 'C1', contract_type: '销售', status: '生效', amount: '8751.9', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 },
-            { field_access: fullFinanceAccess('contract'), id: 2, name: '合同乙', number: 'C2', contract_type: '销售', status: '生效', amount: '0', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 },
-            { field_access: fullFinanceAccess('contract'), id: 3, name: '合同丙', number: 'C3', contract_type: '销售', status: '生效', amount: '209443', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 },
-            { field_access: fullFinanceAccess('contract'), id: 4, name: '合同丁', number: 'C4', contract_type: '销售', status: '生效', amount: null, party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 },
-          ],
-          count: 4,
-          offset: 0,
-          limit: 20,
-        },
-    response: new Response(),
-  }));
-
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess('contract') }, contracts: { view: true, sync: true } }} /></AppProviders>);
-  expect(await screen.findByRole('columnheader', { name: '合同金额（元）' })).toBeInTheDocument();
-  expect(screen.getByText('8,751.90')).toBeInTheDocument();
-  expect(screen.getByText('0.00')).toBeInTheDocument();
-  expect(screen.getByText('209,443.00')).toBeInTheDocument();
-  expect(screen.getByText('未提供')).toBeInTheDocument();
 });

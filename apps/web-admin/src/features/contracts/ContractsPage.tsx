@@ -378,15 +378,21 @@ type ContractListState = { filters: ContractFilters; offset: number };
 const emptyFilters: ContractFilters = { search: "", type: "", status: "" };
 const initialContractListState: ContractListState = { filters: emptyFilters, offset: 0 };
 
+const contractAmountFormat = new Intl.NumberFormat('zh-CN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+function isDecimalAmount(value: string): value is `${number}` {
+  return /^-?\d+(?:\.\d+)?$/.test(value);
+}
+
 function formatContractAmount(value: unknown): string {
   if (value === null || value === undefined || value === '') return '未提供';
   const raw = String(value).trim();
   if (!raw) return '未提供';
   const normalized = raw.replace(/,/g, '');
-  if (!/^-?\d+(?:\.\d+)?$/.test(normalized)) return raw;
-  const num = Number(normalized);
-  if (!Number.isFinite(num)) return raw;
-  return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return isDecimalAmount(normalized) ? contractAmountFormat.format(normalized) : raw;
 }
 
 function normalizeContractListState(raw: unknown, fallback: ContractListState): ContractListState {

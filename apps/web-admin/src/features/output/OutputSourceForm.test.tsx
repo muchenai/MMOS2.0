@@ -657,6 +657,43 @@ it("runs the 3-step wizard with live required-field clearing, step back-navigati
   expect(onSaved).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ["工号", "员工编号"],
+  ["人员类型", "任职类别"],
+])("allows %s alone to satisfy the identity requirement without reloading the preview", async (target, source) => {
+  const required = ["日期", "姓名", "项目名称", "工作类型", "出勤工时"];
+  const identities = ["工号", "人员类型"];
+  const savedConfig = { ...config, table_url: "https://tenant.feishu.cn/sheets/doc?sheet=s1" };
+  preview.mockResolvedValue({
+    actual_columns: [...required, source],
+    canonical_columns: [...required, ...identities],
+    required_columns: required,
+    mapped_columns: required,
+    missing_columns: identities,
+    missing_required_columns: identities,
+    field_mapping: {},
+    suggested_mapping: {},
+  });
+  save.mockResolvedValue({});
+  render(<AppProviders>
+    <OutputSourceForm config={savedConfig} savedConfig={savedConfig} onSaved={vi.fn()} onDenied={vi.fn()} />
+  </AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "下一步：预览字段" }));
+  fireEvent.click(await screen.findByRole("button", { name: "下一步：确认配置" }));
+  expect(screen.getByRole("button", { name: "保存产出配置" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "上一步：调整映射" }));
+  fireEvent.mouseDown(screen.getByLabelText(`字段映射：${target}`));
+  fireEvent.click(await screen.findByText(source, { selector: ".ant-select-item-option-content" }));
+  expect(screen.queryByText("缺少必填字段")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "下一步：确认配置" }));
+  fireEvent.click(screen.getByLabelText("确认使用以上字段映射"));
+  fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(12, expect.objectContaining({
+    field_mapping: { [target]: source }, mapping_confirmed: true,
+  })));
+  expect(preview).toHaveBeenCalledOnce();
+});
+
 it("hides success banner and disables save on wizard step 3 when required columns remain unmatched", async () => {
   const url = "https://tenant.feishu.cn/sheets/doc?sheet=s1";
   preview.mockResolvedValue({
