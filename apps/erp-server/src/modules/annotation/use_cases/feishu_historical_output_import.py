@@ -11,7 +11,7 @@ import time as time_mod
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -588,7 +588,7 @@ def _skip_work_type_conflicts(plan: HistoricalOutputImportPlan) -> None:
     groups = defaultdict(list)
     for item in candidates:
         groups[work_type_group(item)].append(item)
-    incoming = {(item.project_id, item.source_record_key) for item in plan.facts}
+    incoming = {(item.project_id, item.source_record_key): item for item in plan.facts}
     stored = ProjectOutputFact.objects.filter(
         project_id__in={f.project_id for f in candidates},
         logical_source_id=HISTORICAL_LOGICAL_SOURCE_ID,
@@ -600,17 +600,27 @@ def _skip_work_type_conflicts(plan: HistoricalOutputImportPlan) -> None:
         work_type__in=(*WORK_TYPE_RENAMES, *WORK_TYPE_RENAMES.values()),
     )
     renamed = set()
+    displaced = {}
     for saved in stored.iterator():
         key = work_type_group(saved)
         if key not in groups:
             continue
         if saved.work_type in WORK_TYPE_RENAMES:
             renamed.add(key)
-        if (saved.project_id, saved.source_record_key) not in incoming:
+        source = (saved.project_id, saved.source_record_key)
+        proposed = incoming.get(source)
+        if proposed is None:
             groups[key].append(saved)
+        elif proposed.work_type in WORK_TYPE_RENAMES.values() and work_type_group(proposed) != key:
+            displaced[source] = saved
 
     rejected = set()
-    for key, rows in groups.items():
+    pending = deque(groups)
+    queued = set(groups)
+    while pending:
+        key = pending.popleft()
+        queued.remove(key)
+        rows = groups[key]
         if len(rows) < 2:
             continue
         if key not in renamed and not any(
@@ -620,6 +630,9 @@ def _skip_work_type_conflicts(plan: HistoricalOutputImportPlan) -> None:
             continue
         if not has_work_type_conflict(rows):
             continue
+        # Reject the whole group once. A blocked move leaves its previous row in
+        # place, which may in turn block a move into that group on another day.
+        del groups[key]
         first = rows[0]  # Incoming records were added first.
         for row in rows:
             source_kind, _, record_id = row.source_record_key.partition(":")
@@ -635,8 +648,18 @@ def _skip_work_type_conflicts(plan: HistoricalOutputImportPlan) -> None:
             }
             plan.work_type_conflicts.append(detail)
             if isinstance(row, PlannedFact):
-                rejected.add((row.project_id, row.source_record_key))
+                source = (row.project_id, row.source_record_key)
+                rejected.add(source)
                 plan.skipped_rows.append(detail)
+                previous = displaced.get(source)
+                if previous is None:
+                    continue
+                previous_key = work_type_group(previous)
+                if previous_key in groups:
+                    groups[previous_key].append(previous)
+                    if previous_key not in queued:
+                        pending.append(previous_key)
+                        queued.add(previous_key)
     if rejected:
         plan.facts = [f for f in plan.facts if (f.project_id, f.source_record_key) not in rejected]
 

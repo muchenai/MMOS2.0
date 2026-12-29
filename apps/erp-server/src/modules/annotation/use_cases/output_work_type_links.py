@@ -131,22 +131,20 @@ def plan_links(facts, replacements, *, lock=False):
         if not link:
             continue
         old_labels = set(link.work_types).intersection(mapping)
-        if not old_labels:
-            continue
         # A pending conflict on another day may still own the old label.
         labels = set(link.work_types) - old_labels
         labels.update(_other_work_types(link, old_labels, renamed_ids))
         labels.update(mapping[label] for label in old_labels)
-        if labels != set(link.work_types):
-            tags.append(
-                {
-                    "pk": link.pk,
-                    "before": link.work_types,
-                    "after": sorted(labels),
-                    "before_at": link.updated_at.isoformat(),
-                    "version": _participation_version(link),
-                }
-            )
+        # A middle day can depend on both labels even when it changes neither.
+        tags.append(
+            {
+                "pk": link.pk,
+                "before": link.work_types,
+                "after": link.work_types if labels == set(link.work_types) else sorted(labels),
+                "before_at": link.updated_at.isoformat(),
+                "version": _participation_version(link),
+            }
+        )
     return {"observations": moves, "participations": tags, "renamed_ids": renamed_ids}
 
 
@@ -154,6 +152,18 @@ def plan_links(facts, replacements, *, lock=False):
 def apply_links(plan, *, rollback=False):
     """Caller holds the project lock. Persist the returned plan for reverse-order rollback."""
     old, new = ("after", "before") if rollback else ("before", "after")
+    if rollback and len(plan["renamed_ids"]) > len(plan["participations"]):
+        # Older journals omitted unchanged links. Never restore an alias against
+        # an existing participation whose state the journal cannot verify.
+        scopes = (
+            ProjectOutputFact.objects.filter(pk__in=plan["renamed_ids"])
+            .values("project_id", "logical_source_id", "person_id", "external_subject_id")
+            .distinct()
+        )
+        recorded = [tag["pk"] for tag in plan["participations"]]
+        for scope in scopes:
+            if ProjectOutputParticipation.objects.filter(**scope).exclude(pk__in=recorded).exists():
+                raise LinkConflict("项目参与记录缺少回退快照")
     observed = _observations(plan["observations"], lock=True)
     for move in plan["observations"]:
         row = observed.get(move[old])
@@ -172,6 +182,9 @@ def apply_links(plan, *, rollback=False):
             or _participation_version(link) != tag["version"]
         ):
             raise LinkConflict("项目参与记录已变化")
+        if tag["before"] == tag["after"]:
+            tag["after_at"] = tag["before_at"]
+            continue
         if rollback:
             # A skipped rollback on another day can still need the full label.
             removed = set(tag["after"]) - set(tag["before"])

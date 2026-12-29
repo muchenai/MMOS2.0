@@ -116,6 +116,42 @@ def test_skipped_middle_day_retains_full_label_on_reverse(sync_fixture, monkeypa
     }
 
 
+@pytest.mark.parametrize("legacy_journal", [False, True])
+def test_skipped_last_day_cannot_restore_alias_without_its_label(
+    sync_fixture, monkeypatch, legacy_journal
+):
+    f = sync_fixture
+    first, middle, last = historical_rows(
+        f, monkeypatch, *(f.row(工作类型="助理", 日期=f"2026-10-{day}") for day in (10, 11, 12))
+    )
+    result = correct_batch(f)
+    if legacy_journal:
+        # Former journals didn't record links whose labels were already present.
+        entry = models.OutputWorkTypeCorrection.objects.get(changes__0__id=middle.pk)
+        entry.links["participations"] = []
+        entry.save(update_fields=["links"])
+    models.ProjectOutputFact.objects.filter(pk=last.pk).update(attendance_hours=7)
+
+    restored = services.correct_output_work_types(f.actor, f.project.pk, rollback=result["batch"])
+    assert not restored["restored"]
+    assert {tuple(r["ids"]) for r in restored["conflicts"]} == {
+        (first.pk,),
+        (middle.pk,),
+        (last.pk,),
+    }
+    assert models.ProjectOutputParticipation.objects.get().work_types == ["项目助理"]
+    facts = list(models.ProjectOutputFact.objects.order_by("work_date"))
+    assert [(r.work_type, r.attendance_hours) for r in facts] == [
+        ("项目助理", 8),
+        ("项目助理", 8),
+        ("项目助理", 7),
+    ]
+    current = models.PersonnelOutputObservation.objects.filter(current=True)
+    assert set(current.values_list("source_key", flat=True)) == {
+        _observation_source_key(row) for row in facts
+    }
+
+
 def test_stale_tags_abort_observation_rollback(sync_fixture, monkeypatch):
     f = sync_fixture
     (fact,) = historical_rows(f, monkeypatch, f.row(工作类型="助理"))
