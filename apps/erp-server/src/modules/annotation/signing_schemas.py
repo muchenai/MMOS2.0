@@ -49,6 +49,7 @@ class ProjectSigningHistoryOut(Schema):
 
 class ProjectSigningOut(ProjectSigningSnapshot):
     project_id: int
+    evidence_restricted: bool
     updated_by_name: str
     updated_at: datetime | None
     can_manage: bool

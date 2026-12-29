@@ -324,7 +324,7 @@ it("opens only member-scoped progress, signing and PM-month attendance", async (
     if (path.endsWith("/children")) return ok({ count: 0, items: [] });
     if (path.endsWith("/member-progress/{section}")) return ok({ count: 1, items: [{ id: 1, label: "招聘 #1", status: "PENDING_REVIEW", updated_at: "2026-12-28T00:00:00Z" }] });
     if (path.endsWith("/member-attendance")) return ok({ count: 1, total_days: "18", missing_count: 0, items: [{ id: 2, name: "成员甲", attendance_days: "18", role: "ANNOTATOR", effective_at: "2026-12-01T00:00:00Z" }] });
-    if (path.endsWith("/signing")) return ok({ ...signing, project_id: 25, history: [] });
+    if (path.endsWith("/signing")) return ok({ ...signing, project_id: 25, evidence_restricted: true, history: [] });
     return ok(current);
   });
   render(detail({ ...caps, operations: { "annotation.view_project": true, "hr.view_recruitment_requests": true } }));

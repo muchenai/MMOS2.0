@@ -282,6 +282,44 @@ def test_background_repair_starts_from_saved_links_without_resubmission():
     assert services.recover_project_flow_events() == 0
 
 
+def test_recovery_rechecks_completed_startup_waiting_only_for_old_management_gate():
+    from modules.annotation import services
+    from modules.annotation.models import ProjectOutputConfiguration
+    from modules.annotation.models.project_flow import ProjectFlowEvent, ProjectWorkItem
+
+    user, _, project = waiting_project()
+    task = ProjectWorkItem.objects.create(
+        project=project,
+        kind="STARTUP_MANAGEMENT",
+        source_key=f"startup:{project.pk}:MANAGEMENT",
+        assignee_id=project.pm_id,
+        title="提交项目管理表链接",
+    )
+    # The old management-link gate completed the check without starting the project.
+    with patch(
+        "modules.annotation.use_cases.project_startup._missing", return_value=["MANAGEMENT"]
+    ):
+        assert submit(user, project, "OUTPUT")["project_status"] == "WAITING_START"
+    event = ProjectFlowEvent.objects.get(source_key=f"startup:{project.pk}")
+    assert event.status == "COMPLETE"
+    config = ProjectOutputConfiguration.objects.get(project=project)
+    ProjectOutputConfiguration.objects.filter(pk=config.pk).update(validated_at=None)
+    assert services.recover_project_flow_events() == 0
+    ProjectOutputConfiguration.objects.filter(pk=config.pk).update(validated_at=config.validated_at)
+    assert services.recover_project_flow_events() == 1
+    assert services.recover_project_flow_events() == 0
+    project.refresh_from_db()
+    task.refresh_from_db()
+    assert project.status == "OPERATING"
+    assert task.status == "OPEN" and task.title == "补齐项目管理表"
+    assert (
+        ProjectStatusHistory.objects.filter(
+            project=project, from_status="WAITING_START", to_status="OPERATING"
+        ).count()
+        == 1
+    )
+
+
 def test_startup_and_business_work_are_available_through_session_api():
     from django.test import Client
 

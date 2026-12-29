@@ -6,7 +6,7 @@ import json
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
@@ -19,11 +19,20 @@ from modules.iam.services import (
 )
 
 from ..models import Project, ProjectQuote
-from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectStartupLink
+from ..models.project_flow import (
+    ProjectFlowCommand,
+    ProjectFlowEvent,
+    ProjectStartupLink,
+    ProjectWorkItem,
+)
 from ..startup_schemas import StartupLinkInput
 from .access import check_version, project_for_actor
 from .member_permissions import member_allows
-from .output_binding import effective_output, output_link_projection
+from .output_binding import (
+    effective_output,
+    output_link_projection,
+    validated_output_configurations,
+)
 from .project_attendance_evidence import latest_project_attendance_url
 from .project_read_authorization import ProjectReadAuthorization
 from .project_work_items import (
@@ -33,7 +42,7 @@ from .project_work_items import (
     sync_management_work,
     valid_management_url,
 )
-from .quotation_timing import DEFERRED, effective_quote
+from .quotation_timing import DEFERRED, effective_quote, effective_quotes
 
 
 def _management_permission(actor, project, *, authorization=None):
@@ -180,13 +189,17 @@ def mark_project_waiting_start(actor, project, quote, reason):
 
 
 @transaction.atomic
-def evaluate_project_startup(project_id):
+def evaluate_project_startup(project_id, *, completed_wait=False):
     from .delivery import _transition
 
     project = Project.objects.select_for_update().select_related("customer").get(pk=project_id)
     if project.flow_revision != 7:
         return False
     event = ProjectFlowEvent.objects.filter(source_key=f"startup:{project.pk}").first()
+    if completed_wait and (
+        project.status != "WAITING_START" or event is None or event.status != "COMPLETE"
+    ):
+        return False
     quote = (
         ProjectQuote.objects.filter(project=project, status="SUCCEEDED", is_legacy=False)
         .order_by("-round")
@@ -238,9 +251,9 @@ def evaluate_project_startup(project_id):
     return started
 
 
-def _advance(project_id):
+def _advance(project_id, *, completed_wait=False):
     try:
-        evaluate_project_startup(project_id)
+        evaluate_project_startup(project_id, completed_wait=completed_wait)
     except Exception:
         # No exception payload: a dependency failure can include credentials or URLs.
         ProjectFlowEvent.objects.filter(source_key=f"startup:{project_id}").update(
@@ -267,18 +280,37 @@ def recover_project_flow_events():
     from django.conf import settings
 
     max_attempts = getattr(settings, "PROJECT_FLOW_RETRY_ATTEMPTS", 3)
+    # Older workers completed the evaluation while leaving a management-link task
+    # open. Only revisit those waits once the remaining prerequisites are satisfied.
+    management_waits = ProjectWorkItem.objects.filter(
+        Q(project__quotation_timing=DEFERRED)
+        | Q(project_id__in=effective_quotes().values("project_id")),
+        kind="STARTUP_MANAGEMENT",
+        status="OPEN",
+        project__is_legacy=False,
+        project__flow_revision=7,
+        project__status="WAITING_START",
+        project__first_started_at__isnull=True,
+        project__pm_id__isnull=False,
+        project_id__in=validated_output_configurations().values("project_id"),
+    )
     events = list(
         ProjectFlowEvent.objects.filter(
+            Q(status__in=["PENDING", "FAILED"])
+            | Q(
+                kind="STARTUP",
+                status="COMPLETE",
+                project_id__in=management_waits.values("project_id"),
+            ),
             kind__in=["STARTUP", "TRIAL_REVIEW"],
-            status__in=["PENDING", "FAILED"],
             attempts__lt=max_attempts,
         )
         .order_by("id")
-        .values("project_id", "kind", "payload")[:100]
+        .values("project_id", "kind", "payload", "status")[:100]
     )
     for event in events:
         if event["kind"] == "STARTUP":
-            _advance(event["project_id"])
+            _advance(event["project_id"], completed_wait=event["status"] == "COMPLETE")
         else:
             from .trial_revision7 import advance_trial_review
 
