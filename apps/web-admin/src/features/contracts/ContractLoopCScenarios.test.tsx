@@ -332,7 +332,7 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     // Open Person A and type mobile & ID
     fireEvent.click(reviewButtons[0]!);
     const drawerA = await screen.findByRole('dialog');
-    fireEvent.change(within(drawerA).getByPlaceholderText('输入新手机号或留空沿用已留存号码'), {
+    fireEvent.change(await within(drawerA).findByPlaceholderText('输入新手机号或留空沿用已留存号码'), {
       target: { value: '13800001111' },
     });
     fireEvent.change(within(drawerA).getByPlaceholderText('输入新身份证号或留空沿用已留存证件号'), {
@@ -345,7 +345,7 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
 
     fireEvent.click(reviewButtons[1]!);
     const drawerB = await screen.findByRole('dialog');
-    expect(within(drawerB).getByPlaceholderText('输入新手机号或留空沿用已留存号码')).toHaveValue('');
+    expect(await within(drawerB).findByPlaceholderText('输入新手机号或留空沿用已留存号码')).toHaveValue('');
     expect(within(drawerB).getByPlaceholderText('输入新身份证号或留空沿用已留存证件号')).toHaveValue('');
 
     // Switch to REJECT -> submit ONLY decision & review_note (no identity/company/salary keys)
