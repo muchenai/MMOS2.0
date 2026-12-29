@@ -6,6 +6,7 @@ import { Alert, Button, DatePicker, Input, Pagination, Space, Tag, Tooltip } fro
 import dayjs from 'dayjs';
 import { FilterPanel, PageState, ScrollableListPage } from '@mmos/ui';
 import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
+import { formatFixedTwoDecimals } from '../../shared/presentation/formatAmount';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
@@ -214,7 +215,7 @@ function CostList({ caps, fields, onBack }: { caps: NonNullable<Capabilities['po
       { title: '岗位名称', dataIndex: 'position_name', width: 240, render: name => <span className="cost-position-name">{name}</span> },
       { title: '适用月份', dataIndex: 'effective_month', render: (value, row) => <>{value} {row.is_carried && <Tag>沿用</Tag>}</> },
       { title: '日成本(元/人天)', dataIndex: 'daily_cost', align: 'right', render: value => <span className="cost-number">{value ?? '待补齐'}</span> },
-      { title: '小时成本(元/小时)', align: 'right', render: (_, row) => !canReadField(row.field_access, 'hourly_cost') ? '无权限' : row.hourly_cost === null ? '缺失' : <Tooltip title={`精确小时成本：${row.hourly_cost}`}><span className="cost-number">{row.hourly_cost_display}</span></Tooltip> },
+      { title: '小时成本(元/小时)', align: 'right', render: (_, row) => !canReadField(row.field_access, 'hourly_cost') ? '无权限' : row.hourly_cost === null ? '缺失' : <Tooltip title={`精确小时成本：${row.hourly_cost}`}><span className="cost-number">{formatFixedTwoDecimals(row.hourly_cost_display ?? row.hourly_cost)}</span></Tooltip> },
       { title: '操作', render: (_, row) => <>{row.position_id && <Button type="link" onClick={() => { setListState(prev => ({ ...prev, position: row.position_id!, positionName: row.position_name ?? undefined, tab: 'changes', offset: 0 })); pollCount.current = 0; }}>查看变更记录</Button>}{caps.delete_position_costs && deletionCommand(row, effectiveMonth) && <Button type="link" onClick={() => setDeletion(deletionCommand(row, effectiveMonth))}>删除</Button>}</> },
     ]} />)}
   </ScrollableListPage>

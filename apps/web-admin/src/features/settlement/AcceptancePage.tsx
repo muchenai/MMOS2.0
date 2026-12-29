@@ -19,6 +19,7 @@ import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumOptions } from "../../shared/presentation/enumPresentation";
+import { formatAmount } from "../../shared/presentation/formatAmount";
 import { AcceptanceDetailPage } from "./AcceptanceDetailPage";
 import { AcceptanceTaxCorrection } from "./AcceptanceTax";
 import { handoffFailureMessage } from "./handoffMessage";
@@ -32,16 +33,16 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
   const [selectedId, setSelectedId] = useState<number>();
   const selected = items.find((row) => row.acceptance_id === selectedId);
   if (selectedId !== undefined && !selected) setSelectedId(undefined);
-  return <><Table<Acceptance> sticky={!projectScoped} tableLayout="fixed" onRow={(row) => clickableRow(() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id))} rowKey="acceptance_id" dataSource={items} pagination={false} scroll={{ x: projectScoped ? 1313 : 1553 }} columns={[
+  return <><Table<Acceptance> sticky={!projectScoped} tableLayout="fixed" onRow={(row) => clickableRow(() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id))} rowKey="acceptance_id" dataSource={items} pagination={false} scroll={{ x: projectScoped ? 1357 : 1597 }} columns={[
     ...(!projectScoped ? [{ title: "项目", fixed: "left" as const, width: 240, render: (_: unknown, row: Acceptance) => <ProjectNameCell name={row.project_name} subtitle={row.project_code} icon={<FileTextOutlined />} onClick={() => onSelect ? onSelect(row.acceptance_id) : navigate(`/projects/${row.project_id}`)} /> }] : []),
-    { title: "验收编号 / 批次", width: 185, ellipsis: true, render: (_, row) => row.workflow_version === 2 ? `${row.acceptance_no || "提交后生成"} · 第 ${row.sequence} 批` : `第 ${row.sequence} 批 · 第 ${row.submission_number} 次提交` },
+    { title: "验收编号 / 批次", width: 180, ellipsis: true, render: (_, row) => row.workflow_version === 2 ? `${row.acceptance_no || "提交后生成"} · 第 ${row.sequence} 批` : `第 ${row.sequence} 批 · 第 ${row.submission_number} 次提交` },
     { title: "名称", width: 150, ellipsis: true, dataIndex: "title" },
     { title: "类型", width: 88, render: (_, row) => row.is_final ? "最终验收" : "阶段验收" },
-    { title: "周期", width: 195, render: (_, row) => row.workflow_version === 2 ? acceptancePeriod(row.period_start, row.period_end) : "历史流程" },
-    { title: "申报金额（元）", width: 135, dataIndex: "amount" }, { title: "验收状态", width: 115, render: (_, row) => <EnumTag domain="acceptance" value={row.status} label={row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : undefined} /> },
+    { title: "周期", width: 190, render: (_, row) => row.workflow_version === 2 ? acceptancePeriod(row.period_start, row.period_end) : "历史流程" },
+    { title: "申报金额（元）", width: 140, dataIndex: "amount", align: "right", render: (value: string | null | undefined) => <span style={{ whiteSpace: "nowrap" }}>{formatAmount(value)}</span> }, { title: "验收状态", width: 115, render: (_, row) => <EnumTag domain="acceptance" value={row.status} label={row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : undefined} /> },
     { title: "项目状态", width: 110, dataIndex: "project_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
-    { title: "开票结果", width: 115, render: (_, row) => row.workflow_version === 2 ? invoiceLabels[row.invoice_status] ?? row.invoice_status ?? "—" : "历史流程" },
-    { title: "操作", fixed: "right", width: 220, render: (_, row) => <Space orientation="vertical" size={4} align="start" className="acceptance-row-actions"><Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={onChanged} onDenied={onDenied} /> : <Tag>历史V1验收（只读）</Tag>}</Space> },
+    { title: "开票结果", width: 144, render: (_, row) => <span style={{ whiteSpace: "nowrap" }}>{row.workflow_version === 2 ? invoiceLabels[row.invoice_status] ?? row.invoice_status ?? "—" : "历史流程"}</span> },
+    { title: "操作", fixed: "right", width: 240, render: (_, row) => <Space wrap size={[12, 4]} className="acceptance-row-actions"><Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions variant="link" navigate={navigate} batch={row} onChanged={onChanged} onDenied={onDenied} /> : <Tag>历史V1验收（只读）</Tag>}</Space> },
   ]} />
     <Modal
       title={selected ? `第 ${selected.sequence} 批 · ${selected.title}` : "验收详情"}

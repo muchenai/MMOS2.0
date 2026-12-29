@@ -1,0 +1,10 @@
+.recruitment-list-table .ant-table-tbody > tr > td.ant-table-cell {
+  vertical-align: middle;
+}
+
+.recruitment-list-table .ant-table-tbody .ant-btn-link {
+  height: auto;
+  padding: 0;
+  border: 0;
+  line-height: inherit;
+}

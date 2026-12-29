@@ -290,3 +290,65 @@ it("aligns draft 查看详情 button flush left with 编辑批次 and 提交验�
   expect(screen.getByRole("button", { name: "编辑批次" })).toBeVisible();
   expect(screen.getByRole("button", { name: "提交验收" })).toBeVisible();
 });
+
+it("formats declared amounts with thousand separators, prevents invoice status wrapping, and unifies action link styling (UI-C06)", () => {
+  const rows: Acceptance[] = [
+    {
+      ...batch,
+      acceptance_id: 21,
+      workflow_version: 2,
+      amount: "8000.00",
+      status: "DRAFT",
+      invoice_status: "NOT_APPLICABLE",
+      can_edit: true,
+      can_submit: true,
+      can_withdraw: false,
+    },
+    {
+      ...batch,
+      acceptance_id: 22,
+      workflow_version: 2,
+      amount: "17280.00",
+      status: "SUBMITTED",
+      invoice_status: "PENDING",
+      can_edit: false,
+      can_submit: false,
+      can_withdraw: true,
+    },
+  ];
+  const { container } = render(
+    <AppProviders>
+      <AcceptanceTable
+        items={rows}
+        navigate={vi.fn()}
+        onSelect={vi.fn()}
+        onChanged={vi.fn()}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
+  expect(screen.getByText("8,000.00")).toBeVisible();
+  expect(screen.getByText("17,280.00")).toBeVisible();
+  expect(screen.queryByText("8000.00")).not.toBeInTheDocument();
+  expect(screen.queryByText("17280.00")).not.toBeInTheDocument();
+
+  const invoiceStatus = screen.getByText("未产生开票申请");
+  expect(invoiceStatus).toHaveStyle({ whiteSpace: "nowrap" });
+  const cols = Array.from(container.querySelectorAll("colgroup col"));
+  expect(cols.some(col => (col as HTMLElement).style.width === "144px")).toBe(true);
+
+  const actionContainers = container.querySelectorAll(".acceptance-row-actions");
+  expect(actionContainers).toHaveLength(2);
+  for (const box of actionContainers) {
+    expect(box).not.toHaveClass("ant-space-vertical");
+  }
+  for (const button of [
+    ...screen.getAllByRole("button", { name: "查看详情" }),
+    screen.getByRole("button", { name: "编辑批次" }),
+    screen.getByRole("button", { name: "提交验收" }),
+    screen.getByRole("button", { name: "撤回验收" }),
+  ]) {
+    expect(button).toHaveClass("ant-btn-link");
+    expect(button).toHaveStyle({ paddingInline: "0px" });
+  }
+});
