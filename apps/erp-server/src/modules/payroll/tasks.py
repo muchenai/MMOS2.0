@@ -78,3 +78,11 @@ def render_tax_filing(self, job_id):
 
     if services.tax_filings.render_job(job_id):
         raise self.retry(countdown=10 * (self.request.retries + 1))
+
+
+@shared_task(autoretry_for=(OperationalError,), retry_backoff=True, max_retries=2)
+def sweep_expired_special_cost_plans():
+    """F06 每日 00:10 (Asia/Shanghai) 巡检已到期特殊成本方案，回退常规标准或转职能取消。"""
+    from . import services
+
+    return services.sweep_expired_special_cost_plans()

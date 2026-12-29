@@ -376,6 +376,15 @@ SCOPE_LABELS: dict[str, str] = {
     "audit:operations:read": "查询业务操作与委托记录",
     "audit:operations:export": "导出脱敏业务操作记录",
     "audit:security-events:read": "查询安全审计事件日志",
+    "payroll:cost-grade-center:read": (
+        "读取成本等级标准、画像、岗位映射、重评批次、个人时间轴与重算状态"
+    ),
+    "payroll:cost-grade-center:sensitive:read": (
+        "读取含薪资依据的成本等级试算明细与专员岗 M≠0 复核台账（敏感只读）"
+    ),
+    "payroll:cost-grade-center:write": "维护成本等级标准画像、校验岗位映射草案并发起改版试算预览",
+    "payroll:cost-grade-center:publish": "高风险确认发布成本等级改版并批量重评全员标签",
+    "payroll:cost-grade-center:retry": "重试失败的成本级别项目异步重算任务",
 }
 
 

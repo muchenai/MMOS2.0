@@ -77,6 +77,7 @@ RESTRICTED_READ_SCOPES = frozenset(
         "payroll:subsidies:read",
         "payroll:commissions:read",
         "payroll:social-security:read",
+        "payroll:cost-grade-center:sensitive:read",
     }
 )
 

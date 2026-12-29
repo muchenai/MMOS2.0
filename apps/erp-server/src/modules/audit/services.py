@@ -493,6 +493,10 @@ BUSINESS_FIELDS = {
         "delivery_line",
         "version",
         "source",
+        "status",
+        "reason",
+        "special_daily_rate",
+        "functional_override",
         "source_label",
         "source_record_id",
         "affected_project_ids",
@@ -1338,6 +1342,8 @@ def record_business_operation(
         ("trial.cost_transferred", "project_trial"),
         ("trial.cost_reversed", "project_trial"),
         ("person.monthly_cost_label_imported", "person_monthly_cost_label"),
+        ("person.monthly_cost_label_auto_updated", "person_monthly_cost_label"),
+        ("payroll_special_cost_plan.expired_reverted", "payroll_special_cost_plan"),
         ("training_checkout.submitted", "training_checkout"),
         ("training_checkout.updated", "training_checkout"),
         ("training_checkout.matched", "training_checkout"),
@@ -2159,6 +2165,8 @@ BUSINESS_FIELDS["payroll_special_cost_plan"] = {
     "label",
     "effective_from",
     "effective_to",
+    "effective_month",
+    "after_status",
     "is_active",
     "version",
 }
@@ -2373,6 +2381,44 @@ BUSINESS_ACTIONS.update(
     }
 )
 BUSINESS_FIELDS["business_audit"] = {"count", "source"}
+BUSINESS_FIELDS["monthly_cost_label_rate"].add("recalculation_id")
+BUSINESS_FIELDS["cost_grade_standard"] = {
+    "month",
+    "label",
+    "display_name",
+    "salary_lower",
+    "salary_upper",
+    "median_value",
+    "median_unit",
+    "positioning",
+    "persona_length",
+    "version",
+}
+BUSINESS_FIELDS["cost_grade_reevaluation_batch"] = {
+    "audit_log_id",
+    "batch_id",
+    "target_month",
+    "mode",
+    "status",
+    "preview_digest",
+    "total_evaluated",
+    "upgraded_count",
+    "downgraded_count",
+    "added_count",
+    "cancelled_count",
+    "special_preserved_count",
+    "recalculation_ids",
+}
+BUSINESS_FIELDS["cost_grade_recalculation"] = {"change_id", "generation", "status"}
+BUSINESS_ACTIONS.update(
+    {
+        "person.monthly_cost_label_auto_updated",
+        "payroll_special_cost_plan.expired_reverted",
+        "payroll.cost_grade_standard_updated",
+        "payroll.cost_grade_reevaluation_published",
+        "payroll.cost_grade_recalculation_retried",
+    }
+)
 
 
 def record_rejected_request(request, status):

@@ -294,7 +294,12 @@ MENU_PAGES = (
         "position_costs",
         ("财务", "岗位成本"),
         "/position-costs",
-        entry=((FIN, "payroll.view_position_costs"), (FIN, "payroll.view_current_position_costs")),
+        entry=(
+            (FIN, "payroll.view_position_costs"),
+            (FIN, "payroll.view_current_position_costs"),
+            ("payroll.view_cost_grade_standards",),
+            ("payroll.view_cost_grade_mappings",),
+        ),
     ),
     MenuPage(
         "payroll_entities",
@@ -484,6 +489,7 @@ OBJECT_PLACEMENTS = {
     "personnel_schedule": Placement("project_people", also=("intern_pool",)),
     "position": Placement("organization", "职位"),
     "position_cost": Placement("position_costs"),
+    "cost_grade_config": Placement("position_costs", "成本级别与岗位映射配置"),
     "payroll_entity": Placement("payroll_entities"),
     "salary_profile": Placement("payroll_profiles", also=("people",)),
     "payroll_bank_card": Placement("payroll_profiles", "发薪卡变更", ("people",)),

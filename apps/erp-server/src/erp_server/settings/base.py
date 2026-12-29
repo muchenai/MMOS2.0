@@ -330,6 +330,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "payroll.coverage.daily",
         "schedule": crontab(hour=9, minute=10),
     },
+    "payroll-sweep-expired-special-cost-plans": {
+        "task": "modules.payroll.tasks.sweep_expired_special_cost_plans",
+        "schedule": crontab(hour=0, minute=10),
+    },
     "payroll-close-preflight": {
         "task": "modules.payroll.tasks.scan_close_preflight",
         "schedule": crontab(minute=20),
