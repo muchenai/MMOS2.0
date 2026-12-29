@@ -2690,3 +2690,134 @@ def test_c31_10_fadada_create_payload_declares_doc_fields_and_actor_refs(loop_b_
     assert doc_ids_1p == {"person_sign_1", "person_date_1", "corp_seal_1", "corp_date_1"}
     corp_1p = next(a for a in payload_1p["actors"] if a["actor"]["actorType"] == "corp")
     assert all(ref["fieldId"] != "corp_seal_cross_page_1" for ref in corp_1p["signFields"])
+
+
+@pytest.mark.django_db
+def test_onboarding_preflight_hr_preparation_and_candidate_fallback_when_person_none(loop_b_env):
+    """When PendingOnboarding.person is None, preflight falls back to hr_preparation
+    (department/position/employment_type + department.company_id), employee_no, and
+    Candidate / submitted OnboardingMaterialIntake name while preserving TC-10 activation gate.
+    """
+    from uuid import uuid4
+
+    from modules.hr.models import OnboardingMaterialIntake, OnboardingMaterialReceipt
+    from modules.hr.use_cases.contract_batch_dispatch import preflight_contract_batch
+    from modules.organization.models import WorkLocation
+
+    company = loop_b_env["company"]
+    dept = loop_b_env["dept"]
+    pos = loop_b_env["pos"]
+    hr_user = loop_b_env["hr_user"]
+    work_loc = WorkLocation.objects.create(
+        code="WL-PREP-FB",
+        name="重庆-汉国中心",
+        status=WorkLocation.Status.IN_USE,
+        validity_mode=WorkLocation.Mode.ALWAYS_ENABLED,
+        creation_key=uuid4(),
+        created_by=hr_user,
+    )
+
+    cand = Candidate.objects.create(
+        source_key="cand-prep-fallback-1",
+        status="ACTIVE",
+        details={
+            "name": "预检候选人甲",
+            "local_training": {"schedule": {"day_one": "2026-12-15"}},
+        },
+    )
+    OfferCompensationSnapshot.objects.create(
+        recruitment_number="RN-PREP-FB-1",
+        approval_status="通过",
+        inferred_pay_unit="MONTHLY",
+        regular_p=Decimal("8000"),
+        regular_a=Decimal("500"),
+        regular_m=Decimal("0"),
+        regular_base_salary=Decimal("8500"),
+        probation_p=Decimal("6800"),
+        probation_a=Decimal("0"),
+        probation_m=Decimal("0"),
+        probation_base_salary=Decimal("6800"),
+    )
+    onb = PendingOnboarding.objects.create(
+        status="ACTIVE",
+        person=None,
+        work_location=work_loc,
+        details={
+            "local_training_candidate_id": cand.pk,
+            "recruitment_number": "RN-PREP-FB-1",
+            "employee_no": "MCE-PREP-001",
+            "hr_preparation": {
+                "department_id": dept.pk,
+                "position_id": pos.pk,
+                "employment_type": "FULL_TIME",
+                "hiring_intent": "CONFIRMED",
+            },
+        },
+    )
+    receipt = OnboardingMaterialReceipt.objects.create(
+        source_submission_key="sub-prep-fb-1",
+        recruitment_number="RN-PREP-FB-1",
+        candidate=cand,
+        onboarding=onb,
+        match_status=OnboardingMaterialReceipt.MatchStatus.MATCHED,
+    )
+    OnboardingMaterialIntake.objects.create(
+        candidate=cand,
+        recruitment_number="RN-PREP-FB-1",
+        token_digest="tok-prep-fb-1",
+        issued_by=hr_user,
+        receipt=receipt,
+        materials={
+            "name": "入职资料姓名备选",
+            "phone": "13800138099",
+            "identity_number": "50010119980101001X",
+            "address": "重庆市渝北区示例街道 88 号",
+        },
+        submitted_at=timezone.now(),
+    )
+
+    preflight = preflight_contract_batch(
+        hr_user,
+        {
+            "entry_source": ContractDispatchBatch.EntrySource.ONBOARDING_LIST,
+            "selection_mode": ContractDispatchBatch.SelectionMode.RULE_MATCHED,
+            "items": [{"onboarding_id": onb.pk}],
+        },
+    )
+    assert preflight["total_count"] == 1
+    row = preflight["items"][0]
+    assert row["person_name"] == "预检候选人甲"
+    assert row["employee_no"] == "MCE-PREP-001"
+    assert row["company_id"] == company.pk
+    assert row["company_name"] == company.organization_name
+    assert row["department_name"] == dept.organization_name
+    assert row["position_name"] == pos.position_name
+    assert row["employment_type"] == "FULL_TIME"
+    assert row["system_fields"]["员工姓名"] == "预检候选人甲"
+    assert row["system_fields"]["员工编号"] == "MCE-PREP-001"
+    assert row["system_fields"]["公司名称"] == company.organization_name
+    assert row["system_fields"]["所属部门"] == dept.organization_name
+    assert row["system_fields"]["岗位名称"] == pos.position_name
+    # TC-10 activation gate MUST still block, and NONE of the 5 resolved fields may be missing
+    assert row["blocked"] is True
+    assert row["blockers"] == [
+        "入职账号尚未激活，请等待员工完成飞书/系统账号激活后再发放入职首签合同"
+    ]
+    for field_name in ("公司名称", "员工姓名", "员工编号", "岗位名称", "所属部门"):
+        assert field_name not in row["missing_fields"]
+
+    # When both onboarding.details["name"] and Candidate.details["name"] are blank,
+    # person_name falls back to submitted OnboardingMaterialIntake.materials["name"].
+    cand.details = {"local_training": {"schedule": {"day_one": "2026-12-15"}}}
+    cand.save(update_fields=["details"])
+    preflight_intake = preflight_contract_batch(
+        hr_user,
+        {
+            "entry_source": ContractDispatchBatch.EntrySource.ONBOARDING_LIST,
+            "selection_mode": ContractDispatchBatch.SelectionMode.RULE_MATCHED,
+            "items": [{"onboarding_id": onb.pk}],
+        },
+    )
+    row_intake = preflight_intake["items"][0]
+    assert row_intake["person_name"] == "入职资料姓名备选"
+    assert row_intake["system_fields"]["员工姓名"] == "入职资料姓名备选"

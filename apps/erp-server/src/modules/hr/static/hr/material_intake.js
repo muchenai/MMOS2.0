@@ -21,12 +21,19 @@ if (materials) {
     const foreign = Boolean(identity.value) && identity.value !== "中国大陆居民";
     for (const name of ["entered_on", "leaves_on"]) {
       const field = materials.elements[name];
-      field.closest(".field").hidden = !foreign;
+      const wrapper = field.closest(".field");
+      wrapper.hidden = !foreign;
       field.required = foreign;
+      const mark = wrapper.querySelector(".required-mark");
+      if (mark) mark.hidden = !foreign;
     }
     const oldName = materials.elements.previous_name;
-    oldName.closest(".field").hidden = previous.value !== "1";
-    oldName.required = previous.value === "1";
+    const oldWrapper = oldName.closest(".field");
+    const needOldName = previous.value === "1";
+    oldWrapper.hidden = !needOldName;
+    oldName.required = needOldName;
+    const oldMark = oldWrapper.querySelector(".required-mark");
+    if (oldMark) oldMark.hidden = !needOldName;
   }
   identity.addEventListener("change", updateFields);
   previous.addEventListener("change", updateFields);
@@ -105,6 +112,47 @@ if (materials) {
     return file;
   }
 
+  for (const fieldName of ["identity_file", "education_file", "bank_file"]) {
+    const input = materials.elements[fieldName];
+    if (!input || input.type !== "file") continue;
+    const control = input.closest(".file-upload-control");
+    if (!control) continue;
+    const triggerBtn = control.querySelector("[data-file-trigger]");
+    const nameDisplay = control.querySelector("[data-file-name]");
+    const clearBtn = control.querySelector("[data-file-clear]");
+
+    function syncFileDisplay() {
+      const chosen = input.files?.[0];
+      if (chosen) {
+        if (nameDisplay) {
+          nameDisplay.textContent = chosen.name + "（" + formatFileSize(chosen.size) + "）";
+          nameDisplay.classList.add("has-file");
+        }
+        if (triggerBtn) triggerBtn.textContent = "重新选择";
+        if (clearBtn) clearBtn.hidden = false;
+      } else {
+        if (nameDisplay) {
+          nameDisplay.textContent = "未选择文件";
+          nameDisplay.classList.remove("has-file");
+        }
+        if (triggerBtn) triggerBtn.textContent = "选择文件";
+        if (clearBtn) clearBtn.hidden = true;
+      }
+    }
+
+    if (triggerBtn) {
+      triggerBtn.addEventListener("click", () => input.click());
+    }
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        input.value = "";
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+    input.addEventListener("change", syncFileDisplay);
+    syncFileDisplay();
+  }
+
   for (const fieldName of ["identity_file", "education_file"]) {
     const input = materials.elements[fieldName];
     if (!input || input.type !== "file") continue;
@@ -132,7 +180,9 @@ if (materials) {
     err.hidden = true;
 
     box.append(zone, status, err);
-    const anchor = input.parentElement?.tagName === "LABEL" ? input.parentElement : input;
+    const anchor =
+      input.closest(".file-upload-control") ||
+      (input.parentElement?.tagName === "LABEL" ? input.parentElement : input);
     anchor.insertAdjacentElement("afterend", box);
 
     zone.addEventListener("click", () => zone.focus());
@@ -202,7 +252,10 @@ if (materials) {
     feedback.replaceChildren();
     const list = document.createElement("ul");
     for (const [name, errors] of Object.entries(fields)) {
-      const label = materials.elements[name]?.labels?.[0]?.textContent?.trim();
+      const labelEl = materials.elements[name]?.labels?.[0];
+      const label =
+        labelEl?.querySelector(".field-label-text")?.textContent?.trim() ||
+        labelEl?.textContent?.replace(/^\*\s*/, "").trim();
       for (const error of errors) {
         const line = document.createElement("li");
         line.textContent = label ? label + " " + error.message : error.message;

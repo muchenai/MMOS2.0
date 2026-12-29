@@ -127,10 +127,15 @@ it('shows 请选择 validation messages for select fields when creating a positi
     ] : [],
   )));
   render(<AppProviders><FoundationEditor {...callbacks} kind="position" canSetStatus={false} /></AppProviders>);
-  fireEvent.click(await screen.findByRole('button', { name: /^保\s*存$/ }));
-  expect(await screen.findByText('请输入职位名称')).toBeInTheDocument();
-  expect(screen.getByText('请选择所属部门')).toBeInTheDocument();
-  expect(screen.getByText('请选择有效性模式')).toBeInTheDocument();
+  const saveBtn = await screen.findByRole('button', { name: /^保\s*存$/ });
+  const cancelBtn = screen.getByRole('button', { name: /^取\s*消$/ });
+  // REG-L05: 取消在左、保存在右
+  expect(cancelBtn.compareDocumentPosition(saveBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByPlaceholderText('请输入职位名称')).toBeInTheDocument();
+  fireEvent.click(saveBtn);
+  expect(await screen.findByText('请输入职位名称', { selector: '.ant-form-item-explain-error' })).toBeInTheDocument();
+  expect(screen.getByText('请选择所属部门', { selector: '.ant-form-item-explain-error' })).toBeInTheDocument();
+  expect(screen.getByText('请选择有效性模式', { selector: '.ant-form-item-explain-error' })).toBeInTheDocument();
   expect(screen.queryByText('请输入所属部门')).not.toBeInTheDocument();
   expect(screen.queryByText('请输入有效性模式')).not.toBeInTheDocument();
 });

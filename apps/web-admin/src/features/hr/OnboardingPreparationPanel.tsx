@@ -107,12 +107,10 @@ function PreparationForm({ onboardingId, current, busy, onSaved, onCancel, reloa
     <Space
       orientation="vertical"
       style={{
-        position: "sticky",
-        bottom: 0,
-        zIndex: 2,
         width: "100%",
-        background: "#fff",
-        padding: "10px 0 4px",
+        marginTop: 12,
+        paddingTop: 12,
+        paddingBottom: 8,
         borderTop: "1px solid #f0f0f0",
       }}
     >
