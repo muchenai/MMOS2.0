@@ -755,6 +755,45 @@ def test_historical_rename_rechecks_conflicts_at_write_and_partial_reimport(outp
     assert ProjectOutputFact.objects.get(pk=saved.pk).last_job_id == saved.last_job_id
 
 
+@pytest.mark.parametrize("kind", ["internal", "external"])
+@pytest.mark.parametrize("stale_preview", [False, True])
+def test_rejected_moves_keep_their_previous_dates_occupied(output_env, kind, stale_preview):
+    actor = output_env["admin"]
+
+    def plan(*rows):
+        records = [
+            _work_type_record(kind, key, "经理", 出勤工时=8, 日期=_ms(2026, 5, day))
+            for key, day in rows
+        ]
+        return build_historical_output_plan({f"{kind}_records": records})
+
+    def apply(batch, key):
+        return apply_historical_output_plan(batch, actor=actor, idempotency_key=key)["result"]
+
+    apply(plan(("a", 10), ("b", 11)), "initial")
+    if not stale_preview:
+        apply(plan(("c", 12)), "occupied")
+    # C blocks B, leaving B in A's way and A in D's way. E remains independent.
+    batch = plan(("d", 10), ("a", 11), ("b", 12), ("e", 13))
+    if stale_preview:
+        assert len(batch.facts) == 4
+        apply(plan(("c", 12)), "occupied")
+    else:
+        assert [row.source_record_key for row in batch.facts] == [f"{kind}:e"]
+    result = apply(batch, "move")
+    assert result["created_facts"] == 1 and result["updated_facts"] == 0
+    assert {r["record_id"] for r in batch.skipped_rows} == {"d", "a", "b"}
+    assert {r["record_id"] for r in result["work_type_conflicts"]} == {"a", "b", "c", "d"}
+    assert list(
+        ProjectOutputFact.objects.order_by("work_date").values_list(
+            "source_record_key", "work_date", "attendance_hours"
+        )
+    ) == [
+        (f"{kind}:{key}", date(2026, 5, day), 8)
+        for key, day in (("a", 10), ("b", 11), ("c", 12), ("e", 13))
+    ]
+
+
 def test_historical_conflicts_do_not_affect_unrelated_types_or_trial_counts(output_env):
     project = output_env["trial_project"]
     records = [
