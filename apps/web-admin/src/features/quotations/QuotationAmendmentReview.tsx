@@ -7,6 +7,7 @@ import { ApiError, type Schema } from "../projects/api";
 import { useMutation, useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { formatUnitPrice } from "../../shared/presentation/formatUnitPrice";
 import { safeLink } from "../projects/fieldDefinitions";
 import { refreshTodos } from "../todos/api";
 import { amendmentApi } from "./amendmentApi";
@@ -15,6 +16,7 @@ import { useClampPage } from "../../shared/navigation/usePersistedState";
 const amendmentStatus: Record<string, string> = { SUBMITTED: "待审核", APPLIED: "已生效", RETURNED: "已退回", WITHDRAWN: "已撤回" };
 const fields = [["pricing_method", "计价方式"], ["unit_price", "单价（CNY）"], ["project_plan", "项目计划"], ["theoretical_output", "理论产值"], ["profit_url", "利润测算链接"], ["profit_file_id", "利润附件"]] as const;
 function snapshotValue(key: string, value: unknown) {
+  if (key === "unit_price" && (typeof value === "string" || typeof value === "number")) return formatUnitPrice(value);
   if (key === "profit_url" && typeof value === "string" && safeLink(value)) return <a href={value} target="_blank" rel="noreferrer">查看测算表</a>;
   if (key === "profit_file_id" && typeof value === "number") return <FilePreviewLink fileId={value} label={`附件 #${value}`} />;
   return value == null || value === "" ? "—" : String(value);
