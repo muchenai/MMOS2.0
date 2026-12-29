@@ -210,10 +210,22 @@ def test_income_preview_binds_zero_member_of_related_group():
 
 
 def test_finance_registry_exports_all_seven_operations():
-    from modules.annotation.cli_finance import INPUTS
     from modules.assistant.services import command_specs
 
-    assert set(INPUTS).issubset(command_specs())
+    specs = command_specs()
+    for command in (
+        "settlement.invoice.reverse",
+        "settlement.invoice.register-receipt",
+        "settlement.income.create",
+        "settlement.income.allocate",
+    ):
+        assert specs[command].availability == "available"
+    for command in (
+        "settlement.invoice.create",
+        "settlement.group-invoice.create",
+        "settlement.group.complete-zero",
+    ):
+        assert specs[command].availability == "not_enabled"
 
 
 @pytest.mark.parametrize(

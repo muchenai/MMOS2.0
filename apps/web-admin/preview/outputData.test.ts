@@ -67,6 +67,7 @@ it('reconciles monthly output, person scopes, attendance and workspace for every
     );
     const key = records.items[0].person_key,
       person = read('projects/' + id + '/output-people/' + key + '/records') as Schemas['OutputFactPage'];
+    expect(person.items.length).toBeGreaterThan(0);
     expect(person.items.every((r) => r.person_key === key)).toBe(true);
     expect(metrics('all', '2025-11').output?.detail_count).toBe(0);
     store.dispatch(
