@@ -356,6 +356,12 @@ export const api = {
     result(erpApi.POST("/api/v1/organization/positions", { body })),
   updatePosition: (position_id: number, body: Schema["PositionUpdateInput"]) =>
     result(erpApi.PATCH("/api/v1/organization/positions/{position_id}", { params: { path: { position_id } }, body })),
+  companies: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/organization/companies", { signal })),
+  createCompany: (body: Schema["CompanyInput"]) =>
+    result(erpApi.POST("/api/v1/organization/companies", { body })),
+  updateCompany: (company_id: number, body: Schema["CompanyUpdateInput"]) =>
+    result(erpApi.PATCH("/api/v1/organization/companies/{company_id}", { params: { path: { company_id } }, body })),
   customers: (query: Query, signal: AbortSignal) =>
     financialResponse(result(
       erpApi.GET("/api/v1/annotation-projects/customers", {

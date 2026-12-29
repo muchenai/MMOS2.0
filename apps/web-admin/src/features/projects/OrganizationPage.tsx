@@ -1,5 +1,6 @@
 import { InitialDepartmentsDialog } from '../organization-foundation/InitialDepartmentsDialog';
 import { FoundationEditor, StructureDeleteDialog } from '../organization-foundation/FoundationEditor';
+import { CompanyPanel } from '../organization-foundation/CompanyPanel';
 import { WorkLocationsPage } from '../work-locations/WorkLocationsPage';
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Tree } from "antd";
@@ -17,7 +18,7 @@ type Department = Schema["OrganizationOut"];
 type Position = Schema["PositionOut"];
 type Category = "data" | "parent" | "status";
 type Editor = { kind: "department"; row?: Department; category: Category } | { kind: "position"; row?: Position; category: Category };
-type OrgTab = "departments" | "positions" | "locations";
+type OrgTab = "company" | "departments" | "positions" | "locations";
 type OrgFoundationState = {
   activeTab: OrgTab;
   departmentSearch: string;
@@ -48,7 +49,7 @@ function normalizeOrgState(raw: unknown, fallback: OrgFoundationState): OrgFound
   if (!raw || typeof raw !== "object") return fallback;
   const candidate = raw as Partial<OrgFoundationState>;
   const activeTab: OrgTab =
-    candidate.activeTab === "positions" || candidate.activeTab === "locations"
+    candidate.activeTab === "company" || candidate.activeTab === "positions" || candidate.activeTab === "locations"
       ? candidate.activeTab
       : "departments";
   const selectedDepartment =
@@ -225,6 +226,7 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
     {can("delete_position") && <Button size="small" type="link" danger onClick={() => setDeleting({ kind: 'position', id: row.position_id, name: row.position_name, version: row.version })}>删除职位</Button>}
   </Space>;
   const tabItems = [
+    ...(can("view_companies") ? [{ key: "company", label: "公司", children: <CompanyPanel canCreate={can("create_company")} canEdit={can("edit_company")} canSetStatus={can("set_company_status")} /> }] : []),
     ...(viewDepartments ? [{ key: "departments", label: "部门", children: <div className="org-departments-split">
       <aside className="org-tree-panel" aria-label="部门结构树">
         <Input allowClear aria-label="搜索部门" placeholder="搜索部门名称或编号" value={departmentSearch} onChange={event => {
