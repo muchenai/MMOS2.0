@@ -14,14 +14,14 @@ export type ProjectStageKey = typeof projectStages[number]["key"];
 
 export const statusStage: Partial<Record<Project["status"], ProjectStageKey>> = {
   WAITING_TRIAL: "trial", TRIAL: "trial", TRIAL_SUCCEEDED: "trial",
-  TRIAL_FAILURE_REVIEW: "trial", TRIAL_FAILED: "trial", RETROSPECTIVE: "trial", ENDED: "trial", QUOTING: "quotation", WAITING_QUOTE: "quotation",
+  TRIAL_FAILED: "trial", RETROSPECTIVE: "trial", ENDED: "trial", QUOTING: "quotation", WAITING_QUOTE: "quotation",
   ESTABLISHED: "initiation", OPERATING: "execution", PAUSED: "execution", DELIVERY_COMPLETED: "acceptance", ACCEPTING: "acceptance",
   SETTLING: "settlement", CLOSED: "closure",
   WAITING_START: "execution", STAGE_DELIVERED: "execution", FINAL_DELIVERED: "execution",
 };
 
 export function hasTrialDetail(status: Project["status"]) {
-  return ["TRIAL", "TRIAL_FAILURE_REVIEW", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "WAITING_QUOTE", "ENDED"].includes(status);
+  return ["TRIAL", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "WAITING_QUOTE", "ENDED"].includes(status);
 }
 
 type StageProject = Pick<Project, "project_id" | "status"> & Partial<Pick<Project, "pending_deferred_price" | "requires_trial" | "quotation_timing" | "quotation_summary" | "can_view_trial" | "project_type" | "non_applicable_stages" | "project_origin">>;
@@ -37,7 +37,6 @@ function stageItemsForStatus(project: StageProject): StageProgressItem[] {
     if (key === "initiation") { tone = "complete"; stateLabel = "已立项"; }
     if (key === statusStage[status] && key !== "initiation") { tone = "active"; stateLabel = "进行中"; }
     if (key === "trial") {
-      if (status === "TRIAL_FAILURE_REVIEW") { tone = "active"; stateLabel = "外因待确认"; }
       if (status === "WAITING_TRIAL") { tone = "pending"; stateLabel = "待试标"; }
       // The trial service transitions a successful result to QUOTING.
       if (["TRIAL_SUCCEEDED", "QUOTING", "WAITING_QUOTE"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }

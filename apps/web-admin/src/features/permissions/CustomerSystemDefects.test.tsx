@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { catalogPermission, menuPagesFixture } from "../../test/permissionCatalogFixtures";
@@ -179,7 +179,9 @@ describe("Batch A & D permission defect regressions", () => {
         <AuthorizationHistory kind="events" />
       </AppProviders>,
     );
-    expect(await screen.findByText("权限变更")).toBeInTheDocument();
+    const row = await screen.findByRole("row", { name: /调整岗位角色/ });
+    const actionColumn = screen.getAllByRole("columnheader").findIndex(cell => cell.textContent === "动作");
+    expect(within(row).getAllByRole("cell")[actionColumn]).toHaveTextContent(/^权限变更$/);
     expect(screen.queryByText("authorization.changed")).not.toBeInTheDocument();
   });
 

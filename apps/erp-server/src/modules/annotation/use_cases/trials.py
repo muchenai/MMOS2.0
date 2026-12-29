@@ -10,6 +10,7 @@ from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.iam.services import (
     active_person_id,
+    application_scope_filter,
     attach_user_names,
     business_has_permission,
     business_permissions_enabled,
@@ -45,13 +46,7 @@ from .access import (
     visible_projects,
 )
 from .project_read_authorization import ProjectReadAuthorization
-from .trial_failures import (
-    current_failure_flow,
-    failure_facts,
-    is_returned,
-    trial_failure_review_allowed,
-    validate_failure,
-)
+from .trial_failures import EXTERNAL, failure_facts, validate_failure
 
 TRIAL_KEYS = {"trial_read", "trial_pass", "trial_fail", "trial_review"}
 
@@ -232,7 +227,7 @@ def _trial_result(trial, actor=None, *, authorization=None):
             and project.status == ProjectStatus.TRIAL_FAILED
             and operation(actor, project, "start_trial_retrospective"),
             can_complete_retrospective=trial.status == TrialStatus.RETROSPECTIVE
-            and not is_returned(trial)
+            and trial.failure_category != EXTERNAL
             and project.status == ProjectStatus.RETROSPECTIVE
             and operation(actor, project, "complete_trial_retrospective"),
             can_correct_result=trial.status in {TrialStatus.SUCCEEDED, TrialStatus.RETROSPECTIVE}
@@ -244,21 +239,7 @@ def _trial_result(trial, actor=None, *, authorization=None):
             and project.status == ProjectStatus.TRIAL
             and operation(actor, project, "record_trial_failure")
         )
-        owner = authorization.person_id == project.pm_id and project.pm_id is not None
-        if trial.status == TrialStatus.PENDING_PMO_CONFIRM:
-            result["can_withdraw_failure"] = owner and operation(
-                actor, project, "record_trial_failure"
-            )
-            result["can_confirm_failure"] = (
-                trial_failure_review_allowed(actor, project, authorization=authorization)
-                and result["revisions"][-1]["recorded_by_id"] != actor.pk
-            )
-        result["can_resubmit_failure"] = (
-            is_returned(trial) and owner and operation(actor, project, "record_trial_failure")
-        )
-        result["can_record_failure_review"] = (
-            result["can_record_failure"] or result["can_resubmit_failure"]
-        ) and can_review
+        result["can_record_failure_review"] = result["can_record_failure"] and can_review
         result["can_correct_failure"] = (
             result["can_correct_result"] and trial.result != TrialResult.FAILURE and can_review
         )
@@ -298,10 +279,26 @@ def visible_trials(actor, authorization):
     return independent | rows.filter(project_id__in=member_ids)
 
 
-def trial_task_scope(actor, *, authorization):
-    """Use the same current project and trial grants as the trial list, including member grants."""
+def trial_task_scope(actor, *, authorization, handled=False):
+    """Former reviewers retain only their original read scope on their own decisions."""
     auth = ProjectReadAuthorization(actor, snapshot=authorization)
-    return visible_trials(actor, auth).values("pk")
+    if not handled:
+        return visible_trials(actor, auth).values("pk")
+    if not actor.is_active or not auth.reviewer_eligible:
+        return ProjectTrial.objects.none().values("pk")
+    owner = "project__pm_id"
+    rows = ProjectTrial.objects.filter(project__isnull=False).exclude(project__pm_id=auth.person_id)
+    rows = scoped_rows(actor, rows, "annotation.view_project", owner, authorization=auth)
+    if auth.granular:
+        rows = scoped_rows(actor, rows, "annotation.view_trial", owner, authorization=auth)
+        rows = rows.filter(
+            application_scope_filter(
+                auth.application_context, "annotation.approve_application", owner_field=owner
+            )
+        )
+    else:
+        rows = scoped_rows(actor, rows, "annotation.manage_all_projects", owner, authorization=auth)
+    return rows.values("pk")
 
 
 def trial_readable_project_ids(actor, project_ids):
@@ -410,7 +407,7 @@ def trials(
                 "can_complete_retrospective": bool(
                     row.project.status == ProjectStatus.RETROSPECTIVE
                     and row.status == TrialStatus.RETROSPECTIVE
-                    and not is_returned(row)
+                    and row.failure_category != EXTERNAL
                     and trial_operation(
                         actor,
                         row.project,
@@ -519,16 +516,28 @@ def _result_material(payload):
     }
 
 
-def _transition_project(actor, project, to_status, *, reason, action, ended_at=None):
-    if to_status in {ProjectStatus.RETROSPECTIVE, ProjectStatus.ENDED}:
-        from ..models.settlement import SettlementInvoice, SettlementReceipt
+def check_trial_finance(project):
+    from ..models.settlement import SettlementInvoice, SettlementReceipt
 
-        if (
-            SettlementInvoice.objects.filter(project=project, status="ISSUED").exists()
-            or SettlementReceipt.objects.filter(project=project, status="POSTED").exists()
-        ):
-            raise HttpError(409, "存在有效开票或到账记录，请先完成财务冲销后再退回复盘或结束项目")
-    if not can_transition_project_status(project.status, to_status):
+    if (
+        SettlementInvoice.objects.filter(project=project, status="ISSUED").exists()
+        or SettlementReceipt.objects.filter(project=project, status="POSTED").exists()
+    ):
+        raise HttpError(409, "存在有效开票或到账记录，请先完成财务冲销后再退回复盘或结束项目")
+
+
+def _transition_project(
+    actor, project, to_status, *, reason, action, ended_at=None, retire_confirmation=False
+):
+    if to_status in {ProjectStatus.RETROSPECTIVE, ProjectStatus.ENDED}:
+        check_trial_finance(project)
+    # 仅升级命令可从已下线的旧状态退出，不向正常流转矩阵开放。
+    legacy_exit = (
+        retire_confirmation
+        and project.status == "TRIAL_FAILURE_REVIEW"
+        and to_status == ProjectStatus.ENDED
+    )
+    if not legacy_exit and not can_transition_project_status(project.status, to_status):
         raise HttpError(409, "当前项目状态不允许此试标操作")
     before = project_snapshot(project)
     from_status = project.status
@@ -619,10 +628,9 @@ def _audit_trial(actor, trial, *, action, before, reason=""):
 def validate_trial_result(project, trial, payload):
     """Pure result rules and effective evidence, shared by all result callers."""
     _check_trial_version(trial, payload["version"])
-    returned = is_returned(trial) and payload["result"] == "FAILURE"
-    if not returned and (trial.status != TrialStatus.IN_PROGRESS or trial.result):
+    if trial.status != TrialStatus.IN_PROGRESS or trial.result:
         raise HttpError(409, "试标结果已经登记")
-    if project.status != (ProjectStatus.RETROSPECTIVE if returned else ProjectStatus.TRIAL):
+    if project.status != ProjectStatus.TRIAL:
         raise HttpError(409, "项目不在试标中")
     if project.flow_revision == 7:
         from .output_binding import effective_output
@@ -630,12 +638,7 @@ def validate_trial_result(project, trial, payload):
         if not effective_output(project):
             raise HttpError(409, "请先保存并校验试标产出来源")
         if payload["result"] == TrialResult.FAILURE:
-            if current_failure_flow():
-                return validate_failure(trial, payload)
-            reason = payload.get("failure_reason", trial.failure_reason)
-            if not reason or not reason.strip():
-                raise HttpError(422, "请填写试标失败原因")
-            check_url(payload.get("material_url", trial.material_url))
+            return validate_failure(payload)
     else:
         if (
             payload["result"] == TrialResult.FAILURE

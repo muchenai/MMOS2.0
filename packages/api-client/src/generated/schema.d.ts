@@ -5709,23 +5709,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotation-projects/trials/{trial_id}/failure-decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Trial Failure Decision */
-        post: operations["modules_annotation_api_trial_failure_decision"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/trials/{trial_id}/resource-recommendations": {
         parameters: {
             query?: never;
@@ -43299,7 +43282,7 @@ export interface components {
          * ProjectStatus
          * @enum {string}
          */
-        ProjectStatus: "WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED";
+        ProjectStatus: "WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED";
         /** ProjectTrainingAssessment */
         ProjectTrainingAssessment: {
             /** Day */
@@ -50119,12 +50102,13 @@ export interface components {
              */
             changed_by_name: string;
             /** From Status */
-            from_status: components["schemas"]["ProjectStatus"] | "";
+            from_status: components["schemas"]["ProjectStatus"] | ("" | "TRIAL_FAILURE_REVIEW");
             /** History Id */
             history_id: number;
             /** Reason */
             reason: string;
-            to_status: components["schemas"]["ProjectStatus"];
+            /** To Status */
+            to_status: components["schemas"]["ProjectStatus"] | "TRIAL_FAILURE_REVIEW";
         };
         /** StatutoryBatchConfirmIn */
         StatutoryBatchConfirmIn: {
@@ -51823,23 +51807,6 @@ export interface components {
             /** Version */
             version: number;
         };
-        /** TrialFailureDecision */
-        TrialFailureDecision: {
-            /**
-             * Decision
-             * @enum {string}
-             */
-            decision: "APPROVE" | "RETURN" | "WITHDRAW";
-            /** Idempotency Key */
-            idempotency_key: string;
-            /**
-             * Reason
-             * @default
-             */
-            reason: string;
-            /** Version */
-            version: number;
-        };
         /** TrialListItem */
         TrialListItem: {
             /** Can Complete Retrospective */
@@ -51963,11 +51930,6 @@ export interface components {
              */
             can_configure_output: boolean;
             /**
-             * Can Confirm Failure
-             * @default false
-             */
-            can_confirm_failure: boolean;
-            /**
              * Can Correct Failure
              * @default false
              */
@@ -52005,22 +51967,12 @@ export interface components {
              */
             can_request_secondment: boolean;
             /**
-             * Can Resubmit Failure
-             * @default false
-             */
-            can_resubmit_failure: boolean;
-            /**
              * Can Retry Work
              * @default false
              */
             can_retry_work: boolean;
             /** Can Start Retrospective */
             can_start_retrospective: boolean;
-            /**
-             * Can Withdraw Failure
-             * @default false
-             */
-            can_withdraw_failure: boolean;
             /**
              * Confirmation Round
              * @default 0
@@ -52307,7 +52259,7 @@ export interface components {
          * TrialStatus
          * @enum {string}
          */
-        TrialStatus: "IN_PROGRESS" | "PENDING_PMO_CONFIRM" | "RETROSPECTIVE" | "SUCCEEDED" | "FAILED";
+        TrialStatus: "IN_PROGRESS" | "RETROSPECTIVE" | "SUCCEEDED" | "FAILED";
         /** TrialSummary */
         TrialSummary: {
             /** Failed */
@@ -69163,8 +69115,8 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 project_type?: ("ORDINARY" | "SUBPROJECT") | null;
-                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
-                statuses?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED")[] | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
+                statuses?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED")[] | null;
                 stage?: ("TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING") | null;
                 customer_id?: number | null;
                 customer_ids?: number[] | null;
@@ -69391,7 +69343,7 @@ export interface operations {
                 mine?: boolean;
                 search?: string;
                 stage?: ("applications" | "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING" | "SETTLING" | "CLOSED" | "ENDED" | "VOIDED" | "CANCELLED") | null;
-                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
                 offset?: number;
                 limit?: number;
             };
@@ -69462,7 +69414,7 @@ export interface operations {
             query?: {
                 mine?: boolean;
                 search?: string;
-                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
             };
             header?: never;
             path?: never;
@@ -78540,7 +78492,7 @@ export interface operations {
                 search?: string;
                 customer_id?: number | null;
                 pm_id?: number | null;
-                project_status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_FAILURE_REVIEW" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
+                project_status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
                 started_from?: string | null;
                 started_to?: string | null;
                 updated_from?: string | null;
@@ -78685,77 +78637,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TrialCorrection"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrialOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_api_trial_failure_decision: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                trial_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TrialFailureDecision"];
             };
         };
         responses: {

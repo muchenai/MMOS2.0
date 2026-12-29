@@ -142,6 +142,28 @@ class ProjectOutputFact(models.Model):
         return f"{type(self).__name__}:{self.pk}"
 
 
+class OutputWorkTypeCorrection(models.Model):
+    """One reversible group. Keep its evidence even if a later sync replaces the facts."""
+
+    batch_id = models.UUIDField(db_index=True)
+    project = models.ForeignKey("annotation.Project", on_delete=models.PROTECT)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    changes = models.JSONField()
+    links = models.JSONField()
+    applied_state = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reverted_at = models.DateTimeField(null=True, blank=True)
+    reverted_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        db_table = "output_work_type_correction"
+
+    def __str__(self):
+        return f"{type(self).__name__}:{self.pk}"
+
+
 class ProjectOutputRevision(models.Model):
     fact = models.ForeignKey(ProjectOutputFact, on_delete=models.CASCADE, related_name="revisions")
     job = models.ForeignKey(ProjectOutputSyncJob, on_delete=models.PROTECT)

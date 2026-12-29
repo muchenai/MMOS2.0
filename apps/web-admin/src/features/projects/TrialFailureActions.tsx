@@ -29,13 +29,10 @@ const parties = [
   { value: "TECH_TOOL", label: "技术 / 工具侧" },
   { value: "JOINT", label: "多方共同责任" },
 ];
-const titles = {
-  REGISTER: "登记失败", RESUBMIT: "补证重提", REVIEW: "补交复盘",
-  APPROVE: "确认外因", RETURN: "驳回外因", WITHDRAW: "撤回登记",
-};
+const titles = { REGISTER: "登记失败", REVIEW: "补交复盘" };
 type Action = keyof typeof titles;
 type Fields = Pick<Schema["TrialResultInput"], "failure_reason_code" | "responsibility_code" |
-  "failure_description" | "evidence_text" | "evidence_url" | "material_url"> & { reason: string };
+  "failure_description" | "evidence_text" | "evidence_url" | "material_url">;
 
 const linkRule = { pattern: /^https?:\/\/[^\s/]+/i, message: "请输入有效的 HTTP(S) 链接" };
 const required = { required: true, whitespace: true, message: "请填写此项" };
@@ -51,14 +48,10 @@ export function TrialFailureActions({ trial, mutation, missingOutput, changed }:
   const code = Form.useWatch("failure_reason_code", form);
   const isExternal = external.some(option => option.value === code);
   const command = useRef<{ content: string; key: string } | null>(null);
-  const registration = mode === "REGISTER" || mode === "RESUBMIT";
+  const registration = mode === "REGISTER";
   const permitted = {
     REGISTER: trial.can_record_failure,
-    RESUBMIT: trial.can_resubmit_failure,
     REVIEW: trial.can_complete_retrospective && trial.failure_category === "INTERNAL_NEED_REVIEW",
-    APPROVE: trial.can_confirm_failure,
-    RETURN: trial.can_confirm_failure,
-    WITHDRAW: trial.can_withdraw_failure,
   };
   const open = (action: Action) => {
     mutation.reset();
@@ -73,17 +66,14 @@ export function TrialFailureActions({ trial, mutation, missingOutput, changed }:
       if (mode === "REVIEW") {
         return api.completeTrialRetrospective(trial.trial_id, { ...common, material_url: values.material_url.trim() });
       }
-      if (mode === "REGISTER" || mode === "RESUBMIT") {
-        return api.recordTrialResult(trial.trial_id, {
-          ...common, result: "FAILURE", failure_reason_code: values.failure_reason_code,
-          responsibility_code: values.responsibility_code, failure_description: values.failure_description?.trim() ?? "",
-          failure_reason: "", retrospective_content: "", lessons_learned: "", improvement_actions: "",
-          evidence_text: isExternal ? values.evidence_text?.trim() ?? "" : "",
-          evidence_url: isExternal ? values.evidence_url?.trim() ?? "" : "",
-          material_url: !isExternal && trial.can_record_failure_review ? values.material_url?.trim() ?? "" : "",
-        });
-      }
-      return api.trialFailureDecision(trial.trial_id, { ...common, decision: mode, reason: values.reason?.trim() ?? "" });
+      return api.recordTrialResult(trial.trial_id, {
+        ...common, result: "FAILURE", failure_reason_code: values.failure_reason_code,
+        responsibility_code: values.responsibility_code, failure_description: values.failure_description?.trim() ?? "",
+        failure_reason: "", retrospective_content: "", lessons_learned: "", improvement_actions: "",
+        evidence_text: isExternal ? values.evidence_text?.trim() ?? "" : "",
+        evidence_url: isExternal ? values.evidence_url?.trim() ?? "" : "",
+        material_url: !isExternal && trial.can_record_failure_review ? values.material_url?.trim() ?? "" : "",
+      });
     }, result => { setMode(undefined); changed(result); });
   };
   const missingOutputTip = missingOutput ? "请先配置有效产出表后再登记试标结果" : undefined;
@@ -95,25 +85,13 @@ export function TrialFailureActions({ trial, mutation, missingOutput, changed }:
         </span>
       </Tooltip>
     )}
-    {permitted.RESUBMIT && (
-      <Tooltip title={missingOutputTip}>
-        <span style={{ display: "inline-block" }}>
-          <Button type="primary" disabled={missingOutput || mutation.pending} onClick={() => open("RESUBMIT")}>补证重提</Button>
-        </span>
-      </Tooltip>
-    )}
     {permitted.REVIEW && <Button type="primary" disabled={mutation.pending} onClick={() => open("REVIEW")}>补交复盘</Button>}
-    {permitted.APPROVE && <Button type="primary" disabled={mutation.pending} onClick={() => open("APPROVE")}>确认外因</Button>}
-    {permitted.RETURN && <Button danger disabled={mutation.pending} onClick={() => open("RETURN")}>驳回</Button>}
-    {permitted.WITHDRAW && <Button disabled={mutation.pending} onClick={() => open("WITHDRAW")}>撤回登记</Button>}
     <Modal open={!!mode} title={mode && titles[mode]} okText={mode && titles[mode]} cancelText="取消"
       confirmLoading={mutation.pending} okButtonProps={{ disabled: !mode || !permitted[mode] || (registration && missingOutput) }}
       onOk={() => form.submit()} onCancel={() => { if (!mutation.pending) setMode(undefined); }}
       destroyOnHidden>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Form form={form} layout="vertical" disabled={mutation.pending} onFinish={submit} clearOnDestroy
-        initialValues={mode === "RESUBMIT" ? { failure_reason_code: trial.failure_reason_code,
-          responsibility_code: trial.responsibility_code, failure_description: trial.failure_description } : {}}>
+      <Form form={form} layout="vertical" disabled={mutation.pending} onFinish={submit} clearOnDestroy>
         {registration && <>
           <Form.Item name="failure_reason_code" label="试标失败原因" rules={[required]}>
             <Select options={reasons} onChange={value => form.setFieldValue("responsibility_code",
@@ -126,10 +104,7 @@ export function TrialFailureActions({ trial, mutation, missingOutput, changed }:
             <Input.TextArea maxLength={1000} rows={2} />
           </Form.Item>
           {isExternal && <>
-            <Form.Item name="evidence_text" label="佐证说明" dependencies={["evidence_url"]} rules={[{
-              validator: (_, value?: string) => mode === "RESUBMIT" && !value?.trim() && !form.getFieldValue("evidence_url")?.trim()
-                ? Promise.reject(new Error("请补充佐证说明或链接")) : Promise.resolve(),
-            }]}>
+            <Form.Item name="evidence_text" label="佐证说明">
               <Input.TextArea rows={2} maxLength={4000} />
             </Form.Item>
             <Form.Item name="evidence_url" label="佐证链接" rules={[linkRule]}><Input maxLength={2000} /></Form.Item>
@@ -139,9 +114,6 @@ export function TrialFailureActions({ trial, mutation, missingOutput, changed }:
           <Form.Item name="material_url" label="复盘资料链接" rules={mode === "REVIEW" ? [required, linkRule] : [linkRule]}>
             <Input maxLength={2000} />
           </Form.Item>}
-        {!registration && mode !== "REVIEW" && <Form.Item name="reason" label="处理意见" rules={mode === "RETURN" ? [required] : []}>
-          <Input.TextArea maxLength={1000} rows={3} />
-        </Form.Item>}
       </Form>
     </Modal>
   </>;

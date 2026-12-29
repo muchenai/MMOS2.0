@@ -13,7 +13,6 @@ from ..models import ApprovalTask
 
 NODES = {
     "PROJECT_INITIATION": "立项审核",
-    "TRIAL_FAILURE_CONFIRM": "外因确认",
     "PROJECT_QUOTATION": "报价审核",
     "PROJECT_QUOTATION_AMENDMENT": "改价审核",
     "PROJECT_ACCEPTANCE": "验收审核",
@@ -40,7 +39,7 @@ def _departments(ids):
 
 def _eligible(actor, task, auth, *, history=False, assigned=False):
     from modules.annotation import services as projects
-    from modules.annotation.models import Project, ProjectInitiationRequest
+    from modules.annotation.models import ProjectInitiationRequest
     from modules.hr import services as hr
 
     instance = task.instance
@@ -77,10 +76,9 @@ def _eligible(actor, task, auth, *, history=False, assigned=False):
             and (allowed("approve_application") or allowed("return_application"))
         )
     if kind == "TRIAL_FAILURE_CONFIRM":
-        if history:
-            return projects.trial_task_scope(actor, authorization=auth).filter(pk=pk).exists()
-        project = Project.objects.filter(pk=snapshot.get("project_id")).first()
-        return bool(project and projects.trial_failure_review_allowed(actor, project))
+        return (
+            history and projects.trial_task_scope(actor, authorization=auth).filter(pk=pk).exists()
+        )
     if kind == "HR_PROJECT_TRAINING":
         return hr.training_task_candidate(actor, snapshot.get("project_id"))
     if kind == "HR_ONBOARDING_FOLLOWUP":
@@ -173,10 +171,7 @@ def _pool(task):
             continue
         person = user.userpersonlink.person
         auth.update(granular=granular, person_id=person.pk, actor=user)
-        if (
-            kind in {"PROJECT_INITIATION", "TRIAL_FAILURE_CONFIRM"}
-            and not auth["reviewer_eligible"]
-        ):
+        if kind == "PROJECT_INITIATION" and not auth["reviewer_eligible"]:
             continue
         if (
             granular
@@ -215,7 +210,6 @@ def freeze(task):
             "PM_MONTH_ATTENDANCE",
             "PROJECT_OUTPUT_BACKFILL",
             "RECRUITMENT_REQUEST",
-            "TRIAL_FAILURE_CONFIRM",
         }
         and task.initiator_id
         and pm_id
@@ -321,7 +315,8 @@ def display(task):
 def team_history(actor, authorization, *, task_id=None):
     rows = ApprovalTask.objects.exclude(status="PENDING").filter(
         progress__assignee_scope_mode__in=["ROLE_POOL", "DEPARTMENT_POOL"],
-        instance__approval_type__in=set(NODES) - {"HR_CONTRACT_RENEWAL"},
+        instance__approval_type__in=(set(NODES) - {"HR_CONTRACT_RENEWAL"})
+        | {"TRIAL_FAILURE_CONFIRM"},
     )
     if task_id is not None:
         rows = rows.filter(pk=task_id)
@@ -358,35 +353,27 @@ def team_history(actor, authorization, *, task_id=None):
     return rows.filter(pk__in=ids).select_related("instance", "quotation_policy_version__policy")
 
 
-def trial_tasks(actor, tab, auth):
+def trial_history(actor, tab, auth):
     from modules.annotation import services as projects
-    from modules.annotation.models import Project
 
-    rows = ApprovalTask.objects.filter(instance__approval_type="TRIAL_FAILURE_CONFIRM")
+    rows = ApprovalTask.objects.filter(instance__approval_type="TRIAL_FAILURE_CONFIRM").exclude(
+        status="PENDING"
+    )
     if tab == "INITIATED":
         if not auth["person_id"]:
             return rows.none()
         rows = rows.filter(Q(initiator=actor) | Q(progress__represented_pm_id=auth["person_id"]))
-        if not rows.exists():
-            return rows.none()
-        try:
-            visible = projects.trial_task_scope(actor, authorization=auth)
-        except PermissionDenied:
-            return rows.none()
-        return rows.filter(instance__object_id__in=visible)
-    if tab == "HANDLED":
-        rows = rows.filter(handled_by=actor).exclude(status="PENDING")
+    elif tab == "HANDLED":
+        rows = rows.filter(handled_by=actor)
     else:
-        rows = rows.filter(status="PENDING").exclude(initiator=actor)
-    if not auth["reviewer_eligible"]:
         return rows.none()
-    ids = {r["project_id"] for r in rows.values_list("details__snapshot", flat=True)}
-    allowed = [
-        p.pk
-        for p in Project.objects.filter(pk__in=ids)
-        if projects.trial_failure_review_allowed(actor, p)
-    ]
-    return rows.filter(details__snapshot__project_id__in=allowed)
+    if not rows.exists():
+        return rows.none()
+    try:
+        visible = projects.trial_task_scope(actor, authorization=auth, handled=tab == "HANDLED")
+    except PermissionDenied:
+        return rows.none()
+    return rows.filter(instance__object_id__in=visible)
 
 
 WORK_NAMES = {"PROJECT_QUOTATION": "待报价", "PROJECT_SIGNING": "签单", "INVOICE_PENDING": "待开票"}
@@ -546,7 +533,7 @@ def represented_tasks(actor, auth):
     person_id = auth["person_id"]
     if not person_id:
         return ApprovalTask.objects.none()
-    # Trial receipts already require trial-level read access in trial_tasks.
+    # Trial receipts already require trial-level read access in trial_history.
     rows = ApprovalTask.objects.filter(progress__represented_pm_id=person_id).exclude(
         instance__approval_type="TRIAL_FAILURE_CONFIRM"
     )

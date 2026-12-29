@@ -254,10 +254,6 @@ export const api = {
     result(erpApi.GET("/api/v1/annotation-projects/projects/filter-options/{kind}", {
       params: { path: { kind }, query: { search, offset: 0, limit: 100 } }, signal,
     })),
-  trialFailureDecision: (trial_id: number, body: Schema["TrialFailureDecision"]) =>
-    result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/failure-decision", {
-      params: { path: { trial_id } }, body,
-    })),
   recordTrialResult: (trial_id: number, body: Schema["TrialResultInput"]) =>
     result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/result", {
       params: { path: { trial_id } }, body,

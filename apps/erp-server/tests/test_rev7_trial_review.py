@@ -1,18 +1,21 @@
 import pytest
+from django.utils import timezone
 from tests.test_project_trials import _approved_trial, _record_result
 
-from modules.annotation.models import Project, ProjectWorkItem
+from modules.annotation.models import (
+    Project,
+    ProjectFlowEvent,
+    ProjectOutputConfiguration,
+    ProjectTrialResultRevision,
+    ProjectWorkItem,
+)
+from modules.annotation.use_cases.trial_revision7 import sync_trial_review_work
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
-def identity_settings(settings, monkeypatch):
-    # 复现字典切换前的历史申请及未完结复盘，验证旧单仍可续办。
-    monkeypatch.setattr("modules.annotation.use_cases.trials.current_failure_flow", lambda: "")
-    monkeypatch.setattr(
-        "modules.annotation.use_cases.trial_revision7.current_failure_flow", lambda: ""
-    )
+def identity_settings(settings):
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
@@ -20,10 +23,6 @@ def identity_settings(settings, monkeypatch):
 
 
 def trial_setup():
-    from django.utils import timezone
-
-    from modules.annotation.models import ProjectOutputConfiguration
-
     pmo, pm, project, trial = _approved_trial(commercial_workflow_version=2)
     Project.objects.filter(pk=project.pk).update(flow_revision=7)
     ProjectOutputConfiguration.objects.create(
@@ -37,6 +36,37 @@ def trial_setup():
     return pmo, pm, project, trial
 
 
+def _historical_review(pm, project, trial, *, responsibility="", material_url=""):
+    """Seed an ungrouped rev7 failure that was already awaiting review before 2.19."""
+    Project.objects.filter(pk=project.pk).update(status="RETROSPECTIVE")
+    trial.status = "RETROSPECTIVE"
+    trial.result = "FAILURE"
+    trial.failure_reason = "准确率未达标"
+    trial.responsibility = responsibility
+    trial.material_url = material_url
+    trial.first_result_at = timezone.now()
+    trial.version += 1
+    trial.save()
+    ProjectTrialResultRevision.objects.create(
+        trial=trial,
+        revision=1,
+        result=trial.result,
+        failure_reason=trial.failure_reason,
+        responsibility=responsibility,
+        material_url=material_url,
+        recorded_by_id=pm.session["_auth_user_id"],
+        recorded_at=trial.first_result_at,
+    )
+    ProjectFlowEvent.objects.create(
+        project=project,
+        actor_id=pm.session["_auth_user_id"],
+        kind="TRIAL_REVIEW",
+        source_key=f"trial-review:{trial.pk}",
+        payload={"trial_id": trial.pk},
+    )
+    sync_trial_review_work(trial.pk)
+
+
 def complete(pm, trial, **fields):
     trial.refresh_from_db()
     return pm.post(
@@ -47,12 +77,8 @@ def complete(pm, trial, **fields):
 
 
 def test_failure_can_be_completed_in_parts_without_ending_project():
-    from modules.annotation.models import ProjectOutputConfiguration
-
     _, pm, project, trial = trial_setup()
-    result = _record_result(pm, trial, result="FAILURE", failure_reason="准确率未达标")
-    assert result.status_code == 200, result.content
-    assert result.json()["status"] == "RETROSPECTIVE"
+    _historical_review(pm, project, trial)
     item = ProjectWorkItem.objects.get(project=project, kind="TRIAL_REVIEW")
     assert item.status == "OPEN"
     assert item.title == "补全试标责任方和复盘链接"
@@ -77,17 +103,8 @@ def test_failure_can_be_completed_in_parts_without_ending_project():
 
 
 def test_only_missing_responsibility_is_requested_and_retry_repairs_old_title():
-    from modules.annotation.use_cases.trial_revision7 import sync_trial_review_work
-
     _, pm, project, trial = trial_setup()
-    response = _record_result(
-        pm,
-        trial,
-        result="FAILURE",
-        failure_reason="失败",
-        material_url="https://example.com/review",
-    )
-    assert response.status_code == 200
+    _historical_review(pm, project, trial, material_url="https://example.com/review")
     item = ProjectWorkItem.objects.get(project=project, kind="TRIAL_REVIEW")
     assert item.title == "补全试标责任方"
     ProjectWorkItem.objects.filter(pk=item.pk).update(title="补全试标责任方和复盘链接")
@@ -98,31 +115,24 @@ def test_only_missing_responsibility_is_requested_and_retry_repairs_old_title():
     assert ProjectWorkItem.objects.filter(project=project, kind="TRIAL_REVIEW").count() == 1
 
 
-def test_all_failure_material_can_be_submitted_at_once():
+def test_historical_failure_with_all_material_can_be_completed_without_resubmitting_it():
     _, pm, project, trial = trial_setup()
-    response = _record_result(
-        pm,
-        trial,
-        result="FAILURE",
-        failure_reason="范围不符合",
-        responsibility="需求方",
-        material_url="https://example.com/review",
+    _historical_review(
+        pm, project, trial, responsibility="需求方", material_url="https://example.com/review"
     )
+    response = complete(pm, trial)
     assert response.status_code == 200, response.content
-    assert response.json()["status"] == "RETROSPECTIVE"
+    assert response.json()["status"] == "FAILED"
     project.refresh_from_db()
-    assert project.status == "RETROSPECTIVE"
-    assert project.ended_on is None
+    assert project.status == "ENDED"
+    assert project.ended_on is not None
 
 
 def test_historical_title_repair_defaults_to_preview_and_only_changes_title():
     from modules.annotation import services
 
     _, pm, project, trial = trial_setup()
-    response = _record_result(
-        pm, trial, result="FAILURE", failure_reason="失败", responsibility="交付组"
-    )
-    assert response.status_code == 200
+    _historical_review(pm, project, trial, responsibility="交付组")
     item = ProjectWorkItem.objects.get(project=project, kind="TRIAL_REVIEW")
     ProjectWorkItem.objects.filter(pk=item.pk).update(title="补全试标责任方和复盘链接")
     before = ProjectWorkItem.objects.filter(pk=item.pk).values().get()
@@ -145,7 +155,11 @@ def test_historical_title_repair_defaults_to_preview_and_only_changes_title():
 def test_pmo_cannot_report_another_pms_trial_failure():
     pmo, _, project, trial = trial_setup()
     response = _record_result(
-        pmo, trial, result="FAILURE", failure_reason="失败", retrospective_content="旧表单内容"
+        pmo,
+        trial,
+        result="FAILURE",
+        failure_reason_code="CLIENT_CANCELLED",
+        responsibility_code="CLIENT",
     )
     assert response.status_code == 403, response.content
     project.refresh_from_db()
@@ -153,34 +167,34 @@ def test_pmo_cannot_report_another_pms_trial_failure():
 
 
 def test_failure_reason_is_required_and_save_does_not_clear_previous_material():
-    _, pm, _, trial = trial_setup()
+    _, pm, project, trial = trial_setup()
     response = _record_result(pm, trial, result="FAILURE", failure_reason="  ")
     assert response.status_code == 422
     trial.refresh_from_db()
     assert trial.result == ""
-    response = _record_result(pm, trial, result="FAILURE", failure_reason="失败")
-    assert response.status_code == 200
+    _historical_review(pm, project, trial)
     response = complete(pm, trial, material_url="not a URL")
     assert response.status_code == 422
     trial.refresh_from_db()
-    assert trial.failure_reason == "失败"
+    assert trial.failure_reason == "准确率未达标"
     assert trial.material_url == ""
 
 
-def test_result_request_replay_does_not_create_another_failure_revision():
-    from modules.annotation.models import ProjectOutputConfiguration
-
+def test_historical_review_replay_does_not_create_another_failure_revision():
     _, pm, project, trial = trial_setup()
-    response = _record_result(
-        pm, trial, result="FAILURE", failure_reason="失败", idempotency_key="failure-command"
-    )
+    _historical_review(pm, project, trial)
+    payload = {
+        "version": trial.version,
+        "responsibility": "交付组",
+        "idempotency_key": "review-command",
+    }
+    url = f"/api/v1/annotation-projects/trials/{trial.pk}/retrospective/complete"
+    response = pm.post(url, payload, content_type="application/json")
     assert response.status_code == 200, response.content
     ProjectOutputConfiguration.objects.filter(project=project).update(source_status="DISABLED")
-    response = _record_result(
-        pm, trial, result="FAILURE", failure_reason="失败", idempotency_key="failure-command"
-    )
+    response = pm.post(url, payload, content_type="application/json")
     assert response.status_code == 200, response.content
-    assert trial.result_revisions.count() == 1
+    assert trial.result_revisions.count() == 2
     assert ProjectWorkItem.objects.filter(project=project, kind="TRIAL_REVIEW").count() == 1
 
 
@@ -190,17 +204,17 @@ def test_review_work_failure_preserves_result_and_owner_can_repair():
     from django.contrib.auth import get_user_model
 
     from modules.annotation import services
-    from modules.annotation.models import ProjectFlowEvent
 
     _, pm, project, trial = trial_setup()
+    _historical_review(pm, project, trial)
     with patch(
         "modules.annotation.use_cases.trial_revision7.sync_trial_review_work",
         side_effect=RuntimeError("work unavailable"),
     ):
-        result = _record_result(pm, trial, result="FAILURE", failure_reason="失败")
+        result = complete(pm, trial, responsibility="交付组")
     assert result.status_code == 200, result.content
     trial.refresh_from_db()
-    assert trial.failure_reason == "失败"
+    assert trial.responsibility == "交付组"
     assert trial.status == "RETROSPECTIVE"
     event = ProjectFlowEvent.objects.get(project=project, kind="TRIAL_REVIEW")
     assert event.status == "FAILED"

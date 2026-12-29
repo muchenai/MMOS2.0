@@ -617,9 +617,6 @@ class CliTrialResultRevisionOut(TrialFailureOut):
 
 
 class CliTrialOut(TrialFailureOut):
-    can_confirm_failure: bool = False
-    can_withdraw_failure: bool = False
-    can_resubmit_failure: bool = False
     can_record_failure_review: bool = False
     output_binding_required: bool = False
     output_binding_valid: bool = False

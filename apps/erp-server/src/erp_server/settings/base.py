@@ -518,7 +518,6 @@ CELERY_BEAT_SCHEDULE["recover-project-groups"] = {
 # Persisted on new applications/requirements; existing records retain their revision.
 PROJECT_FLOW_REVISION = 7
 PROJECT_UNIFIED_INITIATION_ENABLED = env_bool("PROJECT_UNIFIED_INITIATION_ENABLED", True)
-TRIAL_FAILURE_FLOW = os.getenv("TRIAL_FAILURE_FLOW", "FULL")
 
 
 CELERY_BEAT_SCHEDULE.update(

@@ -11,7 +11,7 @@ import time as time_mod
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -45,6 +45,13 @@ from .output_participation import _combine_review_states, _relation_review_state
 from .output_person_type_registry import registry_snapshot, resolve_type
 from .output_person_types import build_person_type_snapshot, external_category
 from .output_trial_scope import is_trial_project, is_trial_work
+from .output_work_types import (
+    WORK_TYPE_RENAMES,
+    has_work_type_conflict,
+    merged_work_types,
+    retained_work_types,
+    work_type_group,
+)
 
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 
@@ -460,6 +467,8 @@ class PlannedFact:
     trial_cost: Decimal | None
     external_source_identity_key: str = ""
     qc_backfilled_output: bool = False
+    internal_match_status: str = ""
+    trial_hidden: bool = False
 
 
 @dataclass
@@ -476,9 +485,7 @@ class HistoricalOutputImportPlan:
     unmatched_project_rows: list[dict[str, Any]]
     skipped_rows: list[dict[str, Any]]
     protected_projects: list[dict[str, Any]]
-    project_sources: dict[int, set[str]] = field(default_factory=dict)
-    person_match_counts: dict[str, int] = field(default_factory=dict)
-    trial_hidden_rows: dict[str, int] = field(default_factory=dict)
+    work_type_conflicts: list[dict[str, Any]] = field(default_factory=list)
 
     def summary(self) -> dict[str, Any]:
         internal_planned = sum(1 for f in self.facts if f.source_kind == "internal")
@@ -498,6 +505,10 @@ class HistoricalOutputImportPlan:
         skipped_by_reason = Counter(
             (row["source_kind"], row["reason"]) for row in self.skipped_rows
         )
+        person_matches = Counter(
+            f.internal_match_status for f in self.facts if f.internal_match_status
+        )
+        trial_hidden = Counter(f.source_kind for f in self.facts if f.trial_hidden)
         dates = [f.work_date for f in self.facts]
         return {
             "fingerprint": self.fingerprint,
@@ -523,10 +534,11 @@ class HistoricalOutputImportPlan:
                 "protected_existing_live_config": len(self.protected_projects),
             },
             "identities": {
-                "internal_match_breakdown": dict(sorted(self.person_match_counts.items())),
+                "internal_match_breakdown": dict(sorted(person_matches.items())),
                 "external_project_identities": len(external_identities),
             },
-            "trial_non_trial_rows_retained": dict(self.trial_hidden_rows),
+            "trial_non_trial_rows_retained": dict(trial_hidden),
+            "work_type_conflicts": self.work_type_conflicts,
             "unmatched_project_rows": {
                 "total": len(self.unmatched_project_rows),
                 "by_project": [
@@ -561,6 +573,95 @@ def _resolve_subproject(
         return ""
     matches = lookup.get(_normalize_key(raw_sub), [])
     return str(matches[0]) if len(matches) == 1 else ""
+
+
+def _historical_work_type(fields: dict[str, Any]) -> str:
+    original = extract_text(fields.get("工作类型")).strip()
+    return WORK_TYPE_RENAMES.get(original, original)[:128]
+
+
+def _skip_work_type_conflicts(plan: HistoricalOutputImportPlan) -> None:
+    """Compare the proposed state by source ID, including siblings omitted from a replay."""
+    candidates = [f for f in plan.facts if f.work_type in WORK_TYPE_RENAMES.values()]
+    if not candidates:
+        return
+    groups = defaultdict(list)
+    for item in candidates:
+        groups[work_type_group(item)].append(item)
+    incoming = {(item.project_id, item.source_record_key): item for item in plan.facts}
+    stored = ProjectOutputFact.objects.filter(
+        project_id__in={f.project_id for f in candidates},
+        logical_source_id=HISTORICAL_LOGICAL_SOURCE_ID,
+        record_kind="DETAIL",
+        work_date__range=(
+            min(f.work_date for f in candidates),
+            max(f.work_date for f in candidates),
+        ),
+        work_type__in=(*WORK_TYPE_RENAMES, *WORK_TYPE_RENAMES.values()),
+    )
+    renamed = set()
+    displaced = {}
+    for saved in stored.iterator():
+        key = work_type_group(saved)
+        if key not in groups:
+            continue
+        if saved.work_type in WORK_TYPE_RENAMES:
+            renamed.add(key)
+        source = (saved.project_id, saved.source_record_key)
+        proposed = incoming.get(source)
+        if proposed is None:
+            groups[key].append(saved)
+        elif proposed.work_type in WORK_TYPE_RENAMES.values() and work_type_group(proposed) != key:
+            displaced[source] = saved
+
+    rejected = set()
+    pending = deque(groups)
+    queued = set(groups)
+    while pending:
+        key = pending.popleft()
+        queued.remove(key)
+        rows = groups[key]
+        if len(rows) < 2:
+            continue
+        if key not in renamed and not any(
+            extract_text(row.raw_fields.get("工作类型")).strip() in WORK_TYPE_RENAMES
+            for row in rows
+        ):
+            continue
+        if not has_work_type_conflict(rows):
+            continue
+        # Reject the whole group once. A blocked move leaves its previous row in
+        # place, which may in turn block a move into that group on another day.
+        del groups[key]
+        first = rows[0]  # Incoming records were added first.
+        for row in rows:
+            source_kind, _, record_id = row.source_record_key.partition(":")
+            detail = {
+                "group": first.business_key,
+                "source_kind": source_kind,
+                "record_id": record_id,
+                "project_code": first.project_code,
+                "work_date": row.work_date.isoformat(),
+                "work_type": extract_text(row.raw_fields.get("工作类型")) or row.work_type,
+                "target_work_type": first.work_type,
+                "reason": "work_type_conflict",
+            }
+            plan.work_type_conflicts.append(detail)
+            if isinstance(row, PlannedFact):
+                source = (row.project_id, row.source_record_key)
+                rejected.add(source)
+                plan.skipped_rows.append(detail)
+                previous = displaced.get(source)
+                if previous is None:
+                    continue
+                previous_key = work_type_group(previous)
+                if previous_key in groups:
+                    groups[previous_key].append(previous)
+                    if previous_key not in queued:
+                        pending.append(previous_key)
+                        queued.add(previous_key)
+    if rejected:
+        plan.facts = [f for f in plan.facts if (f.project_id, f.source_record_key) not in rejected]
 
 
 def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputImportPlan:
@@ -599,9 +700,6 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
     unmatched_project_rows: list[dict[str, Any]] = []
     skipped_rows: list[dict[str, Any]] = []
     protected_seen: dict[int, dict[str, Any]] = {}
-    project_sources: dict[int, set[str]] = defaultdict(set)
-    person_match_counts: Counter[str] = Counter()
-    trial_hidden_rows: Counter[str] = Counter()
 
     # 1. Internal output records
     for record in raw_internal:
@@ -752,7 +850,7 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
             )
             continue
 
-        work_type = extract_text(fields.get("工作类型")).strip()[:128]
+        work_type = _historical_work_type(fields)
         raw_sub = extract_text(fields.get("子项目（如有填写）")).strip()
         subproject_id = _resolve_subproject(project.pk, raw_sub, children_by_parent)
         remark = extract_text(fields.get("备注")).strip()
@@ -802,14 +900,11 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
         )
 
         seen_record_keys.add((project.pk, source_record_key))
-        person_match_counts[match_status] += 1
-        if is_trial_project(project) and not is_trial_work(work_type):
-            trial_hidden_rows["internal"] += 1
-
-        project_sources[project.pk].add("internal")
         facts.append(
             PlannedFact(
                 source_kind="internal",
+                internal_match_status=match_status,
+                trial_hidden=is_trial_project(project) and not is_trial_work(work_type),
                 project_id=project.pk,
                 project_code=project.project_code,
                 project_name=project.project_name,
@@ -1007,7 +1102,7 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
         effective_qty = qc_passed_qty if qc_passed_qty is not None else Decimal(0)
         output_qty = raw_output_qty if raw_output_qty is not None else effective_qty
 
-        work_type = extract_text(fields.get("工作类型")).strip()[:128]
+        work_type = _historical_work_type(fields)
         raw_sub = extract_text(fields.get("子项目（如有填写）")).strip()
         subproject_id = _resolve_subproject(project.pk, raw_sub, children_by_parent)
         remark = extract_text(fields.get("备注")).strip()
@@ -1068,14 +1163,10 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
             )
             continue
         seen_record_keys.add((project.pk, source_record_key))
-
-        if is_trial_project(project) and not is_trial_work(work_type):
-            trial_hidden_rows["external"] += 1
-
-        project_sources[project.pk].add("external")
         facts.append(
             PlannedFact(
                 source_kind="external",
+                trial_hidden=is_trial_project(project) and not is_trial_work(work_type),
                 project_id=project.pk,
                 project_code=project.project_code,
                 project_name=project.project_name,
@@ -1108,7 +1199,7 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
             )
         )
 
-    return HistoricalOutputImportPlan(
+    plan = HistoricalOutputImportPlan(
         fingerprint=fingerprint,
         app_token=app_token,
         internal_table_id=internal_table_id,
@@ -1121,10 +1212,9 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
         unmatched_project_rows=unmatched_project_rows,
         skipped_rows=skipped_rows,
         protected_projects=list(protected_seen.values()),
-        project_sources=dict(project_sources),
-        person_match_counts=dict(person_match_counts),
-        trial_hidden_rows=dict(trial_hidden_rows),
     )
+    _skip_work_type_conflicts(plan)
+    return plan
 
 
 def write_historical_output_reports(
@@ -1179,6 +1269,20 @@ def write_historical_output_reports(
             "reason",
         ],
         plan.skipped_rows,
+    )
+    _write_csv(
+        "work_type_conflicts.csv",
+        [
+            "group",
+            "source_kind",
+            "record_id",
+            "project_code",
+            "work_date",
+            "work_type",
+            "target_work_type",
+            "reason",
+        ],
+        plan.work_type_conflicts,
     )
     _write_csv(
         "protected_projects.csv",
@@ -1257,17 +1361,19 @@ def apply_historical_output_plan(
         result={},
     )
 
+    projects_by_id = {
+        p.pk: p
+        for p in Project.objects.select_for_update(no_key=True)
+        .filter(pk__in={f.project_id for f in plan.facts})
+        .order_by("pk")
+        .only("project_id", "project_code", "project_name", "status")
+    }
+    # A different import may have committed since preview. Recheck before any project writes.
+    _skip_work_type_conflicts(plan)
     facts_by_project: dict[int, list[PlannedFact]] = defaultdict(list)
     for item in plan.facts:
         facts_by_project[item.project_id].append(item)
-
-    project_ids = sorted(facts_by_project.keys())
-    projects_by_id = {
-        p.pk: p
-        for p in Project.objects.filter(pk__in=project_ids).only(
-            "project_id", "project_code", "project_name", "status"
-        )
-    }
+    project_ids = sorted(facts_by_project)
 
     # 1. Upsert ProjectOutputConfiguration (kind='FEISHU', validated_at=None -> no scheduled sync).
     existing_configs = {
@@ -1279,7 +1385,7 @@ def apply_historical_output_plan(
     configs_by_project: dict[int, ProjectOutputConfiguration] = {}
 
     for pid in project_ids:
-        sources = plan.project_sources.get(pid, {"internal"})
+        sources = {f.source_kind for f in facts_by_project[pid]}
         present_cols, missing_cols = _project_columns(sources)
         table_url, locator = _project_locator(plan, sources)
         existing_cfg = existing_configs.get(pid)
@@ -1692,6 +1798,13 @@ def apply_historical_output_plan(
     part_to_create: list[ProjectOutputParticipation] = []
     part_to_update: list[ProjectOutputParticipation] = []
 
+    retained_aliases = retained_work_types(
+        ProjectOutputFact.objects.filter(
+            project_id__in=project_ids,
+            logical_source_id=HISTORICAL_LOGICAL_SOURCE_ID,
+        )
+    )
+
     for (proj_id, person_id), agg in internal_part.items():
         review_state = _relation_review_state(
             effective_at=resignation_dates.get(person_id),
@@ -1716,7 +1829,7 @@ def apply_historical_output_plan(
         else:
             row.first_work_date = min(row.first_work_date, agg["first"])
             row.last_work_date = max(row.last_work_date, agg["last"])
-            row.work_types = sorted(set(row.work_types) | agg["types"])
+            row.work_types = merged_work_types(row, agg["types"], retained_aliases)
             row.relation_review_state = _combine_review_states(
                 row.relation_review_state, review_state
             )
@@ -1744,7 +1857,7 @@ def apply_historical_output_plan(
         else:
             row.first_work_date = min(row.first_work_date, agg["first"])
             row.last_work_date = max(row.last_work_date, agg["last"])
-            row.work_types = sorted(set(row.work_types) | agg["types"])
+            row.work_types = merged_work_types(row, agg["types"], retained_aliases)
             row.last_job = agg["job"]
             row.updated_at = now
             part_to_update.append(row)

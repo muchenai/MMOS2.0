@@ -83601,7 +83601,6 @@
         "enum": [
           "WAITING_TRIAL",
           "TRIAL",
-          "TRIAL_FAILURE_REVIEW",
           "TRIAL_SUCCEEDED",
           "RETROSPECTIVE",
           "TRIAL_FAILED",
@@ -103770,7 +103769,10 @@
                 "$ref": "#/components/schemas/ProjectStatus"
               },
               {
-                "const": "",
+                "enum": [
+                  "",
+                  "TRIAL_FAILURE_REVIEW"
+                ],
                 "type": "string"
               }
             ],
@@ -103785,7 +103787,16 @@
             "type": "string"
           },
           "to_status": {
-            "$ref": "#/components/schemas/ProjectStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectStatus"
+              },
+              {
+                "const": "TRIAL_FAILURE_REVIEW",
+                "type": "string"
+              }
+            ],
+            "title": "To Status"
           }
         },
         "required": [
@@ -108721,44 +108732,6 @@
         "title": "TrialCorrection",
         "type": "object"
       },
-      "TrialFailureDecision": {
-        "additionalProperties": false,
-        "properties": {
-          "decision": {
-            "enum": [
-              "APPROVE",
-              "RETURN",
-              "WITHDRAW"
-            ],
-            "title": "Decision",
-            "type": "string"
-          },
-          "idempotency_key": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "reason": {
-            "default": "",
-            "maxLength": 1000,
-            "title": "Reason",
-            "type": "string"
-          },
-          "version": {
-            "exclusiveMinimum": 0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "decision",
-          "idempotency_key"
-        ],
-        "title": "TrialFailureDecision",
-        "type": "object"
-      },
       "TrialListItem": {
         "properties": {
           "can_complete_retrospective": {
@@ -108948,11 +108921,6 @@
             "title": "Can Configure Output",
             "type": "boolean"
           },
-          "can_confirm_failure": {
-            "default": false,
-            "title": "Can Confirm Failure",
-            "type": "boolean"
-          },
           "can_correct_failure": {
             "default": false,
             "title": "Can Correct Failure",
@@ -108992,11 +108960,6 @@
             "title": "Can Request Secondment",
             "type": "boolean"
           },
-          "can_resubmit_failure": {
-            "default": false,
-            "title": "Can Resubmit Failure",
-            "type": "boolean"
-          },
           "can_retry_work": {
             "default": false,
             "title": "Can Retry Work",
@@ -109004,11 +108967,6 @@
           },
           "can_start_retrospective": {
             "title": "Can Start Retrospective",
-            "type": "boolean"
-          },
-          "can_withdraw_failure": {
-            "default": false,
-            "title": "Can Withdraw Failure",
             "type": "boolean"
           },
           "confirmation_round": {
@@ -109555,7 +109513,6 @@
       "TrialStatus": {
         "enum": [
           "IN_PROGRESS",
-          "PENDING_PMO_CONFIRM",
           "RETROSPECTIVE",
           "SUCCEEDED",
           "FAILED"
@@ -136541,7 +136498,6 @@
                   "enum": [
                     "WAITING_TRIAL",
                     "TRIAL",
-                    "TRIAL_FAILURE_REVIEW",
                     "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
                     "TRIAL_FAILED",
@@ -136581,7 +136537,6 @@
                     "enum": [
                       "WAITING_TRIAL",
                       "TRIAL",
-                      "TRIAL_FAILURE_REVIEW",
                       "TRIAL_SUCCEEDED",
                       "RETROSPECTIVE",
                       "TRIAL_FAILED",
@@ -137269,7 +137224,6 @@
                   "enum": [
                     "WAITING_TRIAL",
                     "TRIAL",
-                    "TRIAL_FAILURE_REVIEW",
                     "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
                     "TRIAL_FAILED",
@@ -137433,7 +137387,6 @@
                   "enum": [
                     "WAITING_TRIAL",
                     "TRIAL",
-                    "TRIAL_FAILURE_REVIEW",
                     "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
                     "TRIAL_FAILED",
@@ -151577,7 +151530,6 @@
                   "enum": [
                     "WAITING_TRIAL",
                     "TRIAL",
-                    "TRIAL_FAILURE_REVIEW",
                     "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
                     "TRIAL_FAILED",
@@ -151917,104 +151869,6 @@
           }
         ],
         "summary": "Correct Trial Result",
-        "tags": [
-          "annotation-projects"
-        ]
-      }
-    },
-    "/api/v1/annotation-projects/trials/{trial_id}/failure-decision": {
-      "post": {
-        "operationId": "modules_annotation_api_trial_failure_decision",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "trial_id",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "title": "Trial Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TrialFailureDecision"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TrialOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "ErpSessionAuth": []
-          }
-        ],
-        "summary": "Trial Failure Decision",
         "tags": [
           "annotation-projects"
         ]
