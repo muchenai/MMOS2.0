@@ -8,6 +8,7 @@ from django.test import Client, RequestFactory
 
 from modules.hr.models import EmploymentContract, PendingOnboarding, Person
 from modules.integration import api
+from modules.integration.adapters.fadada import compute_fasc_v51_signature
 from modules.integration.use_cases.fadada_callback import (
     TASK_EVENTS,
     CallbackEvent,
@@ -496,3 +497,96 @@ def test_signed_business_event_without_task_id_still_returns_400(settings, contr
     )
     assert response.status_code == 401
     assert queued == []
+
+
+def test_fasc_v51_callback_signature_matches_official_sdk_golden_vectors(settings):
+    """Pin callback signature verification to independent official FASC v5.1 SDK golden vectors.
+
+    All official Fadada FASC v5.1 SDKs (Python HashUtils.sign, Java FddCryptUtil.sign,
+    Node @fddnpm/fasc-openapi-node-sdk utils.sign, Go signTool.GetSignByMap, PHP
+    FddCryptUtil::signature) derive the temporary signing key with key=app_secret and
+    msg=timestamp, then sign the lowercase SHA-256 hex digest of sorted parameters.
+    """
+
+    # 1. Cross-check shared signer against official Python SDK vectors in test_fadada_client.py
+    assert (
+        compute_fasc_v51_signature(
+            {
+                "X-FASC-App-Id": "test-app",
+                "X-FASC-Api-SubVersion": "5.1",
+                "X-FASC-Nonce": "00000000000000000000000000000001",
+                "X-FASC-Sign-Type": "HMAC-SHA256",
+                "X-FASC-Timestamp": "1700000000000",
+                "X-FASC-Grant-Type": "client_credential",
+            },
+            timestamp="1700000000000",
+            app_secret="test-secret",
+        )
+        == "3adce4466eb9088f89eb94fcfefa9351c443fc03c0c01166846f990e906b86e1"
+    )
+    assert (
+        compute_fasc_v51_signature(
+            {
+                "X-FASC-App-Id": "test-app",
+                "X-FASC-Api-SubVersion": "5.1",
+                "X-FASC-Nonce": "00000000000000000000000000000001",
+                "X-FASC-Sign-Type": "HMAC-SHA256",
+                "X-FASC-Timestamp": "1700000000000",
+                "X-FASC-AccessToken": "test-token",
+                "bizContent": json.dumps({"signTaskId": "task-1", "accessToken": "subject-token"}),
+            },
+            timestamp="1700000000000",
+            app_secret="test-secret",
+        )
+        == "5c88ae195f8d00c6dde9e49bb149b3a373e23aea68145e4daad641133b67ee0f"
+    )
+
+    # 2. Literal golden signature for notifyUrlVerify generated independently via official SDK
+    golden_verify_sign = "26a72c5fe14ea3c7811273c86b382af7b92bd193278caebdddb5cf9f74cbf0c8"
+    settings.FADADA_APP_ID = "fadada-app-1"
+    settings.FADADA_APP_SECRET = "fadada-secret-1"
+    settings.FADADA_CALLBACK_TOKEN = ""
+
+    payload = urlencode({"bizContent": VERIFY_BIZ_CONTENT}).encode("utf-8")
+    client = Client()
+    golden_headers = {
+        "X-FASC-App-Id": "fadada-app-1",
+        "X-FASC-Event": "notifyUrlVerify",
+        "X-FASC-Nonce": "nonce-123456",
+        "X-FASC-Sign-Type": "HMAC-SHA256",
+        "X-FASC-Timestamp": "1735445660000",
+        "X-FASC-Sign": golden_verify_sign,
+    }
+    response = client.post(
+        URL,
+        data=payload,
+        content_type=FORM_UTF8_CONTENT_TYPE,
+        headers=golden_headers,
+    )
+    assert response.status_code == 200
+    assert json.loads(response.content) == {"code": "100000", "msg": "success"}
+
+    # 3. Swapping key/msg in step-1 HMAC (key=timestamp, msg=app_secret) must NOT verify
+    canonical = (
+        "X-FASC-App-Id=fadada-app-1"
+        "&X-FASC-Event=notifyUrlVerify"
+        "&X-FASC-Nonce=nonce-123456"
+        "&X-FASC-Sign-Type=HMAC-SHA256"
+        "&X-FASC-Timestamp=1735445660000"
+        f"&bizContent={VERIFY_BIZ_CONTENT}"
+    )
+    inverted_key = hmac.digest(b"1735445660000", b"fadada-secret-1", "sha256")
+    inverted_sign = hmac.digest(
+        inverted_key,
+        sha256(canonical.encode("utf-8")).hexdigest().encode("utf-8"),
+        "sha256",
+    ).hex()
+    assert inverted_sign != golden_verify_sign
+    bad_response = client.post(
+        URL,
+        data=payload,
+        content_type=FORM_UTF8_CONTENT_TYPE,
+        headers={**golden_headers, "X-FASC-Sign": inverted_sign},
+    )
+    assert bad_response.status_code == 401
+    assert json.loads(bad_response.content)["code"] == "invalid_callback_signature"

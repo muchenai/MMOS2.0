@@ -10,11 +10,12 @@ import hmac
 import json
 import re
 from dataclasses import dataclass, field
-from hashlib import sha256
 from urllib.parse import parse_qs
 
 from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
+
+from ..adapters.fadada import compute_fasc_v51_signature
 
 MAX_BODY = 262144
 NOTIFY_URL_VERIFY_EVENT = "notifyUrlVerify"
@@ -97,15 +98,6 @@ def _normalize_headers(headers) -> dict[str, str]:
     return {str(key).lower(): str(value) for key, value in headers.items() if value is not None}
 
 
-@sensitive_variables("app_secret")
-def _compute_fasc_sign(params: dict[str, str], *, timestamp: str, app_secret: str) -> str:
-    parameters = "&".join(f"{key}={value}" for key, value in sorted(params.items()))
-    key = hmac.digest(app_secret.encode("utf-8"), timestamp.encode("utf-8"), "sha256")
-    return hmac.digest(
-        key, sha256(parameters.encode("utf-8")).hexdigest().encode("utf-8"), "sha256"
-    ).hex()
-
-
 @sensitive_variables()
 def _verify_fasc_signature(body: dict, lowered_headers: dict[str, str]) -> str:
     """Verify FASC v5.1 HMAC-SHA256 callback headers and return the signed event name."""
@@ -141,7 +133,7 @@ def _verify_fasc_signature(body: dict, lowered_headers: dict[str, str]) -> str:
     if isinstance(raw_biz_content, str) and raw_biz_content:
         sign_params["bizContent"] = raw_biz_content
 
-    expected_sign = _compute_fasc_sign(
+    expected_sign = compute_fasc_v51_signature(
         sign_params,
         timestamp=sign_params["X-FASC-Timestamp"],
         app_secret=app_secret,
