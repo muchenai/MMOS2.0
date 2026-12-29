@@ -105,7 +105,7 @@ async function approvedProject(admin: BrowserContext, pmo: BrowserContext, pm: B
   const approved = await write(pmo, `${base}applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
   const trials = await read(pm, `${base}trials?limit=100`);
   const trial = trials.items.find((row: { project_id: number }) => row.project_id === approved.project_id);
-  await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
+  await write(pmo, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
   const quote = await write(pm, `${base}quotations`, { project_id: approved.project_id, pricing_method: "计件", unit_price: "1.123456", submit: true, idempotency_key: `quote-${title}` });
   await write(pmo, `${base}quotations/${quote.quote_id}/review`, { version: quote.version, decision: "APPROVE" });
   return { id: approved.project_id as number, customerId: customer.customer_id as number };
@@ -273,7 +273,7 @@ test("historical explicitly authorized PM conflicts preserve draft, late preview
     await page.route(`**${previewRoute}`, async route => { const response = await route.fetch(); expect(response.status()).toBe(200); fetched(); await held; await route.fulfill({ response }); fulfilled(); });
     await page.getByRole("button", { name: "预览修改影响", exact: true }).click(); await serverFinished;
     await page.getByLabel("修改原因", { exact: true }).fill("迟到预览后新输入");
-    release(); await delivered; await page.unroute(`**${previewRoute}`);
+    release?.(); await delivered; await page.unroute(`**${previewRoute}`);
     await expect(page.getByRole("button", { name: "预览修改影响", exact: true })).toBeEnabled();
     await expect(page.getByRole("heading", { name: "修改影响预览", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "提交修改审核", exact: true })).toBeDisabled();

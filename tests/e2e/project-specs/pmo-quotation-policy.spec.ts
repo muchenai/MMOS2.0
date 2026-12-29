@@ -122,7 +122,7 @@ test("PM remains read-only while independent policies control PMO child, ordinar
     const submitted = await write(pm, `${base}applications/${draft.id}/submit`, { version: prepared.version });
     const approved = await write(pmo, `${base}applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
     const trials = await read(pm, `${base}trials?limit=100`); const trial = trials.items.find((row: { project_id: number }) => row.project_id === approved.project_id);
-    await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
+    await write(pmo, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
     await publish(config, "ORDINARY_QUOTATION", "REQUIRED");
     await page.goto(`/quotations/${approved.project_id}/edit`); await page.getByLabel("单价", { exact: true }).fill("2.500001");
     await expect(page.getByText(/本次报价规则 · 主项目首次报价 · 必须审批/)).toBeVisible();

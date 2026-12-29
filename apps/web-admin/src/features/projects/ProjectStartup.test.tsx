@@ -7,7 +7,7 @@ const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put:
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PUT: put } }));
 const initial = {
   project_id: 7, project_version: 4, flow_revision: 7, project_status: "WAITING_START",
-  first_started_at: null, links: {}, missing_conditions: ["MANAGEMENT", "OUTPUT"],
+  first_started_at: null, links: {}, missing_conditions: ["OUTPUT"],
   progression_status: "COMPLETE", can_submit: true, can_submit_management: true, can_manage_output: false,
 };
 const ok = (data: unknown) => ({ data, response: new Response() });
@@ -58,7 +58,7 @@ it("saves one link without pretending the project has started", async () => {
     "/api/v1/annotation-projects/projects/{project_id}/startup/links",
     expect.objectContaining({ body: expect.objectContaining({ kind: "MANAGEMENT", url: "https://example.com/manage", version: 4 }) }),
   ));
-  expect(await screen.findByText("报价与启动资料齐全后自动启动")).toBeInTheDocument();
+  expect(await screen.findByText("报价生效且产出表校验通过后自动启动")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "申请启动" })).not.toBeInTheDocument();
 });
 
@@ -74,7 +74,7 @@ it("keeps saved evidence visible when startup progression failed", async () => {
 it("does not let supervisors submit another PM's startup links", async () => {
   get.mockResolvedValue(ok({ ...initial, can_submit: false, can_submit_management: false }));
   mount();
-  await screen.findByText("由项目所属PM提交启动资料");
+  await screen.findByText("项目管理表：未提交");
   expect(screen.queryByRole("button", { name: "保存项目管理表" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "保存产出表" })).not.toBeInTheDocument();
 });

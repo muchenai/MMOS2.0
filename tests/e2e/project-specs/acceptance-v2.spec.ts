@@ -36,7 +36,7 @@ async function executingProject(admin: BrowserContext, pmo: BrowserContext, pm: 
   const approved = await write(pmo, `${base}applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
   const trials = await (await pm.request.get(`${base}trials`)).json();
   const trial = trials.items.find((row: { project_id: number }) => row.project_id === approved.project_id);
-  await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
+  await write(pmo, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
   const quote = await write(pmo, `${base}quotations`, { project_id: approved.project_id, pricing_method: "计件", unit_price: "1", submit: true, idempotency_key: `quote-${title}` });
   expect(quote.status).toBe("SUBMITTED");
   const confirmed = await write(reviewer, `${base}quotations/${quote.quote_id}/review`, { version: quote.version, decision: "APPROVE" });

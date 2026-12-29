@@ -214,13 +214,17 @@ it("stays on trial management when result submission fails", async () => {
   expect(navigate).not.toHaveBeenCalled();
 });
 
-it("refreshes a successful result without redirecting a trial-only operator", async () => {
+it.each([
+  ["WAITING_QUOTE", false],
+  ["WAITING_START", true],
+  ["OPERATING", true],
+] as const)("stays on trials for %s without forcing documentation or quotation", async (project_status, canViewQuotation) => {
   const navigate = vi.fn();
   let passed = false;
-  const success = { ...trialItem, result: "SUCCESS", status: "SUCCEEDED", project_status: "WAITING_QUOTE", can_record_result: false, can_record_failure: false };
+  const success = { ...trialItem, result: "SUCCESS", status: "SUCCEEDED", project_status, can_record_result: false, can_record_failure: false };
   get.mockImplementation(() => Promise.resolve(ok({ count: 1, items: [passed ? success : trialItem] })));
   post.mockImplementation(() => { passed = true; return Promise.resolve(ok(success)); });
-  render(<TrialsList navigate={navigate} canViewQuotation={false} />);
+  render(<TrialsList navigate={navigate} canViewQuotation={canViewQuotation} />);
   fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
   fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
   expect(await screen.findByRole("cell", { name: "试标成功" }, { timeout: 5000 })).toBeInTheDocument();
@@ -306,7 +310,10 @@ it("shows a scoped trial row and opens its project trial detail", async () => {
   expect(navigate).toHaveBeenCalledWith("/trials/12");
 });
 
-it.each(["/trials", "/trials/12"])("routes %s through the business pages", async (path) => {
+it.each([
+  ["/trials", false], ["/trials/12", false],
+  ["/trials", true], ["/trials/12", true],
+] as const)("routes %s through the business pages (member only: %s)", async (path, memberOnly) => {
   get.mockImplementation((url: string) =>
     Promise.resolve(ok(url.endsWith("/trial") ? trial : { count: 1, items: [trialItem] })),
   );
@@ -315,7 +322,9 @@ it.each(["/trials", "/trials/12"])("routes %s through the business pages", async
       <AppRoutes
         path={path}
         user={{ id: 7, display_name: "张三", employee_no: "E007", permissions: [] }}
-        capabilities={capabilities}
+        capabilities={memberOnly ? {
+          ...capabilities, permissions_mode: "GRANULAR", operations: {}, can_view_member_trials: true,
+        } : capabilities}
         capabilitiesFailed={false}
         canReadAudit={false}
         navigate={vi.fn()}

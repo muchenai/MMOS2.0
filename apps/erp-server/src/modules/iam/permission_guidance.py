@@ -9,7 +9,7 @@ def permission_guidance(code, definition, catalog, dependencies):
             dependencies=[],
             dependency_names=[],
             scope_description="仅限本人担任现任项目经理的项目。",
-            conditions=["允许项目经理为本项目的 PA、QA 分配此项权限；QA 只可按人开放金额。"],
+            conditions=["允许现任项目经理按岗位或个人为本项目 PA、QA 分配此项权限。"],
         )
     if obj == "project" and code != "annotation.view_project":
         required = ["annotation.view_project"]

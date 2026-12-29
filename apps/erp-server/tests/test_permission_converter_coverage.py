@@ -45,8 +45,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
         "annotation.delegate_project_member_" + key
         for key in (
-            "trial_pass",
-            "trial_fail",
+            "management_link",
             "trial_review",
             "training_assess",
             "output_config",

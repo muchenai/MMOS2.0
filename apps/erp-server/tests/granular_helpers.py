@@ -102,3 +102,16 @@ def attach_company_fixture(person):
     EmploymentAssignment.objects.filter(person=person).update(company=company)
     person.refresh_from_db()
     return company
+
+
+def bind_project_pmo(person):
+    """Assign the current PMO policy role without granting any operation permissions."""
+    from django.contrib.auth.models import Group
+
+    role = models.RoleProfile.objects.create(group=Group.objects.create(name="trial-pmo-policy"))
+    models.ProjectAuthorizationPolicy.objects.create(
+        pk=1, department=person.organization, role=role
+    )
+    return models.AuthorizationBinding.objects.create(
+        role=role, person=person, target_type="person", reason="trial registration"
+    )

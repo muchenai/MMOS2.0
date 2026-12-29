@@ -17,18 +17,18 @@ type WorkMode = "PENDING" | "ALL" | "STARTUP";
 
 const WORK_KIND_OPTIONS: Record<WorkMode, { value: string; label: string }[]> = {
   STARTUP: [
-    { value: "STARTUP_MANAGEMENT", label: "启动管理表" },
+    { value: "STARTUP_MANAGEMENT", label: "补齐项目管理表" },
     { value: "OUTPUT_REPAIR", label: "修复产出来源" },
     { value: "TRIAL_OUTPUT", label: "试标产出表" },
   ],
   PENDING: [
-    { value: "STARTUP_MANAGEMENT", label: "启动管理表" },
+    { value: "STARTUP_MANAGEMENT", label: "补齐项目管理表" },
     { value: "OUTPUT_REPAIR", label: "修复产出来源" },
     { value: "TRIAL_OUTPUT", label: "试标产出表" },
     { value: "PERSONNEL_COORDINATE", label: "人员归属/产出协调" },
   ],
   ALL: [
-    { value: "STARTUP_MANAGEMENT", label: "启动管理表" },
+    { value: "STARTUP_MANAGEMENT", label: "补齐项目管理表" },
     { value: "STARTUP_OUTPUT", label: "启动产出表" },
     { value: "OUTPUT_REPAIR", label: "修复产出来源" },
     { value: "TRIAL_OUTPUT", label: "试标产出表" },

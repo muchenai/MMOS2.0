@@ -125,6 +125,7 @@ def test_member_project_detail_sub_reads_honor_membership_and_action_grants(sett
         "can_reconcile": False,
         "can_submit_part_time_exception": False,
     }
+    assert services.member_progress(qa, assigned.pk, "recruitment") == {"count": 0, "items": []}
     assert services.execution_recruitment_demands(qa, assigned.pk) == []
 
     for read in (
@@ -141,4 +142,8 @@ def test_member_project_detail_sub_reads_honor_membership_and_action_grants(sett
         "can_submit_part_time_exception": False,
     }
     with pytest.raises(PermissionDenied):
+        services.member_progress(qa, assigned.pk, "recruitment")
+    with pytest.raises(PermissionDenied):
         services.execution_recruitment_demands(qa, assigned.pk)
+    grant_operation(member, "annotation.view_project", "all")
+    assert services.execution_recruitment_demands(qa, assigned.pk) == []

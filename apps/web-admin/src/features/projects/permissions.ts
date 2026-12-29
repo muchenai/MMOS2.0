@@ -67,6 +67,11 @@ export function hasBusinessAccess(capabilities: Capabilities, code: string): boo
   }
 }
 
+/** Entry only. The trial list and each detail apply project-specific access. */
+export function canEnterTrials(capabilities: Capabilities): boolean {
+  return hasBusinessAccess(capabilities, "annotation.view_trial") || capabilities.can_view_member_trials === true;
+}
+
 export function canViewRequirements(capabilities: Capabilities): boolean {
   return hasBusinessAccess(capabilities, "annotation.view_available_requirements") || hasBusinessAccess(capabilities, "annotation.view_all_requirements");
 }

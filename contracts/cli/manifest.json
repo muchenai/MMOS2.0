@@ -54083,6 +54083,18 @@
             "title": "Can Edit Projects",
             "type": "boolean"
           },
+          "can_initiate_member_acceptance": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Can Initiate Member Acceptance"
+          },
           "can_manage_project_signing": {
             "default": false,
             "title": "Can Manage Project Signing",
@@ -98464,6 +98476,174 @@
       "risk": "read",
       "scope": "output:read",
       "title_zh": "读取可重分类人员类型的项目"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "attendance",
+        "project",
+        "member"
+      ],
+      "command_id": "attendance.project.member",
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_idempotency_key": null,
+      "group": "attendance",
+      "http_reference": "GET /api/v1/annotation-projects/projects/{project_id}/member-attendance",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "month": {
+            "pattern": "^\\d{4}-\\d{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 100000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "project_id": {
+            "exclusiveMinimum": 0,
+            "title": "Project Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "month"
+        ],
+        "title": "ProjectMemberAttendanceInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ProjectMemberAttendanceRow": {
+            "properties": {
+              "attendance_days": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Attendance Days"
+              },
+              "effective_at": {
+                "format": "date-time",
+                "title": "Effective At",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "role": {
+                "title": "Role",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "role",
+              "attendance_days",
+              "effective_at"
+            ],
+            "title": "ProjectMemberAttendanceRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ProjectMemberAttendanceRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "missing_count": {
+            "title": "Missing Count",
+            "type": "integer"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Offset"
+          },
+          "pages_read": {
+            "default": 1,
+            "title": "Pages Read",
+            "type": "integer"
+          },
+          "total_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Days"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "has_more",
+          "count",
+          "total_days",
+          "missing_count",
+          "items"
+        ],
+        "title": "CliPagedProjectMemberAttendancePage",
+        "type": "object"
+      },
+      "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "attendance:read",
+      "title_zh": "按项目成员权限查看月度出勤"
     },
     {
       "audit_action": "cli_command",
@@ -331341,8 +331521,8 @@
   "contract_version": "1",
   "domains": [
     {
-      "available_count": 353,
-      "command_count": 369,
+      "available_count": 354,
+      "command_count": 370,
       "domain": "annotation",
       "label": "项目经营与财务",
       "not_enabled_count": 16,
@@ -332645,6 +332825,7 @@
         "attendance.months.summary",
         "attendance.months.targets",
         "attendance.project.effective",
+        "attendance.project.member",
         "attendance.scopes.list",
         "attendance.scopes.options"
       ],

@@ -4,7 +4,7 @@ import { financeAllowed } from "../shared/finance/fieldAccess";
 import type { NavigationItem } from "@mmos/ui";
 import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, DollarOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, GiftOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
 import type { Capabilities } from "../features/projects/api";
-import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
+import { canEnterTrials, canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
 import { canAccessRecruitment } from "../features/recruitment/access";
 import { canOpenRenewalManagement, canReadApprovals } from '../features/hr/permissions';
@@ -68,10 +68,10 @@ export function buildNavigation({
   const arrangesBilling = capabilities.operations?.["annotation.manage_billing_applications"] === true;
   const management = [
     ...(can("annotation.view_application") ? [{ key: "/applications", label: "立项申请" }] : []),
-    ...(can("annotation.view_trial") ? [{ key: "/trials", label: "试标管理" }] : []),
+    ...(canEnterTrials(capabilities) ? [{ key: "/trials", label: "试标管理" }] : []),
     ...((capabilities.permissions_mode === "LEGACY" ? can("annotation.view_project") : can("annotation.view_quotation")) ? [{ key: "/quotations", label: "报价管理" }] : []),
     ...(outputAttendance.output || outputAttendance.attendance ? [{ key: "/output-attendance", label: "产出出勤" }] : []),
-    ...((arrangesBilling || (can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")))) ? [{ key: "/acceptances", label: "验收管理" }] : []),
+    ...((arrangesBilling || capabilities.can_initiate_member_acceptance || (can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")))) ? [{ key: "/acceptances", label: "验收管理" }] : []),
     ...(arrangesBilling ? [{ key: "/billing-applications", label: "开票安排" }] : []),
   ];
   if (canReadPersonnelSchedule || capabilities.can_view_projects) management.push({ key: "/project-people", label: "在项人员" });

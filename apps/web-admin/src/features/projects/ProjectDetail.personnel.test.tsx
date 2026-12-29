@@ -74,6 +74,21 @@ it("configures PA and QA from the personnel tab and refreshes the roster without
   expect(screen.getByRole("dialog").querySelectorAll(".ant-select-selection-item-content")).toHaveLength(0);
 });
 
+it("lets a delegated QA edit only the project management link", async () => {
+  current = { ...initial, can_edit: false, can_edit_basics: false, member_only_read: true,
+    member_actions: ["project_read", "management_link"] };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/startup") ? {
+    project_id: 25, project_status: "OPERATING", project_version: 3, links: {}, missing_conditions: [],
+    can_submit_management: true, can_manage_output: false, can_view_output: false,
+  } : current));
+  render(detail({ ...caps, operations: { "annotation.view_project": true } }));
+  fireEvent.click(await screen.findByRole("tab", { name: "文档与附件" }));
+  fireEvent.click(await screen.findByRole("button", { name: "维护文档" }));
+  await waitFor(() => expect(screen.getByLabelText("项目管理文档链接")).toBeVisible());
+  expect(screen.queryByRole("button", { name: "配置产出表" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.endsWith("/incentive-plans"))).toBe(false);
+});
+
 it("opens a delegated PA's output configuration without broader startup document access", async () => {
   current = { ...initial, can_edit: false, can_edit_basics: false, member_only_read: true,
     member_actions: ["project_read", "output_config"] };
@@ -269,4 +284,74 @@ it.each([true, false])("offers quotation maintenance without signing access only
     expect(get.mock.calls.some(([path]) => path.endsWith("/quotation-amendment-context"))).toBe(false);
     expect(screen.queryByRole("menuitem", { name: "修改报价" })).not.toBeInTheDocument();
   }
+});
+
+it("keeps independent attendance and recruitment entry points alongside member reads", async () => {
+  current = { ...initial, member_only_read: false,
+    member_actions: ["project_read", "recruitment_read", "monthly_attendance_read"] };
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/member-progress/{section}")) return ok({
+      count: 1, items: [{ id: 4, label: "招聘 #4", status: "PENDING_REVIEW", updated_at: "2026-12-28T00:00:00Z" }],
+    });
+    if (path.endsWith("/metrics")) return ok({ output: null, attendance: null });
+    if (path.endsWith("/options")) return ok({ capabilities: { can_submit: false } });
+    if (path.endsWith("/recruitment-requests") || path.endsWith("/children")) return ok({ total: 0, count: 0, items: [] });
+    return ok(current);
+  });
+  render(detail({ ...caps, operations: { "annotation.view_project": true,
+    "annotation.view_monthly_attendance": true, "hr.view_recruitment_requests": true } }));
+  fireEvent.click(await screen.findByRole("tab", { name: "招聘" }));
+  expect(await screen.findByText("招聘 #4")).toBeVisible();
+  expect(get.mock.calls.some(([path]) => path.endsWith("/recruitment-requests"))).toBe(true);
+  fireEvent.click(screen.getByRole("tab", { name: "出勤" }));
+  expect(await screen.findByRole("button", { name: "查看 PM 月度出勤" })).toBeVisible();
+  fireEvent.click(screen.getByText("出勤明细"));
+  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith("/metrics"))).toBe(true));
+});
+
+it("opens only member-scoped progress, signing and PM-month attendance", async () => {
+  const signing = {
+    required: true, state: "PENDING" as const, version: 1, can_manage: false,
+    can_view_quotation: false, quote_id: null, quote_round: null, latest_quote_status: null,
+    has_newer_quote: false, aidp_project_id: "A-25", aidp_subproject_id: "",
+    signing_confirmation_result: "", signing_confirmed_at: null, signing_file_id: null,
+    signing_file_name: "", signing_file_content_type: "",
+  };
+  current = { ...initial, can_edit: false, can_edit_basics: false, member_only_read: true,
+    member_actions: ["project_read", "recruitment_read", "signing_read", "monthly_attendance_read", "cost"],
+    signing_summary: signing };
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/children")) return ok({ count: 0, items: [] });
+    if (path.endsWith("/member-progress/{section}")) return ok({ count: 1, items: [{ id: 1, label: "招聘 #1", status: "PENDING_REVIEW", updated_at: "2026-12-28T00:00:00Z" }] });
+    if (path.endsWith("/member-attendance")) return ok({ count: 1, total_days: "18", missing_count: 0, items: [{ id: 2, name: "成员甲", attendance_days: "18", role: "ANNOTATOR", effective_at: "2026-12-01T00:00:00Z" }] });
+    if (path.endsWith("/signing")) return ok({ ...signing, project_id: 25, history: [] });
+    return ok(current);
+  });
+  render(detail({ ...caps, operations: { "annotation.view_project": true, "hr.view_recruitment_requests": true } }));
+  fireEvent.click(await screen.findByRole("tab", { name: "招聘" }));
+  expect(await screen.findByText("招聘 #1")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "发起提报" })).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "成本与利润" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "查看签单情况" }));
+  expect(await screen.findByText("A-25")).toBeVisible();
+  expect(screen.getByRole("tab", { name: "签单资料" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByText("签单凭证")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "填写签单" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "出勤" }));
+  fireEvent.click(await screen.findByRole("button", { name: "查看 PM 月度出勤" }));
+  expect(await screen.findByText("成员甲")).toBeVisible();
+  expect(screen.getByText("合计 18 天")).toBeVisible();
+  expect(get.mock.calls.some(([path]) => /\/metrics$|\/hr\/recruitment-requests|\/customer-information/.test(path))).toBe(false);
+  expect(get.mock.calls.find(([path]) => path.endsWith("/member-attendance"))?.[1].params)
+    .toMatchObject({ path: { project_id: 25 }, query: { month: expect.stringMatching(/^\d{4}-\d{2}$/) } });
+  const input = screen.getByLabelText("出勤月份");
+  const next = input.getAttribute("value") === "2026-09" ? "2026-10" : "2026-09";
+  get.mockResolvedValueOnce(ok({ count: 0, total_days: null, missing_count: 0, items: [] }));
+  fireEvent.change(input, { target: { value: next } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  fireEvent.blur(input);
+  expect(await screen.findByText("暂无记录")).toBeVisible();
+  expect(screen.queryByText("成员甲")).not.toBeInTheDocument();
+  expect(get.mock.calls.filter(([path]) => path.endsWith("/member-attendance")).at(-1)?.[1].params)
+    .toMatchObject({ path: { project_id: 25 }, query: { month: next } });
 });

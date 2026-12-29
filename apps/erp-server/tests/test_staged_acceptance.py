@@ -274,7 +274,7 @@ def test_waiting_quote_trial_correction_requires_prepayment_reversal():
     from tests.test_settlements import receipt_payload, reverse_payload
 
     pmo, pm, project, trial = _approved_trial()
-    succeeded = _record_result(pm, trial).json()
+    succeeded = _record_result(pmo, trial).json()
     project.refresh_from_db()
     assert project.status == "WAITING_QUOTE"
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])

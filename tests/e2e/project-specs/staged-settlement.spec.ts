@@ -195,7 +195,7 @@ test("ordinary explicit historical finance source retains real receipt entry whi
     const projectId = approved.project_id;
     const trials = await (await pm.request.get(`${base}trials?search=${encodeURIComponent(title)}`)).json();
     const trial = trials.items.find((row: { project_id: number }) => row.project_id === projectId);
-    await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
+    await write(pmo, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
     let quoted = await write(pmo, `${base}quotations`, { project_id: projectId, pricing_method: "计件", unit_price: "1.00", submit: true, idempotency_key: `source-quote-${suffix}` });
     if (process.env.PROJECT_E2E_MODE === "GRANULAR") {
       expect(quoted.status).toBe("SUBMITTED");

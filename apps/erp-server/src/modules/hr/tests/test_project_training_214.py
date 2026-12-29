@@ -803,7 +803,10 @@ def test_shared_registered_callback_authenticates_checkout_without_an_erp_accoun
 
 
 @pytest.mark.django_db
-def test_project_assistant_requires_current_explicit_project_delegation(training_setup, settings):
+@pytest.mark.parametrize("role", ["PA", "QA"])
+def test_project_member_assessment_follows_role_and_current_delegation(
+    training_setup, settings, role
+):
     from tests.granular_helpers import (
         activate_granular_permissions,
         create_ready_actor,
@@ -825,8 +828,12 @@ def test_project_assistant_requires_current_explicit_project_delegation(training
     grant_operation(pm_person, "hr.assess_onboarding_candidates")
     grant_operation(pm_person, "annotation.delegate_project_member_training_assess", "self")
     assignment = ProjectRoleAssignment.objects.create(
-        project=f.project, person=pa_person, role="PA"
+        project=f.project, person=pa_person, role=role
     )
+    if role == "PA":
+        assert services.project_training_detail(pa, candidate.pk)["project_training"]["can_assess"]
+        assignment.permission_overrides = {"training_assess": False}
+        assignment.save(update_fields=["permission_overrides"])
     with pytest.raises(PermissionDenied):
         services.assess_project_training(
             pa, candidate.pk, outcome="eliminated", subsidy_days="0", expected_version=1

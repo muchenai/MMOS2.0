@@ -44,7 +44,7 @@ def member(admin, project, *, role="PA", permissions=()):
     return client
 
 
-def delegate(pm, project, *keys):
+def delegate(pm, project, *keys, role="PA"):
     project.refresh_from_db()
     for key in keys:
         code = "delegate_project_member_" + key
@@ -58,7 +58,7 @@ def delegate(pm, project, *keys):
         project.pk,
         {
             "version": services.project_member_permissions(actor, project.pk)["version"],
-            "defaults": {"PA": list(keys), "QA": []},
+            "defaults": {"PA": [], "QA": [], role: list(keys)},
             "members": [],
         },
     )
@@ -79,36 +79,62 @@ def test_qa_trial_list_and_detail_are_read_only():
     assert _record_result(qa, trial).status_code == 403
 
 
-def test_rev7_delegated_failure_and_review_are_independent():
-    admin, pm, project, trial = trial_setup()
-    pa = member(admin, project)
-    delegate(pm, project, "trial_fail")
-    row = pa.get(f"{PREFIX}/projects/{project.pk}/trial").json()
-    listed = pa.get(PREFIX + "/trials").json()["items"][0]
-    for item in (row, listed):
-        assert item["can_record_failure"] and not item["can_record_result"]
+@pytest.mark.parametrize("role", ["PA", "QA"])
+def test_stale_trial_grants_cannot_record_but_authorized_review_is_independent(role):
+    pmo, pm, project, trial = trial_setup()
+    delegated = member(pmo, project, role=role)
+    project.member_permission_defaults = {role: ["trial_read", "trial_pass", "trial_fail"]}
+    project.save(update_fields=["member_permission_defaults"])
+    project.role_assignments.filter(role=role).update(
+        permission_overrides={"trial_pass": True, "trial_fail": True}
+    )
+    failure = {
+        "result": "FAILURE",
+        "failure_reason_code": "SELF_QUALITY_FAIL",
+        "responsibility_code": "DELIVERY",
+    }
+    detail = f"{PREFIX}/projects/{project.pk}/trial"
+    for item in (
+        delegated.get(detail).json(),
+        delegated.get(PREFIX + "/trials").json()["items"][0],
+    ):
+        assert not item["can_record_failure"] and not item["can_record_result"]
         assert not item["can_record_failure_review"]
-    assert _record_result(pa, trial).status_code == 403
-    assert (
-        _record_result(
-            pa, trial, result="FAILURE", failure_reason="未通过", responsibility="甲方"
-        ).status_code
-        == 403
-    )
-    failed = _record_result(
-        pa,
-        trial,
-        result="FAILURE",
-        failure_reason_code="SELF_QUALITY_FAIL",
-        responsibility_code="DELIVERY",
-    )
+    assert _record_result(delegated, trial).status_code == 403
+    assert _record_result(delegated, trial, **failure).status_code == 403
+    assert not trial.result_revisions.exists()
+
+    failed = _record_result(pmo, trial, **failure)
     assert failed.status_code == 200, failed.content
     assert failed.json()["status"] == "RETROSPECTIVE"
-    assert complete(pa, trial, responsibility="需求方").status_code == 403
-    delegate(pm, project, "trial_review")
-    finished = complete(pa, trial, material_url="https://example.com/review")
+    assert not failed.json()["can_complete_retrospective"]
+    assert complete(delegated, trial, material_url="https://example.com/review").status_code == 403
+    grant_operation(project.pm, "annotation.delegate_project_member_trial_review", "self")
+    policy = f"{PREFIX}/projects/{project.pk}/member-permissions"
+    response = pm.put(
+        policy,
+        {
+            "version": pm.get(policy).json()["version"],
+            "defaults": {"PA": ["trial_review"], "QA": ["trial_review"]},
+            "members": [],
+        },
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    review = delegated.get(detail).json()
+    assert review["can_complete_retrospective"] and not review["revisions"]
+    assert not review["can_record_result"] and not review["can_record_failure"]
+    assert complete(delegated, trial, responsibility="需求方").status_code == 422
+    finished = complete(delegated, trial, material_url="https://example.com/review")
     assert finished.status_code == 200, finished.content
     assert finished.json()["status"] == "FAILED"
+    assert finished.json()["failure_reason_code"] == "SELF_QUALITY_FAIL"
+    assert not finished.json()["revisions"]
+    assert delegated.get(detail).status_code in {403, 404}
+    assert delegated.get(PREFIX + "/trials").json()["count"] == 0
+    assert list(
+        trial.result_revisions.order_by("revision").values_list("recorded_by_id", flat=True)
+    ) == [int(pmo.session["_auth_user_id"]), int(delegated.session["_auth_user_id"])]
 
 
 def test_output_self_scope_follows_project_delegation():
@@ -129,11 +155,17 @@ def test_output_self_scope_follows_project_delegation():
     assert pa.get(path).status_code == 403
 
 
-def test_delegated_acceptance_can_submit_own_evidence_withdraw_and_rework():
+@pytest.mark.parametrize("role", ["PA", "QA"])
+def test_delegated_acceptance_can_submit_own_evidence_withdraw_and_rework(role):
+    from modules.audit.models import BusinessOperation
+
     admin, pm, project, pm_batch, payload = setup_v2()
     Project.objects.filter(pk=project.pk).update(flow_revision=7)
-    pa = member(admin, project)
-    delegate(pm, project, "acceptance")
+    pa = member(admin, project, role=role)
+    if role == "QA":
+        assert post(pa, BASE, {**payload, "idempotency_key": "unauthorized"}).status_code == 403
+    delegate(pm, project, "acceptance", role=role)
+    assert pa.get(PREFIX + "/capabilities").json()["can_initiate_member_acceptance"]
     assert action(pa, pm_batch, "submit").status_code in {403, 404}
     assert pa.get(f"{BASE}/{pm_batch['acceptance_id']}").status_code in {403, 404}
     assert post(pa, BASE, {**payload, "idempotency_key": "foreign-evidence"}).status_code == 403
@@ -146,6 +178,10 @@ def test_delegated_acceptance_can_submit_own_evidence_withdraw_and_rework():
     assert created.status_code == 200, created.content
     submitted = action(pa, created.json(), "submit")
     assert submitted.status_code == 200, submitted.content
+    event = BusinessOperation.objects.get(action="acceptance.submit")
+    assert event.acting_mode == f"{role}_DELEGATED"
+    assert event.actor_id == int(pa.session["_auth_user_id"])
+    assert event.on_behalf_of_person_id == project.pm_id
     assert not submitted.json()["can_review"]
     assert action(pa, submitted.json(), "review", approve=True).status_code == 403
     withdrawn = action(pa, submitted.json(), "withdraw")
@@ -252,8 +288,8 @@ def test_acceptance_quote_respects_project_grant_and_explicit_company_veto():
     )
 
 
-@pytest.fixture
-def recruitment_member(settings):
+@pytest.fixture(params=["PA", "QA"])
+def recruitment_member(settings, request):
     from django.utils import timezone
     from tests.test_recruitment_requests import form_values
 
@@ -271,9 +307,10 @@ def recruitment_member(settings):
         customer=project.customer,
         status="OPERATING",
     )
-    pa = member(admin, project)
-    delegate(pm, project, "recruitment")
-    person = Person.objects.get(employee_no="MEMBER-PA")
+    role = request.param
+    pa = member(admin, project, role=role)
+    delegate(pm, project, "recruitment", role=role)
+    person = Person.objects.get(employee_no="MEMBER-" + role)
     company = Organization.objects.create(
         organization_code="COMP", organization_name="招聘公司", organization_type="COMPANY"
     )
@@ -372,19 +409,14 @@ def test_unified_recruitment_delegate_is_scoped_to_project_and_own_form(recruitm
     assert pa.get(f"{path}/{pk}").status_code in {403, 404}
 
 
-def test_previous_failure_workflow_requires_both_delegated_actions():
-    admin, pm, project, trial = trial_setup()
+def test_previous_failure_workflow_forbids_registration_even_with_review_access():
+    pmo, pm, project, trial = trial_setup()
     Project.objects.filter(pk=project.pk).update(flow_revision=1)
-    pa = member(admin, project)
-    delegate(pm, project, "trial_fail")
-    rejected = _record_result(
-        pa, trial, result="FAILURE", failure_reason="质量问题", retrospective_content="补充培训"
-    )
-    assert rejected.status_code == 403
-    delegate(pm, project, "trial_review", "trial_fail")
-    completed = _record_result(
-        pa, trial, result="FAILURE", failure_reason="质量问题", retrospective_content="补充培训"
-    )
+    pa = member(pmo, project)
+    delegate(pm, project, "trial_review")
+    payload = dict(result="FAILURE", failure_reason="质量问题", retrospective_content="补充培训")
+    assert _record_result(pa, trial, **payload).status_code == 403
+    completed = _record_result(pmo, trial, **payload)
     assert completed.status_code == 200, completed.content
     assert completed.json()["status"] == "FAILED"
     assert completed.json()["project_status"] == "ENDED"
@@ -436,7 +468,7 @@ def test_recruitment_write_rechecks_project_revocation_after_lock(recruitment_me
         with transaction.atomic(), connection.cursor() as cursor:
             lock_structure_mutation()
             Project.objects.select_for_update().get(pk=project.pk)
-            ProjectRoleAssignment.objects.filter(project=project, role="PA").delete()
+            ProjectRoleAssignment.objects.filter(project=project).delete()
             future = pool.submit(write)
             worker = pid.get(timeout=8)
             deadline = monotonic() + 10
@@ -510,7 +542,6 @@ def test_delegated_recruitment_member_sees_own_initiated_todo(recruitment_member
     from modules.approval.use_cases.todos import todos
 
     pa, pm, project, _, _, _, path, command = recruitment_member
-    delegate(pm, project, "recruitment")
     created = post(pa, path, command)
     assert created.status_code == 200, created.content
     pk = created.json()["id"]
