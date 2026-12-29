@@ -733,11 +733,8 @@ def main(mode, arguments, *, partition=None):
         fresh = BusinessPermissionCutover.objects.get(pk=1)
         # iam.0048: a freshly migrated, empty database starts in GRANULAR.
         assert (fresh.mode, fresh.mapping) == ("GRANULAR", {"origin": "fresh_install"})
-        assert len(BUSINESS_CATALOG) == 702
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
-        assert len(coverage["implemented_operations"]) == 95
-        assert len(coverage["manual_only_operations"]) == 607
         assert coverage["version"] == "team-history-explicit-grants.v32"
         assert {
             "annotation.request_quotation_amendment",
@@ -754,13 +751,16 @@ def main(mode, arguments, *, partition=None):
                 encoding="utf-8"
             )
         )
-        for key in ("implemented_operations", "manual_only_operations"):
+        groups = ("implemented_operations", "manual_only_operations")
+        for key in groups:
             actual, baseline = set(coverage[key]), set(expected[key])
             assert actual == baseline, (
                 key,
                 sorted(actual - baseline),
                 sorted(baseline - actual),
             )
+            assert len(coverage[key]) == len(baseline) == len(expected[key]), key
+        assert len(BUSINESS_CATALOG) == sum(len(expected[key]) for key in groups)
         assert set(coverage["implemented_operations"]) | set(
             coverage["manual_only_operations"]
         ) == set(BUSINESS_CATALOG)

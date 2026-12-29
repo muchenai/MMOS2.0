@@ -55,7 +55,7 @@ test("administrator finds a permission by keywords and adds it to a role with sy
   await dialog.getByRole("button", { name: "全部加入" }).click();
   await dialog.getByRole("button", { name: "下一步：同步范围并预览" }).click();
   const editor = page.getByRole("dialog", { name: "角色配置" });
-  await expect(editor.getByRole("checkbox", { name: "同步新增权限到已有授权" })).toBeChecked();
+  await expect(editor.getByRole("checkbox", { name: "同步权限及数据范围变更到已有授权" })).toBeChecked();
   for (const name of ["核对银行余额", "查看银行账户"]) {
     const select = editor.getByRole("combobox", { name: `${name}同步数据范围` });
     await expect(select.locator("xpath=ancestor::*[contains(@class,'ant-select')][1]")).toContainText("全部");

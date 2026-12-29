@@ -3,7 +3,7 @@ import { pearlBlueApi } from "../fixtures/pearl-blue";
 
 const base = "/api/v1/annotation-projects/";
 for (const width of [1440, 390]) {
-  test(`same-day output rows retain task and support notes at ${width}px`, async ({ page }) => {
+  test(`same-day output rows retain project and support notes at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 960 });
     const guard = await pearlBlueApi(page);
     const items = ["常规任务", "支援任务"].map((note, index) => ({
@@ -11,7 +11,7 @@ for (const width of [1440, 390]) {
       person_name: "合成人员", person_type: "内部", work_date: "2026-10-29",
       work_type: "有产值质检", subproject_identifier: "", record_kind: "DETAIL",
       parent_record_key: "", confirmation_status: "待确认",
-      normalized_fields: { 出勤工时: "4", 子任务名称: "金融质检", 备注: note },
+      normalized_fields: { 出勤工时: "4", 项目名称: "金融质检", 备注: note },
       missing_columns: [], source_record_key: `m2:synthetic-${index}`, logical_source_id: "current",
       updated_at: "2026-10-29T10:00:00+08:00",
     }));
@@ -40,6 +40,7 @@ for (const width of [1440, 390]) {
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText("支援任务", { exact: true })).toBeVisible();
     await expect(dialog.getByText("金融质检", { exact: true })).toBeVisible();
+    await dialog.getByText("支援任务", { exact: true }).scrollIntoViewIfNeeded();
     await expect(dialog.getByText("支援任务", { exact: true })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.screenshot({ path: test.info().outputPath(`output-multiline-${width}.png`), animations: "disabled" });

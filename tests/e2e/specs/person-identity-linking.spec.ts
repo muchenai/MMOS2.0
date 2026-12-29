@@ -65,6 +65,7 @@ async function intercept(page: Page) {
 }
 async function openIdentityTab(page: Page) {
   await page.goto('/people/12');
+  await page.getByRole('tab', { name: '来源与身份', exact: true }).click();
   await page.getByRole('tab', { name: '身份与登录', exact: true }).click();
   await expect(page.getByText('人事审批身份', { exact: true })).toBeVisible();
 }

@@ -44,7 +44,10 @@ for (const submit of [true, false]) test(`quotation ${submit ? "submit" : "draft
   expect(requests[0]).toMatchObject({ submit, unit_price: "1.123456", project_id: 12, idempotency_key: expect.any(String) });
   expect(requests[1].idempotency_key).toBe(requests[0].idempotency_key);
   await expect(page).toHaveURL(/\/quotations\/12$/);
-  await expect(page.getByRole("region", { name: "报价概况" }).getByText("31", { exact: true })).toBeVisible();
+  const summary = page.getByRole("region", { name: "报价概况" });
+  await expect(summary.getByText("第 1 轮 · V1", { exact: true })).toBeVisible();
+  await expect(summary.getByText("1.123456", { exact: true })).toBeVisible();
+  await expect(summary.getByText(submit ? "1 次" : "0 次", { exact: true })).toBeVisible();
   if (!submit) await expect(page.getByLabel("单价", { exact: true })).toHaveValue("1.123456");
   expect(errors).toEqual([]);
 });
