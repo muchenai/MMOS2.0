@@ -1,3 +1,4 @@
+import { canEditField, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import type { Capabilities } from "./api";
 
 export const PERMISSIONS_CHANGED_EVENT = "erp:permissions-changed";
@@ -74,6 +75,15 @@ export function canEnterTrials(capabilities: Capabilities): boolean {
 
 export function canViewRequirements(capabilities: Capabilities): boolean {
   return hasBusinessAccess(capabilities, "annotation.view_available_requirements") || hasBusinessAccess(capabilities, "annotation.view_all_requirements");
+}
+
+export function canOpenCustomerManagement(capabilities: Capabilities): boolean {
+  return hasBusinessAccess(capabilities, "annotation.view_customers") || hasBusinessAccess(capabilities, "annotation.create_customer");
+}
+
+export function canEditCustomerProfile(capabilities: Capabilities, access?: FieldAccessMap): boolean {
+  return hasBusinessAccess(capabilities, "annotation.edit_customer") &&
+    (canEditField(access, "customer_name") || canEditField(access, "requires_quotation_signing"));
 }
 
 export function canViewCustomerSummary(capabilities: Capabilities): boolean {

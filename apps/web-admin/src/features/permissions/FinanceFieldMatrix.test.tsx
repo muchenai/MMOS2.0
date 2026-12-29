@@ -22,6 +22,18 @@ it("shows every finance resource present in the catalogue with backend labels", 
   expect(screen.getByText("银行账号")).toBeVisible();
   expect(screen.getByRole("checkbox", { name: "account_number 修改" })).toBeEnabled();
 });
+it("selects customer fields without granting finance access in a mixed catalogue", () => {
+  const change = vi.fn();
+  const customer = permissions.slice(0, 3).map<CatalogPermission>(p => ({
+    ...p, code: p.code.replace("_invoice_", "_customer_"), name: p.name.replace("发票", "客户"),
+    object: "customer", finance_resource: "customer", finance_resource_label: "客户", supported_scopes: ["all"],
+  }));
+  render(<AppProviders><FinanceFieldMatrix permissions={[...customer, ...permissions]} selectedCodes={[]} bulkSelect onChange={change} /></AppProviders>);
+  expect(screen.getByText(/客户字段需对应的客户操作权限，无需财务入口/)).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "选择客户全部字段权限" }));
+  expect(change.mock.calls[0][0]).toEqual(customer.map(p => p.code));
+});
+
 it("keeps independently configured read scopes when toggling edit and defaults newly checked edit to all", () => {
   const change = vi.fn();
   const scopes: Scope[] = permissions.slice(0, 2).map((p, i) => ({ permission_code: p.code, scope: i ? "all" : "self", department_ids: [], person_ids: [] }));

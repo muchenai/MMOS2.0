@@ -135,7 +135,7 @@ def permission_guidance(code, definition, catalog, dependencies):
             "只读权限配置与授权解释；发布仍仅限有效超级管理员，普通禁止不能约束超级管理员。"
         )
     if code == "iam.access_finance":
-        scope = "财务入口门槛；项目内已有金额与客户薄摘要权限保持独立。"
+        scope = "财务入口门槛。客户管理、客户台账和项目内已有金额权限独立授权。"
         conditions.append("仍需原页面及记录权限和具体字段授权；此权限不自行授予业务读取。")
     if definition.finance_resource:
         scope = "每个字段独立计算范围并与原业务记录范围相交；无可信归属仅支持全部。"

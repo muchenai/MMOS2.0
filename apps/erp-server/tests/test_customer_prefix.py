@@ -65,7 +65,6 @@ def test_create_only_permission_accepts_prefix_without_granting_update(settings,
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="prefix-only")
     for code in (
-        "iam.access_finance",
         "annotation.create_customer",
         "iam.fin_customer_customer_name_edit",
         "iam.fin_customer_customer_name_view",

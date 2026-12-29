@@ -3,7 +3,7 @@ import { Alert, App, Button, Descriptions, Form, Input, InputNumber, Modal, Popc
 import type { Capabilities, Schema } from "./api";
 import { customerCompaniesApi } from "./customerCompaniesApi";
 import { customerContactsApi } from "./customerContactsApi";
-import { canEditField, canReadField, editablePayload, type FieldAccessMap } from "../../shared/finance/fieldAccess";
+import { canEditField, canReadField, editablePayload, financeAllowed, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { hasBusinessAccess } from "./permissions";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
@@ -34,6 +34,11 @@ function companyAccess(access?: FieldAccessMap): FieldAccessMap {
 export function CustomerCompanies({ customerId, capabilities }: { customerId: number; capabilities?: Capabilities }) {
   const complete = !!capabilities && hasBusinessAccess(capabilities, "annotation.view_customers");
   const allowed = (operation: string) => !!capabilities && hasBusinessAccess(capabilities, `annotation.${operation}`);
+  const newCompanyAccess = companyAccess(capabilities?.finance_fields?.customer);
+  const canCreate = complete && allowed("create_customer") &&
+    fields.every(field => !("required" in field) || canEditField(newCompanyAccess, field.key));
+  const canEdit = (company: Company) => allowed("edit_customer") &&
+    (fields.some(field => canEditField(company.field_access, field.key)) || canEditField(company.field_access, "payment_terms_days"));
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Company | "new">();
@@ -59,7 +64,7 @@ export function CustomerCompanies({ customerId, capabilities }: { customerId: nu
         style={{ width: 320, maxWidth: "100%" }}
       />
       {search && <Button onClick={() => { setSearch(""); setPage(1); }}>清除条件</Button>}
-      {complete && allowed("create_customer") && <Button type="primary" onClick={() => setEditing("new")}>新增公司主体</Button>}
+      {canCreate && <Button type="primary" onClick={() => setEditing("new")}>新增公司主体</Button>}
     </Space>
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Company | Basic>
       rowKey="company_id" dataSource={data.items} scroll={{ x: 760 }} pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: setPage }}
@@ -70,16 +75,16 @@ export function CustomerCompanies({ customerId, capabilities }: { customerId: nu
         { title: "状态", dataIndex: "status", width: 100, render: value => value == null ? "无权限" : <Tag color={value === "ACTIVE" ? "green" : "default"}>{value === "ACTIVE" ? "启用" : "已停用"}</Tag> },
         ...(complete ? [{ title: "操作", width: 290, render: (_: unknown, row: Company | Basic) => "version" in row && <Space wrap>
           <Button type="link" onClick={() => setSelected(row.company_id)}>详情</Button>
-          {allowed("edit_customer") && <Button type="link" onClick={() => setEditing(row)}>编辑</Button>}
+          {canEdit(row) && <Button type="link" onClick={() => setEditing(row)}>编辑</Button>}
           {allowed("set_customer_status") && canEditField(row.field_access, "status") && row.status === "ACTIVE" && <Popconfirm title="停用此公司主体？" description="停用后不能用于新开票，已有业务和历史记录保留。" onConfirm={() => mutation.run(() => customerCompaniesApi.update(row.company_id, { version: row.version, status: "INACTIVE" }), saveComplete)}><Button type="link" disabled={mutation.pending}>停用</Button></Popconfirm>}
           {allowed("delete_customer") && <Popconfirm title={`删除 ${row.short_name ?? "该主体"}（${row.company_code ?? row.company_id}）？`} description={row.full_name ?? "存在业务或历史引用时不能删除。"} onConfirm={() => mutation.run(() => customerCompaniesApi.remove(row.company_id, row.version), saveComplete)}><Button type="link" danger disabled={mutation.pending}>删除</Button></Popconfirm>}
         </Space> }] : []),
       ]} />}
     {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
-    {editing && data && (editing === "new" ? allowed("create_customer") : currentEditing && allowed("edit_customer")) && <CompanyEditor key={editing === "new" ? "new" : `${currentEditing?.company_id}:${JSON.stringify(currentEditing?.field_access)}`} customerId={customerId} company={currentEditing} access={editing === "new" ? companyAccess(capabilities?.finance_fields?.customer) : currentEditing!.field_access} onSaved={saveComplete} onCancel={() => setEditing(undefined)} onDenied={state.deny} />}
+    {editing && data && (editing === "new" ? canCreate : currentEditing && canEdit(currentEditing)) && <CompanyEditor key={editing === "new" ? "new" : `${currentEditing?.company_id}:${JSON.stringify(currentEditing?.field_access)}`} customerId={customerId} company={currentEditing} access={editing === "new" ? newCompanyAccess : currentEditing!.field_access} onSaved={saveComplete} onCancel={() => setEditing(undefined)} onDenied={state.deny} />}
     <Modal title="公司主体详情" open={!!selected && !!data} onCancel={() => setSelected(undefined)} footer={null} width={760} destroyOnHidden>
       {selected && <>
-        {selected.sync_status && selected.sync_status !== "COMPLETE" && <Alert style={{ marginBottom: 12 }} showIcon type={selected.sync_status === "FAILED" ? "warning" : "info"} title={selected.sync_status === "FAILED" ? "主体资料已保存，财务同步未完成" : "财务资料同步中"} description={selected.sync_error || undefined} action={selected.can_retry_sync && <Button loading={mutation.pending} onClick={() => void mutation.run(() => customerCompaniesApi.retrySync(selected.company_id), state.reload)}>重试主体财务同步</Button>} />}
+        {selected.sync_status && selected.sync_status !== "COMPLETE" && <Alert style={{ marginBottom: 12 }} showIcon type={selected.sync_status === "FAILED" ? "warning" : "info"} title={selected.sync_status === "FAILED" ? "主体资料已保存，财务同步未完成" : "财务资料同步中"} description={selected.sync_error || undefined} action={financeAllowed(capabilities) && selected.can_retry_sync && <Button loading={mutation.pending} onClick={() => void mutation.run(() => customerCompaniesApi.retrySync(selected.company_id), state.reload)}>重试主体财务同步</Button>} />}
         {(selected.warnings ?? []).map(warning => <Alert key={warning} type="warning" title={warning} style={{ marginBottom: 12 }} />)}
         <Tabs destroyOnHidden items={[{ key: "details", label: "主体资料", children: <Descriptions bordered column={{ xs: 1, sm: 2 }} items={[
           { key: "code", label: "主体编号", children: selected.company_code ?? "无权限" },

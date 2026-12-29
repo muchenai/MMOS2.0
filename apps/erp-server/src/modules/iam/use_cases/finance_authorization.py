@@ -7,7 +7,7 @@ from types import MappingProxyType
 
 from django.core.exceptions import PermissionDenied
 
-from ..finance_field_catalog import FINANCE_FIELDS, FINANCE_WORKSPACE
+from ..finance_field_catalog import FINANCE_FIELDS, FINANCE_WORKSPACE, requires_finance_workspace
 from ..models import User
 from ..read_scope import memoized_immutable_read
 from .active_users import active_user
@@ -82,10 +82,24 @@ def require_finance_workspace(actor, *, context=None) -> FinanceAuthorization:
     return context
 
 
+def require_finance_resource(actor, resource, *, context=None) -> FinanceAuthorization:
+    """Customer records share field controls, but have their own business operations."""
+    if requires_finance_workspace(resource):
+        return require_finance_workspace(actor, context=context)
+    context = _context(actor, context)
+    if not context.valid_actor:
+        raise PermissionDenied
+    return context
+
+
 def finance_field_access(actor, resource, *, owner_person_id=None, context=None) -> dict:
     context = _context(actor, context)
     definitions = FINANCE_FIELDS.get(resource, {})
-    workspace = finance_workspace_allowed(actor, context=context)
+    workspace = (
+        finance_workspace_allowed(actor, context=context)
+        if requires_finance_workspace(resource)
+        else context.valid_actor
+    )
     manual_fields = resource in {"cash_balance", "bank"}
 
     @cache
@@ -182,7 +196,7 @@ def finance_field_access(actor, resource, *, owner_person_id=None, context=None)
 def require_finance_fields(
     actor, resource, fields, *, action="edit", owner_person_id=None, context=None
 ):
-    context = require_finance_workspace(actor, context=context)
+    context = require_finance_resource(actor, resource, context=context)
     if resource not in FINANCE_FIELDS or action not in {"view", "mask", "edit", "export"}:
         raise PermissionDenied("未知财务字段或操作")
     access = finance_field_access(actor, resource, owner_person_id=owner_person_id, context=context)

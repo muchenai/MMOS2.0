@@ -8,7 +8,7 @@ import { ledgerSlot, type ScrollListSlots } from "../../shared/finance/ledgerSlo
 import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { api, type Capabilities, type PeopleQuery, type Schema } from "./api";
-import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT, hasBusinessAccess } from "./permissions";
+import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT, canEditCustomerProfile, hasBusinessAccess } from "./permissions";
 import { FieldInputs } from "./Fields";
 import { type Field } from "./fieldDefinitions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -779,13 +779,15 @@ function LoadedMasterDataPage({
       }
     }}>{value}</a> : value;
   };
-  const renderRowActions = (_: unknown, row: Row) => (
-    <Space>{(kind === "customers" ? customerCan("edit_customer") : legacyPeopleWrite && can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
-      {kind === "customers" && !customerCan("edit_customer") && customerCan("delete_customer") && <CustomerDeleteButton row={row} onDeleted={state.reload} deny={state.deny} />}
+  const renderRowActions = (_: unknown, row: Row) => {
+    const editable = kind === "customers" ? canEditCustomerProfile(capabilities, row.fieldAccess) : legacyPeopleWrite && can("edit_person");
+    return <Space>
+      {editable && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
+      {kind === "customers" && !editable && customerCan("delete_customer") && <CustomerDeleteButton row={row} onDeleted={state.reload} deny={state.deny} />}
       {legacyPeopleWrite && can("set_person_status") && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停人员</Button>}
       {kind === "people" && (canHistory || canAssignment) && <AssignmentButton person={row} canHistory={canHistory} canChange={canAssignment} onChanged={state.reload} onDenied={state.deny} />}
-    </Space>
-  );
+    </Space>;
+  };
   const identityColumns: TableColumnsType<Row> = [
     { title: "姓名", dataIndex: "name", fixed: "left", width: 120, render: renderRowName },
     { title: "工号", dataIndex: "code", fixed: "left", width: 200, render: (value: string) => <CodeValue value={value} /> },

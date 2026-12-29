@@ -290,7 +290,7 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
           {(draft.kind === "exception" || draft.target_type === "person") && <Form.Item label="授权人员" required extra={batch ? `已选择 ${draft.person_ids?.length ?? 0} 人，每批最多 100 人；保存后每人生成独立授权记录。` : undefined}><PersonSelect compact label="授权人员" multiple={batch} value={batch ? draft.person_ids ?? [] : draft.person_id} onChange={onPersonChange} known={data.people} /></Form.Item>}
           {draft.kind === "exception" && <Form.Item label="例外类型" required><Select aria-label="例外类型" value={draft.effect} onChange={(value) => update({ effect: value })} options={[{ value: "allow", label: "额外授予" }, { value: "deny", label: "明确禁止（优先扣除）" }]} /></Form.Item>}
           <Alert type="info" title="本部门：授权人员当前有效主任职部门。" />
-          {draft.kind === "exception" && <Typography.Paragraph type="secondary">新建财务字段例外支持一次预览保存最多 500 项。其他例外和修改已有例外保持单项。</Typography.Paragraph>}
+          {draft.kind === "exception" && <Typography.Paragraph type="secondary">新建客户或财务字段例外支持一次预览保存最多 500 项。其他例外和修改已有例外保持单项。</Typography.Paragraph>}
           {draft.kind === "binding" && role && <div className="role-binding-bulk-bar">
             <Checkbox aria-label="一键全选该角色权限" disabled={!selectablePermissions.length} checked={allSelectableSelected} indeterminate={someSelectableSelected} onChange={(e) => selectGroup(selectablePermissions.map((item) => item.code), e.target.checked)}>一键全选该角色权限</Checkbox>
             <Typography.Text type="secondary">

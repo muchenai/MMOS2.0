@@ -12,6 +12,7 @@ from modules.iam.services import (
     finance_workspace_allowed,
     mask_finance_value,
     require_finance_fields,
+    require_finance_resource,
     require_finance_workspace,
 )
 
@@ -723,15 +724,15 @@ def project_projection(value, *, actor=None, projection=None, resource="invoice"
 
 
 def finance_read(resource, *, refresh=False):
-    """Entry adapter for financial reads only; raw helpers stay module-private."""
+    """Enforce the resource gate before projecting fields on authorized domain records."""
 
     def decorate(function):
         @wraps(function)
         def read(actor, *args, **kwargs):
-            context = require_finance_workspace(actor)
+            context = require_finance_resource(actor, resource)
             value = function(actor, *args, **kwargs)
             if refresh:
-                context = require_finance_workspace(actor)
+                context = require_finance_resource(actor, resource)
             projection = FinanceProjection(actor, context=context, value=value)
             output = projection.result(resource, value)
             if isinstance(output, dict) and "items" in output and kwargs.get("project_id"):
@@ -768,7 +769,7 @@ def require_payload(
     """Check only actual submitted keys, including every allocation line."""
     mapping = MAPS[resource] | (aliases or {})
     fixed = {"version", "idempotency_key", *protocol}
-    context = context or require_finance_workspace(actor)
+    context = context or require_finance_resource(actor, resource)
     fields = []
 
     def collect(row):

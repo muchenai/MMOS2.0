@@ -631,12 +631,16 @@ FINANCE_MODEL_PERMISSIONS = (("access_finance", "访问财务模块"),) + tuple(
 )
 
 
+def requires_finance_workspace(resource: str) -> bool:
+    return resource != "customer"
+
+
 def finance_permission_dependencies(code):
     field_action = FINANCE_PERMISSION_FIELDS.get(code)
     if not field_action:
         return ()
     field, action = field_action
-    dependencies = [FINANCE_WORKSPACE]
+    dependencies = [FINANCE_WORKSPACE] if requires_finance_workspace(field.resource) else []
     if action in {"edit", "export"}:
         dependencies.append(field.code())
     dependencies.extend(finance_field_code(field.resource, key) for key in field.dependencies)

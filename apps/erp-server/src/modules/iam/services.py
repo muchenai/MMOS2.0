@@ -642,6 +642,7 @@ from .use_cases.finance_authorization import (  # noqa: E402, F401
     finance_field_access,
     finance_workspace_allowed,
     require_finance_fields,
+    require_finance_resource,
     require_finance_workspace,
 )
 from .use_cases.finance_permission_conversion import (  # noqa: E402, F401

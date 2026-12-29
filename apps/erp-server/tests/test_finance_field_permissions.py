@@ -64,18 +64,22 @@ def test_other_project_amount_is_not_inherited_from_basic_all(actor_pair, settin
     )
 
 
-def test_module_gate_never_grants_fields_and_deny_blocks_every_field(actor_pair):
+def test_workspace_gate_applies_to_invoice_fields_but_not_customer_fields(actor_pair):
     actor, person = actor_pair
     grant_operation(person, field_code("customer", "customer_name"))
+    grant_operation(person, field_code("invoice", "invoice_no"))
     assert not services.finance_workspace_allowed(actor)
     with pytest.raises(PermissionDenied):
         services.require_finance_workspace(actor)
-    assert services.finance_field_access(actor, "customer")["customer_name"]["read"] == "hidden"
+    assert services.finance_field_access(actor, "customer")["customer_name"]["read"] == "full"
+    assert services.finance_field_access(actor, "invoice")["invoice_no"]["read"] == "hidden"
     grant_operation(person, "iam.access_finance")
     assert services.finance_workspace_allowed(actor)
     assert services.finance_field_access(actor, "customer")["taxpayer_id"]["read"] == "hidden"
     grant_operation(person, "iam.access_finance", effect="deny")
     assert not services.finance_workspace_allowed(actor)
+    assert services.finance_field_access(actor, "customer")["customer_name"]["read"] == "full"
+    assert services.finance_field_access(actor, "invoice")["invoice_no"]["read"] == "hidden"
 
 
 def test_full_only_deny_retains_explicit_mask_but_ordinary_read_deny_blocks_both(actor_pair):

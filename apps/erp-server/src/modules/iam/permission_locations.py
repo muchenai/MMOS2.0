@@ -158,8 +158,8 @@ MENU_PAGES = (
         "/finance/customers",
         labels=("客户台账",),
         entry=(
-            (FIN, "annotation.view_customers"),
-            (FIN, "annotation.create_customer"),
+            ("annotation.view_customers",),
+            ("annotation.create_customer",),
             ("annotation.view_project",),
             ("annotation.view_acceptance",),
             ("annotation.approve_acceptance",),
@@ -169,7 +169,7 @@ MENU_PAGES = (
             ("annotation.manage_customer_visits",),
             ("annotation.manage_project_customers",),
         ),
-        note="有财务入口且可查看或新增客户时显示「客户管理」，否则满足其余条件时显示「客户台账」。",
+        note="可查看完整资料或新增客户时显示「客户管理」，仅有摘要权限时显示「客户台账」。",
     ),
     MenuPage(
         "recruitment",

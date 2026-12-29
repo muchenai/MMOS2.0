@@ -2,20 +2,17 @@
 
 from django.core.exceptions import PermissionDenied
 
-from modules.iam.services import (
-    business_has_permission,
-    business_permissions_enabled,
-    project_has_permission,
-)
+from modules.iam.services import finance_authorization, project_has_permission
 
 
 def customer_allowed(actor, operation, *, require_view=False):
-    if not actor.is_active:
+    context = finance_authorization(actor)
+    if not context.valid_actor:
         return False
-    if not business_permissions_enabled():
+    if not context.granular:
         return project_has_permission(actor, "annotation.manage_customers")
-    return business_has_permission(actor, f"annotation.{operation}") and (
-        not require_view or business_has_permission(actor, "annotation.view_customers")
+    return context.scopes.get(f"annotation.{operation}") == "all" and (
+        not require_view or context.scopes.get("annotation.view_customers") == "all"
     )
 
 

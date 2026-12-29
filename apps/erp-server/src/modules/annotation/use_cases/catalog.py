@@ -24,7 +24,6 @@ from modules.iam.services import (
     finance_field_access,
     project_has_permission,
     require_business_permission,
-    require_finance_workspace,
     user_display_names,
 )
 from modules.organization.services import lock_structure_mutation
@@ -451,7 +450,6 @@ def sync_pending_billing_customer(customer):
 @transaction.atomic
 def delete_customer(actor, customer_id, *, version):
     lock_structure_mutation()
-    require_finance_workspace(actor)
     require_customer_operation(actor, "delete_customer", require_view=True)
     expected_version = validated(CustomerDeleteInput, {"version": version})["version"]
     from modules.audit.models import BusinessOperation

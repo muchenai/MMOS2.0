@@ -7,9 +7,9 @@ disabling is checked on the company endpoint, and deletes carry the current vers
 import pytest
 from django.test import Client
 
-from finance_test_helpers import grant_finance
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation.models import Customer, CustomerCompany
+from modules.iam.finance_field_catalog import FINANCE_FIELDS
 from modules.iam.models import FeishuIdentity
 
 pytestmark = pytest.mark.django_db
@@ -21,7 +21,9 @@ COMPANY_BASE = "/api/v1/annotation-projects/customer-companies"
 def context(settings):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="customer-split")
-    grant_finance(person, "customer")
+    for field in FINANCE_FIELDS["customer"].values():
+        for action in field.actions:
+            grant_operation(person, field.code(action))
     client = Client()
     client.force_login(actor)
     session = client.session
@@ -78,6 +80,67 @@ def delete_company(client, company):
         {"version": company.version},
         content_type="application/json",
     )
+
+
+def test_customer_maintenance_survives_finance_deny_but_cannot_retry_sync(context):
+    client, person, row = context
+    grant(person, "view_customers", "create_customer", "edit_customer", "view_cash_journal")
+    grant_operation(person, "iam.access_finance", effect="deny")
+    caps = client.get("/api/v1/annotation-projects/capabilities").json()
+    assert caps["finance_access"] is False
+    assert caps["operations"]["annotation.view_cash_journal"] is False
+    assert client.get("/api/v1/annotation-projects/cash-journal").status_code == 403
+    for operation in ("view_customers", "create_customer", "edit_customer"):
+        assert caps["operations"]["annotation." + operation] is True
+    assert caps["finance_fields"]["customer"]["customer_name"]["editable"] is True
+    assert client.get(f"{BASE}/{row.pk}").json()["customer_name"] == row.customer_name
+    company = company_of(row)
+    assert client.get(COMPANY_BASE).json()["items"][0]["can_retry_sync"] is False
+    response = patch_company(client, company, full_name="新全称")
+    assert response.status_code == 200, response.content
+    assert response.json()["full_name"] == "新全称"
+    assert response.json()["can_retry_sync"] is False
+    assert client.post(f"{COMPANY_BASE}/{company.pk}/sync/retry").status_code == 403
+    assert client.post(f"{BASE}/{row.pk}/sync/retry").status_code == 403
+    grant_operation(person, "annotation.view_customers", effect="deny")
+    assert client.get(f"{BASE}/{row.pk}").status_code == 403
+    assert client.get(COMPANY_BASE).status_code == 403
+
+
+def test_customer_editor_with_finance_can_retry_both_syncs(context):
+    client, person, row = context
+    grant(person, "view_customers", "edit_customer")
+    grant_operation(person, "iam.access_finance")
+    company = company_of(row)
+    assert client.get(f"{COMPANY_BASE}/{company.pk}").json()["can_retry_sync"] is True
+    assert client.post(f"{COMPANY_BASE}/{company.pk}/sync/retry").status_code == 200
+    assert client.post(f"{BASE}/{row.pk}/sync/retry").status_code == 200
+
+
+@pytest.mark.parametrize("finance", [False, True])
+def test_customer_fields_never_open_customer_management_alone(context, finance):
+    client, person, row = context
+    if finance:
+        grant_operation(person, "iam.access_finance")
+    assert client.get(BASE).status_code == 403
+    assert client.get(f"{COMPANY_BASE}/{company_of(row).pk}").status_code == 403
+    assert patch(client, row, customer_name="禁止修改").status_code == 403
+
+
+def test_company_tax_field_deny_applies_to_search_read_and_write_without_finance(context):
+    client, person, row = context
+    grant(person, "view_customers", "edit_customer")
+    grant_operation(person, "iam.fin_customer_taxpayer_id_view", effect="deny")
+    company = company_of(row)
+    assert client.get(COMPANY_BASE, {"search": company.taxpayer_id}).json()["count"] == 0
+    response = client.get(f"{COMPANY_BASE}/{company.pk}").json()
+    assert response["field_access"]["taxpayer_id"]["read"] == "masked"
+    assert response["taxpayer_id"] != company.taxpayer_id
+    assert patch_company(client, company, taxpayer_id="TAX123456").status_code == 403
+    grant_operation(person, "iam.fin_customer_taxpayer_id_mask", effect="deny")
+    assert patch_company(client, company, short_name="新简称").json()["taxpayer_id"] is None
+    company.refresh_from_db()
+    assert company.taxpayer_id == "CUSTOMER-TAX"
 
 
 def test_read_only_cannot_create_edit_disable_delete_or_retry(context):
