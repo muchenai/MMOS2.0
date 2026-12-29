@@ -349,12 +349,11 @@ def domain_preview(actor, command_id, params, *, lock=False):
             "reassign_project",
         )
         check_version(project, params["version"])
-        if command_id == "project.reassign":
-            pm = projects.valid_pm(params["pm_id"], lock=lock)
-            if project.pm_id == pm.pk:
-                raise HttpError(422, "新 PM 与当前 PM 相同")
-            bindings["target_pm"] = _people_facts([pm.pk])
-            impact.update(pm_id=pm.pk, sync_revision7_work_items=project.flow_revision == 7)
+        pm = projects.valid_pm(params["pm_id"], lock=lock)
+        if project.pm_id == pm.pk:
+            raise HttpError(422, "新 PM 与当前 PM 相同")
+        bindings["target_pm"] = _people_facts([pm.pk])
+        impact.update(pm_id=pm.pk, sync_revision7_work_items=project.flow_revision == 7)
     elif command_id.startswith("project.delivery."):
         from .delivery import execution_plan
         from .project_maintenance import maintenance_actions, maintenance_allowed

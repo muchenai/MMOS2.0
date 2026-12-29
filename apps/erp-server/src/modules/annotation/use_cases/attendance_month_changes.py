@@ -152,18 +152,6 @@ def _assert_no_conflict(month, keys=None, *, excluding=None):
                 effective_key(row) in keys
                 for row in AttendanceMonthRow.objects.filter(change__in=active, errors=[])
             )
-        if not conflict:
-            reserved_missing = {
-                item["id"]
-                for change in active.filter(kind="ONLINE", status="PREVIEW")
-                for item in change.preview_snapshot.get("missing", [])
-            }
-            conflict = any(
-                effective_key(row) in keys
-                for row in AttendanceMonthEffective.objects.filter(
-                    pk__in=reserved_missing, month=month
-                )
-            )
     if conflict:
         raise HttpError(409, "此月表有涉及相同记录的在途提交，请先完成处理")
 
