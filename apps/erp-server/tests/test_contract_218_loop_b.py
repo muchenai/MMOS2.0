@@ -1125,6 +1125,8 @@ def test_tc08_stage_b_timeout_needs_review_and_external_claim(loop_b_env, client
                 {
                     "actor": {
                         "actorType": "person",
+                        "actorId": "employee",
+                        "permissions": ["sign"],
                         "actorName": "周八",
                         "accountName": "13900139008",
                     }
@@ -1149,6 +1151,8 @@ def test_tc08_stage_b_timeout_needs_review_and_external_claim(loop_b_env, client
                 {
                     "actor": {
                         "actorType": "person",
+                        "actorId": "employee",
+                        "permissions": ["sign"],
                         "actorName": "周八",
                         "accountName": "13999999999",
                     }
@@ -1172,6 +1176,9 @@ def test_tc08_stage_b_timeout_needs_review_and_external_claim(loop_b_env, client
             "actors": [
                 {
                     "actorType": "person",
+                    "actorId": "employee",
+                    "permissions": ["fill", "sign"],
+                    "signStatus": "signed",
                     "actorName": "周八",
                     "notification": {"notifyAddress": "13900139008"},
                 }
@@ -1201,6 +1208,123 @@ def test_tc08_stage_b_timeout_needs_review_and_external_claim(loop_b_env, client
         content_type="application/json",
     )
     assert r_dup.status_code == 409
+
+
+def test_external_claim_requires_one_verified_signer(loop_b_env, client, monkeypatch):
+    employee, _, _ = _create_person_with_onboarding(
+        loop_b_env, emp_no="CLAIM-01", name="签署核验", recruitment_number="RN-CLAIM"
+    )
+    _login_client(client, loop_b_env["hr_user"], feishu_uid="claim-check")
+    signer = {
+        "actorType": "person",
+        "actorId": "signer",
+        "permissions": ["fill", "sign"],
+        "actorName": employee.name,
+        "notification": {"notifyAddress": "13800138001"},
+        "signStatus": "signed",
+    }
+    other = dict(signer, actorId="another", actorName="另一名签署人")
+    vendor = MagicMock()
+    vendor.get_task_detail.side_effect = lambda token, payload: {
+        "signTaskId": "EXT-SIGNED",
+        "initiator": {"openId": "corp_mc_001"},
+        "signTaskStatus": "task_finished",
+        "finishTime": "1700000000000",
+    }
+    vendor.get_download_url.return_value = {"downloadUrl": "https://example.invalid/test.pdf"}
+    vendor.download_file.return_value = _make_pdf_bytes(1)
+    monkeypatch.setattr(
+        "modules.integration.use_cases.fadada_word_pdf._build_fadada_client", lambda: vendor
+    )
+
+    def claim():
+        return client.post(
+            "/api/v1/hr/contracts/claim-external-fadada",
+            data=json.dumps(
+                {"person_id": employee.pk, "sign_task_id": "EXT-SIGNED", "reason": "核对签署人"}
+            ),
+            content_type="application/json",
+        )
+
+    for actors in (
+        [dict(signer, permissions=["fill"]), other],
+        [dict(signer, permissions=[])],
+        [dict(signer, actorType="corp")],
+        [dict(signer, signStatus="pending")],
+        [dict(signer, actorId="")],
+        [dict(signer, joinName="另一名签署人")],
+        [signer, dict(signer, actorId="duplicate")],
+    ):
+        vendor.list_task_actors.return_value = actors
+        assert claim().status_code == 422
+        assert not EmploymentContract.objects.filter(details__task_id="EXT-SIGNED").exists()
+    vendor.get_download_url.assert_not_called()
+    vendor.list_task_actors.return_value = [
+        dict(signer, actorId="filler", permissions=["fill"]),
+        signer,
+    ]
+    result = claim()
+    assert result.status_code == 200 and result.json()["archived"]
+    contract = EmploymentContract.objects.get(pk=result.json()["contract_id"])
+    assert contract.details["employee_actor_id"] == "signer"
+
+
+def test_external_followup_rechecks_bound_signer_before_download(loop_b_env, client, monkeypatch):
+    employee, _, _ = _create_person_with_onboarding(
+        loop_b_env, emp_no="CLAIM-02", name="回查核验", recruitment_number="RN-FOLLOW"
+    )
+    _login_client(client, loop_b_env["hr_user"], feishu_uid="claim-follow")
+    signer = {
+        "actorType": "person",
+        "actorId": "bound",
+        "actorName": employee.name,
+        "permissions": ["sign"],
+        "accountName": "13800138001",
+    }
+    detail = {
+        "ownerId": {"openId": "corp_mc_001"},
+        "signTaskStatus": "sign_progress",
+        "actors": [signer],
+    }
+    monkeypatch.setattr(
+        "modules.integration.services.fadada_get_task_detail", lambda *args, **kwargs: detail
+    )
+    download = MagicMock(return_value=_make_pdf_bytes(1))
+    monkeypatch.setattr("modules.integration.services.fadada_download_signed_pdf", download)
+    for task in ("EXT-CHANGED", "EXT-STABLE"):
+        result = client.post(
+            "/api/v1/hr/contracts/claim-external-fadada",
+            data=json.dumps(
+                {"person_id": employee.pk, "sign_task_id": task, "reason": "核对签署人"}
+            ),
+            content_type="application/json",
+        )
+        assert result.status_code == 200 and not result.json()["archived"]
+
+    detail.update(
+        signTaskStatus="task_finished",
+        actors=[dict(signer, actorId="changed", signStatus="signed")],
+    )
+    changed = EmploymentContract.objects.get(details__task_id="EXT-CHANGED")
+    assert process_word_pdf_contract_followup(changed.pk)["status"] == "needs_review"
+    changed.refresh_from_db()
+    assert changed.details["state"] == "needs_review" and not changed.details.get("pdf_path")
+    assert changed.next_followup_at is None
+    assert process_word_pdf_contract_followup(changed.pk)["status"] == "needs_review"
+    assert (
+        BusinessOperation.objects.filter(
+            action="employment_contract.word_pdf_needs_review", object_id=str(changed.pk)
+        ).count()
+        == 1
+    )
+    download.assert_not_called()
+
+    detail["actors"] = [dict(signer, signStatus="signed")]
+    assert process_word_pdf_contract_followup(changed.pk)["status"] == "needs_review"
+    stable = EmploymentContract.objects.get(details__task_id="EXT-STABLE")
+    assert process_word_pdf_contract_followup(stable.pk)["status"] == "archived"
+    assert process_word_pdf_contract_followup(stable.pk)["status"] == "already_archived"
+    download.assert_called_once()
 
 
 # ---------------------------------------------------------------------------
@@ -1792,6 +1916,7 @@ def test_audit_p1_p2_signing_mode_gating_preview_skip_blocked_salary_validation_
                 {
                     "actor": {
                         "actorId": "external_signer_42",
+                        "permissions": ["sign"],
                         "actorType": "person",
                         "actorName": "校验员工A",
                         "accountName": "13800063001",
@@ -2018,6 +2143,7 @@ def test_wp13_and_wp18_word_pdf_company_text_and_renewal_stage_sync(
                 {
                     "actor": {
                         "actorId": "emp_wp13",
+                        "permissions": ["sign"],
                         "actorType": "person",
                         "actorName": "续签推进员工",
                         "accountName": "13800088001",
@@ -2310,6 +2436,7 @@ def test_wp18_audit_r1_cross_person_renewal_auxiliary_and_terminal_conflict_guar
                 {
                     "actor": {
                         "actorId": "emp_a",
+                        "permissions": ["sign"],
                         "actorType": "person",
                         "actorName": "员工甲",
                         "accountName": "13800099001",
