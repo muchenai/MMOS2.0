@@ -63,6 +63,7 @@ PROJECT_FIELDS = {
     "management_document_url",
     "is_trial_required",
     "quotation_timing",
+    "quoted_efficiency",
 }
 MODES = {
     "SELF",

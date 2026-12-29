@@ -11,6 +11,8 @@ from modules.approval.types import QuotationDecisionOut
 from .pricing import PricingMethod
 
 Price = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=6)]
+# 报价人效（件/人/小时）精度与单价一致，但只接受正数；空值表示未填写。
+QuotedEfficiency = Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=6)]
 QuotationStage = Literal["WAITING_QUOTE", "DRAFT", "SUBMITTED", "RETURNED", "SUCCEEDED", "LEGACY"]
 QuotationStageFilter = QuotationStage | Literal["ACTIONABLE"]
 
@@ -26,6 +28,7 @@ class QuotationSigningInput(StrictSchema):
 class QuotationInput(StrictSchema):
     pricing_method: PricingMethod | None = None
     unit_price: Price | None = None
+    quoted_efficiency: QuotedEfficiency | None = None
     project_plan: str = Field(default="", max_length=20000)
     theoretical_output: str = Field(default="", max_length=20000)
     profit_file_id: PositiveId | None = None
@@ -48,6 +51,7 @@ class QuotationUpdate(QuotationSigningInput):
     version: PositiveId
     pricing_method: PricingMethod | None = None
     unit_price: Price | None = None
+    quoted_efficiency: QuotedEfficiency | None = None
     project_plan: str | None = Field(default=None, max_length=20000)
     theoretical_output: str | None = Field(default=None, max_length=20000)
     profit_file_id: PositiveId | None = None
@@ -167,6 +171,9 @@ class QuotationOut(QuotationListItem):
     signing_file_id: int | None = None
     signing_file_name: str = ""
     signing_file_content_type: str = ""
+    # 当次提交的报价人效；visible 按本轮报价时的计价方式判断，修改报价后保持不变。
+    quoted_efficiency: Decimal | None = None
+    quoted_efficiency_visible: bool = False
     quote_id: int
     status: str
     round: int

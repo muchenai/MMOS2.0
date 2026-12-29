@@ -42356,6 +42356,13 @@ export interface components {
             quotation_summary?: components["schemas"]["ProjectQuotationSummary"] | null;
             /** Quotation Timing */
             quotation_timing?: string;
+            /** Quoted Efficiency */
+            quoted_efficiency?: string | null;
+            /**
+             * Quoted Efficiency Visible
+             * @default false
+             */
+            quoted_efficiency_visible: boolean;
             /**
              * Receipt Status
              * @default HIDDEN
@@ -43500,6 +43507,8 @@ export interface components {
             project_tag?: string | null;
             /** Qa Lead Ids */
             qa_lead_ids?: number[];
+            /** Quoted Efficiency */
+            quoted_efficiency?: number | string | null;
             /** Remarks */
             remarks?: string | null;
             /** Risk Level */
@@ -44078,6 +44087,8 @@ export interface components {
              * @default
              */
             project_plan: string;
+            /** Quoted Efficiency */
+            quoted_efficiency?: number | string | null;
             /** Signing Confirmation Result */
             signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */
@@ -44336,6 +44347,13 @@ export interface components {
             quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Quote Id */
             quote_id: number;
+            /** Quoted Efficiency */
+            quoted_efficiency?: string | null;
+            /**
+             * Quoted Efficiency Visible
+             * @default false
+             */
+            quoted_efficiency_visible: boolean;
             /**
              * Requires Signing Confirmation
              * @default false
@@ -44729,6 +44747,8 @@ export interface components {
             profit_url?: string | null;
             /** Project Plan */
             project_plan?: string | null;
+            /** Quoted Efficiency */
+            quoted_efficiency?: number | string | null;
             /** Signing Confirmation Result */
             signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */

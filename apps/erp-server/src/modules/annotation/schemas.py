@@ -16,6 +16,7 @@ from modules.iam.types import FinanceFieldAccessMap
 from .customer_contacts_schemas import CustomerContactOption
 from .pricing import PricingMethod
 from .project_status import ProjectStatus
+from .quotation_schemas import QuotedEfficiency
 
 Offset = Annotated[int, Field(ge=0)]
 Limit = Annotated[int, Field(ge=1, le=100)]
@@ -639,6 +640,8 @@ class ProjectUpdate(StrictSchema):
     confidentiality_level: str | None = Field(default=None, pattern=r"^(L[1-4])?$")
     started_on: date | None = None
     ended_on: date | None = None
+    # 计件项目的当前报价人效；显式 null 表示清空。
+    quoted_efficiency: QuotedEfficiency | None = None
 
     @model_validator(mode="after")
     def disallow_explicit_null_strings(self):
@@ -648,6 +651,7 @@ class ProjectUpdate(StrictSchema):
             "deputy_pm_id",
             "mentor_pm_id",
             "risk_level",
+            "quoted_efficiency",
         }:
             if getattr(self, field) is None:
                 raise ValueError("非日期字段不可为空")
@@ -736,6 +740,9 @@ class ProjectOut(Schema):
     non_applicable_stages: list[str]
     signing_summary: ProjectSigningSummary | None = None
     quotation_summary: ProjectQuotationSummary | None = None
+    # 报价人效：能打开项目详情即可读，不受财务权限限制；仅当前生效报价为计件时显示。
+    quoted_efficiency: Decimal | None = None
+    quoted_efficiency_visible: bool = False
     execution_plan: str = ""
     terminal: str = ""
     project_tag: str = ""

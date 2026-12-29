@@ -14,6 +14,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { personName } from "../../shared/presentation/personName";
 import { rolePeople } from "./applicationFieldDefinitions";
 import { HistoricalImportEvidence } from "./HistoricalImportEvidence";
+import { QUOTED_EFFICIENCY_LABEL, formatQuotedEfficiency } from "../../shared/presentation/quotedEfficiency";
 
 const labels: Record<string, string> = {
   pa_ids: "PA", qa_lead_ids: "QA 负责人", deputy_pm_id: "代理 PM", mentor_pm_id: "带教 PM",
@@ -32,7 +33,10 @@ const labels: Record<string, string> = {
   remarks: "备注",
   key_progress: "关键进展",
   management_document_url: "管理文档",
+  quoted_efficiency: QUOTED_EFFICIENCY_LABEL,
 };
+// Six stored decimals are shown like the pages; a cleared value is an explicit 空.
+const efficiencyChange = (value: unknown) => formatQuotedEfficiency(value as string | null) ?? "空";
 const actions: Record<string, string> = {
   "project.created": "创建项目",
   "project.created_from_application": "立项生效",
@@ -104,12 +108,14 @@ function Changes({
             ? <ProjectHistoryStatus value={String(before[key] ?? "")} />
             : roleKeys.has(key) ? roleChange(before, key)
             : key === "pm_id" ? personName(before.pm_name)
+            : key === "quoted_efficiency" ? efficiencyChange(before[key])
             : display(before[key])}{" "}
           →{" "}
           {key === "status"
             ? <ProjectHistoryStatus value={String(after[key] ?? "")} />
             : roleKeys.has(key) ? roleChange(after, key)
             : key === "pm_id" ? personName(after.pm_name)
+            : key === "quoted_efficiency" ? efficiencyChange(after[key])
             : display(after[key])}
         </div>
       ))}
