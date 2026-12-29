@@ -476,10 +476,11 @@ it("collapses advanced personnel filters by default and shows the active filter 
   render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true } }} /></AppProviders>);
   await screen.findByRole("button", { name: /高级筛选/ });
   expect(screen.queryByRole("combobox", { name: "筛选工作地点" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("checkbox", { name: "仅看待补标签" })).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "仅看待补标签" })).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: /高级筛选/ }));
-  fireEvent.click(await screen.findByRole("checkbox", { name: "仅看待补标签" }));
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "筛选工作地点" }));
+  fireEvent.click(await screen.findByText("重庆（CQ）"));
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "筛选人员阶段" }));
   fireEvent.click(await screen.findByText("试用期"));
 

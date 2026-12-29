@@ -4,7 +4,7 @@ import { normalizePath } from "./router";
 import { isRetiredAttendancePath } from "../features/attendance-month/navigation";
 import { requirementSection } from "../features/projects/requirementSections";
 import { financeApprovalNavigationSection, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
-import { approvalDetailTitle, canonicalApprovalPath, HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, lastApprovalReturnPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
+import { activeApprovalDetailPath, approvalDetailTitle, canonicalApprovalPath, HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
 
 const detailLabels: Record<string, string> = {
   projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
@@ -19,7 +19,7 @@ export function buildBreadcrumbs(
   title: string,
   navigation: NavigationItem[],
   search = "",
-  options?: { unifiedDirectInitiation?: boolean },
+  options?: { unifiedDirectInitiation?: boolean; loading?: boolean },
 ): AppBreadcrumbItem[] {
   const root: AppBreadcrumbItem = { label: title, href: "/" };
   const labels = new Map<string, string>([
@@ -157,11 +157,17 @@ export function buildBreadcrumbs(
   }
   if (detail && (detail[1] === 'hr-approvals' || /^\d+$/.test(detail[2])) && labels.has(`/${detail[1]}`)) {
     if (detail[1] === 'hr-approvals') {
-      const returnPath = lastApprovalReturnPath();
-      const returnLabel = returnPath ? labels.get(returnPath) : undefined;
-      const leafLabel = approvalDetailTitle(returnPath);
-      return returnPath && returnLabel
-        ? [root, { label: '人事审批' }, { label: returnLabel, href: returnPath }, { label: leafLabel }]
+      let decodedCode = detail[2];
+      try {
+        decodedCode = decodeURIComponent(detail[2]);
+      } catch {
+        // 保留原始片段
+      }
+      const activePath = activeApprovalDetailPath(decodedCode);
+      const activeLabel = activePath ? labels.get(activePath) : undefined;
+      const leafLabel = activePath ? approvalDetailTitle(activePath) : '人事审批详情';
+      return activePath && activeLabel
+        ? [root, { label: '人事审批' }, { label: activeLabel, href: activePath }, { label: leafLabel }]
         : [root, { label: labels.get('/hr-approvals')!, href: '/hr-approvals' }, { label: leafLabel }];
     }
     return [root, { label: labels.get(`/${detail[1]}`)!, href: `/${detail[1]}` }, { label: detailLabels[detail[1]] }];
@@ -191,6 +197,12 @@ export function buildBreadcrumbs(
   if (stage && stageDefinition && labels.has("/projects")) {
     return [root, { label: labels.get("/projects")!, href: "/projects" },
       { label: "项目详情", href: `/projects/${stage[1]}` }, { label: stageDefinition.label }];
+  }
+  if (options?.loading) {
+    if (currentPath === HR_APPROVAL_ROOT || currentPath.startsWith(`${HR_APPROVAL_ROOT}/`)) {
+      return [root, { label: "人事审批" }];
+    }
+    return [root];
   }
   return [root, { label: "页面不存在或无权访问" }];
 }

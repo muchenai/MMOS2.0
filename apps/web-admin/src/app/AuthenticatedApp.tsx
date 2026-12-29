@@ -78,7 +78,10 @@ export function AuthenticatedApp({
   const canReadHrApprovals = canReadApprovals(capabilities.data ?? EMPTY_CAPABILITIES);
   const loadApprovalDirectory = useCallback((signal: AbortSignal) =>
     canReadHrApprovals ? hrApi.approvalDefinitions(signal) : Promise.resolve(undefined), [canReadHrApprovals]);
-  const approvalDirectory = useResource(loadApprovalDirectory, { refreshOnPermissionsChanged: true });
+  const approvalDirectory = useResource(loadApprovalDirectory, {
+    refreshOnPermissionsChanged: true,
+    preserveDataOnReload: true,
+  });
 
   useEffect(() => {
     window.history.replaceState({ ...window.history.state, mmosNavigationIndex: historyIndex.current }, "", window.location.href);
@@ -173,7 +176,10 @@ export function AuthenticatedApp({
       title={PRODUCT_NAME}
       logoSrc="/brand/mmos-2.0-icon.svg"
       wordmarkSrc="/brand/mmos-2.0-logo.svg"
-      breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items, window.location.search, { unifiedDirectInitiation })}
+      breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items, window.location.search, {
+        unifiedDirectInitiation,
+        loading: capabilities.loading || (canReadHrApprovals && approvalDirectory.loading),
+      })}
       headerActions={(
         <>
           <Badge count={todos.data?.count ?? 0} offset={[-2, 2]}>

@@ -13,7 +13,17 @@ import { hrApi } from './api';
 import { formDetailRows } from './approvalFormDetail';
 import { formatApprovalEmployeeNo, formatApprovalPersonName, unmatchedReasonText } from './approvalUnmatched';
 import { canReadChanges } from './permissions';
-import { approvalCategoryPath, approvalDetailTitle, clearApprovalReturnPath, hasApprovalCategoryPage, HR_APPROVAL_ROOT, lastApprovalReturnPath, rememberApprovalReturnPath } from './approvalSections';
+import {
+  approvalCategoryPath,
+  approvalDetailTitle,
+  clearActiveApprovalDetailContext,
+  clearApprovalReturnPath,
+  hasApprovalCategoryPage,
+  HR_APPROVAL_ROOT,
+  lastApprovalReturnPath,
+  rememberApprovalReturnPath,
+  setActiveApprovalDetailContext,
+} from './approvalSections';
 import { useReturnOrigin } from '../../shared/navigation/pilotNavigation';
 
 const metadataErrorLabels: Record<string, string> = {
@@ -239,13 +249,18 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
   );
   const row = state.data;
   useEffect(() => {
-    if (!row) return;
+    if (!row) {
+      clearActiveApprovalDetailContext(instanceCode);
+      return;
+    }
+    setActiveApprovalDetailContext(instanceCode, row.approval_type);
     if (hasApprovalCategoryPage(row.approval_type)) {
       rememberApprovalReturnPath(approvalCategoryPath(row.approval_type));
     } else {
       clearApprovalReturnPath();
     }
-  }, [row]);
+  }, [instanceCode, row]);
+  useEffect(() => () => clearActiveApprovalDetailContext(instanceCode), [instanceCode]);
   const isLifecycle = row ? LIFECYCLE_APPROVAL_TYPES.has(row.approval_type) : false;
   const isAttendanceReadOnly = row ? row.approval_type === 'LEAVE' || row.approval_type === 'OVERTIME' : false;
   const isTransfer = row?.approval_type === 'POSITION_TRANSFER';
@@ -263,7 +278,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       : origin && /^\/personnel-changes\/[1-9]\d*$/.test(origin.pathname)
         ? { label: '返回人事异动', path: origin.path }
         : { label: '返回审批列表', path: returnTarget };
-  const detailTitle = approvalDetailTitle(row?.approval_type ?? lastApprovalReturnPath());
+  const detailTitle = row ? approvalDetailTitle(row.approval_type) : '人事审批详情';
   return <div className="hr-detail-page" style={{ overflowWrap: 'anywhere' }}><ObjectDetailPage title={detailTitle} back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
     actions={row?.can_retry_execution && canOperate(capabilities, 'integration.configure_hr_approvals') ? <RetryExecution key={row.instance_code} instanceCode={row.instance_code} reload={state.reload} deny={state.deny} /> : undefined}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>

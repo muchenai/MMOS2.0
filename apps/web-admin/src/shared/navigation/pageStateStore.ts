@@ -57,6 +57,11 @@ function pruneOtherAccounts(accountKey: string): void {
         toRemove.push(key);
       }
     }
+    if (toRemove.length > 0) {
+      for (const legacyKey of LEGACY_EXACT_KEYS) {
+        if (storage.getItem(legacyKey) !== null) toRemove.push(legacyKey);
+      }
+    }
     for (const key of toRemove) storage.removeItem(key);
   } catch {
     // Ignore restricted/private-mode storage errors.

@@ -5,7 +5,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { PayrollProfileDetailDrawer } from './PayrollProfileDetailDrawer';
 
 const api = vi.hoisted(() => ({
-  profileDetail: vi.fn(), sensitiveAuditLogs: vi.fn(), createProfileVersion: vi.fn(),
+  profileDetail: vi.fn(),
+  sensitiveAuditLogs: vi.fn(),
+  createProfileVersion: vi.fn(),
+  createSpecialCostPlan: vi.fn(),
+  deactivateSpecialCostPlan: vi.fn(),
 }));
 vi.mock('./api', () => ({ payrollApi: api }));
 
@@ -95,4 +99,92 @@ it('submits an intentionally selected payroll entity', async () => {
     payroll_entity_id: next.payroll_entity_id, tax_type: current.tax_type,
     salary_line: current.salary_line, p_amount: current.p_amount, reason: '变更主体',
   });
+});
+
+it('displays functional exemption text instead of 未定级 and requires deactivate reason for active special plans only', async () => {
+  const functionalDetail = {
+    ...detail,
+    person_id: 202,
+    can_manage_special_cost: true,
+    cost_grade: {
+      source_mode: 'AUTO_STANDARD',
+      effective_label: '',
+      standard_label: '',
+      in_delivery_scope: false,
+      specialist_m_nonzero: false,
+    },
+    special_cost_plans: [
+      {
+        id: 11,
+        plan_name: '魔鬼训练营第1月',
+        label: '魔鬼训练营-M1',
+        daily_rate: '220.00',
+        effective_from: '2027-01-01',
+        effective_to: '2027-01-31',
+        status: 'ACTIVE',
+        is_active: true,
+        version: 3,
+      },
+      {
+        id: 12,
+        plan_name: '历史已到期方案',
+        label: 'L2',
+        daily_rate: null,
+        effective_from: '2026-12-01',
+        effective_to: '2026-12-31',
+        status: 'EXPIRED',
+        is_active: false,
+        version: 1,
+      },
+    ],
+    cost_grade_logs: [
+      {
+        id: 1,
+        effective_month: '2027-01',
+        before_label: 'L2',
+        after_label: '',
+        source_mode: 'TRANSFER_OUT_FUNCTIONAL',
+        actor_name: null,
+        reason: '调岗至职能部门',
+        created_at: '2027-01-02T01:00:00Z',
+      },
+    ],
+  };
+  api.profileDetail.mockResolvedValue(functionalDetail);
+  api.deactivateSpecialCostPlan.mockResolvedValue({ ok: true });
+
+  const view = render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <PayrollProfileDetailDrawer
+        personId={202}
+        entities={[{ ...entity, id: 1, name: '本月主体甲', code: 'A' }]}
+        onClose={vi.fn()}
+        onChanged={vi.fn()}
+      />
+    </ConfigProvider>,
+  );
+
+  expect(await screen.findByText('职能岗位不参与成本分级')).toBeVisible();
+  expect(screen.queryByText('未定级')).not.toBeInTheDocument();
+
+  const costTabs = screen.getAllByRole('tab', { name: '16项成本定级与特殊方案' });
+  fireEvent.click(costTabs[costTabs.length - 1]);
+  expect(await screen.findByText('转出职能取消')).toBeVisible();
+  expect(screen.getByText('已取消（转出至职能）')).toBeVisible();
+
+  // Only ACTIVE plan shows 停用 button; EXPIRED plan is read-only
+  const deactivateBtns = screen.getAllByRole('button', { name: /停\s*用/ });
+  expect(deactivateBtns).toHaveLength(1);
+  fireEvent.click(deactivateBtns[0]);
+
+  const reasonInput = await screen.findByLabelText('停用原因');
+  fireEvent.change(reasonInput, { target: { value: '提前结束培养计划转常规交付' } });
+  fireEvent.click(screen.getByRole('button', { name: '确认停用' }));
+  await waitFor(() =>
+    expect(api.deactivateSpecialCostPlan).toHaveBeenCalledWith(202, 11, {
+      reason: '提前结束培养计划转常规交付',
+      expected_version: 3,
+    }),
+  );
+  view.unmount();
 });
