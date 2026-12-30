@@ -329,15 +329,24 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
     );
 
     const reviewButtons = await screen.findAllByRole('button', { name: '审核核实' });
+    async function approvalFields(drawer: HTMLElement) {
+      const form = within(drawer);
+      // Form.useWatch mounts both controls after the drawer and decision field.
+      await form.findByRole('radio', { name: '核实通过并批准', checked: true });
+      const mobile = await form.findByPlaceholderText('输入新手机号或留空沿用已留存号码');
+      const idNumber = await form.findByPlaceholderText('输入新身份证号或留空沿用已留存证件号');
+      expect(mobile).toBeVisible();
+      expect(idNumber).toBeVisible();
+      return { mobile, idNumber };
+    }
     // Open Person A and type mobile & ID
     fireEvent.click(reviewButtons[0]!);
     const drawerA = await screen.findByRole('dialog');
-    fireEvent.change(await within(drawerA).findByPlaceholderText('输入新手机号或留空沿用已留存号码'), {
-      target: { value: '13800001111' },
-    });
-    fireEvent.change(within(drawerA).getByPlaceholderText('输入新身份证号或留空沿用已留存证件号'), {
-      target: { value: '500101199901011111' },
-    });
+    const a = await approvalFields(drawerA);
+    fireEvent.change(a.mobile, { target: { value: '13800001111' } });
+    fireEvent.change(a.idNumber, { target: { value: '500101199901011111' } });
+    expect(a.mobile).toHaveValue('13800001111');
+    expect(a.idNumber).toHaveValue('500101199901011111');
 
     // Close Drawer A and open Person B -> mobile & ID MUST be empty (never leaked from A!)
     fireEvent.click(within(drawerA).getByRole('button', { name: 'Close' }));
@@ -345,11 +354,14 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
 
     fireEvent.click(reviewButtons[1]!);
     const drawerB = await screen.findByRole('dialog');
-    expect(await within(drawerB).findByPlaceholderText('输入新手机号或留空沿用已留存号码')).toHaveValue('');
-    expect(within(drawerB).getByPlaceholderText('输入新身份证号或留空沿用已留存证件号')).toHaveValue('');
+    const b = await approvalFields(drawerB);
+    expect(b.mobile).toHaveValue('');
+    expect(b.idNumber).toHaveValue('');
 
     // Switch to REJECT -> submit ONLY decision & review_note (no identity/company/salary keys)
     fireEvent.click(within(drawerB).getByLabelText('驳回提报'));
+    await waitFor(() => expect(b.mobile).not.toBeInTheDocument());
+    expect(b.idNumber).not.toBeInTheDocument();
     fireEvent.change(within(drawerB).getByPlaceholderText('填写核实说明或驳回原因'), {
       target: { value: '不符合破例签约条件' },
     });
@@ -367,6 +379,7 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
         }),
       ),
     );
+    expect(Object.keys(post.mock.calls[0]![1].body).sort()).toEqual(['decision', 'review_note']);
   });
 
   it('Audit P1: ContractSpecialScenariosTab shows dual-doc preflight, clears stale plan on edit, displays dispatch card and per-row backfill results', async () => {

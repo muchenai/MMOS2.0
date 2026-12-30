@@ -16,6 +16,7 @@ from .ci import (
     path_scopes,
     render_timings_summary,
     summarize_junit,
+    timing_history_problems,
     timings_document,
 )
 from .planner import check_plan, make_plan, parse_collection, read_history
@@ -173,6 +174,7 @@ def _ci_timings(args, backend):
             rounds[name] = summarize_junit(path, files)
         except (OSError, ValueError, TypeError) as exc:
             problems.append(f"{name}: {exc}")
+    problems.extend(timing_history_problems(rounds))
     markdown = render_timings_summary(list(reports), rounds, problems) + "\n"
     if args.summary_output:
         with args.summary_output.open("a", encoding="utf-8", newline="\n") as stream:
@@ -182,12 +184,17 @@ def _ci_timings(args, backend):
     if args.json_output:
         if problems:
             # A partial history would make missing rounds look fast to a later scheduler.
-            print("test-gate: timing history not written; a round is unavailable", file=sys.stderr)
+            print("test-gate: timing history not written: " + "; ".join(problems), file=sys.stderr)
+            if args.github_output:
+                print("::warning::Untrusted backend timings. See the test timing summary.")
         else:
             document = json.dumps(
                 timings_document(rounds), ensure_ascii=True, sort_keys=True, separators=(",", ":")
             )
             _write_new(args.json_output, document + "\n")
+            if args.github_output:
+                with args.github_output.open("a", encoding="utf-8", newline="\n") as stream:
+                    stream.write("trusted=true\n")
     return 0
 
 
@@ -237,6 +244,9 @@ def main(argv=None):
     )
     timings.add_argument("--backend", type=Path, help="pytest rootdir; default: apps/erp-server")
     timings.add_argument("--json-output", type=Path, help="New file -> seconds history JSON")
+    timings.add_argument(
+        "--github-output", type=Path, help="Signal a successful history write to GitHub Actions"
+    )
     timings.add_argument("--summary-output", type=Path, help="Markdown file to append to")
     default_repo = Path(__file__).resolve().parents[2]
     default_python = (

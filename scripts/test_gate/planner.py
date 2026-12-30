@@ -8,6 +8,8 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
+LEGACY_JUNIT_PREFIX = "apps.erp-server."
+
 
 def _file(value):
     path = value.replace("\\", "/")
@@ -82,7 +84,8 @@ def _seconds(value):
 
 
 def _case_node(case, files):
-    classname = case.get("classname", "")
+    # Reports predating the explicit backend pytest root include the repository prefix.
+    classname = case.get("classname", "").removeprefix(LEGACY_JUNIT_PREFIX)
     name = case.get("name", "")
     if not name:
         raise ValueError("JUnit testcase has no name")

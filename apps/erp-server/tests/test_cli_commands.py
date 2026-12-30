@@ -147,35 +147,52 @@ def test_scope_checked_before_domain_call(client, employee, mocker):
     query.assert_not_called()
 
 
+PROJECT_FIELDS = {
+    "project_id",
+    "project_code",
+    "project_name",
+    "project_type",
+    "parent",
+    "requirement_id",
+    "status",
+    "version",
+    "commercial_workflow_version",
+    "non_applicable_stages",
+    "customer_name",
+    "pm_name",
+    "created_at",
+    "updated_at",
+    "can_view_finance",
+    "effective_actions",
+    "pending_deferred_price",
+    "editable_fields",
+    "requires_trial",
+    "quotation_timing",
+}
+
+
 def test_cli_output_fields_do_not_expand_with_browser_dto():
     from modules.assistant.services import command_specs
 
-    project = command_specs()["project.get"].output_schema
-    assert set(project.model_fields) == {
-        "project_id",
-        "project_code",
-        "project_name",
-        "project_type",
-        "parent",
-        "requirement_id",
-        "status",
-        "version",
-        "commercial_workflow_version",
-        "non_applicable_stages",
-        "requires_trial",
-        "quotation_timing",
-        "pending_deferred_price",
-        "editable_fields",
-        "customer_name",
-        "pm_name",
-        "created_at",
-        "updated_at",
-        "can_view_finance",
-        "effective_actions",
-    }
-    assert "events" not in command_specs()[
-        "quotation.context"
-    ].output_schema.model_json_schema().get("properties", {})
+    specs = command_specs()
+    project = specs["project.get"].output_schema
+    assert set(project.model_fields) == PROJECT_FIELDS
+    assert specs["project.list"].output_schema.model_fields["items"].annotation == list[project]
+    for name, annotation, default in (
+        ("pending_deferred_price", bool, False),
+        ("editable_fields", list[str], []),
+        ("requires_trial", bool | None, None),
+        ("quotation_timing", str, ""),
+    ):
+        field = project.model_fields[name]
+        assert field.annotation == annotation
+        assert not field.is_required()
+        actual = field.get_default(call_default_factory=True)
+        assert type(actual) is type(default)
+        assert actual == default
+    assert "events" not in specs["quotation.context"].output_schema.model_json_schema().get(
+        "properties", {}
+    )
 
 
 def test_real_domain_visibility_and_permission_removal(client, ctx, settings):
@@ -193,6 +210,9 @@ def test_real_domain_visibility_and_permission_removal(client, ctx, settings):
     session["iam_auth_version"] = ctx.actor.auth_version
     session.save()
     permission = grant_operation(ctx.person, "annotation.view_project", "self")
+    ctx.project.requires_trial = True
+    ctx.project.quotation_timing = "BEFORE_START"
+    ctx.project.save(update_fields=["requires_trial", "quotation_timing"])
     _, tokens = pair(client, browser)
     headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
     listed = post(client, ASSISTANT + "/project.list/invoke", {"params": {}}, **headers)
@@ -203,6 +223,27 @@ def test_real_domain_visibility_and_permission_removal(client, ctx, settings):
     )
     assert detail.status_code == 200, detail.content
     assert detail.json()["data"]["effective_actions"] == []
+    for row in (listed.json()["data"]["items"][0], detail.json()["data"]):
+        assert set(row) == PROJECT_FIELDS
+        assert row["pending_deferred_price"] is False
+        assert row["requires_trial"] is True
+        assert row["quotation_timing"] == "BEFORE_START"
+        assert row["editable_fields"] == []
+    progress = grant_operation(ctx.person, "annotation.update_project_progress", "self")
+    editable = post(
+        client, ASSISTANT + "/project.get/invoke", {"params": {"id": ctx.project.pk}}, **headers
+    )
+    assert editable.status_code == 200, editable.content
+    assert editable.json()["data"]["editable_fields"] == [
+        "remarks",
+        "management_document_url",
+        "key_progress",
+        "pa_ids",
+        "qa_lead_ids",
+        "deputy_pm_id",
+        "mentor_pm_id",
+    ]
+    progress.delete()
     permission.delete()
     assert (
         post(
