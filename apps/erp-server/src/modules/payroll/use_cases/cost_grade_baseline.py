@@ -259,7 +259,7 @@ BASELINE_PERSONAS_2026_12: dict[str, str] = {
     ),
 }
 
-DEFAULT_DELIVERY_DEPARTMENT_NAMES = ("AI数据交付中心",)
+DEFAULT_DELIVERY_DEPARTMENT_NAMES = ("AI数据交付中心", "AI 数据交付中心")
 
 # 初始默认岗位映射基线（仅在数据迁移/初始化时按精确岗位名绑定到交付部门子树内的真实 Position ID）
 DEFAULT_POSITION_MAPPING_SPECS: tuple[tuple[tuple[str, ...], str, str, str], ...] = (

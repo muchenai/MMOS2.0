@@ -2777,3 +2777,54 @@ def test_r51_fn02_mappings_returns_default_delivery_departments_for_custom_scope
     res_empty = fin_client.get("/api/v1/payroll/cost-grade-center/mappings", {"month": "2027-01"})
     assert res_empty.status_code == 200
     assert res_empty.json()["default_delivery_departments"] == []
+
+
+def test_default_delivery_department_matches_name_with_whitespace(settings):
+    """默认交付部门名称兼容半角/全角空格差异（如「AI 数据交付中心」）。"""
+    from modules.payroll.use_cases.cost_grade_mappings import (
+        default_delivery_departments_list,
+        seed_default_cost_grade_mappings_for_month,
+    )
+
+    _, _, fin_client = _make_finance_actor(settings, "deptws")
+    company = Organization.objects.create(
+        organization_code="CO-DEPTWS",
+        organization_name="空格测试公司",
+        organization_type="COMPANY",
+    )
+    spaced_dept = Organization.objects.create(
+        organization_code="DEPT-WS-ROOT",
+        organization_name="AI 数据交付中心",
+        organization_type="DEPARTMENT",
+        company=company,
+        parent=company,
+    )
+    pm_pos = Position.objects.create(
+        position_code="POS-WS-PM",
+        position_name="项目经理",
+        company=company,
+        organization=spaced_dept,
+        department=spaced_dept,
+    )
+
+    expected_entry = {
+        "organization_id": spaced_dept.pk,
+        "organization_name": "AI 数据交付中心",
+        "include_descendants": True,
+    }
+    assert expected_entry in default_delivery_departments_list()
+
+    res = fin_client.get("/api/v1/payroll/cost-grade-center/mappings", {"month": "2027-02"})
+    assert res.status_code == 200
+    assert expected_entry in res.json()["default_delivery_departments"]
+
+    seeded = seed_default_cost_grade_mappings_for_month(date(2027, 3, 1))
+    assert seeded["departments"] >= 1
+    assert seeded["mappings"] >= 1
+    res_seeded = fin_client.get("/api/v1/payroll/cost-grade-center/mappings", {"month": "2027-03"})
+    assert res_seeded.status_code == 200
+    body_seeded = res_seeded.json()
+    assert expected_entry in body_seeded["delivery_departments"]
+    assert any(
+        m["position_id"] == pm_pos.pk and m["target_label"] == "PM" for m in body_seeded["mappings"]
+    )
