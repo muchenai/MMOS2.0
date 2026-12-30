@@ -71,11 +71,35 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .formal-candidates-page .formal-candidates-tabs .ant-tabs-nav {
     flex-wrap: wrap;
     row-gap: 8px;
   }
+  .formal-candidates-page .formal-candidates-tabs .ant-tabs-nav-wrap {
+    flex: 1 1 auto;
+    max-width: 100%;
+    min-width: 0;
+    justify-content: flex-start;
+  }
+  .formal-candidates-page .formal-candidates-tabs .ant-tabs-nav-operations-hidden {
+    display: none;
+  }
+  .formal-candidates-page .formal-candidates-tabs .ant-tabs-tab {
+    padding-inline: 0;
+  }
+  .formal-candidates-page .formal-candidates-tabs .ant-tabs-tab + .ant-tabs-tab {
+    margin-inline-start: 16px;
+  }
+  .formal-candidates-page .formal-candidates-tabs .ant-tabs-extra-content {
+    flex: 1 0 100%;
+    width: 100%;
+    margin-inline-start: 0;
+    padding-bottom: 8px;
+  }
+}
+
+@media (max-width: 640px) {
   .formal-candidates-filter-grid {
     grid-template-columns: minmax(0, 1fr);
   }

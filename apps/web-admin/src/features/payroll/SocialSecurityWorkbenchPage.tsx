@@ -6,7 +6,6 @@ import {
   Card,
   Checkbox,
   Col,
-  DatePicker,
   Descriptions,
   Drawer,
   Form,
@@ -41,7 +40,7 @@ import {
   SyncOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { ClampedCellText, ScrollableListPage } from '@mmos/ui';
+import { ClampedCellText, DatePicker, ScrollableListPage } from '@mmos/ui';
 import { payrollApi, type PayrollSensitiveRevealOut } from './api';
 import {
   socialSecurityApi,
@@ -948,6 +947,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
       {!canManage && overview && <Tag>只读模式</Tag>}
       <DatePicker
         picker="month"
+        format="YYYY-MM"
         allowClear={false}
         aria-label="归属月份"
         value={dayjs(month, 'YYYY-MM')}

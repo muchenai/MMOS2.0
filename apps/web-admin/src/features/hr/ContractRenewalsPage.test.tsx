@@ -511,3 +511,15 @@ it('hides the original contract link and shows 待建立 when a completed renewa
   expect(screen.getByText('待建立')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: '查看原合同' })).not.toBeInTheDocument();
 });
+
+it('uses @mmos/ui DateRangePicker with mobile-safe calendar popup classes (MOB-02)', async () => {
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  const startInput = await screen.findByPlaceholderText('原合同到期起');
+  expect(startInput.closest('.mmos-date-range-picker')).not.toBeNull();
+  fireEvent.mouseDown(startInput);
+  fireEvent.click(startInput);
+  await waitFor(() => {
+    const popup = document.querySelector('.mmos-calendar-popup.mmos-date-range-popup');
+    expect(popup).not.toBeNull();
+  });
+});

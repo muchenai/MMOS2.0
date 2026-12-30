@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyOutlined } from "@ant-design/icons";
-import { ClampedCellText, EntityListPage } from "@mmos/ui";
-import { Alert, Badge, Button, Collapse, DatePicker, Descriptions, Empty, Form, Input, message, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { ClampedCellText, DateRangePicker, EntityListPage } from "@mmos/ui";
+import { Alert, Badge, Button, Collapse, Descriptions, Empty, Form, Input, message, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ResourceState } from "../projects/ResourceState";
@@ -374,7 +374,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
             <Input placeholder={label} maxLength={240} allowClear />
           </Form.Item>)}
           <Form.Item name="arrival_range" label="到岗日期">
-            <DatePicker.RangePicker allowEmpty={[true, true]} placeholder={["到岗日期起", "到岗日期止"]} />
+            <DateRangePicker allowEmpty={[true, true]} placeholder={["到岗日期起", "到岗日期止"]} />
           </Form.Item>
           <Form.Item name="first_day" label="培训进度与结果">
             <Select allowClear placeholder="全部状态" options={trainingStatusOptions} />

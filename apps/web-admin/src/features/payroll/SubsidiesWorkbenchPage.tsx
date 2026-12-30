@@ -32,7 +32,7 @@ import {
   SyncOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { ScrollableListPage, ClampedCellText } from '@mmos/ui';
+import { ScrollableListPage, ClampedCellText, DateRangePicker } from '@mmos/ui';
 import {
   subsidiesApi,
   triggerSubsidyCsvDownload,
@@ -1811,7 +1811,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
             name="dateRange"
             label="审批发起日期范围（留空默认同步所选月份前后窗口）"
           >
-            <DatePicker.RangePicker style={{ width: '100%' }} />
+            <DateRangePicker style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>

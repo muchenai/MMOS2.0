@@ -24,7 +24,7 @@ import {
 import { useMutation, useResource } from "../projects/useResource";
 import { formatSourceTime } from "./candidateSourceLabels";
 import { hrApi } from "./api";
-import { ClampedCellText, copyNameText } from "@mmos/ui";
+import { ClampedCellText, copyNameText, DateRangePicker } from "@mmos/ui";
 import { CandidateProfileValue } from "./CandidateProfileGroups";
 import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import "./formal-candidates.css";
@@ -569,7 +569,7 @@ export function CandidateCheckouts({
               <Input placeholder="姓名或电话号码" maxLength={128} allowClear />
             </Form.Item>
             <Form.Item name="submitted_range" label="提交日期">
-              <DatePicker.RangePicker allowEmpty={[true, true]} placeholder={["提交日期起", "提交日期止"]} />
+              <DateRangePicker allowEmpty={[true, true]} placeholder={["提交日期起", "提交日期止"]} />
             </Form.Item>
             <Form.Item name="intention" label="培训意向">
               <Select allowClear placeholder="全部意向" options={checkoutIntentionOptions} />
