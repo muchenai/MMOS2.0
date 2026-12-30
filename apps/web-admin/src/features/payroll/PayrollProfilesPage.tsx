@@ -192,7 +192,14 @@ export function PayrollProfilesPage() {
         approval_ref: (v.approval_ref ?? '').trim(),
         reason: (v.reason ?? '').trim(),
       });
-      message.success(`已为 ${created.person_name} 建立薪资档案（自动定级 ${created.cost_grade.effective_label || '—'}）`);
+      const gradeHint =
+        created.cost_grade.in_delivery_scope === false
+          ? '职能岗位不参与成本分级'
+          : `自动定级 ${created.cost_grade.effective_label || '待补标签'}`;
+      message.success(`已为 ${created.person_name} 建立薪资档案（${gradeHint}）`);
+      if (created.cost_grade.specialist_m_nonzero) {
+        message.warning('专员岗位管理补贴 M 非 0，已按 P+A+M 定级并纳入复核提示');
+      }
       setCreateOpen(false);
       state.reload();
       setSelectedPersonId(created.person_id);
@@ -402,12 +409,23 @@ export function PayrollProfilesPage() {
               {
                 title: '生效成本标签',
                 dataIndex: 'effective_cost_label',
-                width: 155,
-                render: (value: string, row) => (
-                  <Tag color={row.cost_source_mode === 'SPECIAL_PLAN' ? 'purple' : 'cyan'}>
-                    {value || '未定级'}
-                  </Tag>
-                ),
+                width: 185,
+                render: (value: string, row) => {
+                  if (value) {
+                    return (
+                      <Tag color={row.cost_source_mode === 'SPECIAL_PLAN' ? 'purple' : 'cyan'}>
+                        {value}
+                      </Tag>
+                    );
+                  }
+                  if (row.cost_source_mode === 'TRANSFER_OUT_FUNCTIONAL' || row.cost_source_mode === 'CANCELLED_FUNCTIONAL') {
+                    return <Tag>已取消（转出至职能）</Tag>;
+                  }
+                  if (row.cost_source_mode === 'FUNCTIONAL_EXEMPT' || row.salary_line === 'FUNCTIONAL') {
+                    return <Tag>职能岗位不参与成本分级</Tag>;
+                  }
+                  return <Tag color="warning">待补标签</Tag>;
+                },
               },
               {
                 title: '唯一发薪卡（脱敏）',

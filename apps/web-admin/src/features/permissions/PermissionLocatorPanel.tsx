@@ -74,7 +74,7 @@ function PermissionDetail({ permission, data, pages, catalog, canManage, actions
     ["业务条件", permission.conditions?.length ? <ul className="permission-locator-list">{permission.conditions.map(text => <li key={text}>{text}</li>)}</ul> : "—"],
   ];
   return <Space orientation="vertical" size="large" style={{ width: "100%" }}>
-    <Space wrap><Tag color="blue">{kindLabel(permission)}</Tag><PermissionStatus permission={permission} /><Typography.Text copyable type="secondary">{permission.code}</Typography.Text></Space>
+    <Space wrap>{permission.high_risk && <Tag color="red">高风险</Tag>}<Tag color="blue">{kindLabel(permission)}</Tag><PermissionStatus permission={permission} /><Typography.Text copyable type="secondary">{permission.code}</Typography.Text></Space>
     {permission.kind === "entry" && <Alert type="info" showIcon title={`这是「${location.name}」的页面入口权限，满足该页面的任一入口条件组后菜单才会显示。`} />}
     <Descriptions size="small" bordered column={1} items={rows.map(([label, children]) => ({ key: label, label, children }))} />
     {editable && <Space wrap aria-label="开通操作">
@@ -188,7 +188,7 @@ export function PermissionLocator({ data, canManage, legacy, actions, filters, o
         {rows.length ? <Table<CatalogPermission> size="small" rowKey="code" dataSource={rows} scroll={{ x: 1120 }}
           pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
           onRow={row => ({ onClick: () => setCode(row.code) })} rowClassName={row => row.code === code ? "permission-locator-selected" : ""} columns={[
-            { title: "权限", width: 280, render: (_, row) => <><Typography.Link href={permissionLink(row.code)} onClick={event => { event.preventDefault(); event.stopPropagation(); setCode(row.code); }}>{row.name}</Typography.Link><div className="permission-locator-key">{row.code}</div></> },
+            { title: "权限", width: 280, render: (_, row) => <><Typography.Link href={permissionLink(row.code)} onClick={event => { event.preventDefault(); event.stopPropagation(); setCode(row.code); }}>{row.name}</Typography.Link>{row.high_risk && <Tag color="red" style={{ marginInlineStart: 8 }}>高风险</Tag>}<div className="permission-locator-key">{row.code}</div></> },
             { title: "类型", width: 120, render: (_, row) => <Tag>{kindLabel(row)}</Tag> },
             { title: "菜单位置", width: 190, render: (_, row) => { const location = permissionLocation(row, pages); return <>{location.name}{location.area && <div className="permission-locator-key">{location.area}</div>}{!!location.also.length && <div className="permission-locator-key">也用于 {location.also.length} 个页面</div>}</>; } },
             { title: "可配置范围", width: 170, render: (_, row) => scopesText(row) },

@@ -2,7 +2,7 @@ import { FinanceFieldMatrix } from "./FinanceFieldMatrix";
 import { permissionIsReadOnly } from "./permissionAvailability";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dayjs from "dayjs";
-import { Alert, Button, Checkbox, Collapse, Form, Input, Modal, Radio, Select, Space, Steps, Switch, Table, TreeSelect, Typography } from "antd";
+import { Alert, Button, Checkbox, Collapse, Form, Input, Modal, Radio, Select, Space, Steps, Switch, Table, Tag, TreeSelect, Typography } from "antd";
 import { DatePicker } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import { useMutation } from "../projects/useResource";
@@ -176,7 +176,7 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
 
   const renderPermissionTable = useCallback((rows: CatalogPermission[]) => (
     <Table rowKey="code" pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }} size="small" scroll={{ x: 850 }} dataSource={rows} columns={[
-      { title: "操作", render: (_, row) => <>{draft.kind === "exception" ? <Radio disabled={permissionIsReadOnly(row)} checked={scopeByCode.has(row.code)} onChange={() => setScope(row.code, { scope: defaultPermissionScope(row) })}>{row.name}</Radio> : <Checkbox disabled={permissionIsReadOnly(row)} checked={scopeByCode.has(row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: defaultPermissionScope(row) } : undefined)}>{row.name}</Checkbox>}<PermissionDescription permission={row} /><PermissionStatus permission={row} /></> },
+      { title: "操作", render: (_, row) => <>{draft.kind === "exception" ? <Radio disabled={permissionIsReadOnly(row)} checked={scopeByCode.has(row.code)} onChange={() => setScope(row.code, { scope: defaultPermissionScope(row) })}>{row.name}</Radio> : <Checkbox disabled={permissionIsReadOnly(row)} checked={scopeByCode.has(row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: defaultPermissionScope(row) } : undefined)}>{row.name}</Checkbox>}{row.high_risk && <Tag color="red" style={{ marginInlineStart: 8 }}>高风险</Tag>}<PermissionDescription permission={row} /><PermissionStatus permission={row} /></> },
       { title: "数据范围", render: (_, row) => { const value = scopeByCode.get(row.code); return <Select aria-label={`${row.name}数据范围`} style={{ minWidth: 190 }} disabled={permissionIsReadOnly(row) || !value} value={value?.scope} options={SCOPE_ENTRIES.map(([scope, label]) => ({ value: scope, label: row.supported_scopes.includes(scope) ? label : `${label}（业务不支持）`, disabled: !row.supported_scopes.includes(scope) }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} />; } },
       { title: "指定目标", render: (_, row) => { const value = scopeByCode.get(row.code); return value?.scope === "departments" ? <TreeSelect aria-label={`${row.name}指定部门`} disabled={permissionIsReadOnly(row)} style={{ minWidth: 200 }} multiple showSearch treeNodeFilterProp="title" treeDefaultExpandAll treeData={departmentTreeData} value={value.department_ids} onChange={(department_ids: number[]) => setScope(row.code, { department_ids })} /> : value?.scope === "people" && !permissionIsReadOnly(row) ? <PersonSelect compact label={`${row.name}指定人员`} multiple known={data.people} value={value.person_ids} onChange={(person_ids) => setScope(row.code, { person_ids: (person_ids as number[] | undefined) ?? [] })} /> : "无需指定"; } },
     ]} />
@@ -265,7 +265,7 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
             <Button disabled={!selectedSelectableCount} onClick={() => selectGroup(selectablePermissions.map((item) => item.code), false)}>清空已选权限</Button>
           </Space>
           <Table rowKey="code" size="small" pagination={{ pageSize: 10 }} dataSource={activeRoleRows} scroll={{ x: 600 }} columns={[
-            { title: "已选权限", render: (_, row) => <><Typography.Text strong>{row.name}</Typography.Text><PermissionDescription permission={row} /></> },
+            { title: "已选权限", render: (_, row) => <><Typography.Text strong>{row.name}</Typography.Text>{row.high_risk && <Tag color="red" style={{ marginInlineStart: 8 }}>高风险</Tag>}<PermissionDescription permission={row} /></> },
             { title: "可配置数据范围", render: (_, row) => row.supported_scopes.map((scope) => scopeLabels[scope] ?? scope).join("、") },
             { title: "业务接入", render: (_, row) => <PermissionStatus permission={row} /> },
             { title: "操作", render: (_, row) => <Button type="link" disabled={permissionIsReadOnly(row)} onClick={() => update({ permission_codes: draft.permission_codes?.filter(code => code !== row.code) })}>移除</Button> },

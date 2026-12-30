@@ -303,10 +303,17 @@ it('closes an open editor and clears rows immediately when view permission is re
 });
 
 it('allows the summary route without the old sensitive management gate', async () => {
-  get.mockResolvedValue(ok({ items: [], total: 0, offset: 0, limit: 20 }));
+  get.mockResolvedValue(ok({
+    month: '2026-12',
+    can_edit_rates: false,
+    can_edit_standards: false,
+    can_publish_reevaluation: false,
+    can_retry_recalculation: false,
+    items: [],
+  }));
   render(<AppProviders><Suspense><AppRoutes path="/position-costs" capabilities={{ ...legacyCapabilities, manage_position_costs: false, position_costs: { view_current_position_cost_summary: true } }} capabilitiesFailed={false} canReadAudit={false} user={{ id: 1 } as Schema['SessionUser']} navigate={vi.fn()} /></Suspense></AppProviders>);
-  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/cost-grade-rates', expect.anything()));
-  expect(get.mock.calls.every(call => call[0] === '/api/v1/payroll/cost-grade-rates')).toBe(true);
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/cost-grade-center/standards', expect.anything()));
+  expect(get.mock.calls.every(call => call[0] === '/api/v1/payroll/cost-grade-center/standards')).toBe(true);
 });
 
 it.each([401, 403])('revokes rows after a %s response on refresh', async status => {

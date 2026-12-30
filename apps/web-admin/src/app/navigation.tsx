@@ -15,6 +15,7 @@ import { HR_APPROVAL_ROOT, type ApprovalDefinition } from '../features/hr/approv
 import { canViewOutputPersonTypes } from '../features/output-person-types/access';
 import { canOpenIncentiveSettings } from '../features/project-incentives/access';
 import {
+  canOpenCostGradeCenter,
   canViewAttendanceFusion,
   canViewCommissionLedgers,
   canOpenMonthlyTrial,
@@ -98,7 +99,7 @@ export function buildNavigation({
   if (generalApprovals && !groupedApprovals && !paymentAccess) financeItems.push({ key: '/finance/approvals', label: '审批与付款' });
   else if (approvalItems.length) financeItems.push({ key: groupedApprovals || !generalApprovals ? '/finance/approvals' : 'finance-approval-categories', label: '审批与付款', children: approvalItems });
   if (finance && Object.values(capabilities.contracts ?? {}).some(Boolean)) financeItems.push({ key: '/contracts', label: '公司合同' });
-  if (finance && (capabilities.position_costs?.view_position_costs === true || capabilities.position_costs?.view_current_position_cost_summary === true)) financeItems.push({ key: '/position-costs', label: '岗位成本' });
+  if (canOpenCostGradeCenter(capabilities)) financeItems.push({ key: '/position-costs', label: '岗位成本' });
   if (can("hr.view_onboarding_candidates")) hrItems.push({ key: "/hr/candidates", label: "候选人库" });
   const personnelChanges: NavigationItem[] = [];
   if (can("hr.view_onboarding_cases")) personnelChanges.push({ key: "/hr/onboarding", label: "入职清单" });

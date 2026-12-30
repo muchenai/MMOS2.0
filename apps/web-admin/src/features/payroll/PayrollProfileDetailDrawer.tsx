@@ -10,6 +10,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Segmented,
   Select,
   Space,
   Switch,
@@ -21,6 +22,13 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { ApiError } from '../projects/api';
+import { CostGradeTimelineDrawer, CostGradeTimelineTable } from '../hr/CostGradeTimelineDrawer';
+import {
+  COST_GRADE_LABELS_ORDER,
+  costGradeCenterApi,
+  type CostGradeTimelineItemOut,
+} from '../position-costs/costGradeCenterApi';
 import {
   payrollApi,
   type PayrollEntityOptionRow,
@@ -91,7 +99,22 @@ export function PayrollProfileDetailDrawer({
   // Special cost plan modal
   const [specialModalOpen, setSpecialModalOpen] = useState(false);
   const [specialForm] = Form.useForm();
+  const [specialLabelMode, setSpecialLabelMode] = useState<'standard' | 'custom'>('standard');
   const [specialSubmitting, setSpecialSubmitting] = useState(false);
+
+  // Special cost plan deactivate modal
+  const [deactivateTarget, setDeactivateTarget] = useState<{ id: number; version: number; plan_name: string } | null>(null);
+  const [deactivateReason, setDeactivateReason] = useState('');
+  const [deactivateSubmitting, setDeactivateSubmitting] = useState(false);
+  const [deactivateError, setDeactivateError] = useState<{ status?: number; message: string } | null>(null);
+
+  // Cost grade timeline drawer & embedded timeline rows
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [timelineRowsState, setTimelineRowsState] = useState<{
+    personId: number;
+    items: CostGradeTimelineItemOut[];
+  } | null>(null);
+  const [timelineLoading, setTimelineLoading] = useState(false);
 
   // Retention subsidy modal
   const [retentionModalOpen, setRetentionModalOpen] = useState(false);
@@ -158,6 +181,21 @@ export function PayrollProfileDetailDrawer({
     }
   }, []);
 
+  const loadCostGradeTimeline = useCallback(async (pid: number, signal?: AbortSignal) => {
+    setTimelineLoading(true);
+    try {
+      const res = await costGradeCenterApi.personTimeline(pid, 1, 20, signal);
+      if (signal?.aborted || activePersonIdRef.current !== pid) return;
+      setTimelineRowsState({ personId: pid, items: res.items });
+    } catch {
+      if (!signal?.aborted && activePersonIdRef.current === pid) {
+        setTimelineRowsState(null);
+      }
+    } finally {
+      if (!signal?.aborted && activePersonIdRef.current === pid) setTimelineLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     activePersonIdRef.current = personId;
     revealReqSeqRef.current += 1;
@@ -171,9 +209,10 @@ export function PayrollProfileDetailDrawer({
       setRetentionError(null);
       loadDetail(personId, asOf, controller.signal);
       loadAuditLogs(personId, controller.signal);
+      loadCostGradeTimeline(personId, controller.signal);
     });
     return () => controller.abort();
-  }, [personId, asOf, loadDetail, loadAuditLogs]);
+  }, [personId, asOf, loadDetail, loadAuditLogs, loadCostGradeTimeline]);
 
   const conflictCandidates = useMemo(() => {
     if (!detail || !conflictDate) return [];
@@ -293,9 +332,13 @@ export function PayrollProfileDetailDrawer({
         message.warning('检测到同日多条薪资变动，系统已暂停自动覆盖并标记为「同日冲突待核」，请人工确认排序');
       } else {
         message.success('薪资版本已保存');
+        if (updated.cost_grade?.specialist_m_nonzero) {
+          message.warning('专员岗位管理补贴 M 非 0，已按 P+A+M 定级并纳入复核提示');
+        }
       }
       onChanged();
       loadAuditLogs(detail.person_id);
+      loadCostGradeTimeline(detail.person_id);
     } catch (err) {
       if (err && typeof err === 'object' && 'errorFields' in err) return;
       message.error(err instanceof Error ? err.message : '录入薪资版本失败');
@@ -339,8 +382,12 @@ export function PayrollProfileDetailDrawer({
       setDetail(updated);
       setConflictDate(null);
       message.success('同日冲突已按人工排序确认生效');
+      if (updated.cost_grade?.specialist_m_nonzero) {
+        message.warning('专员岗位管理补贴 M 非 0，已按 P+A+M 定级并纳入复核提示');
+      }
       onChanged();
       loadAuditLogs(detail.person_id);
+      loadCostGradeTimeline(detail.person_id);
     } catch (err) {
       message.error(err instanceof Error ? err.message : '确认同日冲突排序失败');
     } finally {
@@ -410,6 +457,7 @@ export function PayrollProfileDetailDrawer({
       message.success('特殊成本方案已保存，有效期内优先于常规自动定级');
       setSpecialModalOpen(false);
       loadDetail(detail.person_id, asOf);
+      loadCostGradeTimeline(detail.person_id);
       onChanged();
     } catch (err) {
       if (err && typeof err === 'object' && 'errorFields' in err) return;
@@ -419,18 +467,34 @@ export function PayrollProfileDetailDrawer({
     }
   }
 
-  async function handleDeactivateSpecialPlan(planId: number, version: number) {
-    if (!detail) return;
+  async function handleDeactivateSpecialPlan() {
+    if (!detail || !deactivateTarget) return;
+    const cleanReason = deactivateReason.trim();
+    if (!cleanReason) {
+      setDeactivateError({ message: '请填写停用原因' });
+      return;
+    }
+    setDeactivateSubmitting(true);
+    setDeactivateError(null);
     try {
-      await payrollApi.deactivateSpecialCostPlan(detail.person_id, planId, {
-        reason: '人工停用并回退常规标准定级',
-        expected_version: version,
+      await payrollApi.deactivateSpecialCostPlan(detail.person_id, deactivateTarget.id, {
+        reason: cleanReason,
+        expected_version: deactivateTarget.version,
       });
-      message.success('特殊成本方案已停用并回退常规自动定级');
+      message.success('特殊成本方案已停用并按当前部门自动回退或取消标签');
+      setDeactivateTarget(null);
+      setDeactivateReason('');
       loadDetail(detail.person_id, asOf);
+      loadCostGradeTimeline(detail.person_id);
       onChanged();
     } catch (err) {
-      message.error(err instanceof Error ? err.message : '停用特殊成本方案失败');
+      const status = err instanceof ApiError ? err.status : undefined;
+      setDeactivateError({
+        status,
+        message: err instanceof Error ? err.message : '停用特殊成本方案失败',
+      });
+    } finally {
+      setDeactivateSubmitting(false);
     }
   }
 
@@ -495,6 +559,7 @@ export function PayrollProfileDetailDrawer({
                 onClick={() => {
                   setRevealedState(null);
                   loadDetail(detail.person_id, asOf);
+                  loadCostGradeTimeline(detail.person_id);
                 }}
                 loading={loading}
               >
@@ -578,13 +643,31 @@ export function PayrollProfileDetailDrawer({
                 </Space>
               </Descriptions.Item>
               <Descriptions.Item label="生效成本标签">
-                <Space size={6}>
-                  <Tag color={detail.cost_grade.source_mode === 'SPECIAL_PLAN' ? 'purple' : 'cyan'}>
-                    {detail.cost_grade.effective_label || '未定级'}
-                  </Tag>
-                  <Typography.Text type="secondary">
-                    {COST_SOURCE_LABELS[detail.cost_grade.source_mode] ?? detail.cost_grade.source_mode}
-                  </Typography.Text>
+                <Space size={6} wrap>
+                  {detail.cost_grade.source_mode === 'SPECIAL_PLAN' && detail.cost_grade.effective_label ? (
+                    <>
+                      <Tag color="purple">{detail.cost_grade.effective_label}</Tag>
+                      <Typography.Text type="secondary">
+                        {COST_SOURCE_LABELS.SPECIAL_PLAN}
+                      </Typography.Text>
+                    </>
+                  ) : detail.cost_grade.in_delivery_scope === false ? (
+                    <Tag>职能岗位不参与成本分级</Tag>
+                  ) : detail.cost_grade.effective_label ? (
+                    <>
+                      <Tag color="cyan">{detail.cost_grade.effective_label}</Tag>
+                      <Typography.Text type="secondary">
+                        {COST_SOURCE_LABELS[detail.cost_grade.source_mode] ?? '自动定级'}
+                      </Typography.Text>
+                    </>
+                  ) : detail.cost_grade.source_mode === 'TRANSFER_OUT_FUNCTIONAL' ? (
+                    <Tag>已取消（转出至职能）</Tag>
+                  ) : (
+                    <Tag color="warning">待补标签</Tag>
+                  )}
+                  {detail.cost_grade.specialist_m_nonzero && (
+                    <Tag color="gold">专员岗 M≠0 提示</Tag>
+                  )}
                 </Space>
               </Descriptions.Item>
               <Descriptions.Item label="PM 保底绩效">
@@ -824,23 +907,33 @@ export function PayrollProfileDetailDrawer({
                       <Alert
                         type="info"
                         showIcon
-                        title="按公司薪资标准自动定级（2026-12-11 纠偏口径）"
-                        description={`常规标准定级为「${detail.cost_grade.standard_label || '未定级'}」，绝不随上月实发工资滚动变化；特殊成本方案在有效期内优先对外输出，到期自动回退常规标准。`}
+                        title="按公司薪资标准自动定级（左开右闭连续区间 · 试用期不折算）"
+                        description={
+                          detail.cost_grade.in_delivery_scope === false
+                            ? '当前人员归属职能部门，按规则「职能岗位不参与成本分级」；若后续调岗至交付部门，系统将自动计算并生效成本级别。'
+                            : `常规标准定级为「${detail.cost_grade.standard_label || '待补标签'}」，绝不随上月实发工资滚动变化；特殊成本方案在有效期内优先对外输出，到期或停用后自动回退最新常规标准（若已转职能则自动取消）。`
+                        }
                       />
-                      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                      <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
                         <Typography.Text strong>特殊成本方案（如魔鬼训练营第 1/2/3 月阶梯成本）</Typography.Text>
-                        {detail.can_manage_special_cost && (
-                          <Button
-                            type="primary"
-                            size="small"
-                            onClick={() => {
-                              specialForm.resetFields();
-                              setSpecialModalOpen(true);
-                            }}
-                          >
-                            新增特殊成本方案
+                        <Space>
+                          <Button size="small" onClick={() => setTimelineOpen(true)}>
+                            查看变更时间轴
                           </Button>
-                        )}
+                          {detail.can_manage_special_cost && (
+                            <Button
+                              type="primary"
+                              size="small"
+                              onClick={() => {
+                                specialForm.resetFields();
+                                setSpecialLabelMode('standard');
+                                setSpecialModalOpen(true);
+                              }}
+                            >
+                              新增特殊成本方案
+                            </Button>
+                          )}
+                        </Space>
                       </Space>
                       <Table
                         rowKey="id"
@@ -868,12 +961,22 @@ export function PayrollProfileDetailDrawer({
                             key: 'actions',
                             width: 85,
                             render: (_, row) =>
-                              detail.can_manage_special_cost && row.is_active ? (
+                              detail.can_manage_special_cost &&
+                              row.is_active &&
+                              (row.status === 'ACTIVE' || row.status === 'SCHEDULED') ? (
                                 <Button
                                   type="link"
                                   size="small"
                                   danger
-                                  onClick={() => handleDeactivateSpecialPlan(row.id, row.version)}
+                                  onClick={() => {
+                                    setDeactivateError(null);
+                                    setDeactivateReason('');
+                                    setDeactivateTarget({
+                                      id: row.id,
+                                      version: row.version,
+                                      plan_name: row.plan_name,
+                                    });
+                                  }}
                                 >
                                   停用
                                 </Button>
@@ -885,25 +988,43 @@ export function PayrollProfileDetailDrawer({
                       />
 
                       <Typography.Text strong>成本定级变更记录</Typography.Text>
-                      <Table
-                        rowKey="id"
-                        bordered
-                        size="small"
-                        pagination={false}
-                        dataSource={detail.cost_grade_logs}
-                        columns={[
-                          { title: '生效月', dataIndex: 'effective_month', width: 90 },
-                          { title: '变更前', dataIndex: 'before_label', width: 110, render: (v: string) => v || '—' },
-                          { title: '变更后', dataIndex: 'after_label', width: 120, render: (v: string) => <Tag color="cyan">{v}</Tag> },
-                          {
-                            title: '来源模式',
-                            dataIndex: 'source_mode',
-                            width: 160,
-                            render: (v: string) => COST_SOURCE_LABELS[v] ?? v,
-                          },
-                          { title: '原因', dataIndex: 'reason', render: (v: string) => <ClampedCellText text={v} emptyText="—" /> },
-                          { title: '时间', dataIndex: 'created_at', width: 150, render: formatDateTime },
-                        ]}
+                      <CostGradeTimelineTable
+                        loading={timelineLoading}
+                        items={
+                          personId !== null && timelineRowsState?.personId === personId
+                            ? timelineRowsState.items
+                            : (detail.cost_grade_logs ?? []).map(log => ({
+                                id: log.id,
+                                effective_month: log.effective_month,
+                                before_label: log.before_label,
+                                before_status: log.before_label
+                                  ? null
+                                  : log.source_mode === 'TRANSFER_INTO_DELIVERY'
+                                    ? 'EXEMPT'
+                                    : 'PENDING',
+                                after_label: log.after_label,
+                                after_status: log.after_label
+                                  ? null
+                                  : ['TRANSFER_OUT_FUNCTIONAL', 'RULE_REEVALUATION', 'SPECIAL_PLAN_EXPIRED'].includes(
+                                        log.source_mode,
+                                      )
+                                    ? 'CANCELLED'
+                                    : 'PENDING',
+                                source_mode: log.source_mode,
+                                source_mode_label: COST_SOURCE_LABELS[log.source_mode] ?? '自动更新',
+                                trigger_ref: log.trigger_version_id
+                                  ? `薪资档案版本 #${log.trigger_version_id}`
+                                  : log.special_plan_id
+                                    ? `特殊成本方案 #${log.special_plan_id}`
+                                    : '',
+                                reason: log.reason,
+                                actor_name: log.actor_name ?? '',
+                                is_system: !log.actor_name,
+                                specialist_m_nonzero: false,
+                                location_conflict: false,
+                                created_at: log.created_at,
+                              }))
+                        }
                       />
                     </Space>
                   ),
@@ -1217,29 +1338,150 @@ export function PayrollProfileDetailDrawer({
         title="新增员工特殊成本方案"
         okText="保存方案"
         cancelText="取消"
+        mask={{ closable: false }}
         confirmLoading={specialSubmitting}
         onOk={handleCreateSpecialPlan}
         onCancel={() => setSpecialModalOpen(false)}
         destroyOnHidden
       >
         <Form form={specialForm} layout="vertical">
-          <Form.Item name="plan_name" label="方案名称" rules={[{ required: true, message: '请填写方案名称' }]}>
-            <Input placeholder="例如：魔鬼训练营第1月" maxLength={128} />
+          <Form.Item
+            name="plan_name"
+            label="方案名称"
+            rules={[
+              { required: true, whitespace: true, message: '请填写方案名称' },
+              { max: 64, message: '方案名称最长 64 字' },
+            ]}
+          >
+            <Input placeholder="例如：魔鬼训练营第1月阶梯成本" maxLength={64} />
           </Form.Item>
-          <Form.Item name="label" label="成本标签" rules={[{ required: true, message: '请填写成本标签' }]}>
-            <Input placeholder="例如：魔鬼训练营第1月 或 L2" maxLength={64} />
+          <Form.Item label="标签类型">
+            <Segmented
+              block
+              value={specialLabelMode}
+              onChange={val => {
+                setSpecialLabelMode(val as 'standard' | 'custom');
+                specialForm.setFields([
+                  { name: 'label', value: undefined, errors: [] },
+                  { name: 'daily_rate', errors: [] },
+                ]);
+              }}
+              options={[
+                { label: '选用 16 项标准标签', value: 'standard' },
+                { label: '自定义专项标签', value: 'custom' },
+              ]}
+            />
           </Form.Item>
+          {specialLabelMode === 'standard' ? (
+            <Form.Item name="label" label="成本标签（16 项标准）" rules={[{ required: true, message: '请选择标准成本标签' }]}>
+              <Select
+                placeholder="请选择 16 项标准成本标签之一"
+                options={COST_GRADE_LABELS_ORDER.map(lbl => ({ value: lbl, label: lbl }))}
+              />
+            </Form.Item>
+          ) : (
+            <Form.Item
+              name="label"
+              label="自定义专项标签"
+              rules={[
+                { required: true, whitespace: true, message: '请输入自定义专项标签' },
+                { max: 64, message: '标签最长 64 字' },
+              ]}
+            >
+              <Input placeholder="例如：魔鬼训练营-M1" maxLength={64} />
+            </Form.Item>
+          )}
           <Form.Item name="date_range" label="生效起止日期" rules={[{ required: true, message: '请选择生效起止日期' }]}>
-            <DatePicker.RangePicker style={{ width: '100%' }} />
+            <DatePicker.RangePicker style={{ width: '100%' }} placeholder={['开始日期', '结束日期']} />
           </Form.Item>
-          <Form.Item name="daily_rate" label="特殊日成本（元，选填）">
-            <InputNumber min={0.01} precision={2} style={{ width: '100%' }} />
+          <Form.Item
+            name="daily_rate"
+            label={specialLabelMode === 'custom' ? '特殊日单价（元/人天，必填）' : '特殊日单价（元/人天，选填）'}
+            rules={
+              specialLabelMode === 'custom'
+                ? [{ required: true, message: '自定义专项标签必须填写大于 0 的特殊日单价' }]
+                : undefined
+            }
+          >
+            <InputNumber
+              min={0.01}
+              precision={2}
+              style={{ width: '100%' }}
+              placeholder={
+                specialLabelMode === 'custom'
+                  ? '必填：大于 0，最多两位小数（如 220.00）'
+                  : '选填：留空则自动取该档标准月日成本'
+              }
+            />
           </Form.Item>
           <Form.Item name="note" label="说明">
-            <Input.TextArea rows={2} maxLength={500} placeholder="有效期内优先于常规自动定级，到期自动回退" />
+            <Input.TextArea rows={2} maxLength={500} placeholder="有效期内优先于常规自动定级，到期自动回退或取消" />
           </Form.Item>
         </Form>
       </Modal>
+
+      {/* 停用特殊成本方案弹窗 */}
+      <Modal
+        open={Boolean(deactivateTarget)}
+        title={`停用特殊成本方案${deactivateTarget ? ` · ${deactivateTarget.plan_name}` : ''}`}
+        okText="确认停用"
+        cancelText="取消"
+        okButtonProps={{ danger: true, disabled: deactivateError?.status === 409 }}
+        confirmLoading={deactivateSubmitting}
+        mask={{ closable: false }}
+        onOk={() => void handleDeactivateSpecialPlan()}
+        onCancel={() => {
+          if (!deactivateSubmitting) setDeactivateTarget(null);
+        }}
+        destroyOnHidden
+      >
+        <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+          <Alert
+            type="warning"
+            showIcon
+            title="停用后将按员工当前部门归属自动回退最新常规标准（若已转入职能部门则自动取消标签），并触发项目成本重算。"
+          />
+          {deactivateError && (
+            <Alert
+              type="error"
+              showIcon
+              title={deactivateError.message}
+              action={
+                deactivateError.status === 409 && detail ? (
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setDeactivateTarget(null);
+                      loadDetail(detail.person_id, asOf);
+                    }}
+                  >
+                    刷新
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
+          <Input.TextArea
+            aria-label="停用原因"
+            rows={3}
+            maxLength={200}
+            showCount
+            disabled={deactivateSubmitting || deactivateError?.status === 409}
+            placeholder="必填：请填写停用原因（例如：提前结束培养计划转常规交付）"
+            value={deactivateReason}
+            onChange={e => setDeactivateReason(e.target.value)}
+          />
+        </Space>
+      </Modal>
+
+      {detail && (
+        <CostGradeTimelineDrawer
+          open={timelineOpen}
+          personId={detail.person_id}
+          personName={detail.person_name}
+          onClose={() => setTimelineOpen(false)}
+        />
+      )}
 
       {/* 受控查看明文弹窗 */}
       <Modal
