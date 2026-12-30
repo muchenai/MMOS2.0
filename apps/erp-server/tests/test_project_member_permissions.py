@@ -251,11 +251,11 @@ def test_preview_distinguishes_own_recruitment_and_manager_access(roster, settin
     from modules.hr.models import RecruitmentRequest
 
     project, url, pm, pa, qa, _ = roster
-    for _, person in (pa, qa):
-        grant_operation(person, "hr.view_recruitment_requests")
+    grant_operation(pa[1], "hr.view_recruitment_requests", "self")
+    grant_operation(qa[1], "hr.view_recruitment_requests", "all")
     qa[1].employment_status = "EMPLOYED"
     qa[1].save(update_fields=["employment_status"])
-    settings.RECRUITMENT_MANAGER_POSITION_ID = qa[1].position_id
+    settings.RECRUITMENT_MANAGER_POSITION_ID = 999999
     editor = signed_in(pm[0])
 
     def readers():

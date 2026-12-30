@@ -37,6 +37,7 @@ from .formal_candidate_intake import (
 )
 from .onboarding_access import authorize_onboarding_action as _authorize
 from .onboarding_access import (
+    onboarding_case_scope,
     onboarding_simulation_enabled,
     permits_material_review,
     permits_onboarding_action,
@@ -566,9 +567,11 @@ def retry_training_subsidy(actor, candidate_id):
     scope = _training_scope(actor)
     lock_local_candidate_updates()
     candidate = _local_candidates().select_for_update().filter(pk=candidate_id).first()
-    if not candidate or not _within_training_scope(actor, candidate, scope, write=True, lock=True):
+    if not candidate:
         raise PermissionDenied
     if subsidy_fact(candidate.details):
+        if not _within_training_scope(actor, candidate, scope, write=True, lock=True):
+            raise PermissionDenied
         _authorize(actor, "hr.change_candidate")
         if not any(
             permits_onboarding_action(actor, code)
@@ -576,7 +579,7 @@ def retry_training_subsidy(actor, candidate_id):
         ):
             raise PermissionDenied
         return _publish_current_subsidy(actor, candidate)
-    if scope is not None:
+    if onboarding_case_scope(actor) is not None:
         raise PermissionDenied
     from .local_onboarding_account import request_local_onboarding_exit
     from .training_subsidy import confirmed_exit_subsidy
@@ -648,8 +651,12 @@ def _local_candidates(*, legacy_only=False, include_samples=True):
     return Candidate.objects.filter(source)
 
 
-def training_candidates_in_scope(actor, *, write=False, candidate_ids=None):
-    scope = _training_scope(actor)
+_UNSET = object()
+
+
+def training_candidates_in_scope(actor, *, write=False, candidate_ids=None, scope=_UNSET):
+    if scope is _UNSET:
+        scope = _training_scope(actor)
     candidates = _local_candidates().select_related(
         "training_project", "training_department", "formal_source"
     )

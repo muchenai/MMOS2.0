@@ -252,12 +252,12 @@ def _can_submit(actor):
     return bool(_managed_department_ids(actor)) and not _submit_explicitly_denied(actor)
 
 
-def _visible_scope(rows, actor, scope, manager):
-    if scope == "all" and manager:
+def _visible_scope(rows, actor, scope):
+    if scope == "all":
         return rows
     if scope == "all_except_self":
-        return rows.exclude(applicant=actor) if manager else rows.none()
-    if scope in {"self", "all"}:
+        return rows.exclude(applicant=actor)
+    if scope == "self":
         return rows.filter(applicant=actor)
     return rows.none()
 
@@ -1154,7 +1154,7 @@ def _visible(actor, *, submitting_project_id=None):
     rows = RecruitmentRequest.objects.all()
     if active_person_id(actor) is None:
         return rows.none()
-    independent = _visible_scope(rows, actor, scope, recruitment_manager_eligible(actor))
+    independent = _visible_scope(rows, actor, scope)
     member_ids = member_project_ids(actor, "recruitment")
     if submitting_project_id is not None:
         member_ids = member_ids | {submitting_project_id}
@@ -1826,10 +1826,10 @@ def retry_recruitment_request(actor, request_id, *, delivery_id=None):
 
 def recruitment_task_scope(actor, *, tab, authorization=None):
     if authorization is not None:
-        eligible = authorization.get("recruitment_manager_eligible")
-        if eligible is None:
-            eligible = recruitment_manager_eligible(actor)
         if tab == "PENDING":
+            eligible = authorization.get("recruitment_manager_eligible")
+            if eligible is None:
+                eligible = recruitment_manager_eligible(actor)
             can_review = (
                 authorization["scopes"].get("hr.review_recruitment_request") == "all" and eligible
             )
@@ -1840,7 +1840,7 @@ def recruitment_task_scope(actor, *, tab, authorization=None):
         independent = (
             RecruitmentRequest.objects.none()
             if scope == "none"
-            else _visible_scope(rows, actor, scope, eligible)
+            else _visible_scope(rows, actor, scope)
         )
         if scope not in {"self", "all"}:
             from modules.annotation.services import member_project_ids

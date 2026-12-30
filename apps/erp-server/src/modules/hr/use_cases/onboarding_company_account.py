@@ -25,14 +25,18 @@ from ..models import (
     PendingOnboarding,
 )
 from .candidate_sample_supplement import lock_local_candidate_updates
-from .candidate_training import _training_scope, _within_training_scope, recruitment_number_verified
+from .candidate_training import _within_training_scope, recruitment_number_verified
 from .formal_candidate_intake import formal_training_scope_confirmed
 from .local_onboarding_account import (
     _preparation_facts,
     _preparation_open,
     _visible_local_onboarding,
 )
-from .onboarding_access import _permits_configured_action, authorize_onboarding_action
+from .onboarding_access import (
+    _permits_configured_action,
+    authorize_onboarding_action,
+    onboarding_case_scope,
+)
 from .onboarding_feishu_activation import bind_onboarding_feishu_account
 
 State = OnboardingAccountRequest.State
@@ -199,7 +203,7 @@ def _case_facts(job):
             authorize_onboarding_action(actor, "hr.view_pendingonboarding")
             authorize_onboarding_action(actor, "hr.change_pendingonboarding")
             if not can_request_account(actor) or not _within_training_scope(
-                actor, candidate, _training_scope(actor), write=True
+                actor, candidate, onboarding_case_scope(actor), write=True
             ):
                 raise PermissionDenied
             if (

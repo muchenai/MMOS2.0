@@ -38,7 +38,7 @@ from .candidate_numbers import (
     transfer_formal_number,
 )
 from .candidate_sample_supplement import lock_local_candidate_updates
-from .candidate_training import _training_scope, _within_training_scope, recruitment_number_verified
+from .candidate_training import _within_training_scope, recruitment_number_verified
 from .formal_candidate_intake import formal_training_scope_confirmed
 from .local_onboarding_account import (
     _preparation_facts,
@@ -46,7 +46,11 @@ from .local_onboarding_account import (
     _visible_local_onboarding,
     _visible_onboarding_people,
 )
-from .onboarding_access import _permits_configured_action, authorize_onboarding_action
+from .onboarding_access import (
+    _permits_configured_action,
+    authorize_onboarding_action,
+    onboarding_case_scope,
+)
 from .onboarding_registration_receipts import RECEIPT, original_registered_person
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -480,7 +484,7 @@ def process_registration(onboarding_id, *, actor=None, expected_version=None):
     if actor is not None:
         candidate = _candidate(row)
         if candidate is None or not _within_training_scope(
-            actor, candidate, _training_scope(actor), write=True, lock=True
+            actor, candidate, onboarding_case_scope(actor), write=True, lock=True
         ):
             raise HttpError(404, "未找到可办理的正式入职清单")
         if _stopped(row):

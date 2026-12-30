@@ -31,12 +31,11 @@ LEGACY_HR_FALLBACK = frozenset(BUSINESS_ACTIONS) - {
 def permits_onboarding_action(actor, permission):
     if not actor or not actor.is_active:
         return False
-    if iam.business_permissions_enabled() and permission in BUSINESS_ACTIONS:
+    granular = iam.business_permissions_enabled()
+    if granular and permission in BUSINESS_ACTIONS:
         return iam.business_permission_scope(actor, BUSINESS_ACTIONS[permission]) == "all"
     return actor.has_perm(permission) or (
-        permission in LEGACY_HR_FALLBACK
-        and not iam.business_permissions_enabled()
-        and actor.has_perm("hr.manage_people")
+        permission in LEGACY_HR_FALLBACK and not granular and actor.has_perm("hr.manage_people")
     )
 
 
@@ -62,6 +61,35 @@ def authorize_onboarding_action(actor, permission):
         raise HttpError(404, "候选人和入职办理尚未启用")
     if not permits_onboarding_action(actor, permission):
         raise PermissionDenied
+
+
+def has_global_onboarding_case_scope(actor):
+    """Whether actor has company-wide visibility over onboarding cases (入职清单).
+
+    In GRANULAR mode, `hr.view_onboarding_cases` is an `all`-scoped permission and
+    is decoupled from `hr.manage_onboarding_candidate_scope` (which also governs
+    candidate creation and training-scope mutation).
+    In LEGACY mode, project/department managers may hold Django pending-onboarding
+    permissions without global scope, so legacy mode retains training-scope checks.
+    """
+    if not actor or not actor.is_active:
+        return False
+    if iam.business_permissions_enabled():
+        return permits_onboarding_action(actor, "hr.view_pendingonboarding")
+    return permits_onboarding_action(actor, "hr.manage_candidate_training_scope")
+
+
+def onboarding_case_scope(actor):
+    if (
+        not actor
+        or not actor.is_active
+        or iam.interactive_login_forbidden(actor.pk)
+        or iam.person_access_ended(actor.pk)
+    ):
+        raise PermissionDenied
+    if has_global_onboarding_case_scope(actor):
+        return None
+    return iam.active_person_id(actor), {}
 
 
 def onboarding_page_capabilities(actor):

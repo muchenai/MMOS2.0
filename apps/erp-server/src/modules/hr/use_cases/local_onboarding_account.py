@@ -62,6 +62,7 @@ from .employment_types import (
     resolve_contract_type,
 )
 from .onboarding_access import (
+    onboarding_case_scope,
     onboarding_simulation_enabled,
     permits_contract_action,
     permits_material_review,
@@ -357,7 +358,7 @@ def _visible_local_onboarding(actor, *, write=False, onboarding_ids=None):
     candidates = {
         str(candidate.pk): candidate.details
         for candidate in training_candidates_in_scope(
-            actor, write=write, candidate_ids=candidate_ids
+            actor, write=write, candidate_ids=candidate_ids, scope=onboarding_case_scope(actor)
         )
     }
     return rows.filter(training_candidate__in=candidates.keys()), candidates
@@ -456,7 +457,9 @@ def _serialize_local_onboarding_rows(actor, rows, candidates, *, include_heavy=T
         return []
     can_manage = permits_onboarding_action(actor, "hr.change_pendingonboarding")
     simulation_enabled = onboarding_simulation_enabled()
-    has_hr_scope = _training_scope(actor) is None
+    case_scope = onboarding_case_scope(actor)
+    has_hr_scope = case_scope is None
+    has_training_scope = _training_scope(actor) is None
     can_request_exit = can_manage and has_hr_scope
     can_view_material = has_hr_scope and permits_material_review(actor)
     from modules.iam.services import business_permissions_enabled
@@ -536,10 +539,22 @@ def _serialize_local_onboarding_rows(actor, rows, candidates, *, include_heavy=T
         and (
             (can_manage or may_register)
             and any(_preparation_open(row, candidates[row.training_candidate]) for row in rows)
-            or any(subsidy["can_retry"] for subsidy in subsidies.values())
         )
     ):
         writable_candidates = {
+            str(candidate.pk)
+            for candidate in training_candidates_in_scope(actor, write=True, scope=case_scope)
+        }
+    writable_training_candidates = candidates
+    if (
+        include_heavy
+        and not has_training_scope
+        and any(
+            subsidy["can_retry"] and subsidy["basis"] != "confirmed_exit"
+            for subsidy in subsidies.values()
+        )
+    ):
+        writable_training_candidates = {
             str(candidate.pk) for candidate in training_candidates_in_scope(actor, write=True)
         }
     direct_contracts = _direct_contracts(rows)
@@ -767,7 +782,14 @@ def _serialize_local_onboarding_rows(actor, rows, candidates, *, include_heavy=T
                         "training_subsidy": {
                             **subsidy,
                             "can_retry": subsidy["can_retry"]
-                            and (has_hr_scope or row.training_candidate in writable_candidates),
+                            and (
+                                has_hr_scope
+                                if subsidy["basis"] == "confirmed_exit"
+                                else (
+                                    has_training_scope
+                                    or row.training_candidate in writable_training_candidates
+                                )
+                            ),
                         }
                     }
                     if subsidy
@@ -1226,7 +1248,9 @@ def _preparation_case(actor, onboarding_id, *, lock=False):
     )
     if candidate is None or not _is_formal(candidate) or not hasattr(candidate, "formal_source"):
         raise HttpError(409, "正式候选来源关联待核对")
-    if not _within_training_scope(actor, candidate, _training_scope(actor), write=True, lock=lock):
+    if not _within_training_scope(
+        actor, candidate, onboarding_case_scope(actor), write=True, lock=lock
+    ):
         raise HttpError(404, "未找到本次入职办理")
     return row
 
@@ -1773,7 +1797,7 @@ def request_local_onboarding_exit(actor, onboarding_id, *, reason):
     from .training_subsidy import confirmed_exit_subsidy, publish_subsidy, redact_exit
 
     _authorize(actor, "hr.change_pendingonboarding")
-    if _training_scope(actor) is not None:
+    if onboarding_case_scope(actor) is not None:
         raise PermissionDenied
     reason = reason.strip()
     if not reason:

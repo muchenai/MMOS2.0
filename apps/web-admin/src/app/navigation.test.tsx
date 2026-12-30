@@ -392,3 +392,41 @@ it("shows runtime status only for its explicit operation and never infers it fro
 it("does not show external people with project permission alone", () => {
   expect(JSON.stringify(buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true } }, canReadAudit: false }))).not.toContain('/external-people');
 });
+
+it("shows the onboarding list for hr.view_onboarding_cases without candidate scope permission", () => {
+  const items = buildNavigation({
+    capabilities: {
+      ...base,
+      permissions_mode: "GRANULAR",
+      can_view_projects: false,
+      operations: {
+        "hr.view_onboarding_cases": true,
+        "hr.manage_onboarding_candidate_scope": false,
+        "hr.view_onboarding_candidates": false,
+      },
+    },
+    canReadAudit: false,
+  });
+  const hr = items.find((item) => item.key === "hr-management");
+  const changes = hr?.children?.find((item) => item.key === "hr-personnel-changes");
+  expect(changes?.children?.map((item) => item.key)).toEqual(["/hr/onboarding"]);
+  expect(findNavigationLabel(items, "/hr/onboarding")).toBe("入职清单");
+  expect(JSON.stringify(items)).not.toContain("/hr/candidates");
+});
+
+it("shows recruitment requests navigation for read-only hr.view_recruitment_requests", () => {
+  const items = buildNavigation({
+    capabilities: {
+      ...base,
+      permissions_mode: "GRANULAR",
+      can_view_projects: false,
+      operations: {
+        "hr.view_recruitment_requests": true,
+      },
+    },
+    canReadAudit: false,
+  });
+  const recruitment = items.find((item) => item.key === "recruitment");
+  expect(recruitment?.children).toContainEqual(expect.objectContaining({ key: "/recruitment-requests", label: "招聘提报" }));
+  expect(findNavigationLabel(items, "/recruitment-requests")).toBe("招聘提报");
+});

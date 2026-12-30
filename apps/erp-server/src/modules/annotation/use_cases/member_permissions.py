@@ -269,23 +269,18 @@ def _editor_context(actor, project):
 def _independent_recruitment_readers(project, roster, subjects):
     """HR readers with access to other applicants or their own requests in this project."""
     from modules.hr.models import RecruitmentRequest
-    from modules.hr.services import recruitment_manager_eligibilities
 
     scopes = {
         subject["user_id"]: subject["scopes"].get("hr.view_recruitment_requests", "none")
         for person_id, subject in subjects.items()
         if person_id in roster
     }
-    managers = recruitment_manager_eligibilities(
-        User.objects.filter(
-            pk__in=[pk for pk, scope in scopes.items() if scope in {"all", "all_except_self"}]
-        )
-    )
+    all_readers = {pk for pk, scope in scopes.items() if scope in {"all", "all_except_self"}}
     applicants = RecruitmentRequest.objects.filter(
         project=project,
-        applicant_id__in=[pk for pk, scope in scopes.items() if scope in {"all", "self"}],
+        applicant_id__in=[pk for pk, scope in scopes.items() if scope == "self"],
     ).values_list("applicant_id", flat=True)
-    return set(applicants) | {pk for pk, eligible in managers.items() if eligible}
+    return set(applicants) | all_readers
 
 
 def _independent(project, person_id, subject, *, is_pa, recruitment_readers):
