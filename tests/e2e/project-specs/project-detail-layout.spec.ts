@@ -70,6 +70,16 @@ test("project detail reference layout uses real records, scoped navigation and r
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
   const other = await session(browser, "pm2");
+  const temporaryBindings: Record<string, unknown>[] = [];
+  const auth = "/api/v1/iam/authorization/";
+  const configure = async (change: Record<string, unknown>) => {
+    const preview = await write(admin, "preview", change, "POST", auth);
+    return write(admin, "save", { ...change, preview_token: preview.preview_token }, "POST", auth);
+  };
+  const patchRaw = async (context: BrowserContext, path: string, data: unknown) => {
+    const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
+    return context.request.fetch(`${base}${path}`, { method: "PATCH", data, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
+  };
   try {
     const name = `详情布局合成项目-${Date.now()}`;
     const customer = await write(admin, "customers", { project_prefix: `D${Date.now()}`, customer_name: `${name}客户` });
@@ -80,19 +90,36 @@ test("project detail reference layout uses real records, scoped navigation and r
     const submitted = await write(pm, `applications/${draft.id}/submit`, { version: prepared.version });
     const approved = await write(pmo, `applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
     const id = approved.project_id;
-    const project = await (await pm.request.get(`${base}projects/${id}`)).json();
+    const project = await (await pm.request.get(`${base}projects/${id}`)).json() as Project;
     const granular = process.env.PROJECT_E2E_MODE === "GRANULAR";
+    // §9.1 contract: the responsible PM with update_project_progress owns project personnel
+    // configuration (people-options returns 200), while the 8 PMO basic fields (including
+    // terminal) require full-portfolio edit_project_basics (all / all_except_self).
+    expect((await pm.request.get(`${base}projects/${id}/people-options`)).status()).toBe(200);
+    expect(project.editable_fields).not.toContain("terminal");
+    expect(project.editable_fields).toEqual(expect.arrayContaining(["remarks", "key_progress", "pa_ids", "qa_lead_ids", "deputy_pm_id", "mentor_pm_id"]));
+    expect((await patchRaw(pm, `projects/${id}`, { version: project.version, terminal: "越权终端" })).status()).toBe(403);
+    expect((await other.request.get(`${base}projects/${id}/people-options`)).status()).toBe(404);
     if (granular) {
-      // The converted ordinary PM retains progress only. Explicitly grant this
-      // existing independent action to this synthetic owner for the editing case.
-      expect((await pm.request.get(`${base}projects/${id}/people-options`)).status()).toBe(403);
-      const auth = "/api/v1/iam/authorization/";
-      const configure = async (change: unknown) => {
-        const preview = await write(admin, "preview", change, "POST", auth);
-        return write(admin, "save", { ...(change as Record<string, unknown>), preview_token: preview.preview_token }, "POST", auth);
-      };
-      const role = await configure({ kind: "role", name: `合成详情资料编辑-${id}`, permission_codes: ["annotation.edit_project_basics"], is_active: true, reason: "隔离布局现有动作授权" });
-      await configure({ kind: "binding", role_id: role.id, target_type: "person", person_id: identities.pm1.person_id, is_active: true, scopes: [{ permission_code: "annotation.edit_project_basics", scope: "self" }], reason: "隔离布局本人资料范围" });
+      // Self-only edit_project_basics never unlocks PMO basic fields for a PM.
+      const selfBasicsRole = await configure({ kind: "role", name: `合成详情资料自范围-${id}`, permission_codes: ["annotation.edit_project_basics"], is_active: true, reason: "验证PM自范围不解锁PMO基础字段" });
+      const selfBasicsBinding = { kind: "binding", role_id: selfBasicsRole.id, target_type: "person", person_id: identities.pm1.person_id, is_active: true, scopes: [{ permission_code: "annotation.edit_project_basics", scope: "self" }], reason: "验证PM自范围基础资料边界" };
+      const savedSelfBasics = await configure(selfBasicsBinding);
+      temporaryBindings.push({ ...selfBasicsBinding, id: savedSelfBasics.id });
+      expect((await patchRaw(pm, `projects/${id}`, { version: project.version, terminal: "自范围越权终端" })).status()).toBe(403);
+      await configure({ ...selfBasicsBinding, id: savedSelfBasics.id, is_active: false, reason: "撤销PM自范围验证绑定" });
+      temporaryBindings.pop();
+
+      // A non-owner with view_project + update_project_progress still cannot manage personnel.
+      const nonOwnerRole = await configure({ kind: "role", name: `合成非责任进展-${id}`, permission_codes: ["annotation.view_project", "annotation.update_project_progress"], is_active: true, reason: "验证非责任人进展权不授予人员配置" });
+      const nonOwnerBinding = { kind: "binding", role_id: nonOwnerRole.id, target_type: "person", person_id: identities.pm2.person_id, is_active: true, scopes: [{ permission_code: "annotation.view_project", scope: "all" }, { permission_code: "annotation.update_project_progress", scope: "all" }], reason: "验证非责任人人员候选403" };
+      const savedNonOwner = await configure(nonOwnerBinding);
+      temporaryBindings.push({ ...nonOwnerBinding, id: savedNonOwner.id });
+      expect((await other.request.get(`${base}projects/${id}`)).status()).toBe(200);
+      expect((await other.request.get(`${base}projects/${id}/people-options`)).status()).toBe(403);
+      expect((await patchRaw(other, `projects/${id}`, { version: project.version, pa_ids: [] })).status()).toBe(403);
+      await configure({ ...nonOwnerBinding, id: savedNonOwner.id, is_active: false, reason: "撤销非责任人验证绑定" });
+      temporaryBindings.pop();
     }
     const page = await pm.newPage();
     page.setDefaultTimeout(15_000);
@@ -143,15 +170,28 @@ test("project detail reference layout uses real records, scoped navigation and r
     expect(chosenPeople).toHaveLength(2);
     await expect(page.getByRole("button", { name: "维护基础资料", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "更新项目进展", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: granular ? "编辑基础信息" : "编辑资料", exact: true }).click();
+    await page.getByRole("button", { name: "编辑项目资料", exact: true }).click();
     const editor = page.getByRole("dialog", { name: "编辑项目资料" });
     await expect(editor.getByLabel("用途", { exact: true })).toHaveCount(0);
-    await editor.getByLabel("终端", { exact: true }).fill("真实接口测试终端");
+    await expect(editor.locator(".ant-form-item").filter({ has: page.locator("label").filter({ hasText: /^终端$/ }) }).locator("input")).toHaveAttribute("readonly", "");
     await editor.getByRole("combobox", { name: "PA", exact: true }).click();
     for (const person of chosenPeople) await page.locator(".ant-select-dropdown:visible").getByText(person.label, { exact: true }).click();
     await editor.getByRole("combobox", { name: "PA", exact: true }).press("Escape");
     await editor.getByRole("button", { name: "保存项目", exact: true }).click();
     await expect(editor).toHaveCount(0);
+
+    // Full-portfolio PMO edits the PMO-only basic field (终端) without mutating the application snapshot.
+    const pmoPage = await pmo.newPage();
+    try {
+      await pmoPage.goto(`/projects/${id}`);
+      await pmoPage.getByRole("button", { name: "编辑项目资料", exact: true }).click();
+      const pmoEditor = pmoPage.getByRole("dialog", { name: "编辑项目资料" });
+      await expect(pmoEditor.getByLabel("用途", { exact: true })).toHaveCount(0);
+      await pmoEditor.getByLabel("终端", { exact: true }).fill("真实接口测试终端");
+      await pmoEditor.getByRole("button", { name: "保存项目", exact: true }).click();
+      await expect(pmoEditor).toHaveCount(0);
+    } finally { await pmoPage.close(); }
+    await page.reload();
     await expect(fields.getByText("真实接口测试终端", { exact: true })).toBeVisible();
     const edited = await (await pm.request.get(`${base}projects/${id}`)).json() as Project;
     expect(edited.pa_ids).toEqual(chosenPeople.map(person => person.id).sort((a, b) => a - b));
@@ -267,5 +307,13 @@ test("project detail reference layout uses real records, scoped navigation and r
     await deniedPage.goto(`/projects/${id}`);
     await expect(deniedPage.getByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();
     await expect(deniedPage.getByRole("heading", { name, exact: true })).toHaveCount(0);
-  } finally { await Promise.all([admin.close(), pmo.close(), pm.close(), other.close()]); }
+  } finally {
+    try {
+      for (const binding of temporaryBindings.reverse()) {
+        await configure({ ...binding, is_active: false, reason: "结束合成布局场景，撤回临时验证绑定" });
+      }
+    } finally {
+      await Promise.all([admin.close(), pmo.close(), pm.close(), other.close()]);
+    }
+  }
 });

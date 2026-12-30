@@ -51,7 +51,7 @@ def respond(request):
                 raise RuntimeError("Non-whitelisted attendance sheet endpoint")
             span = unquote(endpoint[len(prefix) :])
             match = re.fullmatch(r"sheet!A([1-9][0-9]*):([A-Z]+)([1-9][0-9]*)", span)
-            if not match or request.url.params.get("valueRenderOption") != "ToString":
+            if not match or request.url.params.get("valueRenderOption") != "UnformattedValue":
                 raise RuntimeError("Non-whitelisted attendance sheet range")
             start, _, stop = match.groups()
             if not 1 <= int(start) <= int(stop) <= len(values):

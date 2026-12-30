@@ -51,7 +51,7 @@ test("optional deadline is recognized precisely; manual and deadline unpublish r
 
     const pending = await write(admin, "requirements", { name: "截止自动下架合成需求", customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
     const available = await write(admin, `requirements/${pending.id}/submit`, { version: pending.version });
-    const readonly = new Set(["id", "status", "claim", "can_edit", "can_submit", "can_claim", "can_unpublish", "can_relist", "unpublished_at", "unpublish_source", "unpublish_reason", "flow_revision", "customer_name", "customer_code"]);
+    const readonly = new Set(["id", "status", "claim", "can_edit", "can_submit", "can_claim", "can_unpublish", "can_relist", "unpublished_at", "unpublish_source", "unpublish_reason", "flow_revision", "customer_name", "customer_code", "attachments", "attachment_count"]);
     const body = Object.fromEntries(Object.entries(available).filter(([key]) => !readonly.has(key)));
     await write(admin, `requirements/${pending.id}`, { ...body, expires_at: "2020-01-02T18:00:00+08:00" }, true);
     await page.goto(`/requirements/${pending.id}`);

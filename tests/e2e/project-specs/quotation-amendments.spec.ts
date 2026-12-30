@@ -50,13 +50,13 @@ async function grant(admin: BrowserContext, actor: string, codes: string[], suff
 async function ensureBankAccount(admin: BrowserContext) {
   const existing = await read(admin, `${base}bank-accounts`);
   const ready = existing.items.find((row: { status: string; opening_date: string | null }) => row.status === "ACTIVE" && row.opening_date);
-  if (ready) return ready.id as number;
+  if (ready) return { id: ready.id as number, name: ready.name as string };
   const tag = randomUUID().replace(/-/g, "").slice(0, 8);
   const companyId = existing.company_options?.[0]?.id;
   const bank = await write(admin, `${base}banks`, { name: `合成报价银行-${tag}`, is_active: true });
   const account = await write(admin, `${base}bank-accounts`, { ...(companyId ? { company_id: companyId } : {}), bank_id: bank.id, name: `合成报价基本户-${tag}`, holder_name: "合成户名", account_number: `6225${tag}`, currency: "CNY" });
   await write(admin, `${base}bank-accounts/${account.id}/opening`, { opening_date: "2026-01-01", opening_amount: "0.00", reason: "合成报价期初", evidence_reference: `QOPEN-${tag}`, version: account.version, idempotency_key: `qopen-${tag}` });
-  return account.id as number;
+  return { id: account.id as number, name: account.name as string };
 }
 async function ensureCustomerCompany(admin: BrowserContext, customerId: number) {
   const existing = await read(admin, `${base}customer-companies?customer_id=${customerId}`);
@@ -141,15 +141,25 @@ async function amendment(page: Page, direct: boolean) {
   await page.getByRole("button", { name: direct ? "保存并生效" : "提交修改审核", exact: true }).click();
   const result = await response; expect(result.status(), await result.text()).toBe(200); return result.json();
 }
-async function recordResolution(page: Page, method: string, reference: string, amount?: string, receipt?: string, project?: string) {
+async function recordResolution(page: Page, method: string, reference: string, amount?: string, receipt?: string, project?: string, bankAccount?: string) {
   await page.getByRole("button", { name: "登记差额处理", exact: true }).click();
   await choose(page, "处理方式", method);
   if (amount) { await choose(page, "原收款流水", receipt!); await page.getByLabel("处理金额（CNY）", { exact: true }).fill(amount); }
+  if (bankAccount) {
+    const input = page.getByLabel("银行账户", { exact: true });
+    await input.click();
+    await input.fill(bankAccount);
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: bankAccount }).first().click();
+  }
   if (project) await choose(page, "同客户目标项目", project);
   await page.getByLabel("凭证链接", { exact: true }).fill("https://example.com/financial-evidence");
   await page.getByLabel("处理凭证编号", { exact: true }).fill(reference);
   await page.getByLabel("处理说明", { exact: true }).fill("合成银行凭证已核对");
-  if (method === "实际退款") { await screenshot(page, "resolution-refund-desktop"); await screenshot(page, "resolution-refund-mobile", true); }
+  if (method === "实际退款") {
+    await screenshot(page, "resolution-refund-desktop");
+    await screenshot(page, "resolution-refund-mobile", true);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  }
   const saved = page.waitForResponse(r => /\/quotation-adjustments\/\d+\/resolve$/.test(new URL(r.url()).pathname) && r.request().method() === "POST");
   await page.getByRole("button", { name: "保存处理凭证", exact: true }).click();
   const response = await saved; expect(response.status(), await response.text()).toBe(200);
@@ -171,7 +181,7 @@ test("historical explicitly authorized PM amendments preserve original facts thr
     const pmoFinanceFields = await financeCodes(admin, ["invoice", "receipt", "receivable", "cash", "bank"]);
     await grant(admin, "pm1", ["request_quotation_amendment", "review_quotation_amendment", "adjust_quotation_history"], suffix);
     await grant(admin, "pmo", [...pmoFinanceFields, "review_quotation_amendment", "apply_quotation_amendment", "adjust_quotation_history", "resolve_quotation_adjustment", "manage_billing_applications", "view_settlement_invoice", "create_settlement_invoice", "reverse_settlement_invoice", "view_settlement_receipt", "create_settlement_receipt", "allocate_settlement_receipt", "reverse_settlement_receipt", "reverse_settlement_allocation", "view_settlement_receivable", "view_cash_journal", "create_cash_entry", "allocate_cash_entry", "correct_cash_entry"], suffix);
-    const bankAccountId = await ensureBankAccount(admin);
+    const bankAccount = await ensureBankAccount(admin);
     const source = await approvedProject(admin, pmo, pm, `报价变更合成-${suffix}-跨期交付长名称项目`);
     await approvedProject(admin, pmo, pm, `同客户预收目标-${suffix}`, source.customerId);
     const id = source.id;
@@ -180,8 +190,12 @@ test("historical explicitly authorized PM amendments preserve original facts thr
     expect(batch.status).toBe("ACCEPTED");
     const firstFile = await invoiceFile(pmo, id);
     const invoice = await issueInvoice(pmo, batch, companyId, firstFile, `INV-${suffix}`, "2026-10-15", `invoice-${suffix}`);
-    const cash = await write(pmo, `${base}cash-journal`, { bank_account_id: bankAccountId, business_date: "2026-10-15", payer: `报价变更合成-${suffix}客户`, summary: `BANK-${suffix}`, income: "100.00", idempotency_key: `receipt-${suffix}`, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "100.00" }] });
+    const cash = await write(pmo, `${base}cash-journal`, { bank_account_id: bankAccount.id, business_date: "2026-10-15", payer: `报价变更合成-${suffix}客户`, summary: `BANK-${suffix}`, income: "100.00", idempotency_key: `receipt-${suffix}`, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "100.00" }] });
     const receipt = (await read(pmo, `${base}settlement/receipts?project_id=${id}`)).items[0];
+    const reverse = { version: 1, reason: "原票款保持事实，释放原分配", evidence_url: "https://example.com/reversal" };
+    // Before an open quotation adjustment, neither allocation nor standalone receipt reversal is allowed.
+    await write(pmo, `${base}settlement/allocations/${receipt.allocations[0].id}/reverse`, { ...reverse, version: receipt.allocations[0].version }, 409);
+    await write(pmo, `${base}settlement/receipts/${receipt.id}/reverse`, { ...reverse, version: receipt.version }, 409);
     const page = await pm.newPage();
     await page.goto(`/projects/${id}/signing`);
     await page.getByRole("button", { name: "更多操作", exact: true }).click();
@@ -213,25 +227,42 @@ test("historical explicitly authorized PM amendments preserve original facts thr
     await review.getByLabel("拟修改单价", { exact: true }).fill("4.123456"); await review.getByLabel("修改原因", { exact: true }).fill("明确授权直接生效");
     await preview(review); const applied = await amendment(review, true); expect(applied.status).toBe("APPLIED");
     expect((await read(pm, `${base}projects/${id}/quotation-amendment-context`)).quotation.unit_price).toBe("4.123456");
-    const reverse = { version: 1, reason: "原票款保持事实，释放原分配", evidence_url: "https://example.com/reversal" };
-    await write(pmo, `${base}settlement/allocations/${receipt.allocations[0].id}/reverse`, { ...reverse, version: receipt.allocations[0].version }, 409);
-    await write(pmo, `${base}cash-journal/${cash.id}/correct`, { version: cash.version, reason: reverse.reason, evidence_reference: reverse.evidence_url, idempotency_key: `correct-${suffix}` });
+    // Standalone receipt reversal remains forbidden; under an open quotation adjustment,
+    // allocation reversal releases capacity while preserving the original posted bank receipt.
+    await write(pmo, `${base}settlement/receipts/${receipt.id}/reverse`, { ...reverse, version: receipt.version }, 409);
+    const released = await write(pmo, `${base}settlement/allocations/${receipt.allocations[0].id}/reverse`, { ...reverse, version: receipt.allocations[0].version }, 200);
+    expect(released.status).toBe("POSTED");
+    expect(released.amount).toBe("100.00");
+    expect(released.unallocated_amount).toBe("100.00");
+    expect(released.allocations[0].status).toBe("REVERSED");
+    await write(pmo, `${base}settlement/allocations/${receipt.allocations[0].id}/reverse`, { ...reverse, version: released.allocations[0].version }, 409);
     const latestInvoice = (await read(pmo, `${base}settlement/invoices?project_id=${id}`)).items.find((r: { id: number }) => r.id === invoice.id);
     await write(pmo, `${base}settlement/invoices/${invoice.id}/reverse`, { ...reverse, version: latestInvoice.version });
     const replacementFile = await invoiceFile(pmo, id);
     const currentBatch = await read(pmo, `${base}acceptances/${batch.acceptance_id}`);
     const replacement = await issueInvoice(pmo, currentBatch, companyId, replacementFile, `REISSUE-${suffix}`, "2026-10-15", `reissue-${suffix}`);
-    const reissuedCash = await write(pmo, `${base}cash-journal`, { bank_account_id: bankAccountId, business_date: "2026-10-15", payer: `报价变更合成-${suffix}客户`, summary: `REISSUE-BANK-${suffix}`, income: "100.00", idempotency_key: `reissue-cash-${suffix}`, allocations: [{ receivable_id: replacement.allocations[0].receivable_id, amount: "70.00" }] });
-    expect(reissuedCash.unallocated_amount).toBe("30.00");
-    const refundEntry = await write(pmo, `${base}cash-journal/${reissuedCash.id}/refund`, { bank_account_id: bankAccountId, version: reissuedCash.version, kind: "REFUND", business_date: "2026-10-15", amount: "30.00", summary: `REFUND-${suffix}`, reason: "报价调整后退回多余款项", evidence_reference: "https://example.com/financial-evidence", idempotency_key: `refund-${suffix}` });
-    expect(refundEntry.expense).toBe("30.00");
+    const latestCash = await read(pmo, `${base}cash-journal/${cash.id}`);
+    expect(latestCash.status).toBe("ACTIVE");
+    expect(latestCash.version).toBe(cash.version + 1);
+    const relinkedCash = await write(pmo, `${base}cash-journal/${cash.id}/allocations`, { version: latestCash.version, idempotency_key: `relink-cash-${suffix}`, allocations: [{ receivable_id: replacement.allocations[0].receivable_id, amount: "70.00" }] });
+    expect(relinkedCash.unallocated_amount).toBe("30.00");
+    // Direct cash-journal refund is blocked for receipt-linked income; excess refunds go through quotation adjustments.
+    await write(pmo, `${base}cash-journal/${cash.id}/refund`, { bank_account_id: bankAccount.id, version: relinkedCash.version, kind: "REFUND", business_date: "2026-10-15", amount: "30.00", summary: `REFUND-${suffix}`, reason: "报价调整后退回多余款项", evidence_reference: "https://example.com/financial-evidence", idempotency_key: `refund-blocked-${suffix}` }, 409);
     await review.goto(`/projects/${id}/finance`); await review.getByRole("tab", { name: "报价财务差额", exact: true }).click();
     await expect(review.getByRole("button", { name: "登记差额处理", exact: true })).toBeVisible();
     await screenshot(review, "adjustment-desktop"); await screenshot(review, "adjustment-mobile", true);
+    await review.setViewportSize({ width: 1440, height: 1000 });
+    await recordResolution(review, "实际退款", `REFUND-${suffix}`, "30.00", receipt.reference, undefined, bankAccount.name);
     await recordResolution(review, "核实票款已匹配", `RECONCILE-${suffix}`);
     await expect(review.getByText("已核实完成", { exact: true })).toBeVisible();
     const originalReceipt = (await read(pmo, `${base}settlement/receipts?project_id=${id}`)).items.find((r: { id: number }) => r.id === receipt.id);
-    expect(originalReceipt.amount).toBe("100.00"); expect(originalReceipt.status).toBe("REVERSED");
+    expect(originalReceipt.amount).toBe("100.00");
+    expect(originalReceipt.status).toBe("POSTED");
+    expect(originalReceipt.unallocated_amount).toBe("0.00");
+    expect(originalReceipt.allocations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: receipt.allocations[0].id, status: "REVERSED", amount: "100.00" }),
+      expect.objectContaining({ status: "POSTED", amount: "70.00" }),
+    ]));
     const originalInvoice = (await read(pmo, `${base}settlement/invoices?project_id=${id}`)).items.find((r: { id: number }) => r.id === invoice.id);
     expect(originalInvoice.amount).toBe("100.00"); expect(originalInvoice.status).toBe("REVERSED");
   } finally {

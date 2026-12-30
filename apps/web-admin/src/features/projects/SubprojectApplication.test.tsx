@@ -77,7 +77,7 @@ it("prefills editable fields once and saves a cleared role without restoring par
   const role = screen.getByRole("combobox", { name: "PA" }).closest(".ant-select")!;
   fireEvent.click(role.querySelector(".ant-select-clear")!);
   fireEvent.click(screen.getByRole("button", { name: "提交立项及报价" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ project_fields: expect.objectContaining({ customer_id: 2, terminal: "子项目终端", pa_ids: [] }) }) })));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ project_fields: expect.objectContaining({ customer_id: 2, company_id: null, customer_poc_ids: [], customer_pm_ids: [], resource_bp_ids: [], terminal: "子项目终端", pa_ids: [] }) }) })));
 });
 
 it("shows the saved child business values instead of overwriting them from the parent", async () => {
