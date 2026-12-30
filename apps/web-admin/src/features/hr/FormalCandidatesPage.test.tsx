@@ -5,6 +5,9 @@ import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigation
 import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { act, fireEvent, render as renderPage, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { FormalCandidatesPage } from "./FormalCandidatesPage";
 
 const api = vi.hoisted(() => ({
@@ -522,6 +525,19 @@ it("displays arrival_date column and submits/resets arrival_from and arrival_to 
     { page: 1, page_size: 20 },
     expect.any(AbortSignal),
   ));
+});
+
+it("R52-UI-04: keeps mobile tab nav-wrap and operations on one row with compact spacing and badge padding", () => {
+  const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), "./formal-candidates.css");
+  const formalCandidatesCss = readFileSync(cssPath, "utf8");
+  const mobileBlock = formalCandidatesCss.slice(formalCandidatesCss.indexOf("@media (max-width: 767px)"));
+  expect(mobileBlock).toContain("flex: 1 1 0%;");
+  expect(mobileBlock).toContain(".ant-tabs-nav-operations");
+  expect(mobileBlock).toContain("flex: 0 0 auto;");
+  expect(mobileBlock).toContain("flex: 1 0 100%;");
+  expect(mobileBlock).toContain("font-size: 13px;");
+  expect(mobileBlock).toContain("margin-inline-start: 12px;");
+  expect(mobileBlock).toContain("padding-inline-end: 6px;");
 });
 
 it("explains material-intake differences in both the list and top of the candidate modal", async () => {

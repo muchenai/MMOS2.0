@@ -27977,6 +27977,8 @@ export interface components {
         CostGradeMappingsOut: {
             /** Can Edit */
             can_edit: boolean;
+            /** Default Delivery Departments */
+            default_delivery_departments?: components["schemas"]["CostGradeDeliveryDeptOut"][];
             /** Delivery Departments */
             delivery_departments: components["schemas"]["CostGradeDeliveryDeptOut"][];
             /** Expanded Department Ids */

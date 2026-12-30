@@ -85,9 +85,12 @@ function CostGradeReevaluationModalBody({
   const [publishedReceipt, setPublishedReceipt] = useState<CostGradeReevaluationBatchOut | null>(null);
   const [confirmOverwriteModal, setConfirmOverwriteModal] = useState(false);
   const reqSeqRef = useRef(0);
+  const didInitRef = useRef(false);
+  const publishedRef = useRef(false);
 
   const runPreview = useCallback(
     async (nextOverwrite: boolean) => {
+      if (publishedRef.current) return;
       const seq = ++reqSeqRef.current;
       setLoading(true);
       setError(null);
@@ -144,20 +147,28 @@ function CostGradeReevaluationModalBody({
     [],
   );
 
+  const runPreviewRef = useRef(runPreview);
+  const loadBatchPageRef = useRef(loadBatchPage);
+  useEffect(() => {
+    runPreviewRef.current = runPreview;
+    loadBatchPageRef.current = loadBatchPage;
+  }, [runPreview, loadBatchPage]);
+
   useEffect(() => {
     let active = true;
     void Promise.resolve().then(() => {
-      if (!active) return;
+      if (!active || didInitRef.current) return;
+      didInitRef.current = true;
       if (readOnlyBatchId != null) {
-        void loadBatchPage(readOnlyBatchId, 1, undefined, false);
+        void loadBatchPageRef.current(readOnlyBatchId, 1, undefined, false);
       } else {
-        void runPreview(false);
+        void runPreviewRef.current(false);
       }
     });
     return () => {
       active = false;
     };
-  }, [readOnlyBatchId, runPreview, loadBatchPage]);
+  }, [readOnlyBatchId]);
 
   const trimmedReason = reason.trim();
   const reasonValid = trimmedReason.length >= 5 && trimmedReason.length <= 200;
@@ -182,6 +193,7 @@ function CostGradeReevaluationModalBody({
         reason: trimmedReason,
         confirm_high_risk: true,
       });
+      publishedRef.current = true;
       setBatch(published);
       setPublishedReceipt(published);
       setPage(1);
@@ -198,6 +210,7 @@ function CostGradeReevaluationModalBody({
   }
 
   const handleToggleOverwrite = (checked: boolean) => {
+    if (publishedRef.current) return;
     if (checked) {
       setConfirmOverwriteModal(true);
       return;
@@ -208,6 +221,7 @@ function CostGradeReevaluationModalBody({
 
   const confirmEnableOverwrite = () => {
     setConfirmOverwriteModal(false);
+    if (publishedRef.current) return;
     setOverwriteManual(true);
     void runPreview(true);
   };
@@ -336,6 +350,14 @@ function CostGradeReevaluationModalBody({
         }
       >
         <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+          {!isReadOnly && mode === 'CUTOVER_CALIBRATION' && (
+            <Alert
+              type="info"
+              showIcon
+              title="存量校准默认自 2027-01 起生效，不回改 2026-12 历史账"
+            />
+          )}
+
           {error && (
             <Alert
               type="error"

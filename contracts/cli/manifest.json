@@ -230406,6 +230406,13 @@
             "title": "Can Edit",
             "type": "boolean"
           },
+          "default_delivery_departments": {
+            "items": {
+              "$ref": "#/$defs/CostGradeDeliveryDeptOut"
+            },
+            "title": "Default Delivery Departments",
+            "type": "array"
+          },
           "delivery_departments": {
             "items": {
               "$ref": "#/$defs/CostGradeDeliveryDeptOut"

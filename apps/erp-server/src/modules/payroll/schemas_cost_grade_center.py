@@ -107,6 +107,7 @@ class CostGradeMappingsOut(Schema):
     scope_effective_month: str | None = None
     scope_version: int
     delivery_departments: list[CostGradeDeliveryDeptOut]
+    default_delivery_departments: list[CostGradeDeliveryDeptOut] = Field(default_factory=list)
     expanded_department_ids: list[int]
     mappings: list[CostGradePositionMappingOut]
 

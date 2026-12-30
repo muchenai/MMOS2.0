@@ -123,6 +123,25 @@ def effective_position_mappings_map(
     return result
 
 
+def default_delivery_departments_list() -> list[dict]:
+    """复用默认交付部门识别逻辑返回默认交付部门列表；未找到时返回空列表。"""
+    delivery_roots = list(
+        Organization.objects.filter(
+            organization_type="DEPARTMENT",
+            deleted_at__isnull=True,
+            organization_name__in=DEFAULT_DELIVERY_DEPARTMENT_NAMES,
+        ).order_by("organization_id")
+    )
+    return [
+        {
+            "organization_id": dept.organization_id,
+            "organization_name": dept.organization_name,
+            "include_descendants": True,
+        }
+        for dept in delivery_roots
+    ]
+
+
 def seed_default_cost_grade_mappings_for_month(month: date = DECEMBER) -> dict[str, int]:
     """幂等初始化指定月份的默认交付部门范围（AI数据交付中心）与精确岗位映射基线。"""
     delivery_roots = list(
@@ -243,6 +262,7 @@ def get_cost_grade_mappings(actor, month: str | None = None) -> dict:
             }
             for item in scope_items
         ],
+        "default_delivery_departments": default_delivery_departments_list(),
         "expanded_department_ids": sorted(expanded_dept_ids),
         "mappings": mappings_out,
     }

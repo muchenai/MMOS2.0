@@ -617,6 +617,11 @@ def preview_cost_grade_reevaluation(
         CostGradeReevaluationBatch.Mode.CUTOVER_CALIBRATION,
     }:
         raise HttpError(422, "试算模式无效")
+    if mode == CostGradeReevaluationBatch.Mode.CUTOVER_CALIBRATION and month <= DECEMBER:
+        raise HttpError(
+            422,
+            "上线存量校准仅支持从 2027-01 及以后月份生效，禁止回改 2026-12 历史账",
+        )
     if page < 1 or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数无效")
 
@@ -746,6 +751,11 @@ def publish_cost_grade_reevaluation(
 
     batch = get_object_or_404(CostGradeReevaluationBatch.objects.select_for_update(), pk=batch_id)
     month = batch.target_month
+    if batch.mode == CostGradeReevaluationBatch.Mode.CUTOVER_CALIBRATION and month <= DECEMBER:
+        raise HttpError(
+            422,
+            "上线存量校准仅支持从 2027-01 及以后月份生效，禁止回改 2026-12 历史账",
+        )
     _lock_reevaluation_month(month)
 
     if (

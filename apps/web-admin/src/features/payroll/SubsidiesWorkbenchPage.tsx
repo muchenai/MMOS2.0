@@ -1047,7 +1047,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
         actions={headerControls}
         filters={
           <Row gutter={[12, 12]} align="stretch">
-            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+            <Col xs={12} sm={8} md={8} lg={8} xl={8} xxl={4} style={{ display: 'flex', minWidth: 0 }}>
               <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="专项补贴有效"
@@ -1057,7 +1057,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+            <Col xs={12} sm={8} md={8} lg={8} xl={8} xxl={4} style={{ display: 'flex', minWidth: 0 }}>
               <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="内推奖励（独立）"
@@ -1067,7 +1067,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+            <Col xs={12} sm={8} md={8} lg={8} xl={8} xxl={4} style={{ display: 'flex', minWidth: 0 }}>
               <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="见习补贴有效"
@@ -1077,7 +1077,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+            <Col xs={12} sm={8} md={8} lg={8} xl={8} xxl={4} style={{ display: 'flex', minWidth: 0 }}>
               <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="小语种通勤资格"
@@ -1087,7 +1087,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+            <Col xs={12} sm={8} md={8} lg={8} xl={8} xxl={4} style={{ display: 'flex', minWidth: 0 }}>
               <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="稳岗当月生效"
@@ -1097,7 +1097,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+            <Col xs={12} sm={8} md={8} lg={8} xl={8} xxl={4} style={{ display: 'flex', minWidth: 0 }}>
               <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="培训补贴"

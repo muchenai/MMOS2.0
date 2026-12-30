@@ -77,19 +77,25 @@
     row-gap: 8px;
   }
   .formal-candidates-page .formal-candidates-tabs .ant-tabs-nav-wrap {
-    flex: 1 1 auto;
-    max-width: 100%;
+    flex: 1 1 0%;
     min-width: 0;
     justify-content: flex-start;
+  }
+  .formal-candidates-page .formal-candidates-tabs .ant-tabs-nav-operations {
+    flex: 0 0 auto;
   }
   .formal-candidates-page .formal-candidates-tabs .ant-tabs-nav-operations-hidden {
     display: none;
   }
   .formal-candidates-page .formal-candidates-tabs .ant-tabs-tab {
     padding-inline: 0;
+    font-size: 13px;
+  }
+  .formal-candidates-page .formal-candidates-tabs .ant-tabs-tab:last-of-type {
+    padding-inline-end: 6px;
   }
   .formal-candidates-page .formal-candidates-tabs .ant-tabs-tab + .ant-tabs-tab {
-    margin-inline-start: 16px;
+    margin-inline-start: 12px;
   }
   .formal-candidates-page .formal-candidates-tabs .ant-tabs-extra-content {
     flex: 1 0 100%;

@@ -528,4 +528,25 @@ describe('SubsidiesWorkbenchPage', () => {
     const exportBtn = await screen.findByRole('button', { name: /导出专项补贴底表/ });
     await waitFor(() => expect(exportBtn).toBeDisabled());
   });
+
+  it('R51-UI-01: uses xl={8} xxl={4} breakpoints on the 6 overview cards to prevent narrow 1280px wrapping', async () => {
+    mockHappyResponses();
+    render(<SubsidiesWorkbenchPage search="?month=2026-11&tab=special" />);
+    const titles = [
+      '专项补贴有效',
+      '内推奖励（独立）',
+      '见习补贴有效',
+      '小语种通勤资格',
+      '稳岗当月生效',
+      '培训补贴',
+    ];
+    for (const title of titles) {
+      const el = await screen.findByText(title);
+      const col = el.closest('.ant-col');
+      expect(col).not.toBeNull();
+      expect(col?.className).toContain('ant-col-xl-8');
+      expect(col?.className).toContain('ant-col-xxl-4');
+      expect(col?.className).not.toContain('ant-col-xl-4');
+    }
+  });
 });
