@@ -5,9 +5,10 @@ import { useResource } from "../projects/useResource";
 import { moneyRules } from "../settlement/validation";
 import { cashApi, type CashTarget } from "./cashApi";
 import type { CashAllocationValues } from "./cashAllocationInputs";
+import { formatCashDisplay } from "./cashDisplay";
 
 function targetLabel(target: CashTarget): string {
-  return [target.label, target.project_name, target.available_amount == null ? null : `待关联 ${target.available_amount} ${target.currency}`].filter(Boolean).join(" · ");
+  return [target.label, target.project_name, target.available_amount == null ? null : `待关联 ${formatCashDisplay(target.available_amount)} ${target.currency}`].filter(Boolean).join(" · ");
 }
 
 export function CashBusinessAllocations({ maxRows = 200, direction, disabled, onDenied }: { maxRows?: number; direction: "income" | "expense"; disabled: boolean; onDenied?: (error: Error) => void }) {
@@ -32,7 +33,7 @@ export function CashBusinessAllocations({ maxRows = 200, direction, disabled, on
             notFoundContent={state.loading ? "正在读取业务…" : "暂无可关联业务，可修改关键词查找"}
             popupRender={menu => <>{menu}{state.data && state.data.total > 20 && <Pagination simple size="small" current={page} total={state.data.total} pageSize={20} showSizeChanger={false} onChange={setPage} style={{ padding: 8 }} />}</>} />
         </Form.Item>
-        <div className="cash-allocation-amount"><Form.Item name={[field.name, "amount"]} label="本次关联金额（元）" validateFirst rules={moneyRules}><Input inputMode="decimal" disabled={disabled} /></Form.Item>
+        <div className="cash-allocation-amount"><Form.Item name={[field.name, "amount"]} label="本次关联金额（元）" validateFirst rules={moneyRules}><Input placeholder="请输入关联金额" inputMode="decimal" disabled={disabled} /></Form.Item>
           <Button disabled={disabled} onClick={() => remove(field.name)}>移除暂存关联</Button></div>
       </div>)}
       <Form.ErrorList errors={errors} />

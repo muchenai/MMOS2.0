@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 
 from modules.hr.models import EmploymentAssignment, Person
 from modules.hr.services import current_employee_q
+from modules.integration.services import attendance_source_columns
 
 from .attendance_access import SUBMIT, VIEW
 from .attendance_clock import SHANGHAI, attendance_now
@@ -65,6 +66,7 @@ def month_capabilities(actor):
         ),
         default_owner_pm_id=person,
         selectable_months=selectable_months(),
+        template_headers=attendance_source_columns(),
     )
 
 

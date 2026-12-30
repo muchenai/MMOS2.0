@@ -13,7 +13,7 @@ HEADER_ROW_INDEX = 2
 
 def parse_attendance_values(values):
     """Read the b80c9d source template from its exact third-row header."""
-    if len(values) <= HEADER_ROW_INDEX:
+    if len(values) <= HEADER_ROW_INDEX or all(_blank(v) for v in values[HEADER_ROW_INDEX]):
         raise ProjectTableSourceError("attendance_headers_not_found")
 
     header = values[HEADER_ROW_INDEX]

@@ -752,7 +752,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
       render: (v, rec) => <Tag color={rec.subsidy_kind === 'RECURRING' ? 'blue' : 'default'}>{v}</Tag>,
     },
     {
-      title: '补贴金额(元)',
+      title: '补贴金额（元）',
       dataIndex: 'amount',
       width: 112,
       align: 'right',
@@ -817,7 +817,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     { title: '姓名', dataIndex: 'person_name', width: 110 },
     { title: '在职状态', dataIndex: 'employment_status_label', width: 100 },
     {
-      title: '内推奖励(元)',
+      title: '内推奖励（元）',
       dataIndex: 'amount',
       width: 130,
       align: 'right',
@@ -846,7 +846,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     { title: '工作地点', dataIndex: 'work_location_name', width: 140, render: (v) => v || '—' },
     { title: '在职状态', dataIndex: 'employment_status_label', width: 100 },
     {
-      title: '月标准额(元)',
+      title: '月标准额（元）',
       dataIndex: 'monthly_standard',
       width: 120,
       align: 'right',
@@ -934,7 +934,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     },
     { title: '期初天数', dataIndex: 'opening_days', width: 95, align: 'right' },
     {
-      title: '当前累计总出勤(含加班)',
+      title: '当前累计总出勤（含加班）',
       dataIndex: 'cumulative_days',
       width: 165,
       align: 'right',
@@ -988,7 +988,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     { title: '补贴依据', dataIndex: 'basis_label', width: 200 },
     { title: '天数', dataIndex: 'days', width: 85, align: 'right' },
     {
-      title: '应发金额(元)',
+      title: '应发金额（元）',
       dataIndex: 'amount',
       width: 120,
       align: 'right',
@@ -1060,7 +1060,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
             <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
               <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
-                  title="内推奖励(独立)"
+                  title="内推奖励（独立）"
                   value={overview?.referral_count ?? 0}
                   suffix={`条 / ¥${overview?.referral_amount ?? '0.00'}`}
                   styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
@@ -2033,7 +2033,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                     { title: '来源', dataIndex: 'source_kind_label', width: 160 },
                     { title: '薪资线路', dataIndex: 'salary_line_label', width: 100 },
                     {
-                      title: <span style={{ whiteSpace: 'nowrap' }}>当月总出勤(含加班)</span>,
+                      title: <span style={{ whiteSpace: 'nowrap' }}>当月总出勤（含加班）</span>,
                       dataIndex: 'monthly_days',
                       width: 165,
                       align: 'right',

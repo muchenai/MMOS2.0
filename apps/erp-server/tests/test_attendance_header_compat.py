@@ -1,6 +1,9 @@
 """Parser-level contract for the b80c9d attendance template: exact third-row header only."""
 
+from pathlib import Path
+
 import pytest
+from openpyxl import load_workbook
 
 from modules.integration.attendance_headers import parse_attendance_values
 from modules.integration.dto.project_tables import (
@@ -14,6 +17,17 @@ from modules.integration.dto.project_tables import (
 def template(header=None, *rows):
     header = list(ATTENDANCE_SOURCE_COLUMNS) if header is None else header
     return [["考勤模板填写说明"], [], header, *rows]
+
+
+def test_downloadable_template_has_exact_headers_and_no_example_attendance():
+    path = Path(__file__).parents[2] / "web-admin/public/attendance-month-template.xlsx"
+    workbook = load_workbook(path, read_only=True)
+    try:
+        values = list(workbook.active.values)
+    finally:
+        workbook.close()
+    assert values[2] == ATTENDANCE_SOURCE_COLUMNS
+    assert parse_attendance_values(values) == (ATTENDANCE_COLUMNS, ())
 
 
 def test_template_headers_preserve_values_and_ignore_extra_columns():

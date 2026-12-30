@@ -11,7 +11,7 @@
     inset: auto auto 12px 12px !important;
     max-width: calc(100vw - 24px);
   }
-  .mmos-calendar-popup .ant-picker-panel-container {
+  .mmos-calendar-popup.ant-picker-dropdown .ant-picker-panel-container {
     max-width: calc(100vw - 24px);
     max-height: 65vh;
     overflow: auto;

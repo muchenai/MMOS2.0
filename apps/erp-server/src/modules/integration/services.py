@@ -414,6 +414,19 @@ def attendance_source_columns() -> tuple[str, ...]:
     return ATTENDANCE_SOURCE_COLUMNS
 
 
+def attendance_header_error_columns(missing_fields: tuple[str, ...]) -> list[str]:
+    from string import ascii_uppercase
+
+    from .dto.project_tables import ATTENDANCE_SOURCE_FIELDS
+
+    # The internal attendance projection also has a wage-days field absent from the sheet.
+    return [
+        ascii_uppercase[index]
+        for index, name in enumerate(ATTENDANCE_SOURCE_FIELDS)
+        if name in missing_fields
+    ]
+
+
 def hr_approval_codes_snapshot() -> dict[str, str]:
     """只读返回当前生效的飞书人事/考勤审批定义代码映射（含环境覆盖）。"""
     from .feishu.approval_field_mapping import DISPLAY_MAPPINGS
@@ -434,6 +447,7 @@ def inspect_attendance_sheet_structure(locator, *, transport=None):
 
 
 __all__ += [
+    "attendance_header_error_columns",
     "attendance_source_columns",
     "hr_approval_codes_snapshot",
     "read_attendance_sheet_source",

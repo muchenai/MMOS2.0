@@ -17,6 +17,7 @@ class AttendanceMonthCapabilities(Schema):
     can_reconcile_duplicates: bool
     default_owner_pm_id: int | None
     selectable_months: list[str]
+    template_headers: list[str]
 
 
 class AttendanceMonthOption(Schema):

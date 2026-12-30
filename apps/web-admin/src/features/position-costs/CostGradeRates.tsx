@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Button,
-  DatePicker,
   Descriptions,
   Drawer,
   Form,
@@ -16,7 +15,7 @@ import {
   type TableColumnsType,
 } from 'antd';
 import dayjs from 'dayjs';
-import { FilterPanel } from '@mmos/ui';
+import { FilterPanel, MonthInput } from '@mmos/ui';
 import { formatFixedTwoDecimals } from '../../shared/presentation/formatAmount';
 import { ApiError } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -292,16 +291,15 @@ export function CostGradeRates({
           {allowMonthSelection && (
             <>
               <label htmlFor="grade-month">适用月份</label>
-              <DatePicker
+              <MonthInput
                 id="grade-month"
-                picker="month"
                 minDate={dayjs('2026-12-01')}
                 allowClear={false}
-                value={selectedMonth ? dayjs(`${selectedMonth}-01`) : null}
+                value={selectedMonth}
                 onChange={value => {
                   if (value) {
                     setEditingRate(undefined);
-                    setMonthValue(value.format('YYYY-MM'));
+                    setMonthValue(value);
                   }
                 }}
               />

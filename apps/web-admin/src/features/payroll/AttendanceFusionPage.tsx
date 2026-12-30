@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollableListPage } from '@mmos/ui';
+import { MonthInput, ScrollableListPage } from '@mmos/ui';
 import {
   Alert,
   Badge,
@@ -7,7 +7,6 @@ import {
   Card,
   Col,
   Collapse,
-  DatePicker,
   Descriptions,
   Drawer,
   Input,
@@ -25,7 +24,7 @@ import {
   Upload,
   message,
 } from 'antd';
-import dayjs, { type Dayjs } from 'dayjs';
+import dayjs from 'dayjs';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -376,11 +375,11 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
     setImportError(null);
   }
 
-  function handleMonthChange(val: Dayjs | null) {
+  function handleMonthChange(val: string | null) {
     if (!val || importSubmitting) return;
     resetResignedImport();
     setActionError(null);
-    setMonth(val.format('YYYY-MM'));
+    setMonth(val);
     setPage(1);
   }
 
@@ -737,10 +736,10 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
           <Space wrap size={12}>
             <Space size={6}>
               <span>归属月份：</span>
-              <DatePicker
-                picker="month"
+              <MonthInput
+                aria-label="归属月份"
                 allowClear={false}
-                value={dayjs(month, 'YYYY-MM')}
+                value={month}
                 disabled={importSubmitting}
                 onChange={handleMonthChange}
               />

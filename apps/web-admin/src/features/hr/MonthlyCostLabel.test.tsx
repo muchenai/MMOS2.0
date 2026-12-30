@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ConfigProvider } from 'antd';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { FUNCTIONAL_OVERRIDE_WARNING, MonthlyCostLabel } from './MonthlyCostLabel';
 
@@ -36,6 +37,38 @@ it('shows the saved value without offering a write outside the maintenance scope
   expect(screen.queryByRole('button')).toBeNull();
 });
 
+it.each([
+  ['补填', 'EXEMPT', '', 'L0'],
+  ['纠错', 'MANUAL', 'L0', 'L1'],
+] as const)('confirms a functional %s and keeps the editor on cancel', async (action, status, label, next) => {
+  const reload = vi.fn();
+  const current = { ...record, label, status, pending: false, delivery_line: '', requires_functional_confirmation: true };
+  put.mockResolvedValue({ data: { ...current, label: next, version: 3 }, response: new Response() });
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <MonthlyCostLabel personId={8} personName="李明" record={current} options={['L0', 'L1']} editable reload={reload} deny={vi.fn()} />
+    </ConfigProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: action }));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '选择成本标签' }));
+  fireEvent.click(await screen.findByRole('option', { name: next }));
+  fireEvent.change(screen.getByLabelText('纠错原因'), { target: { value: '追溯历史交付错账' } });
+  const save = screen.getByRole('button', { name: /保\s*存/ });
+  fireEvent.click(save);
+  const modal = await screen.findByRole('dialog');
+  expect(modal).toHaveTextContent(`李明 2026-12 的成本级别将从「${label || '无'}」调整为「${next}」`);
+  fireEvent.click(within(modal).getByRole('button', { name: /取\s*消/ }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(put).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('纠错原因')).toHaveValue('追溯历史交付错账');
+  fireEvent.click(save);
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '确认例外维护' }));
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  expect(put).toHaveBeenCalledOnce();
+  expect(put.mock.calls[0][1].body).toMatchObject({ label: next, confirm_functional_override: true });
+});
+
 it('requires explicit confirmation for an override when the selected month is functional', async () => {
   get.mockResolvedValue({
     data: { ...record, month: '2027-02-01', label: 'L3', version: 9, requires_functional_confirmation: true },
@@ -69,7 +102,7 @@ it('requires strong confirmation modal on 409 functional staff override and resu
   const reload = vi.fn();
   put
     .mockResolvedValueOnce({
-      error: { detail: `${FUNCTIONAL_OVERRIDE_WARNING}，请二次确认后提交` },
+      error: { detail: FUNCTIONAL_OVERRIDE_WARNING },
       response: new Response(null, { status: 409 }),
     })
     .mockResolvedValueOnce({

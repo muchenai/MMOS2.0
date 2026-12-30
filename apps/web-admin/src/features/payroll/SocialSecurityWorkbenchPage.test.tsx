@@ -267,6 +267,7 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
 
     expect(await screen.findByText('社保五险管理')).toBeInTheDocument();
     expect(await screen.findByText('张早入')).toBeInTheDocument();
+    expect(screen.getByText('¥5,000.00')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /新建五险档案/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByText(/两轮增减员与回执/));
@@ -275,7 +276,7 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
     expect(screen.queryByRole('button', { name: /回执办结/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText(/实缴导入与对账台账/));
-    expect(await screen.findByText(/1695.00/)).toBeInTheDocument();
+    expect(await screen.findByText(/1,695\.00/)).toBeInTheDocument();
   });
 
   it('hides mutating actions across all 3 tabs when can_manage is false and gates sensitive export', async () => {
@@ -299,7 +300,7 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
 
     // Tab 3: 隐藏上传导入与重跑对账
     fireEvent.click(screen.getByText(/实缴导入与对账台账/));
-    expect(await screen.findByText(/1695.00/)).toBeInTheDocument();
+    expect(await screen.findByText(/1,695\.00/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /校验并预览/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /重跑智能对账/ })).not.toBeInTheDocument();
   });
@@ -390,7 +391,7 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
     vi.mocked(socialSecurityApi.previewPaymentsImport).mockResolvedValue(preview);
 
     const { container } = render(<SocialSecurityWorkbenchPage search="?month=2026-11&tab=payments" />);
-    expect(await screen.findByText(/1695.00/)).toBeInTheDocument();
+    expect(await screen.findByText(/1,695\.00/)).toBeInTheDocument();
 
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
     const dummyFile = new File(['dummy'], '2026-11——养老（个人）.xlsx', {
@@ -493,7 +494,7 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
     );
     send.mockImplementationOnce(() => new Promise(() => {}));
     const { container } = render(<SocialSecurityWorkbenchPage search="?month=2026-11&tab=payments" />);
-    await screen.findByText(/1695.00/);
+    await screen.findByText(/1,695\.00/);
     const addFile = async (name: string) => {
       const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
       fireEvent.change(input, {

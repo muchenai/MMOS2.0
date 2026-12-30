@@ -159,7 +159,7 @@ def test_complete_header_on_any_row_other_than_third_is_ignored(monkeypatch):
     values = [[], [], [], B80C9D_HEADERS.copy(), ["SYN001"]]
     install_sheet(monkeypatch, values, columns=15)
 
-    with pytest.raises(ProjectTableSourceError, match="^missing_attendance_columns$"):
+    with pytest.raises(ProjectTableSourceError, match="^attendance_headers_not_found$"):
         read()
 
 
@@ -302,7 +302,7 @@ def test_missing_employee_or_project_and_instruction_like_rows_are_not_discarded
     assert result.rows[1].values["员工编号"] == "请填写员工编号"
 
 
-@pytest.mark.parametrize("values", [[], [["只有标题"]], [[], ["填写说明"]]])
+@pytest.mark.parametrize("values", [[], [["只有标题"]], [[], ["填写说明"]], [[], [], [None, " "]]])
 def test_missing_headers_fail_even_for_empty_sheet(monkeypatch, values):
     install_sheet(monkeypatch, values, count=max(1, len(values)))
     with pytest.raises(ProjectTableSourceError, match="^attendance_headers_not_found$"):

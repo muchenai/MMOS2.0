@@ -4,15 +4,19 @@ import { Alert, Button, Input, Space } from "antd";
 
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { monthApi } from "./api";
+import { AttendanceTemplateLink } from "./AttendanceTemplateLink";
+
 export function MonthSource({
   ownerId,
   month,
+  headers,
   onCreated,
   onDenied,
   onPendingChange,
 }: {
   ownerId: number;
   month: string;
+  headers: string[];
   onCreated: (id: number) => void;
   onDenied: (error: Error) => void;
   onPendingChange?: (pending: boolean) => void;
@@ -47,14 +51,14 @@ export function MonthSource({
           onChange={(event) => setUrl(event.target.value)}
         />
       </label>
+      <AttendanceTemplateLink />
       <details>
         <summary>查看固定 10 列模板要求</summary>
-        <p>
-          员工编号*、成员*、员工类型（线上/线下）*、出勤总天数*、提成/绩效（特殊项目，非人事核算）、项目负责人*、项目编号*、所在项目*、其他额外发放金额（如有，请在I列备注）、备注。
-        </p>
-        <p>
-          第三行字段名须逐字一致，顺序不可调整。项目名称不一致、同一项目或部门内工号重复、缺少出勤天数时，整表无法提交。
-        </p>
+        <p>请复制模板第 3 行（A3:J3），保留列序、星号和单元格内换行。从第 4 行起填写。</p>
+        <ol type="A" className="attendance-template-headers">
+          {headers.map((header) => <li key={header}>{header}</li>)}
+        </ol>
+        <p>项目名称不一致、同一项目或部门内工号重复、缺少出勤天数时，整表无法提交。</p>
       </details>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <div className="attendance-submit-actions">

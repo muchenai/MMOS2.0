@@ -66,6 +66,8 @@ it('shows missing separately from valid zero and exposes exact hourly precision'
   mount();
   expect(await screen.findByText('待补齐')).toBeVisible();
   expect(screen.getAllByText('0.00')).toHaveLength(2);
+  expect(screen.getByRole('columnheader', { name: '日成本（元/人天）' })).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '小时成本（元/小时）' })).toBeInTheDocument();
   fireEvent.mouseOver(screen.getAllByText('0.00')[1]);
   expect(await screen.findByText('精确小时成本：0.000000')).toBeInTheDocument();
 });

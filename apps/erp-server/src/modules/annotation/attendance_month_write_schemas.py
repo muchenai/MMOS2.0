@@ -115,6 +115,7 @@ class AttendanceMonthChangeOut(Schema):
     valid_count: int
     error_count: int
     error_code: str
+    header_error_columns: list[str]
     rows: list[AttendanceMonthCandidateOut]
     missing_records: list[AttendanceMonthMissingOut]
     can_confirm: bool

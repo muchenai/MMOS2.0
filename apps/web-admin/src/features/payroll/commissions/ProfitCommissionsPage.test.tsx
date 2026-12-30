@@ -48,7 +48,7 @@ describe('项目利润提成办理', () => {
     mockBatchGet(data);
     page('view');
     const main = (await screen.findByText('核对主项目')).closest('tr')!;
-    expect(within(main).getByText('60000.12')).toBeVisible();
+    expect(within(main).getByText('60,000.12')).toBeVisible();
     fireEvent.click(within(main).getByRole('button'));
     expect(await screen.findByText('逐笔子项目')).toBeVisible();
     expect(screen.queryByText(/#2/)).not.toBeInTheDocument();

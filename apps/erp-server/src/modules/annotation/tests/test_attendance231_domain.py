@@ -11,6 +11,7 @@ from tests.granular_helpers import (
 )
 
 from modules.annotation import models
+from modules.integration import services as integration
 
 
 def test_pm_month_domain_is_registered():
@@ -434,7 +435,9 @@ def test_read_http_contracts_paginate_and_include_versions(domain_fixture, effec
         "can_reconcile_duplicates",
         "default_owner_pm_id",
         "selectable_months",
+        "template_headers",
     }
+    assert caps.json()["template_headers"] == list(integration.attendance_source_columns())
     owners = client.get("/attendance/months/owners?month=2026-11", auth=f.pa_actor)
     assert owners.status_code == 200
     assert f.pm.pk in {owner["id"] for owner in owners.json()["items"]}

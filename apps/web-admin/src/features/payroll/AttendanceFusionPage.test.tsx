@@ -725,7 +725,7 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     fireEvent.mouseDown(picker);
     fireEvent.focus(picker);
     fireEvent.click(picker);
-    await waitFor(() => expect(document.querySelector('.ant-picker-month-panel td[title]')).toBeTruthy());
+    await waitFor(() => expect(document.querySelector('.mmos-calendar-popup .ant-picker-month-panel td[title]')).toBeTruthy());
     const nextMonthCell = Array.from(
       document.querySelectorAll('.ant-picker-month-panel td[title]'),
     ).find(el => el.getAttribute('title') !== prevMonth)!;

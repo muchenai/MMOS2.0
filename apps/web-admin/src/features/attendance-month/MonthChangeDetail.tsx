@@ -23,6 +23,7 @@ import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { refreshTodos } from "../todos/api";
 import { monthApi } from "./api";
+import { AttendanceTemplateLink } from "./AttendanceTemplateLink";
 import { MonthRemovalConfirmation } from "./MonthRemovalConfirmation";
 import { MonthReviewActions } from "./MonthReviewActions";
 import { attendanceFields, displayValue, monthChangeKind, monthReason, monthStatus, sourceFieldLabels } from "./presentation";
@@ -190,6 +191,7 @@ function ChangeContent({
   };
   const replacementBlocked = change.error_count > 0 || errors.length > 0 || additions.length + updates.length === 0;
   const duplicateBlocked = duplicates.size > 0;
+  const headerError = ["missing_attendance_columns", "invalid_attendance_headers", "attendance_headers_not_found"].includes(change.error_code);
   const canConfirm = writable && change.can_confirm && !duplicateBlocked;
   const applied = ["APPLIED", "APPROVED"].includes(change.status);
   return (
@@ -282,7 +284,13 @@ function ChangeContent({
           }
         />
       ) : change.error_code && (
-        <Alert type="error" title={monthReason(change.error_code)} />
+        <Alert
+          type="error"
+          title={headerError && change.header_error_columns.length
+            ? `第 3 行 ${change.header_error_columns.join("、")} 列与模板不符`
+            : monthReason(change.error_code)}
+          action={headerError && <AttendanceTemplateLink />}
+        />
       )}
       {["QUEUED", "RUNNING"].includes(change.status) && (
         <Alert

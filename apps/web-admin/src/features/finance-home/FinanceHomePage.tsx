@@ -124,7 +124,7 @@ function FinanceHomeBody({ capabilities, navigate }: { capabilities: Capabilitie
         action={<Button size="small" onClick={() => failedSummaryReloads.forEach((reload) => reload())}>重试失败项</Button>}
       />
     )}
-    {figures.length > 0 && <section aria-label="资金与应收"><SummaryCards items={figures} /></section>}
+    {figures.length > 0 && <section className="finance-home-figures" aria-label="资金与应收"><SummaryCards items={figures} /></section>}
     {todos.length > 0 && <section className="finance-home-section" aria-label="待我处理">
       <h2 className="finance-home-heading">待我处理</h2>
       <SummaryCards items={todos} />

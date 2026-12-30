@@ -1,3 +1,5 @@
+import { formatAmount } from '../../shared/presentation/formatAmount';
+
 export const COMMISSION_ROLE_LABELS: Record<string, string> = {
   PM: '项目经理', PA: '项目助理', QA: '质控组长', QC: '质检员', TEACHING: '带教', AWARD: '带教成果补贴',
 };
@@ -267,6 +269,11 @@ export function formatPayrollMoney(value: string | number | null | undefined, em
   const text = typeof value === 'number' ? (Number.isFinite(value) ? value.toFixed(6) : '') : String(value).trim();
   if (!text) return empty;
   return roundDecimalHalfUp(text, 2) ?? text;
+}
+
+export function formatPayrollYuan(value: string | number | null | undefined): string {
+  const amount = formatAmount(value);
+  return amount === '—' ? amount : `¥${amount}`;
 }
 
 export function formatPayrollDays(value: string | number | null | undefined, empty = '—'): string {

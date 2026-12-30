@@ -33,6 +33,7 @@ import {
   WarningOutlined,
 } from '@ant-design/icons';
 import { ClampedCellText, ScrollableListPage } from '@mmos/ui';
+import { formatPayrollYuan } from './presentation';
 import {
   commissionsApi,
   triggerCommissionCsvDownload,
@@ -478,7 +479,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
         message.warning(`预检发现 ${preview.error_count} 处异常，请修正表格后再重新上传`);
       } else {
         message.success(
-          `预检通过：共 ${preview.valid_rows} 条，提成合计 ¥${preview.total_commission}，请核对后点击确认入库`,
+          `预检通过：共 ${preview.valid_rows} 条，提成合计 ${formatPayrollYuan(preview.total_commission)}，请核对后点击确认入库`,
         );
       }
     } catch (err) {
@@ -497,7 +498,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     try {
       const confirmed = await commissionsApi.confirmImport(month, importFile, importNote);
       message.success(
-        `已入库第 ${confirmed.batch.batch_version} 版提成表（共 ${confirmed.batch.row_count} 条，合计 ¥${confirmed.batch.total_commission}）`,
+        `已入库第 ${confirmed.batch.batch_version} 版提成表（共 ${confirmed.batch.row_count} 条，合计 ${formatPayrollYuan(confirmed.batch.total_commission)}）`,
       );
       setImportModalOpen(false);
       setSelectedBatchId(undefined);
@@ -515,7 +516,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     try {
       const out = await commissionsApi.calculate(month);
       message.success(
-        `${out.month} 保底就高核算完成：共 ${out.result_count} 人（当月工作日 ${out.month_working_days} 天），命中保底 ${out.guarantee_hit_count} 人，最终提成合计 ¥${out.total_final_commission}`,
+        `${out.month} 保底就高核算完成：共 ${out.result_count} 人（当月工作日 ${out.month_working_days} 天），命中保底 ${out.guarantee_hit_count} 人，最终提成合计 ${formatPayrollYuan(out.total_final_commission)}`,
       );
       await loadAll(month);
     } catch (err) {
@@ -632,7 +633,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
         message.warning(`整批已拦截未入库：发现 ${out.error_count} 处校验异常，请修正后重传`);
       } else {
         message.success(
-          `期初亏损底表已导入：共 ${out.imported_count} 人，期初待抵扣合计 ¥${out.total_opening_balance}`,
+          `期初亏损底表已导入：共 ${out.imported_count} 人，期初待抵扣合计 ${formatPayrollYuan(out.total_opening_balance)}`,
         );
         setOpeningModalOpen(false);
         await loadAll(month);
@@ -770,7 +771,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       align: 'right',
       onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
-      render: (v) => `¥${v}`,
+      render: formatPayrollYuan,
     },
     {
       title: 'Offer月保底',
@@ -779,7 +780,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       align: 'right',
       onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
-      render: (v) => (v ? `¥${v}` : '—'),
+      render: formatPayrollYuan,
     },
     {
       title: '保底截止日',
@@ -805,7 +806,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       align: 'right',
       onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
-      render: (v) => (Number(v) > 0 ? `¥${v}` : '—'),
+      render: (v) => (Number(v) > 0 ? formatPayrollYuan(v) : '—'),
     },
     {
       title: '命中来源',
@@ -820,7 +821,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       dataIndex: 'final_commission',
       width: 120,
       align: 'right',
-      render: (v) => <Text strong>¥{v}</Text>,
+      render: (v) => <Text strong>{formatPayrollYuan(v)}</Text>,
     },
     {
       title: '历史亏损提醒',
@@ -835,7 +836,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
               color={r.loss_alert_acknowledged ? 'default' : 'red'}
               style={{ whiteSpace: 'nowrap', marginInlineEnd: 0 }}
             >
-              待抵扣 ¥{r.unsettled_loss_balance}
+              待抵扣 {formatPayrollYuan(r.unsettled_loss_balance)}
               {r.loss_alert_acknowledged ? '（已复核）' : '（未复核）'}
             </Tag>
             {r.loss_alert_ack_note ? (
@@ -916,7 +917,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       dataIndex: 'finance_commission',
       width: 120,
       align: 'right',
-      render: (v) => <Text strong>¥{v}</Text>,
+      render: (v) => <Text strong>{formatPayrollYuan(v)}</Text>,
     },
     {
       title: '历史亏损提醒',
@@ -930,7 +931,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
             color={r.loss_alert_acknowledged ? 'default' : 'red'}
             style={{ whiteSpace: 'nowrap', marginInlineEnd: 0 }}
           >
-            待抵扣 ¥{r.unsettled_loss_snapshot}
+            待抵扣 {formatPayrollYuan(r.unsettled_loss_snapshot)}
             {r.loss_alert_acknowledged ? '（已复核）' : '（未复核）'}
           </Tag>
         );
@@ -992,21 +993,21 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       dataIndex: 'opening_balance',
       width: 135,
       align: 'right',
-      render: (v) => `¥${v}`,
+      render: formatPayrollYuan,
     },
     {
       title: '本月新增亏损',
       dataIndex: 'new_loss_amount',
       width: 125,
       align: 'right',
-      render: (v) => (Number(v) > 0 ? <Text type="danger">¥{v}</Text> : `¥${v}`),
+      render: (v) => (Number(v) > 0 ? <Text type="danger">{formatPayrollYuan(v)}</Text> : formatPayrollYuan(v)),
     },
     {
       title: '本月已抵扣',
       dataIndex: 'offset_amount',
       width: 120,
       align: 'right',
-      render: (v) => (Number(v) > 0 ? <Text type="success">¥{v}</Text> : `¥${v}`),
+      render: (v) => (Number(v) > 0 ? <Text type="success">{formatPayrollYuan(v)}</Text> : formatPayrollYuan(v)),
     },
     {
       title: '期末待抵扣结余',
@@ -1015,7 +1016,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       align: 'right',
       render: (v) =>
         Number(v) > 0 ? (
-          <Tag color="red">¥{v}</Tag>
+          <Tag color="red">{formatPayrollYuan(v)}</Tag>
         ) : (
           <Tag color="green">¥0.00（已结清）</Tag>
         ),
@@ -1069,14 +1070,14 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       dataIndex: 'finance_commission',
       width: 180,
       align: 'right',
-      render: (v) => <Text strong>¥{v}</Text>,
+      render: (v) => <Text strong>{formatPayrollYuan(v)}</Text>,
     },
     {
       title: '保底就高后最终提成',
       dataIndex: 'final_commission',
       width: 160,
       align: 'right',
-      render: (v) => `¥${v}`,
+      render: formatPayrollYuan,
     },
     {
       title: '命中来源',
@@ -1092,7 +1093,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       width: 160,
       render: (_, r) =>
         r.has_unsettled_loss_alert ? (
-          <Tag color="red">待抵扣 ¥{r.unsettled_loss_balance}</Tag>
+          <Tag color="red">待抵扣 {formatPayrollYuan(r.unsettled_loss_balance)}</Tag>
         ) : (
           <Text type="secondary">无</Text>
         ),
@@ -1178,6 +1179,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   title="财务实得提成合计"
                   value={overview?.total_finance_commission ?? '0.00'}
                   prefix="¥"
+                  precision={2}
                   suffix={
                     overview?.active_batch ? ` · V${overview.active_batch.batch_version}` : ' · 未导入'
                   }
@@ -1191,6 +1193,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   title="保底就高后最终提成"
                   value={overview?.total_final_commission ?? '0.00'}
                   prefix="¥"
+                  precision={2}
                   suffix={` · 保底 ${overview?.guarantee_hit_count ?? 0} / 未带项目 ${overview?.guarantee_no_project_count ?? 0}`}
                   styles={{ content: { fontSize: 18 } }}
                 />
@@ -1474,7 +1477,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                       <Text>仅看未结清</Text>
                     </Space>
                     <Tag color="red">
-                      当月未结亏损合计：¥{pmLossesData?.total_ending_balance ?? '0.00'}
+                      当月未结亏损合计：{formatPayrollYuan(pmLossesData?.total_ending_balance ?? '0.00')}
                     </Tag>
                   </Space>
                   {canManage ? (
@@ -1520,7 +1523,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                           dataIndex: 'total_opening_balance',
                           width: 130,
                           align: 'right',
-                          render: (v) => `¥${v}`,
+                          render: formatPayrollYuan,
                         },
                         { title: '备注', dataIndex: 'note', render: (v) => v || '—' },
                         { title: '导入人', dataIndex: 'imported_by_name', width: 110 },
@@ -1566,7 +1569,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   <Space wrap>
                     <Tag color="blue">正提成经理人数：{poolData?.total ?? 0} 人</Tag>
                     <Tag color="green">
-                      有正提成经理合计基数：¥{poolData?.total_finance_commission ?? '0.00'}
+                      有正提成经理合计基数：{formatPayrollYuan(poolData?.total_finance_commission ?? '0.00')}
                     </Tag>
                   </Space>
                   <Button
@@ -1672,7 +1675,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                 showIcon
                 title={
                   importPreview.can_confirm
-                    ? `预检通过（工作表：${importPreview.sheet_name}）：有效 ${importPreview.valid_rows} 条，提成合计 ¥${importPreview.total_commission}，未结亏损提醒 ${importPreview.loss_alert_count} 条`
+                    ? `预检通过（工作表：${importPreview.sheet_name}）：有效 ${importPreview.valid_rows} 条，提成合计 ${formatPayrollYuan(importPreview.total_commission)}，未结亏损提醒 ${importPreview.loss_alert_count} 条`
                     : `预检未通过：发现 ${importPreview.error_count} 处校验异常，整批已拦截，请修正表格后重新预检`
                 }
               />
@@ -1700,7 +1703,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                       dataIndex: 'finance_commission',
                       width: 110,
                       align: 'right',
-                      render: (v) => `¥${v}`,
+                      render: formatPayrollYuan,
                     },
                     {
                       title: '亏损提醒',
@@ -1708,7 +1711,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                       width: 140,
                       render: (_, r) =>
                         r.has_unsettled_loss_alert ? (
-                          <Tag color="red">待抵扣 ¥{r.unsettled_loss_snapshot}</Tag>
+                          <Tag color="red">待抵扣 {formatPayrollYuan(r.unsettled_loss_snapshot)}</Tag>
                         ) : (
                           '—'
                         ),
@@ -1754,7 +1757,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           <Alert
             type="warning"
             showIcon
-            title={`该经理历史亏损台账尚有待抵扣余额 ¥${ackTarget?.unsettledBalance ?? '0.00'}。请确认财务线下核算表已核对过该笔亏损（确认复核不会改动提成金额）。`}
+            title={`该经理历史亏损台账尚有待抵扣余额 ${formatPayrollYuan(ackTarget?.unsettledBalance ?? '0.00')}。请确认财务线下核算表已核对过该笔亏损（确认复核不会改动提成金额）。`}
           />
           <Form form={ackForm} layout="vertical">
             <Form.Item label="复核备注" name="note">
@@ -1881,7 +1884,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                     value: opt.person_id,
                     label: `${opt.employee_no || '无工号'} · ${opt.person_name}${
                       Number(opt.previous_ending_balance) > 0
-                        ? `（上期结余 ¥${opt.previous_ending_balance}）`
+                        ? `（上期结余 ${formatPayrollYuan(opt.previous_ending_balance)}）`
                         : ''
                     }`,
                   }))}
@@ -1927,7 +1930,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
               type="info"
               showIcon
               style={{ marginBottom: 12 }}
-              title={`预计期末待抵扣结余：¥${computedEndingPreview}（自动封底不小于 0，保存后同步更新后续月份期初结余）`}
+              title={`预计期末待抵扣结余：${formatPayrollYuan(computedEndingPreview)}（自动封底不小于 0，保存后同步更新后续月份期初结余）`}
             />
             <Form.Item
               label="依据说明"

@@ -213,6 +213,8 @@ describe('CommissionsWorkbenchPage', () => {
     });
     expect(screen.getByText('李助理')).toBeInTheDocument();
     expect(screen.getByText('王保底')).toBeInTheDocument();
+    expect(screen.getAllByText('¥4,000.00')).toHaveLength(2);
+    expect(screen.getByText(/待抵扣 ¥1,500\.00/)).toBeInTheDocument();
     expect(screen.queryByText('导入财务提成表')).not.toBeInTheDocument();
     expect(screen.queryByText('执行保底就高核算')).not.toBeInTheDocument();
     expect(screen.getByText('导出最终项目提成表')).toBeInTheDocument();
@@ -459,14 +461,14 @@ describe('CommissionsWorkbenchPage', () => {
     });
     fireEvent.click(screen.getByText('编辑'));
     await waitFor(() => {
-      expect(screen.getByText(/预计期末待抵扣结余：¥1500.00/)).toBeInTheDocument();
+      expect(screen.getByText(/预计期末待抵扣结余：¥1,500\.00/)).toBeInTheDocument();
     });
 
     // Clear opening_balance -> should fall back to editingLoss.opening_balance (2000), NOT 0!
     const openingInput = screen.getByLabelText('期初待抵扣亏损（元）');
     fireEvent.change(openingInput, { target: { value: '' } });
     await waitFor(() => {
-      expect(screen.getByText(/预计期末待抵扣结余：¥1500.00/)).toBeInTheDocument();
+      expect(screen.getByText(/预计期末待抵扣结余：¥1,500\.00/)).toBeInTheDocument();
     });
 
     // Close edit modal & open create modal to verify remote search + option label preservation

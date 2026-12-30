@@ -3,7 +3,6 @@ import {
   Alert,
   Button,
   Card,
-  DatePicker,
   Modal,
   Select,
   Space,
@@ -15,7 +14,7 @@ import {
   type TableColumnsType,
 } from 'antd';
 import dayjs from 'dayjs';
-import { FilterPanel } from '@mmos/ui';
+import { FilterPanel, MonthInput } from '@mmos/ui';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import {
@@ -455,15 +454,14 @@ export function CostGradeMappingsTab({
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
       <FilterPanel>
         <label htmlFor="mapping-month">生效月份</label>
-        <DatePicker
+        <MonthInput
           id="mapping-month"
-          picker="month"
           minDate={dayjs('2026-12-01')}
           allowClear={false}
           disabled={editing}
-          value={dayjs(`${effectiveMonth}-01`)}
+          value={effectiveMonth}
           onChange={val => {
-            if (val) onMonthChange(val.format('YYYY-MM'));
+            if (val) onMonthChange(val);
           }}
         />
         {isUsingDefaultScope ? (

@@ -71,6 +71,18 @@ beforeEach(() => {
     can_confirm: false,
   });
 });
+it("identifies mismatched header columns and links to the blank template", async () => {
+  api.change.mockResolvedValue({
+    ...change, status: "FAILED", error_code: "missing_attendance_columns",
+    header_error_columns: ["C", "E", "I"], rows: [], valid_count: 0, error_count: 0,
+    can_confirm: false, can_retry: true,
+  });
+  render(<AppProviders><MonthChangeDetail id={1} writable navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("第 3 行 C、E、I 列与模板不符")).toBeVisible();
+  expect(screen.getByRole("link", { name: "下载模板" })).toHaveAttribute("href", "/attendance-month-template.xlsx");
+  expect(screen.getByRole("button", { name: "重试读取" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "确认覆盖" })).not.toBeInTheDocument();
+});
 it("blocks duplicate imports and groups original sheet rows by target and employee", async () => {
   const rows = [4, 6, 12, 16, 24, 29].map((ordinal) => ({
     ...change.rows[0], id: ordinal, ordinal,
