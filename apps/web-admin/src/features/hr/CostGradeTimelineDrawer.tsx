@@ -122,6 +122,7 @@ function CostGradeTimelineDrawerBody({
   return (
     <Drawer
       open={open}
+      zIndex={1050}
       title={titleName ? `人员成本等级变更时间轴 · ${titleName}` : '人员成本等级变更时间轴'}
       size="large"
       styles={{ wrapper: { width: 980, maxWidth: '95vw' } }}

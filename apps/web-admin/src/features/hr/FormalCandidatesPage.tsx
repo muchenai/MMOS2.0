@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyOutlined } from "@ant-design/icons";
-import { EntityListPage } from "@mmos/ui";
+import { ClampedCellText, EntityListPage } from "@mmos/ui";
 import { Alert, Badge, Button, Collapse, DatePicker, Descriptions, Empty, Form, Input, message, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -409,15 +409,21 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
         } },
         { title: "应聘岗位", dataIndex: "role", width: 150, ellipsis: true, render: textOrDash },
         { title: "工作地点", dataIndex: "work_location", width: 128, ellipsis: true, render: textOrDash },
-        { title: "需求项目", dataIndex: "project", width: 190, render: (value, row) => {
+        { title: "需求项目", dataIndex: "project", width: 196, render: (value, row) => {
           const confirmed = row.training_project_name || row.training_department_name;
           if (confirmed && confirmed !== value) {
-            return <Space orientation="vertical" size={0}>
-              <span>{confirmed}</span>
-              {value && <Typography.Text type="secondary" style={{ fontSize: 12 }}>来源：{textOrDash(value)}</Typography.Text>}
-            </Space>;
+            return <div className="candidate-project-cell">
+              <ClampedCellText text={confirmed} lines={1} />
+              {value && (
+                <ClampedCellText
+                  text={`来源：${textOrDash(value)}`}
+                  lines={2}
+                  className="candidate-project-cell__source"
+                />
+              )}
+            </div>;
           }
-          return textOrDash(confirmed ?? value);
+          return <ClampedCellText text={textOrDash(confirmed ?? value)} lines={2} />;
         } },
         { title: "招聘联络人", dataIndex: "recruiter", width: 108, render: textOrDash },
         { title: "到岗日期", dataIndex: "arrival_date", width: 112, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: textOrDash },

@@ -21,7 +21,7 @@ it("keeps the header, filters and pager outside the table scroller", () => {
   expect(pager).not.toContainElement(header);
   expect(within(pager as HTMLElement).getByRole("listitem", { name: "2" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "进行中" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "新 建" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "新建" })).toBeInTheDocument();
   expect(screen.getByPlaceholderText("名称或负责人")).toBeInTheDocument();
   expect(table?.querySelector(".ant-table-content, .ant-table-body")).not.toContainElement(pager as HTMLElement);
 });

@@ -358,7 +358,7 @@ it('shows separate statuses, unknown metadata, server-wide counts and keyboard r
   expect(navigate).toHaveBeenCalledWith('/hr-approvals/instance-A');
   fireEvent.click(row);
   expect(navigate).toHaveBeenCalledTimes(2);
-  expect(screen.queryByRole('button', { name: /刷新|同意|释放/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /同意|释放/ })).not.toBeInTheDocument();
 });
 it('sends ISO reception days and clears previous rows on a permission denial', async () => {
   page('/hr-approvals/transfer'); await screen.findByRole('cell', { name: '仅展示' });

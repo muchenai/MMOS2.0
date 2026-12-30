@@ -336,20 +336,21 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   </>;
   return <>
     {feedback && !items.some(row => row.id === feedback.id) && notice}
-    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1760 }}
+    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1640 }}
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
-        { title: "姓名", dataIndex: "name", width: 96, ellipsis: true, render: value => value || "待核对" },
-        { title: "联系方式", dataIndex: "phone", width: 120, render: value => value || "待核对" },
-        { title: "Offer 来源", dataIndex: "source_key", width: 148, ellipsis: true, render: formatOfferSource },
-        { title: "招聘编号", dataIndex: "recruitment_number", width: 144, ellipsis: true, render: value => value || "待核对" },
-        { title: "员工编号", dataIndex: "employee_no", width: 148, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value || "待关联" },
-        { title: "企业账号关联", dataIndex: "enterprise_account_linked", width: 100, render: value => value === true ? "已关联" : "待核验" },
-        { title: "提交时间", dataIndex: "submitted_at", width: 148, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: formatDateTime },
+        { title: "姓名", dataIndex: "name", width: 104, ellipsis: true, render: value => value || "待核对" },
+        { title: "联系方式", dataIndex: "phone", width: 116, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value || "待核对" },
+        { title: "Offer 来源", dataIndex: "source_key", width: 112, ellipsis: true, render: formatOfferSource },
+        { title: "招聘编号", dataIndex: "recruitment_number", width: 126, ellipsis: true, render: value => value || "待核对" },
+        { title: "员工编号", dataIndex: "employee_no", width: 128, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value || "待关联" },
+        { title: "企业账号关联", dataIndex: "enterprise_account_linked", width: 96, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value === true ? "已关联" : "待核验" },
+        { title: "提交时间", dataIndex: "submitted_at", width: 136, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: formatDateTime },
         {
           title: "本人资料",
-          width: 112,
+          width: 100,
+          onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
           render: (_, row) => row.material_check ? (
             <Tag color={row.material_check.state === "COMPLETE" ? "green" : "orange"} style={{ marginInlineEnd: 0, whiteSpace: "nowrap" }}>
               {materialCheckLabels[row.material_check.state]}

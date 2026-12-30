@@ -427,6 +427,29 @@ export function CostGradeMappingsTab({
   ];
 
   const canEdit = data.can_edit;
+  const isUsingDefaultScope = !data.scope_effective_month;
+  const isDeptDraftCustomized =
+    editing &&
+    (deptDrafts.length !== data.delivery_departments.length ||
+      deptDrafts.some((d, idx) => {
+        const orig = data.delivery_departments[idx];
+        return (
+          !orig ||
+          orig.organization_id !== d.organization_id ||
+          orig.include_descendants !== d.include_descendants
+        );
+      }));
+
+  function restoreDefaultScopeDraft() {
+    if (!data) return;
+    setDeptDrafts(
+      data.delivery_departments.map(d => ({
+        organization_id: d.organization_id,
+        organization_name: d.organization_name,
+        include_descendants: d.include_descendants,
+      })),
+    );
+  }
 
   return (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
@@ -443,13 +466,20 @@ export function CostGradeMappingsTab({
             if (val) onMonthChange(val.format('YYYY-MM'));
           }}
         />
-        <Tag color={data.scope_effective_month === effectiveMonth ? 'blue' : 'default'}>
-          {data.scope_effective_month
-            ? data.scope_effective_month === effectiveMonth
+        {isUsingDefaultScope ? (
+          <Tag color="blue">当前范围：系统默认交付部门</Tag>
+        ) : (
+          <Tag color={data.scope_effective_month === effectiveMonth ? 'blue' : 'cyan'}>
+            {data.scope_effective_month === effectiveMonth
               ? '本月生效'
-              : `沿用自 ${data.scope_effective_month}`
-            : '使用默认交付范围'}
-        </Tag>
+              : `沿用自 ${data.scope_effective_month}`}
+          </Tag>
+        )}
+        {editing && isUsingDefaultScope && isDeptDraftCustomized && (
+          <Button size="small" onClick={restoreDefaultScopeDraft}>
+            恢复默认范围
+          </Button>
+        )}
         {!canEdit && <Tag>只读查看</Tag>}
         {canEdit && !editing && (
           <Button type="primary" onClick={startEditing}>

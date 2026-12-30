@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DownOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
   Collapse,
   Descriptions,
   Drawer,
+  Dropdown,
   Empty,
   Form,
   Input,
@@ -19,6 +21,7 @@ import {
   Tag,
   Typography,
   message,
+  type MenuProps,
 } from 'antd';
 import { FileUploadButton } from '../../shared/components/FileUploadButton';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -728,66 +731,79 @@ export function ContractTemplatesTab({
               title: '操作',
               key: 'actions',
               fixed: 'right',
-              width: canManage && canDispatch ? 320 : canManage ? 260 : canDispatch ? 190 : 120,
-              render: (_, row) => (
-                <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
-                  <Button
-                    type="link"
-                    size="small"
-                    onClick={() => {
-                      saveMut.reset();
-                      setDetailMappingsDraft(null);
-                      setDetailId(row.id);
-                    }}
-                  >
-                    查看与配置
-                  </Button>
-                  {canDispatch &&
-                    row.status === 'PUBLISHED' &&
-                    row.allow_manual_select &&
-                    onBatchDispatchTemplate && (
+              width: canManage && canDispatch ? 196 : canManage ? 148 : canDispatch ? 156 : 104,
+              render: (_, row) => {
+                const showBatchDispatch =
+                  canDispatch &&
+                  row.status === 'PUBLISHED' &&
+                  row.allow_manual_select &&
+                  Boolean(onBatchDispatchTemplate);
+                const moreItems: MenuProps['items'] = canManage
+                  ? [
+                      {
+                        key: 'upload',
+                        label: '上传新版',
+                        onClick: () => openUploadModal(row),
+                      },
+                      ...(row.status !== 'PUBLISHED'
+                        ? [
+                            {
+                              key: 'publish',
+                              label: '发布',
+                              disabled: saveMut.pending,
+                              onClick: () => void handleQuickStatus(row, 'PUBLISHED'),
+                            },
+                          ]
+                        : [
+                            {
+                              key: 'disable',
+                              label: '停用',
+                              danger: true,
+                              disabled: saveMut.pending,
+                              onClick: () => void handleQuickStatus(row, 'DISABLED'),
+                            },
+                          ]),
+                    ]
+                  : [];
+                return (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, whiteSpace: 'nowrap' }}>
                     <Button
                       type="link"
                       size="small"
-                      onClick={() => onBatchDispatchTemplate(row)}
+                      style={{ paddingInline: 4 }}
+                      onClick={() => {
+                        saveMut.reset();
+                        setDetailMappingsDraft(null);
+                        setDetailId(row.id);
+                      }}
                     >
-                      批量发送
+                      查看与配置
                     </Button>
-                  )}
-                  {canManage && (
-                    <>
+                    {showBatchDispatch && onBatchDispatchTemplate && (
                       <Button
                         type="link"
                         size="small"
-                        onClick={() => openUploadModal(row)}
+                        style={{ paddingInline: 4 }}
+                        onClick={() => onBatchDispatchTemplate(row)}
                       >
-                        上传新版
+                        批量发送
                       </Button>
-                      {row.status !== 'PUBLISHED' && (
+                    )}
+                    {canManage && moreItems.length > 0 && (
+                      <Dropdown menu={{ items: moreItems }} trigger={['click']}>
                         <Button
                           type="link"
                           size="small"
-                          loading={saveMut.pending}
-                          onClick={() => void handleQuickStatus(row, 'PUBLISHED')}
+                          style={{ paddingInline: 4 }}
+                          aria-label={`更多操作 ${row.name}`}
                         >
-                          发布
+                          更多 <DownOutlined style={{ fontSize: 11 }} />
                         </Button>
-                      )}
-                      {row.status === 'PUBLISHED' && (
-                        <Button
-                          type="link"
-                          size="small"
-                          danger
-                          loading={saveMut.pending}
-                          onClick={() => void handleQuickStatus(row, 'DISABLED')}
-                        >
-                          停用
-                        </Button>
-                      )}
-                    </>
-                  )}
-                </div>
-              ),
+                      </Dropdown>
+                    )}
+                  </div>
+                );
+              },
             },
           ]}
         />

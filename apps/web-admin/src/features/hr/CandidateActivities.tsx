@@ -621,7 +621,7 @@ export function CandidateCheckouts({
         sticky
         loading={state.loading}
         dataSource={state.data?.items ?? []}
-        scroll={{ x: 1580 }}
+        scroll={{ x: 1660 }}
         pagination={{
           current: page,
           total: state.data?.total ?? 0,
@@ -632,7 +632,7 @@ export function CandidateCheckouts({
           {
             title: "姓名",
             dataIndex: "name",
-            width: 140,
+            width: 128,
             render: (value, row) =>
               row.candidate_id && navigate ? (
                 <Button
@@ -652,8 +652,14 @@ export function CandidateCheckouts({
                 value
               ),
           },
-          { title: "电话号码", dataIndex: "phone", width: 130 },
-          { title: "提交时间", dataIndex: "submitted_at", width: 150, render: formatSourceTime },
+          {
+            title: "电话号码",
+            dataIndex: "phone",
+            width: 138,
+            onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
+            onCell: () => ({ style: { whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" } }),
+          },
+          { title: "提交时间", dataIndex: "submitted_at", width: 152, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: formatSourceTime },
           {
             title: "培训意向",
             dataIndex: "intention",

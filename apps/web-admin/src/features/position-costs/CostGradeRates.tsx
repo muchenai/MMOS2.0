@@ -177,15 +177,15 @@ export function CostGradeRates({
     {
       title: '成本级别',
       dataIndex: 'label',
-      width: 132,
+      width: 122,
       fixed: 'left',
       render: (value: string) => <Typography.Text strong>{value}</Typography.Text>,
     },
-    { title: '名称', dataIndex: 'display_name', width: 112 },
+    { title: '名称', dataIndex: 'display_name', width: 96, ellipsis: true },
     {
       title: '薪资下限',
       dataIndex: 'salary_lower',
-      width: 102,
+      width: 88,
       align: 'right',
       render: (val: number | null | undefined, row) =>
         row.is_grade_band ? <span className="cost-number">{formatIntegerMoney(val)}</span> : '—',
@@ -193,7 +193,7 @@ export function CostGradeRates({
     {
       title: '薪资上限',
       dataIndex: 'salary_upper',
-      width: 102,
+      width: 88,
       align: 'right',
       render: (val: number | null | undefined, row) =>
         row.is_grade_band ? <span className="cost-number">{formatIntegerMoney(val)}</span> : '—',
@@ -201,7 +201,7 @@ export function CostGradeRates({
     {
       title: '中位值',
       key: 'median',
-      width: 132,
+      width: 122,
       align: 'right',
       render: (_, row) =>
         row.median_value != null && row.median_value !== '' ? (
@@ -215,28 +215,31 @@ export function CostGradeRates({
     {
       title: '日成本（元/人天）',
       dataIndex: 'daily_rate',
-      width: 138,
+      width: 126,
       align: 'right',
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: showDailyRate,
     },
     {
       title: '小时成本（元/小时）',
       dataIndex: 'hourly_rate',
-      width: 146,
+      width: 136,
       align: 'right',
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: showHourlyRate,
     },
     {
       title: '级档定位',
       dataIndex: 'positioning',
-      width: 210,
+      width: 200,
       ellipsis: { showTitle: true },
       render: (val: string) => val || '—',
     },
     {
       title: '版本来源',
       key: 'version_source',
-      width: 158,
+      width: 148,
       render: (_, row) => (
         <Space orientation="vertical" size={2}>
           <Tag color={row.standard_effective_month === selectedMonth ? 'blue' : 'default'}>
@@ -255,15 +258,15 @@ export function CostGradeRates({
     {
       title: '操作',
       key: 'actions',
-      width: 205,
+      width: 192,
       fixed: 'right',
       render: (_, row) => (
-        <Space size={4} wrap>
-          <Button type="link" size="small" style={{ paddingInline: 4 }} onClick={() => setPersonaItem(row)}>
+        <Space size={2} wrap={false}>
+          <Button type="link" size="small" style={{ paddingInline: 3 }} onClick={() => setPersonaItem(row)}>
             查看画像
           </Button>
           {page?.can_edit_rates && (
-            <Button type="link" size="small" style={{ paddingInline: 4 }} onClick={() => setEditingRate(row)}>
+            <Button type="link" size="small" style={{ paddingInline: 3 }} onClick={() => setEditingRate(row)}>
               改价
             </Button>
           )}
@@ -271,7 +274,7 @@ export function CostGradeRates({
             <Button
               type="link"
               size="small"
-              style={{ paddingInline: 4 }}
+              style={{ paddingInline: 3 }}
               onClick={() => setStandardEditor({ open: true, label: row.label, mode: 'metadata' })}
             >
               编辑标准
@@ -338,7 +341,7 @@ export function CostGradeRates({
           dataSource={page.items}
           columns={columns}
           pagination={false}
-          scroll={{ x: 1520 }}
+          scroll={{ x: 1380 }}
           locale={{ emptyText: '暂无标准' }}
           expandable={{
             rowExpandable: row => Boolean(row.persona || row.positioning),

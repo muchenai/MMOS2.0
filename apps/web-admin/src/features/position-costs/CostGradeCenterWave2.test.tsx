@@ -730,4 +730,50 @@ describe('Cost Grade Center Wave 2 — IAM High-Risk Badges, Decoupling, F01/F02
     expect(get.mock.calls.some(([url]) => url === '/api/v1/payroll/cost-grade-center/reevaluations')).toBe(false);
     expect(screen.queryByText('规则改版与存量校准批次历史')).not.toBeInTheDocument();
   });
+
+  it('shows blue default scope status Tag instead of gray disabled-looking badge and offers restore button only after customizing draft', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/payroll/cost-grade-center/mappings') {
+        return {
+          data: {
+            ...sampleMappings,
+            scope_effective_month: null,
+            can_edit: true,
+          },
+          response: new Response(),
+        };
+      }
+      if (url === '/api/v1/organization/departments') {
+        return {
+          data: [
+            { organization_id: 10, organization_name: 'AI数据交付中心', organization_code: 'D10', organization_type: 'DEPARTMENT', company_id: 1, parent_id: null, remarks: '', sort_order: 1, status: 'ACTIVE', version: 1 },
+          ],
+          response: new Response(),
+        };
+      }
+      return { data: [], response: new Response() };
+    });
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <CostGradeMappingsTab month="2027-01" onMonthChange={vi.fn()} canViewSalary canPublishReevaluation />
+      </ConfigProvider>,
+    );
+
+    const statusTag = await screen.findByText('当前范围：系统默认交付部门');
+    expect(statusTag).toBeInTheDocument();
+    expect(statusTag.closest('.ant-tag-blue')).not.toBeNull();
+    expect(screen.queryByText('使用默认交付范围')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '恢复默认范围' })).not.toBeInTheDocument();
+
+    // Enter edit mode and toggle include_descendants -> now restore button appears and resets draft cleanly
+    fireEvent.click(screen.getByRole('button', { name: '编辑映射配置' }));
+    const switches = await screen.findAllByRole('switch');
+    // First switch inside the department scope tag toggles include_descendants
+    fireEvent.click(switches[0]);
+    const restoreBtn = await screen.findByRole('button', { name: '恢复默认范围' });
+    expect(restoreBtn).toBeInTheDocument();
+    fireEvent.click(restoreBtn);
+    await waitFor(() => expect(screen.queryByRole('button', { name: '恢复默认范围' })).not.toBeInTheDocument());
+  });
 });

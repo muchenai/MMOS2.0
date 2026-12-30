@@ -358,7 +358,7 @@ describe('Payroll Phase 1 QA 16 Fixes', () => {
     });
 
     render(<SubsidiesWorkbenchPage />);
-    expect(await screen.findByText(/标准 ¥200\.00\/月/)).toBeInTheDocument();
+    expect(await screen.findByText(/标准 ¥200\/月/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: /培训补贴明细/ }));
     expect(await screen.findByText('候选人王小明')).toBeInTheDocument();

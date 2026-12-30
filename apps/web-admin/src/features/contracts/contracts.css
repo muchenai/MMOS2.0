@@ -77,3 +77,13 @@
 .contract-attachment-error { margin: 4px 0 0; }
 .contract-attachment-history { margin-top: 8px; }
 .contract-attachment-history summary { cursor: pointer; padding: 4px 0; }
+
+.signing-entities-table .signing-entity-row--enabled > td {
+  color: var(--mmos-text, #192a46);
+  opacity: 1;
+}
+
+.signing-entities-table .signing-entity-row--disabled > td:not(.ant-table-cell-fix-right) {
+  color: var(--mmos-muted, #596d8b);
+  opacity: 0.72;
+}
