@@ -298,7 +298,7 @@ test("return-only enforces V2 return scope, history withdrawal and revocation", 
     await search.fill(`细粒度结算项目-${suffix}`);
     await search.press("Enter");
     const row = page.getByRole("row", { name: new RegExp(`细粒度结算项目-${suffix}.*第 ${current.sequence} 批`) });
-    await expect(row.getByText("已退回", { exact: true })).toBeVisible();
+    await expect(row.getByText("待修改", { exact: true })).toBeVisible();
     await row.getByRole("button", { name: "查看详情", exact: true }).click();
     await expect(page.getByRole("dialog").getByRole("table", { name: "验收修订记录", exact: true })).toBeVisible();
     binding = { ...binding, scopes: binding.scopes.filter(scope => scope.permission_code !== "annotation.view_acceptance_history"), reason: "撤回独立历史查看" };

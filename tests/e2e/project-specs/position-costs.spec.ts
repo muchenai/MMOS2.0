@@ -178,7 +178,10 @@ test('summary reader only receives current four-field rates', async ({ browser }
     await expect(page.getByRole('columnheader', { name: '成本级别' })).toBeVisible();
     await expect(page.getByRole('button', { name: '历史岗位标准' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '改价', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect(page.getByRole('tab')).toHaveCount(1);
+    await expect(page.getByRole('tab', { name: '成本级别', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByLabel('适用月份', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '维护区间与标准', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '批量维护' })).toHaveCount(0);
     expect((await context.request.get('/api/v1/payroll/position-costs?mode=history')).status()).toBe(403);
     expect((await context.request.get('/api/v1/payroll/cost-grade-rates')).status()).toBe(200);

@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setImmediate } from 'node:timers/promises';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CertificateBatchDispatchModal } from './CertificateBatchDispatchModal';
 import { CertificateRecordsTab } from './CertificateRecordsTab';
@@ -35,6 +36,11 @@ describe('MMOS 2.18.0 Loop D Frontend Components', () => {
     } else {
       vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     }
+  });
+
+  // React schedules passive effects with setImmediate. Drain them before jsdom drops window.
+  afterAll(async () => {
+    await setImmediate();
   });
 
   afterEach(() => {
